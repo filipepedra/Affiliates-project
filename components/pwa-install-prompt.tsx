@@ -1,0 +1,87 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Download, X } from "lucide-react"
+
+export function PWAInstallPrompt() {
+  const [showPrompt, setShowPrompt] = useState(false)
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null)
+  const [isIOS, setIsIOS] = useState(false)
+
+  useEffect(() => {
+    // Check if on iOS
+    const isIOSDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream
+    setIsIOS(isIOSDevice)
+
+    // Check if already installed
+    const isInstalled = window.matchMedia("(display-mode: standalone)").matches
+    if (isInstalled) {
+      return
+    }
+
+    // For non-iOS devices, use the beforeinstallprompt event
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault()
+      setDeferredPrompt(e)
+      setShowPrompt(true)
+    }
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt)
+
+    // For iOS, show a custom prompt after a delay
+    if (isIOSDevice) {
+      const timer = setTimeout(() => {
+        setShowPrompt(true)
+      }, 3000)
+      return () => clearTimeout(timer)
+    }
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt)
+    }
+  }, [])
+
+  const handleInstallClick = async () => {
+    if (!deferredPrompt && !isIOS) return
+
+    if (deferredPrompt) {
+      deferredPrompt.prompt()
+      const { outcome } = await deferredPrompt.userChoice
+      if (outcome === "accepted") {
+        setShowPrompt(false)
+      }
+      setDeferredPrompt(null)
+    }
+  }
+
+  if (!showPrompt) return null
+
+  return (
+    <Card className="fixed bottom-20 left-4 right-4 z-50 bg-primary text-primary-foreground md:left-auto md:right-4 md:w-80">
+      <CardContent className="p-4">
+        <Button variant="ghost" size="icon" className="absolute right-2 top-2" onClick={() => setShowPrompt(false)}>
+          <X className="h-4 w-4" />
+        </Button>
+        <div className="flex items-center gap-3">
+          <Download className="h-8 w-8" />
+          <div>
+            <h3 className="font-semibold">Instale o OpenBank</h3>
+            <p className="text-sm">
+              {isIOS
+                ? 'Adicione à tela inicial: toque em "Compartilhar" e depois "Adicionar à Tela de Início"'
+                : "Instale o app para acesso rápido e offline"}
+            </p>
+          </div>
+        </div>
+        {!isIOS && (
+          <Button className="mt-3 w-full" variant="secondary" onClick={handleInstallClick}>
+            Instalar App
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+

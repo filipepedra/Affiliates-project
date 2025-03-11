@@ -1,0 +1,48 @@
+import type React from "react"
+import { MainNav } from "@/components/main-nav"
+import { UserNav } from "@/components/user-nav"
+import { ModeToggle } from "@/components/mode-toggle"
+import { MobileNav } from "@/components/mobile-nav"
+import { Logo } from "@/components/logo"
+import { PWAInstallPrompt } from "@/components/pwa-install-prompt"
+import { SplashScreen } from "@/components/splash-screen"
+import { NetworkStatus } from "@/components/network-status"
+import { Suspense } from "react"
+
+interface DashboardShellProps {
+  children: React.ReactNode
+}
+
+export function DashboardShell({ children }: DashboardShellProps) {
+  return (
+    <div className="flex min-h-screen flex-col">
+      <SplashScreen />
+      <header className="sticky top-0 z-40 border-b bg-background safe-area-top">
+        <div className="container flex h-16 items-center justify-between py-4">
+          <div className="flex items-center md:hidden">
+            <Logo />
+          </div>
+          <MainNav />
+          <div className="flex items-center gap-4">
+            <ModeToggle />
+            <UserNav />
+          </div>
+        </div>
+      </header>
+      <main className="flex-1 container py-6 pb-20 md:pb-6">
+        <Suspense fallback={<div>Carregando...</div>}>{children}</Suspense>
+      </main>
+      <MobileNav />
+      <PWAInstallPrompt />
+      <NetworkStatus />
+      <footer className="border-t py-6 hidden md:block">
+        <div className="container flex flex-col items-center justify-between gap-4 md:h-16 md:flex-row">
+          <p className="text-center text-sm text-muted-foreground md:text-left">
+            &copy; {new Date().getFullYear()} OpenBank Brasil. Todos os direitos reservados.
+          </p>
+        </div>
+      </footer>
+    </div>
+  )
+}
+
