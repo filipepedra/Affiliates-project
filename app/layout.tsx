@@ -1,15 +1,15 @@
-import type React from "react"
-import type { Metadata, Viewport } from "next"
-import { Inter } from "next/font/google"
-import "./globals.css"
-import { ThemeProvider } from "@/components/theme-provider"
-import { Toaster } from "@/components/ui/toaster"
+import type React from "react";
+import { Inter } from "next/font/google";
+import "./globals.css";
+import type { Metadata, Viewport } from "next";
+import { ClientProviders } from "@/components/client-providers";
 
-const inter = Inter({ subsets: ["latin"] })
+const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "OpenBank Brasil",
-  description: "Sua solução Open Finance para gerenciar todas as suas contas bancárias",
+  description:
+    "Sua solução Open Finance para gerenciar todas as suas contas bancárias",
   applicationName: "OpenBank Brasil",
   appleWebApp: {
     capable: true,
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   formatDetection: {
     telephone: false,
   },
-}
+};
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -28,25 +28,21 @@ export const viewport: Viewport = {
   userScalable: false,
   viewportFit: "cover",
   themeColor: "#0070af",
-}
+};
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <head>
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
       <body className={inter.className}>
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          {children}
-          <Toaster />
-        </ThemeProvider>
+        <ClientProviders>{children}</ClientProviders>
       </body>
     </html>
-  )
+  );
 }
-

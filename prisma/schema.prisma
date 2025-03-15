@@ -1,0 +1,62 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(cuid())
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  email     String    @unique
+  name      String?
+  cpf       String    @unique
+  accounts  Account[]
+  consents  Consent[]
+}
+
+model Account {
+  id            String        @id @default(cuid())
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  accountNumber String
+  accountType   String
+  balance       Float
+  currency      String        @default("BRL")
+  bankId        String
+  userId        String
+  user          User          @relation(fields: [userId], references: [id])
+  transactions  Transaction[]
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  amount      Float
+  currency    String   @default("BRL")
+  description String?
+  type        String // DEBIT or CREDIT
+  status      String // PENDING, COMPLETED, FAILED
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id])
+}
+
+model Consent {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  expiresAt   DateTime
+  status      String // AWAITING_AUTHORIZATION, AUTHORIZED, REJECTED, EXPIRED
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  permissions String[] // Array of permissions granted
+}

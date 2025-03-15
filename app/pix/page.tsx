@@ -1,11 +1,15 @@
-import { DashboardShell } from "@/components/dashboard-shell"
-import { PixDashboard } from "@/components/pix-dashboard"
+"use client";
 
-export default function PixPage() {
+import { withAuth } from "@/hoc/withAuth";
+import { DashboardShell } from "@/components/dashboard-shell";
+import { PixDashboard } from "@/components/pix-dashboard";
+
+function PixPage() {
   return (
     <DashboardShell>
       <PixDashboard />
     </DashboardShell>
-  )
+  );
 }
 
+export default withAuth(PixPage);

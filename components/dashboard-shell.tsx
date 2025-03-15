@@ -1,16 +1,16 @@
-import type React from "react"
-import { MainNav } from "@/components/main-nav"
-import { UserNav } from "@/components/user-nav"
-import { ModeToggle } from "@/components/mode-toggle"
-import { MobileNav } from "@/components/mobile-nav"
-import { Logo } from "@/components/logo"
-import { PWAInstallPrompt } from "@/components/pwa-install-prompt"
-import { SplashScreen } from "@/components/splash-screen"
-import { NetworkStatus } from "@/components/network-status"
-import { Suspense } from "react"
+import type React from "react";
+import { MainNav } from "@/components/main-nav";
+import { ModeToggle } from "@/components/mode-toggle";
+import { MobileNav } from "@/components/mobile-nav";
+import { Logo } from "@/components/logo";
+import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
+import { SplashScreen } from "@/components/splash-screen";
+import { NetworkStatus } from "@/components/network-status";
+import { Suspense } from "react";
+import { UserButton } from "@clerk/nextjs";
 
 interface DashboardShellProps {
-  children: React.ReactNode
+  children: React.ReactNode;
 }
 
 export function DashboardShell({ children }: DashboardShellProps) {
@@ -25,7 +25,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
           <MainNav />
           <div className="flex items-center gap-4">
             <ModeToggle />
-            <UserNav />
+            <UserButton />
           </div>
         </div>
       </header>
@@ -38,11 +38,11 @@ export function DashboardShell({ children }: DashboardShellProps) {
       <footer className="border-t py-6 hidden md:block">
         <div className="container flex flex-col items-center justify-between gap-4 md:h-16 md:flex-row">
           <p className="text-center text-sm text-muted-foreground md:text-left">
-            &copy; {new Date().getFullYear()} OpenBank Brasil. Todos os direitos reservados.
+            &copy; {new Date().getFullYear()} OpenBank Brasil. Todos os direitos
+            reservados.
           </p>
         </div>
       </footer>
     </div>
-  )
+  );
 }
-

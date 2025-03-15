@@ -1,16 +1,21 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { X } from "lucide-react"
-import Link from "next/link"
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { X, Loader2 } from "lucide-react";
+import { useBankConnection } from "@/hooks/use-bank-connection";
 
 export function WelcomeBanner() {
-  const [isVisible, setIsVisible] = useState(true)
+  const [isVisible, setIsVisible] = useState(true);
+  const { connectBank, isConnecting } = useBankConnection();
+
+  const handleConnectBank = () => {
+    connectBank("09312844903");
+  };
 
   if (!isVisible) {
-    return null
+    return null;
   }
 
   return (
@@ -18,19 +23,37 @@ export function WelcomeBanner() {
       <CardContent className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold">Bem-vindo ao OpenBank Brasil</h2>
-          <p className="mt-2">Conecte suas contas bancárias e tenha uma visão completa das suas finanças.</p>
+          <p className="mt-2">
+            Conecte suas contas bancárias e tenha uma visão completa das suas
+            finanças.
+          </p>
         </div>
         <div className="flex gap-4 w-full sm:w-auto">
-          <Button variant="secondary" className="text-primary" asChild>
-            <Link href="/conectar-banco">Conectar banco</Link>
+          <Button
+            variant="secondary"
+            className="text-primary"
+            onClick={handleConnectBank}
+            disabled={isConnecting}
+          >
+            {isConnecting ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Conectando...
+              </>
+            ) : (
+              "Conectar Banco"
+            )}
           </Button>
         </div>
-        <Button variant="ghost" className="h-8 w-8 p-0 absolute top-4 right-4" onClick={() => setIsVisible(false)}>
+        <Button
+          variant="ghost"
+          className="h-8 w-8 p-0 absolute top-4 right-4"
+          onClick={() => setIsVisible(false)}
+        >
           <X className="h-4 w-4" />
           <span className="sr-only">Fechar</span>
         </Button>
       </CardContent>
     </Card>
-  )
+  );
 }
-
