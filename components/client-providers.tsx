@@ -21,7 +21,7 @@ export function ClientProviders({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <ClerkProvider localization={ptBR}>
+    <ClerkProvider localization={ptBR} afterSignOutUrl="/sign-in">
       <QueryClientProvider client={queryClient}>
         <ThemeProvider
           attribute="class"

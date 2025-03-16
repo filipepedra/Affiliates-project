@@ -15,6 +15,7 @@ datasource db {
 
 model User {
   id        String    @id @default(cuid())
+  clerkId   String    @unique
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   email     String    @unique

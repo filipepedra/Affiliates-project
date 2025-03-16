@@ -3,11 +3,7 @@ import { createJourney } from "@/open-finance/api";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
 import axios from "axios";
-
-interface CallbackParams {
-  bankId: string;
-  consentId: string;
-}
+import { completeConnection, type ConnectionCallbackData } from "@/lib/api";
 
 export function useBankConnection() {
   const { toast } = useToast();
@@ -31,12 +27,8 @@ export function useBankConnection() {
   });
 
   const callbackMutation = useMutation({
-    mutationFn: async ({ bankId, consentId }: CallbackParams) => {
-      const { data } = await axios.post("/api/connection/success", {
-        bankId,
-        consentId,
-      });
-      return data;
+    mutationFn: async ({ bankId, consentId }: ConnectionCallbackData) => {
+      return await completeConnection({ bankId, consentId });
     },
     onSuccess: (data) => {
       toast({
