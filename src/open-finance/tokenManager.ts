@@ -1,4 +1,36 @@
-import { requestConsentToken, RequestConsentTokenResponse } from "./api";
+import axios from "axios";
+
+const user = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_ID;
+const pwd = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_SECRET;
+
+export type RequestConsentTokenResponse = {
+  access_token: string;
+  expires_in: number;
+  refresh_expires_in: number;
+  token_type: string;
+  "not-before-policy": number;
+  scope: string;
+};
+
+export async function requestConsentToken(): Promise<RequestConsentTokenResponse> {
+  try {
+    const resp = await axios.post<RequestConsentTokenResponse>(
+      "https://onboard-ui.smartkeys.8429y94d.prd.fsapps.app/api/portal/onboard/v2/token",
+      {},
+      {
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${user}:${pwd}`).toString(
+            "base64"
+          )}`,
+        },
+      }
+    );
+    console.log("requestConsentToken", { resp });
+    return resp.data;
+  } catch (error: any) {
+    return error;
+  }
+}
 
 class TokenManager {
   private token: string | null = null;

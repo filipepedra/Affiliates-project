@@ -1,4 +1,5 @@
 import withSerwist from "@serwist/next";
+import withBundleAnalyzer from "@next/bundle-analyzer";
 
 let userConfig = undefined;
 try {
@@ -25,10 +26,20 @@ const nextConfig = {
     parallelServerBuildTraces: true,
     parallelServerCompiles: true,
   },
-}
+  // TODO: remove this once we have a proper API
+  rewrites: async () => {
+    return [
+      {
+        source: "/api/portal/onboard/v2/token",
+        destination:
+          "https://onboard-ui.smartkeys.8429y94d.prd.fsapps.app/api/portal/onboard/v2/token",
+      },
+    ];
+  },
+};
 
 const serwistConfig = {
-  swSrc: "app/service-worker.ts",
+  swSrc: "src/app/service-worker.ts",
   swDest: "public/service-worker.js",
   disable: process.env.NODE_ENV === "development",
 };
@@ -55,4 +66,6 @@ function mergeConfig(nextConfig, userConfig) {
   }
 }
 
-export default withSerwist(serwistConfig)(nextConfig);
+export default withBundleAnalyzer({
+  enabled: process.env.ANALYZE === "true",
+})(withSerwist(serwistConfig)(nextConfig));
