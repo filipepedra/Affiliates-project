@@ -1,12 +1,18 @@
-"use client"
+"use client";
 
-import { usePathname } from "next/navigation"
-import Link from "next/link"
-import { cn } from "@/lib/utils"
-import { LayoutDashboard, CreditCard, Wallet, PieChart, ArrowRightLeft } from "lucide-react"
+import { usePathname } from "next/navigation";
+import Link from "next/link";
+import { cn } from "@/lib/utils";
+import {
+  LayoutDashboard,
+  CreditCard,
+  Wallet,
+  PieChart,
+  ArrowRightLeft,
+} from "lucide-react";
 
 export function MobileNav() {
-  const pathname = usePathname()
+  const pathname = usePathname();
 
   const routes = [
     {
@@ -39,7 +45,7 @@ export function MobileNav() {
       label: "Categorias",
       active: pathname === "/categorias",
     },
-  ]
+  ];
 
   return (
     <div className="fixed bottom-0 left-0 z-50 w-full h-16 bg-background border-t md:hidden safe-area-bottom">
@@ -50,7 +56,9 @@ export function MobileNav() {
             href={route.href}
             className={cn(
               "flex flex-col items-center justify-center px-2 text-xs",
-              route.active ? "text-primary" : "text-muted-foreground hover:text-primary",
+              route.active
+                ? "text-primary"
+                : "text-muted-foreground hover:text-primary",
             )}
           >
             <route.icon className="h-5 w-5 mb-1" />
@@ -59,6 +67,5 @@ export function MobileNav() {
         ))}
       </div>
     </div>
-  )
+  );
 }
-

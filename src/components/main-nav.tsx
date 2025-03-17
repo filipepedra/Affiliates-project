@@ -1,12 +1,12 @@
-"use client"
+"use client";
 
-import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { cn } from "@/lib/utils"
-import { Logo } from "@/components/logo"
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+import { Logo } from "@/components/logo";
 
 export function MainNav() {
-  const pathname = usePathname()
+  const pathname = usePathname();
 
   const routes = [
     {
@@ -34,7 +34,7 @@ export function MainNav() {
       label: "Categorias",
       active: pathname === "/categorias",
     },
-  ]
+  ];
 
   return (
     <nav className="hidden md:flex items-center space-x-6 lg:space-x-8">
@@ -54,6 +54,5 @@ export function MainNav() {
         ))}
       </div>
     </nav>
-  )
+  );
 }
-

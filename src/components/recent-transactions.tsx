@@ -1,8 +1,14 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useState } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -10,9 +16,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   type ColumnDef,
   type ColumnFiltersState,
@@ -23,9 +29,16 @@ import {
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
-} from "@tanstack/react-table"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ArrowDownUp, ChevronDown, Search } from "lucide-react"
+} from "@tanstack/react-table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ArrowDownUp, ChevronDown, Search } from "lucide-react";
 
 // Mock transaction data - would come from API in real application
 const allTransactions = [
@@ -119,14 +132,14 @@ const allTransactions = [
     bankName: "Banco do Brasil",
     type: "PIX",
   },
-]
+];
 
 // Filter transactions by bank
 const bankTransactions = {
   bb: allTransactions.filter((t) => t.bankName === "Banco do Brasil"),
   nubank: allTransactions.filter((t) => t.bankName === "Nubank"),
   itau: allTransactions.filter((t) => t.bankName === "Itaú"),
-}
+};
 
 // Custom column definitions for our table
 const columns: ColumnDef<(typeof allTransactions)[0]>[] = [
@@ -134,19 +147,22 @@ const columns: ColumnDef<(typeof allTransactions)[0]>[] = [
     accessorKey: "date",
     header: "Data",
     cell: ({ row }) => {
-      const date = new Date(row.getValue("date"))
-      return <div>{date.toLocaleDateString("pt-BR")}</div>
+      const date = new Date(row.getValue("date"));
+      return <div>{date.toLocaleDateString("pt-BR")}</div>;
     },
   },
   {
     accessorKey: "description",
     header: ({ column }) => {
       return (
-        <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
+        <Button
+          variant="ghost"
+          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        >
           Descrição
           <ArrowDownUp className="ml-2 h-4 w-4" />
         </Button>
-      )
+      );
     },
   },
   {
@@ -173,26 +189,32 @@ const columns: ColumnDef<(typeof allTransactions)[0]>[] = [
           Valor
           <ArrowDownUp className="ml-2 h-4 w-4" />
         </Button>
-      )
+      );
     },
     cell: ({ row }) => {
-      const amount = Number.parseFloat(row.getValue("amount"))
+      const amount = Number.parseFloat(row.getValue("amount"));
       const formatted = new Intl.NumberFormat("pt-BR", {
         style: "currency",
         currency: "BRL",
-      }).format(amount)
+      }).format(amount);
 
       return (
-        <div className={`text-right font-medium ${amount < 0 ? "text-red-500" : "text-green-500"}`}>{formatted}</div>
-      )
+        <div
+          className={`text-right font-medium ${
+            amount < 0 ? "text-red-500" : "text-green-500"
+          }`}
+        >
+          {formatted}
+        </div>
+      );
     },
   },
-]
+];
 
 // Reusable DataTable component
-function DataTable({ data }) {
-  const [sorting, setSorting] = useState<SortingState>([])
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
+function DataTable({ data }: { data: typeof allTransactions }) {
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
 
   const table = useReactTable({
     data,
@@ -207,7 +229,7 @@ function DataTable({ data }) {
       sorting,
       columnFilters,
     },
-  })
+  });
 
   return (
     <div>
@@ -216,8 +238,12 @@ function DataTable({ data }) {
           <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Buscar transações..."
-            value={(table.getColumn("description")?.getFilterValue() as string) ?? ""}
-            onChange={(event) => table.getColumn("description")?.setFilterValue(event.target.value)}
+            value={
+              (table.getColumn("description")?.getFilterValue() as string) ?? ""
+            }
+            onChange={(event) =>
+              table.getColumn("description")?.setFilterValue(event.target.value)
+            }
             className="pl-8"
           />
         </div>
@@ -230,15 +256,25 @@ function DataTable({ data }) {
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Filtrar por categoria</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {["Alimentação", "Moradia", "Transporte", "Lazer", "Saúde", "Renda", "Transferência"].map((category) => (
+            {[
+              "Alimentação",
+              "Moradia",
+              "Transporte",
+              "Lazer",
+              "Saúde",
+              "Renda",
+              "Transferência",
+            ].map((category) => (
               <DropdownMenuCheckboxItem
                 key={category}
-                checked={table.getColumn("category")?.getFilterValue() === category}
+                checked={
+                  table.getColumn("category")?.getFilterValue() === category
+                }
                 onCheckedChange={(value) => {
                   if (value) {
-                    table.getColumn("category")?.setFilterValue(category)
+                    table.getColumn("category")?.setFilterValue(category);
                   } else {
-                    table.getColumn("category")?.setFilterValue(null)
+                    table.getColumn("category")?.setFilterValue(null);
                   }
                 }}
               >
@@ -256,9 +292,14 @@ function DataTable({ data }) {
                 {headerGroup.headers.map((header) => {
                   return (
                     <TableHead key={header.id}>
-                      {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(
+                            header.column.columnDef.header,
+                            header.getContext(),
+                          )}
                     </TableHead>
-                  )
+                  );
                 })}
               </TableRow>
             ))}
@@ -266,15 +307,26 @@ function DataTable({ data }) {
           <TableBody>
             {table.getRowModel().rows?.length ? (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id} data-state={row.getIsSelected() && "selected"}>
+                <TableRow
+                  key={row.id}
+                  data-state={row.getIsSelected() && "selected"}
+                >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
+                    <TableCell key={cell.id}>
+                      {flexRender(
+                        cell.column.columnDef.cell,
+                        cell.getContext(),
+                      )}
+                    </TableCell>
                   ))}
                 </TableRow>
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center">
+                <TableCell
+                  colSpan={columns.length}
+                  className="h-24 text-center"
+                >
                   Nenhuma transação encontrada.
                 </TableCell>
               </TableRow>
@@ -283,15 +335,25 @@ function DataTable({ data }) {
         </Table>
       </div>
       <div className="flex items-center justify-end space-x-2 py-4">
-        <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => table.previousPage()}
+          disabled={!table.getCanPreviousPage()}
+        >
           Anterior
         </Button>
-        <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => table.nextPage()}
+          disabled={!table.getCanNextPage()}
+        >
           Próximo
         </Button>
       </div>
     </div>
-  )
+  );
 }
 
 export function RecentTransactions() {
@@ -299,7 +361,9 @@ export function RecentTransactions() {
     <Card className="mt-6">
       <CardHeader>
         <CardTitle>Transações Recentes</CardTitle>
-        <CardDescription>Visualize e filtre todas as suas transações</CardDescription>
+        <CardDescription>
+          Visualize e filtre todas as suas transações
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="all">
@@ -324,6 +388,5 @@ export function RecentTransactions() {
         </Tabs>
       </CardContent>
     </Card>
-  )
+  );
 }
-

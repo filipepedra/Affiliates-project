@@ -1,13 +1,35 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Search, ShoppingBag, Coffee, Home, Car, Utensils, Smartphone, PlusCircle, Wallet } from "lucide-react"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useState } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Search,
+  ShoppingBag,
+  Coffee,
+  Home,
+  Car,
+  Utensils,
+  Smartphone,
+  PlusCircle,
+  Wallet,
+} from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +37,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@/components/ui/dialog"
+} from "@/components/ui/dialog";
 
 // Mock data - would come from API in real application
 const creditCards = [
@@ -40,7 +62,7 @@ const creditCards = [
     cardNumber: "4929 **** **** 9012",
     color: "#ec7000",
   },
-]
+];
 
 const transactions = [
   {
@@ -97,30 +119,42 @@ const transactions = [
     date: "2023-07-23",
     icon: Utensils,
   },
-]
+];
 
 export function CreditCardDetails() {
-  const [searchTerm, setSearchTerm] = useState("")
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   const getCardTransactions = (cardId: string) => {
     return transactions
       .filter((t) => t.cardId === cardId)
-      .filter((t) => (searchTerm ? t.description.toLowerCase().includes(searchTerm.toLowerCase()) : true))
-      .filter((t) => (selectedCategory ? t.category === selectedCategory : true))
-  }
+      .filter((t) =>
+        searchTerm
+          ? t.description.toLowerCase().includes(searchTerm.toLowerCase())
+          : true,
+      )
+      .filter((t) =>
+        selectedCategory ? t.category === selectedCategory : true,
+      );
+  };
 
   const getAllTransactions = () => {
     return transactions
-      .filter((t) => (searchTerm ? t.description.toLowerCase().includes(searchTerm.toLowerCase()) : true))
-      .filter((t) => (selectedCategory ? t.category === selectedCategory : true))
-  }
+      .filter((t) =>
+        searchTerm
+          ? t.description.toLowerCase().includes(searchTerm.toLowerCase())
+          : true,
+      )
+      .filter((t) =>
+        selectedCategory ? t.category === selectedCategory : true,
+      );
+  };
 
   const getCardById = (cardId: string) => {
-    return creditCards.find((card) => card.id === cardId)
-  }
+    return creditCards.find((card) => card.id === cardId);
+  };
 
-  const categories = [...new Set(transactions.map((t) => t.category))]
+  const categories = Array.from(new Set(transactions.map((t) => t.category)));
 
   return (
     <Card className="h-full">
@@ -140,7 +174,9 @@ export function CreditCardDetails() {
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Adicionar novo cartão</DialogTitle>
-                <DialogDescription>Adicione um novo cartão de crédito à sua conta</DialogDescription>
+                <DialogDescription>
+                  Adicione um novo cartão de crédito à sua conta
+                </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
@@ -205,7 +241,10 @@ export function CreditCardDetails() {
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
-            <Select value={selectedCategory || ""} onValueChange={(value) => setSelectedCategory(value || null)}>
+            <Select
+              value={selectedCategory || ""}
+              onValueChange={(value) => setSelectedCategory(value || null)}
+            >
               <SelectTrigger className="w-full sm:w-[180px]">
                 <SelectValue placeholder="Categoria" />
               </SelectTrigger>
@@ -224,20 +263,32 @@ export function CreditCardDetails() {
             <div className="space-y-4">
               {getAllTransactions().length > 0 ? (
                 getAllTransactions().map((transaction) => {
-                  const card = getCardById(transaction.cardId)
+                  const card = getCardById(transaction.cardId);
                   return (
-                    <div key={transaction.id} className="flex items-center justify-between rounded-lg border p-4">
+                    <div
+                      key={transaction.id}
+                      className="flex items-center justify-between rounded-lg border p-4"
+                    >
                       <div className="flex items-center space-x-4">
-                        <div className="rounded-full p-2" style={{ backgroundColor: card?.color || "#666" }}>
+                        <div
+                          className="rounded-full p-2"
+                          style={{ backgroundColor: card?.color || "#666" }}
+                        >
                           <transaction.icon className="h-5 w-5 text-white" />
                         </div>
                         <div>
-                          <p className="font-medium">{transaction.description}</p>
+                          <p className="font-medium">
+                            {transaction.description}
+                          </p>
                           <div className="flex items-center">
-                            <p className="text-sm text-muted-foreground">{transaction.category}</p>
+                            <p className="text-sm text-muted-foreground">
+                              {transaction.category}
+                            </p>
                             <div className="mx-2 h-1 w-1 rounded-full bg-muted-foreground"></div>
                             <p className="text-sm text-muted-foreground">
-                              {new Date(transaction.date).toLocaleDateString("pt-BR")}
+                              {new Date(transaction.date).toLocaleDateString(
+                                "pt-BR",
+                              )}
                             </p>
                           </div>
                         </div>
@@ -245,19 +296,29 @@ export function CreditCardDetails() {
                       <div className="flex items-center space-x-4">
                         <div className="text-right">
                           <p className="font-medium">
-                            R$ {transaction.amount.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                            R${" "}
+                            {transaction.amount.toLocaleString("pt-BR", {
+                              minimumFractionDigits: 2,
+                            })}
                           </p>
-                          <p className="text-xs text-muted-foreground">{card?.cardType}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {card?.cardType}
+                          </p>
                         </div>
-                        <div className="h-2 w-2 rounded-full" style={{ backgroundColor: card?.color || "#666" }}></div>
+                        <div
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: card?.color || "#666" }}
+                        ></div>
                       </div>
                     </div>
-                  )
+                  );
                 })
               ) : (
                 <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-8 text-center">
                   <Wallet className="mb-2 h-10 w-10 text-muted-foreground" />
-                  <h3 className="mb-1 text-lg font-medium">Nenhuma transação encontrada</h3>
+                  <h3 className="mb-1 text-lg font-medium">
+                    Nenhuma transação encontrada
+                  </h3>
                   <p className="text-sm text-muted-foreground">
                     Não encontramos transações com os filtros selecionados.
                   </p>
@@ -271,25 +332,40 @@ export function CreditCardDetails() {
               <div className="space-y-4">
                 {getCardTransactions(card.id).length > 0 ? (
                   getCardTransactions(card.id).map((transaction) => (
-                    <div key={transaction.id} className="flex items-center justify-between rounded-lg border p-4">
+                    <div
+                      key={transaction.id}
+                      className="flex items-center justify-between rounded-lg border p-4"
+                    >
                       <div className="flex items-center space-x-4">
-                        <div className="rounded-full p-2" style={{ backgroundColor: card.color }}>
+                        <div
+                          className="rounded-full p-2"
+                          style={{ backgroundColor: card.color }}
+                        >
                           <transaction.icon className="h-5 w-5 text-white" />
                         </div>
                         <div>
-                          <p className="font-medium">{transaction.description}</p>
+                          <p className="font-medium">
+                            {transaction.description}
+                          </p>
                           <div className="flex items-center">
-                            <p className="text-sm text-muted-foreground">{transaction.category}</p>
+                            <p className="text-sm text-muted-foreground">
+                              {transaction.category}
+                            </p>
                             <div className="mx-2 h-1 w-1 rounded-full bg-muted-foreground"></div>
                             <p className="text-sm text-muted-foreground">
-                              {new Date(transaction.date).toLocaleDateString("pt-BR")}
+                              {new Date(transaction.date).toLocaleDateString(
+                                "pt-BR",
+                              )}
                             </p>
                           </div>
                         </div>
                       </div>
                       <div className="text-right">
                         <p className="font-medium">
-                          R$ {transaction.amount.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          R${" "}
+                          {transaction.amount.toLocaleString("pt-BR", {
+                            minimumFractionDigits: 2,
+                          })}
                         </p>
                       </div>
                     </div>
@@ -297,7 +373,9 @@ export function CreditCardDetails() {
                 ) : (
                   <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-8 text-center">
                     <Wallet className="mb-2 h-10 w-10 text-muted-foreground" />
-                    <h3 className="mb-1 text-lg font-medium">Nenhuma transação encontrada</h3>
+                    <h3 className="mb-1 text-lg font-medium">
+                      Nenhuma transação encontrada
+                    </h3>
                     <p className="text-sm text-muted-foreground">
                       Não encontramos transações com os filtros selecionados.
                     </p>
@@ -309,6 +387,5 @@ export function CreditCardDetails() {
         </Tabs>
       </CardContent>
     </Card>
-  )
+  );
 }
-

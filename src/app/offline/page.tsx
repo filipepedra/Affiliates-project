@@ -1,8 +1,8 @@
-import { DashboardShell } from "@/components/dashboard-shell"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { WifiOff, RefreshCw } from "lucide-react"
-import Link from "next/link"
+import { DashboardShell } from "@/components/dashboard-shell";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { WifiOff, RefreshCw } from "lucide-react";
+import Link from "next/link";
 
 export default function OfflinePage() {
   return (
@@ -17,7 +17,8 @@ export default function OfflinePage() {
           </CardHeader>
           <CardContent className="flex flex-col items-center text-center">
             <p className="mb-6">
-              Parece que você está sem conexão com a internet. Algumas funcionalidades podem não estar disponíveis.
+              Parece que você está sem conexão com a internet. Algumas
+              funcionalidades podem não estar disponíveis.
             </p>
             <div className="flex gap-4">
               <Button asChild>
@@ -31,6 +32,5 @@ export default function OfflinePage() {
         </Card>
       </div>
     </DashboardShell>
-  )
+  );
 }
-

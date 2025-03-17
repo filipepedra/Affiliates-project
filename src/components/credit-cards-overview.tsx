@@ -1,12 +1,25 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Progress } from "@/components/ui/progress"
-import { Button } from "@/components/ui/button"
-import { CreditCard, Eye, EyeOff, Lock, Unlock, AlertCircle } from "lucide-react"
-import { useToast } from "@/hooks/use-toast"
+import { useState } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
+import { Button } from "@/components/ui/button";
+import {
+  CreditCard,
+  Eye,
+  EyeOff,
+  Lock,
+  Unlock,
+  AlertCircle,
+} from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
   DialogContent,
@@ -14,8 +27,13 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@/components/ui/dialog"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+} from "@/components/ui/dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 // Mock data - would come from API in real application
 const creditCards = [
@@ -64,33 +82,42 @@ const creditCards = [
     isVirtual: true,
     isContactless: true,
   },
-]
+];
 
 export function CreditCardsOverview() {
-  const [cards, setCards] = useState(creditCards)
-  const [showCardDetails, setShowCardDetails] = useState<Record<string, boolean>>({})
-  const { toast } = useToast()
+  const [cards, setCards] = useState(creditCards);
+  const [showCardDetails, setShowCardDetails] = useState<
+    Record<string, boolean>
+  >({});
+  const { toast } = useToast();
 
-  const totalAvailableLimit = cards.reduce((acc, card) => acc + card.availableLimit, 0)
-  const totalUsedLimit = cards.reduce((acc, card) => acc + card.usedLimit, 0)
+  const totalAvailableLimit = cards.reduce(
+    (acc, card) => acc + card.availableLimit,
+    0,
+  );
+  const totalUsedLimit = cards.reduce((acc, card) => acc + card.usedLimit, 0);
 
   const toggleCardVisibility = (cardId: string) => {
     setShowCardDetails((prev) => ({
       ...prev,
       [cardId]: !prev[cardId],
-    }))
-  }
+    }));
+  };
 
   const toggleCardBlock = (cardId: string) => {
-    setCards(cards.map((card) => (card.id === cardId ? { ...card, isBlocked: !card.isBlocked } : card)))
+    setCards(
+      cards.map((card) =>
+        card.id === cardId ? { ...card, isBlocked: !card.isBlocked } : card,
+      ),
+    );
 
-    const card = cards.find((c) => c.id === cardId)
+    const card = cards.find((c) => c.id === cardId);
 
     toast({
       title: card?.isBlocked ? "Cartão desbloqueado" : "Cartão bloqueado",
       description: `O cartão ${card?.cardType} foi ${card?.isBlocked ? "desbloqueado" : "bloqueado"} com sucesso.`,
-    })
-  }
+    });
+  };
 
   return (
     <Card>
@@ -113,37 +140,60 @@ export function CreditCardsOverview() {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-sm font-medium">Limite total utilizado</p>
-                  <p className="text-sm font-medium">{Math.round((totalUsedLimit / totalAvailableLimit) * 100)}%</p>
+                  <p className="text-sm font-medium">
+                    {Math.round((totalUsedLimit / totalAvailableLimit) * 100)}%
+                  </p>
                 </div>
-                <Progress value={(totalUsedLimit / totalAvailableLimit) * 100} className="h-2" />
+                <Progress
+                  value={(totalUsedLimit / totalAvailableLimit) * 100}
+                  className="h-2"
+                />
                 <div className="flex items-center justify-between mt-2">
                   <p className="text-sm text-muted-foreground">
-                    R$ {totalUsedLimit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                    R${" "}
+                    {totalUsedLimit.toLocaleString("pt-BR", {
+                      minimumFractionDigits: 2,
+                    })}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    R$ {totalAvailableLimit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                    R${" "}
+                    {totalAvailableLimit.toLocaleString("pt-BR", {
+                      minimumFractionDigits: 2,
+                    })}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-4">
                 {cards.map((card) => (
-                  <div key={card.id} className={`rounded-lg border p-4 ${card.isBlocked ? "bg-muted/50" : ""}`}>
+                  <div
+                    key={card.id}
+                    className={`rounded-lg border p-4 ${card.isBlocked ? "bg-muted/50" : ""}`}
+                  >
                     <div className="flex items-center justify-between mb-4">
                       <div className="flex items-center space-x-4">
-                        <div className="rounded-full p-2" style={{ backgroundColor: card.color }}>
+                        <div
+                          className="rounded-full p-2"
+                          style={{ backgroundColor: card.color }}
+                        >
                           <CreditCard className="h-5 w-5 text-white" />
                         </div>
                         <div>
                           <p className="font-medium">{card.bankName}</p>
-                          <p className="text-sm text-muted-foreground">{card.cardType}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {card.cardType}
+                          </p>
                         </div>
                       </div>
                       <div className="flex space-x-2">
                         <TooltipProvider>
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <Button variant="outline" size="icon" onClick={() => toggleCardVisibility(card.id)}>
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                onClick={() => toggleCardVisibility(card.id)}
+                              >
                                 {showCardDetails[card.id] ? (
                                   <EyeOff className="h-4 w-4" />
                                 ) : (
@@ -152,7 +202,9 @@ export function CreditCardsOverview() {
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent>
-                              {showCardDetails[card.id] ? "Ocultar detalhes" : "Mostrar detalhes"}
+                              {showCardDetails[card.id]
+                                ? "Ocultar detalhes"
+                                : "Mostrar detalhes"}
                             </TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
@@ -160,11 +212,23 @@ export function CreditCardsOverview() {
                         <TooltipProvider>
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <Button variant="outline" size="icon" onClick={() => toggleCardBlock(card.id)}>
-                                {card.isBlocked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                onClick={() => toggleCardBlock(card.id)}
+                              >
+                                {card.isBlocked ? (
+                                  <Unlock className="h-4 w-4" />
+                                ) : (
+                                  <Lock className="h-4 w-4" />
+                                )}
                               </Button>
                             </TooltipTrigger>
-                            <TooltipContent>{card.isBlocked ? "Desbloquear cartão" : "Bloquear cartão"}</TooltipContent>
+                            <TooltipContent>
+                              {card.isBlocked
+                                ? "Desbloquear cartão"
+                                : "Bloquear cartão"}
+                            </TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
                       </div>
@@ -186,11 +250,17 @@ export function CreditCardsOverview() {
                         </div>
                         <div className="flex justify-between">
                           <span className="text-sm font-medium">Tipo:</span>
-                          <span className="text-sm">{card.isVirtual ? "Virtual" : "Físico"}</span>
+                          <span className="text-sm">
+                            {card.isVirtual ? "Virtual" : "Físico"}
+                          </span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-sm font-medium">Contactless:</span>
-                          <span className="text-sm">{card.isContactless ? "Sim" : "Não"}</span>
+                          <span className="text-sm font-medium">
+                            Contactless:
+                          </span>
+                          <span className="text-sm">
+                            {card.isContactless ? "Sim" : "Não"}
+                          </span>
                         </div>
                       </div>
                     )}
@@ -198,7 +268,9 @@ export function CreditCardsOverview() {
                     {card.isBlocked && (
                       <div className="mb-4 flex items-center rounded-md bg-destructive/10 p-2 text-destructive">
                         <AlertCircle className="mr-2 h-4 w-4" />
-                        <span className="text-sm">Este cartão está bloqueado</span>
+                        <span className="text-sm">
+                          Este cartão está bloqueado
+                        </span>
                       </div>
                     )}
 
@@ -206,24 +278,40 @@ export function CreditCardsOverview() {
                       <div className="flex items-center justify-between mb-1">
                         <p className="text-sm font-medium">Limite utilizado</p>
                         <p className="text-sm font-medium">
-                          {Math.round((card.usedLimit / card.availableLimit) * 100)}%
+                          {Math.round(
+                            (card.usedLimit / card.availableLimit) * 100,
+                          )}
+                          %
                         </p>
                       </div>
-                      <Progress value={(card.usedLimit / card.availableLimit) * 100} className="h-2" />
+                      <Progress
+                        value={(card.usedLimit / card.availableLimit) * 100}
+                        className="h-2"
+                      />
                       <div className="flex items-center justify-between mt-1">
                         <p className="text-sm text-muted-foreground">
-                          R$ {card.usedLimit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          R${" "}
+                          {card.usedLimit.toLocaleString("pt-BR", {
+                            minimumFractionDigits: 2,
+                          })}
                         </p>
                         <p className="text-sm text-muted-foreground">
-                          R$ {card.availableLimit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          R${" "}
+                          {card.availableLimit.toLocaleString("pt-BR", {
+                            minimumFractionDigits: 2,
+                          })}
                         </p>
                       </div>
                     </div>
 
                     <div className="mt-4 flex justify-between">
                       <div>
-                        <p className="text-sm font-medium">Próximo vencimento</p>
-                        <p className="text-sm">{new Date(card.dueDate).toLocaleDateString("pt-BR")}</p>
+                        <p className="text-sm font-medium">
+                          Próximo vencimento
+                        </p>
+                        <p className="text-sm">
+                          {new Date(card.dueDate).toLocaleDateString("pt-BR")}
+                        </p>
                       </div>
                       <Dialog>
                         <DialogTrigger asChild>
@@ -235,25 +323,43 @@ export function CreditCardsOverview() {
                           <DialogHeader>
                             <DialogTitle>Fatura {card.bankName}</DialogTitle>
                             <DialogDescription>
-                              Detalhes da fatura com vencimento em {new Date(card.dueDate).toLocaleDateString("pt-BR")}
+                              Detalhes da fatura com vencimento em{" "}
+                              {new Date(card.dueDate).toLocaleDateString(
+                                "pt-BR",
+                              )}
                             </DialogDescription>
                           </DialogHeader>
                           <div className="py-4">
                             <div className="rounded-lg border p-4">
                               <div className="flex justify-between mb-2">
-                                <span className="font-medium">Valor total:</span>
                                 <span className="font-medium">
-                                  R$ {card.usedLimit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                                  Valor total:
+                                </span>
+                                <span className="font-medium">
+                                  R${" "}
+                                  {card.usedLimit.toLocaleString("pt-BR", {
+                                    minimumFractionDigits: 2,
+                                  })}
                                 </span>
                               </div>
                               <div className="flex justify-between mb-2">
                                 <span className="text-sm">Vencimento:</span>
-                                <span className="text-sm">{new Date(card.dueDate).toLocaleDateString("pt-BR")}</span>
+                                <span className="text-sm">
+                                  {new Date(card.dueDate).toLocaleDateString(
+                                    "pt-BR",
+                                  )}
+                                </span>
                               </div>
                               <div className="flex justify-between mb-2">
-                                <span className="text-sm">Pagamento mínimo:</span>
                                 <span className="text-sm">
-                                  R$ {(card.usedLimit * 0.15).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                                  Pagamento mínimo:
+                                </span>
+                                <span className="text-sm">
+                                  R${" "}
+                                  {(card.usedLimit * 0.15).toLocaleString(
+                                    "pt-BR",
+                                    { minimumFractionDigits: 2 },
+                                  )}
                                 </span>
                               </div>
                               <div className="mt-4">
@@ -272,13 +378,20 @@ export function CreditCardsOverview() {
           {cards.map((card) => (
             <TabsContent key={card.id} value={card.id}>
               <div className="space-y-4">
-                <div className={`rounded-lg border p-6 ${card.isBlocked ? "bg-muted/50" : ""}`}>
+                <div
+                  className={`rounded-lg border p-6 ${card.isBlocked ? "bg-muted/50" : ""}`}
+                >
                   <div className="flex items-center justify-between mb-6">
                     <div>
                       <p className="text-xl font-bold">{card.cardType}</p>
-                      <p className="text-sm text-muted-foreground">{card.cardNumber}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {card.cardNumber}
+                      </p>
                     </div>
-                    <div className="rounded-full p-3" style={{ backgroundColor: card.color }}>
+                    <div
+                      className="rounded-full p-3"
+                      style={{ backgroundColor: card.color }}
+                    >
                       <CreditCard className="h-6 w-6 text-white" />
                     </div>
                   </div>
@@ -287,7 +400,9 @@ export function CreditCardsOverview() {
                     <div>
                       <div className="mb-4">
                         <Button
-                          variant={showCardDetails[card.id] ? "default" : "outline"}
+                          variant={
+                            showCardDetails[card.id] ? "default" : "outline"
+                          }
                           className="mr-2"
                           onClick={() => toggleCardVisibility(card.id)}
                         >
@@ -328,7 +443,9 @@ export function CreditCardsOverview() {
                             <span className="text-sm">{card.cardNumber}</span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-sm font-medium">Validade:</span>
+                            <span className="text-sm font-medium">
+                              Validade:
+                            </span>
                             <span className="text-sm">{card.expiryDate}</span>
                           </div>
                           <div className="flex justify-between">
@@ -337,11 +454,17 @@ export function CreditCardsOverview() {
                           </div>
                           <div className="flex justify-between">
                             <span className="text-sm font-medium">Tipo:</span>
-                            <span className="text-sm">{card.isVirtual ? "Virtual" : "Físico"}</span>
+                            <span className="text-sm">
+                              {card.isVirtual ? "Virtual" : "Físico"}
+                            </span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-sm font-medium">Contactless:</span>
-                            <span className="text-sm">{card.isContactless ? "Sim" : "Não"}</span>
+                            <span className="text-sm font-medium">
+                              Contactless:
+                            </span>
+                            <span className="text-sm">
+                              {card.isContactless ? "Sim" : "Não"}
+                            </span>
                           </div>
                         </div>
                       )}
@@ -349,7 +472,9 @@ export function CreditCardsOverview() {
                       {card.isBlocked && (
                         <div className="mb-4 flex items-center rounded-md bg-destructive/10 p-2 text-destructive">
                           <AlertCircle className="mr-2 h-4 w-4" />
-                          <span className="text-sm">Este cartão está bloqueado</span>
+                          <span className="text-sm">
+                            Este cartão está bloqueado
+                          </span>
                         </div>
                       )}
                     </div>
@@ -357,25 +482,43 @@ export function CreditCardsOverview() {
                     <div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <p className="text-sm font-medium">Limite utilizado</p>
                           <p className="text-sm font-medium">
-                            {Math.round((card.usedLimit / card.availableLimit) * 100)}%
+                            Limite utilizado
+                          </p>
+                          <p className="text-sm font-medium">
+                            {Math.round(
+                              (card.usedLimit / card.availableLimit) * 100,
+                            )}
+                            %
                           </p>
                         </div>
-                        <Progress value={(card.usedLimit / card.availableLimit) * 100} className="h-2" />
+                        <Progress
+                          value={(card.usedLimit / card.availableLimit) * 100}
+                          className="h-2"
+                        />
                         <div className="flex items-center justify-between mt-1">
                           <p className="text-sm text-muted-foreground">
-                            R$ {card.usedLimit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                            R${" "}
+                            {card.usedLimit.toLocaleString("pt-BR", {
+                              minimumFractionDigits: 2,
+                            })}
                           </p>
                           <p className="text-sm text-muted-foreground">
-                            R$ {card.availableLimit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                            R${" "}
+                            {card.availableLimit.toLocaleString("pt-BR", {
+                              minimumFractionDigits: 2,
+                            })}
                           </p>
                         </div>
                       </div>
 
                       <div className="mt-4">
-                        <p className="text-sm font-medium">Próximo vencimento</p>
-                        <p className="text-sm">{new Date(card.dueDate).toLocaleDateString("pt-BR")}</p>
+                        <p className="text-sm font-medium">
+                          Próximo vencimento
+                        </p>
+                        <p className="text-sm">
+                          {new Date(card.dueDate).toLocaleDateString("pt-BR")}
+                        </p>
                       </div>
 
                       <div className="mt-4">
@@ -388,29 +531,48 @@ export function CreditCardsOverview() {
                               <DialogTitle>Fatura {card.bankName}</DialogTitle>
                               <DialogDescription>
                                 Detalhes da fatura com vencimento em{" "}
-                                {new Date(card.dueDate).toLocaleDateString("pt-BR")}
+                                {new Date(card.dueDate).toLocaleDateString(
+                                  "pt-BR",
+                                )}
                               </DialogDescription>
                             </DialogHeader>
                             <div className="py-4">
                               <div className="rounded-lg border p-4">
                                 <div className="flex justify-between mb-2">
-                                  <span className="font-medium">Valor total:</span>
                                   <span className="font-medium">
-                                    R$ {card.usedLimit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                                    Valor total:
+                                  </span>
+                                  <span className="font-medium">
+                                    R${" "}
+                                    {card.usedLimit.toLocaleString("pt-BR", {
+                                      minimumFractionDigits: 2,
+                                    })}
                                   </span>
                                 </div>
                                 <div className="flex justify-between mb-2">
                                   <span className="text-sm">Vencimento:</span>
-                                  <span className="text-sm">{new Date(card.dueDate).toLocaleDateString("pt-BR")}</span>
+                                  <span className="text-sm">
+                                    {new Date(card.dueDate).toLocaleDateString(
+                                      "pt-BR",
+                                    )}
+                                  </span>
                                 </div>
                                 <div className="flex justify-between mb-2">
-                                  <span className="text-sm">Pagamento mínimo:</span>
                                   <span className="text-sm">
-                                    R$ {(card.usedLimit * 0.15).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                                    Pagamento mínimo:
+                                  </span>
+                                  <span className="text-sm">
+                                    R${" "}
+                                    {(card.usedLimit * 0.15).toLocaleString(
+                                      "pt-BR",
+                                      { minimumFractionDigits: 2 },
+                                    )}
                                   </span>
                                 </div>
                                 <div className="mt-4">
-                                  <Button className="w-full">Pagar fatura</Button>
+                                  <Button className="w-full">
+                                    Pagar fatura
+                                  </Button>
                                 </div>
                               </div>
                             </div>
@@ -426,6 +588,5 @@ export function CreditCardsOverview() {
         </Tabs>
       </CardContent>
     </Card>
-  )
+  );
 }
-

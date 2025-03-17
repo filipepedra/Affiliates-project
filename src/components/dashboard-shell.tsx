@@ -38,7 +38,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
       <footer className="border-t py-6 hidden md:block">
         <div className="container flex flex-col items-center justify-between gap-4 md:h-16 md:flex-row">
           <p className="text-center text-sm text-muted-foreground md:text-left">
-            &copy; {new Date().getFullYear()} OpenBank Brasil. Todos os direitos
+            &copy; {new Date().getFullYear()} Teller. Todos os direitos
             reservados.
           </p>
         </div>

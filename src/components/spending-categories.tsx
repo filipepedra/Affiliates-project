@@ -1,9 +1,22 @@
-"use client"
+"use client";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ResponsiveContainer, PieChart, Pie, Cell, Legend, Tooltip } from "recharts"
-import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+  Tooltip,
+} from "recharts";
+import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 
 // Mock data - would come from API in real application
 const spendingCategories = [
@@ -12,7 +25,7 @@ const spendingCategories = [
   { name: "Transporte", value: 850, color: "hsl(var(--chart-3))" },
   { name: "Lazer", value: 560, color: "hsl(var(--chart-4))" },
   { name: "Saúde", value: 720, color: "hsl(var(--chart-5))" },
-]
+];
 
 const bankCategories = {
   bb: [
@@ -36,7 +49,7 @@ const bankCategories = {
     { name: "Lazer", value: 0, color: "hsl(var(--chart-4))" },
     { name: "Saúde", value: 200, color: "hsl(var(--chart-5))" },
   ],
-}
+};
 
 export function SpendingCategories() {
   return (
@@ -55,13 +68,19 @@ export function SpendingCategories() {
           </TabsList>
           <TabsContent value="all" className="h-[300px]">
             <ChartContainer
-              config={spendingCategories.reduce((acc, category) => {
-                acc[category.name] = {
-                  label: category.name,
-                  color: category.color,
-                }
-                return acc
-              }, {})}
+              config={spendingCategories.reduce(
+                (
+                  acc: { [key: string]: { label: string; color: string } },
+                  category,
+                ) => {
+                  acc[category.name] = {
+                    label: category.name,
+                    color: category.color,
+                  };
+                  return acc;
+                },
+                {} as { [key: string]: { label: string; color: string } },
+              )}
             >
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -86,13 +105,19 @@ export function SpendingCategories() {
           </TabsContent>
           <TabsContent value="bb" className="h-[300px]">
             <ChartContainer
-              config={bankCategories.bb.reduce((acc, category) => {
-                acc[category.name] = {
-                  label: category.name,
-                  color: category.color,
-                }
-                return acc
-              }, {})}
+              config={bankCategories.bb.reduce(
+                (
+                  acc: { [key: string]: { label: string; color: string } },
+                  category,
+                ) => {
+                  acc[category.name] = {
+                    label: category.name,
+                    color: category.color,
+                  };
+                  return acc;
+                },
+                {} as { [key: string]: { label: string; color: string } },
+              )}
             >
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -117,13 +142,19 @@ export function SpendingCategories() {
           </TabsContent>
           <TabsContent value="nubank" className="h-[300px]">
             <ChartContainer
-              config={bankCategories.nubank.reduce((acc, category) => {
-                acc[category.name] = {
-                  label: category.name,
-                  color: category.color,
-                }
-                return acc
-              }, {})}
+              config={bankCategories.nubank.reduce(
+                (
+                  acc: { [key: string]: { label: string; color: string } },
+                  category,
+                ) => {
+                  acc[category.name] = {
+                    label: category.name,
+                    color: category.color,
+                  };
+                  return acc;
+                },
+                {} as { [key: string]: { label: string; color: string } },
+              )}
             >
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -148,13 +179,16 @@ export function SpendingCategories() {
           </TabsContent>
           <TabsContent value="itau" className="h-[300px]">
             <ChartContainer
-              config={bankCategories.itau.reduce((acc, category) => {
-                acc[category.name] = {
-                  label: category.name,
-                  color: category.color,
-                }
-                return acc
-              }, {})}
+              config={bankCategories.itau.reduce(
+                (acc, category) => {
+                  acc[category.name] = {
+                    label: category.name,
+                    color: category.color,
+                  };
+                  return acc;
+                },
+                {} as { [key: string]: { label: string; color: string } },
+              )}
             >
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -180,6 +214,5 @@ export function SpendingCategories() {
         </Tabs>
       </CardContent>
     </Card>
-  )
+  );
 }
-

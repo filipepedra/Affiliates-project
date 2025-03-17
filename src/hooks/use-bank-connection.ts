@@ -1,13 +1,11 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createJourney } from "@/open-finance/api";
 import { useToast } from "@/hooks/use-toast";
-import { useRouter } from "next/navigation";
-import axios from "axios";
 import { completeConnection, type ConnectionCallbackData } from "@/lib/api";
 
 export function useBankConnection() {
   const { toast } = useToast();
-  const router = useRouter();
+  const queryClient = useQueryClient();
 
   const connectMutation = useMutation({
     mutationFn: (cpf: string) => createJourney(cpf),
@@ -27,17 +25,11 @@ export function useBankConnection() {
   });
 
   const callbackMutation = useMutation({
-    mutationFn: async ({ bankId, consentId }: ConnectionCallbackData) => {
-      return await completeConnection({ bankId, consentId });
+    mutationFn: async ({ consentId }: ConnectionCallbackData) => {
+      return await completeConnection({ consentId });
     },
-    onSuccess: (data) => {
-      toast({
-        title: "Banco conectado com sucesso!",
-        description: "Redirecionando para o dashboard...",
-      });
-      setTimeout(() => {
-        router.push("/");
-      }, 2000);
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["user"] });
     },
     onError: (error: Error) => {
       toast({

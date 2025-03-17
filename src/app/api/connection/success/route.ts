@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
-
+import { prisma } from "@/lib/prisma";
 // Schema for validating the request body
 const connectionSchema = z.object({
-  bankId: z.string().min(1),
   consentId: z.string().min(1),
 });
 
@@ -18,17 +17,17 @@ export async function POST(request: Request) {
   }
 
   // Parse JSON data
-  let data: any;
+  let data: unknown;
   try {
     data = await request.json();
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
         success: false,
         error: "Failed to parse JSON data",
         message: "Invalid JSON payload",
       },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -44,10 +43,20 @@ export async function POST(request: Request) {
           error: "Invalid request data",
           details: error.errors,
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
     throw error; // This should never happen since we're only catching ZodError
+  }
+
+  const user = await prisma.user.findUnique({
+    where: {
+      clerkId: session.userId,
+    },
+  });
+
+  if (!user) {
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
   // Process bank connection
@@ -57,14 +66,22 @@ export async function POST(request: Request) {
     // 2. Initialize data sync with the bank
     // 3. Update user's connected banks list
 
+    const consent = await prisma.consent.upsert({
+      where: {
+        consentId: validatedData.consentId,
+        userId: user.id,
+      },
+      update: {},
+      create: {
+        consentId: validatedData.consentId,
+        userId: user.id,
+      },
+    });
+
     return NextResponse.json({
       success: true,
       message: "Bank connection completed successfully",
-      data: {
-        bankId: validatedData.bankId,
-        consentId: validatedData.consentId,
-        userId: session.userId,
-      },
+      data: consent,
     });
   } catch (error) {
     console.error("Error processing bank connection:", error);
@@ -75,7 +92,7 @@ export async function POST(request: Request) {
         message:
           error instanceof Error ? error.message : "Failed to connect to bank",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

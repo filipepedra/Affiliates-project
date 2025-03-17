@@ -14,7 +14,7 @@ export type CreateJourneyResponse = {
 };
 
 export async function createJourney(
-  cpf: string
+  cpf: string,
 ): Promise<CreateJourneyResponse> {
   const body = {
     loggedUser: {
@@ -35,10 +35,11 @@ export async function createJourney(
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-      }
+      },
     );
     return data;
-  } catch (error: any) {
-    return error;
+  } catch (error) {
+    console.error(error);
+    throw error;
   }
 }

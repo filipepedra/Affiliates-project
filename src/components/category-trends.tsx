@@ -1,54 +1,132 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
-import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useState } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from "recharts";
+import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 // Mock data - would come from API in real application
 const monthlyData = [
-  { month: "Jan", Mercado: 980, Moradia: 2450, Transporte: 750, Alimentação: 480, Saúde: 650 },
-  { month: "Fev", Mercado: 1050, Moradia: 2450, Transporte: 800, Alimentação: 520, Saúde: 700 },
-  { month: "Mar", Mercado: 1100, Moradia: 2450, Transporte: 780, Alimentação: 540, Saúde: 680 },
-  { month: "Abr", Mercado: 1200, Moradia: 2450, Transporte: 820, Alimentação: 550, Saúde: 710 },
-  { month: "Mai", Mercado: 1150, Moradia: 2450, Transporte: 840, Alimentação: 530, Saúde: 690 },
-  { month: "Jun", Mercado: 1180, Moradia: 2450, Transporte: 830, Alimentação: 570, Saúde: 700 },
-  { month: "Jul", Mercado: 1250, Moradia: 2450, Transporte: 850, Alimentação: 560, Saúde: 720 },
-]
+  {
+    month: "Jan",
+    Mercado: 980,
+    Moradia: 2450,
+    Transporte: 750,
+    Alimentação: 480,
+    Saúde: 650,
+  },
+  {
+    month: "Fev",
+    Mercado: 1050,
+    Moradia: 2450,
+    Transporte: 800,
+    Alimentação: 520,
+    Saúde: 700,
+  },
+  {
+    month: "Mar",
+    Mercado: 1100,
+    Moradia: 2450,
+    Transporte: 780,
+    Alimentação: 540,
+    Saúde: 680,
+  },
+  {
+    month: "Abr",
+    Mercado: 1200,
+    Moradia: 2450,
+    Transporte: 820,
+    Alimentação: 550,
+    Saúde: 710,
+  },
+  {
+    month: "Mai",
+    Mercado: 1150,
+    Moradia: 2450,
+    Transporte: 840,
+    Alimentação: 530,
+    Saúde: 690,
+  },
+  {
+    month: "Jun",
+    Mercado: 1180,
+    Moradia: 2450,
+    Transporte: 830,
+    Alimentação: 570,
+    Saúde: 700,
+  },
+  {
+    month: "Jul",
+    Mercado: 1250,
+    Moradia: 2450,
+    Transporte: 850,
+    Alimentação: 560,
+    Saúde: 720,
+  },
+];
 
 export function CategoryTrends() {
-  const [selectedPeriod, setSelectedPeriod] = useState("year")
-  const [selectedCategories, setSelectedCategories] = useState<string[]>(["Mercado", "Alimentação", "Transporte"])
+  const [selectedPeriod, setSelectedPeriod] = useState("year");
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([
+    "Mercado",
+    "Alimentação",
+    "Transporte",
+  ]);
 
-  const categories = Object.keys(monthlyData[0]).filter((key) => key !== "month")
+  const categories = Object.keys(monthlyData[0]).filter(
+    (key) => key !== "month",
+  );
 
   const handleCategoryToggle = (category: string) => {
     if (selectedCategories.includes(category)) {
-      setSelectedCategories(selectedCategories.filter((c) => c !== category))
+      setSelectedCategories(selectedCategories.filter((c) => c !== category));
     } else {
-      setSelectedCategories([...selectedCategories, category])
+      setSelectedCategories([...selectedCategories, category]);
     }
-  }
+  };
 
   const getCategoryColor = (category: string) => {
-    const categoryIndex = categories.indexOf(category)
+    const categoryIndex = categories.indexOf(category);
     const colors = [
       "hsl(var(--chart-1))",
       "hsl(var(--chart-2))",
       "hsl(var(--chart-3))",
       "hsl(var(--chart-4))",
       "hsl(var(--chart-5))",
-    ]
-    return colors[categoryIndex % colors.length]
-  }
+    ];
+    return colors[categoryIndex % colors.length];
+  };
 
   return (
     <Card className="h-full">
       <CardHeader className="flex flex-row items-center justify-between">
         <div>
           <CardTitle>Tendências</CardTitle>
-          <CardDescription>Evolução dos gastos por categoria ao longo do tempo</CardDescription>
+          <CardDescription>
+            Evolução dos gastos por categoria ao longo do tempo
+          </CardDescription>
         </div>
         <Select value={selectedPeriod} onValueChange={setSelectedPeriod}>
           <SelectTrigger className="w-[130px]">
@@ -80,16 +158,25 @@ export function CategoryTrends() {
 
         <div className="h-[300px]">
           <ChartContainer
-            config={categories.reduce((acc, category) => {
-              acc[category] = {
-                label: category,
-                color: getCategoryColor(category),
-              }
-              return acc
-            }, {})}
+            config={categories.reduce(
+              (
+                acc: { [key: string]: { label: string; color: string } },
+                category,
+              ) => {
+                acc[category] = {
+                  label: category,
+                  color: getCategoryColor(category),
+                };
+                return acc;
+              },
+              {},
+            )}
           >
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={monthlyData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+              <LineChart
+                data={monthlyData}
+                margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+              >
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="month" />
                 <YAxis />
@@ -110,6 +197,5 @@ export function CategoryTrends() {
         </div>
       </CardContent>
     </Card>
-  )
+  );
 }
-

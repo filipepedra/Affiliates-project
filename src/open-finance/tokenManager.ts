@@ -13,23 +13,19 @@ export type RequestConsentTokenResponse = {
 };
 
 export async function requestConsentToken(): Promise<RequestConsentTokenResponse> {
-  try {
-    const resp = await axios.post<RequestConsentTokenResponse>(
-      "https://onboard-ui.smartkeys.8429y94d.prd.fsapps.app/api/portal/onboard/v2/token",
-      {},
-      {
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${user}:${pwd}`).toString(
-            "base64"
-          )}`,
-        },
-      }
-    );
-    console.log("requestConsentToken", { resp });
-    return resp.data;
-  } catch (error: any) {
-    return error;
-  }
+  const resp = await axios.post<RequestConsentTokenResponse>(
+    "https://onboard-ui.smartkeys.8429y94d.prd.fsapps.app/api/portal/onboard/v2/token",
+    {},
+    {
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${user}:${pwd}`).toString(
+          "base64",
+        )}`,
+      },
+    },
+  );
+  console.log("requestConsentToken", { resp });
+  return resp.data;
 }
 
 class TokenManager {

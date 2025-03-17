@@ -13,30 +13,37 @@ import {
 } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { useBankConnection } from "@/hooks/use-bank-connection";
 import { useRouter } from "next/navigation";
+import { toast } from "@/hooks/use-toast";
+import { Spinner } from "@/components/ui/spinner";
 
 type Status = "loading" | "success" | "error";
 
+// Example callback URL:
+// http://localhost:3000/conectar-banco/callback?state=(consentId)&ticket=(token)
 function ConnectBankCallbackPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { completeConnection, isCompleting, completeError } =
     useBankConnection();
+  const consentId = useMemo(() => searchParams.get("state"), [searchParams]);
 
+  // TODO: figure out why this is called twice
   useEffect(() => {
-    // Get parameters from URL
-    const bankId = searchParams.get("bank_id");
-    const consentId = searchParams.get("consent_id");
-    const callbackStatus = searchParams.get("status");
-
-    if (!bankId || !consentId || callbackStatus !== "approved") {
+    if (!consentId) {
+      toast({
+        title: "Erro",
+        description: "Não foi possível encontrar o consentimento.",
+        variant: "destructive",
+      });
       return;
     }
 
-    completeConnection({ bankId, consentId });
-  }, [searchParams, completeConnection]);
+    console.log("completeConnection", consentId);
+    completeConnection({ consentId });
+  }, [completeConnection, consentId]);
 
   const status: Status = useMemo(() => {
     if (completeError) return "error";
@@ -54,9 +61,9 @@ function ConnectBankCallbackPage() {
       case "loading":
         return "Processando sua conexão bancária...";
       case "success":
-        return "Banco conectado com sucesso! Redirecionando para o dashboard...";
+        return "Banco conectado com sucesso!";
     }
-  }, [completeError, isCompleting, status]);
+  }, [completeError?.message, status]);
 
   return (
     <DashboardShell>
@@ -71,7 +78,7 @@ function ConnectBankCallbackPage() {
           <CardContent className="flex flex-col items-center justify-center py-6">
             {status === "loading" && (
               <div className="flex flex-col items-center text-center">
-                <Loader2 className="h-16 w-16 animate-spin text-primary mb-4" />
+                <Spinner size="xl" className="mb-4" />
                 <p>{message}</p>
               </div>
             )}
@@ -93,13 +100,23 @@ function ConnectBankCallbackPage() {
               </div>
             )}
           </CardContent>
-          {(status === "error" || status === "success") && (
-            <div className="flex justify-center p-6">
-              <Button onClick={() => router.push("/")}>
-                Voltar para o Dashboard
-              </Button>
-            </div>
-          )}
+          <div className="flex justify-center gap-4 p-6">
+            {status != "loading" && (
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => router.push("/conectar-banco")}
+                >
+                  {status === "success"
+                    ? "Conectar Novo Banco"
+                    : "Tentar novamente"}
+                </Button>
+                {status === "success" && (
+                  <Button onClick={() => router.push("/")}>Começar!</Button>
+                )}
+              </>
+            )}
+          </div>
         </Card>
       </div>
     </DashboardShell>

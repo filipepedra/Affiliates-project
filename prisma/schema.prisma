@@ -52,12 +52,15 @@ model Transaction {
 }
 
 model Consent {
-  id          String   @id @default(cuid())
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  expiresAt   DateTime
-  status      String // AWAITING_AUTHORIZATION, AUTHORIZED, REJECTED, EXPIRED
+  id          String    @id @default(cuid())
+  consentId   String    @unique
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  expiresAt   DateTime?
+  status      String? // AWAITING_AUTHORIZATION, AUTHORIZED, REJECTED, EXPIRED
   userId      String
-  user        User     @relation(fields: [userId], references: [id])
+  user        User      @relation(fields: [userId], references: [id])
   permissions String[] // Array of permissions granted
+
+  @@unique([userId, consentId])
 }

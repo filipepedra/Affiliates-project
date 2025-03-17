@@ -1,0 +1,92 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^public/service-worker\.js$
+      - id: end-of-file-fixer
+        exclude: ^public/service-worker\.js$
+      - id: check-yaml
+      - id: check-json
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      # TODO: add it back later
+      # - id: no-commit-to-branch
+      #   args: ["--branch", "main", "--branch", "master"]
+      - id: check-merge-conflict
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+        exclude: ^public/service-worker\.js$
+
+  - repo: https://github.com/pre-commit/mirrors-prettier
+    rev: v3.1.0
+    hooks:
+      - id: prettier
+        types_or: [javascript, jsx, ts, tsx, css, scss, json, yaml, markdown]
+        additional_dependencies:
+          - prettier
+          - prettier-plugin-tailwindcss
+        exclude: ^public/service-worker\.js$
+
+  - repo: local
+    hooks:
+      - id: eslint
+        name: ESLint
+        entry: npx eslint
+        language: system
+        types_or: [javascript, jsx, ts, tsx]
+        args: ["--fix"]
+        exclude: ^public/service-worker\.js$
+
+      - id: typescript-check
+        name: TypeScript Check
+        entry: npx tsc
+        language: system
+        pass_filenames: false
+        types_or: [javascript, jsx, ts, tsx]
+        args: ["--noEmit"]
+        exclude: ^public/service-worker\.js$
+
+      - id: prisma-format
+        name: Prisma Format
+        entry: npx prisma format
+        language: system
+        files: schema.prisma
+        pass_filenames: false
+
+      - id: prisma-validate
+        name: Prisma Validate
+        entry: npx prisma validate
+        language: system
+        files: schema.prisma
+        pass_filenames: false
+
+      - id: next-lint
+        name: Next.js Lint
+        entry: npx next lint
+        language: system
+        pass_filenames: false
+        types_or: [javascript, jsx, ts, tsx]
+        exclude: ^public/service-worker\.js$
+
+      - id: check-dependencies
+        name: Check for Duplicate/Conflicting Dependencies
+        entry: npx depcheck --ignores="@types/node"
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: check-circular-deps
+        name: Check for Circular Dependencies
+        entry: npx madge --circular --extensions ts,tsx,js,jsx .
+        language: system
+        pass_filenames: false
+        always_run: true
+        exclude: ^public/service-worker\.js$
+
+      - id: check-bundle-size
+        name: Check Bundle Size
+        entry: npx next build && npx next bundle-analyzer
+        language: system
+        pass_filenames: false
+        stages: [manual]

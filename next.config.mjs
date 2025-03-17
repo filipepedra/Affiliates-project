@@ -4,7 +4,7 @@ import withBundleAnalyzer from "@next/bundle-analyzer";
 let userConfig = undefined;
 try {
   userConfig = await import("./v0-user-next.config");
-} catch (e) {
+} catch {
   // ignore error
 }
 

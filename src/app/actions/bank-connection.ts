@@ -19,7 +19,7 @@ export interface BankConnectionResponse {
 
 // Mock function to simulate Open Finance API calls
 async function simulateOpenFinanceAPI(
-  bankId: string
+  bankId: string,
 ): Promise<{ redirectUrl: string; consentId: string }> {
   // In a real implementation, this would call the actual Open Finance APIs
   // to initiate the consent process and get a redirect URL
@@ -37,7 +37,7 @@ async function simulateOpenFinanceAPI(
 }
 
 export async function initiateBankConnection(
-  formData: FormData
+  formData: FormData,
 ): Promise<BankConnectionResponse> {
   try {
     const bankId = formData.get("bankId") as string;
@@ -74,7 +74,7 @@ export async function initiateBankConnection(
 }
 
 export async function completeBankConnection(
-  formData: FormData
+  formData: FormData,
 ): Promise<BankConnectionResponse> {
   try {
     const bankId = formData.get("bankId") as string;

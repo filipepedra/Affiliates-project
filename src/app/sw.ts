@@ -7,12 +7,12 @@ if (typeof window !== "undefined" && "serviceWorker" in navigator) {
         "/service-worker.js",
         {
           scope: "/",
-        }
+        },
       );
 
       console.log(
         "Service Worker registered successfully:",
-        registration.scope
+        registration.scope,
       );
 
       // Handle updates

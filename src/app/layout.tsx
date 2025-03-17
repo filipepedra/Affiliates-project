@@ -7,17 +7,20 @@ import { ClientProviders } from "@/components/client-providers";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "OpenBank Brasil",
+  title: "Teller",
   description:
     "Sua solução Open Finance para gerenciar todas as suas contas bancárias",
-  applicationName: "OpenBank Brasil",
+  applicationName: "Teller",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "OpenBank Brasil",
+    title: "Teller",
   },
   formatDetection: {
     telephone: false,
+  },
+  icons: {
+    icon: [{ url: "/icons/favicon.ico" }],
   },
 };
 
@@ -37,9 +40,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
-      <head>
-        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-      </head>
+      <head></head>
       <body className={inter.className}>
         <ClientProviders>{children}</ClientProviders>
       </body>

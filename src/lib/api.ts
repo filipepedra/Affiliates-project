@@ -20,7 +20,6 @@ export const setupUser = async (data: SetupUserData) => {
 };
 
 export type ConnectionCallbackData = {
-  bankId: string;
   consentId: string;
 };
 

@@ -1,9 +1,15 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Progress } from "@/components/ui/progress"
+import { useState } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import {
   ShoppingBag,
   Coffee,
@@ -16,7 +22,7 @@ import {
   GraduationCap,
   Plus,
   AlertTriangle,
-} from "lucide-react"
+} from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -24,11 +30,17 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { useToast } from "@/hooks/use-toast"
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
 
 // Category icons mapping
 const categoryIcons = {
@@ -41,7 +53,7 @@ const categoryIcons = {
   Vestuário: Shirt,
   Educação: GraduationCap,
   Café: Coffee,
-}
+};
 
 // Mock data - would come from API in real application
 const budgets = [
@@ -80,37 +92,41 @@ const budgets = [
     spent: 720,
     color: "hsl(var(--chart-5))",
   },
-]
+];
 
 export function CategoryBudgets() {
-  const [budgetsList, setBudgetsList] = useState(budgets)
-  const { toast } = useToast()
+  const [budgetsList] = useState(budgets);
+  const { toast } = useToast();
 
   const handleCreateBudget = () => {
     toast({
       title: "Orçamento criado",
       description: "O novo orçamento foi criado com sucesso.",
-    })
-  }
+    });
+  };
 
-  const getCategoryIcon = (categoryName) => {
-    const IconComponent = categoryIcons[categoryName] || ShoppingBag
-    return <IconComponent className="h-4 w-4" />
-  }
+  const getCategoryIcon = (categoryName: string) => {
+    const IconComponent =
+      categoryIcons[categoryName as keyof typeof categoryIcons] || ShoppingBag;
+    return <IconComponent className="h-4 w-4" />;
+  };
 
-  const getProgressColor = (spent, limit) => {
-    const percentage = (spent / limit) * 100
-    if (percentage < 70) return "bg-green-500"
-    if (percentage < 90) return "bg-yellow-500"
-    return "bg-red-500"
-  }
+  // TODO: fix this
+  // const getProgressColor = (spent: number, limit: number) => {
+  //   const percentage = (spent / limit) * 100;
+  //   if (percentage < 70) return "bg-green-500";
+  //   if (percentage < 90) return "bg-yellow-500";
+  //   return "bg-red-500";
+  // };
 
   return (
     <Card className="h-full">
       <CardHeader className="flex flex-row items-center justify-between">
         <div>
           <CardTitle>Orçamentos</CardTitle>
-          <CardDescription>Gerencie seus limites de gastos por categoria</CardDescription>
+          <CardDescription>
+            Gerencie seus limites de gastos por categoria
+          </CardDescription>
         </div>
         <Dialog>
           <DialogTrigger asChild>
@@ -122,7 +138,9 @@ export function CategoryBudgets() {
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Criar novo orçamento</DialogTitle>
-              <DialogDescription>Defina um limite de gastos para uma categoria</DialogDescription>
+              <DialogDescription>
+                Defina um limite de gastos para uma categoria
+              </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
               <div className="grid gap-2">
@@ -157,8 +175,8 @@ export function CategoryBudgets() {
       <CardContent>
         <div className="space-y-4">
           {budgetsList.map((budget) => {
-            const percentage = Math.round((budget.spent / budget.limit) * 100)
-            const isOverBudget = budget.spent > budget.limit
+            const percentage = Math.round((budget.spent / budget.limit) * 100);
+            const isOverBudget = budget.spent > budget.limit;
 
             return (
               <div key={budget.id} className="space-y-2">
@@ -175,14 +193,26 @@ export function CategoryBudgets() {
                   <div className="text-right">
                     <div className="flex items-center">
                       <span className="text-sm font-medium">
-                        R$ {budget.spent.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                        R${" "}
+                        {budget.spent.toLocaleString("pt-BR", {
+                          minimumFractionDigits: 2,
+                        })}
                       </span>
-                      <span className="mx-1 text-sm text-muted-foreground">/</span>
+                      <span className="mx-1 text-sm text-muted-foreground">
+                        /
+                      </span>
                       <span className="text-sm text-muted-foreground">
-                        R$ {budget.limit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                        R${" "}
+                        {budget.limit.toLocaleString("pt-BR", {
+                          minimumFractionDigits: 2,
+                        })}
                       </span>
                     </div>
-                    <span className={`text-xs ${isOverBudget ? "text-red-500" : "text-muted-foreground"}`}>
+                    <span
+                      className={`text-xs ${
+                        isOverBudget ? "text-red-500" : "text-muted-foreground"
+                      }`}
+                    >
                       {isOverBudget ? (
                         <span className="flex items-center">
                           <AlertTriangle className="mr-1 h-3 w-3" />
@@ -197,14 +227,17 @@ export function CategoryBudgets() {
                 <Progress
                   value={Math.min(percentage, 100)}
                   className="h-2"
-                  indicatorClassName={getProgressColor(budget.spent, budget.limit)}
+                  // TODO: fix this
+                  // indicatorClassName={getProgressColor(
+                  //   budget.spent,
+                  //   budget.limit,
+                  // )}
                 />
               </div>
-            )
+            );
           })}
         </div>
       </CardContent>
     </Card>
-  )
+  );
 }
-

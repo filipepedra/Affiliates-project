@@ -1,9 +1,15 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { useState } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   ShoppingBag,
   Coffee,
@@ -17,9 +23,22 @@ import {
   Plane,
   Search,
   ArrowUpDown,
-} from "lucide-react"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+} from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 // Category icons mapping
 const categoryIcons = {
@@ -33,7 +52,7 @@ const categoryIcons = {
   Educação: GraduationCap,
   Viagem: Plane,
   Café: Coffee,
-}
+} as const;
 
 // Mock data - would come from API in real application
 const transactions = [
@@ -127,36 +146,41 @@ const transactions = [
     bank: "Itaú",
     paymentMethod: "Cartão de crédito",
   },
-]
+];
 
 export function CategoryTransactions() {
-  const [searchTerm, setSearchTerm] = useState("")
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
-  const [selectedBank, setSelectedBank] = useState<string | null>(null)
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc")
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedBank, setSelectedBank] = useState<string | null>(null);
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
 
-  const categories = [...new Set(transactions.map((t) => t.category))]
-  const banks = [...new Set(transactions.map((t) => t.bank))]
+  const categories = Array.from(new Set(transactions.map((t) => t.category)));
+  const banks = Array.from(new Set(transactions.map((t) => t.bank)));
 
   const filteredTransactions = transactions
-    .filter((t) => (searchTerm ? t.description.toLowerCase().includes(searchTerm.toLowerCase()) : true))
+    .filter((t) =>
+      searchTerm
+        ? t.description.toLowerCase().includes(searchTerm.toLowerCase())
+        : true,
+    )
     .filter((t) => (selectedCategory ? t.category === selectedCategory : true))
     .filter((t) => (selectedBank ? t.bank === selectedBank : true))
     .sort((a, b) => {
       if (sortDirection === "asc") {
-        return a.amount - b.amount
+        return a.amount - b.amount;
       } else {
-        return b.amount - a.amount
+        return b.amount - a.amount;
       }
-    })
+    });
 
-  const getCategoryIcon = (categoryName) => {
-    const IconComponent = categoryIcons[categoryName] || ShoppingBag
-    return <IconComponent className="h-4 w-4" />
-  }
+  const getCategoryIcon = (categoryName: string) => {
+    const IconComponent =
+      categoryIcons[categoryName as keyof typeof categoryIcons] || ShoppingBag;
+    return <IconComponent className="h-4 w-4" />;
+  };
 
-  const getCategoryColor = (categoryName) => {
-    const categoryIndex = categories.indexOf(categoryName)
+  const getCategoryColor = (categoryName: string) => {
+    const categoryIndex = categories.indexOf(categoryName);
     const colors = [
       "hsl(var(--chart-1))",
       "hsl(var(--chart-2))",
@@ -166,15 +190,17 @@ export function CategoryTransactions() {
       "hsl(var(--chart-6), 70%, 50%)",
       "hsl(var(--chart-7), 70%, 50%)",
       "hsl(var(--chart-8), 70%, 50%)",
-    ]
-    return colors[categoryIndex % colors.length]
-  }
+    ];
+    return colors[categoryIndex % colors.length];
+  };
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Transações por Categoria</CardTitle>
-        <CardDescription>Visualize e filtre suas transações por categoria</CardDescription>
+        <CardDescription>
+          Visualize e filtre suas transações por categoria
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="mb-4 flex flex-col gap-4 sm:flex-row">
@@ -188,7 +214,10 @@ export function CategoryTransactions() {
             />
           </div>
 
-          <Select value={selectedCategory || "all"} onValueChange={(value) => setSelectedCategory(value || null)}>
+          <Select
+            value={selectedCategory || "all"}
+            onValueChange={(value) => setSelectedCategory(value || null)}
+          >
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Categoria" />
             </SelectTrigger>
@@ -205,7 +234,10 @@ export function CategoryTransactions() {
             </SelectContent>
           </Select>
 
-          <Select value={selectedBank || "all"} onValueChange={(value) => setSelectedBank(value || null)}>
+          <Select
+            value={selectedBank || "all"}
+            onValueChange={(value) => setSelectedBank(value || null)}
+          >
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Banco" />
             </SelectTrigger>
@@ -222,7 +254,9 @@ export function CategoryTransactions() {
           <Button
             variant="outline"
             size="icon"
-            onClick={() => setSortDirection(sortDirection === "asc" ? "desc" : "asc")}
+            onClick={() =>
+              setSortDirection(sortDirection === "asc" ? "desc" : "asc")
+            }
           >
             <ArrowUpDown className="h-4 w-4" />
           </Button>
@@ -247,7 +281,11 @@ export function CategoryTransactions() {
                       <div className="flex items-center">
                         <div
                           className="mr-2 flex h-6 w-6 items-center justify-center rounded-full"
-                          style={{ backgroundColor: getCategoryColor(transaction.category) }}
+                          style={{
+                            backgroundColor: getCategoryColor(
+                              transaction.category,
+                            ),
+                          }}
                         >
                           {getCategoryIcon(transaction.category)}
                         </div>
@@ -255,10 +293,15 @@ export function CategoryTransactions() {
                       </div>
                     </TableCell>
                     <TableCell>{transaction.description}</TableCell>
-                    <TableCell>{new Date(transaction.date).toLocaleDateString("pt-BR")}</TableCell>
+                    <TableCell>
+                      {new Date(transaction.date).toLocaleDateString("pt-BR")}
+                    </TableCell>
                     <TableCell>{transaction.bank}</TableCell>
                     <TableCell className="text-right font-medium">
-                      R$ {transaction.amount.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                      R${" "}
+                      {transaction.amount.toLocaleString("pt-BR", {
+                        minimumFractionDigits: 2,
+                      })}
                     </TableCell>
                   </TableRow>
                 ))
@@ -274,6 +317,5 @@ export function CategoryTransactions() {
         </div>
       </CardContent>
     </Card>
-  )
+  );
 }
-
