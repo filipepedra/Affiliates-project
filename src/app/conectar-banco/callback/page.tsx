@@ -18,6 +18,21 @@ import { useBankConnection } from "@/hooks/use-bank-connection";
 import { useRouter } from "next/navigation";
 import { toast } from "@/hooks/use-toast";
 import { Spinner } from "@/components/ui/spinner";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import type { Consent } from "@/open-finance/api";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useConsents } from "@/hooks/use-consents";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 type Status = "loading" | "success" | "error";
 
@@ -26,12 +41,45 @@ type Status = "loading" | "success" | "error";
 function ConnectBankCallbackPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { completeConnection, isCompleting, completeError } =
-    useBankConnection();
-  const consentId = useMemo(() => searchParams.get("state"), [searchParams]);
+  const {
+    completeConnection,
+    isCompleting,
+    completeError,
+    connectBank,
+    isConnecting,
+  } = useBankConnection();
+  const { user } = useCurrentUser();
+
+  const {
+    consents = [],
+    isLoading: isLoadingConsents,
+    error,
+  } = useConsents(user?.cpfNumbers);
+
+  useEffect(() => {
+    if (error) {
+      console.error("Error fetching consents:", error);
+      toast({
+        title: "Erro",
+        description: "Não foi possível carregar as conexões bancárias.",
+        variant: "destructive",
+      });
+    }
+  }, [error]);
+
+  const handleConnectBank = () => {
+    if (!user) {
+      // Should never happen
+      throw new Error("User not found");
+    }
+
+    connectBank(user.cpfNumbers);
+  };
 
   // TODO: figure out why this is called twice
   useEffect(() => {
+    const consentId = searchParams.get("state");
+
     if (!consentId) {
       toast({
         title: "Erro",
@@ -43,7 +91,8 @@ function ConnectBankCallbackPage() {
 
     console.log("completeConnection", consentId);
     completeConnection({ consentId });
-  }, [completeConnection, consentId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const status: Status = useMemo(() => {
     if (completeError) return "error";
@@ -67,7 +116,7 @@ function ConnectBankCallbackPage() {
 
   return (
     <DashboardShell>
-      <div className="mx-auto max-w-md">
+      <div className="mx-auto max-w-2xl">
         <Card>
           <CardHeader>
             <CardTitle>Conexão Bancária</CardTitle>
@@ -105,7 +154,8 @@ function ConnectBankCallbackPage() {
               <>
                 <Button
                   variant="secondary"
-                  onClick={() => router.push("/conectar-banco")}
+                  loading={isConnecting}
+                  onClick={handleConnectBank}
                 >
                   {status === "success"
                     ? "Conectar Novo Banco"
@@ -117,6 +167,86 @@ function ConnectBankCallbackPage() {
               </>
             )}
           </div>
+        </Card>
+      </div>
+      <div className="mx-auto max-w-2xl mt-4 md:mt-8">
+        <Card>
+          <CardHeader>
+            <CardTitle>Conexões Disponíveis</CardTitle>
+            <CardDescription>
+              Lista de conexões bancárias ativas
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoadingConsents ? (
+              <div className="flex justify-center py-4">
+                <Spinner size="lg" />
+              </div>
+            ) : consents.length === 0 ? (
+              <div className="text-center py-4 text-muted-foreground">
+                Nenhuma conexão bancária encontrada
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Banco</TableHead>
+                    <TableHead>Data de Criação</TableHead>
+                    <TableHead className="text-right">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {consents.map((consent: Consent) => (
+                    <TableRow key={consent.consentId}>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <Avatar className="h-8 w-8">
+                            {consent.organizationLogo && (
+                              <AvatarImage
+                                src={consent.organizationLogo}
+                                alt={consent.organizationName}
+                              />
+                            )}
+                            <AvatarFallback>
+                              {consent.organizationName
+                                .split(" ")
+                                .map((n: string) => n[0])
+                                .join("")}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="font-medium">
+                            {consent.organizationName}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {format(
+                          new Date(consent.creationDateTime),
+                          "dd/MM/yyyy",
+                          {
+                            locale: ptBR,
+                          },
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Badge
+                          variant={
+                            consent.status === "AUTHORISED"
+                              ? "success"
+                              : "secondary"
+                          }
+                        >
+                          {consent.status === "AUTHORISED"
+                            ? "Ativo"
+                            : "Pendente"}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
         </Card>
       </div>
     </DashboardShell>

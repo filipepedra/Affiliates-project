@@ -1,21 +1,21 @@
 "use client";
 
+import { setupUser } from "@/lib/api";
 import { useUser } from "@clerk/nextjs";
-import { redirect, useRouter } from "next/navigation";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { getCurrentUser, setupUser } from "@/lib/api";
-import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { useMutation } from "@tanstack/react-query";
+import { redirect, useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
 import InputMask from "react-input-mask";
+import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
-  CardDescription,
 } from "@/components/ui/card";
 import {
   Form,
@@ -26,6 +26,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Spinner } from "@/components/ui/spinner";
+import { useCurrentUser } from "@/hooks/use-current-user";
 
 const formSchema = z.object({
   cpf: z
@@ -42,10 +43,7 @@ export default function WelcomePage() {
   const { user: clerkUser, isLoaded } = useUser();
   const router = useRouter();
 
-  const { data: user, isLoading } = useQuery({
-    queryKey: ["user"],
-    queryFn: getCurrentUser,
-  });
+  const { user, isLoading } = useCurrentUser();
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),

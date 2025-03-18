@@ -3,18 +3,25 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { X, Loader2 } from "lucide-react";
+import { X } from "lucide-react";
 import { useBankConnection } from "@/hooks/use-bank-connection";
+import { useCurrentUser } from "@/hooks/use-current-user";
 
 export function WelcomeBanner() {
   const [isVisible, setIsVisible] = useState(true);
   const { connectBank, isConnecting } = useBankConnection();
+  const { user } = useCurrentUser();
 
   const handleConnectBank = () => {
-    connectBank("09312844903");
+    if (!user) {
+      // Should never happen
+      throw new Error("User not found");
+    }
+
+    connectBank(user.cpfNumbers);
   };
 
-  if (!isVisible) {
+  if (!isVisible || !user) {
     return null;
   }
 
@@ -33,16 +40,9 @@ export function WelcomeBanner() {
             variant="secondary"
             className="text-primary"
             onClick={handleConnectBank}
-            disabled={isConnecting}
+            loading={isConnecting}
           >
-            {isConnecting ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Conectando...
-              </>
-            ) : (
-              "Conectar Banco"
-            )}
+            Conectar Banco
           </Button>
         </div>
         <Button

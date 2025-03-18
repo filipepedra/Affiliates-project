@@ -7,17 +7,13 @@ import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { RecentTransactions } from "@/components/recent-transactions";
 import { SpendingCategories } from "@/components/spending-categories";
 import { withAuth } from "@/hoc/withAuth";
-import { useQuery } from "@tanstack/react-query";
-import { getCurrentUser } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCurrentUser } from "@/hooks/use-current-user";
 
 function DashboardPage() {
   const router = useRouter();
-  const { data: user, isLoading } = useQuery({
-    queryKey: ["user"],
-    queryFn: getCurrentUser,
-  });
+  const { user, isLoading } = useCurrentUser();
 
   // If user exists but has no CPF, redirect to welcome page
   if (!isLoading && (!user || !user?.cpf)) {
