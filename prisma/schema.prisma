@@ -13,6 +13,29 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum TransactionCreditDebitType {
+  CREDITO
+  DEBITO
+}
+
+enum TransactionPersonType {
+  PESSOA_NATURAL
+  PESSOA_JURIDICA
+}
+
+enum ConsentStatus {
+  AWAITING_AUTHORIZATION
+  AUTHORISED
+  // TODO: confirm if this is correct
+  REJECTED
+  EXPIRED
+}
+
+enum DocumentType {
+  CPF
+  CNPJ
+}
+
 model User {
   id        String    @id @default(cuid())
   clerkId   String    @unique
@@ -26,41 +49,89 @@ model User {
 }
 
 model Account {
-  id            String        @id @default(cuid())
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  accountNumber String
-  accountType   String
-  balance       Float
-  currency      String        @default("BRL")
-  bankId        String
-  userId        String
-  user          User          @relation(fields: [userId], references: [id])
-  transactions  Transaction[]
+  // Internal ID
+  id                                  String        @id @default(cuid())
+  // External ID
+  accountId                           String        @unique
+  createdAt                           DateTime      @default(now())
+  updatedAt                           DateTime      @updatedAt
+  brandName                           String
+  companyCnpj                         String
+  type                                String
+  compeCode                           String
+  number                              String
+  checkDigit                          String
+  branchCode                          String
+  subtype                             String?
+  currency                            String        @default("BRL")
+  availableAmount                     Float         @default(0)
+  availableAmountCurrency             String        @default("BRL")
+  blockedAmount                       Float         @default(0)
+  blockedAmountCurrency               String        @default("BRL")
+  automaticallyInvestedAmount         Float         @default(0)
+  automaticallyInvestedAmountCurrency String        @default("BRL")
+  balanceUpdateDateTime               DateTime?
+  userId                              String
+  user                                User          @relation(fields: [userId], references: [id])
+  transactions                        Transaction[]
+  // Used for consent scope
+  consentId                           String
+  consent                             Consent       @relation(fields: [consentId], references: [id])
 }
 
 model Transaction {
-  id          String   @id @default(cuid())
-  createdAt   DateTime @default(now())
-  amount      Float
-  currency    String   @default("BRL")
-  description String?
-  type        String // DEBIT or CREDIT
-  status      String // PENDING, COMPLETED, FAILED
-  accountId   String
-  account     Account  @relation(fields: [accountId], references: [id])
+  // Internal ID
+  id                             String                     @id @default(cuid())
+  // External ID
+  transactionId                  String                     @unique
+  createdAt                      DateTime                   @default(now())
+  updatedAt                      DateTime                   @updatedAt
+  completedAuthorisedPaymentType String
+  creditDebitType                TransactionCreditDebitType
+  transactionName                String
+  type                           String
+  amount                         Float
+  currency                       String                     @default("BRL")
+  transactionDateTime            DateTime
+  // Party (counterpart) information
+  partieCnpjCpf                  String
+  partiePersonType               TransactionPersonType
+  partieCompeCode                String
+  partieBranchCode               String
+  partieNumber                   String
+  partieCheckDigit               String
+  // Relations
+  accountId                      String
+  account                        Account                    @relation(fields: [accountId], references: [id])
 }
 
 model Consent {
-  id          String    @id @default(cuid())
-  consentId   String    @unique
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  expiresAt   DateTime?
-  status      String? // AWAITING_AUTHORIZATION, AUTHORIZED, REJECTED, EXPIRED
-  userId      String
-  user        User      @relation(fields: [userId], references: [id])
-  permissions String[] // Array of permissions granted
+  // Internal ID
+  id                   String         @id @default(cuid())
+  // Used for consent scope (in the payload it will be the "id" field)
+  consentId            String         @unique
+  // External ID URN (in the payload it will be the "consentId" field)
+  consentIdUrn         String         @unique
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  status               ConsentStatus?
+  statusUpdateDateTime DateTime?
+  userId               String
+  user                 User           @relation(fields: [userId], references: [id])
+  permissions          String[] // Array of permissions granted
+  creationDateTime     DateTime       @default(now())
+  // Document number
+  loggedUserDocumentId String?
+  // Document type
+  loggedUserRel        DocumentType?
+  kind                 String?
+  brandId              String?
+  clientId             String?
+  organizationName     String?
+  organizationLogo     String?
+  consentTerm          Int?
+  consentTermUnit      String?
+  Account              Account[]
 
   @@unique([userId, consentId])
 }

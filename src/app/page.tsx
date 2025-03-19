@@ -10,18 +10,24 @@ import { withAuth } from "@/hoc/withAuth";
 import { useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useConsents } from "@/hooks/use-consents";
 
 function DashboardPage() {
   const router = useRouter();
   const { user, isLoading } = useCurrentUser();
+  const { consents, isLoading: isConsentsLoading } = useConsents();
 
   // If user exists but has no CPF, redirect to welcome page
   if (!isLoading && (!user || !user?.cpf)) {
     router.push("/welcome");
   }
 
+  if (!isConsentsLoading && consents?.length === 0) {
+    router.push("/conectar-banco");
+  }
+
   // Show loading state while fetching user data
-  if (isLoading) {
+  if (isLoading || isConsentsLoading) {
     return (
       <DashboardShell>
         <div className="space-y-6">

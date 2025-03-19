@@ -8,12 +8,21 @@ import { SplashScreen } from "@/components/splash-screen";
 import { NetworkStatus } from "@/components/network-status";
 import { Suspense } from "react";
 import { UserButton } from "@clerk/nextjs";
+import { usePathname } from "next/navigation";
 
 interface DashboardShellProps {
   children: React.ReactNode;
 }
 
 export function DashboardShell({ children }: DashboardShellProps) {
+  const pathname = usePathname();
+  const hideMobileNavPaths = [
+    "/welcome",
+    "/conectar-banco",
+    "/conectar-banco/callback",
+  ];
+  const showMobileNav = !hideMobileNavPaths.includes(pathname);
+
   return (
     <div className="flex min-h-screen flex-col">
       <SplashScreen />
@@ -32,7 +41,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
       <main className="flex-1 container px-3 md:px-8 py-6 pb-20 md:pb-6">
         <Suspense fallback={<div>Carregando...</div>}>{children}</Suspense>
       </main>
-      <MobileNav />
+      {showMobileNav && <MobileNav />}
       <PWAInstallPrompt />
       <NetworkStatus />
       <footer className="border-t py-6 hidden md:block">

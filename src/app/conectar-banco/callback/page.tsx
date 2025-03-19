@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { useSearchParams } from "next/navigation";
 import { withAuth } from "@/hoc/withAuth";
 import { DashboardShell } from "@/components/dashboard-shell";
 import {
@@ -19,7 +18,6 @@ import { useRouter } from "next/navigation";
 import { toast } from "@/hooks/use-toast";
 import { Spinner } from "@/components/ui/spinner";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import type { Consent } from "@/open-finance/api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -39,33 +37,28 @@ type Status = "loading" | "success" | "error";
 // Example callback URL:
 // http://localhost:3000/conectar-banco/callback?state=(consentId)&ticket=(token)
 function ConnectBankCallbackPage() {
-  const searchParams = useSearchParams();
   const router = useRouter();
-  const {
-    completeConnection,
-    isCompleting,
-    completeError,
-    connectBank,
-    isConnecting,
-  } = useBankConnection();
+  const { connectBank, isConnecting } = useBankConnection();
   const { user } = useCurrentUser();
 
   const {
-    consents = [],
-    isLoading: isLoadingConsents,
-    error,
-  } = useConsents(user?.cpfNumbers);
+    consents,
+    isLoading,
+    syncConsents,
+    isSyncingConsents,
+    syncConsentsError,
+  } = useConsents();
 
   useEffect(() => {
-    if (error) {
-      console.error("Error fetching consents:", error);
+    if (syncConsentsError) {
+      console.error("Error fetching consents:", syncConsentsError);
       toast({
         title: "Erro",
         description: "Não foi possível carregar as conexões bancárias.",
         variant: "destructive",
       });
     }
-  }, [error]);
+  }, [syncConsentsError]);
 
   const handleConnectBank = () => {
     if (!user) {
@@ -76,35 +69,23 @@ function ConnectBankCallbackPage() {
     connectBank(user.cpfNumbers);
   };
 
-  // TODO: figure out why this is called twice
   useEffect(() => {
-    const consentId = searchParams.get("state");
-
-    if (!consentId) {
-      toast({
-        title: "Erro",
-        description: "Não foi possível encontrar o consentimento.",
-        variant: "destructive",
-      });
-      return;
+    if (user?.cpfNumbers) {
+      syncConsents(user.cpfNumbers);
     }
-
-    console.log("completeConnection", consentId);
-    completeConnection({ consentId });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [syncConsents, user?.cpfNumbers]);
 
   const status: Status = useMemo(() => {
-    if (completeError) return "error";
-    if (isCompleting) return "loading";
+    if (syncConsentsError) return "error";
+    if (isSyncingConsents) return "loading";
     return "success";
-  }, [completeError, isCompleting]);
+  }, [syncConsentsError, isSyncingConsents]);
 
   const message = useMemo(() => {
     switch (status) {
       case "error":
         return (
-          completeError?.message ||
+          syncConsentsError?.message ||
           "Ocorreu um erro ao processar a conexão. Tente novamente."
         );
       case "loading":
@@ -112,7 +93,7 @@ function ConnectBankCallbackPage() {
       case "success":
         return "Banco conectado com sucesso!";
     }
-  }, [completeError?.message, status]);
+  }, [syncConsentsError?.message, status]);
 
   return (
     <DashboardShell>
@@ -178,11 +159,11 @@ function ConnectBankCallbackPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {isLoadingConsents ? (
+            {isLoading || isSyncingConsents ? (
               <div className="flex justify-center py-4">
                 <Spinner size="lg" />
               </div>
-            ) : consents.length === 0 ? (
+            ) : consents?.length === 0 ? (
               <div className="text-center py-4 text-muted-foreground">
                 Nenhuma conexão bancária encontrada
               </div>
@@ -196,7 +177,7 @@ function ConnectBankCallbackPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {consents.map((consent: Consent) => (
+                  {consents.map((consent) => (
                     <TableRow key={consent.consentId}>
                       <TableCell>
                         <div className="flex items-center gap-3">
@@ -204,18 +185,18 @@ function ConnectBankCallbackPage() {
                             {consent.organizationLogo && (
                               <AvatarImage
                                 src={consent.organizationLogo}
-                                alt={consent.organizationName}
+                                alt={consent.organizationName ?? ""}
                               />
                             )}
                             <AvatarFallback>
                               {consent.organizationName
-                                .split(" ")
+                                ?.split(" ")
                                 .map((n: string) => n[0])
                                 .join("")}
                             </AvatarFallback>
                           </Avatar>
                           <span className="font-medium">
-                            {consent.organizationName}
+                            {consent.organizationName ?? "-"}
                           </span>
                         </div>
                       </TableCell>

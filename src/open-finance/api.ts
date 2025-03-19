@@ -1,5 +1,6 @@
 import axios from "axios";
 import { tokenManager } from "./tokenManager";
+import { openFinanceTokenManager } from "./openFinanceTokenManager";
 
 const baseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
 const consentBaseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT;
@@ -54,7 +55,7 @@ export type Consent = {
   loggedUser: {
     document: {
       identification: string;
-      rel: string;
+      rel: "CPF" | "CNPJ";
     };
   };
   kind: string;
@@ -90,3 +91,169 @@ export async function getConsentList(cpf: string) {
     throw error;
   }
 }
+
+export type Resources = {
+  resourceId: string;
+  type:
+    | "ACCOUNT"
+    | "CREDIT_CARD_ACCOUNT"
+    | "CREDIT_FIXED_INCOME"
+    | "BANK_FIXED_INCOME"
+    | "VARIABLE_INCOME";
+  status: "AVAILABLE" | "UNAVAILABLE";
+};
+
+export async function getAvailableResources(consentId: string) {
+  try {
+    const token = await openFinanceTokenManager.getToken(consentId);
+    const { data } = await axios.get<Resources[]>(
+      `${baseURL}/api/open-keys/resources/v3/resources`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+    return data;
+  } catch (error) {
+    console.error("[getAvailableResources] Error fetching resources", error);
+    throw error;
+  }
+}
+
+export type Account = {
+  accountId: string;
+  brandName: string;
+  companyCnpj: string;
+  type: string;
+  compeCode: string;
+  number: string;
+  checkDigit: string;
+  branchCode: string;
+};
+
+export type AccountDetails = Omit<
+  Account,
+  "accountId" | "brandName" | "companyCnpj"
+> & {
+  subtype: string;
+  currency: string;
+};
+
+export type AccountBalance = {
+  availableAmount: {
+    amount: string;
+    currency: string;
+  };
+  blockedAmount: {
+    amount: string;
+    currency: string;
+  };
+  automaticallyInvestedAmount: {
+    amount: string;
+    currency: string;
+  };
+  updateDateTime: string;
+};
+
+export type Transaction = {
+  transactionId: string;
+  completedAuthorisedPaymentType: string;
+  creditDebitType: "CREDITO" | "DEBITO";
+  transactionName: string;
+  type: string;
+  transactionAmount: {
+    amount: string;
+    currency: string;
+  };
+  transactionDateTime: string;
+  partieCnpjCpf: string;
+  partiePersonType: "PESSOA_NATURAL" | "PESSOA_JURIDICA";
+  partieCompeCode: string;
+  partieBranchCode: string;
+  partieNumber: string;
+  partieCheckDigit: string;
+};
+
+export const accountsApi = {
+  getAllAccounts: async (consentId: string) => {
+    try {
+      const token = await openFinanceTokenManager.getToken(consentId);
+      const { data } = await axios.get<Account[]>(
+        `${baseURL}/api/open-keys/accounts/v2/accounts`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data;
+    } catch (error) {
+      console.error(
+        "[accountsApi.getAllAccounts] Error fetching accounts",
+        error,
+      );
+      throw error;
+    }
+  },
+  getAccountById: async (consentId: string, accountId: string) => {
+    try {
+      const token = await openFinanceTokenManager.getToken(consentId);
+      const { data } = await axios.get<AccountDetails>(
+        `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data;
+    } catch (error) {
+      console.error(
+        "[accountsApi.getAccountById] Error fetching account",
+        error,
+      );
+      throw error;
+    }
+  },
+  getBalance: async (consentId: string, accountId: string) => {
+    try {
+      const token = await openFinanceTokenManager.getToken(consentId);
+      const { data } = await axios.get<AccountBalance>(
+        `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/balances`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data;
+    } catch (error) {
+      console.error(
+        "[accountsApi.getAccountBalance] Error fetching account balance",
+        error,
+      );
+      throw error;
+    }
+  },
+  getTransactions: async (consentId: string, accountId: string) => {
+    try {
+      const token = await openFinanceTokenManager.getToken(consentId);
+      const { data } = await axios.get<Transaction[]>(
+        `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/transactions`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data;
+    } catch (error) {
+      console.error(
+        "[accountsApi.getTransactions] Error fetching transactions",
+        error,
+      );
+      throw error;
+    }
+  },
+};

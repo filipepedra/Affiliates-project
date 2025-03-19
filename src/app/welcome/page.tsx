@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/form";
 import { Spinner } from "@/components/ui/spinner";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { DashboardShell } from "@/components/dashboard-shell";
 
 const formSchema = z.object({
   cpf: z
@@ -52,7 +53,7 @@ export default function WelcomePage() {
   const setupMutation = useMutation({
     mutationFn: setupUser,
     onSuccess: () => {
-      router.push("/");
+      router.push("/conectar-banco");
     },
   });
 
@@ -67,11 +68,11 @@ export default function WelcomePage() {
   }
 
   if (user?.cpf) {
-    redirect("/");
+    redirect("/conectar-banco");
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
+    <DashboardShell>
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-center">
@@ -115,16 +116,14 @@ export default function WelcomePage() {
               <Button
                 type="submit"
                 className="w-full"
-                disabled={setupMutation.isPending}
+                loading={setupMutation.isPending}
               >
-                {setupMutation.isPending
-                  ? "Criando conta..."
-                  : "Completar cadastro"}
+                Completar cadastro
               </Button>
             </form>
           </Form>
         </CardContent>
       </Card>
-    </div>
+    </DashboardShell>
   );
 }
