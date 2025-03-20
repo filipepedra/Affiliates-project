@@ -1,8 +1,8 @@
 import axios from "axios";
 
 const baseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
-const clientId = process.env.NEXT_PUBLIC_OPENFINANCE_CLIENT_ID;
-const clientSecret = process.env.NEXT_PUBLIC_OPENFINANCE_CLIENT_SECRET;
+const clientId = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_ID;
+const clientSecret = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_SECRET;
 
 export type OpenFinanceTokenResponse = {
   upgraded: boolean;
@@ -22,20 +22,25 @@ export type OpenFinanceTokenResponse = {
 export async function requestOpenFinanceToken(
   consentScope: string,
 ): Promise<OpenFinanceTokenResponse> {
+  if (!clientId || !clientSecret) {
+    throw new Error("OpenFinance client credentials are not configured");
+  }
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    scope: `consent:${consentScope}`,
+  });
+
   const resp = await axios.post<OpenFinanceTokenResponse>(
     `${baseURL}/api/open-keys/token`,
-    {
-      client_id: clientId,
-      client_secret: clientSecret,
-      scope: `consent:${consentScope}`,
-    },
+    params,
     {
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
       },
     },
   );
-  console.log("requestOpenFinanceToken", { resp });
   return resp.data;
 }
 
@@ -44,16 +49,16 @@ class OpenFinanceTokenManager {
   private refreshToken: string | null = null;
   private expiresAt: number | null = null;
   private refreshTimeoutId: NodeJS.Timeout | null = null;
-  private consentScope: string | null = null;
+  private readonly consentScope: string;
 
   // Buffer time (in ms) before token expiration to trigger refresh
   private static REFRESH_BUFFER = 60000; // 1 minute
 
-  private async refreshAccessToken(): Promise<void> {
-    if (!this.consentScope) {
-      throw new Error("Consent scope is not set");
-    }
+  constructor(consentScope: string) {
+    this.consentScope = consentScope;
+  }
 
+  private async refreshAccessToken(): Promise<void> {
     try {
       const response = await requestOpenFinanceToken(this.consentScope);
       this.setTokenFromResponse(response);
@@ -83,8 +88,7 @@ class OpenFinanceTokenManager {
     );
   }
 
-  public async getToken(consentScope: string): Promise<string> {
-    this.consentScope = consentScope;
+  public async getToken(): Promise<string> {
     // If we don't have a token or it's expired, get a new one
     if (!this.token || !this.expiresAt || Date.now() >= this.expiresAt) {
       await this.refreshAccessToken();
@@ -106,5 +110,35 @@ class OpenFinanceTokenManager {
   }
 }
 
-// Export a singleton instance
-export const openFinanceTokenManager = new OpenFinanceTokenManager();
+// Create a factory to manage token manager instances
+class OpenFinanceTokenManagerFactory {
+  private static instances: Map<string, OpenFinanceTokenManager> = new Map();
+
+  public static getInstance(consentScope: string): OpenFinanceTokenManager {
+    if (!this.instances.has(consentScope)) {
+      this.instances.set(
+        consentScope,
+        new OpenFinanceTokenManager(consentScope),
+      );
+    }
+    return this.instances.get(consentScope)!;
+  }
+
+  public static cleanup(consentScope: string): void {
+    const instance = this.instances.get(consentScope);
+    if (instance) {
+      instance.cleanup();
+      this.instances.delete(consentScope);
+    }
+  }
+
+  public static cleanupAll(): void {
+    Array.from(this.instances.values()).forEach((instance) => {
+      instance.cleanup();
+    });
+    this.instances.clear();
+  }
+}
+
+// Export the factory instead of a singleton instance
+export { OpenFinanceTokenManagerFactory as openFinanceTokenManager };

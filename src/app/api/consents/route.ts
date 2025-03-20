@@ -131,6 +131,7 @@ export async function GET() {
 
     const consents = await prisma.consent.findMany({
       where: { userId: dbUser.id },
+      orderBy: [{ statusUpdateDateTime: "desc" }, { status: "asc" }],
     });
 
     return NextResponse.json(consents);

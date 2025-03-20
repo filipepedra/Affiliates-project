@@ -4,14 +4,17 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 
 // Update account balance from Open Finance API
-export async function POST({ params }: { params: { accountId: string } }) {
+export async function POST(
+  request: Request,
+  context: { params: { accountId: string } },
+) {
   try {
     const session = await auth();
     if (!session?.userId) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
 
-    const { accountId } = params;
+    const { accountId } = context.params;
 
     // Get user from database and verify account belongs to user
     const dbUser = await prisma.user.findUnique({
@@ -47,16 +50,16 @@ export async function POST({ params }: { params: { accountId: string } }) {
     const updatedAccount = await prisma.account.update({
       where: { accountId },
       data: {
-        availableAmount: parseFloat(balance.availableAmount.amount),
-        availableAmountCurrency: balance.availableAmount.currency,
-        blockedAmount: parseFloat(balance.blockedAmount.amount),
-        blockedAmountCurrency: balance.blockedAmount.currency,
+        availableAmount: parseFloat(balance?.availableAmount?.amount || "0"),
+        availableAmountCurrency: balance?.availableAmount?.currency,
+        blockedAmount: parseFloat(balance?.blockedAmount?.amount || "0"),
+        blockedAmountCurrency: balance?.blockedAmount?.currency,
         automaticallyInvestedAmount: parseFloat(
-          balance.automaticallyInvestedAmount.amount,
+          balance?.automaticallyInvestedAmount?.amount || "0",
         ),
         automaticallyInvestedAmountCurrency:
-          balance.automaticallyInvestedAmount.currency,
-        balanceUpdateDateTime: new Date(balance.updateDateTime),
+          balance?.automaticallyInvestedAmount?.currency,
+        balanceUpdateDateTime: balance?.updateDateTime,
       },
       include: {
         consent: {

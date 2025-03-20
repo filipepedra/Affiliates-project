@@ -58,8 +58,10 @@ export interface SyncAccountsResponse {
 }
 
 // Sync accounts from the Open Finance API to the database
-export const syncAccounts = async (): Promise<SyncAccountsResponse> => {
-  const response = await api.post("/accounts");
+export const syncAccounts = async (
+  consentId: string,
+): Promise<SyncAccountsResponse> => {
+  const response = await api.post("/accounts", { consentId });
   return response.data;
 };
 
@@ -69,8 +71,16 @@ export const getAccounts = async (): Promise<AccountWithLogo[]> => {
   return response.data;
 };
 
-export const syncAccountBalance = async (accountId: string) => {
-  const response = await api.post<AccountWithLogo>(
+export interface SyncAccountBalanceResponse {
+  message: string;
+  account: AccountWithLogo;
+}
+
+// Sync account balance from the Open Finance API to the database
+export const syncAccountBalance = async (
+  accountId: string,
+): Promise<SyncAccountBalanceResponse> => {
+  const response = await api.post<SyncAccountBalanceResponse>(
     `/accounts/${accountId}/balances`,
   );
   return response.data;

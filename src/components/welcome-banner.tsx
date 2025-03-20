@@ -29,10 +29,10 @@ export function WelcomeBanner() {
     <Card className="mb-6 bg-primary text-primary-foreground relative">
       <CardContent className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold">Bem-vindo ao OpenBank Brasil</h2>
+          <h2 className="text-xl font-bold">Bem-vindo ao Teller</h2>
           <p className="mt-2">
-            Conecte suas contas bancárias e tenha uma visão completa das suas
-            finanças.
+            Você ainda não tem nenhuma conta bancária conectada. Conecte suas
+            contas bancárias e tenha uma visão completa das suas finanças.
           </p>
         </div>
         <div className="flex gap-4 w-full sm:w-auto">

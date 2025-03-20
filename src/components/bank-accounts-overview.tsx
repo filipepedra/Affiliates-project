@@ -8,51 +8,46 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { useAccounts } from "@/hooks/use-accounts";
 import { useToast } from "@/hooks/use-toast";
-import { BanknoteIcon as Bank } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { getBankNameDetails } from "@/lib/bank-helper";
 
-// Mock data - would come from API in real application
-const bankAccounts = [
-  {
-    id: "1",
-    bankName: "Banco do Brasil",
-    accountType: "Conta Corrente",
-    accountNumber: "****1234",
-    balance: 5678.9,
-    color: "#0070af",
-  },
-  {
-    id: "2",
-    bankName: "Nubank",
-    accountType: "Conta Digital",
-    accountNumber: "****5678",
-    balance: 1234.56,
-    color: "#820ad1",
-  },
-  {
-    id: "3",
-    bankName: "Itaú",
-    accountType: "Conta Poupança",
-    accountNumber: "****9012",
-    balance: 9876.54,
-    color: "#ec7000",
-  },
-];
+const removeLeadingZeros = (number: string) => {
+  return number.replace(/^0+/, "");
+};
 
 export function BankAccountsOverview() {
   const { toast } = useToast();
+  const { accounts, syncAccountBalance, isSyncingBalance } = useAccounts();
 
-  const totalBalance = bankAccounts.reduce(
-    (acc, account) => acc + account.balance,
+  const totalBalance = accounts.reduce(
+    (acc, account) => acc + account.availableAmount,
     0,
   );
 
   const handleRefresh = () => {
+    accounts.forEach((account) => {
+      syncAccountBalance(account.accountId);
+    });
     toast({
       title: "Atualizando saldos...",
       description: "Estamos atualizando os saldos das suas contas.",
     });
   };
+
+  if (accounts.length === 0) {
+    return (
+      <Card className="col-span-1 md:col-span-2">
+        <CardHeader>
+          <CardTitle>Contas Bancárias</CardTitle>
+          <CardDescription>Nenhuma conta conectada</CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
 
   return (
     <Card className="col-span-1 md:col-span-2">
@@ -61,22 +56,34 @@ export function BankAccountsOverview() {
           <CardTitle>Contas Bancárias</CardTitle>
           <CardDescription>Gerencia suas contas conectadas</CardDescription>
         </div>
-        <button
+        <Button
           onClick={handleRefresh}
-          className="text-sm text-muted-foreground underline"
+          loading={isSyncingBalance}
+          variant="ghost"
+          size="sm"
+          className="gap-2"
         >
+          <RefreshCw
+            className={`h-4 w-4 ${isSyncingBalance ? "animate-spin" : ""}`}
+          />
           Atualizar saldos
-        </button>
+        </Button>
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="all">
           <TabsList className="mb-4">
             <TabsTrigger value="all">Todas</TabsTrigger>
-            {bankAccounts.map((account) => (
-              <TabsTrigger key={account.id} value={account.id}>
-                {account.bankName}
-              </TabsTrigger>
-            ))}
+            {accounts.map((account) => {
+              const bankDetails = getBankNameDetails(
+                account.brandName,
+                account.compeCode,
+              );
+              return (
+                <TabsTrigger key={account.accountId} value={account.accountId}>
+                  {bankDetails.shortName}
+                </TabsTrigger>
+              );
+            })}
           </TabsList>
           <TabsContent value="all">
             <div>
@@ -87,68 +94,98 @@ export function BankAccountsOverview() {
                 })}
               </h3>
               <div className="space-y-4">
-                {bankAccounts.map((account) => (
-                  <div
-                    key={account.id}
-                    className="flex items-center justify-between rounded-lg border p-4"
-                  >
-                    <div className="flex items-center space-x-4">
-                      <div
-                        className="rounded-full p-2"
-                        style={{ backgroundColor: account.color }}
-                      >
-                        <Bank className="h-5 w-5 text-white" />
+                {accounts.map((account) => {
+                  const bankDetails = getBankNameDetails(
+                    account.brandName,
+                    account.compeCode,
+                  );
+                  return (
+                    <div
+                      key={account.accountId}
+                      className="flex items-center justify-between rounded-lg border p-4"
+                    >
+                      <div className="flex items-center space-x-4">
+                        <Avatar className="h-10 w-10">
+                          {account.consent.organizationLogo && (
+                            <AvatarImage
+                              src={account.consent.organizationLogo}
+                              alt={bankDetails.longName}
+                            />
+                          )}
+                          <AvatarFallback>
+                            {bankDetails.shortName
+                              ?.split(" ")
+                              .map((n: string) => n[0])
+                              .join("")}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <p className="font-medium">{bankDetails.longName}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {account.compeCode} •{" "}
+                            {removeLeadingZeros(account.number)}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-medium">{account.bankName}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {account.accountType} • {account.accountNumber}
+                      <div className="text-right">
+                        <p className="font-medium">
+                          R${" "}
+                          {account.availableAmount.toLocaleString("pt-BR", {
+                            minimumFractionDigits: 2,
+                          })}
                         </p>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className="font-medium">
-                        R${" "}
-                        {account.balance.toLocaleString("pt-BR", {
-                          minimumFractionDigits: 2,
-                        })}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </TabsContent>
-          {bankAccounts.map((account) => (
-            <TabsContent key={account.id} value={account.id}>
-              <div>
-                <h3 className="mb-4 text-lg font-semibold">
-                  {account.bankName}
-                </h3>
-                <div className="rounded-lg border p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm text-muted-foreground">
-                        {account.accountType} • {account.accountNumber}
-                      </p>
-                      <p className="mt-2 text-2xl font-bold">
-                        R${" "}
-                        {account.balance.toLocaleString("pt-BR", {
-                          minimumFractionDigits: 2,
-                        })}
-                      </p>
-                    </div>
-                    <div
-                      className="rounded-full p-3"
-                      style={{ backgroundColor: account.color }}
-                    >
-                      <Bank className="h-6 w-6 text-white" />
+          {accounts.map((account) => {
+            const bankDetails = getBankNameDetails(
+              account.brandName,
+              account.compeCode,
+            );
+            return (
+              <TabsContent key={account.accountId} value={account.accountId}>
+                <div>
+                  <h3 className="mb-4 text-lg font-semibold">
+                    {bankDetails.longName}
+                  </h3>
+                  <div className="rounded-lg border p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm text-muted-foreground">
+                          {account.compeCode} •{" "}
+                          {removeLeadingZeros(account.number)}
+                        </p>
+                        <p className="mt-2 text-2xl font-bold">
+                          R${" "}
+                          {account.availableAmount.toLocaleString("pt-BR", {
+                            minimumFractionDigits: 2,
+                          })}
+                        </p>
+                      </div>
+                      <Avatar className="h-12 w-12">
+                        {account.consent.organizationLogo && (
+                          <AvatarImage
+                            src={account.consent.organizationLogo}
+                            alt={bankDetails.longName}
+                          />
+                        )}
+                        <AvatarFallback>
+                          {bankDetails.shortName
+                            ?.split(" ")
+                            .map((n: string) => n[0])
+                            .join("")}
+                        </AvatarFallback>
+                      </Avatar>
                     </div>
                   </div>
                 </div>
-              </div>
-            </TabsContent>
-          ))}
+              </TabsContent>
+            );
+          })}
         </Tabs>
       </CardContent>
     </Card>

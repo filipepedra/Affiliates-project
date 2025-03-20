@@ -31,9 +31,13 @@ export function useConsents() {
     approvedConsents: getConsentsQuery.data?.filter(
       (consent) => consent.status === "AUTHORISED",
     ),
+    pendingConsents: getConsentsQuery.data?.filter(
+      (consent) => consent.status === "AWAITING_AUTHORIZATION",
+    ),
     consents: getConsentsQuery.data ?? [],
-    isLoading: getConsentsQuery.isLoading,
-    error: getConsentsQuery.error,
+    isLoadingConsents: getConsentsQuery.isLoading,
+    isFetchedConsents: getConsentsQuery.isFetched,
+    errorConsents: getConsentsQuery.error,
     syncConsents: syncConsentsMutation.mutate,
     isSyncingConsents: syncConsentsMutation.isPending,
     syncConsentsError: syncConsentsMutation.error,

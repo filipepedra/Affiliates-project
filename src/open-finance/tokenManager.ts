@@ -24,7 +24,7 @@ export async function requestConsentToken(): Promise<RequestConsentTokenResponse
       },
     },
   );
-  console.log("requestConsentToken", { resp });
+
   return resp.data;
 }
 

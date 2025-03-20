@@ -105,7 +105,9 @@ export type Resources = {
 
 export async function getAvailableResources(consentId: string) {
   try {
-    const token = await openFinanceTokenManager.getToken(consentId);
+    const token = await openFinanceTokenManager
+      .getInstance(consentId)
+      .getToken();
     const { data } = await axios.get<Resources[]>(
       `${baseURL}/api/open-keys/resources/v3/resources`,
       {
@@ -178,8 +180,10 @@ export type Transaction = {
 export const accountsApi = {
   getAllAccounts: async (consentId: string) => {
     try {
-      const token = await openFinanceTokenManager.getToken(consentId);
-      const { data } = await axios.get<Account[]>(
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: Account[] }>(
         `${baseURL}/api/open-keys/accounts/v2/accounts`,
         {
           headers: {
@@ -187,7 +191,7 @@ export const accountsApi = {
           },
         },
       );
-      return data;
+      return data.data;
     } catch (error) {
       console.error(
         "[accountsApi.getAllAccounts] Error fetching accounts",
@@ -198,8 +202,10 @@ export const accountsApi = {
   },
   getAccountById: async (consentId: string, accountId: string) => {
     try {
-      const token = await openFinanceTokenManager.getToken(consentId);
-      const { data } = await axios.get<AccountDetails>(
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: AccountDetails }>(
         `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}`,
         {
           headers: {
@@ -207,7 +213,7 @@ export const accountsApi = {
           },
         },
       );
-      return data;
+      return data.data;
     } catch (error) {
       console.error(
         "[accountsApi.getAccountById] Error fetching account",
@@ -218,8 +224,10 @@ export const accountsApi = {
   },
   getBalance: async (consentId: string, accountId: string) => {
     try {
-      const token = await openFinanceTokenManager.getToken(consentId);
-      const { data } = await axios.get<AccountBalance>(
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: AccountBalance }>(
         `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/balances`,
         {
           headers: {
@@ -227,7 +235,7 @@ export const accountsApi = {
           },
         },
       );
-      return data;
+      return data.data;
     } catch (error) {
       console.error(
         "[accountsApi.getAccountBalance] Error fetching account balance",
@@ -238,8 +246,10 @@ export const accountsApi = {
   },
   getTransactions: async (consentId: string, accountId: string) => {
     try {
-      const token = await openFinanceTokenManager.getToken(consentId);
-      const { data } = await axios.get<Transaction[]>(
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: Transaction[] }>(
         `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/transactions`,
         {
           headers: {
@@ -247,7 +257,7 @@ export const accountsApi = {
           },
         },
       );
-      return data;
+      return data.data;
     } catch (error) {
       console.error(
         "[accountsApi.getTransactions] Error fetching transactions",
@@ -257,3 +267,50 @@ export const accountsApi = {
     }
   },
 };
+
+/**
+ * A client that automatically handles token cleanup after each operation
+ */
+export class OpenFinanceApiClient {
+  private consentId: string;
+
+  constructor(consentId: string) {
+    this.consentId = consentId;
+  }
+
+  private async withTokenCleanup<T>(operation: () => Promise<T>): Promise<T> {
+    try {
+      return await operation();
+    } finally {
+      openFinanceTokenManager.cleanup(this.consentId);
+    }
+  }
+
+  async getAvailableResources() {
+    return this.withTokenCleanup(() => getAvailableResources(this.consentId));
+  }
+
+  async getAllAccounts() {
+    return this.withTokenCleanup(() =>
+      accountsApi.getAllAccounts(this.consentId),
+    );
+  }
+
+  async getAccountById(accountId: string) {
+    return this.withTokenCleanup(() =>
+      accountsApi.getAccountById(this.consentId, accountId),
+    );
+  }
+
+  async getBalance(accountId: string) {
+    return this.withTokenCleanup(() =>
+      accountsApi.getBalance(this.consentId, accountId),
+    );
+  }
+
+  async getTransactions(accountId: string) {
+    return this.withTokenCleanup(() =>
+      accountsApi.getTransactions(this.consentId, accountId),
+    );
+  }
+}

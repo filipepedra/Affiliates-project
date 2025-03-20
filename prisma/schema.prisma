@@ -76,7 +76,7 @@ model Account {
   transactions                        Transaction[]
   // Used for consent scope
   consentId                           String
-  consent                             Consent       @relation(fields: [consentId], references: [id])
+  consent                             Consent       @relation(fields: [consentId], references: [consentId])
 }
 
 model Transaction {

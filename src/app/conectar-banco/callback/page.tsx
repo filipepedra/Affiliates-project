@@ -43,7 +43,7 @@ function ConnectBankCallbackPage() {
 
   const {
     consents,
-    isLoading,
+    isLoadingConsents,
     syncConsents,
     isSyncingConsents,
     syncConsentsError,
@@ -159,7 +159,7 @@ function ConnectBankCallbackPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {isLoading || isSyncingConsents ? (
+            {isLoadingConsents || isSyncingConsents ? (
               <div className="flex justify-center py-4">
                 <Spinner size="lg" />
               </div>
@@ -203,7 +203,7 @@ function ConnectBankCallbackPage() {
                       <TableCell>
                         {format(
                           new Date(consent.creationDateTime),
-                          "dd/MM/yyyy",
+                          "dd/MM/yyyy HH:mm",
                           {
                             locale: ptBR,
                           },
