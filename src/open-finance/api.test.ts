@@ -1,0 +1,266 @@
+import axios from "axios";
+import {
+  createJourney,
+  getConsentList,
+  getAvailableResources,
+  accountsApi,
+  OpenFinanceApiClient,
+} from "./api";
+import { tokenManager } from "./tokenManager";
+import { openFinanceTokenManager } from "./openFinanceTokenManager";
+
+// Mock axios
+jest.mock("axios");
+const mockedAxios = axios as jest.Mocked<typeof axios>;
+
+// Mock token managers
+jest.mock("./tokenManager");
+jest.mock("./openFinanceTokenManager");
+
+describe("Open Finance API", () => {
+  const mockToken = "mock-token";
+  const mockConsentId = "mock-consent-id";
+  const mockAccountId = "mock-account-id";
+  const mockCpf = "12345678900";
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (tokenManager.getToken as jest.Mock).mockResolvedValue(mockToken);
+    (openFinanceTokenManager.getInstance as jest.Mock).mockReturnValue({
+      getToken: jest.fn().mockResolvedValue(mockToken),
+    });
+  });
+
+  describe("createJourney", () => {
+    it("should create a journey successfully", async () => {
+      const mockResponse = {
+        url: "https://example.com/journey",
+        links: { self: "https://example.com/self" },
+        meta: { requestDateTime: "2024-03-20T00:00:00Z" },
+      };
+
+      mockedAxios.post.mockResolvedValueOnce({ data: mockResponse });
+
+      const result = await createJourney(mockCpf);
+
+      expect(result).toEqual(mockResponse);
+      expect(mockedAxios.post).toHaveBeenCalledWith(
+        expect.stringContaining("/journeys"),
+        {
+          loggedUser: {
+            document: {
+              identification: mockCpf,
+              rel: "CPF",
+            },
+          },
+        },
+        expect.any(Object),
+      );
+    });
+
+    it("should handle errors when creating journey", async () => {
+      const error = new Error("API Error");
+      mockedAxios.post.mockRejectedValueOnce(error);
+
+      await expect(createJourney(mockCpf)).rejects.toThrow(error);
+    });
+  });
+
+  describe("getConsentList", () => {
+    it("should fetch consent list successfully", async () => {
+      const mockConsents = [
+        {
+          permissions: ["READ"],
+          creationDateTime: "2024-03-20T00:00:00Z",
+          status: "AUTHORISED",
+          statusUpdateDateTime: "2024-03-20T00:00:00Z",
+          loggedUser: {
+            document: {
+              identification: mockCpf,
+              rel: "CPF",
+            },
+          },
+          kind: "CONSENT",
+          brandId: "brand1",
+          clientId: "client1",
+          consentId: mockConsentId,
+          organizationName: "Org1",
+          organizationLogo: "logo1",
+          id: "id1",
+          consentTerm: 1,
+          consentTermUnit: "YEAR",
+        },
+      ];
+
+      mockedAxios.get.mockResolvedValueOnce({ data: mockConsents });
+
+      const result = await getConsentList(mockCpf);
+
+      expect(result).toEqual(mockConsents);
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        expect.stringContaining("/consents"),
+        expect.any(Object),
+      );
+    });
+  });
+
+  describe("getAvailableResources", () => {
+    it("should fetch available resources successfully", async () => {
+      const mockResources = [
+        {
+          resourceId: "resource1",
+          type: "ACCOUNT",
+          status: "AVAILABLE",
+        },
+      ];
+
+      mockedAxios.get.mockResolvedValueOnce({ data: mockResources });
+
+      const result = await getAvailableResources(mockConsentId);
+
+      expect(result).toEqual(mockResources);
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        expect.stringContaining("/resources"),
+        expect.any(Object),
+      );
+    });
+  });
+
+  describe("accountsApi", () => {
+    const mockAccount = {
+      accountId: mockAccountId,
+      brandName: "Test Bank",
+      companyCnpj: "12345678901234",
+      type: "CHECKING",
+      compeCode: "001",
+      number: "12345",
+      checkDigit: "6",
+      branchCode: "0001",
+    };
+
+    describe("getAllAccounts", () => {
+      it("should fetch all accounts successfully", async () => {
+        const mockAccounts = [mockAccount];
+        mockedAxios.get.mockResolvedValueOnce({ data: mockAccounts });
+
+        const result = await accountsApi.getAllAccounts(mockConsentId);
+
+        expect(result).toEqual(mockAccounts);
+        expect(mockedAxios.get).toHaveBeenCalledWith(
+          expect.stringContaining("/accounts"),
+          expect.any(Object),
+        );
+      });
+    });
+
+    describe("getAccountById", () => {
+      it("should fetch account details successfully", async () => {
+        const mockAccountDetails = {
+          ...mockAccount,
+          subtype: "PERSONAL",
+          currency: "BRL",
+        };
+        mockedAxios.get.mockResolvedValueOnce({ data: mockAccountDetails });
+
+        const result = await accountsApi.getAccountById(
+          mockConsentId,
+          mockAccountId,
+        );
+
+        expect(result).toEqual(mockAccountDetails);
+        expect(mockedAxios.get).toHaveBeenCalledWith(
+          expect.stringContaining(`/accounts/${mockAccountId}`),
+          expect.any(Object),
+        );
+      });
+    });
+
+    describe("getBalance", () => {
+      it("should fetch account balance successfully", async () => {
+        const mockBalance = {
+          availableAmount: { amount: "1000.00", currency: "BRL" },
+          blockedAmount: { amount: "0.00", currency: "BRL" },
+          automaticallyInvestedAmount: { amount: "0.00", currency: "BRL" },
+          updateDateTime: "2024-03-20T00:00:00Z",
+        };
+        mockedAxios.get.mockResolvedValueOnce({ data: mockBalance });
+
+        const result = await accountsApi.getBalance(
+          mockConsentId,
+          mockAccountId,
+        );
+
+        expect(result).toEqual(mockBalance);
+        expect(mockedAxios.get).toHaveBeenCalledWith(
+          expect.stringContaining(`/accounts/${mockAccountId}/balances`),
+          expect.any(Object),
+        );
+      });
+    });
+
+    describe("getTransactions", () => {
+      it("should fetch transactions successfully", async () => {
+        const mockTransactions = [
+          {
+            transactionId: "tx1",
+            completedAuthorisedPaymentType: "TRANSFER",
+            creditDebitType: "DEBITO",
+            transactionName: "Transfer",
+            type: "TRANSFER",
+            transactionAmount: { amount: "100.00", currency: "BRL" },
+            transactionDateTime: "2024-03-20T00:00:00Z",
+            partieCnpjCpf: "98765432100",
+            partiePersonType: "PESSOA_NATURAL",
+            partieCompeCode: "001",
+            partieBranchCode: "0001",
+            partieNumber: "12345",
+            partieCheckDigit: "6",
+          },
+        ];
+        mockedAxios.get.mockResolvedValueOnce({ data: mockTransactions });
+
+        const result = await accountsApi.getTransactions(
+          mockConsentId,
+          mockAccountId,
+        );
+
+        expect(result).toEqual(mockTransactions);
+        expect(mockedAxios.get).toHaveBeenCalledWith(
+          expect.stringContaining(`/accounts/${mockAccountId}/transactions`),
+          expect.any(Object),
+        );
+      });
+    });
+  });
+
+  describe("OpenFinanceApiClient", () => {
+    let client: OpenFinanceApiClient;
+
+    beforeEach(() => {
+      client = new OpenFinanceApiClient(mockConsentId);
+    });
+
+    it("should cleanup token after each operation", async () => {
+      const mockResources = [
+        { resourceId: "resource1", type: "ACCOUNT", status: "AVAILABLE" },
+      ];
+      mockedAxios.get.mockResolvedValueOnce({ data: mockResources });
+
+      await client.getAvailableResources();
+
+      expect(openFinanceTokenManager.cleanup).toHaveBeenCalledWith(
+        mockConsentId,
+      );
+    });
+
+    it("should handle errors and still cleanup token", async () => {
+      const error = new Error("API Error");
+      mockedAxios.get.mockRejectedValueOnce(error);
+
+      await expect(client.getAvailableResources()).rejects.toThrow(error);
+      expect(openFinanceTokenManager.cleanup).toHaveBeenCalledWith(
+        mockConsentId,
+      );
+    });
+  });
+});

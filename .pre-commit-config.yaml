@@ -71,7 +71,7 @@ repos:
 
       - id: check-dependencies
         name: Check for Duplicate/Conflicting Dependencies
-        entry: npx depcheck --ignores="@types/node"
+        entry: npx depcheck --ignores="@types/node,@types/jest"
         language: system
         pass_filenames: false
         always_run: true
