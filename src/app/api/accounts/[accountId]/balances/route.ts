@@ -3,6 +3,9 @@ import { accountsApi } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 
+// Force dynamic route generation
+export const dynamic = "force-dynamic";
+
 // Update account balance from Open Finance API
 export async function POST(
   request: Request,
