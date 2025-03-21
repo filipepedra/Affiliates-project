@@ -19,13 +19,21 @@ export function PWAInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent>();
   const [isIOS, setIsIOS] = useState(false);
+  const [isSafari, setIsSafari] = useState(false);
 
   useEffect(() => {
     // Check if on iOS
     const isIOSDevice =
       /iPad|iPhone|iPod/.test(navigator.userAgent) &&
       !(window as WindowWithMSStream).MSStream;
+
+    // Check if using Safari
+    const isSafariBrowser = /^((?!chrome|android).)*safari/i.test(
+      navigator.userAgent,
+    );
+
     setIsIOS(isIOSDevice);
+    setIsSafari(isSafariBrowser);
 
     // Check if already installed
     const isInstalled = window.matchMedia("(display-mode: standalone)").matches;
@@ -90,7 +98,9 @@ export function PWAInstallPrompt() {
             <h3 className="font-semibold">Instale o OpenBank</h3>
             <p className="text-sm">
               {isIOS
-                ? 'Adicione à tela inicial: toque em "Compartilhar" e depois "Adicionar à Tela de Início"'
+                ? isSafari
+                  ? 'Toque em "Compartilhar" e depois "Adicionar à Tela de Início"'
+                  : "Abra este site no Safari para instalar o app"
                 : "Instale o app para acesso rápido e offline"}
             </p>
           </div>
