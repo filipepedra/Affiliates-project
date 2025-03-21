@@ -41,10 +41,20 @@ export function useAccounts() {
       );
 
       if (existingAccounts && existingAccounts.length > 0) {
+        // If accounts are already synced, update balances for all instances
+        const updatedAccounts = await Promise.all(
+          existingAccounts.map(async (account) => {
+            const { account: updatedAccount } = await syncAccountBalance(
+              account.accountId,
+            );
+            return updatedAccount;
+          }),
+        );
+
         return {
-          accounts: existingAccounts,
-          message: "Contas já sincronizadas",
-          updatedCount: 0,
+          accounts: updatedAccounts,
+          message: "Saldos das contas atualizados",
+          updatedCount: updatedAccounts.length,
           failedToUpdateCount: 0,
         };
       }
@@ -67,8 +77,25 @@ export function useAccounts() {
       });
       setCompletedConsents((prev) => new Set(prev).add(consentId));
     },
-    onSuccess: ({ accounts }) => {
-      queryClient.setQueryData(["accounts"], accounts);
+    onSuccess: ({ accounts: newAccounts }) => {
+      queryClient.setQueryData(
+        ["accounts"],
+        (oldData: AccountWithLogo[] | undefined) => {
+          if (!oldData) return newAccounts;
+
+          // Create a map of existing accounts by accountId for efficient lookup
+          const existingAccountsMap = new Map(
+            oldData.map((account) => [account.accountId, account]),
+          );
+
+          // Update or add new accounts
+          newAccounts.forEach((account) => {
+            existingAccountsMap.set(account.accountId, account);
+          });
+
+          return Array.from(existingAccountsMap.values());
+        },
+      );
     },
     onError: (error: Error) => {
       console.error("Erro ao sincronizar contas", error);
