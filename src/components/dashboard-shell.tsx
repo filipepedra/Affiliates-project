@@ -5,7 +5,7 @@ import { MainNav } from "@/components/main-nav";
 import { ModeToggle } from "@/components/mode-toggle";
 import { MobileNav } from "@/components/mobile-nav";
 import { Logo } from "@/components/logo";
-import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
+// import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { SplashScreen } from "@/components/splash-screen";
 import { NetworkStatus } from "@/components/network-status";
 import { Suspense } from "react";
@@ -44,7 +44,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
         <Suspense fallback={<div>Carregando...</div>}>{children}</Suspense>
       </main>
       {showMobileNav && <MobileNav />}
-      <PWAInstallPrompt />
+      {/* <PWAInstallPrompt /> */}
       <NetworkStatus />
       <footer className="border-t py-6 hidden md:block">
         <div className="container px-3 md:px-8 flex flex-col items-center justify-between gap-4 md:h-16 md:flex-row">
