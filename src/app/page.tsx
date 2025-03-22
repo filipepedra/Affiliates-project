@@ -3,7 +3,7 @@
 import { DashboardShell } from "@/components/dashboard-shell";
 import { WelcomeBanner } from "@/components/welcome-banner";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
-import { RecentTransactions } from "@/components/recent-transactions";
+// import { RecentTransactions } from "@/components/recent-transactions";
 import { withAuth } from "@/hoc/withAuth";
 import { useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -95,7 +95,7 @@ function DashboardPage() {
       <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
         <BankAccountsOverview />
       </div>
-      <RecentTransactions />
+      {/* <RecentTransactions /> */}
     </DashboardShell>
   );
 }

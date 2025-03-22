@@ -83,7 +83,7 @@ export function BankAccountsOverview() {
                 <div className="flex items-center space-x-4">
                   <BankLogo
                     logo={account.organization.logo || undefined}
-                    bankName={account.bankName}
+                    name={account.bankName.shortName}
                     size="lg"
                   />
                   <div>

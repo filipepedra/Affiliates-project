@@ -18,7 +18,6 @@ import { useRouter } from "next/navigation";
 import { toast } from "@/hooks/use-toast";
 import { Spinner } from "@/components/ui/spinner";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -31,6 +30,7 @@ import { useConsents } from "@/hooks/use-consents";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { BankLogo } from "@/components/bank-logo";
+import { ConsentStatus } from "@/components/consent-status";
 
 type Status = "loading" | "success" | "error";
 
@@ -183,12 +183,7 @@ function ConnectBankCallbackPage() {
                         <div className="flex items-center gap-3">
                           <BankLogo
                             logo={consent.organization.logo || undefined}
-                            bankName={{
-                              longName:
-                                consent.organization.name || "Desconhecido",
-                              shortName:
-                                consent.organization.name || "Desconhecido",
-                            }}
+                            name={consent.organization.name || "Desconhecido"}
                             size="sm"
                           />
                           <span className="font-medium">
@@ -202,17 +197,7 @@ function ConnectBankCallbackPage() {
                         })}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Badge
-                          variant={
-                            consent.status === "AUTHORISED"
-                              ? "success"
-                              : "secondary"
-                          }
-                        >
-                          {consent.status === "AUTHORISED"
-                            ? "Ativo"
-                            : "Pendente"}
-                        </Badge>
+                        <ConsentStatus status={consent.status} />
                       </TableCell>
                     </TableRow>
                   ))}

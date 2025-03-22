@@ -30,8 +30,8 @@ export function useConsents() {
     approvedConsents: getConsentsQuery.data?.filter(
       (consent) => consent.status === "AUTHORISED",
     ),
-    pendingConsents: getConsentsQuery.data?.filter(
-      (consent) => consent.status === "AWAITING_AUTHORIZATION",
+    restConsents: getConsentsQuery.data?.filter(
+      (consent) => consent.status !== "AUTHORISED",
     ),
     consents: getConsentsQuery.data ?? [],
     isLoadingConsents: getConsentsQuery.isLoading,

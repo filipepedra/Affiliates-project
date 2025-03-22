@@ -2,10 +2,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface BankLogoProps {
   logo?: string;
-  bankName: {
-    longName: string;
-    shortName?: string;
-  };
+  name?: string;
   size?: "sm" | "md" | "lg";
 }
 
@@ -15,12 +12,12 @@ const sizeClasses = {
   lg: "h-10 w-10",
 };
 
-export function BankLogo({ logo, bankName, size = "md" }: BankLogoProps) {
+export function BankLogo({ logo, name, size = "md" }: BankLogoProps) {
   return (
     <Avatar className={sizeClasses[size]}>
-      {logo && <AvatarImage src={logo} alt={bankName.longName} />}
+      {logo && <AvatarImage src={logo} alt={name} />}
       <AvatarFallback>
-        {bankName.shortName
+        {name
           ?.split(" ")
           .map((n: string) => n[0])
           .join("")}

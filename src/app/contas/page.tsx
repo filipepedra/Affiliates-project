@@ -2,7 +2,7 @@
 
 import { withAuth } from "@/hoc/withAuth";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { ConnectedBanksList } from "@/components/connected-banks-list";
+import { ConnectedConsentList } from "@/components/connected-consent-list";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
 import { ConnectAccount } from "@/components/connect-account";
 
@@ -16,7 +16,7 @@ function AccountsPage() {
         </p>
         <div className="flex flex-col gap-4">
           <ConnectAccount className="w-full sm:w-auto" />
-          <ConnectedBanksList />
+          <ConnectedConsentList />
           <BankAccountsOverview />
         </div>
       </div>
