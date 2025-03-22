@@ -1,0 +1,55 @@
+import { z } from "zod";
+import { ConsentStatus, DocumentType } from "@prisma/client";
+
+export const ConsentSchema = z
+  .object({
+    id: z.string(),
+    consentId: z.string(),
+    consentIdUrn: z.string(),
+    status: z.nativeEnum(ConsentStatus).nullable(),
+    statusUpdateDateTime: z.date().nullable(),
+    permissions: z.array(z.string()),
+    creationDateTime: z.date(),
+    loggedUserDocumentId: z.string().nullable(),
+    loggedUserRel: z.nativeEnum(DocumentType).nullable(),
+    kind: z.string().nullable(),
+    brandId: z.string().nullable(),
+    clientId: z.string().nullable(),
+    organizationName: z.string().nullable(),
+    organizationLogo: z.string().nullable(),
+    consentTerm: z.number().nullable(),
+    consentTermUnit: z.string().nullable(),
+  })
+  .transform((consent) => ({
+    id: consent.consentId,
+    urn: consent.consentIdUrn,
+    status: consent.status,
+    statusUpdatedAt: consent.statusUpdateDateTime,
+    createdAt: consent.creationDateTime,
+    permissions: consent.permissions,
+    brandId: consent.brandId,
+    clientId: consent.clientId,
+    kind: consent.kind,
+    term: consent.consentTerm
+      ? {
+          value: consent.consentTerm,
+          unit: consent.consentTermUnit,
+        }
+      : null,
+    user: {
+      documentId: consent.loggedUserDocumentId,
+      documentType: consent.loggedUserRel,
+    },
+    organization: {
+      name: consent.organizationName,
+      logo: consent.organizationLogo,
+    },
+  }));
+
+export type SerializedConsent = z.infer<typeof ConsentSchema>;
+
+export const serializeConsent = (
+  consent: z.input<typeof ConsentSchema>,
+): SerializedConsent => {
+  return ConsentSchema.parse(consent);
+};

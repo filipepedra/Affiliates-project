@@ -5,9 +5,9 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
-  CreditCard,
+  // CreditCard,
   Wallet,
-  PieChart,
+  // PieChart,
   ArrowRightLeft,
 } from "lucide-react";
 
@@ -27,35 +27,35 @@ export function MobileNav() {
       label: "Contas",
       active: pathname === "/contas",
     },
-    {
-      href: "/cartoes",
-      icon: CreditCard,
-      label: "Cartões",
-      active: pathname === "/cartoes",
-    },
+    // {
+    //   href: "/cartoes",
+    //   icon: CreditCard,
+    //   label: "Cartões",
+    //   active: pathname === "/cartoes",
+    // },
     {
       href: "/pix",
       icon: ArrowRightLeft,
       label: "PIX",
       active: pathname === "/pix",
     },
-    {
-      href: "/categorias",
-      icon: PieChart,
-      label: "Categorias",
-      active: pathname === "/categorias",
-    },
+    // {
+    //   href: "/categorias",
+    //   icon: PieChart,
+    //   label: "Categorias",
+    //   active: pathname === "/categorias",
+    // },
   ];
 
   return (
     <div className="fixed bottom-0 left-0 z-50 w-full h-16 bg-background border-t md:hidden safe-area-bottom">
-      <div className="grid h-full grid-cols-5">
+      <div className={`grid h-full grid-cols-${routes.length}`}>
         {routes.map((route) => (
           <Link
             key={route.href}
             href={route.href}
             className={cn(
-              "flex flex-col items-center justify-center px-2 text-xs",
+              "flex flex-col items-center justify-center p-2 text-xs",
               route.active
                 ? "text-primary"
                 : "text-muted-foreground hover:text-primary",

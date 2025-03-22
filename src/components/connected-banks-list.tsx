@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import {
   Card,
   CardContent,
@@ -10,8 +12,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BanknoteIcon, PlusCircle, RefreshCw, Trash2 } from "lucide-react";
+import { PlusCircle, RefreshCw, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useAccounts } from "@/hooks/use-accounts";
+import { BankLogo } from "@/components/bank-logo";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,78 +27,45 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-
-// Mock data - would come from API in real application
-const connectedBanks = [
-  {
-    id: "1",
-    bankName: "Banco do Brasil",
-    accountType: "Conta Corrente",
-    accountNumber: "****1234",
-    balance: 5678.9,
-    color: "#0070af",
-    connected: true,
-    lastUpdated: "2023-07-30T14:30:00Z",
-  },
-  {
-    id: "2",
-    bankName: "Nubank",
-    accountType: "Conta Digital",
-    accountNumber: "****5678",
-    balance: 1234.56,
-    color: "#820ad1",
-    connected: true,
-    lastUpdated: "2023-07-30T15:45:00Z",
-  },
-  {
-    id: "3",
-    bankName: "Itaú",
-    accountType: "Conta Poupança",
-    accountNumber: "****9012",
-    balance: 9876.54,
-    color: "#ec7000",
-    connected: true,
-    lastUpdated: "2023-07-30T12:15:00Z",
-  },
-];
+import { Spinner } from "./ui/spinner";
 
 export function ConnectedBanksList() {
   const [refreshing, setRefreshing] = useState<string | null>(null);
-  const [banks, setBanks] = useState(connectedBanks);
+  const { accounts, syncAccountBalance, isSyncingBalance, isLoadingAccounts } =
+    useAccounts();
   const { toast } = useToast();
 
-  const handleRefreshBank = (bankId: string) => {
-    setRefreshing(bankId);
-
-    // Simulate API call to refresh bank data
-    setTimeout(() => {
-      setRefreshing(null);
+  const handleRefreshBank = async (accountId: string) => {
+    setRefreshing(accountId);
+    try {
+      await syncAccountBalance(accountId);
       toast({
         title: "Dados atualizados",
         description: "Os dados bancários foram atualizados com sucesso.",
       });
-    }, 2000);
+    } catch {
+      toast({
+        title: "Erro ao atualizar",
+        description: "Não foi possível atualizar os dados bancários.",
+        variant: "destructive",
+      });
+    } finally {
+      setRefreshing(null);
+    }
   };
 
-  const handleDisconnectBank = (bankId: string) => {
-    // Simulate API call to disconnect bank
-    setBanks(banks.filter((bank) => bank.id !== bankId));
-
+  const handleDisconnectBank = async () => {
+    // TODO: Implement disconnect functionality when API is available
     toast({
-      title: "Banco desconectado",
-      description: "O banco foi desconectado com sucesso.",
+      title: "Funcionalidade em desenvolvimento",
+      description:
+        "A funcionalidade de desconectar banco está em desenvolvimento.",
     });
   };
 
-  const formatLastUpdated = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleString("pt-BR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  const formatLastUpdated = (date: Date | null) => {
+    if (!date) return "Nunca";
+    return format(date, "dd/MM/yyyy 'às' HH:mm", { locale: ptBR });
   };
 
   return (
@@ -106,16 +77,15 @@ export function ConnectedBanksList() {
             Gerencie suas conexões bancárias via Open Finance
           </CardDescription>
         </div>
-        <Button asChild>
-          <Link href="/conectar-banco">
-            <PlusCircle className="mr-2 h-4 w-4" />
-            Conectar novo banco
-          </Link>
-        </Button>
       </CardHeader>
+      {/* TODO: continue fixing UI here */}
       <CardContent>
         <div className="space-y-4">
-          {banks.length === 0 ? (
+          {isLoadingAccounts ? (
+            <div className="flex items-center justify-center rounded-lg border border-dashed p-8 text-center">
+              <Spinner className="h-10 w-10 animate-spin" />
+            </div>
+          ) : accounts.length === 0 ? (
             <div className="rounded-lg border border-dashed p-8 text-center">
               <h3 className="mb-2 text-lg font-medium">
                 Nenhum banco conectado
@@ -132,24 +102,23 @@ export function ConnectedBanksList() {
               </Button>
             </div>
           ) : (
-            banks.map((bank) => (
-              <div key={bank.id} className="rounded-lg border p-4">
+            accounts.map((account) => (
+              <div key={account.id} className="rounded-lg border p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-4">
-                    <div
-                      className="rounded-full p-2"
-                      style={{ backgroundColor: bank.color }}
-                    >
-                      <BanknoteIcon className="h-5 w-5 text-white" />
-                    </div>
+                    <BankLogo
+                      logo={account.organization.logo || undefined}
+                      bankName={account.bankName}
+                      size="lg"
+                    />
                     <div>
-                      <p className="font-medium">{bank.bankName}</p>
+                      <p className="font-medium">{account.bankName.longName}</p>
                       <p className="text-sm text-muted-foreground">
-                        {bank.accountType} • {bank.accountNumber}
+                        {account.type} • {account.branch.number}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         Última atualização:{" "}
-                        {formatLastUpdated(bank.lastUpdated)}
+                        {formatLastUpdated(account.balance.updatedAt)}
                       </p>
                     </div>
                   </div>
@@ -157,11 +126,13 @@ export function ConnectedBanksList() {
                     <Button
                       variant="outline"
                       size="icon"
-                      disabled={refreshing === bank.id}
-                      onClick={() => handleRefreshBank(bank.id)}
+                      disabled={refreshing === account.id || isSyncingBalance}
+                      onClick={() => handleRefreshBank(account.accountId)}
                     >
                       <RefreshCw
-                        className={`h-4 w-4 ${refreshing === bank.id ? "animate-spin" : ""}`}
+                        className={`h-4 w-4 ${
+                          refreshing === account.id ? "animate-spin" : ""
+                        }`}
                       />
                       <span className="sr-only">Atualizar</span>
                     </Button>
@@ -177,14 +148,15 @@ export function ConnectedBanksList() {
                         <AlertDialogHeader>
                           <AlertDialogTitle>Desconectar banco</AlertDialogTitle>
                           <AlertDialogDescription>
-                            Tem certeza que deseja desconectar {bank.bankName}?
-                            Você perderá acesso aos dados deste banco.
+                            Tem certeza que deseja desconectar{" "}
+                            {account.bankName.longName}? Você perderá acesso aos
+                            dados deste banco.
                           </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                           <AlertDialogCancel>Cancelar</AlertDialogCancel>
                           <AlertDialogAction
-                            onClick={() => handleDisconnectBank(bank.id)}
+                            onClick={handleDisconnectBank}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                           >
                             Desconectar

@@ -4,6 +4,7 @@ import { withAuth } from "@/hoc/withAuth";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { ConnectedBanksList } from "@/components/connected-banks-list";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
+import { ConnectAccount } from "@/components/connect-account";
 
 function AccountsPage() {
   return (
@@ -13,9 +14,11 @@ function AccountsPage() {
         <p className="text-muted-foreground">
           Gerencie suas contas bancárias conectadas via Open Finance
         </p>
-
-        <ConnectedBanksList />
-        <BankAccountsOverview />
+        <div className="flex flex-col gap-4">
+          <ConnectAccount className="w-full sm:w-auto" />
+          <ConnectedBanksList />
+          <BankAccountsOverview />
+        </div>
       </div>
     </DashboardShell>
   );

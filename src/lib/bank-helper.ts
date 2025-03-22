@@ -65,14 +65,20 @@ const normalizeBankName = (name: string): string => {
 export const getBankNameDetails = (
   bankName: string,
   compeCode: string,
+  organizationName?: string,
 ): BankDetails => {
-  const normalizedBankName = normalizeBankName(bankName);
+  const popularName =
+    organizationName && organizationName?.length < bankName.length
+      ? organizationName
+      : bankName;
+  console.log("names", { bankName, organizationName, popularName });
+  const normalizedBankName = normalizeBankName(popularName);
   const bank = BANK_NAME_DETAILS[normalizedBankName];
 
   if (!bank) {
     return {
-      longName: bankName,
-      shortName: bankName,
+      longName: popularName,
+      shortName: popularName,
     };
   }
 
@@ -80,8 +86,8 @@ export const getBankNameDetails = (
 
   if (!details) {
     return {
-      longName: bankName,
-      shortName: bankName,
+      longName: popularName,
+      shortName: popularName,
     };
   }
 

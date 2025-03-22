@@ -18,7 +18,6 @@ import { useRouter } from "next/navigation";
 import { toast } from "@/hooks/use-toast";
 import { Spinner } from "@/components/ui/spinner";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -31,6 +30,7 @@ import {
 import { useConsents } from "@/hooks/use-consents";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { BankLogo } from "@/components/bank-logo";
 
 type Status = "loading" | "success" | "error";
 
@@ -178,36 +178,28 @@ function ConnectBankCallbackPage() {
                 </TableHeader>
                 <TableBody>
                   {consents.map((consent) => (
-                    <TableRow key={consent.consentId}>
+                    <TableRow key={consent.id}>
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <Avatar className="h-8 w-8">
-                            {consent.organizationLogo && (
-                              <AvatarImage
-                                src={consent.organizationLogo}
-                                alt={consent.organizationName ?? ""}
-                              />
-                            )}
-                            <AvatarFallback>
-                              {consent.organizationName
-                                ?.split(" ")
-                                .map((n: string) => n[0])
-                                .join("")}
-                            </AvatarFallback>
-                          </Avatar>
+                          <BankLogo
+                            logo={consent.organization.logo || undefined}
+                            bankName={{
+                              longName:
+                                consent.organization.name || "Desconhecido",
+                              shortName:
+                                consent.organization.name || "Desconhecido",
+                            }}
+                            size="sm"
+                          />
                           <span className="font-medium">
-                            {consent.organizationName ?? "-"}
+                            {consent.organization.name ?? "Desconhecido"}
                           </span>
                         </div>
                       </TableCell>
                       <TableCell>
-                        {format(
-                          new Date(consent.creationDateTime),
-                          "dd/MM/yyyy HH:mm",
-                          {
-                            locale: ptBR,
-                          },
-                        )}
+                        {format(consent.createdAt, "dd/MM/yyyy HH:mm", {
+                          locale: ptBR,
+                        })}
                       </TableCell>
                       <TableCell className="text-right">
                         <Badge

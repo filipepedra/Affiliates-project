@@ -1,5 +1,9 @@
 import axios from "axios";
-import { Account, Consent, User } from "@prisma/client";
+import {
+  SerializedAccount,
+  SerializedConsent,
+  SerializedUser,
+} from "./serializers";
 
 export const api = axios.create({
   baseURL: "/api",
@@ -15,20 +19,20 @@ export type SetupUserData = {
 };
 
 export const setupUser = async (data: SetupUserData) => {
-  const response = await api.post("/users/setup", data);
+  const response = await api.post<SerializedUser>("/users/setup", data);
   return response.data;
 };
 
 // Get current user
 export const getCurrentUser = async () => {
-  const response = await api.get<User>("/users");
+  const response = await api.get<SerializedUser>("/users");
   return response.data;
 };
 
 export interface SyncConsentsResponse {
   message: string;
   updatedCount: number;
-  consents: Consent[];
+  consents: SerializedConsent[];
   failedToUpdateCount: number;
 }
 
@@ -42,18 +46,14 @@ export const syncConsents = async (
 
 // Get all consents from the database
 export const getConsents = async () => {
-  const response = await api.get<Consent[]>("/consents");
+  const response = await api.get<SerializedConsent[]>("/consents");
   return response.data;
 };
-
-export interface AccountWithLogo extends Account {
-  consent: { organizationLogo: string };
-}
 
 export interface SyncAccountsResponse {
   message: string;
   updatedCount: number;
-  accounts: AccountWithLogo[];
+  accounts: SerializedAccount[];
   failedToUpdateCount: number;
 }
 
@@ -66,14 +66,14 @@ export const syncAccounts = async (
 };
 
 // Get all accounts from the database
-export const getAccounts = async (): Promise<AccountWithLogo[]> => {
-  const response = await api.get<AccountWithLogo[]>("/accounts");
+export const getAccounts = async (): Promise<SerializedAccount[]> => {
+  const response = await api.get<SerializedAccount[]>("/accounts");
   return response.data;
 };
 
 export interface SyncAccountBalanceResponse {
   message: string;
-  account: AccountWithLogo;
+  account: SerializedAccount;
 }
 
 // Sync account balance from the Open Finance API to the database

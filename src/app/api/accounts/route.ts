@@ -3,6 +3,7 @@ import { accountsApi } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
+import { serializeAccount } from "@/lib/serializers/account";
 
 const syncAccountsSchema = z.object({
   consentId: z.string(),
@@ -137,6 +138,7 @@ export async function POST(request: Request) {
               consent: {
                 select: {
                   organizationLogo: true,
+                  organizationName: true,
                 },
               },
             },
@@ -144,7 +146,7 @@ export async function POST(request: Request) {
           console.log(
             `✅ Successfully upserted account: ${apiAccount.accountId}`,
           );
-          return result;
+          return serializeAccount(result);
         } catch (error) {
           console.error(
             `❌ Error processing account ${apiAccount.accountId}:`,
@@ -203,11 +205,12 @@ export async function GET() {
         consent: {
           select: {
             organizationLogo: true,
+            organizationName: true,
           },
         },
       },
     });
-    return NextResponse.json(accounts);
+    return NextResponse.json(accounts.map(serializeAccount));
   } catch (error) {
     console.error("Error fetching accounts:", error);
     return new NextResponse("Internal Server Error", { status: 500 });

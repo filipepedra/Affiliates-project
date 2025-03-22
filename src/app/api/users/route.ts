@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { serializeUser } from "@/lib/serializers";
 
 export async function GET() {
   try {
@@ -20,7 +21,7 @@ export async function GET() {
       return new NextResponse("User not found", { status: 404 });
     }
 
-    return NextResponse.json(user);
+    return NextResponse.json(serializeUser(user));
   } catch (error) {
     console.error("[USERS_GET]", error);
     return new NextResponse("Internal Error", { status: 500 });

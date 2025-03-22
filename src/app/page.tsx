@@ -15,23 +15,25 @@ import { Progress } from "@/components/ui/progress";
 
 function DashboardPage() {
   const router = useRouter();
-  const { user, isLoading } = useCurrentUser();
+  const { user, isFetched, isLoading } = useCurrentUser();
   const { consents, approvedConsents, isLoadingConsents, isFetchedConsents } =
     useConsents();
   const {
     syncAccounts,
-    syncingConsents,
-    completedConsents,
+    isSyncingAccounts,
+    completedAccounts,
     isFetchedAccounts,
+    isLoadingAccounts,
   } = useAccounts();
   const hasSyncedAccounts = useRef(false);
 
   // If user exists but has no CPF, redirect to welcome page
-  if (!isLoading && (!user || !user?.cpf)) {
+  if (isFetched && (!user || !user?.cpf)) {
     router.push("/welcome");
   }
 
-  if (!isLoading && !isLoadingConsents && consents?.length === 0) {
+  // Only redirect to connect bank page if user has a CPF and has no consents
+  if (!!user?.cpf && !isLoadingConsents && consents?.length === 0) {
     router.push("/conectar-banco");
   }
 
@@ -45,20 +47,20 @@ function DashboardPage() {
     ) {
       hasSyncedAccounts.current = true;
       approvedConsents.forEach((consent) => {
-        syncAccounts(consent.consentId);
+        syncAccounts(consent.id);
       });
     }
   }, [isFetchedConsents, approvedConsents, syncAccounts, isFetchedAccounts]);
 
   // Calculate sync progress
   const totalSyncs = approvedConsents?.length ?? 0;
-  const completedSyncs = completedConsents.size;
+  const completedSyncs = completedAccounts.size;
   const progress =
     // If there are no completed syncs, show 10% progress
     totalSyncs > 0 ? (completedSyncs / totalSyncs || 0.1) * 100 : 0;
 
-  // Show loading state while fetching user data or while any consent is being synced
-  if (isLoading || isLoadingConsents || syncingConsents.size > 0) {
+  // Show loading state while fetching user data or while accounts are loading
+  if (isLoading || isLoadingAccounts) {
     return (
       <DashboardShell>
         <div className="space-y-6">
@@ -67,17 +69,6 @@ function DashboardPage() {
             <Skeleton className="h-[200px]" />
             <Skeleton className="h-[200px]" />
             <Skeleton className="h-[200px]" />
-          </div>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">
-                Sincronizando contas bancárias...
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {completedSyncs} de {totalSyncs} concluído
-              </p>
-            </div>
-            <Progress value={progress} className="w-full" />
           </div>
           <Skeleton className="h-[400px]" />
         </div>
@@ -88,6 +79,19 @@ function DashboardPage() {
   return (
     <DashboardShell>
       {approvedConsents?.length === 0 && <WelcomeBanner />}
+      {isSyncingAccounts && (
+        <div className="space-y-3 mb-4">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-muted-foreground">
+              Sincronizando contas bancárias...
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {completedSyncs} de {totalSyncs} concluído
+            </p>
+          </div>
+          <Progress value={progress} className="w-full" />
+        </div>
+      )}
       <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
         <BankAccountsOverview />
       </div>

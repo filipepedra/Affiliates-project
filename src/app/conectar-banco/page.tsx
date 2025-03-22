@@ -8,24 +8,10 @@ import {
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { CheckCircle2 } from "lucide-react";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { useBankConnection } from "@/hooks/use-bank-connection";
+import { ConnectAccount } from "@/components/connect-account";
 
 function ConnectBankPage() {
-  const { user } = useCurrentUser();
-  const { connectBank, isConnecting } = useBankConnection();
-
-  const handleConnectBank = () => {
-    if (!user) {
-      // Should never happen
-      throw new Error("User not found");
-    }
-
-    connectBank(user.cpfNumbers);
-  };
-
   return (
     <DashboardShell>
       <div className="space-y-6">
@@ -66,13 +52,7 @@ function ConnectBankPage() {
               necessários e você tem controle total sobre as informações
               compartilhadas.
             </p>
-            <Button
-              className="w-full sm:w-auto"
-              onClick={handleConnectBank}
-              loading={isConnecting}
-            >
-              Conectar conta
-            </Button>
+            <ConnectAccount className="w-full sm:w-auto" />
           </CardFooter>
         </Card>
       </div>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { accountsApi } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
+import { serializeAccount } from "@/lib/serializers/account";
 
 // Force dynamic route generation
 export const dynamic = "force-dynamic";
@@ -68,6 +69,7 @@ export async function POST(
         consent: {
           select: {
             organizationLogo: true,
+            organizationName: true,
           },
         },
       },
@@ -75,7 +77,7 @@ export async function POST(
 
     return NextResponse.json({
       message: "Balance updated successfully",
-      account: updatedAccount,
+      account: serializeAccount(updatedAccount),
     });
   } catch (error) {
     console.error("Error updating balance:", error);

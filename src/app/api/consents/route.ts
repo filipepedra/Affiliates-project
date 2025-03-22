@@ -3,6 +3,7 @@ import { Consent, getConsentList } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
+import { serializeConsent } from "@/lib/serializers";
 
 const syncConsentsSchema = z.object({
   cpf: z
@@ -59,7 +60,6 @@ export async function POST(request: Request) {
         try {
           const data = {
             status: apiConsent.status,
-            // TODO: check if we can ignore a db update if the status updated datetime is the same (no need to update)
             statusUpdateDateTime: new Date(apiConsent.statusUpdateDateTime),
             permissions: apiConsent.permissions,
             creationDateTime: new Date(apiConsent.creationDateTime),
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
             consentTermUnit: apiConsent.consentTermUnit,
           };
 
-          return await prisma.consent.upsert({
+          const result = await prisma.consent.upsert({
             where: { consentId: apiConsent.id },
             create: {
               userId: dbUser.id,
@@ -85,6 +85,8 @@ export async function POST(request: Request) {
             },
             update: data,
           });
+
+          return serializeConsent(result);
         } catch (error) {
           console.error(`Error processing consent ${apiConsent.id}:`, error);
           return null;
@@ -134,7 +136,7 @@ export async function GET() {
       orderBy: [{ statusUpdateDateTime: "desc" }, { status: "asc" }],
     });
 
-    return NextResponse.json(consents);
+    return NextResponse.json(consents.map(serializeConsent));
   } catch (error) {
     console.error("Error fetching consents:", error);
     return new NextResponse("Internal Server Error", { status: 500 });

@@ -1,5 +1,4 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Consent } from "@prisma/client";
 import { syncConsents, getConsents } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 
@@ -7,7 +6,7 @@ export function useConsents() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const getConsentsQuery = useQuery<Consent[]>({
+  const getConsentsQuery = useQuery({
     queryKey: ["consents"],
     queryFn: getConsents,
   });

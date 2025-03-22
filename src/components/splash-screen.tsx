@@ -11,10 +11,19 @@ export function SplashScreen() {
     const isStandalone = window.matchMedia(
       "(display-mode: standalone)",
     ).matches;
-    if (!isStandalone) {
+
+    // Check if splash screen has already been shown in this session
+    const hasShownSplashThisSession = sessionStorage.getItem(
+      "splashShownThisSession",
+    );
+
+    if (!isStandalone || hasShownSplashThisSession) {
       setShow(false);
       return;
     }
+
+    // Mark that we've shown the splash screen in this session
+    sessionStorage.setItem("splashShownThisSession", "true");
 
     // Hide splash screen after a delay
     const timer = setTimeout(() => {

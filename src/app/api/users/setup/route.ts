@@ -1,6 +1,7 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { serializeUser } from "@/lib/serializers";
 
 export async function POST(request: Request) {
   try {
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json(upsertedUser);
+    return NextResponse.json(serializeUser(upsertedUser));
   } catch (error) {
     console.error("[USERS_SETUP]", error);
     return new NextResponse("Internal Error", { status: 500 });

@@ -1,5 +1,4 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Account } from "@prisma/client";
 import {
   syncAccounts,
   getAccounts,
@@ -8,22 +7,19 @@ import {
 } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
-
-export interface AccountWithLogo extends Account {
-  consent: { organizationLogo: string };
-}
+import { SerializedAccount } from "@/lib/serializers/account";
 
 export function useAccounts() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [syncingConsents, setSyncingConsents] = useState<Set<string>>(
+  const [syncingAccounts, setSyncingAccounts] = useState<Set<string>>(
     new Set(),
   );
-  const [completedConsents, setCompletedConsents] = useState<Set<string>>(
+  const [completedAccounts, setCompletedAccounts] = useState<Set<string>>(
     new Set(),
   );
 
-  const getAccountsQuery = useQuery<AccountWithLogo[]>({
+  const getAccountsQuery = useQuery({
     queryKey: ["accounts"],
     queryFn: getAccounts,
   });
@@ -62,25 +58,25 @@ export function useAccounts() {
       return syncAccounts(consentId);
     },
     onMutate: (consentId) => {
-      setSyncingConsents((prev) => new Set(prev).add(consentId));
-      setCompletedConsents((prev) => {
+      setSyncingAccounts((prev) => new Set(prev).add(consentId));
+      setCompletedAccounts((prev) => {
         const newSet = new Set(prev);
         newSet.delete(consentId);
         return newSet;
       });
     },
     onSettled: (_, __, consentId) => {
-      setSyncingConsents((prev) => {
+      setSyncingAccounts((prev) => {
         const newSet = new Set(prev);
         newSet.delete(consentId);
         return newSet;
       });
-      setCompletedConsents((prev) => new Set(prev).add(consentId));
+      setCompletedAccounts((prev) => new Set(prev).add(consentId));
     },
     onSuccess: ({ accounts: newAccounts }) => {
       queryClient.setQueryData(
         ["accounts"],
-        (oldData: AccountWithLogo[] | undefined) => {
+        (oldData: SerializedAccount[] | undefined) => {
           if (!oldData) return newAccounts;
 
           // Create a map of existing accounts by accountId for efficient lookup
@@ -111,7 +107,7 @@ export function useAccounts() {
     onSuccess: ({ account }) => {
       queryClient.setQueryData(
         ["accounts"],
-        (oldData: AccountWithLogo[] | undefined) => {
+        (oldData: SerializedAccount[] | undefined) => {
           if (!oldData) return [account];
           return oldData.map((acc) =>
             acc.accountId === account.accountId ? account : acc,
@@ -139,9 +135,9 @@ export function useAccounts() {
     isFetchedAccounts: getAccountsQuery.isFetched,
     errorAccounts: getAccountsQuery.error,
     syncAccounts: syncAccountsMutation.mutate,
-    isSyncingAccounts: syncingConsents.size > 0,
-    syncingConsents,
-    completedConsents,
+    isSyncingAccounts: syncingAccounts.size > 0,
+    syncingAccounts,
+    completedAccounts,
     syncAccountsError: syncAccountsMutation.error,
     syncAccountBalance: syncAccountBalanceMutation.mutate,
     isSyncingBalance: syncAccountBalanceMutation.isPending,

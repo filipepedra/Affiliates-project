@@ -95,7 +95,7 @@ export function PWAInstallPrompt() {
         <div className="flex items-center gap-3">
           <Download className="h-8 w-8" />
           <div>
-            <h3 className="font-semibold">Instale o OpenBank</h3>
+            <h3 className="font-semibold">Instale o Teller</h3>
             <p className="text-sm">
               {isIOS
                 ? isSafari
