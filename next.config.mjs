@@ -1,5 +1,6 @@
 import withSerwist from "@serwist/next";
 import withBundleAnalyzer from "@next/bundle-analyzer";
+import { withSentryConfig } from "@sentry/nextjs";
 
 let userConfig = undefined;
 try {
@@ -66,6 +67,18 @@ function mergeConfig(nextConfig, userConfig) {
   }
 }
 
-export default withBundleAnalyzer({
+const sentryConfig = {
+  org: "teller-ye",
+  project: "javascript-nextjs",
+  silent: !process.env.CI,
+  widenClientFileUpload: true,
+  disableLogger: true,
+  automaticVercelMonitors: true,
+};
+
+const configWithSerwist = withSerwist(serwistConfig)(nextConfig);
+const configWithBundleAnalyzer = withBundleAnalyzer({
   enabled: process.env.ANALYZE === "true",
-})(withSerwist(serwistConfig)(nextConfig));
+})(configWithSerwist);
+
+export default withSentryConfig(configWithBundleAnalyzer, sentryConfig);
