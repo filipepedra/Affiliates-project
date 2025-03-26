@@ -33,7 +33,8 @@ import { ConsentStatus } from "@/components/consent-status";
 export function ConnectedConsentList() {
   const { user } = useCurrentUser();
   const {
-    // TODO: if there are approved consents, only show them in the list and have a "Ver todos" button to show all consents
+    // TODO: Figure out a better way to display consents,
+    // if there are approved consents, only show them in the list and have a "Ver todos" button to show all consents
     // if there are no approved consents, show all consents
     // approvedConsents,
     consents,
