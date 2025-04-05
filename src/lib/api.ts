@@ -3,6 +3,7 @@ import {
   SerializedAccount,
   SerializedConsent,
   SerializedUser,
+  SerializedTransaction,
 } from "./serializers";
 
 export const api = axios.create({
@@ -82,6 +83,41 @@ export const syncAccountBalance = async (
 ): Promise<SyncAccountBalanceResponse> => {
   const response = await api.post<SyncAccountBalanceResponse>(
     `/accounts/${accountId}/balances`,
+  );
+  return response.data;
+};
+
+export interface SyncTransactionsResponse {
+  message: string;
+  transactions: SerializedTransaction[];
+}
+
+// Get transactions from the database
+export const getTransactions = async (
+  accountId: string,
+): Promise<SerializedTransaction[]> => {
+  const response = await api.get<{ transactions: SerializedTransaction[] }>(
+    `/accounts/${accountId}/transactions`,
+  );
+  return response.data.transactions;
+};
+
+// Sync transactions from the Open Finance API to the database
+export const syncTransactions = async (
+  accountId: string,
+): Promise<SyncTransactionsResponse> => {
+  const response = await api.post<SyncTransactionsResponse>(
+    `/accounts/${accountId}/transactions`,
+  );
+  return response.data;
+};
+
+// Sync current transactions from the Open Finance API to the database
+export const syncCurrentTransactions = async (
+  accountId: string,
+): Promise<SyncTransactionsResponse> => {
+  const response = await api.post<SyncTransactionsResponse>(
+    `/accounts/${accountId}/transactions-current`,
   );
   return response.data;
 };

@@ -1,0 +1,62 @@
+import { z } from "zod";
+
+export const TransactionSchema = z
+  .object({
+    transactionId: z.string(),
+    completedAuthorisedPaymentType: z.string(),
+    creditDebitType: z.enum(["CREDITO", "DEBITO"]),
+    transactionName: z.string(),
+    type: z.string(),
+    transactionDateTime: z.union([z.string(), z.date()]),
+    partieCnpjCpf: z.string().nullable().optional(),
+    partiePersonType: z
+      .enum(["PESSOA_NATURAL", "PESSOA_JURIDICA"])
+      .nullable()
+      .optional(),
+    partieCompeCode: z.string().nullable().optional(),
+    partieBranchCode: z.string().nullable().optional(),
+    partieNumber: z.string().nullable().optional(),
+    partieCheckDigit: z.string().nullable().optional(),
+    id: z.string().optional(),
+    amount: z.number().optional(),
+    currency: z.string().optional(),
+    accountId: z.string().optional(),
+    createdAt: z.date().optional(),
+    updatedAt: z.date().optional(),
+  })
+  .transform((transaction) => ({
+    id: transaction.transactionId,
+    accountId: transaction.accountId,
+    name: transaction.transactionName,
+    type: transaction.type,
+    paymentType: transaction.completedAuthorisedPaymentType,
+    amount: transaction.amount || 0,
+    currency: transaction.currency || "BRL",
+    creditDebitType: transaction.creditDebitType,
+    dateTime: transaction.transactionDateTime,
+    counterparty: transaction.partieCnpjCpf
+      ? {
+          document: {
+            type:
+              transaction.partiePersonType === "PESSOA_NATURAL"
+                ? "CPF"
+                : "CNPJ",
+            number: transaction.partieCnpjCpf,
+          },
+          account: {
+            bankCode: transaction.partieCompeCode,
+            branchCode: transaction.partieBranchCode,
+            number: transaction.partieNumber,
+            checkDigit: transaction.partieCheckDigit,
+          },
+        }
+      : undefined,
+  }));
+
+export type SerializedTransaction = z.infer<typeof TransactionSchema>;
+
+export const serializeTransaction = (
+  transaction: z.input<typeof TransactionSchema>,
+): SerializedTransaction => {
+  return TransactionSchema.parse(transaction);
+};

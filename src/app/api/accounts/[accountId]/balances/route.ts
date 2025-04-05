@@ -12,15 +12,24 @@ export async function POST(
   request: Request,
   context: { params: { accountId: string } },
 ) {
+  // Handle authentication and authorization
+  let session;
   try {
-    const session = await auth();
+    session = await auth();
     if (!session?.userId) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
+  } catch (error) {
+    console.error("Error authenticating user:", error);
+    return new NextResponse("Authentication error", { status: 401 });
+  }
 
-    const { accountId } = context.params;
+  const { accountId } = context.params;
 
-    // Get user from database and verify account belongs to user
+  // Get user from database and verify account belongs to user
+  let account;
+  try {
+    console.log("🔄 Getting user from database for account", accountId);
     const dbUser = await prisma.user.findUnique({
       where: { clerkId: session.userId, accounts: { some: { accountId } } },
       include: { accounts: true },
@@ -30,8 +39,7 @@ export async function POST(
       return new NextResponse("User not found", { status: 404 });
     }
 
-    // Can assume account exists because of previous check
-    const account = dbUser.accounts.find(
+    account = dbUser.accounts.find(
       (account) => account.accountId === accountId,
     )!;
 
@@ -40,18 +48,24 @@ export async function POST(
         status: 400,
       });
     }
+  } catch (error) {
+    console.error("Error fetching user and account:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
 
-    // Fetch balance from API
-    let balance;
-    try {
-      balance = await accountsApi.getBalance(account.consentId, accountId);
-    } catch (error) {
-      console.error(`Error fetching balance for account ${accountId}:`, error);
-      return new NextResponse("Error fetching balance", { status: 500 });
-    }
+  // Fetch balance from API
+  let balance;
+  try {
+    balance = await accountsApi.getBalance(account.consentId, accountId);
+  } catch (error) {
+    console.error(`Error fetching balance for account ${accountId}:`, error);
+    return new NextResponse("Error fetching balance", { status: 500 });
+  }
 
-    // Update account balance
-    const updatedAccount = await prisma.account.update({
+  // Update account balance in database
+  let updatedAccount;
+  try {
+    updatedAccount = await prisma.account.update({
       where: { accountId },
       data: {
         availableAmount: parseFloat(balance?.availableAmount?.amount || "0"),
@@ -74,13 +88,19 @@ export async function POST(
         },
       },
     });
+  } catch (error) {
+    console.error("Error updating account balance in database:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
 
+  // Serialize and return account
+  try {
     return NextResponse.json({
       message: "Balance updated successfully",
       account: serializeAccount(updatedAccount),
     });
   } catch (error) {
-    console.error("Error updating balance:", error);
-    return new NextResponse("Internal Server Error", { status: 500 });
+    console.error("Error serializing account:", error);
+    return new NextResponse("Error processing account data", { status: 500 });
   }
 }

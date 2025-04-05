@@ -73,10 +73,12 @@ model Account {
   balanceUpdateDateTime               DateTime?
   userId                              String
   user                                User          @relation(fields: [userId], references: [id])
-  transactions                        Transaction[]
   // Used for consent scope
   consentId                           String
   consent                             Consent       @relation(fields: [consentId], references: [consentId])
+  // Used for transactions scope
+  transactions                        Transaction[]
+  lastTransactionUpdate               DateTime?
 }
 
 model Transaction {
@@ -94,15 +96,15 @@ model Transaction {
   currency                       String                     @default("BRL")
   transactionDateTime            DateTime
   // Party (counterpart) information
-  partieCnpjCpf                  String
-  partiePersonType               TransactionPersonType
-  partieCompeCode                String
-  partieBranchCode               String
-  partieNumber                   String
-  partieCheckDigit               String
+  partieCnpjCpf                  String?
+  partiePersonType               TransactionPersonType?
+  partieCompeCode                String?
+  partieBranchCode               String?
+  partieNumber                   String?
+  partieCheckDigit               String?
   // Relations
   accountId                      String
-  account                        Account                    @relation(fields: [accountId], references: [id])
+  account                        Account                    @relation(fields: [accountId], references: [accountId])
 }
 
 model Consent {

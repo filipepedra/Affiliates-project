@@ -12,6 +12,7 @@ import { useConsents } from "@/hooks/use-consents";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useEffect, useRef } from "react";
 import { Progress } from "@/components/ui/progress";
+import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 
 function DashboardPage() {
   const router = useRouter();
@@ -19,13 +20,22 @@ function DashboardPage() {
   const { consents, approvedConsents, isLoadingConsents, isFetchedConsents } =
     useConsents();
   const {
+    accounts,
     syncAccounts,
     isSyncingAccounts,
     completedAccounts,
     isFetchedAccounts,
     isLoadingAccounts,
   } = useAccounts();
+  const { syncTransactions } = useSyncTransactions();
   const hasSyncedAccounts = useRef(false);
+
+  // Calculate sync progress
+  const totalSyncs = approvedConsents?.length ?? 0;
+  const completedSyncs = completedAccounts.size;
+  // If there are no completed syncs, show 10% progress
+  const progress =
+    totalSyncs > 0 ? (completedSyncs / totalSyncs || 0.1) * 100 : 0;
 
   // If user exists but has no CPF, redirect to welcome page
   if (isFetched && (!user || !user?.cpf)) {
@@ -37,6 +47,7 @@ function DashboardPage() {
     router.push("/conectar-banco");
   }
 
+  // Sync accounts when consents are fetched and approved
   useEffect(() => {
     if (
       isFetchedConsents &&
@@ -52,12 +63,28 @@ function DashboardPage() {
     }
   }, [isFetchedConsents, approvedConsents, syncAccounts, isFetchedAccounts]);
 
-  // Calculate sync progress
-  const totalSyncs = approvedConsents?.length ?? 0;
-  const completedSyncs = completedAccounts.size;
-  const progress =
-    // If there are no completed syncs, show 10% progress
-    totalSyncs > 0 ? (completedSyncs / totalSyncs || 0.1) * 100 : 0;
+  useEffect(() => {
+    // Sync transactions only if all accounts have been synced
+    if (
+      isFetchedAccounts &&
+      !isSyncingAccounts &&
+      totalSyncs === completedAccounts.size
+    ) {
+      accounts.forEach((account) => {
+        // Initialize transactions sync if account has never fetched transactions
+        if (!account.lastTransactionUpdate) {
+          syncTransactions(account);
+        }
+      });
+    }
+  }, [
+    isFetchedAccounts,
+    completedAccounts,
+    isSyncingAccounts,
+    accounts,
+    syncTransactions,
+    totalSyncs,
+  ]);
 
   // Show loading state while fetching user data or while accounts are loading
   if (isLoading || isLoadingAccounts) {

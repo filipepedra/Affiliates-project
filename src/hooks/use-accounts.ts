@@ -8,6 +8,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { SerializedAccount } from "@/lib/serializers/account";
+import { differenceInSeconds } from "date-fns";
 
 export function useAccounts() {
   const { toast } = useToast();
@@ -17,6 +18,9 @@ export function useAccounts() {
   );
   const [completedAccounts, setCompletedAccounts] = useState<Set<string>>(
     new Set(),
+  );
+  const [lastSyncTimes, setLastSyncTimes] = useState<Map<string, Date>>(
+    new Map(),
   );
 
   const getAccountsQuery = useQuery({
@@ -40,8 +44,31 @@ export function useAccounts() {
         // If accounts are already synced, update balances for all instances
         const updatedAccounts = await Promise.all(
           existingAccounts.map(async (account) => {
+            // Check rate limiting for this account
+            const lastSyncTime = lastSyncTimes.get(account.id);
+            if (lastSyncTime) {
+              const secondsSinceLastSync = differenceInSeconds(
+                new Date(),
+                lastSyncTime,
+              );
+              if (secondsSinceLastSync < 20) {
+                console.log(
+                  "Rate limit: Skipping balance sync for account",
+                  account.id,
+                );
+                return account;
+              }
+            }
+
+            // Update last sync time for this account
+            setLastSyncTimes((prev) => {
+              const newMap = new Map(prev);
+              newMap.set(account.id, new Date());
+              return newMap;
+            });
+
             const { account: updatedAccount } = await syncAccountBalance(
-              account.accountId,
+              account.id,
             );
             return updatedAccount;
           }),
@@ -81,12 +108,12 @@ export function useAccounts() {
 
           // Create a map of existing accounts by accountId for efficient lookup
           const existingAccountsMap = new Map(
-            oldData.map((account) => [account.accountId, account]),
+            oldData.map((account) => [account.id, account]),
           );
 
           // Update or add new accounts
           newAccounts.forEach((account) => {
-            existingAccountsMap.set(account.accountId, account);
+            existingAccountsMap.set(account.id, account);
           });
 
           return Array.from(existingAccountsMap.values());
@@ -103,21 +130,54 @@ export function useAccounts() {
     Error,
     string
   >({
-    mutationFn: syncAccountBalance,
+    mutationFn: async (accountId: string) => {
+      // Check rate limiting for this account
+      const lastSyncTime = lastSyncTimes.get(accountId);
+      if (lastSyncTime) {
+        const secondsSinceLastSync = differenceInSeconds(
+          new Date(),
+          lastSyncTime,
+        );
+        if (secondsSinceLastSync < 20) {
+          console.log(
+            "Rate limit: Skipping balance sync for account",
+            accountId,
+          );
+          // Return the existing account data to maintain consistency
+          const existingAccount = getAccountsQuery.data?.find(
+            (acc) => acc.id === accountId,
+          );
+          if (!existingAccount) {
+            throw new Error("Account not found");
+          }
+          return {
+            account: existingAccount,
+            message: "Rate limit: Using cached account data",
+          };
+        }
+      }
+
+      // Update last sync time for this account
+      setLastSyncTimes((prev) => {
+        const newMap = new Map(prev);
+        newMap.set(accountId, new Date());
+        return newMap;
+      });
+
+      return syncAccountBalance(accountId);
+    },
     onSuccess: ({ account }) => {
       queryClient.setQueryData(
         ["accounts"],
         (oldData: SerializedAccount[] | undefined) => {
           if (!oldData) return [account];
-          return oldData.map((acc) =>
-            acc.accountId === account.accountId ? account : acc,
-          );
+          return oldData.map((acc) => (acc.id === account.id ? account : acc));
         },
       );
     },
     onError: (error: Error, accountId: string) => {
       const account = getAccountsQuery.data?.find(
-        (acc) => acc.accountId === accountId,
+        (acc) => acc.id === accountId,
       );
       toast({
         title: "Erro ao atualizar saldo",

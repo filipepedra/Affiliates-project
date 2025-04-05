@@ -28,7 +28,7 @@ export function BankAccountsOverview() {
 
   const handleRefresh = () => {
     accounts.forEach((account) => {
-      syncAccountBalance(account.accountId);
+      syncAccountBalance(account.id);
     });
     toast({
       title: "Atualizando saldos...",
@@ -77,7 +77,7 @@ export function BankAccountsOverview() {
           {accounts.map((account) => {
             return (
               <div
-                key={account.accountId}
+                key={account.id}
                 className="flex items-center justify-between rounded-lg border p-4"
               >
                 <div className="flex items-center space-x-4">

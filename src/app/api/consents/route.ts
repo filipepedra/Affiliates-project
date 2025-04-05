@@ -15,12 +15,21 @@ const syncConsentsSchema = z.object({
 
 // Sync consents from the Open Finance API to the database
 export async function POST(request: Request) {
+  // Handle authentication and authorization
+  let session;
   try {
-    const session = await auth();
+    session = await auth();
     if (!session?.userId) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
+  } catch (error) {
+    console.error("Error authenticating user:", error);
+    return new NextResponse("Authentication error", { status: 401 });
+  }
 
+  // Validate request body
+  let validatedData;
+  try {
     const body = await request.json();
     const result = syncConsentsSchema.safeParse(body);
 
@@ -34,28 +43,42 @@ export async function POST(request: Request) {
       );
     }
 
-    const { cpf } = result.data;
+    validatedData = result.data;
+  } catch (error) {
+    console.error("Error validating request body:", error);
+    return new NextResponse("Invalid request body", { status: 400 });
+  }
 
-    // Get user from database
-    const dbUser = await prisma.user.findUnique({
+  const { cpf } = validatedData;
+
+  // Get user from database
+  let dbUser;
+  try {
+    dbUser = await prisma.user.findUnique({
       where: { clerkId: session.userId },
     });
 
     if (!dbUser) {
       return new NextResponse("User not found", { status: 404 });
     }
+  } catch (error) {
+    console.error("Error fetching user from database:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
 
-    // Fetch consents from API
-    let apiConsents: Consent[] = [];
-    try {
-      apiConsents = await getConsentList(cpf);
-    } catch (error) {
-      console.error("Error fetching consents:", error);
-      return new NextResponse("Error fetching consents", { status: 500 });
-    }
+  // Fetch consents from API
+  let apiConsents: Consent[] = [];
+  try {
+    apiConsents = await getConsentList(cpf);
+  } catch (error) {
+    console.error("Error fetching consents from API:", error);
+    return new NextResponse("Error fetching consents", { status: 500 });
+  }
 
-    // Process each consent
-    const results = await Promise.all(
+  // Process each consent
+  let results;
+  try {
+    results = await Promise.all(
       apiConsents.map(async (apiConsent) => {
         try {
           const data = {
@@ -93,15 +116,15 @@ export async function POST(request: Request) {
         }
       }),
     );
+  } catch (error) {
+    console.error("Error processing consents:", error);
+    return new NextResponse("Error processing consents", { status: 500 });
+  }
 
-    // Filter out any failed operations
-    const successfulResults = results.filter(
-      (result): result is NonNullable<typeof result> => result !== null,
-    );
-    // Failed operations
-    const failedResults = results.filter(
-      (result): result is null => result === null,
-    );
+  // Filter results and prepare response
+  try {
+    const successfulResults = results.filter((result) => result !== null);
+    const failedResults = results.filter((result) => result === null);
 
     return NextResponse.json({
       message: "Consents synced successfully",
@@ -110,35 +133,57 @@ export async function POST(request: Request) {
       failedToUpdateCount: failedResults.length,
     });
   } catch (error) {
-    console.error("Error syncing consents:", error);
-    return new NextResponse("Internal Server Error", { status: 500 });
+    console.error("Error preparing response:", error);
+    return new NextResponse("Error preparing response", { status: 500 });
   }
 }
 
 // Get all consents from the database
 export async function GET() {
+  // Handle authentication and authorization
+  let session;
   try {
-    const session = await auth();
+    session = await auth();
     if (!session?.userId) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
+  } catch (error) {
+    console.error("Error authenticating user:", error);
+    return new NextResponse("Authentication error", { status: 401 });
+  }
 
-    const dbUser = await prisma.user.findUnique({
+  // Get user from database
+  let dbUser;
+  try {
+    dbUser = await prisma.user.findUnique({
       where: { clerkId: session.userId },
     });
 
     if (!dbUser) {
       return new NextResponse("User not found", { status: 404 });
     }
+  } catch (error) {
+    console.error("Error fetching user from database:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
 
-    const consents = await prisma.consent.findMany({
+  // Fetch consents from database
+  let consents;
+  try {
+    consents = await prisma.consent.findMany({
       where: { userId: dbUser.id },
       orderBy: [{ statusUpdateDateTime: "desc" }, { status: "asc" }],
     });
+  } catch (error) {
+    console.error("Error fetching consents from database:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
 
+  // Serialize and return consents
+  try {
     return NextResponse.json(consents.map(serializeConsent));
   } catch (error) {
-    console.error("Error fetching consents:", error);
-    return new NextResponse("Internal Server Error", { status: 500 });
+    console.error("Error serializing consents:", error);
+    return new NextResponse("Error processing consents", { status: 500 });
   }
 }

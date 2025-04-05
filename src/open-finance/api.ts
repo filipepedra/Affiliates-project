@@ -266,6 +266,28 @@ export const accountsApi = {
       throw error;
     }
   },
+  getTransactionsCurrent: async (consentId: string, accountId: string) => {
+    try {
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: Transaction[] }>(
+        `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/transactions-current`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data.data;
+    } catch (error) {
+      console.error(
+        "[accountsApi.getTransactionsCurrent] Error fetching current transactions",
+        error,
+      );
+      throw error;
+    }
+  },
 };
 
 /**

@@ -1,0 +1,180 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@clerk/nextjs/server";
+import { serializeTransaction } from "@/lib/serializers";
+import { Transaction } from "@/open-finance/api";
+
+type UpdateTransactionsParams = {
+  accountId: string;
+  getTransactionsFn: (
+    consentId: string,
+    accountId: string,
+  ) => Promise<Transaction[]>;
+  errorMessage: string;
+  successMessage: string;
+};
+
+export async function updateTransactions({
+  accountId,
+  getTransactionsFn,
+  errorMessage,
+  successMessage,
+}: UpdateTransactionsParams) {
+  console.log(`🔄 Starting transaction update for account ${accountId}`);
+
+  // Handle authentication and authorization
+  let session;
+  try {
+    session = await auth();
+    if (!session?.userId) {
+      console.log("❌ Unauthorized: No session found");
+      return new NextResponse("Unauthorized", { status: 401 });
+    }
+    console.log("✅ Authenticated user:", session.userId);
+  } catch (error) {
+    console.error("❌ Error authenticating user:", error);
+    return new NextResponse("Authentication error", { status: 401 });
+  }
+
+  // Get user and account from database
+  let account;
+  try {
+    const dbu = await prisma.user.findUnique({
+      where: { clerkId: session.userId },
+      include: { accounts: true },
+    });
+
+    console.log("🔄 Found user:", dbu);
+
+    const dbUser = await prisma.user.findUnique({
+      where: { clerkId: session.userId, accounts: { some: { accountId } } },
+      include: { accounts: true },
+    });
+
+    if (!dbUser) {
+      console.log(
+        `❌ User not found in database for user ${session.userId}, account ${accountId}`,
+      );
+      return new NextResponse("User not found", { status: 404 });
+    }
+
+    account = dbUser.accounts.find(
+      (account) => account.accountId === accountId,
+    )!;
+
+    if (!account.consentId) {
+      console.log("❌ Account has no associated consent");
+      return new NextResponse("Account has no associated consent", {
+        status: 400,
+      });
+    }
+    console.log(
+      "✅ Found account:",
+      accountId,
+      "with consent:",
+      account.consentId,
+    );
+  } catch (error) {
+    console.error("❌ Error fetching user and account:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
+
+  // Fetch transactions from API
+  let transactions;
+  try {
+    console.log("🔄 Fetching transactions from API...");
+    transactions = await getTransactionsFn(account.consentId, accountId);
+    console.log(`✅ Found ${transactions.length} transactions from API`);
+  } catch (error) {
+    console.error(
+      `❌ Error fetching transactions for account ${accountId}:`,
+      error,
+    );
+    return new NextResponse(errorMessage, { status: 500 });
+  }
+
+  // Update transactions in database
+  let updatedTransactions;
+  try {
+    console.log("🔄 Updating transactions in database...");
+    updatedTransactions = await Promise.all(
+      transactions.map(async (transaction) => {
+        console.log(`📝 Processing transaction: ${transaction.transactionId}`);
+        return prisma.transaction.upsert({
+          where: { transactionId: transaction.transactionId },
+          create: {
+            transactionId: transaction.transactionId,
+            completedAuthorisedPaymentType:
+              transaction.completedAuthorisedPaymentType,
+            creditDebitType: transaction.creditDebitType,
+            transactionName: transaction.transactionName,
+            type: transaction.type,
+            amount: parseFloat(transaction.transactionAmount.amount),
+            currency: transaction.transactionAmount.currency,
+            transactionDateTime: transaction.transactionDateTime,
+            partieCnpjCpf: transaction?.partieCnpjCpf,
+            partiePersonType: transaction?.partiePersonType,
+            partieCompeCode: transaction?.partieCompeCode,
+            partieBranchCode: transaction?.partieBranchCode,
+            partieNumber: transaction?.partieNumber,
+            partieCheckDigit: transaction?.partieCheckDigit,
+            accountId: account.accountId,
+          },
+          update: {
+            completedAuthorisedPaymentType:
+              transaction.completedAuthorisedPaymentType,
+            creditDebitType: transaction.creditDebitType,
+            transactionName: transaction.transactionName,
+            type: transaction.type,
+            amount: parseFloat(transaction.transactionAmount.amount),
+            currency: transaction.transactionAmount.currency,
+            transactionDateTime: transaction.transactionDateTime,
+            partieCnpjCpf: transaction?.partieCnpjCpf,
+            partiePersonType: transaction?.partiePersonType,
+            partieCompeCode: transaction?.partieCompeCode,
+            partieBranchCode: transaction?.partieBranchCode,
+            partieNumber: transaction?.partieNumber,
+            partieCheckDigit: transaction?.partieCheckDigit,
+          },
+        });
+      }),
+    );
+    console.log(
+      `✅ Successfully updated ${updatedTransactions.length} transactions`,
+    );
+  } catch (error) {
+    console.error("❌ Error updating transactions in database:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
+
+  // Update account's lastTransactionUpdate
+  try {
+    console.log("🔄 Updating account's lastTransactionUpdate...");
+    await prisma.account.update({
+      where: { accountId },
+      data: {
+        lastTransactionUpdate: new Date(),
+      },
+    });
+    console.log("✅ Successfully updated lastTransactionUpdate");
+  } catch (error) {
+    console.error("❌ Error updating account's lastTransactionUpdate:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
+
+  // Serialize and return transactions
+  try {
+    console.log("🔄 Serializing transactions...");
+    const serializedTransactions =
+      updatedTransactions.map(serializeTransaction);
+    console.log("✅ Successfully serialized transactions");
+
+    return NextResponse.json({
+      message: successMessage,
+      transactions: serializedTransactions,
+    });
+  } catch (error) {
+    console.error("❌ Error serializing transactions:", error);
+    return new NextResponse("Error processing transactions", { status: 500 });
+  }
+}

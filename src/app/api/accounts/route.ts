@@ -11,15 +11,25 @@ const syncAccountsSchema = z.object({
 
 // Sync accounts from the Open Finance API to the database
 export async function POST(request: Request) {
+  console.log("🔍 Starting POST /api/accounts");
+
+  // Handle authentication and authorization
+  let session;
   try {
-    console.log("🔍 Starting POST /api/accounts");
-    const session = await auth();
+    session = await auth();
     if (!session?.userId) {
       console.log("❌ Unauthorized: No session found");
       return new NextResponse("Unauthorized", { status: 401 });
     }
     console.log("✅ Authenticated user:", session.userId);
+  } catch (error) {
+    console.error("Error authenticating user:", error);
+    return new NextResponse("Authentication error", { status: 401 });
+  }
 
+  // Validate request body
+  let validatedData;
+  try {
     const body = await request.json();
     console.log("📦 Request body:", body);
     const result = syncAccountsSchema.safeParse(body);
@@ -35,11 +45,19 @@ export async function POST(request: Request) {
       );
     }
 
-    const { consentId } = result.data;
-    console.log("✅ Valid consentId:", consentId);
+    validatedData = result.data;
+    console.log("✅ Valid consentId:", validatedData.consentId);
+  } catch (error) {
+    console.error("Error validating request body:", error);
+    return new NextResponse("Invalid request body", { status: 400 });
+  }
 
-    // Get user from database
-    const dbUser = await prisma.user.findUnique({
+  const { consentId } = validatedData;
+
+  // Get user from database
+  let dbUser;
+  try {
+    dbUser = await prisma.user.findUnique({
       where: { clerkId: session.userId },
     });
 
@@ -48,21 +66,27 @@ export async function POST(request: Request) {
       return new NextResponse("User not found", { status: 404 });
     }
     console.log("✅ Found user in database:", dbUser.id);
+  } catch (error) {
+    console.error("Error fetching user from database:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
 
-    // Fetch accounts from API
-    let apiAccounts;
-    try {
-      console.log("🔄 Fetching accounts from API...");
-      apiAccounts = await accountsApi.getAllAccounts(consentId);
-      console.log(`✅ Found ${apiAccounts.length} accounts from API`);
-    } catch (error) {
-      console.error("❌ Error fetching accounts:", error);
-      return new NextResponse("Error fetching accounts", { status: 500 });
-    }
+  // Fetch accounts from API
+  let apiAccounts;
+  try {
+    console.log("🔄 Fetching accounts from API...");
+    apiAccounts = await accountsApi.getAllAccounts(consentId);
+    console.log(`✅ Found ${apiAccounts.length} accounts from API`);
+  } catch (error) {
+    console.error("Error fetching accounts from API:", error);
+    return new NextResponse("Error fetching accounts", { status: 500 });
+  }
 
-    // Process each account
+  // Process each account
+  let results;
+  try {
     console.log("🔄 Starting account processing...");
-    const results = await Promise.all(
+    results = await Promise.all(
       apiAccounts.map(async (apiAccount) => {
         try {
           console.log(`📝 Processing account: ${apiAccount.accountId}`);
@@ -156,14 +180,15 @@ export async function POST(request: Request) {
         }
       }),
     );
+  } catch (error) {
+    console.error("Error processing accounts:", error);
+    return new NextResponse("Error processing accounts", { status: 500 });
+  }
 
-    // Filter out any failed operations
-    const successfulResults = results.filter(
-      (result): result is NonNullable<typeof result> => result !== null,
-    );
-    const failedResults = results.filter(
-      (result): result is null => result === null,
-    );
+  // Filter results and prepare response
+  try {
+    const successfulResults = results.filter((result) => result !== null);
+    const failedResults = results.filter((result) => result === null);
 
     console.log("📊 Sync results:", {
       successful: successfulResults.length,
@@ -177,31 +202,55 @@ export async function POST(request: Request) {
       failedToUpdateCount: failedResults.length,
     });
   } catch (error) {
-    console.error("❌ Error syncing accounts:", error);
-    return new NextResponse("Internal Server Error", { status: 500 });
+    console.error("Error preparing response:", error);
+    return new NextResponse("Error preparing response", { status: 500 });
   }
 }
 
 // Get all accounts from the database
 export async function GET() {
+  // Handle authentication and authorization
+  let session;
   try {
-    const session = await auth();
+    session = await auth();
     if (!session?.userId) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
+  } catch (error) {
+    console.error("Error authenticating user:", error);
+    return new NextResponse("Authentication error", { status: 401 });
+  }
 
-    const dbUser = await prisma.user.findUnique({
+  // Get user from database
+  let dbUser;
+  try {
+    dbUser = await prisma.user.findUnique({
       where: { clerkId: session.userId },
     });
 
     if (!dbUser) {
       return new NextResponse("User not found", { status: 404 });
     }
+  } catch (error) {
+    console.error("Error fetching user from database:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
 
-    const accounts = await prisma.account.findMany({
+  // Fetch accounts from database
+  let accounts;
+  try {
+    accounts = await prisma.account.findMany({
       where: { userId: dbUser.id },
       orderBy: { availableAmount: "desc" },
       include: {
+        // TODO: think about this (adding all transactions may impact performance)
+        // transactions: {
+        //   orderBy: {
+        //     createdAt: "desc",
+        //   },
+        //   // Including all transactions - note this may impact performance
+        //   // for accounts with many transactions
+        // },
         consent: {
           select: {
             organizationLogo: true,
@@ -210,9 +259,16 @@ export async function GET() {
         },
       },
     });
+  } catch (error) {
+    console.error("Error fetching accounts from database:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
+
+  // Serialize and return accounts
+  try {
     return NextResponse.json(accounts.map(serializeAccount));
   } catch (error) {
-    console.error("Error fetching accounts:", error);
-    return new NextResponse("Internal Server Error", { status: 500 });
+    console.error("Error serializing accounts:", error);
+    return new NextResponse("Error processing accounts", { status: 500 });
   }
 }

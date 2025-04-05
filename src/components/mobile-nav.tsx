@@ -9,6 +9,7 @@ import {
   Wallet,
   // PieChart,
   ArrowRightLeft,
+  Receipt,
 } from "lucide-react";
 
 export function MobileNav() {
@@ -26,6 +27,12 @@ export function MobileNav() {
       icon: Wallet,
       label: "Contas",
       active: pathname === "/contas",
+    },
+    {
+      href: "/extrato",
+      icon: Receipt,
+      label: "Extrato",
+      active: pathname === "/extrato",
     },
     // {
     //   href: "/cartoes",
@@ -49,7 +56,7 @@ export function MobileNav() {
 
   return (
     <div className="fixed bottom-0 left-0 z-50 w-full h-16 bg-background border-t md:hidden safe-area-bottom">
-      <div className={`grid h-full grid-cols-${routes.length}`}>
+      <div className={`grid h-full grid-cols-4`}>
         {routes.map((route) => (
           <Link
             key={route.href}
