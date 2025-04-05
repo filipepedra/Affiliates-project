@@ -4,8 +4,17 @@ import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { trackPageView, identifyUser } from "@/lib/analytics";
+import { Suspense } from "react";
 
 export function AnalyticsProvider() {
+  return (
+    <Suspense fallback={null}>
+      <AnalyticsProviderContent />
+    </Suspense>
+  );
+}
+
+function AnalyticsProviderContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user } = useUser();
