@@ -1,12 +1,5 @@
 "use client";
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useToast } from "@/hooks/use-toast";
@@ -38,18 +31,16 @@ export function BankAccountsOverview() {
 
   if (accounts.length === 0) {
     return (
-      <Card className="col-span-1 md:col-span-2">
-        <CardHeader>
-          <CardTitle>Contas Bancárias</CardTitle>
-          <CardDescription>Nenhuma conta conectada</CardDescription>
-        </CardHeader>
-      </Card>
+      <div className="col-span-1 md:col-span-2">
+        <h3 className="text-lg font-medium">Contas Bancárias</h3>
+        <p className="text-sm text-muted-foreground">Nenhuma conta conectada</p>
+      </div>
     );
   }
 
   return (
-    <Card className="col-span-1 md:col-span-2">
-      <CardHeader className="flex flex-row items-start justify-between">
+    <div className="col-span-1 md:col-span-2">
+      <div className="flex flex-row items-start justify-between mb-4">
         <h3 className="text-lg font-light">
           Saldo total: <br />
           <span className="text-2xl font-bold">
@@ -71,42 +62,40 @@ export function BankAccountsOverview() {
           />
           Atualizar saldos
         </Button>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          {accounts.map((account) => {
-            return (
-              <div
-                key={account.id}
-                className="flex items-center justify-between rounded-lg border p-4"
-              >
-                <div className="flex items-center space-x-4">
-                  <BankLogo
-                    logo={account.organization.logo || undefined}
-                    name={account.bankName.shortName}
-                    size="lg"
-                  />
-                  <div>
-                    <p className="font-medium">{account.bankName.longName}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {account.branch.code} •{" "}
-                      {removeLeadingZeros(account.branch.number)}
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="font-medium">
-                    R${" "}
-                    {account.balance.available.toLocaleString("pt-BR", {
-                      minimumFractionDigits: 2,
-                    })}
+      </div>
+      <div className="space-y-4">
+        {accounts.map((account) => {
+          return (
+            <div
+              key={account.id}
+              className="flex items-center justify-between rounded-lg border p-4 bg-white/5 backdrop-blur-md backdrop-filter border-white/10 shadow-md hover:bg-white/10 transition-all"
+            >
+              <div className="flex items-center space-x-4">
+                <BankLogo
+                  logo={account.organization.logo || undefined}
+                  name={account.bankName.shortName}
+                  size="lg"
+                />
+                <div>
+                  <p className="font-medium">{account.bankName.longName}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {account.branch.code} •{" "}
+                    {removeLeadingZeros(account.branch.number)}
                   </p>
                 </div>
               </div>
-            );
-          })}
-        </div>
-      </CardContent>
-    </Card>
+              <div className="text-right">
+                <p className="font-medium">
+                  R${" "}
+                  {account.balance.available.toLocaleString("pt-BR", {
+                    minimumFractionDigits: 2,
+                  })}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }

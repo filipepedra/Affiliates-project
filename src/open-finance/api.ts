@@ -279,6 +279,7 @@ export const accountsApi = {
           },
         },
       );
+      console.log("🔄 Transactions current", data.data);
       return data.data;
     } catch (error) {
       console.error(

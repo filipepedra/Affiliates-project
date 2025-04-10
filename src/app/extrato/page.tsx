@@ -2,7 +2,6 @@
 
 import { DashboardShell } from "@/components/dashboard-shell";
 import { LastXDaysExpenses } from "@/components/last-x-days-expenses";
-import { RecentTransactions } from "@/components/recent-transactions";
 import {
   Select,
   SelectContent,
@@ -13,13 +12,13 @@ import {
 import { useAccounts } from "@/hooks/use-accounts";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
 import { getRecentTransactions } from "@/lib/transactions/analysis/date-range";
-import { format } from "date-fns";
 import { useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
+import { RecentTransactionsList } from "@/components/recent-transactions-list";
 
 export default function ExpensesPage() {
   const { accounts, isLoadingAccounts } = useAccounts();
@@ -42,7 +41,7 @@ export default function ExpensesPage() {
 
   const last7DaysTransactions = getRecentTransactions(filteredTransactions, 70);
   const last7DaysExpenses = last7DaysTransactions.map((transaction) => ({
-    date: format(transaction.dateTime, "yyyy-MM-dd"),
+    date: transaction.dateTime,
     total: transaction.amount,
   }));
 
@@ -119,7 +118,7 @@ export default function ExpensesPage() {
           {(isLoading || isLoadingAccounts) && transactions.length === 0 ? (
             <Skeleton className="h-[400px] w-full" />
           ) : (
-            <RecentTransactions transactions={filteredTransactions} />
+            <RecentTransactionsList transactions={filteredTransactions} />
           )}
         </div>
       </div>

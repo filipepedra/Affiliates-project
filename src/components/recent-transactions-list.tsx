@@ -1,0 +1,162 @@
+"use client";
+
+import { useVirtualizer, VirtualItem } from "@tanstack/react-virtual";
+import { useRef, useMemo } from "react";
+import { SerializedTransaction } from "@/lib/serializers/transaction";
+import { format, isSameDay } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { ArrowDown, ArrowUp } from "lucide-react";
+
+interface TransactionItemProps {
+  transaction: SerializedTransaction;
+}
+
+function TransactionItem({ transaction }: TransactionItemProps) {
+  const date = transaction.dateTime;
+  const formattedAmount = new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: transaction.currency,
+  }).format(transaction.amount);
+
+  return (
+    <div className="flex items-center justify-between p-4 border-b border-gray-100 hover:bg-gray-50 transition-colors">
+      <div className="flex items-center space-x-3">
+        <div
+          className={`p-2 rounded-full ${
+            transaction.creditDebitType === "DEBITO"
+              ? "bg-red-100"
+              : "bg-green-100"
+          }`}
+        >
+          {transaction.creditDebitType === "DEBITO" ? (
+            <ArrowDown className="h-5 w-5 text-red-500" />
+          ) : (
+            <ArrowUp className="h-5 w-5 text-green-500" />
+          )}
+        </div>
+        <div>
+          <p className="font-medium text-gray-900">{transaction.name}</p>
+          <p className="text-sm text-gray-500">
+            {format(date, "HH:mm", { locale: ptBR })}
+          </p>
+          <p className="text-sm text-gray-500">{transaction.paymentType}</p>
+        </div>
+      </div>
+      <div
+        className={`text-right ${
+          transaction.creditDebitType === "DEBITO"
+            ? "text-red-500"
+            : "text-green-500"
+        }`}
+      >
+        <p className="font-medium">{formattedAmount}</p>
+      </div>
+    </div>
+  );
+}
+
+interface DateDividerProps {
+  date: Date;
+}
+
+function DateDivider({ date }: DateDividerProps) {
+  const currentYear = new Date().getFullYear();
+  const transactionYear = date.getFullYear();
+  const showYear = transactionYear !== currentYear;
+
+  return (
+    <div className="sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-2">
+      <h3 className="text-sm font-medium text-gray-500">
+        {format(date, `EEEE, d 'de' MMMM${showYear ? " 'de' yyyy" : ""}`, {
+          locale: ptBR,
+        })}
+      </h3>
+    </div>
+  );
+}
+
+interface GroupedTransaction {
+  type: "divider" | "transaction";
+  date?: Date;
+  transaction?: SerializedTransaction;
+}
+
+interface RecentTransactionsListProps {
+  transactions: SerializedTransaction[];
+}
+
+export function RecentTransactionsList({
+  transactions,
+}: RecentTransactionsListProps) {
+  const parentRef = useRef<HTMLDivElement>(null);
+
+  // Group transactions by date and create virtual items
+  const groupedItems = useMemo(() => {
+    const items: GroupedTransaction[] = [];
+    let currentDate: Date | null = null;
+
+    transactions.forEach((transaction) => {
+      const date = new Date(transaction.dateTime);
+
+      if (!currentDate || !isSameDay(date, currentDate)) {
+        currentDate = date;
+        items.push({ type: "divider", date });
+      }
+
+      items.push({ type: "transaction", transaction });
+    });
+
+    return items;
+  }, [transactions]);
+
+  const rowVirtualizer = useVirtualizer({
+    count: groupedItems.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: (index) =>
+      groupedItems[index].type === "divider" ? 50 : 100,
+    overscan: 5,
+  });
+
+  return (
+    <div
+      ref={parentRef}
+      className="h-[600px] overflow-auto rounded-lg border border-gray-200"
+    >
+      <div
+        style={{
+          height: `${rowVirtualizer.getTotalSize()}px`,
+          width: "100%",
+          position: "relative",
+        }}
+      >
+        {rowVirtualizer.getVirtualItems().map((virtualRow: VirtualItem) => {
+          const item = groupedItems[virtualRow.index];
+
+          return (
+            <div
+              key={
+                item.type === "divider"
+                  ? `divider-${item.date?.toISOString()}`
+                  : `transaction-${item.transaction?.id}`
+              }
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                width: "100%",
+                height: `${virtualRow.size}px`,
+                transform: `translateY(${virtualRow.start}px)`,
+              }}
+            >
+              {item.type === "divider" ? (
+                <DateDivider date={item.date!} />
+              ) : (
+                <TransactionItem transaction={item.transaction!} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

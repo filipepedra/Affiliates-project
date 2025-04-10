@@ -1,8 +1,9 @@
 import { formatCurrency } from "@/lib/utils";
-import { format, subDays } from "date-fns";
+import { format, isSameDay, subDays, parseISO } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import {
-  Bar,
-  BarChart,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -10,23 +11,37 @@ import {
 } from "recharts";
 
 interface LastXDaysExpensesProps {
-  expenses: { date: string; total: number }[];
+  expenses: { date: Date | string; total: number }[];
   days?: number;
 }
 
 function getLastXDaysExpenses(
-  expenses: { date: string; total: number }[],
+  expenses: LastXDaysExpensesProps["expenses"],
   days: number,
 ) {
-  if (expenses.length > 0) return expenses;
-
   const today = new Date();
   const lastXDays = Array.from({ length: days }, (_, i) => {
     const date = subDays(today, i);
-    return { date: format(date, "yyyy-MM-dd"), total: 0 };
-  }).reverse();
+    return {
+      date: format(date, "yyyy-MM-dd", {
+        locale: ptBR,
+      }),
+      total: 0,
+    };
+  });
 
-  return lastXDays;
+  expenses.forEach((expense) => {
+    const expenseDate =
+      typeof expense.date === "string" ? parseISO(expense.date) : expense.date;
+    const index = lastXDays.findIndex((day) =>
+      isSameDay(expenseDate, parseISO(day.date)),
+    );
+    if (index !== -1) {
+      lastXDays[index].total += expense.total;
+    }
+  });
+
+  return lastXDays.reverse();
 }
 
 export function LastXDaysExpenses({
@@ -34,20 +49,28 @@ export function LastXDaysExpenses({
   days = 7,
 }: LastXDaysExpensesProps) {
   const data = getLastXDaysExpenses(expenses, days);
+  console.log("LastXDaysExpenses", { data, expenses });
   return (
     <ResponsiveContainer width="100%" height={200}>
-      <BarChart
+      <LineChart
         data={data}
         margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
       >
         <XAxis
           dataKey="date"
-          tickFormatter={(date) => format(new Date(date), "dd/MM")}
+          tickFormatter={(date) =>
+            format(parseISO(date), "dd/MM", { locale: ptBR })
+          }
         />
         <YAxis hide={true} />
-        <Tooltip formatter={(value: number) => formatCurrency(value)} />
-        <Bar dataKey="total" fill="#8884d8" />
-      </BarChart>
+        <Tooltip
+          formatter={(value: number) => formatCurrency(value)}
+          labelFormatter={(date) =>
+            format(parseISO(date), "dd/MM/yyyy", { locale: ptBR })
+          }
+        />
+        <Line type="monotone" dataKey="total" stroke="#8884d8" />
+      </LineChart>
     </ResponsiveContainer>
   );
 }

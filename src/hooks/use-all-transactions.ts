@@ -34,7 +34,7 @@ export function useAllTransactions() {
       // Combine all transactions into a single array
       transactions: accountTransactionsData
         .flatMap((data) => data.transactions)
-        .sort((a, b) => compareDesc(b.dateTime, a.dateTime)),
+        .sort((a, b) => compareDesc(a.dateTime, b.dateTime)),
       // Check if any query is loading
       isLoading: accountTransactionsData.some((data) => data.isLoading),
       // Get all errors
