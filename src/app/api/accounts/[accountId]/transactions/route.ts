@@ -54,10 +54,13 @@ export async function POST(
   request: Request,
   context: { params: { accountId: string } },
 ) {
+  const { searchParams } = new URL(request.url);
+
   return updateTransactions({
     accountId: context.params.accountId,
     getTransactionsFn: accountsApi.getTransactions,
     errorMessage: "Error fetching transactions",
     successMessage: "Transactions updated successfully",
+    searchParams,
   });
 }

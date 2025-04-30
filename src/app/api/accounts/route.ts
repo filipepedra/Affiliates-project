@@ -65,7 +65,7 @@ export async function POST(request: Request) {
       console.log("❌ User not found in database");
       return new NextResponse("User not found", { status: 404 });
     }
-    console.log("✅ Found user in database:", dbUser.id);
+    console.log("✅ Found user in database:", dbUser.name);
   } catch (error) {
     console.error("Error fetching user from database:", error);
     return new NextResponse("Database error", { status: 500 });
@@ -119,8 +119,6 @@ export async function POST(request: Request) {
               hasBalance: !!balance,
             },
           );
-          console.log("balance", balance);
-          console.log("accountDetails", accountDetails);
 
           const data = {
             accountId: apiAccount.accountId,

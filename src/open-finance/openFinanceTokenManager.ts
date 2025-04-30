@@ -1,4 +1,5 @@
 import axios from "axios";
+import queryString from "query-string";
 
 const baseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
 const clientId = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_ID;
@@ -26,7 +27,7 @@ export async function requestOpenFinanceToken(
     throw new Error("OpenFinance client credentials are not configured");
   }
 
-  const params = new URLSearchParams({
+  const params = queryString.stringify({
     client_id: clientId,
     client_secret: clientSecret,
     scope: `consent:${consentScope}`,

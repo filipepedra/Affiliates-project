@@ -5,6 +5,7 @@ import {
   SerializedUser,
   SerializedTransaction,
 } from "./serializers";
+import queryString from "query-string";
 
 export const api = axios.create({
   baseURL: "/api",
@@ -90,6 +91,7 @@ export const syncAccountBalance = async (
 export interface SyncTransactionsResponse {
   message: string;
   transactions: SerializedTransaction[];
+  paginationKey?: string;
 }
 
 // Get transactions from the database
@@ -105,9 +107,22 @@ export const getTransactions = async (
 // Sync transactions from the Open Finance API to the database
 export const syncTransactions = async (
   accountId: string,
+  fromBookingDate?: string, // Data inicial para filtrar transações (formato YYYY-MM-DD).
+  toBookingDate?: string, // Data final para filtrar transações (formato YYYY-MM-DD).
+  page?: number, //número da página de resultados (quando a paginação é baseada em páginas).
+  pageSize?: number, //quantidade máxima de registros por página (geralmente até 50).
+  paginationKey?: string, //cursor
 ): Promise<SyncTransactionsResponse> => {
+  // Create a query string from the parameters
+  const queryParams = queryString.stringify({
+    ...(fromBookingDate && { fromBookingDate }),
+    ...(toBookingDate && { toBookingDate }),
+    ...(page && { page: page.toString() }),
+    ...(pageSize && { "page-size": pageSize.toString() }),
+    ...(paginationKey ? { "pagination-key": paginationKey } : {}),
+  });
   const response = await api.post<SyncTransactionsResponse>(
-    `/accounts/${accountId}/transactions`,
+    `/accounts/${accountId}/transactions?${queryParams}`,
   );
   return response.data;
 };

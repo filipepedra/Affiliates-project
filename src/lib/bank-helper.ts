@@ -71,7 +71,7 @@ export const getBankNameDetails = (
     organizationName && organizationName?.length < bankName.length
       ? organizationName
       : bankName;
-  console.log("names", { bankName, organizationName, popularName });
+
   const normalizedBankName = normalizeBankName(popularName);
   const bank = BANK_NAME_DETAILS[normalizedBankName];
 

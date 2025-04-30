@@ -27,7 +27,7 @@ function DashboardPage() {
     isFetchedAccounts,
     isLoadingAccounts,
   } = useAccounts();
-  const { syncTransactions } = useSyncTransactions();
+  const { sync1YearTransactions } = useSyncTransactions();
   const hasSyncedAccounts = useRef(false);
 
   // Calculate sync progress
@@ -73,7 +73,7 @@ function DashboardPage() {
       accounts.forEach((account) => {
         // Initialize transactions sync if account has never fetched transactions
         if (!account.lastTransactionUpdate) {
-          syncTransactions(account);
+          sync1YearTransactions(account);
         }
       });
     }
@@ -82,7 +82,7 @@ function DashboardPage() {
     completedAccounts,
     isSyncingAccounts,
     accounts,
-    syncTransactions,
+    sync1YearTransactions,
     totalSyncs,
   ]);
 

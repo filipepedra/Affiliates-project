@@ -1,6 +1,7 @@
 import axios from "axios";
 import { tokenManager } from "./tokenManager";
 import { openFinanceTokenManager } from "./openFinanceTokenManager";
+import queryString from "query-string";
 
 const baseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
 const consentBaseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT;
@@ -71,13 +72,14 @@ export type Consent = {
 
 // TODO: Add handling for CNPJ (only accept CPF or CNPJ)
 export async function getConsentList(cpf: string) {
-  const params = new URLSearchParams();
-  params.set("filter.cpf", cpf);
+  const params = queryString.stringify({
+    "filter.cpf": cpf,
+  });
 
   try {
     const token = await tokenManager.getToken();
     const { data } = await axios.get<Consent[]>(
-      `${consentBaseURL}/api/smart-keys/data-reception/v1/consents?${params.toString()}`,
+      `${consentBaseURL}/api/smart-keys/data-reception/v1/consents?${params}`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -244,13 +246,19 @@ export const accountsApi = {
       throw error;
     }
   },
-  getTransactions: async (consentId: string, accountId: string) => {
+  getTransactions: async (
+    consentId: string,
+    accountId: string,
+    searchParams?: URLSearchParams,
+  ) => {
     try {
       const token = await openFinanceTokenManager
         .getInstance(consentId)
         .getToken();
       const { data } = await axios.get<{ data: Transaction[] }>(
-        `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/transactions`,
+        `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/transactions${
+          searchParams ? `?${searchParams}` : ""
+        }`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -279,7 +287,6 @@ export const accountsApi = {
           },
         },
       );
-      console.log("🔄 Transactions current", data.data);
       return data.data;
     } catch (error) {
       console.error(
@@ -331,9 +338,9 @@ export class OpenFinanceApiClient {
     );
   }
 
-  async getTransactions(accountId: string) {
+  async getTransactions(accountId: string, searchParams?: URLSearchParams) {
     return this.withTokenCleanup(() =>
-      accountsApi.getTransactions(this.consentId, accountId),
+      accountsApi.getTransactions(this.consentId, accountId, searchParams),
     );
   }
 }

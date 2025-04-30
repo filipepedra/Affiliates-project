@@ -9,9 +9,11 @@ type UpdateTransactionsParams = {
   getTransactionsFn: (
     consentId: string,
     accountId: string,
+    searchParams?: URLSearchParams,
   ) => Promise<Transaction[]>;
   errorMessage: string;
   successMessage: string;
+  searchParams?: URLSearchParams;
 };
 
 export async function updateTransactions({
@@ -19,6 +21,7 @@ export async function updateTransactions({
   getTransactionsFn,
   errorMessage,
   successMessage,
+  searchParams,
 }: UpdateTransactionsParams) {
   console.log(`🔄 Starting transaction update for account ${accountId}`);
 
@@ -44,7 +47,7 @@ export async function updateTransactions({
       include: { accounts: true },
     });
 
-    console.log("🔄 Found user:", dbu);
+    console.log("🔄 Found user:", dbu?.name);
 
     const dbUser = await prisma.user.findUnique({
       where: { clerkId: session.userId, accounts: { some: { accountId } } },
@@ -83,7 +86,11 @@ export async function updateTransactions({
   let transactions;
   try {
     console.log("🔄 Fetching transactions from API...");
-    transactions = await getTransactionsFn(account.consentId, accountId);
+    transactions = await getTransactionsFn(
+      account.consentId,
+      accountId,
+      searchParams,
+    );
     console.log(`✅ Found ${transactions.length} transactions from API`);
   } catch (error) {
     console.error(
