@@ -298,6 +298,223 @@ export const accountsApi = {
   },
 };
 
+// TODO: Check Type
+export type CreditCard = {
+  accountId: string;
+  brandName: string;
+  companyCnpj: string;
+  type: string;
+  compeCode: string;
+  number: string;
+  checkDigit: string;
+  branchCode: string;
+};
+
+// TODO: Check Type
+export type CreditCardBill = {
+  billId: string;
+  dueDate: string;
+  billCloseDate: string;
+  billAmount: {
+    amount: string;
+    currency: string;
+  };
+};
+
+// TODO: Check Type
+export type CreditCardTransaction = {
+  transactionId: string;
+  transactionDateTime: string;
+  transactionAmount: {
+    amount: string;
+    currency: string;
+  };
+  transactionName: string;
+  type: string;
+};
+
+// TODO: Check Type
+export type CreditCardLimits = {
+  totalLimit: {
+    amount: string;
+    currency: string;
+  };
+  availableLimit: {
+    amount: string;
+    currency: string;
+  };
+};
+
+export const creditCardsApi = {
+  getAllCreditCards: async (consentId: string) => {
+    try {
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: CreditCard[] }>(
+        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data.data;
+    } catch (error) {
+      console.error(
+        "[creditCardsApi.getAllCreditCards] Error fetching credit cards",
+        error,
+      );
+      throw error;
+    }
+  },
+  getCreditCardById: async (consentId: string, creditCardAccountId: string) => {
+    try {
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: CreditCard }>(
+        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data.data;
+    } catch (error) {
+      console.error(
+        "[creditCardsApi.getCreditCardById] Error fetching credit card",
+        error,
+      );
+      throw error;
+    }
+  },
+  getBills: async (consentId: string, creditCardAccountId: string) => {
+    try {
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: CreditCardBill[] }>(
+        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/bills`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data.data;
+    } catch (error) {
+      console.error(
+        "[creditCardsApi.getBills] Error fetching credit card bills",
+        error,
+      );
+      throw error;
+    }
+  },
+  getBillTransactions: async (
+    consentId: string,
+    creditCardAccountId: string,
+    billId: string,
+  ) => {
+    try {
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: CreditCardTransaction[] }>(
+        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/bills/${billId}/transactions`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data.data;
+    } catch (error) {
+      console.error(
+        "[creditCardsApi.getBillTransactions] Error fetching credit card bill transactions",
+        error,
+      );
+      throw error;
+    }
+  },
+  getLimits: async (consentId: string, creditCardAccountId: string) => {
+    try {
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: CreditCardLimits }>(
+        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/limits`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data.data;
+    } catch (error) {
+      console.error(
+        "[creditCardsApi.getLimits] Error fetching credit card limits",
+        error,
+      );
+      throw error;
+    }
+  },
+  getAllTransactions: async (
+    consentId: string,
+    creditCardAccountId: string,
+    searchParams?: URLSearchParams,
+  ) => {
+    try {
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: CreditCardTransaction[] }>(
+        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/transactions${
+          searchParams ? `?${searchParams.toString()}` : ""
+        }`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data.data;
+    } catch (error) {
+      console.error(
+        "[creditCardsApi.getAllTransactions] Error fetching credit card transactions",
+        error,
+      );
+      throw error;
+    }
+  },
+  getCurrentTransactions: async (
+    consentId: string,
+    creditCardAccountId: string,
+  ) => {
+    try {
+      const token = await openFinanceTokenManager
+        .getInstance(consentId)
+        .getToken();
+      const { data } = await axios.get<{ data: CreditCardTransaction[] }>(
+        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/transactions-current`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      return data.data;
+    } catch (error) {
+      console.error(
+        "[creditCardsApi.getCurrentTransactions] Error fetching current credit card transactions",
+        error,
+      );
+      throw error;
+    }
+  },
+};
+
 /**
  * A client that automatically handles token cleanup after each operation
  */

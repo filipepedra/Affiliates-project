@@ -1,0 +1,41 @@
+---
+description:
+globs:
+alwaysApply: true
+---
+- Key technologies:
+Frontend: React 18, Next.js
+Styling: Tailwind CSS
+Database: Prisma ORM
+Authentication: Clerk
+State Management: React Query (TanStack Query)
+Form Handling: React Hook Form with Zod validation
+UI Components: Shadcn (Radix UI components)
+Monitoring: Sentry
+Analytics: Segment
+
+- Project Structure:
+`/src` - Main source code directory
+`/src/app` - NextJS folder structure
+`/src/hooks` - Custom hooks
+`/src/lib` - Utility and helper functions, Serializers and Transactions helper functions (analysis, grouping, exporting, date-utils)
+`/src/open-finance` - Open Finance external API documentation and token management
+`/src/components` - UI and Complex components
+`/prisma` - Database schema and migrations
+`/public` - Static assets
+`/scripts` - Utility scripts
+Standard Next.js configuration files
+
+- Notable Features:
+PWA support (via Serwist)
+Theme support (next-themes)
+Data visualization capabilities (recharts)
+Form handling with validation
+Table and virtual list components
+Date handling with date-fns
+
+- The objectvie of this project is to create a service on top of the user's banking services using Open Finance to centralize all data related to balences, transactions, credit cards, investments, as well as enable the user to perform actions like payments. The way we handle data is that what comes from the Open Finance External API is the source of truth, but there are some rate limitations for using it. The way we by-pass that is by saving all Open Finance's data in our own database. That helps us to have backup data to show the user in case we reach Open Finance's limit, and also allows for some customization as we can add additional fields to each table to fit our needs.
+- All Open Finance external API types and http requests are in [api.ts](mdc:src/open-finance/api.ts)
+- The API requests to our internal backend is located in [api.ts](mdc:src/lib/api.ts)
+- All backend data is serialized when accessing it on the frontend, and the format can be found in one of these files: [account.ts](mdc:src/lib/serializers/account.ts), [consent.ts](mdc:src/lib/serializers/consent.ts), [transaction.ts](mdc:src/lib/serializers/transaction.ts), [user.ts](mdc:src/lib/serializers/user.ts), [index.ts](mdc:src/lib/serializers/index.ts)
+- We use hooks structure to manage each of the data calling like: [use-accounts.ts](mdc:src/hooks/use-accounts.ts), [use-all-transactions.ts](mdc:src/hooks/use-all-transactions.ts), [use-bank-connection.ts](mdc:src/hooks/use-bank-connection.ts), [use-consents.ts](mdc:src/hooks/use-consents.ts), [use-sync-transactions.ts](mdc:src/hooks/use-sync-transactions.ts), [use-transactions.ts](mdc:src/hooks/use-transactions.ts)

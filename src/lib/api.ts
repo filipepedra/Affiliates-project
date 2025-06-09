@@ -111,7 +111,7 @@ export const syncTransactions = async (
   toBookingDate?: string, // Data final para filtrar transações (formato YYYY-MM-DD).
   page?: number, //número da página de resultados (quando a paginação é baseada em páginas).
   pageSize?: number, //quantidade máxima de registros por página (geralmente até 50).
-  paginationKey?: string, //cursor
+  paginationKey?: string,
 ): Promise<SyncTransactionsResponse> => {
   // Create a query string from the parameters
   const queryParams = queryString.stringify({
