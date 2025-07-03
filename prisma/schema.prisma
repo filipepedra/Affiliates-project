@@ -36,16 +36,35 @@ enum DocumentType {
   CNPJ
 }
 
+enum ResourceType {
+  ACCOUNT
+  CREDIT_CARD_ACCOUNT
+  CREDIT_FIXED_INCOME
+  BANK_FIXED_INCOME
+  VARIABLE_INCOME
+}
+
+enum ResourceStatus {
+  AVAILABLE
+  UNAVAILABLE
+}
+
+enum CreditCardTransactionCreditDebitType {
+  CREDITO
+  DEBITO
+}
+
 model User {
-  id        String    @id @default(cuid())
-  clerkId   String    @unique
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  email     String    @unique
-  name      String?
-  cpf       String    @unique
-  accounts  Account[]
-  consents  Consent[]
+  id          String       @id @default(cuid())
+  clerkId     String       @unique
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  email       String       @unique
+  name        String?
+  cpf         String       @unique
+  accounts    Account[]
+  consents    Consent[]
+  creditCards CreditCard[]
 }
 
 model Account {
@@ -133,7 +152,161 @@ model Consent {
   organizationLogo     String?
   consentTerm          Int?
   consentTermUnit      String?
-  Account              Account[]
+  accounts             Account[]
+  resources            Resource[]
+  creditCards          CreditCard[]
 
   @@unique([userId, consentId])
+}
+
+model PaymentMethod {
+  // Internal ID
+  id                   String     @id @default(cuid())
+  // External ID
+  identificationNumber String
+  isMultipleCreditCard Boolean
+  creditCardId         String
+  creditCard           CreditCard @relation(fields: [creditCardId], references: [creditCardAccountId])
+}
+
+model CreditCard {
+  // Internal ID
+  id                    String                  @id @default(cuid())
+  // External ID
+  creditCardAccountId   String                  @unique
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  brandName             String
+  companyCnpj           String
+  name                  String
+  productType           String
+  productAdditionalInfo String
+  creditCardNetwork     String
+  networkAdditionalInfo String?
+  paymentMethod         PaymentMethod[]
+  bills                 CreditCardBill[]
+  transactions          CreditCardTransaction[]
+  limits                CreditCardLimits[]
+  // Relations
+  userId                String
+  user                  User                    @relation(fields: [userId], references: [id])
+  consent               Consent                 @relation(fields: [consentId], references: [id])
+  consentId             String
+}
+
+model CreditCardBill {
+  // Internal ID
+  id                        String                        @id @default(cuid())
+  // External ID
+  billId                    String                        @unique
+  createdAt                 DateTime                      @default(now())
+  updatedAt                 DateTime                      @updatedAt
+  dueDate                   DateTime
+  billTotalAmount           Float
+  billTotalAmountCurrency   String                        @default("BRL")
+  billMinimumAmount         Float
+  billMinimumAmountCurrency String                        @default("BRL")
+  isInstalment              Boolean
+  // Relations
+  creditCardAccountId       String
+  creditCard                CreditCard                    @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  financeCharges            CreditCardBillFinanceCharge[]
+  payments                  CreditCardBillPayment[]
+  transactions              CreditCardTransaction[]
+}
+
+model CreditCardBillFinanceCharge {
+  id             String         @id @default(cuid())
+  type           String
+  additionalInfo String?
+  amount         Float
+  currency       String         @default("BRL")
+  // Relations
+  billId         String
+  bill           CreditCardBill @relation(fields: [billId], references: [billId])
+}
+
+model CreditCardBillPayment {
+  id          String         @id @default(cuid())
+  valueType   String
+  paymentDate DateTime
+  paymentMode String
+  amount      Float
+  currency    String         @default("BRL")
+  // Relations
+  billId      String
+  bill        CreditCardBill @relation(fields: [billId], references: [billId])
+}
+
+model CreditCardTransaction {
+  // Internal ID
+  id                          String                               @id @default(cuid())
+  // External ID
+  transactionId               String                               @unique
+  createdAt                   DateTime                             @default(now())
+  updatedAt                   DateTime                             @updatedAt
+  identificationNumber        String
+  transactionName             String
+  billId                      String?
+  creditDebitType             CreditCardTransactionCreditDebitType
+  transactionType             String
+  transactionalAdditionalInfo String?
+  paymentType                 String
+  feeType                     String
+  feeTypeAdditionalInfo       String?
+  otherCreditsType            String
+  otherCreditsAdditionalInfo  String?
+  chargeIdentificator         Int
+  chargeNumber                Int
+  brazilianAmount             Float
+  brazilianAmountCurrency     String                               @default("BRL")
+  amount                      Float
+  currency                    String                               @default("BRL")
+  transactionDateTime         DateTime
+  billPostDate                DateTime?
+  payeeMCC                    Int
+  // Relations
+  creditCardAccountId         String
+  creditCard                  CreditCard                           @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  bill                        CreditCardBill?                      @relation(fields: [billId], references: [billId])
+}
+
+model CreditCardLimits {
+  // Internal ID
+  id                            String     @id @default(cuid())
+  // External ID
+  identificationNumber          String     @unique
+  createdAt                     DateTime   @default(now())
+  updatedAt                     DateTime   @updatedAt
+  creditLineLimitType           String
+  consolidationType             String
+  lineName                      String
+  lineNameAdditionalInfo        String?
+  isLimitFlexible               Boolean
+  limitAmount                   Float
+  limitAmountCurrency           String     @default("BRL")
+  limitAmountReason             String?
+  usedAmount                    Float
+  usedAmountCurrency            String     @default("BRL")
+  availableAmount               Float
+  availableAmountCurrency       String     @default("BRL")
+  customizedLimitAmount         Float?
+  customizedLimitAmountCurrency String     @default("BRL")
+  // Relations
+  creditCardAccountId           String
+  creditCard                    CreditCard @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+}
+
+model Resource {
+  // Internal ID
+  id         String         @id @default(cuid())
+  // External ID
+  resourceId String         @unique
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  type       ResourceType
+  status     ResourceStatus
+  // Relations
+  consentId  String
+  consent    Consent        @relation(fields: [consentId], references: [consentId])
 }

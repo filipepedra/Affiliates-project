@@ -298,48 +298,104 @@ export const accountsApi = {
   },
 };
 
-// TODO: Check Type
 export type CreditCard = {
-  accountId: string;
+  creditCardAccountId: string;
   brandName: string;
   companyCnpj: string;
-  type: string;
-  compeCode: string;
-  number: string;
-  checkDigit: string;
-  branchCode: string;
+  name: string;
+  productType: string;
+  productAdditionalInfo: string;
+  creditCardNetwork: string;
+  networkAdditionalInfo: string;
 };
 
-// TODO: Check Type
+export interface CreditCardAccountDetails
+  extends Omit<
+    CreditCard,
+    "creditCardAccountId" | "brandName" | "companyCnpj"
+  > {
+  paymentMethod: {
+    identificationNumber: string;
+    isMultipleCreditCard: boolean;
+  }[];
+}
+
 export type CreditCardBill = {
   billId: string;
   dueDate: string;
-  billCloseDate: string;
-  billAmount: {
+  billTotalAmount: {
     amount: string;
     currency: string;
   };
+  billMinimumAmount: {
+    amount: string;
+    currency: string;
+  };
+  isInstalment: boolean;
+  financeCharges: {
+    type: string;
+    additionalInfo: string;
+    amount: string;
+    currency: string;
+  }[];
+  payments: {
+    valueType: string;
+    paymentDate: string;
+    paymentMode: string;
+    amount: string;
+    currency: string;
+  }[];
 };
 
-// TODO: Check Type
 export type CreditCardTransaction = {
   transactionId: string;
-  transactionDateTime: string;
-  transactionAmount: {
+  identificationNumber: string;
+  transactionName: string;
+  billId: string;
+  creditDebitType: string;
+  transactionType: string;
+  transactionalAdditionalInfo?: string;
+  paymentType: string;
+  feeType: string;
+  feeTypeAdditionalInfo?: string;
+  otherCreditsType: string;
+  otherCreditsAdditionalInfo?: string;
+  chargeIdentificator: number;
+  chargeNumber: number;
+  brazilianAmount: {
     amount: string;
     currency: string;
   };
-  transactionName: string;
-  type: string;
+  amount: {
+    amount: string;
+    currency: string;
+  };
+  transactionDateTime: string;
+  billPostDate: string;
+  payeeMCC: number;
 };
 
-// TODO: Check Type
 export type CreditCardLimits = {
-  totalLimit: {
+  creditLineLimitType: string;
+  consolidationType: string;
+  identificationNumber: string;
+  lineName: string;
+  lineNameAdditionalInfo?: string;
+  isLimitFlexible: boolean;
+  limitAmount: {
+    amount: string;
+    currency: string;
+    limitAmountReason?: string;
+  };
+  usedAmount: {
     amount: string;
     currency: string;
   };
-  availableLimit: {
+  availableAmount: {
+    amount: string;
+    currency: string;
+  };
+  customizedLimitAmount?: {
     amount: string;
     currency: string;
   };
@@ -373,7 +429,7 @@ export const creditCardsApi = {
       const token = await openFinanceTokenManager
         .getInstance(consentId)
         .getToken();
-      const { data } = await axios.get<{ data: CreditCard }>(
+      const { data } = await axios.get<{ data: CreditCardAccountDetails }>(
         `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}`,
         {
           headers: {
