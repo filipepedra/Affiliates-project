@@ -1,18 +1,19 @@
 import { z } from "zod";
+import {
+  TransactionCreditDebitType,
+  TransactionPersonType,
+} from "@prisma/client";
 
 export const TransactionSchema = z
   .object({
     transactionId: z.string(),
     completedAuthorisedPaymentType: z.string(),
-    creditDebitType: z.enum(["CREDITO", "DEBITO"]),
+    creditDebitType: z.nativeEnum(TransactionCreditDebitType),
     transactionName: z.string(),
     type: z.string(),
     transactionDateTime: z.union([z.string(), z.date()]),
     partieCnpjCpf: z.string().nullable().optional(),
-    partiePersonType: z
-      .enum(["PESSOA_NATURAL", "PESSOA_JURIDICA"])
-      .nullable()
-      .optional(),
+    partiePersonType: z.nativeEnum(TransactionPersonType).nullable().optional(),
     partieCompeCode: z.string().nullable().optional(),
     partieBranchCode: z.string().nullable().optional(),
     partieNumber: z.string().nullable().optional(),

@@ -499,7 +499,7 @@ export const creditCardsApi = {
       const token = await openFinanceTokenManager
         .getInstance(consentId)
         .getToken();
-      const { data } = await axios.get<{ data: CreditCardLimits }>(
+      const { data } = await axios.get<{ data: CreditCardLimits[] }>(
         `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/limits`,
         {
           headers: {

@@ -8,7 +8,6 @@
 
 # envs
 .env
-.env.*
 
 # testing
 /coverage

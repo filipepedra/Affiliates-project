@@ -163,7 +163,7 @@ model PaymentMethod {
   // Internal ID
   id                   String     @id @default(cuid())
   // External ID
-  identificationNumber String
+  identificationNumber String     @unique
   isMultipleCreditCard Boolean
   creditCardId         String
   creditCard           CreditCard @relation(fields: [creditCardId], references: [creditCardAccountId])

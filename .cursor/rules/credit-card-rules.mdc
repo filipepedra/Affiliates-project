@@ -1,0 +1,22 @@
+---
+description:
+globs:
+alwaysApply: false
+---
+Relevant files for the credit card feature:
+Open finance api: [api.ts](mdc:src/open-finance/api.ts)
+Prisma model: [schema.prisma](mdc:prisma/schema.prisma)
+
+Need to create a similar backend for credit card as we have with accounts, according to the following rules:
+Obs: Relevant files to get context in can be found in `/src/app/api/accounts/`
+1. Create `/api/credit-card/accounts/route.ts` with a GET (fetch credit card accounts for the current user) and POST (create and update credit card accounts for the current user) functions.
+2. Create `/api/credit-card/accounts/[accountId]/route.ts` with GET and POST (like in the above item)
+3. Create `/api/credit-card/accounts/[accountId]/bills/route.ts` with GET and POST (like in the above item)
+4. Create `/api/credit-card/accounts/[accountId]/bills/[billId]/transactions/route.ts` with GET and POST (like in the above item)
+5. Create `/api/credit-card/accounts/[accountId]/limits/route.ts` with GET and POST (like in the above item)
+6. Create `/api/credit-card/accounts/[accountId]/transactions/route.ts` with GET and POST (like in the above item)
+7. Create `/api/credit-card/accounts/[accountId]/transactions-current/route.ts` with GET and POST (like in the above item)
+8. Create a serializer like [account.ts](mdc:src/lib/serializers/account.ts) for: credit-card, credit-card-transaction, bill, and limit.
+9. Create a use-credit-cards similar to [use-accounts.ts](mdc:src/hooks/use-accounts.ts)
+10. Create a use-sync-credit-card-transactions similar to [use-sync-transactions.ts](mdc:src/hooks/use-sync-transactions.ts)
+11. Create a use-credit-card-transactions similar to [use-transactions.ts](mdc:src/hooks/use-transactions.ts)

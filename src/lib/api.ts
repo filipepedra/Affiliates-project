@@ -4,6 +4,10 @@ import {
   SerializedConsent,
   SerializedUser,
   SerializedTransaction,
+  SerializedCreditCard,
+  SerializedCreditCardTransaction,
+  SerializedCreditCardBill,
+  SerializedCreditCardLimits,
 } from "./serializers";
 import queryString from "query-string";
 
@@ -133,6 +137,141 @@ export const syncCurrentTransactions = async (
 ): Promise<SyncTransactionsResponse> => {
   const response = await api.post<SyncTransactionsResponse>(
     `/accounts/${accountId}/transactions-current`,
+  );
+  return response.data;
+};
+
+// Credit Card API functions
+
+export interface SyncCreditCardsResponse {
+  message: string;
+  updatedCount: number;
+  creditCards: SerializedCreditCard[];
+  failedToUpdateCount: number;
+}
+
+// Sync credit cards from the Open Finance API to the database
+export const syncCreditCards = async (
+  consentId: string,
+): Promise<SyncCreditCardsResponse> => {
+  const response = await api.post<SyncCreditCardsResponse>(
+    "/credit-card/accounts",
+    { consentId },
+  );
+  return response.data;
+};
+
+// Get all credit cards from the database
+export const getCreditCards = async (): Promise<SerializedCreditCard[]> => {
+  const response = await api.get<SerializedCreditCard[]>(
+    "/credit-card/accounts",
+  );
+  return response.data;
+};
+
+export interface SyncCreditCardTransactionsResponse {
+  message: string;
+  updatedCount: number;
+  transactions: SerializedCreditCardTransaction[];
+  failedToUpdateCount: number;
+}
+
+// Sync credit card transactions from the Open Finance API to the database
+export const syncCreditCardTransactions = async (
+  accountId: string,
+  consentId: string,
+): Promise<SyncCreditCardTransactionsResponse> => {
+  const response = await api.post<SyncCreditCardTransactionsResponse>(
+    `/credit-card/accounts/${accountId}/transactions`,
+    { consentId },
+  );
+  return response.data;
+};
+
+// Get credit card transactions from the database
+export const getCreditCardTransactions = async (
+  accountId: string,
+): Promise<SerializedCreditCardTransaction[]> => {
+  const response = await api.get<SerializedCreditCardTransaction[]>(
+    `/credit-card/accounts/${accountId}/transactions`,
+  );
+  return response.data;
+};
+
+// Sync credit card current transactions from the Open Finance API to the database
+export const syncCreditCardCurrentTransactions = async (
+  accountId: string,
+  consentId: string,
+): Promise<SyncCreditCardTransactionsResponse> => {
+  const response = await api.post<SyncCreditCardTransactionsResponse>(
+    `/credit-card/accounts/${accountId}/transactions-current`,
+    { consentId },
+  );
+  return response.data;
+};
+
+// Get credit card current transactions from the database
+export const getCreditCardCurrentTransactions = async (
+  accountId: string,
+): Promise<SerializedCreditCardTransaction[]> => {
+  const response = await api.get<SerializedCreditCardTransaction[]>(
+    `/credit-card/accounts/${accountId}/transactions-current`,
+  );
+  return response.data;
+};
+
+export interface SyncCreditCardBillsResponse {
+  message: string;
+  updatedCount: number;
+  bills: SerializedCreditCardBill[];
+  failedToUpdateCount: number;
+}
+
+// Sync credit card bills from the Open Finance API to the database
+export const syncCreditCardBills = async (
+  accountId: string,
+  consentId: string,
+): Promise<SyncCreditCardBillsResponse> => {
+  const response = await api.post<SyncCreditCardBillsResponse>(
+    `/credit-card/accounts/${accountId}/bills`,
+    { consentId },
+  );
+  return response.data;
+};
+
+// Get credit card bills from the database
+export const getCreditCardBills = async (
+  accountId: string,
+): Promise<SerializedCreditCardBill[]> => {
+  const response = await api.get<SerializedCreditCardBill[]>(
+    `/credit-card/accounts/${accountId}/bills`,
+  );
+  return response.data;
+};
+
+export interface SyncCreditCardLimitsResponse {
+  message: string;
+  limits: SerializedCreditCardLimits;
+}
+
+// Sync credit card limits from the Open Finance API to the database
+export const syncCreditCardLimits = async (
+  accountId: string,
+  consentId: string,
+): Promise<SyncCreditCardLimitsResponse> => {
+  const response = await api.post<SyncCreditCardLimitsResponse>(
+    `/credit-card/accounts/${accountId}/limits`,
+    { consentId },
+  );
+  return response.data;
+};
+
+// Get credit card limits from the database
+export const getCreditCardLimits = async (
+  accountId: string,
+): Promise<SerializedCreditCardLimits[]> => {
+  const response = await api.get<SerializedCreditCardLimits[]>(
+    `/credit-card/accounts/${accountId}/limits`,
   );
   return response.data;
 };

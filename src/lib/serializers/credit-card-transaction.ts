@@ -1,0 +1,76 @@
+import { z } from "zod";
+import { CreditCardTransactionCreditDebitType } from "@prisma/client";
+
+export const CreditCardTransactionSchema = z
+  .object({
+    id: z.string(),
+    transactionId: z.string(),
+    identificationNumber: z.string(),
+    transactionName: z.string(),
+    billId: z.string().nullable(),
+    creditDebitType: z.nativeEnum(CreditCardTransactionCreditDebitType),
+    transactionType: z.string(),
+    transactionalAdditionalInfo: z.string().nullable(),
+    paymentType: z.string(),
+    feeType: z.string(),
+    feeTypeAdditionalInfo: z.string().nullable(),
+    otherCreditsType: z.string(),
+    otherCreditsAdditionalInfo: z.string().nullable(),
+    chargeIdentificator: z.number(),
+    chargeNumber: z.number(),
+    brazilianAmount: z.number(),
+    brazilianAmountCurrency: z.string(),
+    amount: z.number(),
+    currency: z.string(),
+    transactionDateTime: z.date(),
+    billPostDate: z.date().nullable(),
+    payeeMCC: z.number(),
+    creditCard: z.object({
+      consent: z.object({
+        organizationName: z.string().nullable(),
+        organizationLogo: z.string().nullable(),
+      }),
+    }),
+  })
+  .transform((transaction) => ({
+    // transactionId is the external ID
+    id: transaction.transactionId,
+    identificationNumber: transaction.identificationNumber,
+    transactionName: transaction.transactionName,
+    billId: transaction.billId,
+    creditDebitType: transaction.creditDebitType,
+    transactionType: transaction.transactionType,
+    transactionalAdditionalInfo: transaction.transactionalAdditionalInfo,
+    paymentType: transaction.paymentType,
+    feeType: transaction.feeType,
+    feeTypeAdditionalInfo: transaction.feeTypeAdditionalInfo,
+    otherCreditsType: transaction.otherCreditsType,
+    otherCreditsAdditionalInfo: transaction.otherCreditsAdditionalInfo,
+    chargeIdentificator: transaction.chargeIdentificator,
+    chargeNumber: transaction.chargeNumber,
+    brazilianAmount: {
+      amount: transaction.brazilianAmount,
+      currency: transaction.brazilianAmountCurrency,
+    },
+    amount: {
+      amount: transaction.amount,
+      currency: transaction.currency,
+    },
+    transactionDateTime: transaction.transactionDateTime,
+    billPostDate: transaction.billPostDate,
+    payeeMCC: transaction.payeeMCC,
+    organization: {
+      name: transaction.creditCard.consent.organizationName,
+      logo: transaction.creditCard.consent.organizationLogo,
+    },
+  }));
+
+export type SerializedCreditCardTransaction = z.infer<
+  typeof CreditCardTransactionSchema
+>;
+
+export const serializeCreditCardTransaction = (
+  transaction: z.input<typeof CreditCardTransactionSchema>,
+): SerializedCreditCardTransaction => {
+  return CreditCardTransactionSchema.parse(transaction);
+};
