@@ -14,7 +14,8 @@
     "db:reset": "prisma migrate reset",
     "db:deploy": "prisma migrate deploy",
     "prisma:format": "prisma format",
-    "prisma:validate": "prisma validate"
+    "prisma:validate": "prisma validate",
+    "logdev": "script dev-session.log npm run dev"
   },
   "dependencies": {
     "@clerk/localizations": "^3.12.0",

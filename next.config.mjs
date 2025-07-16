@@ -72,7 +72,7 @@ const sentryConfig = {
   project: "javascript-nextjs",
   silent: !process.env.CI,
   widenClientFileUpload: true,
-  disableLogger: true,
+  disableLogger: false,
   automaticVercelMonitors: true,
 };
 

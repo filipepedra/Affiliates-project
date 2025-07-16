@@ -2,23 +2,19 @@ import { NextResponse } from "next/server";
 import { creditCardsApi } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
-import { z } from "zod";
 import {
   serializeCreditCardBill,
   SerializedCreditCardBill,
 } from "@/lib/serializers/credit-card-bill";
-
-const syncBillsSchema = z.object({
-  consentId: z.string(),
-});
 
 // Sync credit card bills from the Open Finance API to the database
 export async function POST(
   request: Request,
   { params }: { params: { accountId: string } },
 ) {
+  const uniqueId = Math.random().toString(36).substring(2, 12);
   console.log(
-    "🔍 Starting POST /api/credit-card/accounts/[accountId]/bills",
+    `[${uniqueId}] 🔍 Starting POST /api/credit-card/accounts/[accountId]/bills`,
     params.accountId,
   );
 
@@ -30,38 +26,11 @@ export async function POST(
       console.log("❌ Unauthorized: No session found");
       return new NextResponse("Unauthorized", { status: 401 });
     }
-    console.log("✅ Authenticated user:", session.userId);
   } catch (error) {
     console.error("Error authenticating user:", error);
     return new NextResponse("Authentication error", { status: 401 });
   }
 
-  // Validate request body
-  let validatedData;
-  try {
-    const body = await request.json();
-    console.log("📦 Request body:", body);
-    const result = syncBillsSchema.safeParse(body);
-
-    if (!result.success) {
-      console.log("❌ Validation error:", result.error.flatten().fieldErrors);
-      return NextResponse.json(
-        {
-          message: "Invalid request body",
-          errors: result.error.flatten().fieldErrors,
-        },
-        { status: 400 },
-      );
-    }
-
-    validatedData = result.data;
-    console.log("✅ Valid consentId:", validatedData.consentId);
-  } catch (error) {
-    console.error("Error validating request body:", error);
-    return new NextResponse("Invalid request body", { status: 400 });
-  }
-
-  const { consentId } = validatedData;
   const { accountId } = params;
 
   // Get user from database
@@ -75,7 +44,6 @@ export async function POST(
       console.log("❌ User not found in database");
       return new NextResponse("User not found", { status: 404 });
     }
-    console.log("✅ Found user in database:", dbUser.name);
   } catch (error) {
     console.error("Error fetching user from database:", error);
     return new NextResponse("Database error", { status: 500 });
@@ -92,7 +60,9 @@ export async function POST(
     });
 
     if (!creditCard) {
-      console.log("❌ Credit card not found or doesn't belong to user");
+      console.log(
+        `[${uniqueId}] ❌ Credit card not found or doesn't belong to user`,
+      );
       return new NextResponse("Credit card not found", { status: 404 });
     }
   } catch (error) {
@@ -103,22 +73,29 @@ export async function POST(
   // Fetch bills from API
   let apiBills;
   try {
-    console.log("🔄 Fetching bills from API...");
-    apiBills = await creditCardsApi.getBills(consentId, accountId);
-    console.log(`✅ Found ${apiBills.length} bills from API`);
+    console.log(`[${uniqueId}] 🔄 Fetching bills from API...`);
+    apiBills = await creditCardsApi.getBills(
+      creditCard.consentId,
+      creditCard.creditCardAccountId,
+    );
+    console.log(`[${uniqueId}] ✅ Found ${apiBills.length} bills from API`);
   } catch (error) {
-    console.error("Error fetching bills from API:", error);
-    return new NextResponse("Error fetching bills", { status: 500 });
+    console.error(
+      `[${uniqueId}] [Open Finance Error] Error fetching bills from API:`,
+      error,
+    );
+    return new NextResponse("[Open Finance Error] Error fetching bills", {
+      status: 500,
+    });
   }
 
   // Process each bill
   let results;
   try {
-    console.log("🔄 Starting bill processing...");
     results = await Promise.all(
       apiBills.map(async (apiBill) => {
         try {
-          console.log(`📝 Processing bill: ${apiBill.billId}`);
+          console.log(`[${uniqueId}] 📝 Processing bill: ${apiBill.billId}`);
 
           const data = {
             billId: apiBill.billId,
@@ -155,6 +132,21 @@ export async function POST(
               },
               financeCharges: true,
               payments: true,
+              // TODO: perhaps this is too much.
+              transactions: {
+                include: {
+                  creditCard: {
+                    include: {
+                      consent: {
+                        select: {
+                          organizationLogo: true,
+                          organizationName: true,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
             },
           });
 
@@ -247,10 +239,15 @@ export async function POST(
             }
           }
 
-          console.log(`✅ Successfully upserted bill: ${apiBill.billId}`);
+          console.log(
+            `[${uniqueId}] ✅ Successfully upserted bill: ${apiBill.billId}`,
+          );
           return serializeCreditCardBill(result);
         } catch (error) {
-          console.error(`❌ Error processing bill ${apiBill.billId}:`, error);
+          console.error(
+            `[${uniqueId}] ❌ Error processing bill ${apiBill.billId}:`,
+            error,
+          );
           return null;
         }
       }),
@@ -269,7 +266,7 @@ export async function POST(
       (result: SerializedCreditCardBill | null) => result === null,
     );
 
-    console.log("📊 Sync results:", {
+    console.log(`[${uniqueId}] 📊 Sync results:`, {
       successful: successfulResults.length,
       failed: failedResults.length,
     });
@@ -281,7 +278,7 @@ export async function POST(
       failedToUpdateCount: failedResults.length,
     });
   } catch (error) {
-    console.error("Error preparing response:", error);
+    console.error(`[${uniqueId}] Error preparing response:`, error);
     return new NextResponse("Error preparing response", { status: 500 });
   }
 }
@@ -344,6 +341,20 @@ export async function GET(
         },
         financeCharges: true,
         payments: true,
+        transactions: {
+          include: {
+            creditCard: {
+              include: {
+                consent: {
+                  select: {
+                    organizationLogo: true,
+                    organizationName: true,
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     });
   } catch (error) {

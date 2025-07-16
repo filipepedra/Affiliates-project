@@ -304,9 +304,9 @@ export type CreditCard = {
   companyCnpj: string;
   name: string;
   productType: string;
-  productAdditionalInfo: string;
+  productAdditionalInfo?: string;
   creditCardNetwork: string;
-  networkAdditionalInfo: string;
+  networkAdditionalInfo?: string;
 };
 
 export interface CreditCardAccountDetails
@@ -360,7 +360,7 @@ export type CreditCardTransaction = {
   feeTypeAdditionalInfo?: string;
   otherCreditsType: string;
   otherCreditsAdditionalInfo?: string;
-  chargeIdentificator: number;
+  chargeIdentificator?: number;
   chargeNumber: number;
   brazilianAmount: {
     amount: string;
@@ -372,7 +372,7 @@ export type CreditCardTransaction = {
   };
   transactionDateTime: string;
   billPostDate: string;
-  payeeMCC: number;
+  payeeMCC?: number;
 };
 
 export type CreditCardLimits = {
@@ -407,6 +407,8 @@ export const creditCardsApi = {
       const token = await openFinanceTokenManager
         .getInstance(consentId)
         .getToken();
+
+      console.log("🔄 Fetching credit cards from API...");
       const { data } = await axios.get<{ data: CreditCard[] }>(
         `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts`,
         {
@@ -415,6 +417,7 @@ export const creditCardsApi = {
           },
         },
       );
+      console.log(`✅ Found ${data.data.length} credit cards from API`);
       return data.data;
     } catch (error) {
       console.error(

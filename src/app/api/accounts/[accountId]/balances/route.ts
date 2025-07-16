@@ -58,8 +58,13 @@ export async function POST(
   try {
     balance = await accountsApi.getBalance(account.consentId, accountId);
   } catch (error) {
-    console.error(`Error fetching balance for account ${accountId}:`, error);
-    return new NextResponse("Error fetching balance", { status: 500 });
+    console.error(
+      `[Open Finance Error] Error fetching balance for account ${accountId}:`,
+      error,
+    );
+    return new NextResponse("[Open Finance Error] Error fetching balance", {
+      status: 500,
+    });
   }
 
   // Update account balance in database

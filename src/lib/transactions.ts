@@ -94,10 +94,12 @@ export async function updateTransactions({
     console.log(`✅ Found ${transactions.length} transactions from API`);
   } catch (error) {
     console.error(
-      `❌ Error fetching transactions for account ${accountId}:`,
+      `[Open Finance Error] ❌ Error fetching transactions for account ${accountId}:`,
       error,
     );
-    return new NextResponse(errorMessage, { status: 500 });
+    return new NextResponse(`[Open Finance Error] ${errorMessage}`, {
+      status: 500,
+    });
   }
 
   // Update transactions in database

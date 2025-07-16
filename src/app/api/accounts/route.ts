@@ -78,8 +78,13 @@ export async function POST(request: Request) {
     apiAccounts = await accountsApi.getAllAccounts(consentId);
     console.log(`✅ Found ${apiAccounts.length} accounts from API`);
   } catch (error) {
-    console.error("Error fetching accounts from API:", error);
-    return new NextResponse("Error fetching accounts", { status: 500 });
+    console.error(
+      "[Open Finance Error] Error fetching accounts from API:",
+      error,
+    );
+    return new NextResponse("[Open Finance Error] Error fetching accounts", {
+      status: 500,
+    });
   }
 
   // Process each account
@@ -96,7 +101,7 @@ export async function POST(request: Request) {
               .getAccountById(consentId, apiAccount.accountId)
               .catch((error) => {
                 console.error(
-                  `❌ Error fetching account details for ID: ${apiAccount.accountId}:`,
+                  `[Open Finance Error] ❌ Error fetching account details for ID: ${apiAccount.accountId}:`,
                   error,
                 );
                 return null;
@@ -105,7 +110,7 @@ export async function POST(request: Request) {
               .getBalance(consentId, apiAccount.accountId)
               .catch((error) => {
                 console.error(
-                  `❌ Error fetching balance for ID: ${apiAccount.accountId}:`,
+                  `[Open Finance Error] ❌ Error fetching balance for ID: ${apiAccount.accountId}:`,
                   error,
                 );
                 return null;

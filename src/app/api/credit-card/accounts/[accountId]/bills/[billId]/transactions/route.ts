@@ -2,24 +2,20 @@ import { NextResponse } from "next/server";
 import { creditCardsApi } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
-import { z } from "zod";
 import { CreditCardTransactionCreditDebitType } from "@prisma/client";
 import {
   serializeCreditCardTransaction,
   SerializedCreditCardTransaction,
 } from "@/lib/serializers/credit-card-transaction";
 
-const syncBillTransactionsSchema = z.object({
-  consentId: z.string(),
-});
-
 // Sync credit card bill transactions from the Open Finance API to the database
 export async function POST(
   request: Request,
   { params }: { params: { accountId: string; billId: string } },
 ) {
+  const uniqueId = Math.random().toString(36).substring(2, 12);
   console.log(
-    "🔍 Starting POST /api/credit-card/accounts/[accountId]/bills/[billId]/transactions",
+    `[${uniqueId}] 🔍 Starting POST /api/credit-card/accounts/[accountId]/bills/[billId]/transactions`,
     params.accountId,
     params.billId,
   );
@@ -32,38 +28,11 @@ export async function POST(
       console.log("❌ Unauthorized: No session found");
       return new NextResponse("Unauthorized", { status: 401 });
     }
-    console.log("✅ Authenticated user:", session.userId);
   } catch (error) {
     console.error("Error authenticating user:", error);
     return new NextResponse("Authentication error", { status: 401 });
   }
 
-  // Validate request body
-  let validatedData;
-  try {
-    const body = await request.json();
-    console.log("📦 Request body:", body);
-    const result = syncBillTransactionsSchema.safeParse(body);
-
-    if (!result.success) {
-      console.log("❌ Validation error:", result.error.flatten().fieldErrors);
-      return NextResponse.json(
-        {
-          message: "Invalid request body",
-          errors: result.error.flatten().fieldErrors,
-        },
-        { status: 400 },
-      );
-    }
-
-    validatedData = result.data;
-    console.log("✅ Valid consentId:", validatedData.consentId);
-  } catch (error) {
-    console.error("Error validating request body:", error);
-    return new NextResponse("Invalid request body", { status: 400 });
-  }
-
-  const { consentId } = validatedData;
   const { accountId, billId } = params;
 
   // Get user from database
@@ -77,7 +46,6 @@ export async function POST(
       console.log("❌ User not found in database");
       return new NextResponse("User not found", { status: 404 });
     }
-    console.log("✅ Found user in database:", dbUser.name);
   } catch (error) {
     console.error("Error fetching user from database:", error);
     return new NextResponse("Database error", { status: 500 });
@@ -95,7 +63,9 @@ export async function POST(
     });
 
     if (!creditCard) {
-      console.log("❌ Credit card not found or doesn't belong to user");
+      console.log(
+        `[${uniqueId}] ❌ Credit card not found or doesn't belong to user`,
+      );
       return new NextResponse("Credit card not found", { status: 404 });
     }
 
@@ -110,49 +80,57 @@ export async function POST(
     });
 
     if (!bill) {
-      console.log("❌ Bill not found or doesn't belong to user");
+      console.log(`[${uniqueId}] ❌ Bill not found or doesn't belong to user`);
       return new NextResponse("Bill not found", { status: 404 });
     }
   } catch (error) {
-    console.error("Error fetching credit card or bill from database:", error);
+    console.error(
+      `[${uniqueId}] Error fetching credit card or bill from database:`,
+      error,
+    );
     return new NextResponse("Database error", { status: 500 });
   }
 
   // Fetch bill transactions from API
   let apiTransactions;
   try {
-    console.log("🔄 Fetching bill transactions from API...");
+    console.log(`[${uniqueId}] 🔄 Fetching bill transactions from API...`);
     apiTransactions = await creditCardsApi.getBillTransactions(
-      consentId,
-      accountId,
+      creditCard.consentId,
+      creditCard.creditCardAccountId,
       billId,
     );
     console.log(
-      `✅ Found ${apiTransactions.length} bill transactions from API`,
+      `[${uniqueId}] ✅ Found ${apiTransactions.length} bill transactions from API`,
     );
   } catch (error) {
-    console.error("Error fetching bill transactions from API:", error);
-    return new NextResponse("Error fetching bill transactions", {
-      status: 500,
-    });
+    console.error(
+      `[${uniqueId}] [Open Finance Error] Error fetching bill transactions from API:`,
+      error,
+    );
+    return new NextResponse(
+      "[Open Finance Error] Error fetching bill transactions",
+      {
+        status: 500,
+      },
+    );
   }
 
   // Process each transaction
   let results;
   try {
-    console.log("🔄 Starting bill transaction processing...");
     results = await Promise.all(
       apiTransactions.map(async (apiTransaction) => {
         try {
           console.log(
-            `📝 Processing bill transaction: ${apiTransaction.transactionId}`,
+            `[${uniqueId}] 📝 Processing bill transaction: ${apiTransaction.transactionId}`,
           );
 
           const data = {
             transactionId: apiTransaction.transactionId,
             identificationNumber: apiTransaction.identificationNumber,
             transactionName: apiTransaction.transactionName,
-            billId: apiTransaction.billId,
+            billId: apiTransaction.billId || null,
             creditDebitType:
               apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
             transactionType: apiTransaction.transactionType,
@@ -169,15 +147,19 @@ export async function POST(
             brazilianAmount: parseFloat(apiTransaction.brazilianAmount.amount),
             brazilianAmountCurrency: apiTransaction.brazilianAmount.currency,
             amount: parseFloat(apiTransaction.amount.amount),
-            amountCurrency: apiTransaction.amount.currency,
-            transactionDateTime: new Date(apiTransaction.transactionDateTime),
-            billPostDate: new Date(apiTransaction.billPostDate),
+            currency: apiTransaction.amount.currency,
+            transactionDateTime: apiTransaction.transactionDateTime,
+            // NOTE: The billPostDate is a date without time, so we need to set it to 00:00:00
+            billPostDate: apiTransaction.billPostDate
+              ? new Date(`${apiTransaction.billPostDate}T00:00:00`)
+              : null,
             payeeMCC: apiTransaction.payeeMCC,
           };
 
           const result = await prisma.creditCardTransaction.upsert({
             where: { transactionId: apiTransaction.transactionId },
             create: {
+              userId: dbUser.id,
               creditCardAccountId: creditCard.creditCardAccountId,
               ...data,
             },
@@ -197,12 +179,12 @@ export async function POST(
           });
 
           console.log(
-            `✅ Successfully upserted bill transaction: ${apiTransaction.transactionId}`,
+            `[${uniqueId}] ✅ Successfully upserted bill transaction: ${apiTransaction.transactionId}`,
           );
           return serializeCreditCardTransaction(result);
         } catch (error) {
           console.error(
-            `❌ Error processing bill transaction ${apiTransaction.transactionId}:`,
+            `[${uniqueId}] ❌ Error processing bill transaction ${apiTransaction.transactionId}:`,
             error,
           );
           return null;
@@ -210,10 +192,30 @@ export async function POST(
       }),
     );
   } catch (error) {
-    console.error("Error processing bill transactions:", error);
+    console.error(`[${uniqueId}] Error processing bill transactions:`, error);
     return new NextResponse("Error processing bill transactions", {
       status: 500,
     });
+  }
+
+  // Update credit card's lastTransactionUpdate
+  try {
+    console.log(
+      `[${uniqueId}] 🔄 Updating credit card's lastTransactionUpdate...`,
+    );
+    await prisma.creditCard.update({
+      where: { creditCardAccountId: creditCard.creditCardAccountId },
+      data: {
+        lastTransactionUpdate: new Date(),
+      },
+    });
+    console.log(`[${uniqueId}] ✅ Successfully updated lastTransactionUpdate`);
+  } catch (error) {
+    console.error(
+      `[${uniqueId}] ❌ Error updating credit card's lastTransactionUpdate:`,
+      error,
+    );
+    return new NextResponse("Database error", { status: 500 });
   }
 
   // Filter results and prepare response
@@ -225,7 +227,7 @@ export async function POST(
       (result: SerializedCreditCardTransaction | null) => result === null,
     );
 
-    console.log("📊 Sync results:", {
+    console.log(`[${uniqueId}] 📊 Sync results:`, {
       successful: successfulResults.length,
       failed: failedResults.length,
     });

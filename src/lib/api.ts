@@ -95,7 +95,6 @@ export const syncAccountBalance = async (
 export interface SyncTransactionsResponse {
   message: string;
   transactions: SerializedTransaction[];
-  paginationKey?: string;
 }
 
 // Get transactions from the database
@@ -179,11 +178,22 @@ export interface SyncCreditCardTransactionsResponse {
 // Sync credit card transactions from the Open Finance API to the database
 export const syncCreditCardTransactions = async (
   accountId: string,
-  consentId: string,
+  fromBookingDate?: string, // Data inicial para filtrar transações (formato YYYY-MM-DD).
+  toBookingDate?: string, // Data final para filtrar transações (formato YYYY-MM-DD).
+  page?: number, //número da página de resultados (quando a paginação é baseada em páginas).
+  pageSize?: number, //quantidade máxima de registros por página (geralmente até 50).
+  paginationKey?: string,
 ): Promise<SyncCreditCardTransactionsResponse> => {
+  // Create a query string from the parameters
+  const queryParams = queryString.stringify({
+    ...(fromBookingDate && { fromBookingDate }),
+    ...(toBookingDate && { toBookingDate }),
+    ...(page && { page: page.toString() }),
+    ...(pageSize && { "page-size": pageSize.toString() }),
+    ...(paginationKey ? { "pagination-key": paginationKey } : {}),
+  });
   const response = await api.post<SyncCreditCardTransactionsResponse>(
-    `/credit-card/accounts/${accountId}/transactions`,
-    { consentId },
+    `/credit-card/accounts/${accountId}/transactions?${queryParams}`,
   );
   return response.data;
 };
@@ -201,11 +211,9 @@ export const getCreditCardTransactions = async (
 // Sync credit card current transactions from the Open Finance API to the database
 export const syncCreditCardCurrentTransactions = async (
   accountId: string,
-  consentId: string,
 ): Promise<SyncCreditCardTransactionsResponse> => {
   const response = await api.post<SyncCreditCardTransactionsResponse>(
     `/credit-card/accounts/${accountId}/transactions-current`,
-    { consentId },
   );
   return response.data;
 };
@@ -230,11 +238,9 @@ export interface SyncCreditCardBillsResponse {
 // Sync credit card bills from the Open Finance API to the database
 export const syncCreditCardBills = async (
   accountId: string,
-  consentId: string,
 ): Promise<SyncCreditCardBillsResponse> => {
   const response = await api.post<SyncCreditCardBillsResponse>(
     `/credit-card/accounts/${accountId}/bills`,
-    { consentId },
   );
   return response.data;
 };
@@ -249,6 +255,35 @@ export const getCreditCardBills = async (
   return response.data;
 };
 
+export interface SyncCreditCardBillTransactionsResponse {
+  message: string;
+  updatedCount: number;
+  transactions: SerializedCreditCardTransaction[];
+  failedToUpdateCount: number;
+}
+
+// Sync credit card bill transactions from the Open Finance API to the database
+export const syncCreditCardBillTransactions = async (
+  accountId: string,
+  billId: string,
+): Promise<SyncCreditCardBillTransactionsResponse> => {
+  const response = await api.post<SyncCreditCardBillTransactionsResponse>(
+    `/credit-card/accounts/${accountId}/bills/${billId}/transactions`,
+  );
+  return response.data;
+};
+
+// Get credit card bill transactions from the database
+export const getCreditCardBillTransactions = async (
+  accountId: string,
+  billId: string,
+): Promise<SerializedCreditCardTransaction[]> => {
+  const response = await api.get<SerializedCreditCardTransaction[]>(
+    `/credit-card/accounts/${accountId}/bills/${billId}/transactions`,
+  );
+  return response.data;
+};
+
 export interface SyncCreditCardLimitsResponse {
   message: string;
   limits: SerializedCreditCardLimits;
@@ -257,11 +292,9 @@ export interface SyncCreditCardLimitsResponse {
 // Sync credit card limits from the Open Finance API to the database
 export const syncCreditCardLimits = async (
   accountId: string,
-  consentId: string,
 ): Promise<SyncCreditCardLimitsResponse> => {
   const response = await api.post<SyncCreditCardLimitsResponse>(
     `/credit-card/accounts/${accountId}/limits`,
-    { consentId },
   );
   return response.data;
 };

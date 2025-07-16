@@ -101,8 +101,13 @@ export async function POST(
     );
     console.log("✅ Found credit card from API");
   } catch (error) {
-    console.error("Error fetching credit card from API:", error);
-    return new NextResponse("Error fetching credit card", { status: 500 });
+    console.error(
+      "[Open Finance Error] Error fetching credit card from API:",
+      error,
+    );
+    return new NextResponse("[Open Finance Error] Error fetching credit card", {
+      status: 500,
+    });
   }
 
   // Process credit card

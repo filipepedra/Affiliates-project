@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CreditCardTransactionSchema } from "./credit-card-transaction";
 
 export const CreditCardBillSchema = z
   .object({
@@ -35,6 +36,7 @@ export const CreditCardBillSchema = z
         currency: z.string(),
       }),
     ),
+    transactions: z.array(CreditCardTransactionSchema),
   })
   .transform((bill) => ({
     // billId is the external ID
@@ -68,6 +70,7 @@ export const CreditCardBillSchema = z
       amount: payment.amount,
       currency: payment.currency,
     })),
+    transactions: bill.transactions,
   }));
 
 export type SerializedCreditCardBill = z.infer<typeof CreditCardBillSchema>;

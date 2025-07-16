@@ -1,0 +1,7 @@
+-- AlterTable
+ALTER TABLE "CreditCardTransaction" ALTER COLUMN "paymentType" DROP NOT NULL,
+ALTER COLUMN "feeType" DROP NOT NULL,
+ALTER COLUMN "otherCreditsType" DROP NOT NULL,
+ALTER COLUMN "chargeIdentificator" DROP NOT NULL,
+ALTER COLUMN "chargeNumber" DROP NOT NULL,
+ALTER COLUMN "payeeMCC" DROP NOT NULL;

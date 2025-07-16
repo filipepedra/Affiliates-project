@@ -107,8 +107,13 @@ export async function POST(
     apiLimits = await creditCardsApi.getLimits(consentId, accountId);
     console.log(`✅ Found ${apiLimits.length} limits from API`);
   } catch (error) {
-    console.error("Error fetching limits from API:", error);
-    return new NextResponse("Error fetching limits", { status: 500 });
+    console.error(
+      "[Open Finance Error] Error fetching limits from API:",
+      error,
+    );
+    return new NextResponse("[Open Finance Error] Error fetching limits", {
+      status: 500,
+    });
   }
 
   // Process limits

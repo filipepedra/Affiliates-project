@@ -55,16 +55,17 @@ enum CreditCardTransactionCreditDebitType {
 }
 
 model User {
-  id          String       @id @default(cuid())
-  clerkId     String       @unique
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  email       String       @unique
-  name        String?
-  cpf         String       @unique
-  accounts    Account[]
-  consents    Consent[]
-  creditCards CreditCard[]
+  id                     String                  @id @default(cuid())
+  clerkId                String                  @unique
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  email                  String                  @unique
+  name                   String?
+  cpf                    String                  @unique
+  accounts               Account[]
+  consents               Consent[]
+  creditCards            CreditCard[]
+  creditCardTransactions CreditCardTransaction[]
 }
 
 model Account {
@@ -180,17 +181,18 @@ model CreditCard {
   companyCnpj           String
   name                  String
   productType           String
-  productAdditionalInfo String
+  productAdditionalInfo String?
   creditCardNetwork     String
   networkAdditionalInfo String?
   paymentMethod         PaymentMethod[]
   bills                 CreditCardBill[]
+  lastTransactionUpdate DateTime?
   transactions          CreditCardTransaction[]
   limits                CreditCardLimits[]
   // Relations
   userId                String
   user                  User                    @relation(fields: [userId], references: [id])
-  consent               Consent                 @relation(fields: [consentId], references: [id])
+  consent               Consent                 @relation(fields: [consentId], references: [consentId])
   consentId             String
 }
 
@@ -247,28 +249,30 @@ model CreditCardTransaction {
   updatedAt                   DateTime                             @updatedAt
   identificationNumber        String
   transactionName             String
-  billId                      String?
   creditDebitType             CreditCardTransactionCreditDebitType
   transactionType             String
   transactionalAdditionalInfo String?
-  paymentType                 String
-  feeType                     String
+  paymentType                 String?
+  feeType                     String?
   feeTypeAdditionalInfo       String?
-  otherCreditsType            String
+  otherCreditsType            String?
   otherCreditsAdditionalInfo  String?
-  chargeIdentificator         Int
-  chargeNumber                Int
+  chargeIdentificator         Int?
+  chargeNumber                Int?
   brazilianAmount             Float
   brazilianAmountCurrency     String                               @default("BRL")
   amount                      Float
   currency                    String                               @default("BRL")
   transactionDateTime         DateTime
   billPostDate                DateTime?
-  payeeMCC                    Int
+  payeeMCC                    Int?
   // Relations
   creditCardAccountId         String
   creditCard                  CreditCard                           @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  billId                      String?
   bill                        CreditCardBill?                      @relation(fields: [billId], references: [billId])
+  userId                      String
+  user                        User                                 @relation(fields: [userId], references: [id])
 }
 
 model CreditCardLimits {

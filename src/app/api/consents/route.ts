@@ -71,8 +71,13 @@ export async function POST(request: Request) {
   try {
     apiConsents = await getConsentList(cpf);
   } catch (error) {
-    console.error("Error fetching consents from API:", error);
-    return new NextResponse("Error fetching consents", { status: 500 });
+    console.error(
+      "[Open Finance Error] Error fetching consents from API:",
+      error,
+    );
+    return new NextResponse("[Open Finance Error] Error fetching consents", {
+      status: 500,
+    });
   }
 
   // Process each consent

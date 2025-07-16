@@ -9,9 +9,10 @@ export const CreditCardSchema = z
     brandName: z.string(),
     name: z.string(),
     productType: z.string(),
-    productAdditionalInfo: z.string(),
+    productAdditionalInfo: z.string().nullable(),
     creditCardNetwork: z.string(),
     networkAdditionalInfo: z.string().nullable(),
+    lastTransactionUpdate: z.date().nullable(),
     consent: z.object({
       organizationName: z.string().nullable(),
       organizationLogo: z.string().nullable(),
@@ -34,6 +35,7 @@ export const CreditCardSchema = z
     productAdditionalInfo: creditCard.productAdditionalInfo,
     creditCardNetwork: creditCard.creditCardNetwork,
     networkAdditionalInfo: creditCard.networkAdditionalInfo,
+    lastTransactionUpdate: creditCard.lastTransactionUpdate,
     bankName: getBankNameDetails(
       creditCard.brandName,
       "", // No compeCode for credit cards

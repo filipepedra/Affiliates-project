@@ -3,7 +3,6 @@
 import { DashboardShell } from "@/components/dashboard-shell";
 import { WelcomeBanner } from "@/components/welcome-banner";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
-// import { RecentTransactions } from "@/components/recent-transactions";
 import { withAuth } from "@/hoc/withAuth";
 import { useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,6 +12,9 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { useEffect, useRef } from "react";
 import { Progress } from "@/components/ui/progress";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
+import { useCreditCards } from "@/hooks/use-credit-cards";
+import { useSyncCreditCardsBills } from "@/hooks/use-credit-cards-bills";
+import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
 
 function DashboardPage() {
   const router = useRouter();
@@ -27,8 +29,18 @@ function DashboardPage() {
     isFetchedAccounts,
     isLoadingAccounts,
   } = useAccounts();
+  const {
+    creditCards,
+    syncCreditCards,
+    isSyncingCreditCards,
+    isFetchedCreditCards,
+  } = useCreditCards();
   const { sync1YearTransactions } = useSyncTransactions();
+  const { sync1YearCreditCardTransactions } = useSyncCreditCardTransactions();
+  const { syncBills, isSyncingBills } = useSyncCreditCardsBills();
   const hasSyncedAccounts = useRef(false);
+  const hasSyncedBills = useRef(false);
+  const hasSyncedCreditCardTransactions = useRef(false);
 
   // Calculate sync progress
   const totalSyncs = approvedConsents?.length ?? 0;
@@ -47,21 +59,30 @@ function DashboardPage() {
     router.push("/conectar-banco");
   }
 
-  // Sync accounts when consents are fetched and approved
+  // Sync accounts & credit cards when consents are fetched and approved
   useEffect(() => {
     if (
       isFetchedConsents &&
       approvedConsents &&
       approvedConsents.length > 0 &&
       !hasSyncedAccounts.current &&
-      isFetchedAccounts
+      isFetchedAccounts &&
+      isFetchedCreditCards
     ) {
       hasSyncedAccounts.current = true;
       approvedConsents.forEach((consent) => {
         syncAccounts(consent.id);
+        syncCreditCards(consent.id);
       });
     }
-  }, [isFetchedConsents, approvedConsents, syncAccounts, isFetchedAccounts]);
+  }, [
+    isFetchedConsents,
+    approvedConsents,
+    syncAccounts,
+    isFetchedAccounts,
+    syncCreditCards,
+    isFetchedCreditCards,
+  ]);
 
   useEffect(() => {
     // Sync transactions only if all accounts have been synced
@@ -84,6 +105,46 @@ function DashboardPage() {
     accounts,
     sync1YearTransactions,
     totalSyncs,
+  ]);
+
+  useEffect(() => {
+    // Sync credit card bills only if all credit cards have been synced
+    if (
+      isFetchedCreditCards &&
+      !isSyncingCreditCards &&
+      creditCards.length > 0 &&
+      !hasSyncedBills.current
+    ) {
+      hasSyncedBills.current = true;
+      creditCards.forEach((creditCard) => {
+        syncBills(creditCard.id);
+      });
+    }
+  }, [isFetchedCreditCards, isSyncingCreditCards, creditCards, syncBills]);
+
+  useEffect(() => {
+    // Sync credit card transactions only if all credit cards and bills have been synced
+    if (
+      isFetchedCreditCards &&
+      !isSyncingCreditCards &&
+      creditCards.length > 0 &&
+      !isSyncingBills &&
+      !hasSyncedCreditCardTransactions.current
+    ) {
+      hasSyncedCreditCardTransactions.current = true;
+      creditCards.forEach((creditCard) => {
+        // Initialize transactions sync if credit card has never fetched transactions
+        if (!creditCard.lastTransactionUpdate) {
+          sync1YearCreditCardTransactions(creditCard);
+        }
+      });
+    }
+  }, [
+    isFetchedCreditCards,
+    isSyncingCreditCards,
+    isSyncingBills,
+    creditCards,
+    sync1YearCreditCardTransactions,
   ]);
 
   // Show loading state while fetching user data or while accounts are loading

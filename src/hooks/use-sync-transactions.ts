@@ -90,7 +90,7 @@ export function useSyncTransactions() {
               `🔄 Starting chunk ${fromBookingDate} to ${toBookingDate} for account ${accountId}`,
             );
             let page = 1;
-            let paginationKey: string | undefined;
+            let paginationKey: string | undefined = undefined;
             const pageSize = 100;
             let totalTransactions = 0;
 
@@ -113,7 +113,8 @@ export function useSyncTransactions() {
               );
 
               // Update pagination key for next iteration
-              paginationKey = response.paginationKey;
+              // TODO: Figure out how to retrieve the pagination key from the API
+              paginationKey = undefined; // response.paginationKey;
               page++;
 
               // If we got less than pageSize items, we've reached the end
