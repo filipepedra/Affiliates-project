@@ -41,7 +41,18 @@ export function DashboardShell({ children }: DashboardShellProps) {
         </div>
       </header>
       <main className="flex-1 container px-3 md:px-8 py-6 pb-20 md:pb-6">
-        <Suspense fallback={<div>Carregando...</div>}>{children}</Suspense>
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center min-h-[400px]">
+              <div className="flex flex-col items-center gap-4">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                <p className="text-sm text-muted-foreground">Carregando...</p>
+              </div>
+            </div>
+          }
+        >
+          {children}
+        </Suspense>
       </main>
       {showMobileNav && <MobileNav />}
       <PWAInstallPrompt />

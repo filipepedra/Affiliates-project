@@ -29,14 +29,92 @@ import { Spinner } from "./ui/spinner";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { ConsentStatus } from "@/components/consent-status";
 import { ConsentStatus as PrismaConsentStatus } from "@prisma/client";
+import { SerializedConsent } from "@/lib/serializers";
+import { Separator } from "@radix-ui/react-dropdown-menu";
+
+const ConsentItemList = ({
+  consent,
+  isRevokingConsent,
+  revokeConsent,
+}: {
+  consent: SerializedConsent;
+  isRevokingConsent: boolean;
+  revokeConsent: (consentId: string) => void;
+}) => {
+  const formatLastUpdated = (date: Date | null) => {
+    if (!date) return "Nunca";
+    return format(date, "dd/MM/yyyy 'às' HH:mm", { locale: ptBR });
+  };
+
+  return (
+    <div key={consent.id} className="rounded-lg border p-4">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <BankLogo
+              logo={consent?.organization?.logo ?? undefined}
+              name={consent?.organization?.name ?? ""}
+              size="lg"
+            />
+            <p className="font-medium max-w-[160px] md:max-w-full truncate">
+              {consent.organization.name ?? "Desconhecido"}
+            </p>
+          </div>
+          <ConsentStatus status={consent.status} />
+        </div>
+        <div className="flex items-center justify-between">
+          <p className="text-xs text-muted-foreground">
+            Última atualização:
+            <br />
+            {formatLastUpdated(consent.statusUpdatedAt)}
+          </p>
+          <AlertDialog>
+            {consent.status === PrismaConsentStatus.AUTHORISED && (
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  disabled={isRevokingConsent}
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                  <span className="sr-only">Revogar</span>
+                </Button>
+              </AlertDialogTrigger>
+            )}
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Revogar consentimento</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Tem certeza que deseja revogar o consentimento para{" "}
+                  {consent.organization.name}? Você perderá acesso aos dados
+                  deste banco.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={isRevokingConsent}>
+                  Cancelar
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={isRevokingConsent}
+                  onClick={() => revokeConsent(consent.id)}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  Revogar
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export function ConnectedConsentList() {
   const { user } = useCurrentUser();
   const {
-    // TODO: Figure out a better way to display consents,
-    // if there are approved consents, only show them in the list and have a "Ver todos" button to show all consents
-    // if there are no approved consents, show all consents
-    // approvedConsents,
+    approvedConsents,
+    restConsents,
     consents,
     syncConsents,
     isSyncingConsents,
@@ -51,11 +129,6 @@ export function ConnectedConsentList() {
     }
 
     syncConsents(user.cpfNumbers);
-  };
-
-  const formatLastUpdated = (date: Date | null) => {
-    if (!date) return "Nunca";
-    return format(date, "dd/MM/yyyy 'às' HH:mm", { locale: ptBR });
   };
 
   return (
@@ -105,70 +178,39 @@ export function ConnectedConsentList() {
               </Button>
             </div>
           ) : (
-            consents.map((consent) => (
-              <div key={consent.id} className="rounded-lg border p-4">
-                <div className="flex flex-col">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <BankLogo
-                        logo={consent?.organization?.logo ?? undefined}
-                        name={consent?.organization?.name ?? ""}
-                        size="lg"
-                      />
-                      <p className="font-medium max-w-[160px] md:max-w-full truncate">
-                        {consent.organization.name ?? "Desconhecido"}
-                      </p>
-                    </div>
-                    <ConsentStatus status={consent.status} />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-muted-foreground">
-                      Última atualização:
-                      <br />
-                      {formatLastUpdated(consent.statusUpdatedAt)}
-                    </p>
-                    <AlertDialog>
-                      {consent.status === PrismaConsentStatus.AUTHORISED && (
-                        <AlertDialogTrigger asChild>
-                          <Button
-                            variant="outline"
-                            size="icon"
-                            disabled={isRevokingConsent}
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                            <span className="sr-only">Revogar</span>
-                          </Button>
-                        </AlertDialogTrigger>
-                      )}
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>
-                            Revogar consentimento
-                          </AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Tem certeza que deseja revogar o consentimento para{" "}
-                            {consent.organization.name}? Você perderá acesso aos
-                            dados deste banco.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel disabled={isRevokingConsent}>
-                            Cancelar
-                          </AlertDialogCancel>
-                          <AlertDialogAction
-                            disabled={isRevokingConsent}
-                            onClick={() => revokeConsent(consent.id)}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                          >
-                            Revogar
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  </div>
-                </div>
-              </div>
-            ))
+            <>
+              {approvedConsents && approvedConsents.length > 0 && (
+                <>
+                  <h3 className="text-lg font-medium">Conectados</h3>
+                  {approvedConsents?.map((consent) => (
+                    <ConsentItemList
+                      key={consent.id}
+                      consent={consent}
+                      isRevokingConsent={isRevokingConsent}
+                      revokeConsent={revokeConsent}
+                    />
+                  ))}
+                </>
+              )}
+              {restConsents && restConsents.length > 0 && (
+                <>
+                  {approvedConsents && approvedConsents.length > 0 && (
+                    <>
+                      <Separator />
+                      <h3 className="text-lg font-medium">Outros</h3>
+                    </>
+                  )}
+                  {restConsents?.map((consent) => (
+                    <ConsentItemList
+                      key={consent.id}
+                      consent={consent}
+                      isRevokingConsent={isRevokingConsent}
+                      revokeConsent={revokeConsent}
+                    />
+                  ))}
+                </>
+              )}
+            </>
           )}
         </div>
       </CardContent>

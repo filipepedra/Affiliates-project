@@ -120,15 +120,23 @@ export function RecentTransactionsList({
   return (
     <div
       ref={parentRef}
-      className="h-[600px] overflow-auto rounded-lg border border-gray-200"
+      className="max-h-[600px] overflow-auto rounded-lg border border-gray-200"
     >
       <div
         style={{
-          height: `${rowVirtualizer.getTotalSize()}px`,
+          height:
+            transactions.length > 0
+              ? `${rowVirtualizer.getTotalSize()}px`
+              : "100%",
           width: "100%",
           position: "relative",
         }}
       >
+        {transactions.length === 0 && (
+          <div className="flex items-center justify-center h-full">
+            <p className="text-gray-500">Nenhuma transação encontrada</p>
+          </div>
+        )}
         {rowVirtualizer.getVirtualItems().map((virtualRow: VirtualItem) => {
           const item = groupedItems[virtualRow.index];
 

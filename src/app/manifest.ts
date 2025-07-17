@@ -11,27 +11,15 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "pt-BR",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#FFFFFF",
-    theme_color: "#7BEDFF",
+    background_color: "#e1ebfd",
+    theme_color: "#0638EA",
     categories: ["finance", "banking", "investing", "retirement"],
     icons: [
       {
-        src: "/icons/Teller-384x384.png",
+        src: "/icons/icone_app.svg",
         sizes: "384x384",
-        type: "image/png",
+        type: "image/svg+xml",
         purpose: "maskable",
-      },
-      {
-        purpose: "maskable",
-        sizes: "512x512",
-        src: "icon512_maskable.png",
-        type: "image/png",
-      },
-      {
-        purpose: "any",
-        sizes: "512x512",
-        src: "icon512_rounded.png",
-        type: "image/png",
       },
     ],
   };

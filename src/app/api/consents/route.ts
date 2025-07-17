@@ -86,12 +86,12 @@ export async function POST(request: Request) {
   try {
     results = await Promise.all(
       apiConsents
-        // Due to a bug in the Open Finance API, we need to filter out consents created after 2023-07-15
+        // Due to a bug in the Open Finance API, we need to filter out consents created after 2025-07-15
         .filter((consent) => {
           if (!consent.statusUpdateDateTime) return false;
           return isAfter(
             new Date(consent.statusUpdateDateTime),
-            new Date("2023-07-15"),
+            new Date("2025-07-15"),
           );
         })
         .map(async (apiConsent) => {
