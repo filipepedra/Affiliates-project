@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { syncConsents, getConsents } from "@/lib/api";
+import { syncConsents, getConsents, revokeConsent } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 
 export function useConsents() {
@@ -26,6 +26,25 @@ export function useConsents() {
     },
   });
 
+  const revokeConsentMutation = useMutation({
+    mutationFn: (consentId: string) => revokeConsent(consentId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["consents"] });
+      toast({
+        title: "Consentimento revogado com sucesso",
+        description: "Você perderá acesso aos dados deste banco.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Erro ao revogar consentimento",
+        description:
+          error.message || "Ocorreu um erro ao revogar o consentimento.",
+        variant: "destructive",
+      });
+    },
+  });
+
   return {
     approvedConsents: getConsentsQuery.data?.filter(
       (consent) => consent.status === "AUTHORISED",
@@ -40,5 +59,8 @@ export function useConsents() {
     syncConsents: syncConsentsMutation.mutate,
     isSyncingConsents: syncConsentsMutation.isPending,
     syncConsentsError: syncConsentsMutation.error,
+    revokeConsent: revokeConsentMutation.mutate,
+    isRevokingConsent: revokeConsentMutation.isPending,
+    revokeConsentError: revokeConsentMutation.error,
   };
 }

@@ -3,7 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { serializeCreditCardTransaction } from "@/lib/serializers/credit-card-transaction";
 import { CreditCardTransaction } from "@/open-finance/api";
-import { CreditCardTransactionCreditDebitType } from "@prisma/client";
+import {
+  CreditCardTransactionCreditDebitType,
+  CreditCardTransactionFeeType,
+  CreditCardTransactionOtherCreditsType,
+  CreditCardTransactionPaymentType,
+  CreditCardTransactionTransactionType,
+} from "@prisma/client";
 
 type UpdateCreditCardTransactionsParams = {
   accountId: string;
@@ -116,13 +122,19 @@ export async function updateCreditCardTransactions({
           billId: apiTransaction.billId || null,
           creditDebitType:
             apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
-          transactionType: apiTransaction.transactionType,
+          transactionType:
+            apiTransaction.transactionType as CreditCardTransactionTransactionType,
           transactionalAdditionalInfo:
             apiTransaction.transactionalAdditionalInfo || null,
-          paymentType: apiTransaction.paymentType || null,
-          feeType: apiTransaction.feeType,
+          paymentType:
+            (apiTransaction.paymentType as CreditCardTransactionPaymentType) ||
+            null,
+          feeType:
+            (apiTransaction.feeType as CreditCardTransactionFeeType) || null,
           feeTypeAdditionalInfo: apiTransaction.feeTypeAdditionalInfo || null,
-          otherCreditsType: apiTransaction.otherCreditsType,
+          otherCreditsType:
+            (apiTransaction.otherCreditsType as CreditCardTransactionOtherCreditsType) ||
+            null,
           otherCreditsAdditionalInfo:
             apiTransaction.otherCreditsAdditionalInfo || null,
           chargeIdentificator: apiTransaction.chargeIdentificator || null,

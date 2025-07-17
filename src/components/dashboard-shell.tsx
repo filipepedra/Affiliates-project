@@ -18,12 +18,12 @@ interface DashboardShellProps {
 
 export function DashboardShell({ children }: DashboardShellProps) {
   const pathname = usePathname();
-  const hideMobileNavPaths = [
+  const hideMobileNavInPages = [
     "/welcome",
     "/conectar-banco",
     "/conectar-banco/callback",
   ];
-  const showMobileNav = !hideMobileNavPaths.includes(pathname);
+  const showMobileNav = !hideMobileNavInPages.includes(pathname);
 
   return (
     <div className="flex min-h-screen flex-col">

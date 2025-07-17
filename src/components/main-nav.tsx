@@ -19,21 +19,21 @@ export function MainNav() {
       label: "Contas",
       active: pathname === "/contas",
     },
-    {
-      href: "/cartoes",
-      label: "Cartões",
-      active: pathname === "/cartoes",
-    },
-    {
-      href: "/pix",
-      label: "PIX",
-      active: pathname === "/pix",
-    },
-    {
-      href: "/categorias",
-      label: "Categorias",
-      active: pathname === "/categorias",
-    },
+    // {
+    //   href: "/cartoes",
+    //   label: "Cartões",
+    //   active: pathname === "/cartoes",
+    // },
+    // {
+    //   href: "/pix",
+    //   label: "PIX",
+    //   active: pathname === "/pix",
+    // },
+    // {
+    //   href: "/categorias",
+    //   label: "Categorias",
+    //   active: pathname === "/categorias",
+    // },
   ];
 
   return (

@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PlusCircle, RefreshCw, Trash2 } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
 import { useConsents } from "@/hooks/use-consents";
 import { BankLogo } from "@/components/bank-logo";
 import {
@@ -29,6 +28,7 @@ import {
 import { Spinner } from "./ui/spinner";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { ConsentStatus } from "@/components/consent-status";
+import { ConsentStatus as PrismaConsentStatus } from "@prisma/client";
 
 export function ConnectedConsentList() {
   const { user } = useCurrentUser();
@@ -41,8 +41,9 @@ export function ConnectedConsentList() {
     syncConsents,
     isSyncingConsents,
     isLoadingConsents,
+    revokeConsent,
+    isRevokingConsent,
   } = useConsents();
-  const { toast } = useToast();
 
   const handleRefreshConsent = async () => {
     if (!user) {
@@ -50,15 +51,6 @@ export function ConnectedConsentList() {
     }
 
     syncConsents(user.cpfNumbers);
-  };
-
-  const handleDisconnectConsent = async () => {
-    // TODO: Implement disconnect functionality when API is available
-    toast({
-      title: "Funcionalidade em desenvolvimento",
-      description:
-        "A funcionalidade de revogar consentimento está em desenvolvimento.",
-    });
   };
 
   const formatLastUpdated = (date: Date | null) => {
@@ -136,12 +128,18 @@ export function ConnectedConsentList() {
                       {formatLastUpdated(consent.statusUpdatedAt)}
                     </p>
                     <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button variant="outline" size="icon">
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                          <span className="sr-only">Revogar</span>
-                        </Button>
-                      </AlertDialogTrigger>
+                      {consent.status === PrismaConsentStatus.AUTHORISED && (
+                        <AlertDialogTrigger asChild>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            disabled={isRevokingConsent}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                            <span className="sr-only">Revogar</span>
+                          </Button>
+                        </AlertDialogTrigger>
+                      )}
                       <AlertDialogContent>
                         <AlertDialogHeader>
                           <AlertDialogTitle>
@@ -154,9 +152,12 @@ export function ConnectedConsentList() {
                           </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                          <AlertDialogCancel disabled={isRevokingConsent}>
+                            Cancelar
+                          </AlertDialogCancel>
                           <AlertDialogAction
-                            onClick={handleDisconnectConsent}
+                            disabled={isRevokingConsent}
+                            onClick={() => revokeConsent(consent.id)}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                           >
                             Revogar

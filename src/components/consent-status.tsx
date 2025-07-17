@@ -23,11 +23,6 @@ export function ConsentStatus({ status }: ConsentStatusProps) {
           variant: "destructive" as const,
           text: "Rejeitado",
         };
-      case "EXPIRED":
-        return {
-          variant: "destructive" as const,
-          text: "Expirado",
-        };
       default:
         return {
           variant: "secondary" as const,

@@ -7,7 +7,7 @@ export const ConsentSchema = z
     consentId: z.string(),
     consentIdUrn: z.string(),
     status: z.nativeEnum(ConsentStatus).nullable(),
-    statusUpdateDateTime: z.date().nullable(),
+    statusUpdateDateTime: z.date(),
     permissions: z.array(z.string()),
     creationDateTime: z.date(),
     loggedUserDocumentId: z.string().nullable(),

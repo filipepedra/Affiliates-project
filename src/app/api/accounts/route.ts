@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeAccount } from "@/lib/serializers/account";
+// import { ConsentStatus } from "@prisma/client";
 
 const syncAccountsSchema = z.object({
   consentId: z.string(),
@@ -243,7 +244,11 @@ export async function GET() {
   let accounts;
   try {
     accounts = await prisma.account.findMany({
-      where: { userId: dbUser.id },
+      where: {
+        userId: dbUser.id,
+        // TODO: is this needed?
+        // consent: { status: ConsentStatus.AUTHORISED },
+      },
       orderBy: { availableAmount: "desc" },
       include: {
         // TODO: think about this (adding all transactions may impact performance)

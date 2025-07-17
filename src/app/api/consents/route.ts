@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeConsent } from "@/lib/serializers";
+import { isAfter } from "date-fns";
 
 const syncConsentsSchema = z.object({
   cpf: z
@@ -84,42 +85,52 @@ export async function POST(request: Request) {
   let results;
   try {
     results = await Promise.all(
-      apiConsents.map(async (apiConsent) => {
-        try {
-          const data = {
-            status: apiConsent.status,
-            statusUpdateDateTime: new Date(apiConsent.statusUpdateDateTime),
-            permissions: apiConsent.permissions,
-            creationDateTime: new Date(apiConsent.creationDateTime),
-            loggedUserDocumentId: apiConsent.loggedUser.document.identification,
-            loggedUserRel: apiConsent.loggedUser.document.rel,
-            kind: apiConsent.kind,
-            brandId: apiConsent.brandId,
-            clientId: apiConsent.clientId,
-            organizationName: apiConsent.organizationName,
-            organizationLogo: apiConsent.organizationLogo,
-            consentTerm: apiConsent.consentTerm,
-            consentTermUnit: apiConsent.consentTermUnit,
-          };
+      apiConsents
+        // Due to a bug in the Open Finance API, we need to filter out consents created after 2023-07-15
+        .filter((consent) => {
+          if (!consent.statusUpdateDateTime) return false;
+          return isAfter(
+            new Date(consent.statusUpdateDateTime),
+            new Date("2023-07-15"),
+          );
+        })
+        .map(async (apiConsent) => {
+          try {
+            const data = {
+              status: apiConsent.status,
+              statusUpdateDateTime: new Date(apiConsent.statusUpdateDateTime),
+              permissions: apiConsent.permissions,
+              creationDateTime: new Date(apiConsent.creationDateTime),
+              loggedUserDocumentId:
+                apiConsent.loggedUser.document.identification,
+              loggedUserRel: apiConsent.loggedUser.document.rel,
+              kind: apiConsent.kind,
+              brandId: apiConsent.brandId,
+              clientId: apiConsent.clientId,
+              organizationName: apiConsent.organizationName,
+              organizationLogo: apiConsent.organizationLogo,
+              consentTerm: apiConsent.consentTerm,
+              consentTermUnit: apiConsent.consentTermUnit,
+            };
 
-          const result = await prisma.consent.upsert({
-            where: { consentId: apiConsent.id },
-            create: {
-              userId: dbUser.id,
-              consentId: apiConsent.id,
-              consentIdUrn: apiConsent.consentId,
-              createdAt: new Date(apiConsent.creationDateTime),
-              ...data,
-            },
-            update: data,
-          });
+            const result = await prisma.consent.upsert({
+              where: { consentId: apiConsent.id },
+              create: {
+                userId: dbUser.id,
+                consentId: apiConsent.id,
+                consentIdUrn: apiConsent.consentId,
+                createdAt: new Date(apiConsent.creationDateTime),
+                ...data,
+              },
+              update: data,
+            });
 
-          return serializeConsent(result);
-        } catch (error) {
-          console.error(`Error processing consent ${apiConsent.id}:`, error);
-          return null;
-        }
-      }),
+            return serializeConsent(result);
+          } catch (error) {
+            console.error(`Error processing consent ${apiConsent.id}:`, error);
+            return null;
+          }
+        }),
     );
   } catch (error) {
     console.error("Error processing consents:", error);
@@ -134,7 +145,9 @@ export async function POST(request: Request) {
     return NextResponse.json({
       message: "Consents synced successfully",
       updatedCount: successfulResults.length,
-      consents: successfulResults,
+      consents: successfulResults.sort((a, b) => {
+        return b.statusUpdatedAt?.getTime() - a.statusUpdatedAt?.getTime();
+      }),
       failedToUpdateCount: failedResults.length,
     });
   } catch (error) {

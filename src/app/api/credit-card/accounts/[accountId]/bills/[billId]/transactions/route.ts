@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import { creditCardsApi } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
-import { CreditCardTransactionCreditDebitType } from "@prisma/client";
+import {
+  CreditCardTransactionCreditDebitType,
+  CreditCardTransactionFeeType,
+  CreditCardTransactionOtherCreditsType,
+  CreditCardTransactionPaymentType,
+  CreditCardTransactionTransactionType,
+} from "@prisma/client";
 import {
   serializeCreditCardTransaction,
   SerializedCreditCardTransaction,
@@ -133,13 +139,16 @@ export async function POST(
             billId: apiTransaction.billId || null,
             creditDebitType:
               apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
-            transactionType: apiTransaction.transactionType,
+            transactionType:
+              apiTransaction.transactionType as CreditCardTransactionTransactionType,
             transactionalAdditionalInfo:
               apiTransaction.transactionalAdditionalInfo,
-            paymentType: apiTransaction.paymentType,
-            feeType: apiTransaction.feeType,
+            paymentType:
+              apiTransaction.paymentType as CreditCardTransactionPaymentType,
+            feeType: apiTransaction.feeType as CreditCardTransactionFeeType,
             feeTypeAdditionalInfo: apiTransaction.feeTypeAdditionalInfo,
-            otherCreditsType: apiTransaction.otherCreditsType,
+            otherCreditsType:
+              apiTransaction.otherCreditsType as CreditCardTransactionOtherCreditsType,
             otherCreditsAdditionalInfo:
               apiTransaction.otherCreditsAdditionalInfo,
             chargeIdentificator: apiTransaction.chargeIdentificator,

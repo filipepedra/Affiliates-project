@@ -94,6 +94,23 @@ export async function getConsentList(cpf: string) {
   }
 }
 
+export async function revokeConsent(consentId: string) {
+  try {
+    const token = await tokenManager.getToken();
+    await axios.delete(
+      `${consentBaseURL}/api/smart-keys/data-reception/v1/consents/${consentId}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+  } catch (error) {
+    console.error("[revokeConsent] Error revoking consent", error);
+    throw error;
+  }
+}
+
 export type Resources = {
   resourceId: string;
   type:
@@ -225,6 +242,7 @@ export const accountsApi = {
     }
   },
   getBalance: async (consentId: string, accountId: string) => {
+    console.log("Open Finance API: getBalance", consentId, accountId);
     try {
       const token = await openFinanceTokenManager
         .getInstance(consentId)

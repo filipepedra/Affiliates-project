@@ -26,9 +26,7 @@ enum TransactionPersonType {
 enum ConsentStatus {
   AWAITING_AUTHORIZATION
   AUTHORISED
-  // TODO: confirm if this is correct
   REJECTED
-  EXPIRED
 }
 
 enum DocumentType {
@@ -54,6 +52,38 @@ enum CreditCardTransactionCreditDebitType {
   DEBITO
 }
 
+enum CreditCardTransactionTransactionType {
+  PAGAMENTO
+  TARIFA
+  OPERACOES_CREDITO_CONTRATADAS_CARTAO
+  ESTORNO
+  CASHBACK
+  OUTROS
+}
+
+enum CreditCardTransactionPaymentType {
+  A_VISTA
+  A_PRAZO
+}
+
+enum CreditCardTransactionFeeType {
+  ANUIDADE
+  SAQUE_CARTAO_BRASIL
+  SAQUE_CARTAO_EXTERIOR
+  AVALIACAO_EMERGENCIAL_CREDITO
+  EMISSAO_SEGUNDA_VIA
+  TARIFA_PAGAMENTO_CONTAS
+  SMS
+  OUTRA
+}
+
+enum CreditCardTransactionOtherCreditsType {
+  CREDITO_ROTATIVO
+  PARCELAMENTO_FATURA
+  EMPRESTIMO
+  OUTROS
+}
+
 model User {
   id                     String                  @id @default(cuid())
   clerkId                String                  @unique
@@ -62,8 +92,9 @@ model User {
   email                  String                  @unique
   name                   String?
   cpf                    String                  @unique
-  accounts               Account[]
   consents               Consent[]
+  accounts               Account[]
+  transactions           Transaction[]
   creditCards            CreditCard[]
   creditCardTransactions CreditCardTransaction[]
 }
@@ -125,6 +156,8 @@ model Transaction {
   // Relations
   accountId                      String
   account                        Account                    @relation(fields: [accountId], references: [accountId])
+  userId                         String?
+  User                           User?                      @relation(fields: [userId], references: [id])
 }
 
 model Consent {
@@ -137,7 +170,7 @@ model Consent {
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
   status               ConsentStatus?
-  statusUpdateDateTime DateTime?
+  statusUpdateDateTime DateTime
   userId               String
   user                 User           @relation(fields: [userId], references: [id])
   permissions          String[] // Array of permissions granted
@@ -242,37 +275,37 @@ model CreditCardBillPayment {
 
 model CreditCardTransaction {
   // Internal ID
-  id                          String                               @id @default(cuid())
+  id                          String                                 @id @default(cuid())
   // External ID
-  transactionId               String                               @unique
-  createdAt                   DateTime                             @default(now())
-  updatedAt                   DateTime                             @updatedAt
+  transactionId               String                                 @unique
+  createdAt                   DateTime                               @default(now())
+  updatedAt                   DateTime                               @updatedAt
   identificationNumber        String
   transactionName             String
   creditDebitType             CreditCardTransactionCreditDebitType
-  transactionType             String
+  transactionType             CreditCardTransactionTransactionType
   transactionalAdditionalInfo String?
-  paymentType                 String?
-  feeType                     String?
+  paymentType                 CreditCardTransactionPaymentType?
+  feeType                     CreditCardTransactionFeeType?
   feeTypeAdditionalInfo       String?
-  otherCreditsType            String?
+  otherCreditsType            CreditCardTransactionOtherCreditsType?
   otherCreditsAdditionalInfo  String?
   chargeIdentificator         Int?
   chargeNumber                Int?
   brazilianAmount             Float
-  brazilianAmountCurrency     String                               @default("BRL")
+  brazilianAmountCurrency     String                                 @default("BRL")
   amount                      Float
-  currency                    String                               @default("BRL")
+  currency                    String                                 @default("BRL")
   transactionDateTime         DateTime
   billPostDate                DateTime?
   payeeMCC                    Int?
   // Relations
   creditCardAccountId         String
-  creditCard                  CreditCard                           @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  creditCard                  CreditCard                             @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
   billId                      String?
-  bill                        CreditCardBill?                      @relation(fields: [billId], references: [billId])
+  bill                        CreditCardBill?                        @relation(fields: [billId], references: [billId])
   userId                      String
-  user                        User                                 @relation(fields: [userId], references: [id])
+  user                        User                                   @relation(fields: [userId], references: [id])
 }
 
 model CreditCardLimits {

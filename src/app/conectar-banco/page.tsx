@@ -10,8 +10,34 @@ import {
 } from "@/components/ui/card";
 import { CheckCircle2 } from "lucide-react";
 import { ConnectAccount } from "@/components/connect-account";
+import { useConsents } from "@/hooks/use-consents";
+import { useEffect } from "react";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { useRouter } from "next/navigation";
+import { ConsentStatus } from "@prisma/client";
 
 function ConnectBankPage() {
+  const router = useRouter();
+  const { user } = useCurrentUser();
+  const { syncConsents, consents } = useConsents();
+
+  useEffect(() => {
+    // Sync consents
+    if (user?.cpfNumbers) {
+      syncConsents(user.cpfNumbers);
+    }
+  }, [user?.cpfNumbers, syncConsents]);
+
+  useEffect(() => {
+    // Redirect to home page if existing authorized consents are found
+    if (
+      consents?.length > 0 &&
+      consents.find((consent) => consent.status === ConsentStatus.AUTHORISED)
+    ) {
+      router.push("/");
+    }
+  }, [consents, router]);
+
   return (
     <DashboardShell>
       <div className="space-y-6">

@@ -56,6 +56,18 @@ export const getConsents = async () => {
   return response.data;
 };
 
+export interface RevokeConsentResponse {
+  message: string;
+}
+
+// Revoke consent from the Open Finance API
+export const revokeConsent = async (consentId: string) => {
+  const response = await api.delete<RevokeConsentResponse>(
+    `/consents/${consentId}`,
+  );
+  return response.data;
+};
+
 export interface SyncAccountsResponse {
   message: string;
   updatedCount: number;
