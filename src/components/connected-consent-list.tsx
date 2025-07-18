@@ -30,7 +30,7 @@ import { useCurrentUser } from "@/hooks/use-current-user";
 import { ConsentStatus } from "@/components/consent-status";
 import { ConsentStatus as PrismaConsentStatus } from "@prisma/client";
 import { SerializedConsent } from "@/lib/serializers";
-import { Separator } from "@radix-ui/react-dropdown-menu";
+import { Separator } from "./ui/separator";
 
 const ConsentItemList = ({
   consent,
@@ -81,13 +81,13 @@ const ConsentItemList = ({
                 </Button>
               </AlertDialogTrigger>
             )}
-            <AlertDialogContent>
+            <AlertDialogContent className="max-w-sm">
               <AlertDialogHeader>
                 <AlertDialogTitle>Revogar consentimento</AlertDialogTitle>
                 <AlertDialogDescription>
                   Tem certeza que deseja revogar o consentimento para{" "}
-                  {consent.organization.name}? Você perderá acesso aos dados
-                  deste banco.
+                  <b>{consent.organization.name}</b>? Você perderá acesso aos
+                  dados deste banco.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -179,26 +179,20 @@ export function ConnectedConsentList() {
             </div>
           ) : (
             <>
-              {approvedConsents && approvedConsents.length > 0 && (
-                <>
-                  <h3 className="text-lg font-medium">Conectados</h3>
-                  {approvedConsents?.map((consent) => (
-                    <ConsentItemList
-                      key={consent.id}
-                      consent={consent}
-                      isRevokingConsent={isRevokingConsent}
-                      revokeConsent={revokeConsent}
-                    />
-                  ))}
-                </>
-              )}
+              {approvedConsents &&
+                approvedConsents.length > 0 &&
+                approvedConsents?.map((consent) => (
+                  <ConsentItemList
+                    key={consent.id}
+                    consent={consent}
+                    isRevokingConsent={isRevokingConsent}
+                    revokeConsent={revokeConsent}
+                  />
+                ))}
               {restConsents && restConsents.length > 0 && (
                 <>
                   {approvedConsents && approvedConsents.length > 0 && (
-                    <>
-                      <Separator />
-                      <h3 className="text-lg font-medium">Outros</h3>
-                    </>
+                    <Separator />
                   )}
                   {restConsents?.map((consent) => (
                     <ConsentItemList
