@@ -16,6 +16,13 @@ import { useCurrentUser } from "@/hooks/use-current-user";
 import { useRouter } from "next/navigation";
 import { ConsentStatus } from "@prisma/client";
 
+const LIST_ITEMS = [
+  "Acesso seguro e criptografado aos seus dados bancários",
+  "Visualização unificada de todas as suas contas em um só lugar",
+  "Análise inteligente dos seus gastos e receitas com Inteligência Artificial",
+  "Recomendações personalizadas para melhorar sua saúde financeira",
+];
+
 function ConnectBankPage() {
   const router = useRouter();
   const { user } = useCurrentUser();
@@ -32,7 +39,7 @@ function ConnectBankPage() {
     // Redirect to home page if existing authorized consents are found
     if (
       consents?.length > 0 &&
-      consents.find((consent) => consent.status === ConsentStatus.AUTHORISED)
+      consents.find(consent => consent.status === ConsentStatus.AUTHORISED)
     ) {
       router.push("/");
     }
@@ -54,22 +61,12 @@ function ConnectBankPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <ul className="space-y-2 text-muted-foreground">
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-primary" />
-                Acesso seguro e criptografado aos seus dados bancários
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-primary" />
-                Visualização unificada de todas as suas contas em um só lugar
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-primary" />
-                Análise inteligente dos seus gastos e receitas
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-primary" />
-                Recomendações personalizadas para melhorar sua saúde financeira
-              </li>
+              {LIST_ITEMS.map(item => (
+                <li className="flex items-center gap-2" key={item}>
+                  <CheckCircle2 className="h-4 w-4 text-primary" />
+                  {item}
+                </li>
+              ))}
             </ul>
           </CardContent>
           <CardFooter className="flex flex-col gap-4">
