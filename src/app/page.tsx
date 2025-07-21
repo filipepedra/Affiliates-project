@@ -103,8 +103,15 @@ function DashboardPage() {
 
         const creditCardsResponses = await Promise.all(creditCardsPromises);
 
-        const billsPromises = creditCardsResponses?.map(res =>
-          res.creditCards?.map(creditCard => syncBillsAsync(creditCard.id))
+        const billsPromises = creditCardsResponses?.flatMap(res =>
+          res.creditCards?.map(creditCard =>
+            creditCard.id
+              ? syncBillsAsync(creditCard.id)
+              : Promise.resolve({
+                  bills: [],
+                  message: "Credit card has no id",
+                })
+          )
         );
 
         await Promise.all(billsPromises);
