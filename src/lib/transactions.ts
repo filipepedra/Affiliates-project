@@ -9,7 +9,7 @@ type UpdateTransactionsParams = {
   getTransactionsFn: (
     consentId: string,
     accountId: string,
-    searchParams?: URLSearchParams,
+    searchParams?: URLSearchParams
   ) => Promise<Transaction[]>;
   errorMessage: string;
   successMessage: string;
@@ -41,29 +41,21 @@ export async function updateTransactions({
 
   // Get user and account from database
   let account;
+  let dbUser;
   try {
-    const dbu = await prisma.user.findUnique({
-      where: { clerkId: session.userId },
-      include: { accounts: true },
-    });
-
-    console.log("🔄 Found user:", dbu?.name);
-
-    const dbUser = await prisma.user.findUnique({
+    dbUser = await prisma.user.findUnique({
       where: { clerkId: session.userId, accounts: { some: { accountId } } },
       include: { accounts: true },
     });
 
     if (!dbUser) {
       console.log(
-        `❌ User not found in database for user ${session.userId}, account ${accountId}`,
+        `❌ User not found in database for user ${session.userId}, account ${accountId}`
       );
       return new NextResponse("User not found", { status: 404 });
     }
 
-    account = dbUser.accounts.find(
-      (account) => account.accountId === accountId,
-    )!;
+    account = dbUser.accounts.find(account => account.accountId === accountId)!;
 
     if (!account.consentId) {
       console.log("❌ Account has no associated consent");
@@ -75,7 +67,7 @@ export async function updateTransactions({
       "✅ Found account:",
       accountId,
       "with consent:",
-      account.consentId,
+      account.consentId
     );
   } catch (error) {
     console.error("❌ Error fetching user and account:", error);
@@ -89,13 +81,13 @@ export async function updateTransactions({
     transactions = await getTransactionsFn(
       account.consentId,
       accountId,
-      searchParams,
+      searchParams
     );
     console.log(`✅ Found ${transactions.length} transactions from API`);
   } catch (error) {
     console.error(
       `[Open Finance Error] ❌ Error fetching transactions for account ${accountId}:`,
-      error,
+      error
     );
     return new NextResponse(`[Open Finance Error] ${errorMessage}`, {
       status: 500,
@@ -107,49 +99,42 @@ export async function updateTransactions({
   try {
     console.log("🔄 Updating transactions in database...");
     updatedTransactions = await Promise.all(
-      transactions.map(async (transaction) => {
+      transactions.map(async transaction => {
         console.log(`📝 Processing transaction: ${transaction.transactionId}`);
+
+        const data = {
+          completedAuthorisedPaymentType:
+            transaction.completedAuthorisedPaymentType,
+          creditDebitType: transaction.creditDebitType,
+          transactionName: transaction.transactionName,
+          type: transaction.type,
+          amount: parseFloat(transaction.transactionAmount.amount),
+          currency: transaction.transactionAmount.currency,
+          transactionDateTime: transaction.transactionDateTime,
+          partieCnpjCpf: transaction?.partieCnpjCpf,
+          partiePersonType: transaction?.partiePersonType,
+          partieCompeCode: transaction?.partieCompeCode,
+          partieBranchCode: transaction?.partieBranchCode,
+          partieNumber: transaction?.partieNumber,
+          partieCheckDigit: transaction?.partieCheckDigit,
+          accountId: account.accountId,
+          userId: dbUser.id,
+        };
+
         return prisma.transaction.upsert({
           where: { transactionId: transaction.transactionId },
           create: {
             transactionId: transaction.transactionId,
-            completedAuthorisedPaymentType:
-              transaction.completedAuthorisedPaymentType,
-            creditDebitType: transaction.creditDebitType,
-            transactionName: transaction.transactionName,
-            type: transaction.type,
-            amount: parseFloat(transaction.transactionAmount.amount),
-            currency: transaction.transactionAmount.currency,
-            transactionDateTime: transaction.transactionDateTime,
-            partieCnpjCpf: transaction?.partieCnpjCpf,
-            partiePersonType: transaction?.partiePersonType,
-            partieCompeCode: transaction?.partieCompeCode,
-            partieBranchCode: transaction?.partieBranchCode,
-            partieNumber: transaction?.partieNumber,
-            partieCheckDigit: transaction?.partieCheckDigit,
-            accountId: account.accountId,
+            ...data,
           },
           update: {
-            completedAuthorisedPaymentType:
-              transaction.completedAuthorisedPaymentType,
-            creditDebitType: transaction.creditDebitType,
-            transactionName: transaction.transactionName,
-            type: transaction.type,
-            amount: parseFloat(transaction.transactionAmount.amount),
-            currency: transaction.transactionAmount.currency,
-            transactionDateTime: transaction.transactionDateTime,
-            partieCnpjCpf: transaction?.partieCnpjCpf,
-            partiePersonType: transaction?.partiePersonType,
-            partieCompeCode: transaction?.partieCompeCode,
-            partieBranchCode: transaction?.partieBranchCode,
-            partieNumber: transaction?.partieNumber,
-            partieCheckDigit: transaction?.partieCheckDigit,
+            ...data,
           },
         });
-      }),
+      })
     );
     console.log(
-      `✅ Successfully updated ${updatedTransactions.length} transactions`,
+      `✅ Successfully updated ${updatedTransactions.length} transactions`
     );
   } catch (error) {
     console.error("❌ Error updating transactions in database:", error);

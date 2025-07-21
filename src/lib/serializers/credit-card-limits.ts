@@ -1,23 +1,27 @@
 import { z } from "zod";
 
+export const BaseCreditCardLimitsSchema = z.object({
+  id: z.string(),
+  creditLineLimitType: z.string(),
+  consolidationType: z.string(),
+  identificationNumber: z.string(),
+  lineName: z.string(),
+  lineNameAdditionalInfo: z.string().nullable(),
+  isLimitFlexible: z.boolean(),
+  limitAmount: z.number(),
+  limitAmountCurrency: z.string(),
+  limitAmountReason: z.string().nullable(),
+  usedAmount: z.number(),
+  usedAmountCurrency: z.string(),
+  availableAmount: z.number(),
+  availableAmountCurrency: z.string(),
+  customizedLimitAmount: z.number().nullable(),
+  customizedLimitAmountCurrency: z.string().nullable(),
+});
+
 export const CreditCardLimitsSchema = z
   .object({
-    id: z.string(),
-    creditLineLimitType: z.string(),
-    consolidationType: z.string(),
-    identificationNumber: z.string(),
-    lineName: z.string(),
-    lineNameAdditionalInfo: z.string().nullable(),
-    isLimitFlexible: z.boolean(),
-    limitAmount: z.number(),
-    limitAmountCurrency: z.string(),
-    limitAmountReason: z.string().nullable(),
-    usedAmount: z.number(),
-    usedAmountCurrency: z.string(),
-    availableAmount: z.number(),
-    availableAmountCurrency: z.string(),
-    customizedLimitAmount: z.number().nullable(),
-    customizedLimitAmountCurrency: z.string().nullable(),
+    ...BaseCreditCardLimitsSchema.shape,
     creditCard: z.object({
       consent: z.object({
         organizationName: z.string().nullable(),
@@ -25,7 +29,7 @@ export const CreditCardLimitsSchema = z
       }),
     }),
   })
-  .transform((limits) => ({
+  .transform(limits => ({
     id: limits.id,
     creditLineLimitType: limits.creditLineLimitType,
     consolidationType: limits.consolidationType,
@@ -62,7 +66,7 @@ export const CreditCardLimitsSchema = z
 export type SerializedCreditCardLimits = z.infer<typeof CreditCardLimitsSchema>;
 
 export const serializeCreditCardLimits = (
-  limits: z.input<typeof CreditCardLimitsSchema>,
+  limits: z.input<typeof CreditCardLimitsSchema>
 ): SerializedCreditCardLimits => {
   return CreditCardLimitsSchema.parse(limits);
 };

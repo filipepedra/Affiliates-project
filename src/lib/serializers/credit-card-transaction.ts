@@ -6,6 +6,7 @@ const TransactionSchema = z.object({
   transactionId: z.string(),
   identificationNumber: z.string(),
   transactionName: z.string(),
+  billIdPlaceholder: z.string().nullable(),
   billId: z.string().nullable(),
   creditDebitType: z.nativeEnum(CreditCardTransactionCreditDebitType),
   transactionType: z.string(),
@@ -24,6 +25,7 @@ const TransactionSchema = z.object({
   transactionDateTime: z.date(),
   billPostDate: z.date().nullable(),
   payeeMCC: z.number().nullable(),
+  creditCardAccountId: z.string(),
   creditCard: z.object({
     consent: z.object({
       organizationName: z.string().nullable(),
@@ -33,13 +35,14 @@ const TransactionSchema = z.object({
 });
 
 export const transformCreditCardTransaction = (
-  transaction: z.input<typeof TransactionSchema>,
+  transaction: z.input<typeof TransactionSchema>
 ) => ({
   // transactionId is the external ID
   id: transaction.transactionId,
+  creditCardAccountId: transaction.creditCardAccountId,
   identificationNumber: transaction.identificationNumber,
   transactionName: transaction.transactionName,
-  billId: transaction.billId,
+  billId: transaction.billIdPlaceholder ?? transaction.billId,
   creditDebitType: transaction.creditDebitType,
   transactionType: transaction.transactionType,
   transactionalAdditionalInfo: transaction.transactionalAdditionalInfo,
@@ -68,7 +71,7 @@ export const transformCreditCardTransaction = (
 });
 
 export const CreditCardTransactionSchema = TransactionSchema.transform(
-  transformCreditCardTransaction,
+  transformCreditCardTransaction
 );
 
 export type SerializedCreditCardTransaction = z.infer<
@@ -76,7 +79,7 @@ export type SerializedCreditCardTransaction = z.infer<
 >;
 
 export const serializeCreditCardTransaction = (
-  transaction: z.input<typeof CreditCardTransactionSchema>,
+  transaction: z.input<typeof CreditCardTransactionSchema>
 ): SerializedCreditCardTransaction => {
   return CreditCardTransactionSchema.parse(transaction);
 };

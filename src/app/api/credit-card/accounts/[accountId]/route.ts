@@ -12,11 +12,11 @@ const syncCreditCardSchema = z.object({
 // Sync a specific credit card from the Open Finance API to the database
 export async function POST(
   request: Request,
-  { params }: { params: { accountId: string } },
+  { params }: { params: { accountId: string } }
 ) {
   console.log(
     "🔍 Starting POST /api/credit-card/accounts/[accountId]",
-    params.accountId,
+    params.accountId
   );
 
   // Handle authentication and authorization
@@ -47,7 +47,7 @@ export async function POST(
           message: "Invalid request body",
           errors: result.error.flatten().fieldErrors,
         },
-        { status: 400 },
+        { status: 400 }
       );
     }
 
@@ -86,7 +86,7 @@ export async function POST(
     // First get the basic credit card info
     const allCreditCards = await creditCardsApi.getAllCreditCards(consentId);
     apiCreditCard = allCreditCards.find(
-      (card) => card.creditCardAccountId === accountId,
+      card => card.creditCardAccountId === accountId
     );
 
     if (!apiCreditCard) {
@@ -97,13 +97,13 @@ export async function POST(
     // Then get the detailed info
     apiCreditCardDetails = await creditCardsApi.getCreditCardById(
       consentId,
-      accountId,
+      accountId
     );
     console.log("✅ Found credit card from API");
   } catch (error) {
     console.error(
       "[Open Finance Error] Error fetching credit card from API:",
-      error,
+      error
     );
     return new NextResponse("[Open Finance Error] Error fetching credit card", {
       status: 500,
@@ -141,6 +141,8 @@ export async function POST(
           },
         },
         paymentMethod: true,
+        bills: true,
+        limits: true,
       },
     });
 
@@ -148,7 +150,7 @@ export async function POST(
     if (apiCreditCardDetails?.paymentMethod) {
       // Upsert payment methods using the unique identificationNumber
       await Promise.all(
-        apiCreditCardDetails.paymentMethod.map((method) =>
+        apiCreditCardDetails.paymentMethod.map(method =>
           prisma.paymentMethod.upsert({
             where: { identificationNumber: method.identificationNumber },
             create: {
@@ -160,15 +162,15 @@ export async function POST(
               isMultipleCreditCard: method.isMultipleCreditCard,
               creditCardId: result.creditCardAccountId,
             },
-          }),
-        ),
+          })
+        )
       );
 
       // Remove payment methods that are no longer in the API response
       const apiIdentificationNumbers = new Set(
         apiCreditCardDetails.paymentMethod.map(
-          (method) => method.identificationNumber,
-        ),
+          method => method.identificationNumber
+        )
       );
 
       await prisma.paymentMethod.deleteMany({
@@ -197,7 +199,7 @@ export async function POST(
 // Get a specific credit card from the database
 export async function GET(
   request: Request,
-  { params }: { params: { accountId: string } },
+  { params }: { params: { accountId: string } }
 ) {
   // Handle authentication and authorization
   let session;
@@ -244,6 +246,8 @@ export async function GET(
           },
         },
         paymentMethod: true,
+        bills: true,
+        limits: true,
       },
     });
 

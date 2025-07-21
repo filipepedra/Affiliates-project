@@ -1,16 +1,20 @@
 import { z } from "zod";
 import { CreditCardTransactionSchema } from "./credit-card-transaction";
 
+export const BaseCreditCardBillSchema = z.object({
+  id: z.string(),
+  billId: z.string(),
+  dueDate: z.date(),
+  billTotalAmount: z.number(),
+  billTotalAmountCurrency: z.string(),
+  billMinimumAmount: z.number(),
+  billMinimumAmountCurrency: z.string(),
+  isInstalment: z.boolean(),
+});
+
 export const CreditCardBillSchema = z
   .object({
-    id: z.string(),
-    billId: z.string(),
-    dueDate: z.date(),
-    billTotalAmount: z.number(),
-    billTotalAmountCurrency: z.string(),
-    billMinimumAmount: z.number(),
-    billMinimumAmountCurrency: z.string(),
-    isInstalment: z.boolean(),
+    ...BaseCreditCardBillSchema.shape,
     creditCard: z.object({
       consent: z.object({
         organizationName: z.string().nullable(),
@@ -24,7 +28,7 @@ export const CreditCardBillSchema = z
         additionalInfo: z.string().nullable(),
         amount: z.number(),
         currency: z.string(),
-      }),
+      })
     ),
     payments: z.array(
       z.object({
@@ -34,11 +38,11 @@ export const CreditCardBillSchema = z
         paymentMode: z.string(),
         amount: z.number(),
         currency: z.string(),
-      }),
+      })
     ),
     transactions: z.array(CreditCardTransactionSchema),
   })
-  .transform((bill) => ({
+  .transform(bill => ({
     // billId is the external ID
     id: bill.billId,
     dueDate: bill.dueDate,
@@ -55,14 +59,14 @@ export const CreditCardBillSchema = z
       name: bill.creditCard.consent.organizationName,
       logo: bill.creditCard.consent.organizationLogo,
     },
-    financeCharges: bill.financeCharges.map((charge) => ({
+    financeCharges: bill.financeCharges.map(charge => ({
       id: charge.id,
       type: charge.type,
       additionalInfo: charge.additionalInfo,
       amount: charge.amount,
       currency: charge.currency,
     })),
-    payments: bill.payments.map((payment) => ({
+    payments: bill.payments.map(payment => ({
       id: payment.id,
       valueType: payment.valueType,
       paymentDate: payment.paymentDate,
@@ -76,7 +80,7 @@ export const CreditCardBillSchema = z
 export type SerializedCreditCardBill = z.infer<typeof CreditCardBillSchema>;
 
 export const serializeCreditCardBill = (
-  bill: z.input<typeof CreditCardBillSchema>,
+  bill: z.input<typeof CreditCardBillSchema>
 ): SerializedCreditCardBill => {
   return CreditCardBillSchema.parse(bill);
 };

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { getBankNameDetails } from "../bank-helper";
+import { BaseCreditCardBillSchema } from "./credit-card-bill";
+import { BaseCreditCardLimitsSchema } from "./credit-card-limits";
 
 export const CreditCardSchema = z
   .object({
@@ -22,10 +24,12 @@ export const CreditCardSchema = z
         id: z.string(),
         identificationNumber: z.string(),
         isMultipleCreditCard: z.boolean(),
-      }),
+      })
     ),
+    bills: z.array(BaseCreditCardBillSchema),
+    limits: z.array(BaseCreditCardLimitsSchema),
   })
-  .transform((creditCard) => ({
+  .transform(creditCard => ({
     // creditCardAccountId is the external ID
     id: creditCard.creditCardAccountId,
     consentId: creditCard.consentId,
@@ -39,23 +43,25 @@ export const CreditCardSchema = z
     bankName: getBankNameDetails(
       creditCard.brandName,
       "", // No compeCode for credit cards
-      creditCard.consent.organizationName || undefined,
+      creditCard.consent.organizationName || undefined
     ),
     organization: {
       name: creditCard.consent.organizationName,
       logo: creditCard.consent.organizationLogo,
     },
-    paymentMethods: creditCard.paymentMethod.map((method) => ({
+    paymentMethods: creditCard.paymentMethod.map(method => ({
       id: method.id,
       identificationNumber: method.identificationNumber,
       isMultipleCreditCard: method.isMultipleCreditCard,
     })),
+    bills: creditCard.bills,
+    limits: creditCard.limits,
   }));
 
 export type SerializedCreditCard = z.infer<typeof CreditCardSchema>;
 
 export const serializeCreditCard = (
-  creditCard: z.input<typeof CreditCardSchema>,
+  creditCard: z.input<typeof CreditCardSchema>
 ): SerializedCreditCard => {
   return CreditCardSchema.parse(creditCard);
 };

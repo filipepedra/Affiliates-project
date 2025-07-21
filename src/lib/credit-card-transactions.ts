@@ -16,7 +16,7 @@ type UpdateCreditCardTransactionsParams = {
   getTransactionsFn: (
     consentId: string,
     accountId: string,
-    searchParams?: URLSearchParams,
+    searchParams?: URLSearchParams
   ) => Promise<CreditCardTransaction[]>;
   errorMessage: string;
   successMessage: string;
@@ -31,7 +31,7 @@ export async function updateCreditCardTransactions({
   searchParams,
 }: UpdateCreditCardTransactionsParams) {
   console.log(
-    `🔄 Starting credit card transaction update for account ${accountId}`,
+    `🔄 Starting credit card transaction update for account ${accountId}`
   );
 
   // Handle authentication and authorization
@@ -73,6 +73,9 @@ export async function updateCreditCardTransactions({
         creditCardAccountId: accountId,
         userId: dbUser.id,
       },
+      include: {
+        bills: true,
+      },
     });
 
     if (!creditCard) {
@@ -92,13 +95,13 @@ export async function updateCreditCardTransactions({
     apiTransactions = await getTransactionsFn(
       creditCard.consentId,
       creditCard.creditCardAccountId,
-      searchParams,
+      searchParams
     );
     console.log(`✅ Found ${apiTransactions.length} transactions from API`);
   } catch (error) {
     console.error(
       `[Open Finance Error] ❌ Error fetching transactions for credit card ${accountId}:`,
-      error,
+      error
     );
     return new NextResponse(`[Open Finance Error] ${errorMessage}`, {
       status: 500,
@@ -110,16 +113,21 @@ export async function updateCreditCardTransactions({
   try {
     console.log("🔄 Updating credit card transactions in database...");
     updatedTransactions = await Promise.all(
-      apiTransactions.map(async (apiTransaction) => {
+      apiTransactions.map(async apiTransaction => {
         console.log(
-          `📝 Processing transaction: ${apiTransaction.transactionId}`,
+          `📝 Processing transaction: ${apiTransaction.transactionId}`
         );
 
         const data = {
           transactionId: apiTransaction.transactionId,
           identificationNumber: apiTransaction.identificationNumber,
           transactionName: apiTransaction.transactionName,
-          billId: apiTransaction.billId || null,
+          // Only add billId if it exists in the database
+          billId:
+            creditCard.bills.find(bill => bill.billId === apiTransaction.billId)
+              ?.billId || null,
+          // Always add billIdPlaceholder (even if not in database yet, so we can save transaction)
+          billIdPlaceholder: apiTransaction.billId || null,
           creditDebitType:
             apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
           transactionType:
@@ -172,15 +180,15 @@ export async function updateCreditCardTransactions({
             },
           },
         });
-      }),
+      })
     );
     console.log(
-      `✅ Successfully updated ${updatedTransactions.length} credit card transactions`,
+      `✅ Successfully updated ${updatedTransactions.length} credit card transactions`
     );
   } catch (error) {
     console.error(
       "❌ Error updating credit card transactions in database:",
-      error,
+      error
     );
     return new NextResponse("Database error", { status: 500 });
   }
@@ -198,7 +206,7 @@ export async function updateCreditCardTransactions({
   } catch (error) {
     console.error(
       "❌ Error updating credit card's lastTransactionUpdate:",
-      error,
+      error
     );
     return new NextResponse("Database error", { status: 500 });
   }
@@ -207,7 +215,7 @@ export async function updateCreditCardTransactions({
   try {
     console.log("🔄 Serializing credit card transactions...");
     const serializedTransactions = updatedTransactions.map(
-      serializeCreditCardTransaction,
+      serializeCreditCardTransaction
     );
     console.log("✅ Successfully serialized credit card transactions");
 

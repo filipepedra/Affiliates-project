@@ -44,7 +44,7 @@ export async function POST(request: Request) {
           message: "Invalid request body",
           errors: result.error.flatten().fieldErrors,
         },
-        { status: 400 },
+        { status: 400 }
       );
     }
 
@@ -83,11 +83,11 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error(
       "[Open Finance Error] Error fetching credit cards from API:",
-      error,
+      error
     );
     return new NextResponse(
       "[Open Finance Error] Error fetching credit cards",
-      { status: 500 },
+      { status: 500 }
     );
   }
 
@@ -96,19 +96,19 @@ export async function POST(request: Request) {
   try {
     console.log("🔄 Starting credit card processing...");
     results = await Promise.all(
-      apiCreditCards.map(async (apiCreditCard) => {
+      apiCreditCards.map(async apiCreditCard => {
         try {
           console.log(
-            `📝 Processing credit card: ${apiCreditCard.creditCardAccountId}`,
+            `📝 Processing credit card: ${apiCreditCard.creditCardAccountId}`
           );
 
           // Get detailed credit card information
           const creditCardDetails = await creditCardsApi
             .getCreditCardById(consentId, apiCreditCard.creditCardAccountId)
-            .catch((error) => {
+            .catch(error => {
               console.error(
                 `[Open Finance Error] ❌ Error fetching credit card details for ID: ${apiCreditCard.creditCardAccountId}:`,
-                error,
+                error
               );
               return null;
             });
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
             `✅ Fetched details for credit card ${apiCreditCard.creditCardAccountId}:`,
             {
               hasDetails: !!creditCardDetails,
-            },
+            }
           );
 
           const data = {
@@ -147,6 +147,8 @@ export async function POST(request: Request) {
                 },
               },
               paymentMethod: true,
+              bills: true,
+              limits: true,
             },
           });
 
@@ -154,7 +156,7 @@ export async function POST(request: Request) {
           if (creditCardDetails?.paymentMethod) {
             // Upsert payment methods using the unique identificationNumber
             await Promise.all(
-              creditCardDetails.paymentMethod.map((method) =>
+              creditCardDetails.paymentMethod.map(method =>
                 prisma.paymentMethod.upsert({
                   where: { identificationNumber: method.identificationNumber },
                   create: {
@@ -166,15 +168,15 @@ export async function POST(request: Request) {
                     isMultipleCreditCard: method.isMultipleCreditCard,
                     creditCardId: result.creditCardAccountId,
                   },
-                }),
-              ),
+                })
+              )
             );
 
             // Remove payment methods that are no longer in the API response
             const apiIdentificationNumbers = new Set(
               creditCardDetails.paymentMethod.map(
-                (method) => method.identificationNumber,
-              ),
+                method => method.identificationNumber
+              )
             );
 
             await prisma.paymentMethod.deleteMany({
@@ -188,17 +190,17 @@ export async function POST(request: Request) {
           }
 
           console.log(
-            `✅ Successfully upserted credit card: ${apiCreditCard.creditCardAccountId}`,
+            `✅ Successfully upserted credit card: ${apiCreditCard.creditCardAccountId}`
           );
           return serializeCreditCard(result);
         } catch (error) {
           console.error(
             `❌ Error processing credit card ${apiCreditCard.creditCardAccountId}:`,
-            error,
+            error
           );
           return null;
         }
-      }),
+      })
     );
   } catch (error) {
     console.error("Error processing credit cards:", error);
@@ -208,10 +210,10 @@ export async function POST(request: Request) {
   // Filter results and prepare response
   try {
     const successfulResults = results.filter(
-      (result: SerializedCreditCard | null) => result !== null,
+      (result: SerializedCreditCard | null) => result !== null
     ) as SerializedCreditCard[];
     const failedResults = results.filter(
-      (result: SerializedCreditCard | null) => result === null,
+      (result: SerializedCreditCard | null) => result === null
     );
 
     console.log("📊 Sync results:", {
@@ -274,6 +276,8 @@ export async function GET() {
           },
         },
         paymentMethod: true,
+        bills: true,
+        limits: true,
       },
     });
   } catch (error) {
