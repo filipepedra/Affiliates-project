@@ -2,7 +2,6 @@
 
 import type React from "react";
 import { MainNav } from "@/components/main-nav";
-import { ModeToggle } from "@/components/mode-toggle";
 import { MobileNav } from "@/components/mobile-nav";
 import { Logo } from "@/components/logo";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
@@ -34,10 +33,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
             <Logo />
           </div>
           <MainNav />
-          <div className="flex items-center gap-4">
-            <ModeToggle />
-            <UserButton />
-          </div>
+          <UserButton />
         </div>
       </header>
       <main className="flex-1 container px-3 md:px-8 py-6 pb-20 md:pb-6">

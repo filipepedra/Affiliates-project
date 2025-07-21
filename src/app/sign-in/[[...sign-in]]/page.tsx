@@ -1,7 +1,13 @@
+"use client";
+
 import { Logo } from "@/components/logo";
 import { SignIn } from "@clerk/nextjs";
+import { useSearchParams } from "next/navigation";
 
 export default function SignInPage() {
+  const searchParams = useSearchParams();
+  const redirectUrl = searchParams.get("redirectUrl");
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800">
       <div className="max-w-md w-full px-6 py-8">
@@ -18,6 +24,7 @@ export default function SignInPage() {
         </div>
         <SignIn
           signUpUrl="/sign-up"
+          forceRedirectUrl={redirectUrl || "/"}
           appearance={{
             elements: {
               formButtonPrimary:

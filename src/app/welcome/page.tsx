@@ -1,5 +1,6 @@
 "use client";
 
+import { withAuth } from "@/hoc/withAuth";
 import { setupUser } from "@/lib/api";
 import { useUser } from "@clerk/nextjs";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -33,14 +34,14 @@ const formSchema = z.object({
   cpf: z
     .string()
     .min(14, "CPF é obrigatório")
-    .refine((val) => val.replace(/[^0-9]/g, "").length === 11, {
+    .refine(val => val.replace(/[^0-9]/g, "").length === 11, {
       message: "CPF inválido",
     }),
 });
 
 type FormData = z.infer<typeof formSchema>;
 
-export default function WelcomePage() {
+function WelcomePage() {
   const { user: clerkUser, isLoaded } = useUser();
   const router = useRouter();
 
@@ -127,3 +128,5 @@ export default function WelcomePage() {
     </DashboardShell>
   );
 }
+
+export default withAuth(WelcomePage);

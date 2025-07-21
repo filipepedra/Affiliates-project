@@ -25,12 +25,12 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Spinner } from "./ui/spinner";
+import { Spinner } from "@/components/ui/spinner";
+import { Separator } from "@/components/ui/separator";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { ConsentStatus } from "@/components/consent-status";
 import { ConsentStatus as PrismaConsentStatus } from "@prisma/client";
 import { SerializedConsent } from "@/lib/serializers";
-import { Separator } from "./ui/separator";
 
 const ConsentItemList = ({
   consent,
@@ -181,7 +181,7 @@ export function ConnectedConsentList() {
             <>
               {approvedConsents &&
                 approvedConsents.length > 0 &&
-                approvedConsents?.map((consent) => (
+                approvedConsents?.map(consent => (
                   <ConsentItemList
                     key={consent.id}
                     consent={consent}
@@ -194,7 +194,7 @@ export function ConnectedConsentList() {
                   {approvedConsents && approvedConsents.length > 0 && (
                     <Separator />
                   )}
-                  {restConsents?.map((consent) => (
+                  {restConsents?.map(consent => (
                     <ConsentItemList
                       key={consent.id}
                       consent={consent}

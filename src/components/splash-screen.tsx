@@ -4,23 +4,24 @@ import { useState, useEffect } from "react";
 import Image from "next/image";
 
 export function SplashScreen() {
-  const [show, setShow] = useState(true);
+  const [show, setShow] = useState(false);
 
   useEffect(() => {
     // Only show splash screen in standalone mode (PWA)
     const isStandalone = window.matchMedia(
-      "(display-mode: standalone)",
+      "(display-mode: standalone)"
     ).matches;
 
     // Check if splash screen has already been shown in this session
-    const hasShownSplashThisSession = sessionStorage.getItem(
-      "splashShownThisSession",
-    );
+    const hasShownSplashThisSession =
+      sessionStorage.getItem("splashShownThisSession") === "true";
 
     if (!isStandalone || hasShownSplashThisSession) {
       setShow(false);
       return;
     }
+
+    setShow(true);
 
     // Mark that we've shown the splash screen in this session
     sessionStorage.setItem("splashShownThisSession", "true");

@@ -21,6 +21,14 @@ export function PWAInstallPrompt() {
   const [isIOS, setIsIOS] = useState(false);
   const [isSafari, setIsSafari] = useState(false);
 
+  const hidePWAInstallPrompt =
+    sessionStorage.getItem("hidePWAInstallPrompt") === "true";
+
+  const dismissPWAInstallPrompt = () => {
+    sessionStorage.setItem("hidePWAInstallPrompt", "true");
+    setShowPrompt(false);
+  };
+
   useEffect(() => {
     // Check if on iOS
     const isIOSDevice =
@@ -29,7 +37,7 @@ export function PWAInstallPrompt() {
 
     // Check if using Safari
     const isSafariBrowser = /^((?!chrome|android).)*safari/i.test(
-      navigator.userAgent,
+      navigator.userAgent
     );
 
     setIsIOS(isIOSDevice);
@@ -61,7 +69,7 @@ export function PWAInstallPrompt() {
     return () => {
       window.removeEventListener(
         "beforeinstallprompt",
-        handleBeforeInstallPrompt,
+        handleBeforeInstallPrompt
       );
     };
   }, []);
@@ -73,13 +81,13 @@ export function PWAInstallPrompt() {
       deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === "accepted") {
-        setShowPrompt(false);
+        dismissPWAInstallPrompt();
       }
       setDeferredPrompt(undefined);
     }
   };
 
-  if (!showPrompt) return null;
+  if (!showPrompt || hidePWAInstallPrompt) return null;
 
   return (
     <Card className="fixed bottom-20 left-4 right-4 z-50 bg-primary text-primary-foreground md:left-auto md:right-4 md:w-80">
@@ -88,7 +96,7 @@ export function PWAInstallPrompt() {
           variant="ghost"
           size="icon"
           className="absolute right-2 top-2"
-          onClick={() => setShowPrompt(false)}
+          onClick={dismissPWAInstallPrompt}
         >
           <X className="h-4 w-4" />
         </Button>
