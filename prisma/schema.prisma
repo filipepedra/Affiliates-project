@@ -302,6 +302,8 @@ model CreditCardTransaction {
   // Relations
   creditCardAccountId         String
   creditCard                  CreditCard                             @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  // This is used to save the billId when the bill is not yet created
+  billIdPlaceholder           String?
   billId                      String?
   bill                        CreditCardBill?                        @relation(fields: [billId], references: [billId])
   userId                      String
