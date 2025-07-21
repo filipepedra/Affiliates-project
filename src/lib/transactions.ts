@@ -2,18 +2,20 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { serializeTransaction } from "@/lib/serializers";
-import { Transaction } from "@/open-finance/api";
+import { Links, Transaction } from "@/open-finance/api";
 
 type UpdateTransactionsParams = {
   accountId: string;
   getTransactionsFn: (
     consentId: string,
     accountId: string,
-    searchParams?: URLSearchParams
-  ) => Promise<Transaction[]>;
+    searchParams?: URLSearchParams,
+    next?: string
+  ) => Promise<{ data: Transaction[]; links: Links }>;
   errorMessage: string;
   successMessage: string;
   searchParams?: URLSearchParams;
+  next?: string;
 };
 
 export async function updateTransactions({
@@ -22,6 +24,7 @@ export async function updateTransactions({
   errorMessage,
   successMessage,
   searchParams,
+  next,
 }: UpdateTransactionsParams) {
   console.log(`🔄 Starting transaction update for account ${accountId}`);
 
@@ -75,14 +78,18 @@ export async function updateTransactions({
   }
 
   // Fetch transactions from API
-  let transactions;
+  let transactions: Transaction[];
+  let links: Links;
   try {
     console.log("🔄 Fetching transactions from API...");
-    transactions = await getTransactionsFn(
+    const data = await getTransactionsFn(
       account.consentId,
       accountId,
-      searchParams
+      searchParams,
+      next
     );
+    transactions = data.data;
+    links = data.links;
     console.log(`✅ Found ${transactions.length} transactions from API`);
   } catch (error) {
     console.error(
@@ -166,6 +173,7 @@ export async function updateTransactions({
     return NextResponse.json({
       message: successMessage,
       transactions: serializedTransactions,
+      links,
     });
   } catch (error) {
     console.error("❌ Error serializing transactions:", error);

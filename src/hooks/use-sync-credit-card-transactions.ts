@@ -3,14 +3,9 @@ import {
   syncCreditCardCurrentTransactions,
 } from "@/lib/api";
 import { SerializedCreditCard } from "@/lib/serializers";
+import { sync1year } from "@/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  differenceInDays,
-  differenceInSeconds,
-  subMonths,
-  format,
-  addMonths,
-} from "date-fns";
+import { differenceInDays, differenceInSeconds } from "date-fns";
 import { useCallback, useState } from "react";
 
 export function useSyncCreditCardTransactions() {
@@ -59,78 +54,11 @@ export function useSyncCreditCardTransactions() {
       }
 
       try {
-        console.log(`🔄 Starting 1-year sync for credit card ${accountId}`);
-        const now = new Date();
-        const oneYearAgo = subMonths(now, 12);
-
-        // Create an array of 3-month chunks
-        const chunks = [];
-        for (
-          let startDate = oneYearAgo;
-          startDate < now;
-          startDate = addMonths(startDate, 3)
-        ) {
-          const endDate = addMonths(startDate, 3);
-          const fromBookingDate = format(startDate, "yyyy-MM-dd");
-          const toBookingDate = format(endDate, "yyyy-MM-dd");
-          chunks.push({ fromBookingDate, toBookingDate });
-          console.log(
-            `📅 Created chunk for credit card ${accountId}: ${fromBookingDate} to ${toBookingDate}`
-          );
-        }
-
-        console.log(
-          `🔄 Processing ${chunks.length} chunks in parallel for credit card ${accountId}`
+        await sync1year(
+          accountId,
+          syncCreditCardTransactionsApi,
+          "credit card"
         );
-
-        // Process all chunks in parallel
-        await Promise.all(
-          chunks.map(async ({ fromBookingDate, toBookingDate }) => {
-            console.log(
-              `🔄 Starting chunk ${fromBookingDate} to ${toBookingDate} for credit card ${accountId}`
-            );
-            let page = 1;
-            let paginationKey: string | undefined = undefined;
-            const pageSize = 100;
-            let totalTransactions = 0;
-
-            do {
-              console.log(
-                `📄 Processing page ${page} for chunk ${fromBookingDate} to ${toBookingDate} (credit card ${accountId}) - paginationKey: ${paginationKey}`
-              );
-              const response = await syncCreditCardTransactionsApi(
-                accountId,
-                fromBookingDate,
-                toBookingDate,
-                page,
-                pageSize,
-                paginationKey
-              );
-
-              totalTransactions += response.transactions.length;
-
-              console.log(
-                `✅ Processed ${response.transactions.length} transactions on page ${page} for chunk ${fromBookingDate} to ${toBookingDate} (credit card ${accountId})`
-              );
-
-              // Update pagination key for next iteration
-              // TODO: Figure out how to retrieve the pagination key from the API
-              paginationKey = undefined; // response.paginationKey;
-              page++;
-
-              // If we got less than pageSize items, we've reached the end
-              if (response.transactions.length < pageSize) {
-                break;
-              }
-            } while (paginationKey);
-
-            console.log(
-              `✅ Completed chunk ${fromBookingDate} to ${toBookingDate} for credit card ${accountId}. Total transactions: ${totalTransactions}`
-            );
-          })
-        );
-
-        console.log(`✅ Completed 1-year sync for credit card ${accountId}`);
       } catch (error) {
         console.error(
           `❌ Error during 1-year sync for credit card ${accountId}:`,

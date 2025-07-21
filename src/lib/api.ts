@@ -10,6 +10,7 @@ import {
   SerializedCreditCardLimits,
 } from "./serializers";
 import queryString from "query-string";
+import { Links } from "@/open-finance/api";
 
 export const api = axios.create({
   baseURL: "/api",
@@ -107,6 +108,7 @@ export const syncAccountBalance = async (
 export interface SyncTransactionsResponse {
   message: string;
   transactions: SerializedTransaction[];
+  links: Links;
 }
 
 // Get transactions from the database
@@ -122,12 +124,24 @@ export const getTransactions = async (
 // Sync transactions from the Open Finance API to the database
 export const syncTransactions = async (
   accountId: string,
-  fromBookingDate?: string, // Data inicial para filtrar transações (formato YYYY-MM-DD).
-  toBookingDate?: string, // Data final para filtrar transações (formato YYYY-MM-DD).
-  page?: number, //número da página de resultados (quando a paginação é baseada em páginas).
-  pageSize?: number, //quantidade máxima de registros por página (geralmente até 50).
-  paginationKey?: string
+  params?: {
+    fromBookingDate?: string; // Data inicial para filtrar transações (formato YYYY-MM-DD).
+    toBookingDate?: string; // Data final para filtrar transações (formato YYYY-MM-DD).
+    page?: number; //número da página de resultados (quando a paginação é baseada em páginas).
+    pageSize?: number; //quantidade máxima de registros por página (geralmente até 50).
+    paginationKey?: string;
+    next?: string;
+  }
 ): Promise<SyncTransactionsResponse> => {
+  const {
+    fromBookingDate,
+    toBookingDate,
+    page,
+    pageSize,
+    paginationKey,
+    next,
+  } = params || {};
+
   // Create a query string from the parameters
   const queryParams = queryString.stringify({
     ...(fromBookingDate && { fromBookingDate }),
@@ -137,7 +151,8 @@ export const syncTransactions = async (
     ...(paginationKey ? { "pagination-key": paginationKey } : {}),
   });
   const response = await api.post<SyncTransactionsResponse>(
-    `/accounts/${accountId}/transactions?${queryParams}`
+    `/accounts/${accountId}/transactions?${queryParams}`,
+    { next }
   );
   return response.data;
 };
@@ -185,17 +200,30 @@ export interface SyncCreditCardTransactionsResponse {
   updatedCount: number;
   transactions: SerializedCreditCardTransaction[];
   failedToUpdateCount: number;
+  links: Links;
 }
 
 // Sync credit card transactions from the Open Finance API to the database
 export const syncCreditCardTransactions = async (
   accountId: string,
-  fromBookingDate?: string, // Data inicial para filtrar transações (formato YYYY-MM-DD).
-  toBookingDate?: string, // Data final para filtrar transações (formato YYYY-MM-DD).
-  page?: number, //número da página de resultados (quando a paginação é baseada em páginas).
-  pageSize?: number, //quantidade máxima de registros por página (geralmente até 50).
-  paginationKey?: string
+  params?: {
+    fromBookingDate?: string; // Data inicial para filtrar transações (formato YYYY-MM-DD).
+    toBookingDate?: string; // Data final para filtrar transações (formato YYYY-MM-DD).
+    page?: number; // número da página de resultados (quando a paginação é baseada em páginas).
+    pageSize?: number; // quantidade máxima de registros por página (geralmente até 50).
+    paginationKey?: string;
+    next?: string;
+  }
 ): Promise<SyncCreditCardTransactionsResponse> => {
+  const {
+    fromBookingDate,
+    toBookingDate,
+    page,
+    pageSize,
+    paginationKey,
+    next,
+  } = params || {};
+
   // Create a query string from the parameters
   const queryParams = queryString.stringify({
     ...(fromBookingDate && { fromBookingDate }),
@@ -205,7 +233,8 @@ export const syncCreditCardTransactions = async (
     ...(paginationKey ? { "pagination-key": paginationKey } : {}),
   });
   const response = await api.post<SyncCreditCardTransactionsResponse>(
-    `/credit-card/accounts/${accountId}/transactions?${queryParams}`
+    `/credit-card/accounts/${accountId}/transactions?${queryParams}`,
+    { next }
   );
   return response.data;
 };

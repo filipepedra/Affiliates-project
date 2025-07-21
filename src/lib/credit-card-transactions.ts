@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { serializeCreditCardTransaction } from "@/lib/serializers/credit-card-transaction";
-import { CreditCardTransaction } from "@/open-finance/api";
+import { CreditCardTransaction, Links } from "@/open-finance/api";
 import {
   CreditCardTransactionCreditDebitType,
   CreditCardTransactionFeeType,
@@ -16,11 +16,13 @@ type UpdateCreditCardTransactionsParams = {
   getTransactionsFn: (
     consentId: string,
     accountId: string,
-    searchParams?: URLSearchParams
-  ) => Promise<CreditCardTransaction[]>;
+    searchParams?: URLSearchParams,
+    next?: string
+  ) => Promise<{ data: CreditCardTransaction[]; links: Links }>;
   errorMessage: string;
   successMessage: string;
   searchParams?: URLSearchParams;
+  next?: string;
 };
 
 export async function updateCreditCardTransactions({
@@ -29,6 +31,7 @@ export async function updateCreditCardTransactions({
   errorMessage,
   successMessage,
   searchParams,
+  next,
 }: UpdateCreditCardTransactionsParams) {
   console.log(
     `🔄 Starting credit card transaction update for account ${accountId}`
@@ -89,14 +92,19 @@ export async function updateCreditCardTransactions({
   }
 
   // Fetch transactions from API
-  let apiTransactions;
+  let apiTransactions: CreditCardTransaction[];
+  let links: Links;
   try {
     console.log("🔄 Fetching credit card transactions from API...");
-    apiTransactions = await getTransactionsFn(
+    const data = await getTransactionsFn(
       creditCard.consentId,
       creditCard.creditCardAccountId,
-      searchParams
+      searchParams,
+      next
     );
+
+    apiTransactions = data.data;
+    links = data.links;
     console.log(`✅ Found ${apiTransactions.length} transactions from API`);
   } catch (error) {
     console.error(
@@ -224,6 +232,7 @@ export async function updateCreditCardTransactions({
       updatedCount: serializedTransactions.length,
       transactions: serializedTransactions,
       failedToUpdateCount: 0,
+      links,
     });
   } catch (error) {
     console.error("❌ Error serializing credit card transactions:", error);

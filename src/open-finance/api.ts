@@ -6,11 +6,16 @@ import queryString from "query-string";
 const baseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
 const consentBaseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT;
 
+export type Links = {
+  self: string;
+  first?: string;
+  previous?: string;
+  next?: string;
+};
+
 export type CreateJourneyResponse = {
   url: string;
-  links: {
-    self: string;
-  };
+  links: Links;
   meta: {
     requestDateTime: string;
   };
@@ -267,23 +272,27 @@ export const accountsApi = {
   getTransactions: async (
     consentId: string,
     accountId: string,
-    searchParams?: URLSearchParams
+    searchParams?: URLSearchParams,
+    // "next" is the full URL with query params returned by the API
+    next?: string
   ) => {
     try {
       const token = await openFinanceTokenManager
         .getInstance(consentId)
         .getToken();
-      const { data } = await axios.get<{ data: Transaction[] }>(
-        `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/transactions${
-          searchParams ? `?${searchParams}` : ""
-        }`,
+      const { data } = await axios.get<{ data: Transaction[]; links: Links }>(
+        // If "next" is provided, use it to fetch the next page of transactions
+        next ??
+          `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/transactions${
+            searchParams ? `?${searchParams}` : ""
+          }`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
           },
         }
       );
-      return data.data;
+      return data;
     } catch (error) {
       console.error(
         "[accountsApi.getTransactions] Error fetching transactions",
@@ -297,7 +306,10 @@ export const accountsApi = {
       const token = await openFinanceTokenManager
         .getInstance(consentId)
         .getToken();
-      const { data } = await axios.get<{ data: Transaction[] }>(
+      const { data } = await axios.get<{
+        data: Transaction[];
+        links: Links;
+      }>(
         `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/transactions-current`,
         {
           headers: {
@@ -305,7 +317,7 @@ export const accountsApi = {
           },
         }
       );
-      return data.data;
+      return data;
     } catch (error) {
       console.error(
         "[accountsApi.getTransactionsCurrent] Error fetching current transactions",
@@ -540,23 +552,30 @@ export const creditCardsApi = {
   getAllTransactions: async (
     consentId: string,
     creditCardAccountId: string,
-    searchParams?: URLSearchParams
+    searchParams?: URLSearchParams,
+    // "next" is the full URL with query params returned by the API
+    next?: string
   ) => {
     try {
       const token = await openFinanceTokenManager
         .getInstance(consentId)
         .getToken();
-      const { data } = await axios.get<{ data: CreditCardTransaction[] }>(
-        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/transactions${
-          searchParams ? `?${searchParams.toString()}` : ""
-        }`,
+      const { data } = await axios.get<{
+        data: CreditCardTransaction[];
+        links: Links;
+      }>(
+        // If "next" is provided, use it to fetch the next page of transactions
+        next ??
+          `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/transactions${
+            searchParams ? `?${searchParams.toString()}` : ""
+          }`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
           },
         }
       );
-      return data.data;
+      return data;
     } catch (error) {
       console.error(
         "[creditCardsApi.getAllTransactions] Error fetching credit card transactions",
@@ -573,7 +592,10 @@ export const creditCardsApi = {
       const token = await openFinanceTokenManager
         .getInstance(consentId)
         .getToken();
-      const { data } = await axios.get<{ data: CreditCardTransaction[] }>(
+      const { data } = await axios.get<{
+        data: CreditCardTransaction[];
+        links: Links;
+      }>(
         `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/transactions-current`,
         {
           headers: {
@@ -581,7 +603,7 @@ export const creditCardsApi = {
           },
         }
       );
-      return data.data;
+      return data;
     } catch (error) {
       console.error(
         "[creditCardsApi.getCurrentTransactions] Error fetching current credit card transactions",

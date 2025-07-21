@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { serializeTransaction } from "@/lib/serializers";
 import { updateTransactions } from "@/lib/transactions";
+import { z } from "zod";
 
 // Force dynamic route generation
 export const dynamic = "force-dynamic";
@@ -49,6 +50,10 @@ export async function GET(
   }
 }
 
+const syncTransactionsSchema = z.object({
+  next: z.string().optional(),
+});
+
 // Update transactions from Open Finance API
 export async function POST(
   request: Request,
@@ -56,11 +61,36 @@ export async function POST(
 ) {
   const { searchParams } = new URL(request.url);
 
+  // Validate request body
+  let validatedData;
+  try {
+    const body = await request.json();
+    const result = syncTransactionsSchema.safeParse(body);
+
+    if (!result.success) {
+      return NextResponse.json(
+        {
+          message: "Invalid request body",
+          errors: result.error.flatten().fieldErrors,
+        },
+        { status: 400 }
+      );
+    }
+
+    validatedData = result.data;
+  } catch (error) {
+    console.error("Error validating request body:", error);
+    return new NextResponse("Invalid request body", { status: 400 });
+  }
+
+  const { next } = validatedData;
+
   return updateTransactions({
     accountId: context.params.accountId,
     getTransactionsFn: accountsApi.getTransactions,
     errorMessage: "Error fetching transactions",
     successMessage: "Transactions updated successfully",
     searchParams,
+    next,
   });
 }

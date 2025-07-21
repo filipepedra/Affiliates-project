@@ -70,6 +70,7 @@ function mergeConfig(nextConfig, userConfig) {
 const sentryConfig = {
   org: "teller-ye",
   project: "javascript-nextjs",
+  authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: !process.env.CI,
   widenClientFileUpload: true,
   disableLogger: false,
