@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { syncConsents, getConsents, revokeConsent } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import { ConsentStatus } from "@prisma/client";
 
 export function useConsents() {
   const { toast } = useToast();
@@ -15,14 +16,6 @@ export function useConsents() {
     mutationFn: (cpf: string) => syncConsents(cpf),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["consents"] });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Erro ao sincronizar consentimentos",
-        description:
-          error.message || "Ocorreu um erro ao sincronizar os consentimentos.",
-        variant: "destructive",
-      });
     },
   });
 
@@ -47,10 +40,10 @@ export function useConsents() {
 
   return {
     approvedConsents: getConsentsQuery.data?.filter(
-      (consent) => consent.status === "AUTHORISED",
+      consent => consent.status === ConsentStatus.AUTHORISED
     ),
     restConsents: getConsentsQuery.data?.filter(
-      (consent) => consent.status !== "AUTHORISED",
+      consent => consent.status !== ConsentStatus.AUTHORISED
     ),
     consents: getConsentsQuery.data ?? [],
     isLoadingConsents: getConsentsQuery.isLoading,

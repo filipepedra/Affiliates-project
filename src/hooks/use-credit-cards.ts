@@ -6,10 +6,10 @@ import { SerializedCreditCard } from "@/lib/serializers/credit-card";
 export function useCreditCards() {
   const queryClient = useQueryClient();
   const [syncingCreditCards, setSyncingCreditCards] = useState<Set<string>>(
-    new Set(),
+    new Set()
   );
   const [completedCreditCards, setCompletedCreditCards] = useState<Set<string>>(
-    new Set(),
+    new Set()
   );
 
   const getCreditCardsQuery = useQuery({
@@ -26,7 +26,7 @@ export function useCreditCards() {
 
       // Check if there are any credit cards with this consentId
       const existingCreditCards = getCreditCardsQuery.data?.filter(
-        (creditCard) => creditCard.consentId === consentId,
+        creditCard => creditCard.consentId === consentId
       );
 
       if (existingCreditCards && existingCreditCards.length > 0) {
@@ -41,21 +41,21 @@ export function useCreditCards() {
 
       return syncCreditCards(consentId);
     },
-    onMutate: (consentId) => {
-      setSyncingCreditCards((prev) => new Set(prev).add(consentId));
-      setCompletedCreditCards((prev) => {
+    onMutate: consentId => {
+      setSyncingCreditCards(prev => new Set(prev).add(consentId));
+      setCompletedCreditCards(prev => {
         const newSet = new Set(prev);
         newSet.delete(consentId);
         return newSet;
       });
     },
     onSettled: (_, __, consentId) => {
-      setSyncingCreditCards((prev) => {
+      setSyncingCreditCards(prev => {
         const newSet = new Set(prev);
         newSet.delete(consentId);
         return newSet;
       });
-      setCompletedCreditCards((prev) => new Set(prev).add(consentId));
+      setCompletedCreditCards(prev => new Set(prev).add(consentId));
     },
     onSuccess: ({ creditCards: newCreditCards }) => {
       queryClient.setQueryData(
@@ -65,16 +65,16 @@ export function useCreditCards() {
 
           // Create a map of existing credit cards by creditCardAccountId for efficient lookup
           const existingCreditCardsMap = new Map(
-            oldData.map((creditCard) => [creditCard.id, creditCard]),
+            oldData.map(creditCard => [creditCard.id, creditCard])
           );
 
           // Update or add new credit cards
-          newCreditCards.forEach((creditCard) => {
+          newCreditCards.forEach(creditCard => {
             existingCreditCardsMap.set(creditCard.id, creditCard);
           });
 
           return Array.from(existingCreditCardsMap.values());
-        },
+        }
       );
     },
     onError: (error: Error) => {
@@ -88,6 +88,7 @@ export function useCreditCards() {
     isFetchedCreditCards: getCreditCardsQuery.isFetched,
     errorCreditCards: getCreditCardsQuery.error,
     syncCreditCards: syncCreditCardsMutation.mutate,
+    syncCreditCardsAsync: syncCreditCardsMutation.mutateAsync,
     isSyncingCreditCards: syncingCreditCards.size > 0,
     syncingCreditCards,
     completedCreditCards,

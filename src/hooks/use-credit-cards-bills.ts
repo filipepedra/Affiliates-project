@@ -9,7 +9,7 @@ export function useSyncCreditCardsBills() {
   const [syncingBills, setSyncingBills] = useState<Set<string>>(new Set());
   const [completedBills, setCompletedBills] = useState<Set<string>>(new Set());
   const [lastSyncTimes, setLastSyncTimes] = useState<Map<string, Date>>(
-    new Map(),
+    new Map()
   );
 
   const [syncingBillTransactions, setSyncingBillTransactions] = useState<
@@ -30,23 +30,23 @@ export function useSyncCreditCardsBills() {
       return syncCreditCardBillTransactions(creditCardAccountId, billId);
     },
     onMutate: ({ creditCardAccountId, billId }) => {
-      setSyncingBillTransactions((prev) =>
-        new Set(prev).add(`${creditCardAccountId}-${billId}`),
+      setSyncingBillTransactions(prev =>
+        new Set(prev).add(`${creditCardAccountId}-${billId}`)
       );
-      setCompletedBillTransactions((prev) => {
+      setCompletedBillTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(`${creditCardAccountId}-${billId}`);
         return newSet;
       });
     },
     onSettled: (_, __, { creditCardAccountId, billId }) => {
-      setSyncingBillTransactions((prev) => {
+      setSyncingBillTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(`${creditCardAccountId}-${billId}`);
         return newSet;
       });
-      setCompletedBillTransactions((prev) =>
-        new Set(prev).add(`${creditCardAccountId}-${billId}`),
+      setCompletedBillTransactions(prev =>
+        new Set(prev).add(`${creditCardAccountId}-${billId}`)
       );
     },
     onSuccess: ({ transactions }, { billId, creditCardAccountId }) => {
@@ -55,12 +55,12 @@ export function useSyncCreditCardsBills() {
         (oldData: SerializedCreditCardBill[] | undefined) => {
           if (!oldData) return oldData;
 
-          return oldData.map((bill) =>
+          return oldData.map(bill =>
             bill.id === billId
               ? { ...bill, transactions: transactions ?? [] }
-              : bill,
+              : bill
           );
-        },
+        }
       );
     },
     onError: (error: Error) => {
@@ -75,12 +75,12 @@ export function useSyncCreditCardsBills() {
       if (lastSyncTime) {
         const secondsSinceLastSync = differenceInSeconds(
           new Date(),
-          lastSyncTime,
+          lastSyncTime
         );
         if (secondsSinceLastSync < 20) {
           console.log(
             "Rate limit: Skipping bills sync for account",
-            creditCardAccountId,
+            creditCardAccountId
           );
 
           return {
@@ -91,7 +91,7 @@ export function useSyncCreditCardsBills() {
       }
 
       // Update last sync time for this account
-      setLastSyncTimes((prev) => {
+      setLastSyncTimes(prev => {
         const newMap = new Map(prev);
         newMap.set(creditCardAccountId, new Date());
         return newMap;
@@ -99,24 +99,24 @@ export function useSyncCreditCardsBills() {
 
       return syncCreditCardBills(creditCardAccountId);
     },
-    onMutate: (creditCardAccountId) => {
-      setSyncingBills((prev) => new Set(prev).add(creditCardAccountId));
-      setCompletedBills((prev) => {
+    onMutate: creditCardAccountId => {
+      setSyncingBills(prev => new Set(prev).add(creditCardAccountId));
+      setCompletedBills(prev => {
         const newSet = new Set(prev);
         newSet.delete(creditCardAccountId);
         return newSet;
       });
     },
     onSettled: (_, __, creditCardAccountId) => {
-      setSyncingBills((prev) => {
+      setSyncingBills(prev => {
         const newSet = new Set(prev);
         newSet.delete(creditCardAccountId);
         return newSet;
       });
-      setCompletedBills((prev) => new Set(prev).add(creditCardAccountId));
+      setCompletedBills(prev => new Set(prev).add(creditCardAccountId));
     },
     onSuccess: ({ bills: newBills }) => {
-      newBills.forEach((bill) => {
+      newBills.forEach(bill => {
         // Only sync if no transactions or bill is from current/last month
         const billDate = new Date(bill.dueDate);
         const currentDate = new Date();
@@ -143,8 +143,7 @@ export function useSyncCreditCardsBills() {
   });
 
   return {
-    syncBills: (creditCardAccountId: string) =>
-      syncCreditCardBillsMutation.mutate(creditCardAccountId),
+    syncBillsAsync: syncCreditCardBillsMutation.mutateAsync,
     isSyncingBills: syncingBills.size > 0,
     syncingBills,
     completedBills,

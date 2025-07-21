@@ -1,5 +1,6 @@
 "use client";
 
+import { withAuth } from "@/hoc/withAuth";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { LastXDaysExpenses } from "@/components/last-x-days-expenses";
 import {
@@ -12,16 +13,25 @@ import {
 import { useAccounts } from "@/hooks/use-accounts";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
 import { getRecentTransactions } from "@/lib/transactions/analysis/date-range";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
+import { useCreditCards } from "@/hooks/use-credit-cards";
+import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
 
-export default function ExpensesPage() {
+function ExpensesPage() {
   const { accounts, isLoadingAccounts } = useAccounts();
+  const { creditCards, isLoadingCreditCards } = useCreditCards();
+  const {
+    syncCreditCardTransactions,
+    isSyncingCreditCardTransactions,
+    completedCreditCardTransactions,
+    resetSyncingCreditCardTransactions,
+  } = useSyncCreditCardTransactions();
   const {
     syncTransactions,
     isSyncingTransactions,
@@ -29,33 +39,50 @@ export default function ExpensesPage() {
     resetSyncingTransactions,
   } = useSyncTransactions();
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
-    null,
+    null
   );
-  const { transactions, isLoading } = useAllTransactions();
+  const [selectedFilter, setSelectedFilter] = useState<string>("all");
+  const { allTransactions, isLoading } = useAllTransactions();
 
-  const filteredTransactions = selectedAccountId
-    ? transactions.filter(
-        (transaction) => transaction.accountId === selectedAccountId,
-      )
-    : transactions;
+  const filteredTransactions = useMemo(() => {
+    if (selectedFilter === "bank") {
+      return allTransactions.filter(transaction => transaction.type === "bank");
+    }
+    if (selectedFilter === "credit-card") {
+      return allTransactions.filter(
+        transaction => transaction.type === "credit-card"
+      );
+    }
+    if (selectedAccountId) {
+      return allTransactions.filter(
+        transaction => transaction.accountId === selectedAccountId
+      );
+    }
+    return allTransactions;
+  }, [allTransactions, selectedFilter, selectedAccountId]);
 
   const last7DaysTransactions = getRecentTransactions(filteredTransactions, 70);
-  const last7DaysExpenses = last7DaysTransactions.map((transaction) => ({
+  const last7DaysExpenses = last7DaysTransactions.map(transaction => ({
     date: transaction.dateTime,
     total: transaction.amount,
   }));
 
   // Calculate sync progress
-  const totalSyncs = accounts?.length ?? 0;
-  const completedSyncs = completedTransactions.size;
+  const totalSyncs = (accounts?.length ?? 0) + (creditCards?.length ?? 0);
+  const completedSyncs =
+    completedTransactions.size + completedCreditCardTransactions.size;
   // If there are no completed syncs, show 10% progress
   const progress =
     totalSyncs > 0 ? (completedSyncs / totalSyncs || 0.1) * 100 : 0;
 
   const handleRefreshTransactions = () => {
     resetSyncingTransactions();
-    accounts.forEach((account) => {
+    resetSyncingCreditCardTransactions();
+    accounts.forEach(account => {
       syncTransactions(account);
+    });
+    creditCards.forEach(creditCard => {
+      syncCreditCardTransactions(creditCard);
     });
   };
 
@@ -69,12 +96,16 @@ export default function ExpensesPage() {
               variant="ghost"
               size="sm"
               className="gap-2"
-              disabled={isSyncingTransactions}
+              disabled={
+                isSyncingTransactions || isSyncingCreditCardTransactions
+              }
               onClick={handleRefreshTransactions}
             >
               <RefreshCw
                 className={`h-4 w-4 ${
-                  isSyncingTransactions ? "animate-spin" : ""
+                  isSyncingTransactions || isSyncingCreditCardTransactions
+                    ? "animate-spin"
+                    : ""
                 }`}
               />
               <span className="sr-only">Atualizar transações</span>
@@ -85,7 +116,7 @@ export default function ExpensesPage() {
           </p>
         </div>
 
-        {isSyncingTransactions && (
+        {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
           <Progress value={progress} className="w-full" />
         )}
 
@@ -96,26 +127,52 @@ export default function ExpensesPage() {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-md">Transações</h2>
-            <Select
-              value={selectedAccountId || "all"}
-              onValueChange={(value) =>
-                setSelectedAccountId(value === "all" ? null : value)
-              }
-            >
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Filtrar por conta" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas as contas</SelectItem>
-                {accounts.map((account) => (
-                  <SelectItem key={account.id} value={account.id}>
-                    {account.brandName} - {account.branch.number}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex gap-2">
+              <Select
+                value={selectedFilter}
+                onValueChange={value => {
+                  setSelectedFilter(value);
+                  if (value !== "account") {
+                    setSelectedAccountId(null);
+                  }
+                }}
+              >
+                <SelectTrigger className="w-[180px]">
+                  <SelectValue placeholder="Filtrar por tipo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas as transações</SelectItem>
+                  <SelectItem value="bank">Conta bancária</SelectItem>
+                  <SelectItem value="credit-card">Cartão de crédito</SelectItem>
+                  <SelectItem value="account">Por conta específica</SelectItem>
+                </SelectContent>
+              </Select>
+              {selectedFilter === "account" && (
+                <Select
+                  value={selectedAccountId || ""}
+                  onValueChange={value => setSelectedAccountId(value || null)}
+                >
+                  <SelectTrigger className="w-[180px]">
+                    <SelectValue placeholder="Selecionar conta" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {accounts.map(account => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.brandName} - {account.branch.number}
+                      </SelectItem>
+                    ))}
+                    {creditCards.map(creditCard => (
+                      <SelectItem key={creditCard.id} value={creditCard.id}>
+                        {creditCard.brandName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
           </div>
-          {(isLoading || isLoadingAccounts) && transactions.length === 0 ? (
+          {(isLoading || isLoadingAccounts || isLoadingCreditCards) &&
+          allTransactions.length === 0 ? (
             <Skeleton className="h-[400px] w-full" />
           ) : (
             <RecentTransactionsList transactions={filteredTransactions} />
@@ -125,3 +182,5 @@ export default function ExpensesPage() {
     </DashboardShell>
   );
 }
+
+export default withAuth(ExpensesPage);
