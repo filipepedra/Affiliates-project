@@ -17,13 +17,13 @@ import {
 // Sync credit card bill transactions from the Open Finance API to the database
 export async function POST(
   request: Request,
-  { params }: { params: { accountId: string; billId: string } },
+  { params }: { params: { accountId: string; billId: string } }
 ) {
   const uniqueId = Math.random().toString(36).substring(2, 12);
   console.log(
     `[${uniqueId}] 🔍 Starting POST /api/credit-card/accounts/[accountId]/bills/[billId]/transactions`,
     params.accountId,
-    params.billId,
+    params.billId
   );
 
   // Handle authentication and authorization
@@ -70,7 +70,7 @@ export async function POST(
 
     if (!creditCard) {
       console.log(
-        `[${uniqueId}] ❌ Credit card not found or doesn't belong to user`,
+        `[${uniqueId}] ❌ Credit card not found or doesn't belong to user`
       );
       return new NextResponse("Credit card not found", { status: 404 });
     }
@@ -92,7 +92,7 @@ export async function POST(
   } catch (error) {
     console.error(
       `[${uniqueId}] Error fetching credit card or bill from database:`,
-      error,
+      error
     );
     return new NextResponse("Database error", { status: 500 });
   }
@@ -104,21 +104,21 @@ export async function POST(
     apiTransactions = await creditCardsApi.getBillTransactions(
       creditCard.consentId,
       creditCard.creditCardAccountId,
-      billId,
+      billId
     );
     console.log(
-      `[${uniqueId}] ✅ Found ${apiTransactions.length} bill transactions from API`,
+      `[${uniqueId}] ✅ Found ${apiTransactions.length} bill transactions from API`
     );
   } catch (error) {
     console.error(
       `[${uniqueId}] [Open Finance Error] Error fetching bill transactions from API:`,
-      error,
+      error
     );
     return new NextResponse(
       "[Open Finance Error] Error fetching bill transactions",
       {
         status: 500,
-      },
+      }
     );
   }
 
@@ -126,10 +126,10 @@ export async function POST(
   let results;
   try {
     results = await Promise.all(
-      apiTransactions.map(async (apiTransaction) => {
+      apiTransactions.map(async apiTransaction => {
         try {
           console.log(
-            `[${uniqueId}] 📝 Processing bill transaction: ${apiTransaction.transactionId}`,
+            `[${uniqueId}] 📝 Processing bill transaction: ${apiTransaction.transactionId}`
           );
 
           const data = {
@@ -188,17 +188,17 @@ export async function POST(
           });
 
           console.log(
-            `[${uniqueId}] ✅ Successfully upserted bill transaction: ${apiTransaction.transactionId}`,
+            `[${uniqueId}] ✅ Successfully upserted bill transaction: ${apiTransaction.transactionId}`
           );
           return serializeCreditCardTransaction(result);
         } catch (error) {
           console.error(
             `[${uniqueId}] ❌ Error processing bill transaction ${apiTransaction.transactionId}:`,
-            error,
+            error
           );
           return null;
         }
-      }),
+      })
     );
   } catch (error) {
     console.error(`[${uniqueId}] Error processing bill transactions:`, error);
@@ -210,7 +210,7 @@ export async function POST(
   // Update credit card's lastTransactionUpdate
   try {
     console.log(
-      `[${uniqueId}] 🔄 Updating credit card's lastTransactionUpdate...`,
+      `[${uniqueId}] 🔄 Updating credit card's lastTransactionUpdate...`
     );
     await prisma.creditCard.update({
       where: { creditCardAccountId: creditCard.creditCardAccountId },
@@ -222,7 +222,7 @@ export async function POST(
   } catch (error) {
     console.error(
       `[${uniqueId}] ❌ Error updating credit card's lastTransactionUpdate:`,
-      error,
+      error
     );
     return new NextResponse("Database error", { status: 500 });
   }
@@ -230,10 +230,10 @@ export async function POST(
   // Filter results and prepare response
   try {
     const successfulResults = results.filter(
-      (result: SerializedCreditCardTransaction | null) => result !== null,
+      (result: SerializedCreditCardTransaction | null) => result !== null
     ) as SerializedCreditCardTransaction[];
     const failedResults = results.filter(
-      (result: SerializedCreditCardTransaction | null) => result === null,
+      (result: SerializedCreditCardTransaction | null) => result === null
     );
 
     console.log(`[${uniqueId}] 📊 Sync results:`, {
@@ -256,7 +256,7 @@ export async function POST(
 // Get all bill transactions from the database
 export async function GET(
   request: Request,
-  { params }: { params: { accountId: string; billId: string } },
+  { params }: { params: { accountId: string; billId: string } }
 ) {
   // Handle authentication and authorization
   let session;
@@ -320,7 +320,7 @@ export async function GET(
   // Serialize and return transactions
   try {
     const serializedTransactions = transactions.map(
-      serializeCreditCardTransaction,
+      serializeCreditCardTransaction
     );
     return NextResponse.json(serializedTransactions);
   } catch (error) {

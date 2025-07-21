@@ -58,7 +58,7 @@ export function MobileNav() {
   return (
     <div className="fixed bottom-0 left-0 z-50 w-full h-16 bg-background border-t md:hidden safe-area-bottom">
       <div className={`grid h-full grid-cols-3`}>
-        {routes.map((route) => (
+        {routes.map(route => (
           <Link
             key={route.href}
             href={route.href}
@@ -66,7 +66,7 @@ export function MobileNav() {
               "flex flex-col items-center justify-center p-2 text-xs",
               route.active
                 ? "text-primary"
-                : "text-muted-foreground hover:text-primary",
+                : "text-muted-foreground hover:text-primary"
             )}
           >
             <route.icon className="h-5 w-5 mb-1" />

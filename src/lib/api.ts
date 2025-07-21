@@ -44,7 +44,7 @@ export interface SyncConsentsResponse {
 
 // Sync consents from the Open Finance API to the database
 export const syncConsents = async (
-  cpf: string,
+  cpf: string
 ): Promise<SyncConsentsResponse> => {
   const response = await api.post<SyncConsentsResponse>("/consents", { cpf });
   return response.data;
@@ -63,7 +63,7 @@ export interface RevokeConsentResponse {
 // Revoke consent from the Open Finance API
 export const revokeConsent = async (consentId: string) => {
   const response = await api.delete<RevokeConsentResponse>(
-    `/consents/${consentId}`,
+    `/consents/${consentId}`
   );
   return response.data;
 };
@@ -77,7 +77,7 @@ export interface SyncAccountsResponse {
 
 // Sync accounts from the Open Finance API to the database
 export const syncAccounts = async (
-  consentId: string,
+  consentId: string
 ): Promise<SyncAccountsResponse> => {
   const response = await api.post("/accounts", { consentId });
   return response.data;
@@ -96,10 +96,10 @@ export interface SyncAccountBalanceResponse {
 
 // Sync account balance from the Open Finance API to the database
 export const syncAccountBalance = async (
-  accountId: string,
+  accountId: string
 ): Promise<SyncAccountBalanceResponse> => {
   const response = await api.post<SyncAccountBalanceResponse>(
-    `/accounts/${accountId}/balances`,
+    `/accounts/${accountId}/balances`
   );
   return response.data;
 };
@@ -111,10 +111,10 @@ export interface SyncTransactionsResponse {
 
 // Get transactions from the database
 export const getTransactions = async (
-  accountId: string,
+  accountId: string
 ): Promise<SerializedTransaction[]> => {
   const response = await api.get<{ transactions: SerializedTransaction[] }>(
-    `/accounts/${accountId}/transactions`,
+    `/accounts/${accountId}/transactions`
   );
   return response.data.transactions;
 };
@@ -126,7 +126,7 @@ export const syncTransactions = async (
   toBookingDate?: string, // Data final para filtrar transações (formato YYYY-MM-DD).
   page?: number, //número da página de resultados (quando a paginação é baseada em páginas).
   pageSize?: number, //quantidade máxima de registros por página (geralmente até 50).
-  paginationKey?: string,
+  paginationKey?: string
 ): Promise<SyncTransactionsResponse> => {
   // Create a query string from the parameters
   const queryParams = queryString.stringify({
@@ -137,17 +137,17 @@ export const syncTransactions = async (
     ...(paginationKey ? { "pagination-key": paginationKey } : {}),
   });
   const response = await api.post<SyncTransactionsResponse>(
-    `/accounts/${accountId}/transactions?${queryParams}`,
+    `/accounts/${accountId}/transactions?${queryParams}`
   );
   return response.data;
 };
 
 // Sync current transactions from the Open Finance API to the database
 export const syncCurrentTransactions = async (
-  accountId: string,
+  accountId: string
 ): Promise<SyncTransactionsResponse> => {
   const response = await api.post<SyncTransactionsResponse>(
-    `/accounts/${accountId}/transactions-current`,
+    `/accounts/${accountId}/transactions-current`
   );
   return response.data;
 };
@@ -163,11 +163,11 @@ export interface SyncCreditCardsResponse {
 
 // Sync credit cards from the Open Finance API to the database
 export const syncCreditCards = async (
-  consentId: string,
+  consentId: string
 ): Promise<SyncCreditCardsResponse> => {
   const response = await api.post<SyncCreditCardsResponse>(
     "/credit-card/accounts",
-    { consentId },
+    { consentId }
   );
   return response.data;
 };
@@ -175,7 +175,7 @@ export const syncCreditCards = async (
 // Get all credit cards from the database
 export const getCreditCards = async (): Promise<SerializedCreditCard[]> => {
   const response = await api.get<SerializedCreditCard[]>(
-    "/credit-card/accounts",
+    "/credit-card/accounts"
   );
   return response.data;
 };
@@ -194,7 +194,7 @@ export const syncCreditCardTransactions = async (
   toBookingDate?: string, // Data final para filtrar transações (formato YYYY-MM-DD).
   page?: number, //número da página de resultados (quando a paginação é baseada em páginas).
   pageSize?: number, //quantidade máxima de registros por página (geralmente até 50).
-  paginationKey?: string,
+  paginationKey?: string
 ): Promise<SyncCreditCardTransactionsResponse> => {
   // Create a query string from the parameters
   const queryParams = queryString.stringify({
@@ -205,37 +205,37 @@ export const syncCreditCardTransactions = async (
     ...(paginationKey ? { "pagination-key": paginationKey } : {}),
   });
   const response = await api.post<SyncCreditCardTransactionsResponse>(
-    `/credit-card/accounts/${accountId}/transactions?${queryParams}`,
+    `/credit-card/accounts/${accountId}/transactions?${queryParams}`
   );
   return response.data;
 };
 
 // Get credit card transactions from the database
 export const getCreditCardTransactions = async (
-  accountId: string,
+  accountId: string
 ): Promise<SerializedCreditCardTransaction[]> => {
   const response = await api.get<SerializedCreditCardTransaction[]>(
-    `/credit-card/accounts/${accountId}/transactions`,
+    `/credit-card/accounts/${accountId}/transactions`
   );
   return response.data;
 };
 
 // Sync credit card current transactions from the Open Finance API to the database
 export const syncCreditCardCurrentTransactions = async (
-  accountId: string,
+  accountId: string
 ): Promise<SyncCreditCardTransactionsResponse> => {
   const response = await api.post<SyncCreditCardTransactionsResponse>(
-    `/credit-card/accounts/${accountId}/transactions-current`,
+    `/credit-card/accounts/${accountId}/transactions-current`
   );
   return response.data;
 };
 
 // Get credit card current transactions from the database
 export const getCreditCardCurrentTransactions = async (
-  accountId: string,
+  accountId: string
 ): Promise<SerializedCreditCardTransaction[]> => {
   const response = await api.get<SerializedCreditCardTransaction[]>(
-    `/credit-card/accounts/${accountId}/transactions-current`,
+    `/credit-card/accounts/${accountId}/transactions-current`
   );
   return response.data;
 };
@@ -249,20 +249,20 @@ export interface SyncCreditCardBillsResponse {
 
 // Sync credit card bills from the Open Finance API to the database
 export const syncCreditCardBills = async (
-  accountId: string,
+  accountId: string
 ): Promise<SyncCreditCardBillsResponse> => {
   const response = await api.post<SyncCreditCardBillsResponse>(
-    `/credit-card/accounts/${accountId}/bills`,
+    `/credit-card/accounts/${accountId}/bills`
   );
   return response.data;
 };
 
 // Get credit card bills from the database
 export const getCreditCardBills = async (
-  accountId: string,
+  accountId: string
 ): Promise<SerializedCreditCardBill[]> => {
   const response = await api.get<SerializedCreditCardBill[]>(
-    `/credit-card/accounts/${accountId}/bills`,
+    `/credit-card/accounts/${accountId}/bills`
   );
   return response.data;
 };
@@ -277,10 +277,10 @@ export interface SyncCreditCardBillTransactionsResponse {
 // Sync credit card bill transactions from the Open Finance API to the database
 export const syncCreditCardBillTransactions = async (
   accountId: string,
-  billId: string,
+  billId: string
 ): Promise<SyncCreditCardBillTransactionsResponse> => {
   const response = await api.post<SyncCreditCardBillTransactionsResponse>(
-    `/credit-card/accounts/${accountId}/bills/${billId}/transactions`,
+    `/credit-card/accounts/${accountId}/bills/${billId}/transactions`
   );
   return response.data;
 };
@@ -288,10 +288,10 @@ export const syncCreditCardBillTransactions = async (
 // Get credit card bill transactions from the database
 export const getCreditCardBillTransactions = async (
   accountId: string,
-  billId: string,
+  billId: string
 ): Promise<SerializedCreditCardTransaction[]> => {
   const response = await api.get<SerializedCreditCardTransaction[]>(
-    `/credit-card/accounts/${accountId}/bills/${billId}/transactions`,
+    `/credit-card/accounts/${accountId}/bills/${billId}/transactions`
   );
   return response.data;
 };
@@ -303,20 +303,20 @@ export interface SyncCreditCardLimitsResponse {
 
 // Sync credit card limits from the Open Finance API to the database
 export const syncCreditCardLimits = async (
-  accountId: string,
+  accountId: string
 ): Promise<SyncCreditCardLimitsResponse> => {
   const response = await api.post<SyncCreditCardLimitsResponse>(
-    `/credit-card/accounts/${accountId}/limits`,
+    `/credit-card/accounts/${accountId}/limits`
   );
   return response.data;
 };
 
 // Get credit card limits from the database
 export const getCreditCardLimits = async (
-  accountId: string,
+  accountId: string
 ): Promise<SerializedCreditCardLimits[]> => {
   const response = await api.get<SerializedCreditCardLimits[]>(
-    `/credit-card/accounts/${accountId}/limits`,
+    `/credit-card/accounts/${accountId}/limits`
   );
   return response.data;
 };

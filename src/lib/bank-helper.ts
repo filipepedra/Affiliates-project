@@ -65,7 +65,7 @@ const normalizeBankName = (name: string): string => {
 export const getBankNameDetails = (
   bankName: string,
   compeCode: string,
-  organizationName?: string,
+  organizationName?: string
 ): BankDetails => {
   const popularName =
     organizationName && organizationName?.length < bankName.length

@@ -71,7 +71,7 @@ export function SpendingCategories() {
               config={spendingCategories.reduce(
                 (
                   acc: { [key: string]: { label: string; color: string } },
-                  category,
+                  category
                 ) => {
                   acc[category.name] = {
                     label: category.name,
@@ -79,7 +79,7 @@ export function SpendingCategories() {
                   };
                   return acc;
                 },
-                {} as { [key: string]: { label: string; color: string } },
+                {} as { [key: string]: { label: string; color: string } }
               )}
             >
               <ResponsiveContainer width="100%" height="100%">
@@ -108,7 +108,7 @@ export function SpendingCategories() {
               config={bankCategories.bb.reduce(
                 (
                   acc: { [key: string]: { label: string; color: string } },
-                  category,
+                  category
                 ) => {
                   acc[category.name] = {
                     label: category.name,
@@ -116,7 +116,7 @@ export function SpendingCategories() {
                   };
                   return acc;
                 },
-                {} as { [key: string]: { label: string; color: string } },
+                {} as { [key: string]: { label: string; color: string } }
               )}
             >
               <ResponsiveContainer width="100%" height="100%">
@@ -145,7 +145,7 @@ export function SpendingCategories() {
               config={bankCategories.nubank.reduce(
                 (
                   acc: { [key: string]: { label: string; color: string } },
-                  category,
+                  category
                 ) => {
                   acc[category.name] = {
                     label: category.name,
@@ -153,7 +153,7 @@ export function SpendingCategories() {
                   };
                   return acc;
                 },
-                {} as { [key: string]: { label: string; color: string } },
+                {} as { [key: string]: { label: string; color: string } }
               )}
             >
               <ResponsiveContainer width="100%" height="100%">
@@ -187,7 +187,7 @@ export function SpendingCategories() {
                   };
                   return acc;
                 },
-                {} as { [key: string]: { label: string; color: string } },
+                {} as { [key: string]: { label: string; color: string } }
               )}
             >
               <ResponsiveContainer width="100%" height="100%">

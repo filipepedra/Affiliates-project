@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // Update current transactions from Open Finance API
 export async function POST(
   request: Request,
-  context: { params: { accountId: string } },
+  context: { params: { accountId: string } }
 ) {
   return updateTransactions({
     accountId: context.params.accountId,

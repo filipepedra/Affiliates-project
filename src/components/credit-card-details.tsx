@@ -127,34 +127,30 @@ export function CreditCardDetails() {
 
   const getCardTransactions = (cardId: string) => {
     return transactions
-      .filter((t) => t.cardId === cardId)
-      .filter((t) =>
+      .filter(t => t.cardId === cardId)
+      .filter(t =>
         searchTerm
           ? t.description.toLowerCase().includes(searchTerm.toLowerCase())
-          : true,
+          : true
       )
-      .filter((t) =>
-        selectedCategory ? t.category === selectedCategory : true,
-      );
+      .filter(t => (selectedCategory ? t.category === selectedCategory : true));
   };
 
   const getAllTransactions = () => {
     return transactions
-      .filter((t) =>
+      .filter(t =>
         searchTerm
           ? t.description.toLowerCase().includes(searchTerm.toLowerCase())
-          : true,
+          : true
       )
-      .filter((t) =>
-        selectedCategory ? t.category === selectedCategory : true,
-      );
+      .filter(t => (selectedCategory ? t.category === selectedCategory : true));
   };
 
   const getCardById = (cardId: string) => {
-    return creditCards.find((card) => card.id === cardId);
+    return creditCards.find(card => card.id === cardId);
   };
 
-  const categories = Array.from(new Set(transactions.map((t) => t.category)));
+  const categories = Array.from(new Set(transactions.map(t => t.category)));
 
   return (
     <Card className="h-full">
@@ -224,7 +220,7 @@ export function CreditCardDetails() {
         <Tabs defaultValue="all">
           <TabsList className="mb-4">
             <TabsTrigger value="all">Todos</TabsTrigger>
-            {creditCards.map((card) => (
+            {creditCards.map(card => (
               <TabsTrigger key={card.id} value={card.id}>
                 {card.bankName}
               </TabsTrigger>
@@ -238,19 +234,19 @@ export function CreditCardDetails() {
                 placeholder="Buscar transações..."
                 className="pl-8"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={e => setSearchTerm(e.target.value)}
               />
             </div>
             <Select
               value={selectedCategory || ""}
-              onValueChange={(value) => setSelectedCategory(value || null)}
+              onValueChange={value => setSelectedCategory(value || null)}
             >
               <SelectTrigger className="w-full sm:w-[180px]">
                 <SelectValue placeholder="Categoria" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todas categorias</SelectItem>
-                {categories.map((category) => (
+                {categories.map(category => (
                   <SelectItem key={category} value={category}>
                     {category}
                   </SelectItem>
@@ -262,7 +258,7 @@ export function CreditCardDetails() {
           <TabsContent value="all">
             <div className="space-y-4">
               {getAllTransactions().length > 0 ? (
-                getAllTransactions().map((transaction) => {
+                getAllTransactions().map(transaction => {
                   const card = getCardById(transaction.cardId);
                   return (
                     <div
@@ -287,7 +283,7 @@ export function CreditCardDetails() {
                             <div className="mx-2 h-1 w-1 rounded-full bg-muted-foreground"></div>
                             <p className="text-sm text-muted-foreground">
                               {new Date(transaction.date).toLocaleDateString(
-                                "pt-BR",
+                                "pt-BR"
                               )}
                             </p>
                           </div>
@@ -327,11 +323,11 @@ export function CreditCardDetails() {
             </div>
           </TabsContent>
 
-          {creditCards.map((card) => (
+          {creditCards.map(card => (
             <TabsContent key={card.id} value={card.id}>
               <div className="space-y-4">
                 {getCardTransactions(card.id).length > 0 ? (
-                  getCardTransactions(card.id).map((transaction) => (
+                  getCardTransactions(card.id).map(transaction => (
                     <div
                       key={transaction.id}
                       className="flex items-center justify-between rounded-lg border p-4"
@@ -354,7 +350,7 @@ export function CreditCardDetails() {
                             <div className="mx-2 h-1 w-1 rounded-full bg-muted-foreground"></div>
                             <p className="text-sm text-muted-foreground">
                               {new Date(transaction.date).toLocaleDateString(
-                                "pt-BR",
+                                "pt-BR"
                               )}
                             </p>
                           </div>

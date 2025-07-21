@@ -150,7 +150,7 @@ export function CategoryBudgets() {
                     <SelectValue placeholder="Selecione uma categoria" />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.keys(categoryIcons).map((category) => (
+                    {Object.keys(categoryIcons).map(category => (
                       <SelectItem key={category} value={category}>
                         <div className="flex items-center">
                           {getCategoryIcon(category)}
@@ -174,7 +174,7 @@ export function CategoryBudgets() {
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
-          {budgetsList.map((budget) => {
+          {budgetsList.map(budget => {
             const percentage = Math.round((budget.spent / budget.limit) * 100);
             const isOverBudget = budget.spent > budget.limit;
 

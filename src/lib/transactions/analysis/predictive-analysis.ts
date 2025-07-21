@@ -5,7 +5,7 @@ import { findRecurringTransactions } from "./pattern-analysis";
 
 export function forecastFutureExpenses(
   transactions: SerializedTransaction[],
-  monthsAhead: number = 3,
+  monthsAhead: number = 3
 ) {
   const grouped = groupByMonth(transactions);
   const months = Object.entries(grouped)
@@ -53,7 +53,7 @@ export function forecastFutureExpenses(
 }
 
 export function identifyUpcomingLargeExpenses(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const recurring = findRecurringTransactions(transactions);
   const { debits } = calculateGroupTotals(transactions);
@@ -97,10 +97,10 @@ export function identifyUpcomingLargeExpenses(
         lastDate,
         nextDate,
         daysUntil: Math.ceil(
-          (nextDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
+          (nextDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
         ),
       };
-    },
+    }
   );
 
   return upcoming.sort((a, b) => a.daysUntil - b.daysUntil);

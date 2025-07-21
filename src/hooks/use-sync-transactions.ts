@@ -16,19 +16,19 @@ import { useCallback, useState } from "react";
 export function useSyncTransactions() {
   const queryClient = useQueryClient();
   const [syncingTransactions, setSyncingTransactions] = useState<Set<string>>(
-    new Set(),
+    new Set()
   );
   const [completedTransactions, setCompletedTransactions] = useState<
     Set<string>
   >(new Set());
   const [lastSyncTimes, setLastSyncTimes] = useState<Map<string, Date>>(
-    new Map(),
+    new Map()
   );
   const [syncLocks, setSyncLocks] = useState<Map<string, boolean>>(new Map());
 
   const acquireLock = useCallback(
     (accountId: string) => {
-      setSyncLocks((prev) => {
+      setSyncLocks(prev => {
         if (prev.get(accountId)) {
           return prev; // Lock already acquired
         }
@@ -38,11 +38,11 @@ export function useSyncTransactions() {
       });
       return !syncLocks.get(accountId); // Return true if we acquired the lock
     },
-    [syncLocks],
+    [syncLocks]
   );
 
   const releaseLock = useCallback((accountId: string) => {
-    setSyncLocks((prev) => {
+    setSyncLocks(prev => {
       const newMap = new Map(prev);
       newMap.delete(accountId);
       return newMap;
@@ -53,7 +53,7 @@ export function useSyncTransactions() {
     mutationFn: async (accountId: string) => {
       if (!acquireLock(accountId)) {
         console.error(
-          `Another sync is already in progress for account ${accountId}. Skipping...`,
+          `Another sync is already in progress for account ${accountId}. Skipping...`
         );
         return;
       }
@@ -75,19 +75,19 @@ export function useSyncTransactions() {
           const toBookingDate = format(endDate, "yyyy-MM-dd");
           chunks.push({ fromBookingDate, toBookingDate });
           console.log(
-            `📅 Created chunk for account ${accountId}: ${fromBookingDate} to ${toBookingDate}`,
+            `📅 Created chunk for account ${accountId}: ${fromBookingDate} to ${toBookingDate}`
           );
         }
 
         console.log(
-          `🔄 Processing ${chunks.length} chunks in parallel for account ${accountId}`,
+          `🔄 Processing ${chunks.length} chunks in parallel for account ${accountId}`
         );
 
         // Process all chunks in parallel
         await Promise.all(
           chunks.map(async ({ fromBookingDate, toBookingDate }) => {
             console.log(
-              `🔄 Starting chunk ${fromBookingDate} to ${toBookingDate} for account ${accountId}`,
+              `🔄 Starting chunk ${fromBookingDate} to ${toBookingDate} for account ${accountId}`
             );
             let page = 1;
             let paginationKey: string | undefined = undefined;
@@ -96,7 +96,7 @@ export function useSyncTransactions() {
 
             do {
               console.log(
-                `📄 Processing page ${page} for chunk ${fromBookingDate} to ${toBookingDate} (account ${accountId}) - paginationKey: ${paginationKey}`,
+                `📄 Processing page ${page} for chunk ${fromBookingDate} to ${toBookingDate} (account ${accountId}) - paginationKey: ${paginationKey}`
               );
               const response = await syncTransactionsApi(
                 accountId,
@@ -104,12 +104,12 @@ export function useSyncTransactions() {
                 toBookingDate,
                 page,
                 pageSize,
-                paginationKey,
+                paginationKey
               );
 
               totalTransactions += response.transactions.length;
               console.log(
-                `✅ Processed ${response.transactions.length} transactions on page ${page} for chunk ${fromBookingDate} to ${toBookingDate} (account ${accountId})`,
+                `✅ Processed ${response.transactions.length} transactions on page ${page} for chunk ${fromBookingDate} to ${toBookingDate} (account ${accountId})`
               );
 
               // Update pagination key for next iteration
@@ -124,16 +124,16 @@ export function useSyncTransactions() {
             } while (paginationKey);
 
             console.log(
-              `✅ Completed chunk ${fromBookingDate} to ${toBookingDate} for account ${accountId}. Total transactions: ${totalTransactions}`,
+              `✅ Completed chunk ${fromBookingDate} to ${toBookingDate} for account ${accountId}. Total transactions: ${totalTransactions}`
             );
-          }),
+          })
         );
 
         console.log(`✅ Completed 1-year sync for account ${accountId}`);
       } catch (error) {
         console.error(
           `❌ Error during 1-year sync for account ${accountId}:`,
-          error,
+          error
         );
         throw error;
       } finally {
@@ -142,20 +142,20 @@ export function useSyncTransactions() {
       }
     },
     onMutate: (accountId: string) => {
-      setSyncingTransactions((prev) => new Set(prev).add(accountId));
-      setCompletedTransactions((prev) => {
+      setSyncingTransactions(prev => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
     },
     onSettled: (_data, _error, accountId) => {
-      setSyncingTransactions((prev) => {
+      setSyncingTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
-      setCompletedTransactions((prev) => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => new Set(prev).add(accountId));
     },
     onSuccess: (_data, accountId: string) => {
       queryClient.invalidateQueries({ queryKey: ["transactions", accountId] });
@@ -165,18 +165,18 @@ export function useSyncTransactions() {
         ["accounts"],
         (oldData: SerializedAccount[] | undefined) => {
           if (!oldData) return oldData;
-          return oldData.map((account) =>
+          return oldData.map(account =>
             account.id === accountId
               ? { ...account, lastTransactionUpdate: new Date() }
-              : account,
+              : account
           );
-        },
+        }
       );
     },
     onError: (error: Error, accountId: string) => {
       console.error(
         `Error syncing transactions for account ${accountId}:`,
-        error,
+        error
       );
     },
   });
@@ -184,20 +184,20 @@ export function useSyncTransactions() {
   const syncTransactionsMutation = useMutation({
     mutationFn: syncTransactionsApi,
     onMutate: (accountId: string) => {
-      setSyncingTransactions((prev) => new Set(prev).add(accountId));
-      setCompletedTransactions((prev) => {
+      setSyncingTransactions(prev => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
     },
     onSettled: (_data, _error, accountId) => {
-      setSyncingTransactions((prev) => {
+      setSyncingTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
-      setCompletedTransactions((prev) => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => new Set(prev).add(accountId));
     },
     onSuccess: (_data, accountId: string) => {
       queryClient.invalidateQueries({ queryKey: ["transactions", accountId] });
@@ -207,18 +207,18 @@ export function useSyncTransactions() {
         ["accounts"],
         (oldData: SerializedAccount[] | undefined) => {
           if (!oldData) return oldData;
-          return oldData.map((account) =>
+          return oldData.map(account =>
             account.id === accountId
               ? { ...account, lastTransactionUpdate: new Date() }
-              : account,
+              : account
           );
-        },
+        }
       );
     },
     onError: (error: Error, accountId: string) => {
       console.error(
         `Error syncing transactions for account ${accountId}:`,
-        error,
+        error
       );
     },
   });
@@ -226,20 +226,20 @@ export function useSyncTransactions() {
   const syncCurrentTransactionsMutation = useMutation({
     mutationFn: syncCurrentTransactions,
     onMutate: (accountId: string) => {
-      setSyncingTransactions((prev) => new Set(prev).add(accountId));
-      setCompletedTransactions((prev) => {
+      setSyncingTransactions(prev => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
     },
     onSettled: (_data, _error, accountId) => {
-      setSyncingTransactions((prev) => {
+      setSyncingTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
-      setCompletedTransactions((prev) => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => new Set(prev).add(accountId));
     },
     onSuccess: (_data, accountId: string) => {
       queryClient.invalidateQueries({ queryKey: ["transactions", accountId] });
@@ -249,18 +249,18 @@ export function useSyncTransactions() {
         ["accounts"],
         (oldData: SerializedAccount[] | undefined) => {
           if (!oldData) return oldData;
-          return oldData.map((account) =>
+          return oldData.map(account =>
             account.id === accountId
               ? { ...account, lastTransactionUpdate: new Date() }
-              : account,
+              : account
           );
-        },
+        }
       );
     },
     onError: (error: Error, accountId: string) => {
       console.error(
         `Error syncing current transactions for account ${accountId}:`,
-        error,
+        error
       );
     },
   });
@@ -278,13 +278,13 @@ export function useSyncTransactions() {
       if (lastSyncTime) {
         const secondsSinceLastSync = differenceInSeconds(
           new Date(),
-          lastSyncTime,
+          lastSyncTime
         );
         if (secondsSinceLastSync < 30) {
           console.log(
             "Rate limit: Please wait before syncing account",
             account.id,
-            "again",
+            "again"
           );
           return;
         }
@@ -295,7 +295,7 @@ export function useSyncTransactions() {
         : Infinity;
 
       // Update last sync time for this account
-      setLastSyncTimes((prev) => {
+      setLastSyncTimes(prev => {
         const newMap = new Map(prev);
         newMap.set(account.id, new Date());
         return newMap;
@@ -314,7 +314,7 @@ export function useSyncTransactions() {
       syncTransactionsMutation,
       syncingTransactions,
       lastSyncTimes,
-    ],
+    ]
   );
 
   const sync1YearTransactions = useCallback(
@@ -330,20 +330,20 @@ export function useSyncTransactions() {
       if (lastSyncTime) {
         const secondsSinceLastSync = differenceInSeconds(
           new Date(),
-          lastSyncTime,
+          lastSyncTime
         );
         if (secondsSinceLastSync < 30) {
           console.log(
             "Rate limit: Please wait before syncing account",
             account.id,
-            "again",
+            "again"
           );
           return;
         }
       }
 
       // Update last sync time for this account
-      setLastSyncTimes((prev) => {
+      setLastSyncTimes(prev => {
         const newMap = new Map(prev);
         newMap.set(account.id, new Date());
         return newMap;
@@ -352,7 +352,7 @@ export function useSyncTransactions() {
       console.log("Syncing 1 year of transactions for account", account.id);
       return syncInitialTransactions1YearMutation.mutateAsync(account.id);
     },
-    [syncInitialTransactions1YearMutation, syncingTransactions, lastSyncTimes],
+    [syncInitialTransactions1YearMutation, syncingTransactions, lastSyncTimes]
   );
 
   return {

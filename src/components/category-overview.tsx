@@ -123,7 +123,7 @@ export function CategoryOverview() {
 
   const totalSpending = categoryData.reduce(
     (sum, category) => sum + category.value,
-    0,
+    0
   );
 
   const handleCreateCategory = () => {
@@ -229,7 +229,7 @@ export function CategoryOverview() {
                       "#00875f",
                       "#d92d20",
                       "#6941c6",
-                    ].map((color) => (
+                    ].map(color => (
                       <div
                         key={color}
                         className="h-8 w-8 cursor-pointer rounded-full border-2 border-transparent hover:border-primary"
@@ -311,7 +311,7 @@ export function CategoryOverview() {
                         acc: {
                           [key: string]: { label: string; color: string };
                         },
-                        category,
+                        category
                       ) => {
                         acc[category.name] = {
                           label: category.name,
@@ -319,7 +319,7 @@ export function CategoryOverview() {
                         };
                         return acc;
                       },
-                      {},
+                      {}
                     )}
                   >
                     <ResponsiveContainer width="100%" height="100%">
@@ -349,7 +349,7 @@ export function CategoryOverview() {
                         acc: {
                           [key: string]: { label: string; color: string };
                         },
-                        category,
+                        category
                       ) => {
                         acc[category.name] = {
                           label: category.name,
@@ -357,7 +357,7 @@ export function CategoryOverview() {
                         };
                         return acc;
                       },
-                      {},
+                      {}
                     )}
                   >
                     <ResponsiveContainer width="100%" height="100%">
@@ -395,7 +395,7 @@ export function CategoryOverview() {
                 <div className="space-y-4">
                   {categoryData
                     .sort((a, b) => b.value - a.value)
-                    .map((category) => (
+                    .map(category => (
                       <div
                         key={category.name}
                         className="flex items-center justify-between"
@@ -411,7 +411,7 @@ export function CategoryOverview() {
                             <p className="font-medium">{category.name}</p>
                             <p className="text-sm text-muted-foreground">
                               {Math.round(
-                                (category.value / totalSpending) * 100,
+                                (category.value / totalSpending) * 100
                               )}
                               % do total
                             </p>
@@ -451,7 +451,7 @@ export function CategoryOverview() {
                           acc: {
                             [key: string]: { label: string; color: string };
                           },
-                          category,
+                          category
                         ) => {
                           acc[category.name] = {
                             label: category.name,
@@ -459,7 +459,7 @@ export function CategoryOverview() {
                           };
                           return acc;
                         },
-                        {},
+                        {}
                       )}
                     >
                       <ResponsiveContainer width="100%" height="100%">
@@ -489,7 +489,7 @@ export function CategoryOverview() {
                           acc: {
                             [key: string]: { label: string; color: string };
                           },
-                          category,
+                          category
                         ) => {
                           acc[category.name] = {
                             label: category.name,
@@ -497,7 +497,7 @@ export function CategoryOverview() {
                           };
                           return acc;
                         },
-                        {},
+                        {}
                       )}
                     >
                       <ResponsiveContainer width="100%" height="100%">
@@ -535,10 +535,10 @@ export function CategoryOverview() {
                   <div className="space-y-4">
                     {categories
                       .sort((a, b) => b.value - a.value)
-                      .map((category) => {
+                      .map(category => {
                         const bankTotal = categories.reduce(
                           (sum, cat) => sum + cat.value,
-                          0,
+                          0
                         );
                         return (
                           <div
@@ -556,7 +556,7 @@ export function CategoryOverview() {
                                 <p className="font-medium">{category.name}</p>
                                 <p className="text-sm text-muted-foreground">
                                   {Math.round(
-                                    (category.value / bankTotal) * 100,
+                                    (category.value / bankTotal) * 100
                                   )}
                                   % do total
                                 </p>

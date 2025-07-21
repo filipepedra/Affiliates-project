@@ -4,7 +4,7 @@ import { groupByCounterparty } from "../grouping/entity-based";
 import { differenceInDays } from "date-fns";
 
 export function findRecurringTransactions(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = groupByCounterparty(transactions);
   const recurring: {
@@ -20,14 +20,14 @@ export function findRecurringTransactions(
 
       const sortedTransactions = [...transactions].sort(
         (a, b) =>
-          new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime(),
+          new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime()
       );
 
       const firstTransaction = sortedTransactions[0];
       const lastTransaction = sortedTransactions[sortedTransactions.length - 1];
       const daysBetween = differenceInDays(
         new Date(lastTransaction.dateTime),
-        new Date(firstTransaction.dateTime),
+        new Date(firstTransaction.dateTime)
       );
 
       let frequency: Frequency;
@@ -46,7 +46,7 @@ export function findRecurringTransactions(
         const prevTransaction = sortedTransactions[index - 1];
         const daysDiff = differenceInDays(
           new Date(transaction.dateTime),
-          new Date(prevTransaction.dateTime),
+          new Date(prevTransaction.dateTime)
         );
 
         switch (frequency) {
@@ -74,7 +74,7 @@ export function findRecurringTransactions(
 }
 
 export function getTransactionFrequency(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): {
   document: string;
   frequency: {
@@ -90,7 +90,7 @@ export function getTransactionFrequency(
     .map(([document, transactions]) => {
       const sortedTransactions = [...transactions].sort(
         (a, b) =>
-          new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime(),
+          new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime()
       );
 
       const frequency = {
@@ -106,7 +106,7 @@ export function getTransactionFrequency(
         const prevTransaction = sortedTransactions[index - 1];
         const daysDiff = differenceInDays(
           new Date(transaction.dateTime),
-          new Date(prevTransaction.dateTime),
+          new Date(prevTransaction.dateTime)
         );
 
         if (daysDiff <= 1) frequency.daily++;

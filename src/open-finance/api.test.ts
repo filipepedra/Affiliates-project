@@ -54,7 +54,7 @@ describe("Open Finance API", () => {
             },
           },
         },
-        expect.any(Object),
+        expect.any(Object)
       );
     });
 
@@ -99,7 +99,7 @@ describe("Open Finance API", () => {
       expect(result).toEqual(mockConsents);
       expect(mockedAxios.get).toHaveBeenCalledWith(
         expect.stringContaining("/consents"),
-        expect.any(Object),
+        expect.any(Object)
       );
     });
   });
@@ -121,7 +121,7 @@ describe("Open Finance API", () => {
       expect(result).toEqual(mockResources);
       expect(mockedAxios.get).toHaveBeenCalledWith(
         expect.stringContaining("/resources"),
-        expect.any(Object),
+        expect.any(Object)
       );
     });
   });
@@ -148,7 +148,7 @@ describe("Open Finance API", () => {
         expect(result).toEqual(mockAccounts);
         expect(mockedAxios.get).toHaveBeenCalledWith(
           expect.stringContaining("/accounts"),
-          expect.any(Object),
+          expect.any(Object)
         );
       });
     });
@@ -164,13 +164,13 @@ describe("Open Finance API", () => {
 
         const result = await accountsApi.getAccountById(
           mockConsentId,
-          mockAccountId,
+          mockAccountId
         );
 
         expect(result).toEqual(mockAccountDetails);
         expect(mockedAxios.get).toHaveBeenCalledWith(
           expect.stringContaining(`/accounts/${mockAccountId}`),
-          expect.any(Object),
+          expect.any(Object)
         );
       });
     });
@@ -187,13 +187,13 @@ describe("Open Finance API", () => {
 
         const result = await accountsApi.getBalance(
           mockConsentId,
-          mockAccountId,
+          mockAccountId
         );
 
         expect(result).toEqual(mockBalance);
         expect(mockedAxios.get).toHaveBeenCalledWith(
           expect.stringContaining(`/accounts/${mockAccountId}/balances`),
-          expect.any(Object),
+          expect.any(Object)
         );
       });
     });
@@ -221,13 +221,13 @@ describe("Open Finance API", () => {
 
         const result = await accountsApi.getTransactions(
           mockConsentId,
-          mockAccountId,
+          mockAccountId
         );
 
         expect(result).toEqual(mockTransactions);
         expect(mockedAxios.get).toHaveBeenCalledWith(
           expect.stringContaining(`/accounts/${mockAccountId}/transactions`),
-          expect.any(Object),
+          expect.any(Object)
         );
       });
     });
@@ -249,7 +249,7 @@ describe("Open Finance API", () => {
       await client.getAvailableResources();
 
       expect(openFinanceTokenManager.cleanup).toHaveBeenCalledWith(
-        mockConsentId,
+        mockConsentId
       );
     });
 
@@ -259,7 +259,7 @@ describe("Open Finance API", () => {
 
       await expect(client.getAvailableResources()).rejects.toThrow(error);
       expect(openFinanceTokenManager.cleanup).toHaveBeenCalledWith(
-        mockConsentId,
+        mockConsentId
       );
     });
   });

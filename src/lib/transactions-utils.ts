@@ -37,7 +37,7 @@ const getQuarterKey = (date: Date): string => {
 
 // Group transactions by day
 export function groupByDay(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const date = new Date(transaction.dateTime);
@@ -55,7 +55,7 @@ export function groupByDay(
 
 // Group transactions by week
 export function groupByWeek(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const date = new Date(transaction.dateTime);
@@ -73,7 +73,7 @@ export function groupByWeek(
 
 // Group transactions by month
 export function groupByMonth(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const date = new Date(transaction.dateTime);
@@ -91,7 +91,7 @@ export function groupByMonth(
 
 // Group transactions by account
 export function groupByAccount(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction?.counterparty?.account?.bankCode;
@@ -112,7 +112,7 @@ export function groupByAccount(
 
 // Group transactions by type (CREDITO/DEBITO)
 export function groupByType(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction.creditDebitType;
@@ -129,7 +129,7 @@ export function groupByType(
 
 // Group transactions by counterparty document
 export function groupByCounterparty(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction?.counterparty?.document?.number;
@@ -150,7 +150,7 @@ export function groupByCounterparty(
 
 // Group transactions by currency
 export function groupByCurrency(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction.currency;
@@ -169,7 +169,7 @@ export function groupByCurrency(
 
 // Group transactions by payment type
 export function groupByPaymentType(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction.paymentType;
@@ -186,7 +186,7 @@ export function groupByPaymentType(
 
 // Group transactions by counterparty bank
 export function groupByCounterpartyBank(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction?.counterparty?.account?.bankCode;
@@ -207,7 +207,7 @@ export function groupByCounterpartyBank(
 
 // Group transactions by transaction type
 export function groupByTransactionType(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction.type;
@@ -235,7 +235,7 @@ export function calculateGroupTotals(group: SerializedTransaction[]) {
       acc.total += amount;
       return acc;
     },
-    { credits: 0, debits: 0, total: 0 },
+    { credits: 0, debits: 0, total: 0 }
   );
 }
 
@@ -254,17 +254,17 @@ export function sortGroupsByDate(groups: GroupedTransactions) {
 export function getDateRange(transactions: SerializedTransaction[]) {
   if (transactions.length === 0) return null;
 
-  const dates = transactions.map((t) => new Date(t.dateTime));
+  const dates = transactions.map(t => new Date(t.dateTime));
   return {
-    start: new Date(Math.min(...dates.map((d) => d.getTime()))),
-    end: new Date(Math.max(...dates.map((d) => d.getTime()))),
+    start: new Date(Math.min(...dates.map(d => d.getTime()))),
+    end: new Date(Math.max(...dates.map(d => d.getTime()))),
   };
 }
 
 // Helper function to get most frequent counterparties
 export function getMostFrequentCounterparties(
   transactions: SerializedTransaction[],
-  limit = 10,
+  limit = 10
 ) {
   const grouped = groupByCounterparty(transactions);
   return Object.entries(grouped)
@@ -280,7 +280,7 @@ export function getMostFrequentCounterparties(
 
 // Helper function to get spending patterns by day of week
 export function getSpendingPatternsByDay(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const patterns = transactions.reduce(
     (acc, transaction) => {
@@ -297,7 +297,7 @@ export function getSpendingPatternsByDay(
 
       return acc;
     },
-    {} as Record<number, { count: number; total: number }>,
+    {} as Record<number, { count: number; total: number }>
   );
 
   return Object.entries(patterns).map(([day, data]) => ({
@@ -312,9 +312,9 @@ export function getSpendingPatternsByDay(
 export function getTransactionsInRange(
   transactions: SerializedTransaction[],
   start: Date,
-  end: Date,
+  end: Date
 ): SerializedTransaction[] {
-  return transactions.filter((transaction) => {
+  return transactions.filter(transaction => {
     const date = new Date(transaction.dateTime);
     return isWithinInterval(date, { start, end });
   });
@@ -323,7 +323,7 @@ export function getTransactionsInRange(
 // Get transactions from last N days
 export function getRecentTransactions(
   transactions: SerializedTransaction[],
-  days: number,
+  days: number
 ): SerializedTransaction[] {
   const end = new Date();
   const start = subDays(end, days);
@@ -332,7 +332,7 @@ export function getRecentTransactions(
 
 // Group transactions by quarter
 export function groupByQuarter(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const date = new Date(transaction.dateTime);
@@ -352,7 +352,7 @@ export function groupByQuarter(
 export function calculateRunningBalance(transactions: SerializedTransaction[]) {
   return transactions
     .sort(
-      (a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime(),
+      (a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime()
     )
     .reduce(
       (acc, transaction) => {
@@ -372,14 +372,14 @@ export function calculateRunningBalance(transactions: SerializedTransaction[]) {
         transactions: [] as (SerializedTransaction & {
           runningBalance: number;
         })[],
-      },
+      }
     );
 }
 
 // Get largest transactions
 export function getLargestTransactions(
   transactions: SerializedTransaction[],
-  limit: number,
+  limit: number
 ): SerializedTransaction[] {
   return [...transactions]
     .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
@@ -388,7 +388,7 @@ export function getLargestTransactions(
 
 // Calculate average transaction amount
 export function calculateAverageTransaction(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   if (transactions.length === 0) return { average: 0, count: 0, total: 0 };
 
@@ -402,7 +402,7 @@ export function calculateAverageTransaction(
 
 // Find recurring transactions
 export function findRecurringTransactions(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = groupByCounterparty(transactions);
   const recurring: {
@@ -419,7 +419,7 @@ export function findRecurringTransactions(
       // Sort transactions by date
       const sortedTransactions = [...transactions].sort(
         (a, b) =>
-          new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime(),
+          new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime()
       );
 
       // Check for patterns
@@ -427,7 +427,7 @@ export function findRecurringTransactions(
       const lastTransaction = sortedTransactions[sortedTransactions.length - 1];
       const daysBetween = differenceInDays(
         new Date(lastTransaction.dateTime),
-        new Date(firstTransaction.dateTime),
+        new Date(firstTransaction.dateTime)
       );
 
       // Determine frequency
@@ -448,7 +448,7 @@ export function findRecurringTransactions(
         const prevTransaction = sortedTransactions[index - 1];
         const daysDiff = differenceInDays(
           new Date(transaction.dateTime),
-          new Date(prevTransaction.dateTime),
+          new Date(prevTransaction.dateTime)
         );
 
         switch (frequency) {
@@ -477,7 +477,7 @@ export function findRecurringTransactions(
 
 // Get transaction frequency by counterparty
 export function getTransactionFrequency(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): {
   document: string;
   frequency: {
@@ -493,7 +493,7 @@ export function getTransactionFrequency(
     .map(([document, transactions]) => {
       const sortedTransactions = [...transactions].sort(
         (a, b) =>
-          new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime(),
+          new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime()
       );
 
       const frequency = {
@@ -509,7 +509,7 @@ export function getTransactionFrequency(
         const prevTransaction = sortedTransactions[index - 1];
         const daysDiff = differenceInDays(
           new Date(transaction.dateTime),
-          new Date(prevTransaction.dateTime),
+          new Date(prevTransaction.dateTime)
         );
 
         if (daysDiff <= 1) frequency.daily++;
@@ -524,7 +524,7 @@ export function getTransactionFrequency(
 
 // Format transactions for CSV export
 export function formatTransactionsForCSV(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const headers = [
     "Data",
@@ -537,7 +537,7 @@ export function formatTransactionsForCSV(
     "Banco da Contraparte",
   ];
 
-  const rows = transactions.map((transaction) => [
+  const rows = transactions.map(transaction => [
     format(new Date(transaction.dateTime), "dd/MM/yyyy", { locale: ptBR }),
     transaction.name,
     transaction.type,
@@ -548,12 +548,12 @@ export function formatTransactionsForCSV(
     transaction?.counterparty?.account?.bankCode,
   ]);
 
-  return [headers, ...rows].map((row) => row.join(",")).join("\n");
+  return [headers, ...rows].map(row => row.join(",")).join("\n");
 }
 
 // Format transactions for PDF report
 export function formatTransactionsForPDF(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const dateRange = getDateRange(transactions);
   const totals = calculateGroupTotals(transactions);
@@ -585,7 +585,7 @@ export function formatTransactionsForPDF(
 
 // Get average expenses by day of week
 export function getAverageExpensesByDayOfWeek(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = transactions.reduce(
     (acc, transaction) => {
@@ -602,7 +602,7 @@ export function getAverageExpensesByDayOfWeek(
 
       return acc;
     },
-    {} as Record<number, { total: number; count: number }>,
+    {} as Record<number, { total: number; count: number }>
   );
 
   return Object.entries(grouped).map(([day, data]) => ({
@@ -615,7 +615,7 @@ export function getAverageExpensesByDayOfWeek(
 
 // Get average expenses by day of month
 export function getAverageExpensesByDayOfMonth(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = transactions.reduce(
     (acc, transaction) => {
@@ -632,7 +632,7 @@ export function getAverageExpensesByDayOfMonth(
 
       return acc;
     },
-    {} as Record<number, { total: number; count: number }>,
+    {} as Record<number, { total: number; count: number }>
   );
 
   return Object.entries(grouped).map(([day, data]) => ({
@@ -645,7 +645,7 @@ export function getAverageExpensesByDayOfMonth(
 
 // Get week-by-week expense progression
 export function getWeekByWeekProgression(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = transactions.reduce(
     (acc, transaction) => {
@@ -662,7 +662,7 @@ export function getWeekByWeekProgression(
 
       return acc;
     },
-    {} as Record<string, { total: number; count: number }>,
+    {} as Record<string, { total: number; count: number }>
   );
 
   return Object.entries(grouped)
@@ -707,7 +707,7 @@ export function getDayOfWeekProgression(transactions: SerializedTransaction[]) {
 
       return acc;
     },
-    {} as Record<string, Record<number, { total: number; count: number }>>,
+    {} as Record<string, Record<number, { total: number; count: number }>>
   );
 
   return Object.entries(grouped)
@@ -741,7 +741,7 @@ export function getDayOfWeekProgression(transactions: SerializedTransaction[]) {
 
 // Get expense categories by amount
 export function getExpenseCategoriesByAmount(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = transactions.reduce(
     (acc, transaction) => {
@@ -756,7 +756,7 @@ export function getExpenseCategoriesByAmount(
 
       return acc;
     },
-    {} as Record<string, { total: number; count: number }>,
+    {} as Record<string, { total: number; count: number }>
   );
 
   return Object.entries(grouped)
@@ -773,7 +773,7 @@ export function getExpenseCategoriesByAmount(
 
 // Get expense patterns by payment type
 export function getExpensePatternsByPaymentType(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = transactions.reduce(
     (acc, transaction) => {
@@ -788,7 +788,7 @@ export function getExpensePatternsByPaymentType(
 
       return acc;
     },
-    {} as Record<string, { total: number; count: number }>,
+    {} as Record<string, { total: number; count: number }>
   );
 
   return Object.entries(grouped)
@@ -820,7 +820,7 @@ export function getExpenseTrendsByMonth(transactions: SerializedTransaction[]) {
 
       return acc;
     },
-    {} as Record<string, { total: number; count: number }>,
+    {} as Record<string, { total: number; count: number }>
   );
 
   return Object.entries(grouped)
@@ -845,7 +845,7 @@ export function getExpenseTrendsByMonth(transactions: SerializedTransaction[]) {
 
 // Get expense summary by counterparty
 export function getExpenseSummaryByCounterparty(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = transactions.reduce(
     (acc, transaction) => {
@@ -875,7 +875,7 @@ export function getExpenseSummaryByCounterparty(
     {} as Record<
       string,
       { total: number; count: number; lastTransaction: Date | null }
-    >,
+    >
   );
 
   return Object.entries(grouped)
@@ -902,15 +902,15 @@ type Budget = {
 // Compare expenses against monthly budgets
 export function compareExpensesAgainstBudget(
   transactions: SerializedTransaction[],
-  budgets: Budget[],
+  budgets: Budget[]
 ) {
   const currentMonth = format(new Date(), "yyyy-MM");
   const monthlyExpenses = groupByMonth(transactions)[currentMonth] || [];
   const categoryExpenses = getExpenseCategoriesByAmount(monthlyExpenses);
 
-  return budgets.map((budget) => {
+  return budgets.map(budget => {
     const categoryExpense = categoryExpenses.find(
-      (exp) => exp.type === budget.category,
+      exp => exp.type === budget.category
     );
     const spent = categoryExpense?.total || 0;
     const remaining = budget.amount - spent;
@@ -935,13 +935,13 @@ export function compareExpensesAgainstBudget(
 // Track category-specific budget limits
 export function trackCategoryBudgetLimits(
   transactions: SerializedTransaction[],
-  budgets: Budget[],
+  budgets: Budget[]
 ) {
   const categoryExpenses = getExpenseCategoriesByAmount(transactions);
 
   return categoryExpenses
-    .map((expense) => {
-      const budget = budgets.find((b) => b.category === expense.type);
+    .map(expense => {
+      const budget = budgets.find(b => b.category === expense.type);
       if (!budget) return null;
 
       const spent = expense.total;
@@ -970,7 +970,7 @@ export function trackCategoryBudgetLimits(
 // Forecast future expenses based on historical patterns
 export function forecastFutureExpenses(
   transactions: SerializedTransaction[],
-  monthsAhead: number = 3,
+  monthsAhead: number = 3
 ) {
   const monthlyTrends = getExpenseTrendsByMonth(transactions);
   const lastMonth = monthlyTrends[monthlyTrends.length - 1];
@@ -996,22 +996,22 @@ export function forecastFutureExpenses(
 // Identify potential upcoming large expenses
 export function identifyUpcomingLargeExpenses(
   transactions: SerializedTransaction[],
-  threshold: number = 1000,
+  threshold: number = 1000
 ) {
   const recurringTransactions = findRecurringTransactions(transactions);
   const largeTransactions = getLargestTransactions(transactions, 10);
 
   const potentialExpenses = recurringTransactions
-    .filter((rec) => {
+    .filter(rec => {
       const lastTransaction = rec.transactions[rec.transactions.length - 1];
       return lastTransaction.amount >= threshold;
     })
-    .map((rec) => ({
+    .map(rec => ({
       document: rec.document,
       frequency: rec.frequency,
       lastAmount: rec.transactions[rec.transactions.length - 1].amount,
       lastDate: new Date(
-        rec.transactions[rec.transactions.length - 1].dateTime,
+        rec.transactions[rec.transactions.length - 1].dateTime
       ),
     }));
 
@@ -1025,15 +1025,15 @@ export function identifyUpcomingLargeExpenses(
 
 // Track potential savings opportunities
 export function identifySavingsOpportunities(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const categoryExpenses = getExpenseCategoriesByAmount(transactions);
   const paymentPatterns = getExpensePatternsByPaymentType(transactions);
 
   // Identify categories with highest spending
   const highSpendingCategories = categoryExpenses
-    .filter((exp) => exp.percentage > 20) // Categories with >20% of total spending
-    .map((exp) => ({
+    .filter(exp => exp.percentage > 20) // Categories with >20% of total spending
+    .map(exp => ({
       category: exp.type,
       currentSpending: exp.total,
       percentage: exp.percentage,
@@ -1042,8 +1042,8 @@ export function identifySavingsOpportunities(
 
   // Identify payment methods with higher costs
   const paymentMethodAnalysis = paymentPatterns
-    .filter((pat) => pat.paymentType.includes("CREDITO")) // Focus on credit transactions
-    .map((pat) => ({
+    .filter(pat => pat.paymentType.includes("CREDITO")) // Focus on credit transactions
+    .map(pat => ({
       paymentType: pat.paymentType,
       currentSpending: pat.total,
       percentage: pat.percentage,
@@ -1059,7 +1059,7 @@ export function identifySavingsOpportunities(
 // Track savings goals progress
 export function trackSavingsGoals(
   transactions: SerializedTransaction[],
-  savingsGoal: number,
+  savingsGoal: number
 ) {
   const monthlyExpenses = getExpenseTrendsByMonth(transactions);
   const currentMonth = monthlyExpenses[monthlyExpenses.length - 1];
@@ -1085,7 +1085,7 @@ export function trackSavingsGoals(
 export function analyzeMerchantSpending(transactions: SerializedTransaction[]) {
   const counterpartySummary = getExpenseSummaryByCounterparty(transactions);
 
-  return counterpartySummary.map((merchant) => ({
+  return counterpartySummary.map(merchant => ({
     merchant: merchant.counterparty,
     totalSpent: merchant.total,
     transactionCount: merchant.count,
@@ -1098,13 +1098,13 @@ export function analyzeMerchantSpending(transactions: SerializedTransaction[]) {
 // Identify preferred merchants
 export function identifyPreferredMerchants(
   transactions: SerializedTransaction[],
-  minTransactions: number = 3,
+  minTransactions: number = 3
 ) {
   const counterpartySummary = getExpenseSummaryByCounterparty(transactions);
 
   return counterpartySummary
-    .filter((merchant) => merchant.count >= minTransactions)
-    .map((merchant) => ({
+    .filter(merchant => merchant.count >= minTransactions)
+    .map(merchant => ({
       merchant: merchant.counterparty,
       frequency: merchant.count,
       totalSpent: merchant.total,
@@ -1117,11 +1117,11 @@ export function identifyPreferredMerchants(
 
 // Compare costs by payment method
 export function analyzePaymentMethodCosts(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const paymentPatterns = getExpensePatternsByPaymentType(transactions);
 
-  return paymentPatterns.map((pattern) => ({
+  return paymentPatterns.map(pattern => ({
     paymentType: pattern.paymentType,
     totalSpent: pattern.total,
     transactionCount: pattern.count,
@@ -1132,12 +1132,12 @@ export function analyzePaymentMethodCosts(
 
 // Track payment method preferences
 export function trackPaymentMethodPreferences(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const paymentPatterns = getExpensePatternsByPaymentType(transactions);
   const totalTransactions = transactions.length;
 
-  return paymentPatterns.map((pattern) => ({
+  return paymentPatterns.map(pattern => ({
     paymentType: pattern.paymentType,
     usageCount: pattern.count,
     usagePercentage: (pattern.count / totalTransactions) * 100,
@@ -1148,19 +1148,19 @@ export function trackPaymentMethodPreferences(
 
 // Analyze payment method trends
 export function analyzePaymentMethodTrends(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const monthlyTrends = getExpenseTrendsByMonth(transactions);
   const paymentPatterns = getExpensePatternsByPaymentType(transactions);
 
   return {
-    monthlyTrends: monthlyTrends.map((month) => ({
+    monthlyTrends: monthlyTrends.map(month => ({
       month: month.month,
       total: month.total,
       change: month.change,
       changeDirection: month.changeDirection,
     })),
-    paymentMethodDistribution: paymentPatterns.map((pattern) => ({
+    paymentMethodDistribution: paymentPatterns.map(pattern => ({
       paymentType: pattern.paymentType,
       percentage: pattern.percentage,
       total: pattern.total,

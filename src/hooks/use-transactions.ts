@@ -12,7 +12,7 @@ export function useTransactions(accountId: string) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [syncingTransactions, setSyncingTransactions] = useState<Set<string>>(
-    new Set(),
+    new Set()
   );
   const [completedTransactions, setCompletedTransactions] = useState<
     Set<string>
@@ -33,20 +33,20 @@ export function useTransactions(accountId: string) {
       return syncTransactions(accountId);
     },
     onMutate: () => {
-      setSyncingTransactions((prev) => new Set(prev).add(accountId));
-      setCompletedTransactions((prev) => {
+      setSyncingTransactions(prev => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
     },
     onSettled: () => {
-      setSyncingTransactions((prev) => {
+      setSyncingTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
-      setCompletedTransactions((prev) => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => new Set(prev).add(accountId));
     },
     onSuccess: ({ transactions: newTransactions }) => {
       queryClient.setQueryData(
@@ -56,16 +56,16 @@ export function useTransactions(accountId: string) {
 
           // Create a map of existing transactions by id for efficient lookup
           const existingTransactionsMap = new Map(
-            oldData.map((transaction) => [transaction.id, transaction]),
+            oldData.map(transaction => [transaction.id, transaction])
           );
 
           // Update or add new transactions
-          newTransactions.forEach((transaction) => {
+          newTransactions.forEach(transaction => {
             existingTransactionsMap.set(transaction.id, transaction);
           });
 
           return Array.from(existingTransactionsMap.values());
-        },
+        }
       );
     },
     onError: (error: Error) => {
@@ -89,20 +89,20 @@ export function useTransactions(accountId: string) {
       return syncCurrentTransactions(accountId);
     },
     onMutate: () => {
-      setSyncingTransactions((prev) => new Set(prev).add(accountId));
-      setCompletedTransactions((prev) => {
+      setSyncingTransactions(prev => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
     },
     onSettled: () => {
-      setSyncingTransactions((prev) => {
+      setSyncingTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
-      setCompletedTransactions((prev) => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => new Set(prev).add(accountId));
     },
     onSuccess: ({ transactions: newTransactions }) => {
       queryClient.setQueryData(
@@ -112,16 +112,16 @@ export function useTransactions(accountId: string) {
 
           // Create a map of existing transactions by id for efficient lookup
           const existingTransactionsMap = new Map(
-            oldData.map((transaction) => [transaction.id, transaction]),
+            oldData.map(transaction => [transaction.id, transaction])
           );
 
           // Update or add new transactions
-          newTransactions.forEach((transaction) => {
+          newTransactions.forEach(transaction => {
             existingTransactionsMap.set(transaction.id, transaction);
           });
 
           return Array.from(existingTransactionsMap.values());
-        },
+        }
       );
     },
     onError: (error: Error) => {

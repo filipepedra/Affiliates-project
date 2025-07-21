@@ -32,7 +32,7 @@ const buttonVariants = cva(
       variant: "default",
       size: "default",
     },
-  },
+  }
 );
 
 export interface ButtonProps
@@ -45,7 +45,7 @@ export interface ButtonProps
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
     { className, variant, size, asChild = false, loading, children, ...props },
-    ref,
+    ref
   ) => {
     const Comp = asChild ? Slot : "button";
     return (
@@ -53,7 +53,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         className={cn(
           buttonVariants({ variant, size, className }),
           // TODO: Instead of having a fixed with for the loading state. Change it so that the children is rendered with opacity 0 and the loader is centralized in the button
-          loading && "min-w-[100px]",
+          loading && "min-w-[100px]"
         )}
         ref={ref}
         disabled={loading || props.disabled}
@@ -62,7 +62,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         {loading ? <Loader2 className="animate-spin" /> : children}
       </Comp>
     );
-  },
+  }
 );
 Button.displayName = "Button";
 

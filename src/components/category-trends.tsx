@@ -95,13 +95,11 @@ export function CategoryTrends() {
     "Transporte",
   ]);
 
-  const categories = Object.keys(monthlyData[0]).filter(
-    (key) => key !== "month",
-  );
+  const categories = Object.keys(monthlyData[0]).filter(key => key !== "month");
 
   const handleCategoryToggle = (category: string) => {
     if (selectedCategories.includes(category)) {
-      setSelectedCategories(selectedCategories.filter((c) => c !== category));
+      setSelectedCategories(selectedCategories.filter(c => c !== category));
     } else {
       setSelectedCategories([...selectedCategories, category]);
     }
@@ -141,7 +139,7 @@ export function CategoryTrends() {
       </CardHeader>
       <CardContent>
         <div className="mb-4 flex flex-wrap gap-2">
-          {categories.map((category) => (
+          {categories.map(category => (
             <button
               key={category}
               className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
@@ -161,7 +159,7 @@ export function CategoryTrends() {
             config={categories.reduce(
               (
                 acc: { [key: string]: { label: string; color: string } },
-                category,
+                category
               ) => {
                 acc[category] = {
                   label: category,
@@ -169,7 +167,7 @@ export function CategoryTrends() {
                 };
                 return acc;
               },
-              {},
+              {}
             )}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -182,7 +180,7 @@ export function CategoryTrends() {
                 <YAxis />
                 <Tooltip content={<ChartTooltipContent />} />
                 <Legend />
-                {selectedCategories.map((category) => (
+                {selectedCategories.map(category => (
                   <Line
                     key={category}
                     type="monotone"

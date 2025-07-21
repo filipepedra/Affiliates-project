@@ -20,7 +20,7 @@ export const ConsentSchema = z
     consentTerm: z.number().nullable(),
     consentTermUnit: z.string().nullable(),
   })
-  .transform((consent) => ({
+  .transform(consent => ({
     id: consent.consentId,
     urn: consent.consentIdUrn,
     status: consent.status,
@@ -49,7 +49,7 @@ export const ConsentSchema = z
 export type SerializedConsent = z.infer<typeof ConsentSchema>;
 
 export const serializeConsent = (
-  consent: z.input<typeof ConsentSchema>,
+  consent: z.input<typeof ConsentSchema>
 ): SerializedConsent => {
   return ConsentSchema.parse(consent);
 };

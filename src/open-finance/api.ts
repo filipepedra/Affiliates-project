@@ -17,7 +17,7 @@ export type CreateJourneyResponse = {
 };
 
 export async function createJourney(
-  cpf: string,
+  cpf: string
 ): Promise<CreateJourneyResponse> {
   const body = {
     loggedUser: {
@@ -38,7 +38,7 @@ export async function createJourney(
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-      },
+      }
     );
     return data;
   } catch (error) {
@@ -84,7 +84,7 @@ export async function getConsentList(cpf: string) {
         headers: {
           Authorization: `Bearer ${token}`,
         },
-      },
+      }
     );
 
     return data;
@@ -103,7 +103,7 @@ export async function revokeConsent(consentId: string) {
         headers: {
           Authorization: `Bearer ${token}`,
         },
-      },
+      }
     );
   } catch (error) {
     console.error("[revokeConsent] Error revoking consent", error);
@@ -133,7 +133,7 @@ export async function getAvailableResources(consentId: string) {
         headers: {
           Authorization: `Bearer ${token}`,
         },
-      },
+      }
     );
     return data;
   } catch (error) {
@@ -208,13 +208,13 @@ export const accountsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[accountsApi.getAllAccounts] Error fetching accounts",
-        error,
+        error
       );
       throw error;
     }
@@ -230,13 +230,13 @@ export const accountsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[accountsApi.getAccountById] Error fetching account",
-        error,
+        error
       );
       throw error;
     }
@@ -253,13 +253,13 @@ export const accountsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[accountsApi.getAccountBalance] Error fetching account balance",
-        error,
+        error
       );
       throw error;
     }
@@ -267,7 +267,7 @@ export const accountsApi = {
   getTransactions: async (
     consentId: string,
     accountId: string,
-    searchParams?: URLSearchParams,
+    searchParams?: URLSearchParams
   ) => {
     try {
       const token = await openFinanceTokenManager
@@ -281,13 +281,13 @@ export const accountsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[accountsApi.getTransactions] Error fetching transactions",
-        error,
+        error
       );
       throw error;
     }
@@ -303,13 +303,13 @@ export const accountsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[accountsApi.getTransactionsCurrent] Error fetching current transactions",
-        error,
+        error
       );
       throw error;
     }
@@ -433,14 +433,14 @@ export const creditCardsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       console.log(`✅ Found ${data.data.length} credit cards from API`);
       return data.data;
     } catch (error) {
       console.error(
         "[creditCardsApi.getAllCreditCards] Error fetching credit cards",
-        error,
+        error
       );
       throw error;
     }
@@ -456,13 +456,13 @@ export const creditCardsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[creditCardsApi.getCreditCardById] Error fetching credit card",
-        error,
+        error
       );
       throw error;
     }
@@ -478,13 +478,13 @@ export const creditCardsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[creditCardsApi.getBills] Error fetching credit card bills",
-        error,
+        error
       );
       throw error;
     }
@@ -492,7 +492,7 @@ export const creditCardsApi = {
   getBillTransactions: async (
     consentId: string,
     creditCardAccountId: string,
-    billId: string,
+    billId: string
   ) => {
     try {
       const token = await openFinanceTokenManager
@@ -504,13 +504,13 @@ export const creditCardsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[creditCardsApi.getBillTransactions] Error fetching credit card bill transactions",
-        error,
+        error
       );
       throw error;
     }
@@ -526,13 +526,13 @@ export const creditCardsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[creditCardsApi.getLimits] Error fetching credit card limits",
-        error,
+        error
       );
       throw error;
     }
@@ -540,7 +540,7 @@ export const creditCardsApi = {
   getAllTransactions: async (
     consentId: string,
     creditCardAccountId: string,
-    searchParams?: URLSearchParams,
+    searchParams?: URLSearchParams
   ) => {
     try {
       const token = await openFinanceTokenManager
@@ -554,20 +554,20 @@ export const creditCardsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[creditCardsApi.getAllTransactions] Error fetching credit card transactions",
-        error,
+        error
       );
       throw error;
     }
   },
   getCurrentTransactions: async (
     consentId: string,
-    creditCardAccountId: string,
+    creditCardAccountId: string
   ) => {
     try {
       const token = await openFinanceTokenManager
@@ -579,13 +579,13 @@ export const creditCardsApi = {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
       return data.data;
     } catch (error) {
       console.error(
         "[creditCardsApi.getCurrentTransactions] Error fetching current credit card transactions",
-        error,
+        error
       );
       throw error;
     }
@@ -616,25 +616,25 @@ export class OpenFinanceApiClient {
 
   async getAllAccounts() {
     return this.withTokenCleanup(() =>
-      accountsApi.getAllAccounts(this.consentId),
+      accountsApi.getAllAccounts(this.consentId)
     );
   }
 
   async getAccountById(accountId: string) {
     return this.withTokenCleanup(() =>
-      accountsApi.getAccountById(this.consentId, accountId),
+      accountsApi.getAccountById(this.consentId, accountId)
     );
   }
 
   async getBalance(accountId: string) {
     return this.withTokenCleanup(() =>
-      accountsApi.getBalance(this.consentId, accountId),
+      accountsApi.getBalance(this.consentId, accountId)
     );
   }
 
   async getTransactions(accountId: string, searchParams?: URLSearchParams) {
     return this.withTokenCleanup(() =>
-      accountsApi.getTransactions(this.consentId, accountId, searchParams),
+      accountsApi.getTransactions(this.consentId, accountId, searchParams)
     );
   }
 }

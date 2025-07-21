@@ -10,7 +10,7 @@ export const UserSchema = z
     createdAt: z.date(),
     updatedAt: z.date(),
   })
-  .transform((user) => ({
+  .transform(user => ({
     id: user.id,
     clerkId: user.clerkId,
     email: user.email,
@@ -24,7 +24,7 @@ export const UserSchema = z
 export type SerializedUser = z.infer<typeof UserSchema>;
 
 export const serializeUser = (
-  user: z.input<typeof UserSchema>,
+  user: z.input<typeof UserSchema>
 ): SerializedUser => {
   return UserSchema.parse(user);
 };

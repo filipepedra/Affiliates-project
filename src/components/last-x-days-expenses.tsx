@@ -17,7 +17,7 @@ interface LastXDaysExpensesProps {
 
 function getLastXDaysExpenses(
   expenses: LastXDaysExpensesProps["expenses"],
-  days: number,
+  days: number
 ) {
   const today = new Date();
   const lastXDays = Array.from({ length: days }, (_, i) => {
@@ -30,11 +30,11 @@ function getLastXDaysExpenses(
     };
   });
 
-  expenses.forEach((expense) => {
+  expenses.forEach(expense => {
     const expenseDate =
       typeof expense.date === "string" ? parseISO(expense.date) : expense.date;
-    const index = lastXDays.findIndex((day) =>
-      isSameDay(expenseDate, parseISO(day.date)),
+    const index = lastXDays.findIndex(day =>
+      isSameDay(expenseDate, parseISO(day.date))
     );
     if (index !== -1) {
       lastXDays[index].total += expense.total;
@@ -58,14 +58,14 @@ export function LastXDaysExpenses({
       >
         <XAxis
           dataKey="date"
-          tickFormatter={(date) =>
+          tickFormatter={date =>
             format(parseISO(date), "dd/MM", { locale: ptBR })
           }
         />
         <YAxis hide={true} />
         <Tooltip
           formatter={(value: number) => formatCurrency(value)}
-          labelFormatter={(date) =>
+          labelFormatter={date =>
             format(parseISO(date), "dd/MM/yyyy", { locale: ptBR })
           }
         />

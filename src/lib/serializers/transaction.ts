@@ -25,7 +25,7 @@ export const TransactionSchema = z
     createdAt: z.date().optional(),
     updatedAt: z.date().optional(),
   })
-  .transform((transaction) => ({
+  .transform(transaction => ({
     id: transaction.transactionId,
     accountId: transaction.accountId,
     name: transaction.transactionName,
@@ -57,7 +57,7 @@ export const TransactionSchema = z
 export type SerializedTransaction = z.infer<typeof TransactionSchema>;
 
 export const serializeTransaction = (
-  transaction: z.input<typeof TransactionSchema>,
+  transaction: z.input<typeof TransactionSchema>
 ): SerializedTransaction => {
   return TransactionSchema.parse(transaction);
 };

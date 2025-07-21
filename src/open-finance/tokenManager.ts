@@ -19,10 +19,10 @@ export async function requestConsentToken(): Promise<RequestConsentTokenResponse
     {
       headers: {
         Authorization: `Basic ${Buffer.from(`${user}:${pwd}`).toString(
-          "base64",
+          "base64"
         )}`,
       },
-    },
+    }
   );
 
   return resp.data;

@@ -42,7 +42,7 @@ export async function POST(request: Request) {
           message: "Invalid request body",
           errors: result.error.flatten().fieldErrors,
         },
-        { status: 400 },
+        { status: 400 }
       );
     }
 
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error(
       "[Open Finance Error] Error fetching accounts from API:",
-      error,
+      error
     );
     return new NextResponse("[Open Finance Error] Error fetching accounts", {
       status: 500,
@@ -93,26 +93,26 @@ export async function POST(request: Request) {
   try {
     console.log("🔄 Starting account processing...");
     results = await Promise.all(
-      apiAccounts.map(async (apiAccount) => {
+      apiAccounts.map(async apiAccount => {
         try {
           console.log(`📝 Processing account: ${apiAccount.accountId}`);
           // Get detailed account information and balance concurrently
           const [accountDetails, balance] = await Promise.all([
             accountsApi
               .getAccountById(consentId, apiAccount.accountId)
-              .catch((error) => {
+              .catch(error => {
                 console.error(
                   `[Open Finance Error] ❌ Error fetching account details for ID: ${apiAccount.accountId}:`,
-                  error,
+                  error
                 );
                 return null;
               }),
             accountsApi
               .getBalance(consentId, apiAccount.accountId)
-              .catch((error) => {
+              .catch(error => {
                 console.error(
                   `[Open Finance Error] ❌ Error fetching balance for ID: ${apiAccount.accountId}:`,
-                  error,
+                  error
                 );
                 return null;
               }),
@@ -123,7 +123,7 @@ export async function POST(request: Request) {
             {
               hasDetails: !!accountDetails,
               hasBalance: !!balance,
-            },
+            }
           );
 
           const data = {
@@ -140,14 +140,14 @@ export async function POST(request: Request) {
             currency: accountDetails?.currency ?? "BRL",
             // From AccountBalance
             availableAmount: parseFloat(
-              balance?.availableAmount?.amount ?? "0",
+              balance?.availableAmount?.amount ?? "0"
             ),
             availableAmountCurrency:
               balance?.availableAmount?.currency ?? "BRL",
             blockedAmount: parseFloat(balance?.blockedAmount?.amount ?? "0"),
             blockedAmountCurrency: balance?.blockedAmount?.currency ?? "BRL",
             automaticallyInvestedAmount: parseFloat(
-              balance?.automaticallyInvestedAmount?.amount ?? "0",
+              balance?.automaticallyInvestedAmount?.amount ?? "0"
             ),
             automaticallyInvestedAmountCurrency:
               balance?.automaticallyInvestedAmount?.currency ?? "BRL",
@@ -172,17 +172,17 @@ export async function POST(request: Request) {
             },
           });
           console.log(
-            `✅ Successfully upserted account: ${apiAccount.accountId}`,
+            `✅ Successfully upserted account: ${apiAccount.accountId}`
           );
           return serializeAccount(result);
         } catch (error) {
           console.error(
             `❌ Error processing account ${apiAccount.accountId}:`,
-            error,
+            error
           );
           return null;
         }
-      }),
+      })
     );
   } catch (error) {
     console.error("Error processing accounts:", error);
@@ -191,8 +191,8 @@ export async function POST(request: Request) {
 
   // Filter results and prepare response
   try {
-    const successfulResults = results.filter((result) => result !== null);
-    const failedResults = results.filter((result) => result === null);
+    const successfulResults = results.filter(result => result !== null);
+    const failedResults = results.filter(result => result === null);
 
     console.log("📊 Sync results:", {
       successful: successfulResults.length,

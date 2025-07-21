@@ -23,7 +23,7 @@ export const AccountSchema = z
     }),
     lastTransactionUpdate: z.date().nullable(),
   })
-  .transform((account) => ({
+  .transform(account => ({
     // accountId is the external ID
     id: account.accountId,
     consentId: account.consentId,
@@ -32,7 +32,7 @@ export const AccountSchema = z
     bankName: getBankNameDetails(
       account.brandName,
       account.compeCode,
-      account.consent.organizationName || undefined,
+      account.consent.organizationName || undefined
     ),
     balance: {
       available: account.availableAmount,
@@ -56,7 +56,7 @@ export const AccountSchema = z
 export type SerializedAccount = z.infer<typeof AccountSchema>;
 
 export const serializeAccount = (
-  account: z.input<typeof AccountSchema>,
+  account: z.input<typeof AccountSchema>
 ): SerializedAccount => {
   return AccountSchema.parse(account);
 };

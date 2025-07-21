@@ -2,7 +2,7 @@ import { SerializedTransaction } from "../../serializers/transaction";
 import { GroupedTransactions } from "../types";
 
 export function groupByType(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction?.creditDebitType;
@@ -18,7 +18,7 @@ export function groupByType(
 }
 
 export function groupByPaymentType(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction?.paymentType;
@@ -34,7 +34,7 @@ export function groupByPaymentType(
 }
 
 export function groupByTransactionType(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction?.type;
@@ -50,7 +50,7 @@ export function groupByTransactionType(
 }
 
 export function groupByCurrency(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction?.currency;

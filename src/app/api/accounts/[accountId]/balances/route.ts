@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 // Update account balance from Open Finance API
 export async function POST(
   request: Request,
-  context: { params: { accountId: string } },
+  context: { params: { accountId: string } }
 ) {
   // Handle authentication and authorization
   let session;
@@ -39,9 +39,7 @@ export async function POST(
       return new NextResponse("User not found", { status: 404 });
     }
 
-    account = dbUser.accounts.find(
-      (account) => account.accountId === accountId,
-    )!;
+    account = dbUser.accounts.find(account => account.accountId === accountId)!;
 
     if (!account.consentId) {
       return new NextResponse("Account has no associated consent", {
@@ -60,7 +58,7 @@ export async function POST(
   } catch (error) {
     console.error(
       `[Open Finance Error] Error fetching balance for account ${accountId}:`,
-      error,
+      error
     );
     return new NextResponse("[Open Finance Error] Error fetching balance", {
       status: 500,
@@ -78,7 +76,7 @@ export async function POST(
         blockedAmount: parseFloat(balance?.blockedAmount?.amount || "0"),
         blockedAmountCurrency: balance?.blockedAmount?.currency,
         automaticallyInvestedAmount: parseFloat(
-          balance?.automaticallyInvestedAmount?.amount || "0",
+          balance?.automaticallyInvestedAmount?.amount || "0"
         ),
         automaticallyInvestedAmountCurrency:
           balance?.automaticallyInvestedAmount?.currency,

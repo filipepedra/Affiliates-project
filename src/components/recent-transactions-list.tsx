@@ -95,7 +95,7 @@ export function RecentTransactionsList({
     const items: GroupedTransaction[] = [];
     let currentDate: Date | null = null;
 
-    transactions.forEach((transaction) => {
+    transactions.forEach(transaction => {
       const date = new Date(transaction.dateTime);
 
       if (!currentDate || !isSameDay(date, currentDate)) {
@@ -112,8 +112,7 @@ export function RecentTransactionsList({
   const rowVirtualizer = useVirtualizer({
     count: groupedItems.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: (index) =>
-      groupedItems[index].type === "divider" ? 50 : 100,
+    estimateSize: index => (groupedItems[index].type === "divider" ? 50 : 100),
     overscan: 5,
   });
 

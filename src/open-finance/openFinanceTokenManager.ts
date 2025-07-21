@@ -21,7 +21,7 @@ export type OpenFinanceTokenResponse = {
 };
 
 export async function requestOpenFinanceToken(
-  consentScope: string,
+  consentScope: string
 ): Promise<OpenFinanceTokenResponse> {
   if (!clientId || !clientSecret) {
     throw new Error("OpenFinance client credentials are not configured");
@@ -40,7 +40,7 @@ export async function requestOpenFinanceToken(
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
       },
-    },
+    }
   );
   return resp.data;
 }
@@ -85,7 +85,7 @@ class OpenFinanceTokenManager {
     }
     this.refreshTimeoutId = setTimeout(
       () => this.refreshAccessToken(),
-      expiresIn,
+      expiresIn
     );
   }
 
@@ -119,7 +119,7 @@ class OpenFinanceTokenManagerFactory {
     if (!this.instances.has(consentScope)) {
       this.instances.set(
         consentScope,
-        new OpenFinanceTokenManager(consentScope),
+        new OpenFinanceTokenManager(consentScope)
       );
     }
     return this.instances.get(consentScope)!;
@@ -134,7 +134,7 @@ class OpenFinanceTokenManagerFactory {
   }
 
   public static cleanupAll(): void {
-    Array.from(this.instances.values()).forEach((instance) => {
+    Array.from(this.instances.values()).forEach(instance => {
       instance.cleanup();
     });
     this.instances.clear();

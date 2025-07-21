@@ -47,7 +47,7 @@ describe("OpenFinanceTokenManager", () => {
     mockedAxios.post.mockImplementation((url, data) => {
       const scope = (data as { scope: string }).scope.split(":")[1];
       return Promise.resolve(
-        mockResponses[scope as keyof typeof mockResponses],
+        mockResponses[scope as keyof typeof mockResponses]
       );
     });
 
@@ -68,12 +68,12 @@ describe("OpenFinanceTokenManager", () => {
     expect(mockedAxios.post).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ scope: "consent:scope1" }),
-      expect.any(Object),
+      expect.any(Object)
     );
     expect(mockedAxios.post).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ scope: "consent:scope2" }),
-      expect.any(Object),
+      expect.any(Object)
     );
   });
 

@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { consentId: string } },
+  { params }: { params: { consentId: string } }
 ) {
   // Handle authentication and authorization
   let session;

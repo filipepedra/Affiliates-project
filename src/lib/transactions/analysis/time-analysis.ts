@@ -4,7 +4,7 @@ import { calculateGroupTotals } from "./calculations";
 import { formatDateForDisplay } from "../date-utils";
 
 export function getAverageExpensesByDayOfWeek(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = groupByDay(transactions);
   const dayTotals = Object.entries(grouped)
@@ -19,7 +19,7 @@ export function getAverageExpensesByDayOfWeek(
     });
 
   const dayAverages = Array.from({ length: 7 }, (_, day) => {
-    const dayTransactions = dayTotals.filter((t) => t.dayOfWeek === day);
+    const dayTransactions = dayTotals.filter(t => t.dayOfWeek === day);
     const total = dayTransactions.reduce((sum, t) => sum + t.total, 0);
     return {
       day,
@@ -32,7 +32,7 @@ export function getAverageExpensesByDayOfWeek(
 }
 
 export function getAverageExpensesByDayOfMonth(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = groupByDay(transactions);
   const dayTotals = Object.entries(grouped)
@@ -47,7 +47,7 @@ export function getAverageExpensesByDayOfMonth(
     });
 
   const dayAverages = Array.from({ length: 31 }, (_, day) => {
-    const dayTransactions = dayTotals.filter((t) => t.dayOfMonth === day + 1);
+    const dayTransactions = dayTotals.filter(t => t.dayOfMonth === day + 1);
     const total = dayTransactions.reduce((sum, t) => sum + t.total, 0);
     return {
       day: day + 1,
@@ -60,7 +60,7 @@ export function getAverageExpensesByDayOfMonth(
 }
 
 export function getWeekByWeekProgression(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   const grouped = groupByWeek(transactions);
   const weekTotals = Object.entries(grouped)

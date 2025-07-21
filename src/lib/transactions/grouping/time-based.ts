@@ -8,7 +8,7 @@ import {
 } from "../date-utils";
 
 export function groupByDay(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const date = new Date(transaction.dateTime);
@@ -25,7 +25,7 @@ export function groupByDay(
 }
 
 export function groupByWeek(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const date = new Date(transaction.dateTime);
@@ -42,7 +42,7 @@ export function groupByWeek(
 }
 
 export function groupByMonth(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const date = new Date(transaction.dateTime);
@@ -59,7 +59,7 @@ export function groupByMonth(
 }
 
 export function groupByQuarter(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const date = new Date(transaction.dateTime);

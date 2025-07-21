@@ -177,7 +177,7 @@ function ConnectBankCallbackPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {consents.map((consent) => (
+                  {consents.map(consent => (
                     <TableRow key={consent.id}>
                       <TableCell>
                         <div className="flex items-center gap-3">

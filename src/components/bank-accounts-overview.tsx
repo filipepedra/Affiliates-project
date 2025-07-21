@@ -16,11 +16,11 @@ export function BankAccountsOverview() {
 
   const totalBalance = accounts.reduce(
     (acc, account) => acc + account.balance.available,
-    0,
+    0
   );
 
   const handleRefresh = () => {
-    accounts.forEach((account) => {
+    accounts.forEach(account => {
       syncAccountBalance(account.id);
     });
     toast({
@@ -64,7 +64,7 @@ export function BankAccountsOverview() {
         </Button>
       </div>
       <div className="space-y-4">
-        {accounts.map((account) => {
+        {accounts.map(account => {
           return (
             <div
               key={account.id}

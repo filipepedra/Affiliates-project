@@ -5,10 +5,10 @@ import { calculateGroupTotals } from "./calculations";
 
 export function compareExpensesAgainstBudget(
   transactions: SerializedTransaction[],
-  budgets: Budget[],
+  budgets: Budget[]
 ) {
   const grouped = groupByType(transactions);
-  return budgets.map((budget) => {
+  return budgets.map(budget => {
     const categoryTransactions = grouped[budget.category] || [];
     const { debits } = calculateGroupTotals(categoryTransactions);
     const percentageUsed = (debits / budget.amount) * 100;
@@ -35,7 +35,7 @@ export function compareExpensesAgainstBudget(
 
 export function trackCategoryBudgetLimits(
   transactions: SerializedTransaction[],
-  categoryLimits: { [key: string]: number },
+  categoryLimits: { [key: string]: number }
 ) {
   const grouped = groupByType(transactions);
   return Object.entries(categoryLimits).map(([category, limit]) => {
@@ -65,10 +65,10 @@ export function trackCategoryBudgetLimits(
 
 export function getBudgetTrends(
   transactions: SerializedTransaction[],
-  budgets: Budget[],
+  budgets: Budget[]
 ) {
   const grouped = groupByType(transactions);
-  return budgets.map((budget) => {
+  return budgets.map(budget => {
     const categoryTransactions = grouped[budget.category] || [];
     const { debits } = calculateGroupTotals(categoryTransactions);
     const percentageUsed = (debits / budget.amount) * 100;

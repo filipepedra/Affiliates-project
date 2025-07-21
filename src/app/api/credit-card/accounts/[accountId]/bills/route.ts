@@ -10,12 +10,12 @@ import {
 // Sync credit card bills from the Open Finance API to the database
 export async function POST(
   request: Request,
-  { params }: { params: { accountId: string } },
+  { params }: { params: { accountId: string } }
 ) {
   const uniqueId = Math.random().toString(36).substring(2, 12);
   console.log(
     `[${uniqueId}] 🔍 Starting POST /api/credit-card/accounts/[accountId]/bills`,
-    params.accountId,
+    params.accountId
   );
 
   // Handle authentication and authorization
@@ -61,7 +61,7 @@ export async function POST(
 
     if (!creditCard) {
       console.log(
-        `[${uniqueId}] ❌ Credit card not found or doesn't belong to user`,
+        `[${uniqueId}] ❌ Credit card not found or doesn't belong to user`
       );
       return new NextResponse("Credit card not found", { status: 404 });
     }
@@ -76,13 +76,13 @@ export async function POST(
     console.log(`[${uniqueId}] 🔄 Fetching bills from API...`);
     apiBills = await creditCardsApi.getBills(
       creditCard.consentId,
-      creditCard.creditCardAccountId,
+      creditCard.creditCardAccountId
     );
     console.log(`[${uniqueId}] ✅ Found ${apiBills.length} bills from API`);
   } catch (error) {
     console.error(
       `[${uniqueId}] [Open Finance Error] Error fetching bills from API:`,
-      error,
+      error
     );
     return new NextResponse("[Open Finance Error] Error fetching bills", {
       status: 500,
@@ -93,7 +93,7 @@ export async function POST(
   let results;
   try {
     results = await Promise.all(
-      apiBills.map(async (apiBill) => {
+      apiBills.map(async apiBill => {
         try {
           console.log(`[${uniqueId}] 📝 Processing bill: ${apiBill.billId}`);
 
@@ -161,24 +161,21 @@ export async function POST(
             // Create a set of existing charge identifiers (type + amount + currency)
             const existingChargeKeys = new Set(
               existingFinanceCharges.map(
-                (charge) =>
-                  `${charge.type}-${charge.amount}-${charge.currency}`,
-              ),
+                charge => `${charge.type}-${charge.amount}-${charge.currency}`
+              )
             );
 
             // Only create new finance charges that don't already exist
-            const newFinanceCharges = apiBill.financeCharges.filter(
-              (charge) => {
-                const chargeKey = `${charge.type}-${parseFloat(
-                  charge.amount,
-                )}-${charge.currency}`;
-                return !existingChargeKeys.has(chargeKey);
-              },
-            );
+            const newFinanceCharges = apiBill.financeCharges.filter(charge => {
+              const chargeKey = `${charge.type}-${parseFloat(
+                charge.amount
+              )}-${charge.currency}`;
+              return !existingChargeKeys.has(chargeKey);
+            });
 
             if (newFinanceCharges.length > 0) {
               await Promise.all(
-                newFinanceCharges.map((charge) =>
+                newFinanceCharges.map(charge =>
                   prisma.creditCardBillFinanceCharge.create({
                     data: {
                       billId: result.billId,
@@ -187,8 +184,8 @@ export async function POST(
                       amount: parseFloat(charge.amount),
                       currency: charge.currency,
                     },
-                  }),
-                ),
+                  })
+                )
               );
             }
           }
@@ -204,17 +201,17 @@ export async function POST(
             // Create a set of existing payment identifiers (valueType + paymentDate + amount + currency)
             const existingPaymentKeys = new Set(
               existingPayments.map(
-                (payment) =>
+                payment =>
                   `${payment.valueType}-${payment.paymentDate.toISOString()}-${
                     payment.amount
-                  }-${payment.currency}`,
-              ),
+                  }-${payment.currency}`
+              )
             );
 
             // Only create new payments that don't already exist
-            const newPayments = apiBill.payments.filter((payment) => {
+            const newPayments = apiBill.payments.filter(payment => {
               const paymentKey = `${payment.valueType}-${new Date(
-                payment.paymentDate,
+                payment.paymentDate
               ).toISOString()}-${parseFloat(payment.amount)}-${
                 payment.currency
               }`;
@@ -223,7 +220,7 @@ export async function POST(
 
             if (newPayments.length > 0) {
               await Promise.all(
-                newPayments.map((payment) =>
+                newPayments.map(payment =>
                   prisma.creditCardBillPayment.create({
                     data: {
                       billId: result.billId,
@@ -233,24 +230,24 @@ export async function POST(
                       amount: parseFloat(payment.amount),
                       currency: payment.currency,
                     },
-                  }),
-                ),
+                  })
+                )
               );
             }
           }
 
           console.log(
-            `[${uniqueId}] ✅ Successfully upserted bill: ${apiBill.billId}`,
+            `[${uniqueId}] ✅ Successfully upserted bill: ${apiBill.billId}`
           );
           return serializeCreditCardBill(result);
         } catch (error) {
           console.error(
             `[${uniqueId}] ❌ Error processing bill ${apiBill.billId}:`,
-            error,
+            error
           );
           return null;
         }
-      }),
+      })
     );
   } catch (error) {
     console.error("Error processing bills:", error);
@@ -260,10 +257,10 @@ export async function POST(
   // Filter results and prepare response
   try {
     const successfulResults = results.filter(
-      (result: SerializedCreditCardBill | null) => result !== null,
+      (result: SerializedCreditCardBill | null) => result !== null
     ) as SerializedCreditCardBill[];
     const failedResults = results.filter(
-      (result: SerializedCreditCardBill | null) => result === null,
+      (result: SerializedCreditCardBill | null) => result === null
     );
 
     console.log(`[${uniqueId}] 📊 Sync results:`, {
@@ -286,7 +283,7 @@ export async function POST(
 // Get all bills for a credit card from the database
 export async function GET(
   request: Request,
-  { params }: { params: { accountId: string } },
+  { params }: { params: { accountId: string } }
 ) {
   // Handle authentication and authorization
   let session;

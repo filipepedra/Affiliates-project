@@ -106,7 +106,7 @@ export function PixDashboard() {
                         placeholder="0,00"
                         className="pl-9"
                         value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
+                        onChange={e => setAmount(e.target.value)}
                         required
                       />
                     </div>
@@ -123,7 +123,7 @@ export function PixDashboard() {
                         <SelectValue placeholder="Selecione uma conta" />
                       </SelectTrigger>
                       <SelectContent>
-                        {banks.map((bank) => (
+                        {banks.map(bank => (
                           <SelectItem key={bank.id} value={bank.id}>
                             {bank.name} - {bank.account}
                           </SelectItem>
@@ -180,7 +180,7 @@ export function PixDashboard() {
                               : "Chave aleatória"
                       }
                       value={pixKeyValue}
-                      onChange={(e) => setPixKeyValue(e.target.value)}
+                      onChange={e => setPixKeyValue(e.target.value)}
                       required
                     />
                   </div>
@@ -191,7 +191,7 @@ export function PixDashboard() {
                       id="description"
                       placeholder="Ex: Pagamento do aluguel"
                       value={description}
-                      onChange={(e) => setDescription(e.target.value)}
+                      onChange={e => setDescription(e.target.value)}
                     />
                   </div>
                 </div>
@@ -341,7 +341,7 @@ export function PixDashboard() {
                         </p>
                         <p className="text-sm text-muted-foreground">
                           {new Date(2023, 6, 30 - index).toLocaleDateString(
-                            "pt-BR",
+                            "pt-BR"
                           )}{" "}
                           • {["CPF", "Email", "Telefone"][index % 3]}
                         </p>

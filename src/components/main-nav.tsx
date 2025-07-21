@@ -40,13 +40,13 @@ export function MainNav() {
     <nav className="hidden md:flex items-center space-x-6 lg:space-x-8">
       <Logo />
       <div className="hidden gap-6 md:flex">
-        {routes.map((route) => (
+        {routes.map(route => (
           <Link
             key={route.href}
             href={route.href}
             className={cn(
               "flex items-center text-sm font-medium transition-colors hover:text-primary",
-              route.active ? "text-foreground" : "text-muted-foreground",
+              route.active ? "text-foreground" : "text-muted-foreground"
             )}
           >
             {route.label}

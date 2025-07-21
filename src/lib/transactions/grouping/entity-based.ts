@@ -2,7 +2,7 @@ import { SerializedTransaction } from "../../serializers/transaction";
 import { GroupedTransactions } from "../types";
 
 export function groupByAccount(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction?.counterparty?.account?.bankCode;
@@ -22,7 +22,7 @@ export function groupByAccount(
 }
 
 export function groupByCounterparty(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction?.counterparty?.document?.number;
@@ -42,7 +42,7 @@ export function groupByCounterparty(
 }
 
 export function groupByCounterpartyBank(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ): GroupedTransactions {
   return transactions.reduce((acc, transaction) => {
     const key = transaction?.counterparty?.account?.bankCode;

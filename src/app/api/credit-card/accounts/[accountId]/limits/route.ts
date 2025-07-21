@@ -15,11 +15,11 @@ const syncLimitsSchema = z.object({
 // Sync credit card limits from the Open Finance API to the database
 export async function POST(
   request: Request,
-  { params }: { params: { accountId: string } },
+  { params }: { params: { accountId: string } }
 ) {
   console.log(
     "🔍 Starting POST /api/credit-card/accounts/[accountId]/limits",
-    params.accountId,
+    params.accountId
   );
 
   // Handle authentication and authorization
@@ -50,7 +50,7 @@ export async function POST(
           message: "Invalid request body",
           errors: result.error.flatten().fieldErrors,
         },
-        { status: 400 },
+        { status: 400 }
       );
     }
 
@@ -109,7 +109,7 @@ export async function POST(
   } catch (error) {
     console.error(
       "[Open Finance Error] Error fetching limits from API:",
-      error,
+      error
     );
     return new NextResponse("[Open Finance Error] Error fetching limits", {
       status: 500,
@@ -121,7 +121,7 @@ export async function POST(
     console.log("🔄 Starting limits processing...");
 
     const results = await Promise.all(
-      apiLimits.map(async (apiLimit) => {
+      apiLimits.map(async apiLimit => {
         try {
           console.log(`📝 Processing limit: ${apiLimit.identificationNumber}`);
 
@@ -170,25 +170,25 @@ export async function POST(
           });
 
           console.log(
-            `✅ Successfully upserted limit: ${apiLimit.identificationNumber}`,
+            `✅ Successfully upserted limit: ${apiLimit.identificationNumber}`
           );
           return serializeCreditCardLimits(result);
         } catch (error) {
           console.error(
             `❌ Error processing limit ${apiLimit.identificationNumber}:`,
-            error,
+            error
           );
           return null;
         }
-      }),
+      })
     );
 
     // Filter results and prepare response
     const successfulResults = results.filter(
-      (result: SerializedCreditCardLimits | null) => result !== null,
+      (result: SerializedCreditCardLimits | null) => result !== null
     ) as SerializedCreditCardLimits[];
     const failedResults = results.filter(
-      (result: SerializedCreditCardLimits | null) => result === null,
+      (result: SerializedCreditCardLimits | null) => result === null
     );
 
     console.log("📊 Sync results:", {
@@ -211,7 +211,7 @@ export async function POST(
 // Get limits for a credit card from the database
 export async function GET(
   request: Request,
-  { params }: { params: { accountId: string } },
+  { params }: { params: { accountId: string } }
 ) {
   // Handle authentication and authorization
   let session;

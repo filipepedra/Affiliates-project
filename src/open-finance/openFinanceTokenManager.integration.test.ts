@@ -4,7 +4,7 @@ describe("requestOpenFinanceToken Integration", () => {
   it("should successfully request a token from the real API", async () => {
     // Test with a real scope
     const result = await requestOpenFinanceToken(
-      "8qQ8pWunDIhuo0CFHkyXpJupTiBoB-q_tJJEWjO6Qys",
+      "8qQ8pWunDIhuo0CFHkyXpJupTiBoB-q_tJJEWjO6Qys"
     );
 
     // Verify the response structure

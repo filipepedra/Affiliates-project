@@ -173,12 +173,12 @@ export function ConnectBankForm() {
   };
 
   const getSelectedBankName = () => {
-    const bank = availableBanks.find((bank) => bank.id === selectedBank);
+    const bank = availableBanks.find(bank => bank.id === selectedBank);
     return bank ? bank.name : "";
   };
 
   const getSelectedBankColor = () => {
-    const bank = availableBanks.find((bank) => bank.id === selectedBank);
+    const bank = availableBanks.find(bank => bank.id === selectedBank);
     return bank ? bank.color : "#000000";
   };
 
@@ -295,7 +295,7 @@ export function ConnectBankForm() {
                   onValueChange={handleBankSelect}
                 >
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-                    {availableBanks.map((bank) => (
+                    {availableBanks.map(bank => (
                       <div key={bank.id} className="relative">
                         <RadioGroupItem
                           value={bank.id}

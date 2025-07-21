@@ -154,17 +154,17 @@ export function CategoryTransactions() {
   const [selectedBank, setSelectedBank] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
 
-  const categories = Array.from(new Set(transactions.map((t) => t.category)));
-  const banks = Array.from(new Set(transactions.map((t) => t.bank)));
+  const categories = Array.from(new Set(transactions.map(t => t.category)));
+  const banks = Array.from(new Set(transactions.map(t => t.bank)));
 
   const filteredTransactions = transactions
-    .filter((t) =>
+    .filter(t =>
       searchTerm
         ? t.description.toLowerCase().includes(searchTerm.toLowerCase())
-        : true,
+        : true
     )
-    .filter((t) => (selectedCategory ? t.category === selectedCategory : true))
-    .filter((t) => (selectedBank ? t.bank === selectedBank : true))
+    .filter(t => (selectedCategory ? t.category === selectedCategory : true))
+    .filter(t => (selectedBank ? t.bank === selectedBank : true))
     .sort((a, b) => {
       if (sortDirection === "asc") {
         return a.amount - b.amount;
@@ -210,20 +210,20 @@ export function CategoryTransactions() {
               placeholder="Buscar transações..."
               className="pl-8"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={e => setSearchTerm(e.target.value)}
             />
           </div>
 
           <Select
             value={selectedCategory || "all"}
-            onValueChange={(value) => setSelectedCategory(value || null)}
+            onValueChange={value => setSelectedCategory(value || null)}
           >
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Categoria" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas categorias</SelectItem>
-              {categories.map((category) => (
+              {categories.map(category => (
                 <SelectItem key={category} value={category}>
                   <div className="flex items-center">
                     {getCategoryIcon(category)}
@@ -236,14 +236,14 @@ export function CategoryTransactions() {
 
           <Select
             value={selectedBank || "all"}
-            onValueChange={(value) => setSelectedBank(value || null)}
+            onValueChange={value => setSelectedBank(value || null)}
           >
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Banco" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos bancos</SelectItem>
-              {banks.map((bank) => (
+              {banks.map(bank => (
                 <SelectItem key={bank} value={bank}>
                   {bank}
                 </SelectItem>
@@ -275,7 +275,7 @@ export function CategoryTransactions() {
             </TableHeader>
             <TableBody>
               {filteredTransactions.length > 0 ? (
-                filteredTransactions.map((transaction) => (
+                filteredTransactions.map(transaction => (
                   <TableRow key={transaction.id}>
                     <TableCell>
                       <div className="flex items-center">
@@ -283,7 +283,7 @@ export function CategoryTransactions() {
                           className="mr-2 flex h-6 w-6 items-center justify-center rounded-full"
                           style={{
                             backgroundColor: getCategoryColor(
-                              transaction.category,
+                              transaction.category
                             ),
                           }}
                         >

@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // Get transactions from database
 export async function GET(
   request: Request,
-  context: { params: { accountId: string } },
+  context: { params: { accountId: string } }
 ) {
   try {
     const session = await auth();
@@ -52,7 +52,7 @@ export async function GET(
 // Update transactions from Open Finance API
 export async function POST(
   request: Request,
-  context: { params: { accountId: string } },
+  context: { params: { accountId: string } }
 ) {
   const { searchParams } = new URL(request.url);
 

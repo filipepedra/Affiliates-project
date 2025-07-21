@@ -13,12 +13,12 @@ export function calculateGroupTotals(group: SerializedTransaction[]) {
       acc.total += amount;
       return acc;
     },
-    { credits: 0, debits: 0, total: 0 },
+    { credits: 0, debits: 0, total: 0 }
   );
 }
 
 export function calculateAverageTransaction(
-  transactions: SerializedTransaction[],
+  transactions: SerializedTransaction[]
 ) {
   if (transactions.length === 0) return { average: 0, count: 0, total: 0 };
 
@@ -33,7 +33,7 @@ export function calculateAverageTransaction(
 export function calculateRunningBalance(transactions: SerializedTransaction[]) {
   return transactions
     .sort(
-      (a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime(),
+      (a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime()
     )
     .reduce(
       (acc, transaction) => {
@@ -51,13 +51,13 @@ export function calculateRunningBalance(transactions: SerializedTransaction[]) {
       {
         balance: 0,
         transactions: [] as TransactionWithBalance[],
-      },
+      }
     );
 }
 
 export function getLargestTransactions(
   transactions: SerializedTransaction[],
-  limit: number,
+  limit: number
 ): SerializedTransaction[] {
   return [...transactions]
     .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))

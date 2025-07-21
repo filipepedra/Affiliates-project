@@ -16,19 +16,19 @@ import { useCallback, useState } from "react";
 export function useSyncCreditCardTransactions() {
   const queryClient = useQueryClient();
   const [syncingTransactions, setSyncingTransactions] = useState<Set<string>>(
-    new Set(),
+    new Set()
   );
   const [completedTransactions, setCompletedTransactions] = useState<
     Set<string>
   >(new Set());
   const [lastSyncTimes, setLastSyncTimes] = useState<Map<string, Date>>(
-    new Map(),
+    new Map()
   );
   const [syncLocks, setSyncLocks] = useState<Map<string, boolean>>(new Map());
 
   const acquireLock = useCallback(
     (accountId: string) => {
-      setSyncLocks((prev) => {
+      setSyncLocks(prev => {
         if (prev.get(accountId)) {
           return prev; // Lock already acquired
         }
@@ -38,11 +38,11 @@ export function useSyncCreditCardTransactions() {
       });
       return !syncLocks.get(accountId); // Return true if we acquired the lock
     },
-    [syncLocks],
+    [syncLocks]
   );
 
   const releaseLock = useCallback((accountId: string) => {
-    setSyncLocks((prev) => {
+    setSyncLocks(prev => {
       const newMap = new Map(prev);
       newMap.delete(accountId);
       return newMap;
@@ -53,7 +53,7 @@ export function useSyncCreditCardTransactions() {
     mutationFn: async ({ accountId }: { accountId: string }) => {
       if (!acquireLock(accountId)) {
         console.error(
-          `Another sync is already in progress for credit card ${accountId}. Skipping...`,
+          `Another sync is already in progress for credit card ${accountId}. Skipping...`
         );
         return;
       }
@@ -75,19 +75,19 @@ export function useSyncCreditCardTransactions() {
           const toBookingDate = format(endDate, "yyyy-MM-dd");
           chunks.push({ fromBookingDate, toBookingDate });
           console.log(
-            `📅 Created chunk for credit card ${accountId}: ${fromBookingDate} to ${toBookingDate}`,
+            `📅 Created chunk for credit card ${accountId}: ${fromBookingDate} to ${toBookingDate}`
           );
         }
 
         console.log(
-          `🔄 Processing ${chunks.length} chunks in parallel for credit card ${accountId}`,
+          `🔄 Processing ${chunks.length} chunks in parallel for credit card ${accountId}`
         );
 
         // Process all chunks in parallel
         await Promise.all(
           chunks.map(async ({ fromBookingDate, toBookingDate }) => {
             console.log(
-              `🔄 Starting chunk ${fromBookingDate} to ${toBookingDate} for credit card ${accountId}`,
+              `🔄 Starting chunk ${fromBookingDate} to ${toBookingDate} for credit card ${accountId}`
             );
             let page = 1;
             let paginationKey: string | undefined = undefined;
@@ -96,7 +96,7 @@ export function useSyncCreditCardTransactions() {
 
             do {
               console.log(
-                `📄 Processing page ${page} for chunk ${fromBookingDate} to ${toBookingDate} (credit card ${accountId}) - paginationKey: ${paginationKey}`,
+                `📄 Processing page ${page} for chunk ${fromBookingDate} to ${toBookingDate} (credit card ${accountId}) - paginationKey: ${paginationKey}`
               );
               const response = await syncCreditCardTransactionsApi(
                 accountId,
@@ -104,13 +104,13 @@ export function useSyncCreditCardTransactions() {
                 toBookingDate,
                 page,
                 pageSize,
-                paginationKey,
+                paginationKey
               );
 
               totalTransactions += response.transactions.length;
 
               console.log(
-                `✅ Processed ${response.transactions.length} transactions on page ${page} for chunk ${fromBookingDate} to ${toBookingDate} (credit card ${accountId})`,
+                `✅ Processed ${response.transactions.length} transactions on page ${page} for chunk ${fromBookingDate} to ${toBookingDate} (credit card ${accountId})`
               );
 
               // Update pagination key for next iteration
@@ -125,16 +125,16 @@ export function useSyncCreditCardTransactions() {
             } while (paginationKey);
 
             console.log(
-              `✅ Completed chunk ${fromBookingDate} to ${toBookingDate} for credit card ${accountId}. Total transactions: ${totalTransactions}`,
+              `✅ Completed chunk ${fromBookingDate} to ${toBookingDate} for credit card ${accountId}. Total transactions: ${totalTransactions}`
             );
-          }),
+          })
         );
 
         console.log(`✅ Completed 1-year sync for credit card ${accountId}`);
       } catch (error) {
         console.error(
           `❌ Error during 1-year sync for credit card ${accountId}:`,
-          error,
+          error
         );
         throw error;
       } finally {
@@ -143,20 +143,20 @@ export function useSyncCreditCardTransactions() {
       }
     },
     onMutate: ({ accountId }: { accountId: string }) => {
-      setSyncingTransactions((prev) => new Set(prev).add(accountId));
-      setCompletedTransactions((prev) => {
+      setSyncingTransactions(prev => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
     },
     onSettled: (_data, _error, { accountId }: { accountId: string }) => {
-      setSyncingTransactions((prev) => {
+      setSyncingTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
-      setCompletedTransactions((prev) => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => new Set(prev).add(accountId));
     },
     onSuccess: (_data, { accountId }: { accountId: string }) => {
       queryClient.invalidateQueries({
@@ -168,18 +168,18 @@ export function useSyncCreditCardTransactions() {
         ["credit-cards"],
         (oldData: SerializedCreditCard[] | undefined) => {
           if (!oldData) return oldData;
-          return oldData.map((creditCard) =>
+          return oldData.map(creditCard =>
             creditCard.id === accountId
               ? { ...creditCard, lastTransactionUpdate: new Date() }
-              : creditCard,
+              : creditCard
           );
-        },
+        }
       );
     },
     onError: (error: Error, { accountId }: { accountId: string }) => {
       console.error(
         `Error syncing transactions for credit card ${accountId}:`,
-        error,
+        error
       );
     },
   });
@@ -188,20 +188,20 @@ export function useSyncCreditCardTransactions() {
     mutationFn: ({ accountId }: { accountId: string }) =>
       syncCreditCardTransactionsApi(accountId),
     onMutate: ({ accountId }: { accountId: string }) => {
-      setSyncingTransactions((prev) => new Set(prev).add(accountId));
-      setCompletedTransactions((prev) => {
+      setSyncingTransactions(prev => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
     },
     onSettled: (_data, _error, { accountId }: { accountId: string }) => {
-      setSyncingTransactions((prev) => {
+      setSyncingTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
-      setCompletedTransactions((prev) => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => new Set(prev).add(accountId));
     },
     onSuccess: (_data, { accountId }: { accountId: string }) => {
       queryClient.invalidateQueries({
@@ -213,18 +213,18 @@ export function useSyncCreditCardTransactions() {
         ["credit-cards"],
         (oldData: SerializedCreditCard[] | undefined) => {
           if (!oldData) return oldData;
-          return oldData.map((creditCard) =>
+          return oldData.map(creditCard =>
             creditCard.id === accountId
               ? { ...creditCard, lastTransactionUpdate: new Date() }
-              : creditCard,
+              : creditCard
           );
-        },
+        }
       );
     },
     onError: (error: Error, { accountId }: { accountId: string }) => {
       console.error(
         `Error syncing transactions for credit card ${accountId}:`,
-        error,
+        error
       );
     },
   });
@@ -233,20 +233,20 @@ export function useSyncCreditCardTransactions() {
     mutationFn: ({ accountId }: { accountId: string }) =>
       syncCreditCardCurrentTransactions(accountId),
     onMutate: ({ accountId }: { accountId: string }) => {
-      setSyncingTransactions((prev) => new Set(prev).add(accountId));
-      setCompletedTransactions((prev) => {
+      setSyncingTransactions(prev => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
     },
     onSettled: (_data, _error, { accountId }: { accountId: string }) => {
-      setSyncingTransactions((prev) => {
+      setSyncingTransactions(prev => {
         const newSet = new Set(prev);
         newSet.delete(accountId);
         return newSet;
       });
-      setCompletedTransactions((prev) => new Set(prev).add(accountId));
+      setCompletedTransactions(prev => new Set(prev).add(accountId));
     },
     onSuccess: (_data, { accountId }: { accountId: string }) => {
       queryClient.invalidateQueries({
@@ -258,18 +258,18 @@ export function useSyncCreditCardTransactions() {
         ["credit-cards"],
         (oldData: SerializedCreditCard[] | undefined) => {
           if (!oldData) return oldData;
-          return oldData.map((creditCard) =>
+          return oldData.map(creditCard =>
             creditCard.id === accountId
               ? { ...creditCard, lastTransactionUpdate: new Date() }
-              : creditCard,
+              : creditCard
           );
-        },
+        }
       );
     },
     onError: (error: Error, { accountId }: { accountId: string }) => {
       console.error(
         `Error syncing current transactions for credit card ${accountId}:`,
-        error,
+        error
       );
     },
   });
@@ -280,7 +280,7 @@ export function useSyncCreditCardTransactions() {
       if (syncingTransactions.has(creditCard.id)) {
         console.log(
           "Already syncing transactions for credit card",
-          creditCard.id,
+          creditCard.id
         );
         return;
       }
@@ -290,13 +290,13 @@ export function useSyncCreditCardTransactions() {
       if (lastSyncTime) {
         const secondsSinceLastSync = differenceInSeconds(
           new Date(),
-          lastSyncTime,
+          lastSyncTime
         );
         if (secondsSinceLastSync < 30) {
           console.log(
             "Rate limit: Please wait before syncing credit card",
             creditCard.id,
-            "again",
+            "again"
           );
           return;
         }
@@ -307,7 +307,7 @@ export function useSyncCreditCardTransactions() {
         : Infinity;
 
       // Update last sync time for this credit card
-      setLastSyncTimes((prev) => {
+      setLastSyncTimes(prev => {
         const newMap = new Map(prev);
         newMap.set(creditCard.id, new Date());
         return newMap;
@@ -321,7 +321,7 @@ export function useSyncCreditCardTransactions() {
       } else {
         console.log(
           "Syncing current transactions for credit card",
-          creditCard.id,
+          creditCard.id
         );
         return syncCurrentTransactionsMutation.mutateAsync({
           accountId: creditCard.id,
@@ -333,7 +333,7 @@ export function useSyncCreditCardTransactions() {
       syncTransactionsMutation,
       syncingTransactions,
       lastSyncTimes,
-    ],
+    ]
   );
 
   const sync1YearCreditCardTransactions = useCallback(
@@ -342,7 +342,7 @@ export function useSyncCreditCardTransactions() {
       if (syncingTransactions.has(creditCard.id)) {
         console.log(
           "Already syncing transactions for credit card",
-          creditCard.id,
+          creditCard.id
         );
         return;
       }
@@ -352,20 +352,20 @@ export function useSyncCreditCardTransactions() {
       if (lastSyncTime) {
         const secondsSinceLastSync = differenceInSeconds(
           new Date(),
-          lastSyncTime,
+          lastSyncTime
         );
         if (secondsSinceLastSync < 30) {
           console.log(
             "Rate limit: Please wait before syncing credit card",
             creditCard.id,
-            "again",
+            "again"
           );
           return;
         }
       }
 
       // Update last sync time for this credit card
-      setLastSyncTimes((prev) => {
+      setLastSyncTimes(prev => {
         const newMap = new Map(prev);
         newMap.set(creditCard.id, new Date());
         return newMap;
@@ -373,13 +373,13 @@ export function useSyncCreditCardTransactions() {
 
       console.log(
         "Syncing 1 year of transactions for credit card",
-        creditCard.id,
+        creditCard.id
       );
       return syncInitialTransactions1YearMutation.mutateAsync({
         accountId: creditCard.id,
       });
     },
-    [syncInitialTransactions1YearMutation, syncingTransactions, lastSyncTimes],
+    [syncInitialTransactions1YearMutation, syncingTransactions, lastSyncTimes]
   );
 
   return {

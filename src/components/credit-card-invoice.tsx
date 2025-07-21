@@ -200,7 +200,7 @@ export function CreditCardInvoice() {
         >
           <TabsList className="mb-4">
             <TabsTrigger value="all">Todos</TabsTrigger>
-            {creditCards.map((card) => (
+            {creditCards.map(card => (
               <TabsTrigger key={card.id} value={card.id}>
                 {card.bankName}
               </TabsTrigger>
@@ -211,7 +211,7 @@ export function CreditCardInvoice() {
             <div className="space-y-6">
               <h3 className="text-lg font-medium">Faturas atuais</h3>
               <div className="space-y-4">
-                {creditCards.map((card) => (
+                {creditCards.map(card => (
                   <div key={card.id} className="rounded-lg border p-4">
                     <div className="flex items-center justify-between mb-4">
                       <div className="flex items-center space-x-4">
@@ -252,7 +252,7 @@ export function CreditCardInvoice() {
                         <span className="text-sm">Vencimento</span>
                         <span className="text-sm">
                           {new Date(
-                            card.currentInvoice.dueDate,
+                            card.currentInvoice.dueDate
                           ).toLocaleDateString("pt-BR")}
                           {card.currentInvoice.status === "open" &&
                             getDaysUntilDue(card.currentInvoice.dueDate) >
@@ -269,7 +269,7 @@ export function CreditCardInvoice() {
                         <span className="text-sm">Fechamento</span>
                         <span className="text-sm">
                           {new Date(
-                            card.currentInvoice.closingDate,
+                            card.currentInvoice.closingDate
                           ).toLocaleDateString("pt-BR")}
                         </span>
                       </div>
@@ -279,7 +279,7 @@ export function CreditCardInvoice() {
                           R${" "}
                           {card.currentInvoice.minimumPayment.toLocaleString(
                             "pt-BR",
-                            { minimumFractionDigits: 2 },
+                            { minimumFractionDigits: 2 }
                           )}
                         </span>
                       </div>
@@ -320,7 +320,7 @@ export function CreditCardInvoice() {
                                     R${" "}
                                     {card.currentInvoice.amount.toLocaleString(
                                       "pt-BR",
-                                      { minimumFractionDigits: 2 },
+                                      { minimumFractionDigits: 2 }
                                     )}
                                   </span>
                                 </div>
@@ -328,7 +328,7 @@ export function CreditCardInvoice() {
                                   <span className="text-sm">Vencimento:</span>
                                   <span className="text-sm">
                                     {new Date(
-                                      card.currentInvoice.dueDate,
+                                      card.currentInvoice.dueDate
                                     ).toLocaleDateString("pt-BR")}
                                   </span>
                                 </div>
@@ -342,7 +342,7 @@ export function CreditCardInvoice() {
                                       "pt-BR",
                                       {
                                         minimumFractionDigits: 2,
-                                      },
+                                      }
                                     )}
                                   </span>
                                 </div>
@@ -360,7 +360,7 @@ export function CreditCardInvoice() {
                                     R${" "}
                                     {card.currentInvoice.amount.toLocaleString(
                                       "pt-BR",
-                                      { minimumFractionDigits: 2 },
+                                      { minimumFractionDigits: 2 }
                                     )}
                                   </span>
                                 </Button>
@@ -378,7 +378,7 @@ export function CreditCardInvoice() {
                                       "pt-BR",
                                       {
                                         minimumFractionDigits: 2,
-                                      },
+                                      }
                                     )}
                                   </span>
                                 </Button>
@@ -403,8 +403,8 @@ export function CreditCardInvoice() {
 
               <h3 className="text-lg font-medium mt-6">Faturas anteriores</h3>
               <div className="space-y-4">
-                {creditCards.flatMap((card) =>
-                  card.previousInvoices.map((invoice) => (
+                {creditCards.flatMap(card =>
+                  card.previousInvoices.map(invoice => (
                     <div
                       key={invoice.id}
                       className="flex items-center justify-between rounded-lg border p-4"
@@ -423,7 +423,7 @@ export function CreditCardInvoice() {
                           <p className="text-sm text-muted-foreground">
                             Vencimento:{" "}
                             {new Date(invoice.dueDate).toLocaleDateString(
-                              "pt-BR",
+                              "pt-BR"
                             )}
                           </p>
                         </div>
@@ -453,13 +453,13 @@ export function CreditCardInvoice() {
                         </Button>
                       </div>
                     </div>
-                  )),
+                  ))
                 )}
               </div>
             </div>
           </TabsContent>
 
-          {creditCards.map((card) => (
+          {creditCards.map(card => (
             <TabsContent key={card.id} value={card.id}>
               <div className="space-y-6">
                 <div className="rounded-lg border p-6">
@@ -498,7 +498,7 @@ export function CreditCardInvoice() {
                         <p className="text-sm font-medium">Vencimento</p>
                         <p className="text-lg">
                           {new Date(
-                            card.currentInvoice.dueDate,
+                            card.currentInvoice.dueDate
                           ).toLocaleDateString("pt-BR")}
                         </p>
                         {card.currentInvoice.status === "open" &&
@@ -515,7 +515,7 @@ export function CreditCardInvoice() {
                         <p className="text-sm font-medium">Fechamento</p>
                         <p className="text-lg">
                           {new Date(
-                            card.currentInvoice.closingDate,
+                            card.currentInvoice.closingDate
                           ).toLocaleDateString("pt-BR")}
                         </p>
                       </div>
@@ -526,7 +526,7 @@ export function CreditCardInvoice() {
                           R${" "}
                           {card.currentInvoice.minimumPayment.toLocaleString(
                             "pt-BR",
-                            { minimumFractionDigits: 2 },
+                            { minimumFractionDigits: 2 }
                           )}
                         </p>
                       </div>
@@ -568,7 +568,7 @@ export function CreditCardInvoice() {
                                   R${" "}
                                   {card.currentInvoice.amount.toLocaleString(
                                     "pt-BR",
-                                    { minimumFractionDigits: 2 },
+                                    { minimumFractionDigits: 2 }
                                   )}
                                 </span>
                               </div>
@@ -576,7 +576,7 @@ export function CreditCardInvoice() {
                                 <span className="text-sm">Vencimento:</span>
                                 <span className="text-sm">
                                   {new Date(
-                                    card.currentInvoice.dueDate,
+                                    card.currentInvoice.dueDate
                                   ).toLocaleDateString("pt-BR")}
                                 </span>
                               </div>
@@ -590,7 +590,7 @@ export function CreditCardInvoice() {
                                     "pt-BR",
                                     {
                                       minimumFractionDigits: 2,
-                                    },
+                                    }
                                   )}
                                 </span>
                               </div>
@@ -606,7 +606,7 @@ export function CreditCardInvoice() {
                                   R${" "}
                                   {card.currentInvoice.amount.toLocaleString(
                                     "pt-BR",
-                                    { minimumFractionDigits: 2 },
+                                    { minimumFractionDigits: 2 }
                                   )}
                                 </span>
                               </Button>
@@ -622,7 +622,7 @@ export function CreditCardInvoice() {
                                     "pt-BR",
                                     {
                                       minimumFractionDigits: 2,
-                                    },
+                                    }
                                   )}
                                 </span>
                               </Button>
@@ -643,7 +643,7 @@ export function CreditCardInvoice() {
 
                 <h3 className="text-lg font-medium mt-6">Faturas anteriores</h3>
                 <div className="space-y-4">
-                  {card.previousInvoices.map((invoice) => (
+                  {card.previousInvoices.map(invoice => (
                     <div
                       key={invoice.id}
                       className="flex items-center justify-between rounded-lg border p-4"
@@ -660,7 +660,7 @@ export function CreditCardInvoice() {
                           <p className="text-sm text-muted-foreground">
                             Vencimento:{" "}
                             {new Date(invoice.dueDate).toLocaleDateString(
-                              "pt-BR",
+                              "pt-BR"
                             )}
                           </p>
                         </div>

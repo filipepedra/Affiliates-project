@@ -125,7 +125,7 @@ export function ExpenseAnalysis({ transactions }: ExpenseAnalysisProps) {
         <CardContent>
           <ResponsiveContainer width="100%" height={300}>
             <BarChart data={dayOfWeekAverages}>
-              <XAxis dataKey="day" tickFormatter={(day) => weekDays[day]} />
+              <XAxis dataKey="day" tickFormatter={day => weekDays[day]} />
               <YAxis />
               <Tooltip formatter={(value: number) => formatCurrency(value)} />
               <Bar dataKey="average" fill="#8884d8" />

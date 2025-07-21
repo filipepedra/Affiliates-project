@@ -20,7 +20,7 @@ export const trackPageView = (url: string) => {
 // Helper function to identify users
 export const identifyUser = (
   email: string,
-  traits?: Record<string, unknown>,
+  traits?: Record<string, unknown>
 ) => {
   if (analytics) {
     analytics.identify(email, traits);
@@ -30,7 +30,7 @@ export const identifyUser = (
 // Helper function to track custom events
 export const trackEvent = (
   event: string,
-  properties?: Record<string, unknown>,
+  properties?: Record<string, unknown>
 ) => {
   if (analytics) {
     analytics.track(event, properties);

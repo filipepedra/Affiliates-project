@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // Get all transactions for a credit card from the database
 export async function GET(
   request: Request,
-  { params }: { params: { accountId: string } },
+  { params }: { params: { accountId: string } }
 ) {
   // Handle authentication and authorization
   let session;
@@ -74,7 +74,7 @@ export async function GET(
   // Serialize and return transactions
   try {
     const serializedTransactions = transactions.map(
-      serializeCreditCardTransaction,
+      serializeCreditCardTransaction
     );
     return NextResponse.json(serializedTransactions);
   } catch (error) {
@@ -86,7 +86,7 @@ export async function GET(
 // Update credit card transactions from Open Finance API
 export async function POST(
   request: Request,
-  { params }: { params: { accountId: string } },
+  { params }: { params: { accountId: string } }
 ) {
   const { accountId } = params;
 
