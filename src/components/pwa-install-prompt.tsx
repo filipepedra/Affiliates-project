@@ -20,16 +20,24 @@ export function PWAInstallPrompt() {
     useState<BeforeInstallPromptEvent>();
   const [isIOS, setIsIOS] = useState(false);
   const [isSafari, setIsSafari] = useState(false);
-
-  const hidePWAInstallPrompt =
-    sessionStorage.getItem("hidePWAInstallPrompt") === "true";
+  const [hidePWAInstallPrompt, setHidePWAInstallPrompt] = useState(false);
 
   const dismissPWAInstallPrompt = () => {
-    sessionStorage.setItem("hidePWAInstallPrompt", "true");
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("hidePWAInstallPrompt", "true");
+      setHidePWAInstallPrompt(true);
+    }
     setShowPrompt(false);
   };
 
   useEffect(() => {
+    // Check sessionStorage on client side only
+    if (typeof window !== "undefined") {
+      const hidePrompt =
+        sessionStorage.getItem("hidePWAInstallPrompt") === "true";
+      setHidePWAInstallPrompt(hidePrompt);
+    }
+
     // Check if on iOS
     const isIOSDevice =
       /iPad|iPhone|iPod/.test(navigator.userAgent) &&

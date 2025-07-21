@@ -7,6 +7,9 @@ export function SplashScreen() {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
+    // Ensure we're on the client side
+    if (typeof window === "undefined") return;
+
     // Only show splash screen in standalone mode (PWA)
     const isStandalone = window.matchMedia(
       "(display-mode: standalone)"
