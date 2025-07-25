@@ -1,4 +1,5 @@
 import axios from "axios";
+import { TokenManagerStatus } from "./openFinanceTokenManager";
 
 const user = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_ID;
 const pwd = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_SECRET;
@@ -33,18 +34,74 @@ class TokenManager {
   private expiresAt: number | null = null;
   private refreshTimeoutId: NodeJS.Timeout | null = null;
 
+  // Retry and error tracking
+  private retryCount: number = 0;
+  private lastError: string | null = null;
+  private isRefreshing: boolean = false;
+  private static readonly MAX_RETRIES = 3;
+
   // Buffer time (in ms) before token expiration to trigger refresh
   private static REFRESH_BUFFER = 60000; // 1 minute
 
+  private async sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  private calculateRetryDelay(attempt: number): number {
+    // Simple exponential backoff: 1s, 2s, 4s
+    return Math.min(1000 * Math.pow(2, attempt), 8000);
+  }
+
   private async refreshToken(): Promise<void> {
+    if (this.isRefreshing) {
+      return; // Prevent concurrent refreshes
+    }
+
+    this.isRefreshing = true;
+    let lastError: Error | null = null;
+
     try {
-      const response = await requestConsentToken();
-      this.setTokenFromResponse(response);
-    } catch (error) {
-      console.error("Failed to refresh token:", error);
-      // Clear invalid token state
+      for (let attempt = 0; attempt <= TokenManager.MAX_RETRIES; attempt++) {
+        try {
+          console.log(
+            `[BasicTokenManager] Refreshing token (attempt ${attempt + 1}/${TokenManager.MAX_RETRIES + 1})`
+          );
+
+          const response = await requestConsentToken();
+          this.setTokenFromResponse(response);
+          this.retryCount = 0; // Reset on success
+          this.lastError = null;
+          console.log(`[BasicTokenManager] ✅ Token refreshed successfully`);
+          return;
+        } catch (error) {
+          lastError = error as Error;
+          this.retryCount = attempt + 1;
+          this.lastError = lastError.message;
+
+          console.error(
+            `[BasicTokenManager] ❌ Token refresh failed (attempt ${attempt + 1}):`,
+            error
+          );
+
+          // Check if we should retry
+          if (attempt < TokenManager.MAX_RETRIES) {
+            const delay = this.calculateRetryDelay(attempt);
+            console.log(`[BasicTokenManager] ⏳ Retrying in ${delay}ms...`);
+            await this.sleep(delay);
+          }
+        }
+      }
+
+      // All retries exhausted
+      console.error(`[BasicTokenManager] ❌ All token refresh attempts failed`);
       this.token = null;
       this.expiresAt = null;
+
+      throw new Error(
+        `Failed to refresh basic token after ${TokenManager.MAX_RETRIES + 1} attempts: ${lastError?.message}`
+      );
+    } finally {
+      this.isRefreshing = false;
     }
   }
 
@@ -58,7 +115,19 @@ class TokenManager {
     if (this.refreshTimeoutId) {
       clearTimeout(this.refreshTimeoutId);
     }
-    this.refreshTimeoutId = setTimeout(() => this.refreshToken(), expiresIn);
+    this.refreshTimeoutId = setTimeout(
+      () => this.performBackgroundRefresh(),
+      expiresIn
+    );
+  }
+
+  private async performBackgroundRefresh(): Promise<void> {
+    try {
+      await this.refreshToken();
+    } catch (error) {
+      console.error(`[BasicTokenManager] Background refresh failed:`, error);
+      // Don't throw here, let the next getToken() call handle it
+    }
   }
 
   public async getToken(): Promise<string> {
@@ -68,10 +137,37 @@ class TokenManager {
     }
 
     if (!this.token) {
-      throw new Error("Failed to obtain valid token");
+      throw new Error(`Failed to obtain valid basic token: ${this.lastError}`);
     }
 
     return this.token;
+  }
+
+  public async forceRefresh(): Promise<void> {
+    console.log(`[BasicTokenManager] 🔄 Force refreshing token...`);
+
+    // Clear current token state
+    this.token = null;
+    this.expiresAt = null;
+    if (this.refreshTimeoutId) {
+      clearTimeout(this.refreshTimeoutId);
+      this.refreshTimeoutId = null;
+    }
+
+    // Perform refresh
+    await this.refreshToken();
+  }
+
+  public getStatus(): TokenManagerStatus {
+    const now = Date.now();
+    return {
+      hasToken: !!this.token,
+      expiresAt: this.expiresAt,
+      timeUntilExpiry: this.expiresAt ? this.expiresAt - now : null,
+      retryCount: this.retryCount,
+      lastError: this.lastError,
+      isRefreshing: this.isRefreshing,
+    };
   }
 
   // Cleanup method to clear timeout when needed
@@ -80,6 +176,7 @@ class TokenManager {
       clearTimeout(this.refreshTimeoutId);
       this.refreshTimeoutId = null;
     }
+    this.isRefreshing = false;
   }
 }
 

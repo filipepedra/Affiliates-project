@@ -50,7 +50,7 @@ export const sync1year = async <T>(
     const response = await syncFn(accountId, {
       fromBookingDate,
       toBookingDate,
-      page: 1,
+      page,
       pageSize: 100,
       next,
     });
