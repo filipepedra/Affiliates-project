@@ -13,6 +13,7 @@ import {
   serializeCreditCardTransaction,
   SerializedCreditCardTransaction,
 } from "@/lib/serializers/credit-card-transaction";
+import { logOpenFinanceError } from "@/open-finance/helper";
 
 // Sync credit card bill transactions from the Open Finance API to the database
 export async function POST(
@@ -110,8 +111,8 @@ export async function POST(
       `[${uniqueId}] ✅ Found ${apiTransactions.length} bill transactions from API`
     );
   } catch (error) {
-    console.error(
-      `[${uniqueId}] [Open Finance Error] Error fetching bill transactions from API:`,
+    logOpenFinanceError(
+      `[${uniqueId}] Error fetching bill transactions from API`,
       error
     );
     return new NextResponse(

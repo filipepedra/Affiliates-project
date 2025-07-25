@@ -7,6 +7,7 @@ import {
   serializeCreditCard,
   SerializedCreditCard,
 } from "@/lib/serializers/credit-card";
+import { logOpenFinanceError } from "@/open-finance/helper";
 
 const syncCreditCardsSchema = z.object({
   consentId: z.string(),
@@ -81,10 +82,7 @@ export async function POST(request: Request) {
     apiCreditCards = await creditCardsApi.getAllCreditCards(consentId);
     console.log(`✅ Found ${apiCreditCards.length} credit cards from API`);
   } catch (error) {
-    console.error(
-      "[Open Finance Error] Error fetching credit cards from API:",
-      error
-    );
+    logOpenFinanceError("Error fetching credit cards from API", error);
     return new NextResponse(
       "[Open Finance Error] Error fetching credit cards",
       { status: 500 }
@@ -106,8 +104,8 @@ export async function POST(request: Request) {
           const creditCardDetails = await creditCardsApi
             .getCreditCardById(consentId, apiCreditCard.creditCardAccountId)
             .catch(error => {
-              console.error(
-                `[Open Finance Error] ❌ Error fetching credit card details for ID: ${apiCreditCard.creditCardAccountId}:`,
+              logOpenFinanceError(
+                `❌ Error fetching credit card details for ID: ${apiCreditCard.creditCardAccountId}`,
                 error
               );
               return null;

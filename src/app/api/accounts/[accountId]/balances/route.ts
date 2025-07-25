@@ -3,6 +3,7 @@ import { accountsApi } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { serializeAccount } from "@/lib/serializers/account";
+import { logOpenFinanceError } from "@/open-finance/helper";
 
 // Force dynamic route generation
 export const dynamic = "force-dynamic";
@@ -56,8 +57,8 @@ export async function POST(
   try {
     balance = await accountsApi.getBalance(account.consentId, accountId);
   } catch (error) {
-    console.error(
-      `[Open Finance Error] Error fetching balance for account ${accountId}:`,
+    logOpenFinanceError(
+      `Error fetching balance for account ${accountId}`,
       error
     );
     return new NextResponse("[Open Finance Error] Error fetching balance", {

@@ -19,6 +19,11 @@ export function MainNav() {
       label: "Contas",
       active: pathname === "/contas",
     },
+    {
+      href: "/extrato",
+      label: "Extrato",
+      active: pathname === "/extrato",
+    },
     // {
     //   href: "/cartoes",
     //   label: "Cartões",

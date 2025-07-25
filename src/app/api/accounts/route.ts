@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeAccount } from "@/lib/serializers/account";
+import { logOpenFinanceError } from "@/open-finance/helper";
 // import { ConsentStatus } from "@prisma/client";
 
 const syncAccountsSchema = z.object({
@@ -79,10 +80,7 @@ export async function POST(request: Request) {
     apiAccounts = await accountsApi.getAllAccounts(consentId);
     console.log(`✅ Found ${apiAccounts.length} accounts from API`);
   } catch (error) {
-    console.error(
-      "[Open Finance Error] Error fetching accounts from API:",
-      error
-    );
+    logOpenFinanceError("Error fetching accounts from API", error);
     return new NextResponse("[Open Finance Error] Error fetching accounts", {
       status: 500,
     });
@@ -101,8 +99,8 @@ export async function POST(request: Request) {
             accountsApi
               .getAccountById(consentId, apiAccount.accountId)
               .catch(error => {
-                console.error(
-                  `[Open Finance Error] ❌ Error fetching account details for ID: ${apiAccount.accountId}:`,
+                logOpenFinanceError(
+                  `❌ Error fetching account details for ID: ${apiAccount.accountId}`,
                   error
                 );
                 return null;
@@ -110,8 +108,8 @@ export async function POST(request: Request) {
             accountsApi
               .getBalance(consentId, apiAccount.accountId)
               .catch(error => {
-                console.error(
-                  `[Open Finance Error] ❌ Error fetching balance for ID: ${apiAccount.accountId}:`,
+                logOpenFinanceError(
+                  `❌ Error fetching balance for ID: ${apiAccount.accountId}`,
                   error
                 );
                 return null;

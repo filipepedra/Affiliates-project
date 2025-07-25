@@ -5,6 +5,7 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeConsent } from "@/lib/serializers";
 import { isAfter } from "date-fns";
+import { logOpenFinanceError } from "@/open-finance/helper";
 
 const syncConsentsSchema = z.object({
   cpf: z
@@ -72,10 +73,7 @@ export async function POST(request: Request) {
   try {
     apiConsents = await getConsentList(cpf);
   } catch (error) {
-    console.error(
-      "[Open Finance Error] Error fetching consents from API:",
-      error
-    );
+    logOpenFinanceError("Error fetching consents from API", error);
     return new NextResponse("[Open Finance Error] Error fetching consents", {
       status: 500,
     });

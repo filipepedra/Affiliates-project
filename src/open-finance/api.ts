@@ -2,6 +2,7 @@ import axios from "axios";
 import { tokenManager } from "./tokenManager";
 import { openFinanceTokenManager } from "./openFinanceTokenManager";
 import queryString from "query-string";
+import { logOpenFinanceError } from "./helper";
 
 const baseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
 const consentBaseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT;
@@ -47,7 +48,7 @@ export async function createJourney(
     );
     return data;
   } catch (error) {
-    console.error("[createJourney] Error creating journey", error);
+    logOpenFinanceError("createJourney", error);
     throw error;
   }
 }
@@ -94,7 +95,7 @@ export async function getConsentList(cpf: string) {
 
     return data;
   } catch (error) {
-    console.error("[getConsentList] Error fetching consent list", error);
+    logOpenFinanceError("getConsentList", error);
     throw error;
   }
 }
@@ -111,7 +112,7 @@ export async function revokeConsent(consentId: string) {
       }
     );
   } catch (error) {
-    console.error("[revokeConsent] Error revoking consent", error);
+    logOpenFinanceError("revokeConsent", error);
     throw error;
   }
 }
@@ -142,7 +143,7 @@ export async function getAvailableResources(consentId: string) {
     );
     return data;
   } catch (error) {
-    console.error("[getAvailableResources] Error fetching resources", error);
+    logOpenFinanceError("getAvailableResources", error);
     throw error;
   }
 }
@@ -217,10 +218,7 @@ export const accountsApi = {
       );
       return data.data;
     } catch (error) {
-      console.error(
-        "[accountsApi.getAllAccounts] Error fetching accounts",
-        error
-      );
+      logOpenFinanceError("accountsApi.getAllAccounts", error);
       throw error;
     }
   },
@@ -239,10 +237,7 @@ export const accountsApi = {
       );
       return data.data;
     } catch (error) {
-      console.error(
-        "[accountsApi.getAccountById] Error fetching account",
-        error
-      );
+      logOpenFinanceError("accountsApi.getAccountById", error);
       throw error;
     }
   },
@@ -262,10 +257,7 @@ export const accountsApi = {
       );
       return data.data;
     } catch (error) {
-      console.error(
-        "[accountsApi.getAccountBalance] Error fetching account balance",
-        error
-      );
+      logOpenFinanceError("accountsApi.getAccountBalance", error);
       throw error;
     }
   },
@@ -294,10 +286,7 @@ export const accountsApi = {
       );
       return data;
     } catch (error) {
-      console.error(
-        "[accountsApi.getTransactions] Error fetching transactions",
-        error
-      );
+      logOpenFinanceError("accountsApi.getTransactions", error);
       throw error;
     }
   },
@@ -319,10 +308,7 @@ export const accountsApi = {
       );
       return data;
     } catch (error) {
-      console.error(
-        "[accountsApi.getTransactionsCurrent] Error fetching current transactions",
-        error
-      );
+      logOpenFinanceError("accountsApi.getTransactionsCurrent", error);
       throw error;
     }
   },
@@ -450,10 +436,7 @@ export const creditCardsApi = {
       console.log(`✅ Found ${data.data.length} credit cards from API`);
       return data.data;
     } catch (error) {
-      console.error(
-        "[creditCardsApi.getAllCreditCards] Error fetching credit cards",
-        error
-      );
+      logOpenFinanceError("creditCardsApi.getAllCreditCards", error);
       throw error;
     }
   },
@@ -472,10 +455,7 @@ export const creditCardsApi = {
       );
       return data.data;
     } catch (error) {
-      console.error(
-        "[creditCardsApi.getCreditCardById] Error fetching credit card",
-        error
-      );
+      logOpenFinanceError("creditCardsApi.getCreditCardById", error);
       throw error;
     }
   },
@@ -494,10 +474,7 @@ export const creditCardsApi = {
       );
       return data.data;
     } catch (error) {
-      console.error(
-        "[creditCardsApi.getBills] Error fetching credit card bills",
-        error
-      );
+      logOpenFinanceError("creditCardsApi.getBills", error);
       throw error;
     }
   },
@@ -520,10 +497,7 @@ export const creditCardsApi = {
       );
       return data.data;
     } catch (error) {
-      console.error(
-        "[creditCardsApi.getBillTransactions] Error fetching credit card bill transactions",
-        error
-      );
+      logOpenFinanceError("creditCardsApi.getBillTransactions", error);
       throw error;
     }
   },
@@ -542,10 +516,7 @@ export const creditCardsApi = {
       );
       return data.data;
     } catch (error) {
-      console.error(
-        "[creditCardsApi.getLimits] Error fetching credit card limits",
-        error
-      );
+      logOpenFinanceError("creditCardsApi.getLimits", error);
       throw error;
     }
   },
@@ -577,10 +548,7 @@ export const creditCardsApi = {
       );
       return data;
     } catch (error) {
-      console.error(
-        "[creditCardsApi.getAllTransactions] Error fetching credit card transactions",
-        error
-      );
+      logOpenFinanceError("creditCardsApi.getAllTransactions", error);
       throw error;
     }
   },
@@ -605,10 +573,7 @@ export const creditCardsApi = {
       );
       return data;
     } catch (error) {
-      console.error(
-        "[creditCardsApi.getCurrentTransactions] Error fetching current credit card transactions",
-        error
-      );
+      logOpenFinanceError("creditCardsApi.getCurrentTransactions", error);
       throw error;
     }
   },

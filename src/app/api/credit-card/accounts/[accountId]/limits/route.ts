@@ -7,6 +7,7 @@ import {
   serializeCreditCardLimits,
   SerializedCreditCardLimits,
 } from "@/lib/serializers/credit-card-limits";
+import { logOpenFinanceError } from "@/open-finance/helper";
 
 const syncLimitsSchema = z.object({
   consentId: z.string(),
@@ -107,10 +108,7 @@ export async function POST(
     apiLimits = await creditCardsApi.getLimits(consentId, accountId);
     console.log(`✅ Found ${apiLimits.length} limits from API`);
   } catch (error) {
-    console.error(
-      "[Open Finance Error] Error fetching limits from API:",
-      error
-    );
+    logOpenFinanceError("Error fetching limits from API", error);
     return new NextResponse("[Open Finance Error] Error fetching limits", {
       status: 500,
     });

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeCreditCard } from "@/lib/serializers/credit-card";
+import { logOpenFinanceError } from "@/open-finance/helper";
 
 const syncCreditCardSchema = z.object({
   consentId: z.string(),
@@ -101,10 +102,7 @@ export async function POST(
     );
     console.log("✅ Found credit card from API");
   } catch (error) {
-    console.error(
-      "[Open Finance Error] Error fetching credit card from API:",
-      error
-    );
+    logOpenFinanceError("Error fetching credit card from API", error);
     return new NextResponse("[Open Finance Error] Error fetching credit card", {
       status: 500,
     });
