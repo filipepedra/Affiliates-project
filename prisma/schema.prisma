@@ -84,8 +84,14 @@ enum CreditCardTransactionOtherCreditsType {
   OUTROS
 }
 
+enum AccessLevel {
+  USER
+  ADMIN
+}
+
 model User {
   id                     String                  @id @default(cuid())
+  accessLevel            AccessLevel             @default(USER)
   clerkId                String                  @unique
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
@@ -134,17 +140,17 @@ model Account {
 
 model Transaction {
   // Internal ID
-  id                             String                     @id @default(cuid())
+  id                             String                      @id @default(cuid())
   // External ID
-  transactionId                  String                     @unique
-  createdAt                      DateTime                   @default(now())
-  updatedAt                      DateTime                   @updatedAt
+  transactionId                  String                      @unique
+  createdAt                      DateTime                    @default(now())
+  updatedAt                      DateTime                    @updatedAt
   completedAuthorisedPaymentType String
   creditDebitType                TransactionCreditDebitType
   transactionName                String
   type                           String
   amount                         Float
-  currency                       String                     @default("BRL")
+  currency                       String                      @default("BRL")
   transactionDateTime            DateTime
   // Party (counterpart) information
   partieCnpjCpf                  String?
@@ -155,9 +161,11 @@ model Transaction {
   partieCheckDigit               String?
   // Relations
   accountId                      String
-  account                        Account                    @relation(fields: [accountId], references: [accountId])
+  account                        Account                     @relation(fields: [accountId], references: [accountId])
   userId                         String?
-  User                           User?                      @relation(fields: [userId], references: [id])
+  User                           User?                       @relation(fields: [userId], references: [id])
+
+  @@index([userId, transactionDateTime])
 }
 
 model Consent {
@@ -308,6 +316,8 @@ model CreditCardTransaction {
   bill                        CreditCardBill?                        @relation(fields: [billId], references: [billId])
   userId                      String
   user                        User                                   @relation(fields: [userId], references: [id])
+
+  @@index([userId, transactionDateTime])
 }
 
 model CreditCardLimits {
