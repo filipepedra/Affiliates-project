@@ -60,7 +60,6 @@ function restoreToLocalDatabase(dumpFile: string) {
     const psqlCommand = [
       "psql",
       `--dbname="${localUrl}"`,
-      "--verbose",
       `--file="${dumpFile}"`,
     ].join(" ");
 

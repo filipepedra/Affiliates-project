@@ -11,6 +11,7 @@ import {
 } from "./serializers";
 import queryString from "query-string";
 import { Links } from "@/open-finance/api";
+import { SyncSummary } from "./cron-sync";
 
 export const api = axios.create({
   baseURL: "/api",
@@ -33,6 +34,19 @@ export const setupUser = async (data: SetupUserData) => {
 // Get current user
 export const getCurrentUser = async () => {
   const response = await api.get<SerializedUser>("/users");
+  return response.data;
+};
+
+export interface SyncAllAccountsResponse extends SyncSummary {
+  triggeredBy: string;
+  type: "manual";
+}
+
+// Sync all accounts
+export const syncAllAccounts = async () => {
+  const response = await api.post<SyncAllAccountsResponse>(
+    "/cron/sync-transactions-manual"
+  );
   return response.data;
 };
 

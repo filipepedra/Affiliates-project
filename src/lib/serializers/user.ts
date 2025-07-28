@@ -1,3 +1,4 @@
+import { AccessLevel } from "@prisma/client";
 import { z } from "zod";
 
 export const UserSchema = z
@@ -9,6 +10,7 @@ export const UserSchema = z
     cpf: z.string(),
     createdAt: z.date(),
     updatedAt: z.date(),
+    accessLevel: z.nativeEnum(AccessLevel),
   })
   .transform(user => ({
     id: user.id,
@@ -19,6 +21,7 @@ export const UserSchema = z
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
     cpfNumbers: user.cpf.replace(/\D/g, ""),
+    accessLevel: user.accessLevel,
   }));
 
 export type SerializedUser = z.infer<typeof UserSchema>;

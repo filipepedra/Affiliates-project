@@ -7,15 +7,22 @@ import { Logo } from "@/components/logo";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { SplashScreen } from "@/components/splash-screen";
 import { NetworkStatus } from "@/components/network-status";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { UserButton } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { AccessLevel } from "@prisma/client";
+import { Button } from "./ui/button";
+import { RefreshCw } from "lucide-react";
+import { syncAllAccounts } from "@/lib/api";
+import { toast } from "@/hooks/use-toast";
 
 interface DashboardShellProps {
   children: React.ReactNode;
 }
 
 export function DashboardShell({ children }: DashboardShellProps) {
+  const { user } = useCurrentUser();
   const pathname = usePathname();
   const hideMobileNavInPages = [
     "/welcome",
@@ -23,6 +30,35 @@ export function DashboardShell({ children }: DashboardShellProps) {
     "/conectar-banco/callback",
   ];
   const showMobileNav = !hideMobileNavInPages.includes(pathname);
+  const [disabledSync, setDisabledSync] = useState(false);
+
+  const handleSyncAllAccounts = async () => {
+    try {
+      setDisabledSync(true);
+      const response = await syncAllAccounts();
+
+      if (response.status === "completed") {
+        toast({
+          title: "Sincronização concluída",
+          description: response.message,
+        });
+      } else {
+        toast({
+          title: "Erro ao sincronizar todas as contas",
+          description: response.message,
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: "Erro ao sincronizar todas as contas",
+        description:
+          error instanceof Error ? error.message : "Erro desconhecido",
+        variant: "destructive",
+      });
+    }
+  };
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -33,6 +69,20 @@ export function DashboardShell({ children }: DashboardShellProps) {
             <Logo />
           </div>
           <MainNav />
+          {user?.accessLevel === AccessLevel.ADMIN && (
+            <Button
+              className="w-auto px-2"
+              variant="outline"
+              size="icon"
+              onClick={handleSyncAllAccounts}
+              disabled={disabledSync}
+            >
+              <RefreshCw className="w-4 h-4" />
+              {disabledSync
+                ? "Refresh page to resync"
+                : "ADMIN: Sync ALL accounts"}
+            </Button>
+          )}
           <UserButton />
         </div>
       </header>
