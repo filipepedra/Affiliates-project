@@ -1,4 +1,9 @@
 {
   "buildCommand": "prisma generate && prisma db push && next build",
-  "installCommand": "npm install"
+  "installCommand": "npm install",
+  "functions": {
+    "src/app/api/cron/sync-transactions-manual/route.ts": {
+      "maxDuration": 60
+    }
+  }
 }
