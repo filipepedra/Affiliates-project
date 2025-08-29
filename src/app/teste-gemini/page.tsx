@@ -7,10 +7,34 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
 export default function TesteGeminiPage() {
-  const [prompt, setPrompt] = useState("");
+  const [transactionName, setTransactionName] = useState("");
   const [response, setResponse] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // Função para construir o prompt padrão com as categorias
+  const getDefaultPrompt = (customText: string) => {
+    return `Essas são as categorias:
+- Contas
+- Assinaturas
+- Delivery
+- Saúde
+- Serviços
+- Restaurantes e bares
+- Mercado
+- Cuidados pessoais
+- Compras
+- Transporte
+- Lazer
+- Viagens
+- Presentes e doações
+- Serviços financeiros
+- Impostos
+- Educação
+- Despesas não categorizadas
+
+Indique a qual categoria esse nome de transação pertence: "${customText}"`;
+  };
 
   const testGemini = async () => {
     try {
@@ -18,10 +42,14 @@ export default function TesteGeminiPage() {
       setResponse("");
       setError("");
 
+      // Se não houver texto personalizado, usar um exemplo padrão
+      const customText = transactionName.trim() || "Exemplo de transação";
+      const fullPrompt = getDefaultPrompt(customText);
+
       const res = await fetch("/api/test-gemini", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: prompt || "Olá, teste!" }),
+        body: JSON.stringify({ prompt: fullPrompt }),
       });
 
       const data = await res.json();
@@ -63,33 +91,35 @@ export default function TesteGeminiPage() {
     <div className="container mx-auto p-8">
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="text-center">
-          <h1 className="text-4xl font-bold mb-2">🧪 Teste do Gemini</h1>
-          <p className="text-muted-foreground">
-            Teste a API do Google Gemini de forma simples e direta
-          </p>
+          <h1 className="text-4xl font-bold mb-2">🧪 Teste categorizador</h1>
         </div>
 
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <span>🚀 Teste Personalizado</span>
+              <span>🚀 Teste de Categorização</span>
               <Badge variant="secondary">POST /api/test-gemini</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Input
-              value={prompt}
-              onChange={e => setPrompt(e.target.value)}
-              placeholder="Digite algo para testar (opcional)"
-              disabled={isLoading}
-            />
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Nome da Transação:
+              </label>
+              <Input
+                value={transactionName}
+                onChange={e => setTransactionName(e.target.value)}
+                placeholder="Ex: Drogaria São Paulo, Uber, Netflix..."
+                disabled={isLoading}
+              />
+            </div>
 
             <Button
               onClick={testGemini}
               disabled={isLoading}
               className="w-full"
             >
-              {isLoading ? "⏳ Testando..." : "🧠 Testar Gemini"}
+              {isLoading ? "⏳ Categorizando..." : "🧠 Categorizar Transação"}
             </Button>
           </CardContent>
         </Card>
@@ -128,7 +158,7 @@ export default function TesteGeminiPage() {
           <Card className="border-green-200 bg-green-50">
             <CardContent className="pt-6">
               <div className="text-green-700">
-                <h4 className="font-semibold mb-2">✅ Resposta do Gemini:</h4>
+                <h4 className="font-semibold mb-2">✅ Retorno do Gemini:</h4>
                 <div className="p-4 bg-white rounded border">
                   <p className="whitespace-pre-wrap">{response}</p>
                 </div>
@@ -142,16 +172,35 @@ export default function TesteGeminiPage() {
             <div className="text-blue-700">
               <h4 className="font-semibold mb-2">💡 Como usar:</h4>
               <ul className="list-disc list-inside space-y-1 text-sm">
+                <li>Digite o nome de uma transação no campo acima</li>
                 <li>
-                  Digite um prompt personalizado e clique em "Testar Gemini"
+                  Clique em "Categorizar Transação" para obter a categoria
                 </li>
-                <li>Ou use o "Teste Rápido" para uma resposta padrão</li>
+                <li>
+                  O Gemini analisará e indicará a categoria mais apropriada
+                </li>
+                <li>Use o "Teste Rápido" para uma resposta padrão</li>
                 <li>Verifique o console do navegador para logs detalhados</li>
-                <li>Verifique o terminal para logs do servidor</li>
               </ul>
             </div>
           </CardContent>
         </Card>
+
+        {/* Preview do prompt que será enviado */}
+        {transactionName.trim() && (
+          <Card className="bg-gray-50 border-gray-200">
+            <CardContent className="pt-6">
+              <div className="text-gray-700">
+                <h4 className="font-semibold mb-2">👀 Preview do Prompt:</h4>
+                <div className="p-4 bg-white rounded border text-sm">
+                  <p className="whitespace-pre-wrap">
+                    {getDefaultPrompt(transactionName.trim())}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );
