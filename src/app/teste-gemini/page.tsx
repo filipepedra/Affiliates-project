@@ -8,13 +8,48 @@ import { Badge } from "@/components/ui/badge";
 
 export default function TesteGeminiPage() {
   const [transactionName, setTransactionName] = useState("");
+  const [mccCode, setMccCode] = useState("");
   const [response, setResponse] = useState("");
+  const [mccResponse, setMccResponse] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Função para construir o prompt padrão com as categorias
-  const getDefaultPrompt = (customText: string) => {
-    return `Essas são as categorias:
+  // Função categorizar a transação pelo nome
+  const getCategoryByTransactionNamePrompt = (customText: string) => {
+    return `1. Indique a qual categoria esse nome de transação pertence: "${customText}", essas são as categorias:
+- Contas
+- Assinaturas
+- Delivery
+- Saúde
+- Serviços
+- Restaurantes e bares
+- Mercado
+- Cuidados pessoais
+- Compras
+- Transporte
+- Lazer
+- Viagens
+- Presentes e doações
+- Serviços financeiros
+- Impostos
+- Educação
+- Despesas não categorizadas
+2. Avalie a confiança dessa categorização em uma escala de 0 a 1.
+3. Faça uma breve explicação de por que essa categoria foi escolhida.
+
+Responda somente com esse JSON e nada mais:
+{
+  "categoryName": "Category Name",
+  "confidence": 0.85,
+  "reasoning": "Brief explanation of why this category was chosen"
+}`;
+  };
+
+  // Função para categorizar a transação pelo código MCC
+  const getCategoryByMccPrompt = (mccCode: string) => {
+    return `Faça a avaliação de uma transação de cartão de crédito baseada no seu código MCC:
+    1. Consulte a definição desse código MCC: "${mccCode}"
+    2. Encaixe essa definição em uma das categorias abaixo:
 - Contas
 - Assinaturas
 - Delivery
@@ -33,18 +68,28 @@ export default function TesteGeminiPage() {
 - Educação
 - Despesas não categorizadas
 
-Indique a qual categoria esse nome de transação pertence: "${customText}"`;
+3. Avalie a confiança dessa categorização em uma escala de 0 a 1.
+4. Faça uma breve explicação de por que essa categoria foi escolhida.
+
+Responda somente com esse JSON e nada mais:
+{
+  "definition": "Definição do código MCC",
+  "categoryName": "Category Name",
+  "confidence": 0.85,
+  "reasoning": "Brief explanation of why this category was chosen"
+}`;
   };
 
   const testGemini = async () => {
     try {
       setIsLoading(true);
       setResponse("");
+      setMccResponse("");
       setError("");
 
       // Se não houver texto personalizado, usar um exemplo padrão
       const customText = transactionName.trim() || "Exemplo de transação";
-      const fullPrompt = getDefaultPrompt(customText);
+      const fullPrompt = getCategoryByTransactionNamePrompt(customText);
 
       const res = await fetch("/api/test-gemini", {
         method: "POST",
@@ -58,6 +103,23 @@ Indique a qual categoria esse nome de transação pertence: "${customText}"`;
         setResponse(data.response);
       } else {
         setError(data.error);
+      }
+
+      // Se houver código MCC, enviar para categorização também
+      if (mccCode.trim()) {
+        const mccPrompt = getCategoryByMccPrompt(mccCode.trim());
+
+        const mccRes = await fetch("/api/test-gemini", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: mccPrompt }),
+        });
+
+        const mccData = await mccRes.json();
+
+        if (mccData.success) {
+          setMccResponse(mccData.response);
+        }
       }
     } catch (error) {
       setError(`Erro na requisição: ${error}`);
@@ -114,6 +176,22 @@ Indique a qual categoria esse nome de transação pertence: "${customText}"`;
               />
             </div>
 
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Código MCC:
+              </label>
+              <Input
+                value={mccCode}
+                onChange={e => setMccCode(e.target.value)}
+                placeholder="Ex: 5912, 5814, 5541..."
+                disabled={isLoading}
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                Código MCC (Merchant Category Code) - opcional, ajuda na
+                categorização
+              </p>
+            </div>
+
             <Button
               onClick={testGemini}
               disabled={isLoading}
@@ -158,7 +236,9 @@ Indique a qual categoria esse nome de transação pertence: "${customText}"`;
           <Card className="border-green-200 bg-green-50">
             <CardContent className="pt-6">
               <div className="text-green-700">
-                <h4 className="font-semibold mb-2">✅ Retorno do Gemini:</h4>
+                <h4 className="font-semibold mb-2">
+                  ✅ Retorno do Gemini [Nome da transação]:
+                </h4>
                 <div className="p-4 bg-white rounded border">
                   <p className="whitespace-pre-wrap">{response}</p>
                 </div>
@@ -167,36 +247,55 @@ Indique a qual categoria esse nome de transação pertence: "${customText}"`;
           </Card>
         )}
 
-        <Card className="bg-blue-50 border-blue-200">
-          <CardContent className="pt-6">
-            <div className="text-blue-700">
-              <h4 className="font-semibold mb-2">💡 Como usar:</h4>
-              <ul className="list-disc list-inside space-y-1 text-sm">
-                <li>Digite o nome de uma transação no campo acima</li>
-                <li>
-                  Clique em "Categorizar Transação" para obter a categoria
-                </li>
-                <li>
-                  O Gemini analisará e indicará a categoria mais apropriada
-                </li>
-                <li>Use o "Teste Rápido" para uma resposta padrão</li>
-                <li>Verifique o console do navegador para logs detalhados</li>
-              </ul>
-            </div>
-          </CardContent>
-        </Card>
+        {mccResponse && (
+          <Card className="border-green-200 bg-green-50">
+            <CardContent className="pt-6">
+              <div className="text-green-700">
+                <h4 className="font-semibold mb-2">
+                  ✅ Retorno Gemini [Código MCC]:
+                </h4>
+                <div className="p-4 bg-white rounded border">
+                  <p className="whitespace-pre-wrap">{mccResponse}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
-        {/* Preview do prompt que será enviado */}
-        {transactionName.trim() && (
+        {/* Preview dos prompts que serão enviados */}
+        {(transactionName.trim() || mccCode.trim()) && (
           <Card className="bg-gray-50 border-gray-200">
             <CardContent className="pt-6">
               <div className="text-gray-700">
-                <h4 className="font-semibold mb-2">👀 Preview do Prompt:</h4>
-                <div className="p-4 bg-white rounded border text-sm">
-                  <p className="whitespace-pre-wrap">
-                    {getDefaultPrompt(transactionName.trim())}
-                  </p>
-                </div>
+                <h4 className="font-semibold mb-2">👀 Prompts:</h4>
+
+                {transactionName.trim() && (
+                  <div className="mb-4">
+                    <h5 className="font-medium text-gray-600 mb-2">
+                      📝 Prompt para Nome da Transação:
+                    </h5>
+                    <div className="p-4 bg-white rounded border text-sm">
+                      <p className="whitespace-pre-wrap">
+                        {getCategoryByTransactionNamePrompt(
+                          transactionName.trim()
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {mccCode.trim() && (
+                  <div>
+                    <h5 className="font-medium text-gray-600 mb-2">
+                      🔢 Prompt para Código MCC:
+                    </h5>
+                    <div className="p-4 bg-white rounded border text-sm">
+                      <p className="whitespace-pre-wrap">
+                        {getCategoryByMccPrompt(mccCode.trim())}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>
