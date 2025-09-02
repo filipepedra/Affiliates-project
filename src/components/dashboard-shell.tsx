@@ -86,7 +86,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
           <UserButton />
         </div>
       </header>
-      <main className="flex-1 container px-3 md:px-8 py-6 pb-20 md:pb-6">
+      <main className="flex-1 container px-3 md:px-8 py-6 pb-20 md:pb-6 flex flex-col">
         <Suspense
           fallback={
             <div className="flex items-center justify-center min-h-[400px]">
@@ -97,20 +97,12 @@ export function DashboardShell({ children }: DashboardShellProps) {
             </div>
           }
         >
-          {children}
+          <div className="flex-1 flex flex-col">{children}</div>
         </Suspense>
       </main>
       {showMobileNav && <MobileNav />}
       <PWAInstallPrompt />
       <NetworkStatus />
-      <footer className="border-t py-6 hidden md:block">
-        <div className="container px-3 md:px-8 flex flex-col items-center justify-between gap-4 md:h-16 md:flex-row">
-          <p className="text-center text-sm text-muted-foreground md:text-left">
-            &copy; {new Date().getFullYear()} Teller. Todos os direitos
-            reservados.
-          </p>
-        </div>
-      </footer>
     </div>
   );
 }
