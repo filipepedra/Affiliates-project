@@ -13,13 +13,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Send, Bot, User, Loader2, Lightbulb, Trash2 } from "lucide-react";
-import { useChatbot } from "@/hooks/use-chatbot";
+import { useAssistantChatbot } from "@/hooks/use-assistant-chatbot";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { withAuth } from "@/hoc/withAuth";
 
 function ChatbotPage() {
   const { messages, isLoading, error, sendMessage, clearChat, clearError } =
-    useChatbot();
+    useAssistantChatbot();
   const [inputMessage, setInputMessage] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
