@@ -1,0 +1,115 @@
+import { NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
+import { prisma } from "@/lib/prisma";
+import { ConsentStatus } from "@prisma/client";
+
+export async function GET() {
+  // Verify user is authenticated
+  let session;
+  try {
+    session = await auth();
+    if (!session?.userId) {
+      return new NextResponse("Unauthorized", { status: 401 });
+    }
+  } catch (error) {
+    console.error("Error authenticating user:", error);
+    return new NextResponse("Authentication error", { status: 401 });
+  }
+
+  try {
+    // Check overall system status
+    const usersWithActiveConsents = await prisma.user.findMany({
+      where: {
+        consents: {
+          some: {
+            status: ConsentStatus.AUTHORISED,
+          },
+        },
+      },
+      include: {
+        consents: {
+          where: {
+            status: ConsentStatus.AUTHORISED,
+          },
+          include: {
+            accounts: true,
+            creditCards: true,
+          },
+        },
+      },
+    });
+
+    // Collect all accounts
+    const allAccounts = usersWithActiveConsents.flatMap(user =>
+      user.consents.flatMap(consent =>
+        consent.accounts.map(account => ({
+          accountId: account.accountId,
+          userId: user.id,
+          userClerkId: user.clerkId,
+          consentId: consent.consentId,
+          lastTransactionUpdate: account.lastTransactionUpdate,
+        }))
+      )
+    );
+
+    const allCreditCards = usersWithActiveConsents.flatMap(user =>
+      user.consents.flatMap(consent =>
+        consent.creditCards.map(creditCard => ({
+          creditCardId: creditCard.creditCardAccountId,
+          userId: user.id,
+          userClerkId: user.clerkId,
+          consentId: consent.consentId,
+          lastTransactionUpdate: creditCard.lastTransactionUpdate,
+        }))
+      )
+    );
+
+    // Check if environment is configured
+    const hasEnvConfig = {
+      CRON_SECRET: !!process.env.CRON_SECRET,
+    };
+
+    const status = {
+      systemReady: hasEnvConfig.CRON_SECRET,
+      usersWithActiveConsents: usersWithActiveConsents.length,
+      accounts: {
+        accounts: allAccounts,
+        total: allAccounts.length,
+        recentlyUpdated: allAccounts.filter(
+          acc =>
+            acc.lastTransactionUpdate &&
+            Date.now() - acc.lastTransactionUpdate.getTime() <
+              24 * 60 * 60 * 1000
+        ).length,
+      },
+      creditCards: {
+        accounts: allCreditCards,
+        total: allCreditCards.length,
+        recentlyUpdated: allCreditCards.filter(
+          cc =>
+            cc.lastTransactionUpdate &&
+            Date.now() - cc.lastTransactionUpdate.getTime() <
+              24 * 60 * 60 * 1000
+        ).length,
+      },
+      environment: hasEnvConfig,
+      endpoints: {
+        cronSync: "/api/cron/sync-transactions",
+        manualSync: "/api/cron/sync-transactions-manual",
+        statusCheck: "/api/test/sync-status",
+      },
+      nextScheduledRun: "Daily at 2:00 AM UTC",
+    };
+
+    return NextResponse.json(status);
+  } catch (error) {
+    console.error("Error checking sync status:", error);
+    return NextResponse.json(
+      {
+        error: "Failed to check sync status",
+        message: error instanceof Error ? error.message : "Unknown error",
+      },
+      { status: 500 }
+    );
+  }
+}
