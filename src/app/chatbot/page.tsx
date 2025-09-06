@@ -12,7 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Send, Bot, User, Loader2, Lightbulb, Trash2 } from "lucide-react";
+import { Send, Loader2, Lightbulb, Trash2 } from "lucide-react";
 import { useChatbot } from "@/hooks/use-chatbot";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { withAuth } from "@/hoc/withAuth";
@@ -112,18 +112,10 @@ function ChatbotPage() {
                 {messages.map(message => (
                   <div
                     key={message.id}
-                    className={`flex gap-3 ${
+                    className={`flex ${
                       message.role === "user" ? "justify-end" : "justify-start"
                     }`}
                   >
-                    {message.role === "assistant" && (
-                      <div className="flex-shrink-0">
-                        <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                          <Bot className="h-4 w-4 text-blue-600" />
-                        </div>
-                      </div>
-                    )}
-
                     <div
                       className={`max-w-[80%] rounded-lg px-4 py-2 ${
                         message.role === "user"
@@ -136,24 +128,11 @@ function ChatbotPage() {
                         {message.timestamp.toLocaleTimeString()}
                       </p>
                     </div>
-
-                    {message.role === "user" && (
-                      <div className="flex-shrink-0">
-                        <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center">
-                          <User className="h-4 w-4 text-gray-600" />
-                        </div>
-                      </div>
-                    )}
                   </div>
                 ))}
 
                 {isLoading && (
-                  <div className="flex gap-3 justify-start">
-                    <div className="flex-shrink-0">
-                      <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                        <Bot className="h-4 w-4 text-blue-600" />
-                      </div>
-                    </div>
+                  <div className="flex justify-start">
                     <div className="bg-gray-100 rounded-lg px-4 py-2">
                       <div className="flex items-center gap-2">
                         <Loader2 className="h-4 w-4 animate-spin" />
