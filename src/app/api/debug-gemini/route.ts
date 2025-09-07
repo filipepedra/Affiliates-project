@@ -1,7 +1,7 @@
-import { validateGeminiConfig } from "@/lib/ai/gemini";
+import { validateLangChainGeminiConfig } from "@/lib/ai/langchain-gemini";
 
 export async function GET() {
-  const configValidation = validateGeminiConfig();
+  const configValidation = validateLangChainGeminiConfig();
 
   return Response.json({
     configValidation,
@@ -11,7 +11,7 @@ export async function GET() {
       process.env.GOOGLE_API_KEY?.substring(0, 10) || "não encontrada",
     nodeEnv: process.env.NODE_ENV,
     message: configValidation.isValid
-      ? "✅ Gemini configurado corretamente"
+      ? "✅ Gemini via LangChain configurado corretamente"
       : `❌ ${configValidation.error}`,
   });
 }
