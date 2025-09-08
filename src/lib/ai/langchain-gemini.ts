@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 
 // Verificar se a API key está configurada
 if (!process.env.GOOGLE_API_KEY) {
@@ -7,20 +7,16 @@ if (!process.env.GOOGLE_API_KEY) {
   );
 }
 
-// Configurar o cliente Gemini
-export const gemini = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY);
-
-// Obter o modelo
-export const model = gemini.getGenerativeModel({
+// Configurar o modelo LangChain com Gemini
+export const langchainModel = new ChatGoogleGenerativeAI({
+  apiKey: process.env.GOOGLE_API_KEY,
   model: "gemini-1.5-flash",
-  generationConfig: {
-    maxOutputTokens: 2048,
-    temperature: 0.7,
-  },
+  maxOutputTokens: 2048,
+  temperature: 0.7,
 });
 
 // Função para validar a configuração
-export function validateGeminiConfig() {
+export function validateLangChainGeminiConfig() {
   if (!process.env.GOOGLE_API_KEY) {
     return {
       isValid: false,

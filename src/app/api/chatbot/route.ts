@@ -1,4 +1,7 @@
-import { model, validateGeminiConfig } from "@/lib/ai/gemini";
+import {
+  langchainModel,
+  validateLangChainGeminiConfig,
+} from "@/lib/ai/langchain-gemini";
 import { auth } from "@clerk/nextjs/server";
 import { SerializedCreditCardTransaction } from "@/lib/serializers/credit-card-transaction";
 
@@ -76,7 +79,7 @@ interface MCCGroup {
 export async function POST(request: Request) {
   try {
     // Validar configuração antes de fazer a requisição
-    const configValidation = validateGeminiConfig();
+    const configValidation = validateLangChainGeminiConfig();
     if (!configValidation.isValid) {
       return Response.json(
         {
@@ -220,15 +223,15 @@ Use essas informações para fornecer análises personalizadas, identificar padr
 
     fullPrompt += `Usuário: ${message}\nAssistente:`;
 
-    const result = await model.generateContent(fullPrompt);
-    const response = await result.response;
+    const response = await langchainModel.invoke(fullPrompt);
 
-    console.log("✅ Chatbot respondeu com sucesso");
+    console.log("✅ Chatbot via LangChain respondeu com sucesso");
 
     return Response.json({
       success: true,
-      response: response.text(),
+      response: response.content,
       model: "gemini-1.5-flash",
+      framework: "langchain",
       timestamp: new Date().toISOString(),
     });
   } catch (error) {

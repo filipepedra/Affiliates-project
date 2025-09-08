@@ -1,9 +1,12 @@
-import { model, validateGeminiConfig } from "@/lib/ai/gemini";
+import {
+  langchainModel,
+  validateLangChainGeminiConfig,
+} from "@/lib/ai/langchain-gemini";
 
 export async function POST(request: Request) {
   try {
     // Validar configuração antes de fazer a requisição
-    const configValidation = validateGeminiConfig();
+    const configValidation = validateLangChainGeminiConfig();
     if (!configValidation.isValid) {
       return Response.json(
         {
@@ -16,19 +19,22 @@ export async function POST(request: Request) {
 
     const { prompt } = await request.json();
 
-    console.log("🧪 Testando Gemini com prompt:", prompt || "prompt padrão");
+    console.log(
+      "🧪 Testando Gemini via LangChain com prompt:",
+      prompt || "prompt padrão"
+    );
 
-    const result = await model.generateContent(
+    const response = await langchainModel.invoke(
       prompt || "Olá, como você está?"
     );
-    const response = await result.response;
 
-    console.log("✅ Gemini respondeu com sucesso");
+    console.log("✅ Gemini via LangChain respondeu com sucesso");
 
     return Response.json({
       success: true,
-      response: response.text(),
+      response: response.content,
       model: "gemini-1.5-flash",
+      framework: "langchain",
     });
   } catch (error) {
     console.error("❌ Erro no Gemini:", error);
@@ -47,7 +53,7 @@ export async function POST(request: Request) {
 export async function GET() {
   try {
     // Validar configuração antes de fazer a requisição
-    const configValidation = validateGeminiConfig();
+    const configValidation = validateLangChainGeminiConfig();
     if (!configValidation.isValid) {
       return Response.json(
         {
@@ -58,17 +64,17 @@ export async function GET() {
       );
     }
 
-    console.log("🧪 Teste GET do Gemini");
+    console.log("🧪 Teste GET do Gemini via LangChain");
 
-    const result = await model.generateContent(
+    const response = await langchainModel.invoke(
       "Responda apenas: 'Gemini está funcionando!'"
     );
-    const response = await result.response;
 
     return Response.json({
       success: true,
-      response: response.text(),
-      message: "API Gemini funcionando perfeitamente!",
+      response: response.content,
+      message: "API Gemini via LangChain funcionando perfeitamente!",
+      framework: "langchain",
     });
   } catch (error) {
     console.error("❌ Erro no teste GET:", error);
