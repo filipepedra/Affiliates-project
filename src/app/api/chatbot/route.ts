@@ -4,6 +4,10 @@ import {
 } from "@/lib/ai/langchain-gemini";
 import { auth } from "@clerk/nextjs/server";
 import { SerializedCreditCardTransaction } from "@/lib/serializers/credit-card-transaction";
+import {
+  getLastCompleteMonthStart,
+  getLastCompleteMonthEnd,
+} from "@/lib/utils";
 
 async function fetchCreditCardTransactions(userId: string) {
   try {
@@ -23,18 +27,19 @@ async function fetchCreditCardTransactions(userId: string) {
       return null;
     }
 
-    // Default filter: transactions from August 1st of current year
-    const currentYear = new Date().getFullYear();
-    const filterDate = new Date(`${currentYear}-08-01T00:00:00`);
+    // Filter: transactions from the last complete month only
+    const filterDateStart = getLastCompleteMonthStart();
+    const filterDateEnd = getLastCompleteMonthEnd();
 
-    // Fetch credit card transactions from database filtered by date
+    // Fetch credit card transactions from database filtered by date range
     const transactions = await prisma.creditCardTransaction.findMany({
       where: {
         creditCard: {
           userId: dbUser.id,
         },
         transactionDateTime: {
-          gte: filterDate,
+          gte: filterDateStart,
+          lte: filterDateEnd,
         },
       },
       orderBy: { transactionDateTime: "desc" },
@@ -50,8 +55,6 @@ async function fetchCreditCardTransactions(userId: string) {
           },
         },
       },
-      // Limit to avoid overwhelming the Gemini context
-      take: 50,
     });
 
     // Serialize transactions
@@ -60,7 +63,7 @@ async function fetchCreditCardTransactions(userId: string) {
     );
 
     console.log(
-      `📊 Loaded ${serializedTransactions.length} credit card transactions for chatbot context`
+      `[CHATBOT] Found ${serializedTransactions.length} transactions for user ${dbUser.id}`
     );
 
     return serializedTransactions;
@@ -68,12 +71,6 @@ async function fetchCreditCardTransactions(userId: string) {
     console.warn("Error fetching credit card transactions for context:", error);
     return null;
   }
-}
-
-interface MCCGroup {
-  total: number;
-  count: number;
-  transactions: SerializedCreditCardTransaction[];
 }
 
 export async function POST(request: Request) {
@@ -149,16 +146,15 @@ Instruções:
         .reduce((sum: number, tx) => sum + (tx.amount.amount as number), 0);
 
       // Group by merchant categories (MCC)
-      const mccGroups: { [key: string]: MCCGroup } = {};
+      const mccGroups: { [key: string]: { total: number; count: number } } = {};
       creditCardTransactions.forEach(tx => {
         if (tx.creditDebitType === "DEBITO" && tx.payeeMCC) {
           const mcc = tx.payeeMCC.toString();
           if (!mccGroups[mcc]) {
-            mccGroups[mcc] = { total: 0, count: 0, transactions: [] };
+            mccGroups[mcc] = { total: 0, count: 0 };
           }
           mccGroups[mcc].total += tx.amount.amount as number;
           mccGroups[mcc].count += 1;
-          mccGroups[mcc].transactions.push(tx);
         }
       });
 
@@ -166,9 +162,16 @@ Instruções:
         .sort(([, a], [, b]) => b.total - a.total)
         .slice(0, 5);
 
+      const filterDateStart = getLastCompleteMonthStart();
+      const filterDateFormatted = filterDateStart.toLocaleDateString("pt-BR", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+
       systemPrompt += `
 
-DADOS FINANCEIROS DO USUÁRIO (Transações de Cartão de Crédito desde 1º de agosto):
+DADOS FINANCEIROS DO USUÁRIO (Transações de Cartão de Crédito desde ${filterDateFormatted}):
 
 RESUMO FINANCEIRO:
 - Total gasto: ${totalSpent.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}

@@ -4,7 +4,6 @@ import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -12,14 +11,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Send, Loader2, Lightbulb, Trash2 } from "lucide-react";
+import { Send, Loader2, Lightbulb, Trash2, Bug } from "lucide-react";
 import { useAssistantChatbot } from "@/hooks/use-assistant-chatbot";
+import { useLLMData } from "@/hooks/use-llm-data";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { withAuth } from "@/hoc/withAuth";
 
 function ChatbotPage() {
   const { messages, isLoading, error, sendMessage, clearChat, clearError } =
     useAssistantChatbot();
+  const llmData = useLLMData();
   const [inputMessage, setInputMessage] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -54,6 +55,176 @@ function ChatbotPage() {
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="flex items-center gap-2"></CardTitle>
               <div className="flex items-center gap-2">
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" size="icon">
+                      <Bug className="h-4 w-4" />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-4xl mx-4 w-[calc(100vw-2rem)] left-1/2 top-1/2 -translate-x-[54%] md:-translate-x-1/2 -translate-y-1/2 rounded-2xl max-h-[80vh] overflow-y-auto">
+                    <DialogHeader>
+                      <DialogTitle className="flex items-center gap-2 mb-6">
+                        <Bug className="h-5 w-5" />
+                        Dados enviados para a LLM
+                      </DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-6">
+                      {llmData.isLoading ? (
+                        <div className="flex items-center justify-center py-8">
+                          <Loader2 className="h-6 w-6 animate-spin mr-2" />
+                          <span>Carregando dados...</span>
+                        </div>
+                      ) : llmData.error ? (
+                        <div className="text-center py-8">
+                          <p className="text-red-600">❌ {llmData.error}</p>
+                        </div>
+                      ) : (
+                        <>
+                          {/* Resumo Financeiro */}
+                          <div className="bg-gray-50 p-4 rounded-lg">
+                            <h3 className="font-semibold mb-3 flex items-center gap-2">
+                              <span className="text-lg">📊</span>
+                              Resumo Financeiro (desde{" "}
+                              {llmData.filterDateFormatted})
+                            </h3>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                              <div>
+                                <p className="text-gray-600">Total Gasto:</p>
+                                <p className="font-semibold text-red-600">
+                                  {llmData.totalSpent.toLocaleString("pt-BR", {
+                                    style: "currency",
+                                    currency: "BRL",
+                                  })}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-gray-600">Total Créditos:</p>
+                                <p className="font-semibold text-green-600">
+                                  {llmData.totalCredits.toLocaleString(
+                                    "pt-BR",
+                                    {
+                                      style: "currency",
+                                      currency: "BRL",
+                                    }
+                                  )}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-gray-600">
+                                  Número de Transações:
+                                </p>
+                                <p className="font-semibold">
+                                  {llmData.creditCardTransactions.length}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Principais Categorias */}
+                          {llmData.topMCCs.length > 0 && (
+                            <div className="bg-gray-50 p-4 rounded-lg">
+                              <h3 className="font-semibold mb-3 flex items-center gap-2">
+                                <span className="text-lg">🏷️</span>
+                                Principais Categorias de Gastos (MCC)
+                              </h3>
+                              <div className="space-y-2">
+                                {llmData.topMCCs.map(
+                                  ({ mcc, total, count }) => (
+                                    <div
+                                      key={mcc}
+                                      className="flex justify-between items-center text-sm"
+                                    >
+                                      <span>MCC {mcc}</span>
+                                      <div className="text-right">
+                                        <p className="font-semibold">
+                                          {total.toLocaleString("pt-BR", {
+                                            style: "currency",
+                                            currency: "BRL",
+                                          })}
+                                        </p>
+                                        <p className="text-gray-600">
+                                          ({count} transações)
+                                        </p>
+                                      </div>
+                                    </div>
+                                  )
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Transações Detalhadas */}
+                          <div className="bg-gray-50 p-4 rounded-lg">
+                            <h3 className="font-semibold mb-3 flex items-center gap-2">
+                              <span className="text-lg">💳</span>
+                              Transações Detalhadas (
+                              {llmData.creditCardTransactions.length}{" "}
+                              transações)
+                            </h3>
+                            <div className="max-h-60 overflow-y-auto space-y-2">
+                              {llmData.creditCardTransactions.map(
+                                (tx, index) => {
+                                  const date = new Date(
+                                    tx.transactionDateTime as Date
+                                  ).toLocaleDateString("pt-BR");
+                                  const amount = (
+                                    tx.amount.amount as number
+                                  ).toLocaleString("pt-BR", {
+                                    style: "currency",
+                                    currency: "BRL",
+                                  });
+                                  const type =
+                                    tx.creditDebitType === "DEBITO"
+                                      ? "Débito"
+                                      : "Crédito";
+                                  const typeColor =
+                                    tx.creditDebitType === "DEBITO"
+                                      ? "text-red-600"
+                                      : "text-green-600";
+
+                                  return (
+                                    <div
+                                      key={index}
+                                      className="bg-white p-3 rounded border text-sm"
+                                    >
+                                      <div className="flex justify-between items-start">
+                                        <div className="flex-1">
+                                          <p className="font-medium">
+                                            {String(tx.transactionName)}
+                                          </p>
+                                          <p className="text-gray-600 text-xs">
+                                            {date} •{" "}
+                                            {tx.organization.name || "N/A"}
+                                          </p>
+                                          {tx.payeeMCC !== null &&
+                                            tx.payeeMCC !== undefined && (
+                                              <p className="text-gray-500 text-xs">
+                                                MCC: {tx.payeeMCC.toString()}
+                                              </p>
+                                            )}
+                                        </div>
+                                        <div className="text-right ml-4">
+                                          <p
+                                            className={`font-semibold ${typeColor}`}
+                                          >
+                                            {amount}
+                                          </p>
+                                          <p className="text-gray-600 text-xs">
+                                            {type}
+                                          </p>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
+                                }
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </DialogContent>
+                </Dialog>
                 <Dialog>
                   <DialogTrigger asChild>
                     <Button variant="outline" size="icon">

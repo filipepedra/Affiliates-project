@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useCurrentUser } from "./use-current-user";
+import { getLastCompleteMonthStart } from "@/lib/utils";
 
 interface Message {
   id: string;
@@ -117,7 +118,12 @@ export function useAssistantChatbot() {
 
     // Add analysis message if we have stats
     if (stats && stats.totalSpent > 0) {
-      const analysisMessage = `Para começar, dei uma olhada rápida nos seus últimos 30 dias de transações, aqui vai um raio-X:
+      const lastMonth = getLastCompleteMonthStart();
+      const monthName = lastMonth.toLocaleDateString("pt-BR", {
+        month: "long",
+      });
+
+      const analysisMessage = `Para começar, dei uma olhada rápida nas suas transações de ${monthName}, aqui vai um raio-X:
 
 💳 Você gastou ${stats.totalSpent.toLocaleString("pt-BR", {
         style: "currency",
@@ -145,11 +151,15 @@ ${
         timestamp: new Date(),
       });
     } else {
+      const lastMonth = getLastCompleteMonthStart();
+      const monthName = lastMonth.toLocaleDateString("pt-BR", {
+        month: "long",
+      });
+
       welcomeMessages.push({
         id: "welcome-3",
         role: "assistant",
-        content:
-          "Para começar, dei uma olhada rápida nos seus últimos 30 dias de transações, aqui vai um raio-X:\n\n💳 Parece que ainda não temos dados suficientes para uma análise completa. Que tal conectar suas contas bancárias primeiro?",
+        content: `Para começar, dei uma olhada rápida nas suas transações de ${monthName}, aqui vai um raio-X:\n\n💳 Parece que ainda não temos dados suficientes para uma análise completa. Que tal conectar suas contas bancárias primeiro?`,
         timestamp: new Date(),
       });
     }
