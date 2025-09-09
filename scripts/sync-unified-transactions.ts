@@ -1,0 +1,215 @@
+#!/usr/bin/env tsx
+
+import { PrismaClient } from "@prisma/client";
+import { format, getDay } from "date-fns";
+
+const prisma = new PrismaClient();
+
+/**
+ * Função para determinar a data mais relevante para análise
+ * Opção 1: Para compras parceladas, usar billPostDate; senão, usar transactionDateTime
+ */
+function getTransactionDate(
+  transactionDateTime: Date,
+  billPostDate: Date | null,
+  paymentType: string | null
+): Date {
+  // Para compras parceladas, usar data da fatura se disponível
+  if (paymentType === "A_PRAZO" && billPostDate) {
+    return billPostDate;
+  }
+
+  // Para compras à vista ou sem data de fatura, usar data da transação
+  return transactionDateTime;
+}
+
+/**
+ * Transforma transação de conta para formato unificado
+ */
+function transformAccountTransaction(tx: any) {
+  const transactionDate = getTransactionDate(
+    tx.transactionDateTime,
+    null, // Contas não têm billPostDate
+    null // Contas não têm paymentType
+  );
+
+  return {
+    sourceType: "account",
+    transactionId: tx.transactionId,
+    transactionName: tx.transactionName,
+    amount: tx.amount,
+    currency: tx.currency || "BRL",
+    transactionDate,
+    transactionDateTime: tx.transactionDateTime,
+    creditDebitType: tx.creditDebitType,
+    transactionType: "PAGAMENTO", // Contas sempre são pagamentos
+    paymentType: null,
+    payeeMcc: null,
+    chargeNumber: null,
+    chargeIdentificator: null,
+    otherCreditsType: null,
+    feeType: null,
+    isInstallment: false,
+    userId: tx.userId,
+    accountId: tx.accountId,
+    organizationName: tx.account?.consent?.organizationName || null,
+    monthYear: format(transactionDate, "yyyy-MM"),
+    dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
+    amountAbs: Math.abs(tx.amount),
+  };
+}
+
+/**
+ * Transforma transação de cartão de crédito para formato unificado
+ */
+function transformCreditCardTransaction(tx: any) {
+  const transactionDate = getTransactionDate(
+    tx.transactionDateTime,
+    tx.billPostDate,
+    tx.paymentType
+  );
+
+  // Determinar se é parcelado
+  const isInstallment = Boolean(
+    tx.paymentType === "A_PRAZO" ||
+      tx.otherCreditsType === "PARCELAMENTO_FATURA" ||
+      (tx.chargeNumber && tx.chargeNumber > 1)
+  );
+
+  return {
+    sourceType: "credit_card",
+    transactionId: tx.transactionId,
+    transactionName: tx.transactionName,
+    amount: tx.amount,
+    currency: tx.currency || "BRL",
+    transactionDate,
+    transactionDateTime: tx.transactionDateTime,
+    creditDebitType: tx.creditDebitType,
+    transactionType: tx.transactionType,
+    paymentType: tx.paymentType,
+    payeeMcc: tx.payeeMcc,
+    chargeNumber: tx.chargeNumber,
+    chargeIdentificator: tx.chargeIdentificator,
+    otherCreditsType: tx.otherCreditsType,
+    feeType: tx.feeType,
+    isInstallment,
+    userId: tx.userId,
+    accountId: tx.creditCardAccountId,
+    organizationName: tx.creditCard?.consent?.organizationName || null,
+    monthYear: format(transactionDate, "yyyy-MM"),
+    dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
+    amountAbs: Math.abs(tx.amount),
+  };
+}
+
+/**
+ * Função principal para sincronizar transações unificadas
+ */
+async function syncUnifiedTransactions() {
+  console.log("🔄 Iniciando sincronização de transações unificadas...");
+
+  try {
+    // 1. Buscar todas as transações de conta
+    console.log("📥 Buscando transações de conta...");
+    const accountTransactions = await prisma.transaction.findMany({
+      include: {
+        account: {
+          include: {
+            consent: {
+              select: {
+                organizationName: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    // 2. Buscar todas as transações de cartão de crédito
+    console.log("💳 Buscando transações de cartão de crédito...");
+    const creditCardTransactions = await prisma.creditCardTransaction.findMany({
+      include: {
+        creditCard: {
+          include: {
+            consent: {
+              select: {
+                organizationName: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    console.log(
+      `📊 Encontradas ${accountTransactions.length} transações de conta`
+    );
+    console.log(
+      `💳 Encontradas ${creditCardTransactions.length} transações de cartão`
+    );
+
+    // 3. Transformar dados
+    console.log("🔄 Transformando dados...");
+    const unifiedTransactions = [
+      ...accountTransactions.map(transformAccountTransaction),
+      ...creditCardTransactions.map(transformCreditCardTransaction),
+    ].filter(tx => tx.userId !== null && tx.userId !== undefined);
+
+    // 4. Limpar tabela existente (para recriar)
+    console.log("🗑️ Limpando tabela existente...");
+    await prisma.unifiedTransactions.deleteMany({});
+
+    // 5. Inserir dados unificados
+    console.log("💾 Inserindo transações unificadas...");
+
+    // Inserir em lotes para evitar problemas de memória
+    const batchSize = 1000;
+    for (let i = 0; i < unifiedTransactions.length; i += batchSize) {
+      const batch = unifiedTransactions.slice(i, i + batchSize);
+      await prisma.unifiedTransactions.createMany({
+        data: batch,
+        skipDuplicates: true,
+      });
+      console.log(
+        `📦 Inserido lote ${Math.floor(i / batchSize) + 1}/${Math.ceil(unifiedTransactions.length / batchSize)}`
+      );
+    }
+
+    console.log(
+      `✅ Sincronização concluída! ${unifiedTransactions.length} transações processadas`
+    );
+
+    // 6. Estatísticas
+    const stats = await prisma.unifiedTransactions.groupBy({
+      by: ["sourceType"],
+      _count: {
+        id: true,
+      },
+    });
+
+    console.log("📈 Estatísticas:");
+    stats.forEach(stat => {
+      console.log(`  ${stat.sourceType}: ${stat._count.id} transações`);
+    });
+  } catch (error) {
+    console.error("❌ Erro na sincronização:", error);
+    throw error;
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+// Executar se chamado diretamente
+if (require.main === module) {
+  syncUnifiedTransactions()
+    .then(() => {
+      console.log("🎉 Sincronização finalizada com sucesso!");
+      process.exit(0);
+    })
+    .catch(error => {
+      console.error("💥 Erro fatal:", error);
+      process.exit(1);
+    });
+}
+
+export { syncUnifiedTransactions };
