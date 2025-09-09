@@ -1,6 +1,6 @@
 import { Links } from "@/open-finance/api";
 import { type ClassValue, clsx } from "clsx";
-import { format, subMonths } from "date-fns";
+import { format, subMonths, startOfMonth, endOfMonth } from "date-fns";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
@@ -12,6 +12,28 @@ export function formatCurrency(amount: number) {
     style: "currency",
     currency: "BRL",
   }).format(amount);
+}
+
+/**
+ * Retorna o primeiro dia do último mês completo.
+ * Por exemplo, se hoje é 8 de setembro, retorna 1º de agosto.
+ * Se hoje é 15 de janeiro, retorna 1º de dezembro do ano anterior.
+ */
+export function getLastCompleteMonthStart(): Date {
+  const today = new Date();
+  const lastMonth = subMonths(today, 1);
+  return startOfMonth(lastMonth);
+}
+
+/**
+ * Retorna o último dia do último mês completo.
+ * Por exemplo, se hoje é 8 de setembro, retorna 31 de agosto.
+ * Se hoje é 15 de janeiro, retorna 31 de dezembro do ano anterior.
+ */
+export function getLastCompleteMonthEnd(): Date {
+  const today = new Date();
+  const lastMonth = subMonths(today, 1);
+  return endOfMonth(lastMonth);
 }
 
 export const sync1year = async <T>(

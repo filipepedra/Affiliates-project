@@ -1,6 +1,10 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import {
+  getLastCompleteMonthStart,
+  getLastCompleteMonthEnd,
+} from "@/lib/utils";
 
 interface TransactionStats {
   totalSpent: number;
@@ -96,9 +100,9 @@ export async function GET() {
       return new NextResponse("Database error", { status: 500 });
     }
 
-    // Get transactions from last 30 days
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    // Get transactions from the last complete month only
+    const filterDateStart = getLastCompleteMonthStart();
+    const filterDateEnd = getLastCompleteMonthEnd();
 
     let transactions;
     try {
@@ -108,7 +112,8 @@ export async function GET() {
             userId: dbUser.id,
           },
           transactionDateTime: {
-            gte: thirtyDaysAgo,
+            gte: filterDateStart,
+            lte: filterDateEnd,
           },
           creditDebitType: "DEBITO", // Only debit transactions (expenses)
         },
