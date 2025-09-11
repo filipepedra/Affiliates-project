@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from "react";
 import { useCurrentUser } from "./use-current-user";
-import { getLastCompleteMonthStart } from "@/lib/utils";
 
 interface Message {
   id: string;
@@ -17,54 +16,44 @@ interface ChatbotResponse {
   timestamp?: string;
 }
 
-interface TransactionStats {
-  totalSpent: number;
-  topCategories: Array<{
-    mcc: string;
-    total: number;
-    count: number;
-    emoji: string;
-    name: string;
-  }>;
-}
-
-// MCC to category mapping with emojis and names
-const getMCCDetails = (mcc: string) => {
-  const mccMap: { [key: string]: { name: string; emoji: string } } = {
-    "5411": { name: "Supermercados", emoji: "🛒" },
-    "5812": { name: "Restaurantes", emoji: "🍽️" },
-    "5814": { name: "Fast Food", emoji: "🍟" },
-    "5541": { name: "Postos de Gasolina", emoji: "⛽" },
-    "5912": { name: "Farmácias", emoji: "💊" },
-    "5691": { name: "Roupas", emoji: "👕" },
-    "5655": { name: "Esportes", emoji: "⚽" },
-    "5732": { name: "Eletrônicos", emoji: "📱" },
-    "5311": { name: "Lojas de Departamento", emoji: "🏬" },
-    "5499": { name: "Lojas Diversas", emoji: "🛍️" },
-    "4111": { name: "Transporte", emoji: "🚗" },
-    "7997": { name: "Entretenimento", emoji: "🎬" },
-    "5999": { name: "Compras Online", emoji: "💻" },
-    "5200": { name: "Casa e Construção", emoji: "🏠" },
-    "5300": { name: "Atacado", emoji: "📦" },
-  };
-
-  return mccMap[mcc] || { name: "Outros", emoji: "💳" };
-};
-
-async function fetchTransactionStats(): Promise<TransactionStats | null> {
+async function fetchWelcomeData() {
   try {
-    const response = await fetch("/api/assistant/stats");
+    const response = await fetch("/api/assistant/welcome-data", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
 
     if (!response.ok) {
-      console.warn("Failed to fetch transaction stats:", response.status);
-      return null;
+      throw new Error("Erro ao buscar dados de boas-vindas");
     }
 
     const data = await response.json();
-    return data.success ? data.stats : null;
+    return data.success ? data.data : null;
   } catch (error) {
-    console.warn("Error fetching transaction stats:", error);
+    console.warn("Erro ao buscar dados de boas-vindas:", error);
     return null;
+  }
+}
+
+async function generatePersonalizedAnalysis(data: any) {
+  try {
+    const response = await fetch("/api/assistant/generate-analysis", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data }),
+    });
+
+    if (!response.ok) {
+      throw new Error("Erro ao gerar análise");
+    }
+
+    const result = await response.json();
+    return result.success
+      ? result.analysis
+      : "Vou analisar seus dados financeiros em breve!";
+  } catch (error) {
+    console.warn("Erro ao gerar análise:", error);
+    return "Vou analisar seus dados financeiros em breve!";
   }
 }
 
@@ -95,113 +84,89 @@ export function useAssistantChatbot() {
 
     setIsLoading(true);
 
-    // Get transaction stats
-    const stats = await fetchTransactionStats();
+    try {
+      // Fazer consultas SQL para obter dados personalizados
+      const welcomeData = await fetchWelcomeData();
 
-    const userName = user.name || "amigo";
+      const userName = user.name || "amigo";
 
-    const welcomeMessages: Message[] = [
-      {
-        id: "welcome-1",
-        role: "assistant",
-        content: `👋 Oi, ${userName}!`,
-        timestamp: new Date(),
-      },
-      {
-        id: "welcome-2",
-        role: "assistant",
-        content:
-          "Eu sou o Teller. De agora em diante, você nunca mais vai lidar com seu dinheiro sozinho. Estou aqui pra cuidar dele com você e deixar sua vida mais leve.",
-        timestamp: new Date(),
-      },
-    ];
+      const welcomeMessages: Message[] = [
+        {
+          id: "welcome-1",
+          role: "assistant",
+          content: `👋 Oi, ${userName}!`,
+          timestamp: new Date(),
+        },
+        {
+          id: "welcome-2",
+          role: "assistant",
+          content:
+            "Eu sou o Teller. De agora em diante, você nunca mais vai lidar com seu dinheiro sozinho. Estou aqui pra cuidar dele com você e deixar sua vida mais leve.",
+          timestamp: new Date(),
+        },
+      ];
 
-    // Add analysis message if we have stats
-    if (stats && stats.totalSpent > 0) {
-      const lastMonth = getLastCompleteMonthStart();
-      const monthName = lastMonth.toLocaleDateString("pt-BR", {
-        month: "long",
-      });
-
-      const analysisMessage = `Para começar, dei uma olhada rápida nas suas transações de ${monthName}, aqui vai um raio-X:
-
-💳 Você gastou ${stats.totalSpent.toLocaleString("pt-BR", {
-        style: "currency",
-        currency: "BRL",
-      })} no total.
-
-${
-  stats.topCategories.length > 0
-    ? stats.topCategories
-        .map(
-          cat =>
-            `${cat.emoji} ${cat.name}: ${cat.total.toLocaleString("pt-BR", {
-              style: "currency",
-              currency: "BRL",
-            })} (${cat.count} transação${cat.count > 1 ? "ões" : ""})`
-        )
-        .join("\n")
-    : "📊 Ainda estou analisando suas categorias de gastos..."
-}`;
-
-      welcomeMessages.push({
-        id: "welcome-3",
-        role: "assistant",
-        content: analysisMessage,
-        timestamp: new Date(),
-      });
-    } else {
-      const lastMonth = getLastCompleteMonthStart();
-      const monthName = lastMonth.toLocaleDateString("pt-BR", {
-        month: "long",
-      });
-
-      welcomeMessages.push({
-        id: "welcome-3",
-        role: "assistant",
-        content: `Para começar, dei uma olhada rápida nas suas transações de ${monthName}, aqui vai um raio-X:\n\n💳 Parece que ainda não temos dados suficientes para uma análise completa. Que tal conectar suas contas bancárias primeiro?`,
-        timestamp: new Date(),
-      });
-    }
-
-    welcomeMessages.push({
-      id: "welcome-4",
-      role: "assistant",
-      content:
-        "Quer que eu te mostre onde dá pra economizar sem abrir mão do que você gosta?",
-      timestamp: new Date(),
-    });
-
-    // Add messages with specific delays
-    const delays = [0, 2000, 5000, 2000]; // Imediato, 2s, 5s, 2s
-    let cumulativeDelay = 0;
-
-    // Clear any existing timers
-    timersRef.current.forEach(timer => clearTimeout(timer));
-    timersRef.current = [];
-
-    for (let i = 0; i < welcomeMessages.length; i++) {
-      if (i > 0) {
-        cumulativeDelay += delays[i];
+      // Adicionar análise personalizada baseada em SQL
+      if (welcomeData) {
+        const analysisMessage = await generatePersonalizedAnalysis(welcomeData);
+        welcomeMessages.push({
+          id: "welcome-3",
+          role: "assistant",
+          content: analysisMessage,
+          timestamp: new Date(),
+        });
       }
 
-      const timer = setTimeout(() => {
-        setMessages(prev => {
-          // Check if message already exists to prevent duplicates
-          const messageExists = prev.some(
-            msg => msg.id === welcomeMessages[i].id
-          );
-          if (messageExists) {
-            return prev;
-          }
-          return [...prev, welcomeMessages[i]];
-        });
-        if (i === welcomeMessages.length - 1) {
-          setIsLoading(false);
-        }
-      }, cumulativeDelay);
+      welcomeMessages.push({
+        id: "welcome-4",
+        role: "assistant",
+        content:
+          "Agora posso responder suas perguntas sobre seus dados financeiros em tempo real! Que tal perguntar algo como 'Quanto gastei este mês?' ou 'Quais são minhas principais categorias de gastos?'",
+        timestamp: new Date(),
+      });
 
-      timersRef.current.push(timer);
+      // Adicionar mensagens com delays
+      const delays = [0, 2000, 4000, 2000];
+      let cumulativeDelay = 0;
+
+      timersRef.current.forEach(timer => clearTimeout(timer));
+      timersRef.current = [];
+
+      for (let i = 0; i < welcomeMessages.length; i++) {
+        if (i > 0) {
+          cumulativeDelay += delays[i];
+        }
+
+        const timer = setTimeout(() => {
+          setMessages(prev => {
+            const messageExists = prev.some(
+              msg => msg.id === welcomeMessages[i].id
+            );
+            if (messageExists) {
+              return prev;
+            }
+            return [...prev, welcomeMessages[i]];
+          });
+          if (i === welcomeMessages.length - 1) {
+            setIsLoading(false);
+          }
+        }, cumulativeDelay);
+
+        timersRef.current.push(timer);
+      }
+    } catch (error) {
+      console.error("Erro ao inicializar mensagens:", error);
+      // Fallback para mensagem simples
+      const fallbackMessage: Message = {
+        id: "welcome-fallback",
+        role: "assistant",
+        content:
+          "👋 Oi! Sou o Teller, seu assistente financeiro. Como posso te ajudar hoje?",
+        timestamp: new Date(),
+      };
+
+      setMessages([fallbackMessage]);
+      setIsLoading(false);
     }
   };
 
@@ -226,7 +191,7 @@ ${
         content: msg.content,
       }));
 
-      const response = await fetch("/api/chatbot", {
+      const response = await fetch("/api/assistant/sql-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

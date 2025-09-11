@@ -1,0 +1,211 @@
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
+import { prisma } from "@/lib/prisma";
+
+// Verificar se a API key está configurada
+if (!process.env.GOOGLE_API_KEY) {
+  throw new Error(
+    "GOOGLE_API_KEY não está configurada. Adicione GOOGLE_API_KEY no arquivo .env.local"
+  );
+}
+
+// Verificar se a DATABASE_URL está configurada
+if (!process.env.DATABASE_URL) {
+  throw new Error(
+    "DATABASE_URL não está configurada. Adicione DATABASE_URL no arquivo .env"
+  );
+}
+
+// Configurar o modelo LangChain com Gemini
+const llm = new ChatGoogleGenerativeAI({
+  apiKey: process.env.GOOGLE_API_KEY,
+  model: "gemini-1.5-flash",
+  maxOutputTokens: 2048,
+  temperature: 0.1, // Baixa temperatura para queries SQL mais precisas
+});
+
+// Função para executar query SQL no banco de dados
+async function executeSqlQuery(query: string, userId: string) {
+  try {
+    // Limpar markdown da query (remover ```sql e ```)
+    let cleanQuery = query
+      .replace(/```sql\s*/g, "")
+      .replace(/```\s*/g, "")
+      .trim();
+
+    // Substituir placeholders na query
+    const finalQuery = cleanQuery.replace(/\{userId\}/g, userId);
+
+    console.log("🔍 Executando query SQL:", finalQuery);
+
+    // Executar query usando Prisma
+    const result = await prisma.$queryRawUnsafe(finalQuery);
+
+    console.log("✅ Resultado da query:", result);
+    return result;
+  } catch (error) {
+    console.error("❌ Erro ao executar query SQL:", error);
+    throw error;
+  }
+}
+
+// Função para gerar query SQL baseada na pergunta
+async function generateSqlQuery(question: string, userId: string) {
+  const prompt = `
+Você é um especialista em SQL e análise financeira. Gere uma query SQL para responder à pergunta do usuário.
+
+Estrutura da tabela "UnifiedTransactions":
+- id: String (Identificador único)
+- sourceType: String ('account' ou 'credit_card')
+- transactionId: String (ID original da transação)
+- transactionName: String (Nome da transação)
+- amount: Float (Valor da transação)
+- currency: String (Moeda, padrão 'BRL')
+- transactionDate: DateTime (Data da transação)
+- transactionDateTime: DateTime (Timestamp completo)
+- creditDebitType: String ('CREDITO' ou 'DEBITO')
+- transactionType: String ('PAGAMENTO', 'TARIFA', etc.)
+- paymentType: String ('A_VISTA' ou 'A_PRAZO', apenas cartão)
+- payeeMcc: Int (Código MCC do estabelecimento)
+- chargeNumber: Int (Número da parcela)
+- chargeIdentificator: Int (ID da cobrança)
+- otherCreditsType: String (Tipo de crédito)
+- feeType: String (Tipo de tarifa)
+- isInstallment: Boolean (Se é parcelado)
+- userId: String (ID do usuário)
+- accountId: String (ID da conta)
+- organizationName: String (Nome da organização)
+- monthYear: String (Ano-mês no formato 'YYYY-MM')
+- dayOfWeek: Int (Dia da semana 1-7)
+- amountAbs: Float (Valor absoluto)
+
+Regras importantes:
+1. SEMPRE filtre por "userId" = '{userId}' para mostrar apenas dados do usuário atual
+2. Use valores em reais (BRL) nos resultados
+3. Para análises de gastos, use "creditDebitType" = 'DEBITO'
+4. Para análises de receitas, use "creditDebitType" = 'CREDITO'
+5. Use "monthYear" para agrupamentos por mês
+6. Use "payeeMcc" para categorização de gastos
+7. Seja preciso com as consultas SQL
+8. Use PostgreSQL syntax
+9. Para datas, use CURRENT_DATE, CURRENT_MONTH, etc.
+10. Para o mês atual, use: EXTRACT(YEAR FROM CURRENT_DATE) || '-' || LPAD(EXTRACT(MONTH FROM CURRENT_DATE)::text, 2, '0')
+11. SEMPRE use aspas duplas para nomes de tabelas e colunas: "UnifiedTransactions", "userId", "amount", etc.
+
+Pergunta do usuário: "${question}"
+
+IMPORTANTE: Retorne APENAS a query SQL pura, sem markdown, sem explicações, sem texto adicional. Apenas a query SQL que pode ser executada diretamente no banco de dados. Use '{userId}' (com aspas simples) como placeholder para o ID do usuário.
+`;
+
+  const response = await llm.invoke(prompt);
+  return response.content as string;
+}
+
+// Função para interpretar resultados e gerar resposta final
+async function interpretResults(
+  question: string,
+  sqlResult: any,
+  sqlQuery: string
+) {
+  const prompt = `
+Você é um assistente financeiro especializado em análise de dados bancários.
+
+Pergunta do usuário: "${question}"
+
+Query SQL executada:
+${sqlQuery}
+
+Resultado da query:
+${JSON.stringify(sqlResult, null, 2)}
+
+Instruções:
+1. Analise o resultado da query SQL
+2. Responda à pergunta do usuário de forma clara e educativa
+3. Use valores em reais (BRL) formatados adequadamente
+4. Explique o que os dados significam
+5. Se houver insights interessantes, mencione-os
+6. Seja preciso e útil
+7. Responda em português brasileiro
+
+Resposta:
+`;
+
+  const response = await llm.invoke(prompt);
+  return response.content as string;
+}
+
+// Função principal para criar respostas baseadas em SQL
+export async function createSqlDatabaseChain() {
+  try {
+    return {
+      invoke: async ({ input, userId }: { input: string; userId: string }) => {
+        try {
+          // 1. Gerar query SQL
+          const sqlQuery = await generateSqlQuery(input, userId);
+          console.log("📝 Query SQL gerada:", sqlQuery);
+
+          // 2. Executar query no banco
+          const sqlResult = await executeSqlQuery(sqlQuery, userId);
+
+          // 3. Interpretar resultados e gerar resposta final
+          const finalResponse = await interpretResults(
+            input,
+            sqlResult,
+            sqlQuery
+          );
+
+          return {
+            content: finalResponse,
+            sqlQuery: sqlQuery,
+            sqlResult: sqlResult,
+          };
+        } catch (error) {
+          console.error("Erro no fluxo SQL:", error);
+          // Fallback para resposta sem SQL
+          const fallbackResponse = await llm.invoke(`
+Você é um assistente financeiro. Houve um erro ao consultar o banco de dados.
+
+Pergunta do usuário: "${input}"
+
+Responda de forma educativa explicando que houve um problema técnico e sugira formas alternativas de obter a informação.
+`);
+          return {
+            content: fallbackResponse.content,
+            error: "Erro ao executar consulta SQL",
+          };
+        }
+      },
+    };
+  } catch (error) {
+    console.error("Erro ao criar SqlDatabaseChain:", error);
+    throw error;
+  }
+}
+
+// Função para validar a configuração
+export function validateSqlDatabaseConfig() {
+  if (!process.env.GOOGLE_API_KEY) {
+    return {
+      isValid: false,
+      error: "GOOGLE_API_KEY não encontrada",
+    };
+  }
+
+  if (!process.env.DATABASE_URL) {
+    return {
+      isValid: false,
+      error: "DATABASE_URL não encontrada",
+    };
+  }
+
+  if (!process.env.GOOGLE_API_KEY.startsWith("AIza")) {
+    return {
+      isValid: false,
+      error: "GOOGLE_API_KEY parece estar em formato incorreto",
+    };
+  }
+
+  return {
+    isValid: true,
+    error: null,
+  };
+}

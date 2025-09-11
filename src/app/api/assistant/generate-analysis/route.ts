@@ -1,0 +1,71 @@
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
+import { auth } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
+
+// Verificar se a API key está configurada
+if (!process.env.GOOGLE_API_KEY) {
+  throw new Error(
+    "GOOGLE_API_KEY não está configurada. Adicione GOOGLE_API_KEY no arquivo .env.local"
+  );
+}
+
+// Configurar o modelo LangChain com Gemini
+const llm = new ChatGoogleGenerativeAI({
+  apiKey: process.env.GOOGLE_API_KEY,
+  model: "gemini-1.5-flash",
+  maxOutputTokens: 2048,
+  temperature: 0.7, // Temperatura mais alta para análises criativas
+});
+
+export async function POST(request: Request) {
+  try {
+    const session = await auth();
+    if (!session?.userId) {
+      return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+    }
+
+    const { data } = await request.json();
+
+    if (!data.hasData) {
+      return NextResponse.json({
+        success: true,
+        analysis:
+          "Para começar, que tal conectar suas contas bancárias? Assim posso te ajudar com análises personalizadas dos seus dados financeiros!",
+      });
+    }
+
+    // Gerar análise personalizada usando apenas LLM (sem SQL)
+    const analysisPrompt = `
+Com base nos seguintes dados do usuário, gere uma análise personalizada e insights:
+
+Dados do mês de ${data.monthName}:
+- Total gasto: R$ ${data.totalSpent.toFixed(2)}
+- Total de créditos: R$ ${data.totalCredits.toFixed(2)}
+- Número de transações: ${data.transactionCount}
+- Principais categorias: ${data.topCategories.map((c: any) => `MCC ${c.mcc} (R$ ${c.total.toFixed(2)})`).join(", ")}
+- Gasto do mês anterior: R$ ${data.previousMonthSpent.toFixed(2)}
+
+Gere uma análise em português brasileiro que seja:
+1. Pessoal e acolhedora
+2. Educativa sobre finanças
+3. Com insights práticos
+4. Sugerindo perguntas que o usuário pode fazer
+5. Máximo 200 palavras
+
+Foque em padrões, comparações e dicas úteis.
+`;
+
+    const response = await llm.invoke(analysisPrompt);
+
+    return NextResponse.json({
+      success: true,
+      analysis: response.content || response,
+    });
+  } catch (error) {
+    console.error("Erro ao gerar análise:", error);
+    return NextResponse.json(
+      { success: false, error: "Erro ao gerar análise" },
+      { status: 500 }
+    );
+  }
+}
