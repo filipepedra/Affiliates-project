@@ -1,7 +1,11 @@
 #!/usr/bin/env tsx
 
+import { config } from "dotenv";
 import { PrismaClient } from "@prisma/client";
 import { format, getDay } from "date-fns";
+
+// Carregar variáveis de ambiente
+config();
 
 const prisma = new PrismaClient();
 
@@ -87,7 +91,7 @@ function transformCreditCardTransaction(tx: any) {
     creditDebitType: tx.creditDebitType,
     transactionType: tx.transactionType,
     paymentType: tx.paymentType,
-    payeeMcc: tx.payeeMcc,
+    payeeMcc: tx.payeeMCC,
     chargeNumber: tx.chargeNumber,
     chargeIdentificator: tx.chargeIdentificator,
     otherCreditsType: tx.otherCreditsType,
