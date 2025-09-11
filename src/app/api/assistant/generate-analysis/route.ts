@@ -55,7 +55,36 @@ Gere uma análise em português brasileiro que seja:
 Foque em padrões, comparações e dicas úteis.
 `;
 
+    console.log(
+      "🚀 [Generate Analysis] Iniciando geração de análise personalizada"
+    );
+    console.log("👤 [Generate Analysis] Usuário:", session.userId);
+    console.log("📊 [Generate Analysis] Dados recebidos:", {
+      monthName: data.monthName,
+      totalSpent: data.totalSpent,
+      totalCredits: data.totalCredits,
+      transactionCount: data.transactionCount,
+      topCategories: data.topCategories,
+      previousMonthSpent: data.previousMonthSpent,
+    });
+    console.log("=".repeat(80));
+
+    console.log("📝 [Generate Analysis] Prompt enviado para gerar análise:");
+    console.log("=".repeat(80));
+    console.log(analysisPrompt);
+    console.log("=".repeat(80));
+
     const response = await llm.invoke(analysisPrompt);
+
+    console.log("🤖 [Generate Analysis] Resposta da LLM:");
+    console.log("=".repeat(80));
+    console.log(response.content || response);
+    console.log("=".repeat(80));
+
+    console.log(
+      "✅ [Generate Analysis] Análise personalizada gerada com sucesso!"
+    );
+    console.log("=".repeat(80));
 
     return NextResponse.json({
       success: true,

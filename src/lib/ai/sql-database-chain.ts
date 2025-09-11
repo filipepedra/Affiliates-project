@@ -96,8 +96,20 @@ Pergunta do usuário: "${question}"
 IMPORTANTE: Retorne APENAS a query SQL pura, sem markdown, sem explicações, sem texto adicional. Apenas a query SQL que pode ser executada diretamente no banco de dados. Use '{userId}' (com aspas simples) como placeholder para o ID do usuário.
 `;
 
+  console.log("📝 [SQLDatabaseChain] Prompt enviado para gerar query SQL:");
+  console.log("=".repeat(80));
+  console.log(prompt);
+  console.log("=".repeat(80));
+
   const response = await llm.invoke(prompt);
-  return response.content as string;
+  const sqlQuery = response.content as string;
+
+  console.log("🤖 [SQLDatabaseChain] Query SQL gerada:");
+  console.log("=".repeat(80));
+  console.log(sqlQuery);
+  console.log("=".repeat(80));
+
+  return sqlQuery;
 }
 
 // Função para interpretar resultados e gerar resposta final
@@ -139,9 +151,13 @@ export async function createSqlDatabaseChain() {
     return {
       invoke: async ({ input, userId }: { input: string; userId: string }) => {
         try {
+          console.log("🚀 [SQLDatabaseChain] Iniciando fluxo NL2SQL");
+          console.log("👤 [SQLDatabaseChain] Usuário:", userId);
+          console.log("❓ [SQLDatabaseChain] Pergunta:", input);
+          console.log("=".repeat(80));
+
           // 1. Gerar query SQL
           const sqlQuery = await generateSqlQuery(input, userId);
-          console.log("📝 Query SQL gerada:", sqlQuery);
 
           // 2. Executar query no banco
           const sqlResult = await executeSqlQuery(sqlQuery, userId);
@@ -153,13 +169,18 @@ export async function createSqlDatabaseChain() {
             sqlQuery
           );
 
+          console.log(
+            "✅ [SQLDatabaseChain] Fluxo NL2SQL concluído com sucesso!"
+          );
+          console.log("=".repeat(80));
+
           return {
             content: finalResponse,
             sqlQuery: sqlQuery,
             sqlResult: sqlResult,
           };
         } catch (error) {
-          console.error("Erro no fluxo SQL:", error);
+          console.error("❌ [SQLDatabaseChain] Erro no fluxo SQL:", error);
           // Fallback para resposta sem SQL
           const fallbackResponse = await llm.invoke(`
 Você é um assistente financeiro. Houve um erro ao consultar o banco de dados.
