@@ -23,11 +23,18 @@ const llm = new ChatGoogleGenerativeAI({
   temperature: 0.1, // Baixa temperatura para queries SQL mais precisas
 });
 
+// Função para serializar dados com BigInt
+function serializeForJson(data: unknown): string {
+  return JSON.stringify(data, (key, value) =>
+    typeof value === "bigint" ? value.toString() : value
+  );
+}
+
 // Função para executar query SQL no banco de dados
 async function executeSqlQuery(query: string, userId: string) {
   try {
     // Limpar markdown da query (remover ```sql e ```)
-    let cleanQuery = query
+    const cleanQuery = query
       .replace(/```sql\s*/g, "")
       .replace(/```\s*/g, "")
       .trim();
@@ -49,15 +56,21 @@ async function executeSqlQuery(query: string, userId: string) {
 }
 
 // Função para gerar query SQL baseada na pergunta
-async function generateSqlQuery(question: string, userId: string) {
+async function generateSqlQuery(question: string) {
+  // Obter data atual para referência
+  const currentDate = new Date();
+  const currentDateStr = currentDate.toISOString().split("T")[0]; // YYYY-MM-DD
+
   const prompt = `
 Você é um especialista em SQL e análise financeira. Gere uma query SQL para responder à pergunta do usuário.
+
+DATA ATUAL: ${currentDateStr} (${currentDate.toLocaleDateString("pt-BR")})
 
 Estrutura da tabela "UnifiedTransactions":
 - id: String (Identificador único)
 - sourceType: String ('account' ou 'credit_card')
 - transactionId: String (ID original da transação)
-- transactionName: String (Nome da transação)
+- transactionName: String (Nome da transação - use para buscar destinatários, lojas, marcas, estabelecimentos)
 - amount: Float (Valor da transação)
 - currency: String (Moeda, padrão 'BRL')
 - transactionDate: DateTime (Data da transação)
@@ -91,6 +104,16 @@ Regras importantes:
 10. Para o mês atual, use: EXTRACT(YEAR FROM CURRENT_DATE) || '-' || LPAD(EXTRACT(MONTH FROM CURRENT_DATE)::text, 2, '0')
 11. SEMPRE use aspas duplas para nomes de tabelas e colunas: "UnifiedTransactions", "userId", "amount", etc.
 
+REGRAS ESPECÍFICAS PARA BUSCA:
+12. Para buscar transferências para pessoas, lojas, marcas, estabelecimentos comerciais, comércios, sites ou qualquer destinatário: use o campo "transactionName" com busca case-insensitive
+13. Use ILIKE para busca case-insensitive: "transactionName" ILIKE '%termo%'
+14. Para busca sem acentos, use múltiplas variações com OR quando necessário: 
+    "transactionName" ILIKE '%termo%' OR "transactionName" ILIKE '%término%' OR "transactionName" ILIKE '%termino%'
+    - Crie variações comuns: á/a, é/e, í/i, ó/o, ú/u, ç/c, ã/a, õ/o
+    - Exemplo: "café" -> "cafe" OR "café"
+15. Para múltiplas transações sem especificação de período: considere os últimos 60 dias (CURRENT_DATE - INTERVAL '60 days')
+16. SEMPRE inclua informações sobre período de tempo e número de transações nos resultados
+
 Pergunta do usuário: "${question}"
 
 IMPORTANTE: Retorne APENAS a query SQL pura, sem markdown, sem explicações, sem texto adicional. Apenas a query SQL que pode ser executada diretamente no banco de dados. Use '{userId}' (com aspas simples) como placeholder para o ID do usuário.
@@ -115,9 +138,13 @@ IMPORTANTE: Retorne APENAS a query SQL pura, sem markdown, sem explicações, se
 // Função para interpretar resultados e gerar resposta final
 async function interpretResults(
   question: string,
-  sqlResult: any,
+  sqlResult: unknown,
   sqlQuery: string
 ) {
+  // Obter data atual para referência
+  const currentDate = new Date();
+  const currentDateStr = currentDate.toLocaleDateString("pt-BR");
+
   const prompt = `
 Você é um assistente financeiro especializado em análise de dados bancários.
 
@@ -127,7 +154,7 @@ Query SQL executada:
 ${sqlQuery}
 
 Resultado da query:
-${JSON.stringify(sqlResult, null, 2)}
+${serializeForJson(sqlResult)}
 
 Instruções:
 1. Analise o resultado da query SQL
@@ -137,6 +164,12 @@ Instruções:
 5. Se houver insights interessantes, mencione-os
 6. Seja preciso e útil
 7. Responda em português brasileiro
+8. SEMPRE inclua na resposta:
+   - O número total de transações consideradas
+   - O período de tempo analisado (ex: "últimos 60 dias", "mês de dezembro", etc.)
+   - Data atual como referência: ${currentDateStr}
+
+IMPORTANTE: Seja sempre transparente sobre o escopo dos dados analisados (quantas transações e em qual período).
 
 Resposta:
 `;
@@ -157,7 +190,7 @@ export async function createSqlDatabaseChain() {
           console.log("=".repeat(80));
 
           // 1. Gerar query SQL
-          const sqlQuery = await generateSqlQuery(input, userId);
+          const sqlQuery = await generateSqlQuery(input);
 
           // 2. Executar query no banco
           const sqlResult = await executeSqlQuery(sqlQuery, userId);
