@@ -20,6 +20,8 @@
     "prisma:validate": "prisma validate",
     "logdev": "script dev-session.log npm run dev",
     "db:dump-restore-local": "tsx scripts/neon-dump-restore.ts",
+    "db:sync-unified": "tsx scripts/sync-unified-transactions.ts",
+    "db:test-unified": "tsx scripts/test-unified-transactions.ts",
     "db:status": "tsx scripts/db-utils.ts status"
   },
   "dependencies": {
@@ -27,6 +29,8 @@
     "@clerk/nextjs": "^6.26.0",
     "@google/generative-ai": "^0.24.1",
     "@hookform/resolvers": "^4.1.3",
+    "@langchain/community": "^0.2.0",
+    "@langchain/core": "^0.3.75",
     "@langchain/google-genai": "^0.2.17",
     "@prisma/client": "^6.12.0",
     "@radix-ui/react-alert-dialog": "^1.0.5",
@@ -59,6 +63,7 @@
     "lucide-react": "^0.363.0",
     "next": "^14.2.24",
     "next-themes": "^0.3.0",
+    "pg": "^8.16.3",
     "query-string": "^9.1.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

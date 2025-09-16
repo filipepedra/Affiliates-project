@@ -17,7 +17,7 @@ import { useLLMData } from "@/hooks/use-llm-data";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { withAuth } from "@/hoc/withAuth";
 
-function ChatbotPage() {
+function AssistantPage() {
   const { messages, isLoading, error, sendMessage, clearChat, clearError } =
     useAssistantChatbot();
   const llmData = useLLMData();
@@ -364,4 +364,4 @@ function ChatbotPage() {
   );
 }
 
-export default withAuth(ChatbotPage);
+export default withAuth(AssistantPage);

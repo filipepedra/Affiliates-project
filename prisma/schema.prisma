@@ -359,3 +359,47 @@ model Resource {
   consentId  String
   consent    Consent        @relation(fields: [consentId], references: [consentId])
 }
+
+model UnifiedTransactions {
+  id                    String    @id @default(cuid())
+  sourceType            String    // 'account' ou 'credit_card'
+  transactionId         String    // ID original da transação
+  transactionName       String
+  amount                Float
+  currency              String    @default("BRL")
+  
+  // Data inteligente (opção 1)
+  transactionDate       DateTime  // Data mais relevante para análise
+  transactionDateTime   DateTime  // Timestamp completo
+  
+  // Campos de tipo de transação
+  creditDebitType       String    // 'CREDITO' ou 'DEBITO'
+  transactionType       String?   // 'PAGAMENTO', 'TARIFA', etc.
+  
+  // Campos específicos do cartão (NULL para conta)
+  paymentType           String?   // 'A_VISTA' ou 'A_PRAZO'
+  payeeMcc              Int?      // Código do estabelecimento
+  chargeNumber          Int?      // Número da parcela
+  chargeIdentificator   Int?      // ID da cobrança
+  otherCreditsType      String?   // 'PARCELAMENTO_FATURA', etc.
+  feeType               String?   // Tipo de tarifa
+  isInstallment         Boolean   @default(false) // Se é parcelado
+  
+  // Campos de contexto
+  userId                String
+  accountId             String?   // ID da conta original
+  organizationName      String?   // Nome da organização
+  
+  // Campos calculados para facilitar queries
+  monthYear             String    // '2024-01' para facilitar agrupamentos
+  dayOfWeek             Int       // 1-7 para análise temporal
+  amountAbs             Float     // Valor absoluto
+  
+  // Índices otimizados para NL2SQL
+  @@index([userId, transactionDate])
+  @@index([userId, monthYear])
+  @@index([amount])
+  @@index([payeeMcc])
+  @@index([paymentType])
+  @@index([isInstallment])
+}
