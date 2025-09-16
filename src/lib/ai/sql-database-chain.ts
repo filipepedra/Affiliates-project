@@ -113,6 +113,11 @@ REGRAS ESPECÍFICAS PARA BUSCA:
     - Exemplo: "café" -> "cafe" OR "café"
 15. Para múltiplas transações sem especificação de período: considere os últimos 60 dias (CURRENT_DATE - INTERVAL '60 days')
 16. SEMPRE inclua informações sobre período de tempo e número de transações nos resultados
+17. REGRAS IMPORTANTES PARA GROUP BY:
+    - Todas as colunas no SELECT que não são funções de agregação (COUNT, SUM, AVG, MIN, MAX) DEVEM estar no GROUP BY
+    - Se quiser mostrar uma data específica, use MIN() ou MAX() em vez de coluna direta
+    - Exemplo correto: SELECT "monthYear", COUNT(*), MIN("transactionDate") FROM ... GROUP BY "monthYear"
+    - Exemplo incorreto: SELECT "monthYear", "transactionDate", COUNT(*) FROM ... GROUP BY "monthYear"
 
 Pergunta do usuário: "${question}"
 
