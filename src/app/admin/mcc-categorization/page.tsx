@@ -54,6 +54,11 @@ export default function MCCategorizationPage() {
   } | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(50); // Mostrar apenas 50 itens por vez
+  const [generatingOptimized, setGeneratingOptimized] = useState(false);
+  const [optimizedMessage, setOptimizedMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const loadData = async () => {
     try {
@@ -235,6 +240,39 @@ export default function MCCategorizationPage() {
     }
   };
 
+  const generateOptimizedFile = async () => {
+    setGeneratingOptimized(true);
+    setOptimizedMessage(null);
+
+    try {
+      const response = await fetch("/api/mcc-categories-optimized", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        setOptimizedMessage({
+          type: "success",
+          text: `✅ Arquivo otimizado criado: ${data.count} códigos MCC → ${data.filePath}`,
+        });
+      } else {
+        setOptimizedMessage({
+          type: "error",
+          text: `❌ Erro ao gerar arquivo: ${data.error}`,
+        });
+      }
+    } catch (error) {
+      setOptimizedMessage({
+        type: "error",
+        text: `❌ Erro de conexão: ${error instanceof Error ? error.message : "Erro desconhecido"}`,
+      });
+    } finally {
+      setGeneratingOptimized(false);
+    }
+  };
+
   const getConfidenceBadge = (confidence: number) => {
     if (confidence >= 0.9) return <Badge variant="default">Alta</Badge>;
     if (confidence >= 0.7) return <Badge variant="secondary">Média</Badge>;
@@ -336,6 +374,29 @@ export default function MCCategorizationPage() {
           </Card>
         )}
 
+        {/* Mensagens do Arquivo Otimizado */}
+        {optimizedMessage && (
+          <Card
+            className={
+              optimizedMessage.type === "success"
+                ? "border-blue-200 bg-blue-50"
+                : "border-red-200 bg-red-50"
+            }
+          >
+            <CardContent className="p-4">
+              <div
+                className={
+                  optimizedMessage.type === "success"
+                    ? "text-blue-700"
+                    : "text-red-700"
+                }
+              >
+                {optimizedMessage.text}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Estatísticas */}
         {stats && (
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -371,6 +432,43 @@ export default function MCCategorizationPage() {
             </Card>
           </div>
         )}
+
+        {/* Botão para gerar arquivo otimizado */}
+        <Card className="border-purple-200 bg-purple-50">
+          <CardContent className="p-6">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="flex-1">
+                <h3 className="font-semibold text-lg text-purple-800 mb-2">
+                  🚀 Arquivo Otimizado para Produção
+                </h3>
+                <p className="text-purple-700 text-sm">
+                  Gere um arquivo otimizado contendo apenas os códigos MCC e
+                  suas categorias (sem description, confidence, reasoning,
+                  verified) para uso na categorização automática das transações
+                  da tabela UnifiedTransactions.
+                </p>
+                <p className="text-purple-600 text-xs mt-2">
+                  📁 Arquivo gerado:{" "}
+                  <code>src/data/mcc-mappings-category-only.json</code>
+                </p>
+              </div>
+              <Button
+                onClick={generateOptimizedFile}
+                disabled={generatingOptimized}
+                className="bg-purple-600 hover:bg-purple-700 text-white min-w-48"
+              >
+                {generatingOptimized ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                    Gerando...
+                  </>
+                ) : (
+                  <>⚡ Gerar Arquivo Otimizado</>
+                )}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>
