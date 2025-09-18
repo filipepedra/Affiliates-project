@@ -5,35 +5,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { formatCategoriesForPrompt } from "@/lib/constants/expense-categories";
 
 export default function TesteGeminiPage() {
   const [transactionName, setTransactionName] = useState("");
   const [mccCode, setMccCode] = useState("");
   const [response, setResponse] = useState("");
   const [mccResponse, setMccResponse] = useState("");
+  const [mccCategoryResult, setMccCategoryResult] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
   // Função categorizar a transação pelo nome
   const getCategoryByTransactionNamePrompt = (customText: string) => {
     return `1. Indique a qual categoria esse nome de transação pertence: "${customText}", essas são as categorias:
-- Contas
-- Assinaturas
-- Delivery
-- Saúde
-- Serviços
-- Restaurantes e bares
-- Mercado
-- Cuidados pessoais
-- Compras
-- Transporte
-- Lazer
-- Viagens
-- Presentes e doações
-- Serviços financeiros
-- Impostos
-- Educação
-- Despesas não categorizadas
+${formatCategoriesForPrompt()}
 2. Avalie a confiança dessa categorização em uma escala de 0 a 1.
 3. Faça uma breve explicação de por que essa categoria foi escolhida.
 
@@ -50,23 +36,7 @@ Responda somente com esse JSON e nada mais:
     return `Faça a avaliação de uma transação de cartão de crédito baseada no seu código MCC:
     1. Consulte a definição desse código MCC: "${mccCode}"
     2. Encaixe essa definição em uma das categorias abaixo:
-- Contas
-- Assinaturas
-- Delivery
-- Saúde
-- Serviços
-- Restaurantes e bares
-- Mercado
-- Cuidados pessoais
-- Compras
-- Transporte
-- Lazer
-- Viagens
-- Presentes e doações
-- Serviços financeiros
-- Impostos
-- Educação
-- Despesas não categorizadas
+${formatCategoriesForPrompt()}
 
 3. Avalie a confiança dessa categorização em uma escala de 0 a 1.
 4. Faça uma breve explicação de por que essa categoria foi escolhida.
@@ -85,6 +55,7 @@ Responda somente com esse JSON e nada mais:
       setIsLoading(true);
       setResponse("");
       setMccResponse("");
+      setMccCategoryResult("");
       setError("");
 
       // Se não houver texto personalizado, usar um exemplo padrão
@@ -107,18 +78,31 @@ Responda somente com esse JSON e nada mais:
 
       // Se houver código MCC, enviar para categorização também
       if (mccCode.trim()) {
+        // Primeiro tenta buscar no mapeamento local
+        const mccRes = await fetch(`/api/mcc-category?code=${mccCode.trim()}`);
+        const mccData = await mccRes.json();
+
+        if (mccData.success) {
+          setMccCategoryResult(JSON.stringify(mccData.data, null, 2));
+        } else {
+          setMccCategoryResult(
+            `Código MCC ${mccCode.trim()} não encontrado no mapeamento`
+          );
+        }
+
+        // Também faz a categorização via Gemini para comparação
         const mccPrompt = getCategoryByMccPrompt(mccCode.trim());
 
-        const mccRes = await fetch("/api/test-gemini", {
+        const geminiRes = await fetch("/api/test-gemini", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ prompt: mccPrompt }),
         });
 
-        const mccData = await mccRes.json();
+        const geminiData = await geminiRes.json();
 
-        if (mccData.success) {
-          setMccResponse(mccData.response);
+        if (geminiData.success) {
+          setMccResponse(geminiData.response);
         }
       }
     } catch (error) {
@@ -247,12 +231,27 @@ Responda somente com esse JSON e nada mais:
           </Card>
         )}
 
+        {mccCategoryResult && (
+          <Card className="border-blue-200 bg-blue-50">
+            <CardContent className="pt-6">
+              <div className="text-blue-700">
+                <h4 className="font-semibold mb-2">
+                  🎯 Categoria do Mapeamento Local [Código MCC]:
+                </h4>
+                <div className="p-4 bg-white rounded border">
+                  <p className="whitespace-pre-wrap">{mccCategoryResult}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {mccResponse && (
           <Card className="border-green-200 bg-green-50">
             <CardContent className="pt-6">
               <div className="text-green-700">
                 <h4 className="font-semibold mb-2">
-                  ✅ Retorno Gemini [Código MCC]:
+                  ✅ Comparação Gemini [Código MCC]:
                 </h4>
                 <div className="p-4 bg-white rounded border">
                   <p className="whitespace-pre-wrap">{mccResponse}</p>
