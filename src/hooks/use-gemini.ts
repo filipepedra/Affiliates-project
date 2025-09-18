@@ -15,7 +15,7 @@ export function useGemini() {
       setIsLoading(true);
       setError(null);
 
-      const res = await fetch("/api/test-gemini", {
+      const res = await fetch("/api/teste-categorizador", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt }),

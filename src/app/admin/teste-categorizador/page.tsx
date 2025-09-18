@@ -31,25 +31,6 @@ Responda somente com esse JSON e nada mais:
 }`;
   };
 
-  // Função para categorizar a transação pelo código MCC
-  const getCategoryByMccPrompt = (mccCode: string) => {
-    return `Faça a avaliação de uma transação de cartão de crédito baseada no seu código MCC:
-    1. Consulte a definição desse código MCC: "${mccCode}"
-    2. Encaixe essa definição em uma das categorias abaixo:
-${formatCategoriesForPrompt()}
-
-3. Avalie a confiança dessa categorização em uma escala de 0 a 1.
-4. Faça uma breve explicação de por que essa categoria foi escolhida.
-
-Responda somente com esse JSON e nada mais:
-{
-  "definition": "Definição do código MCC",
-  "categoryName": "Category Name",
-  "confidence": 0.85,
-  "reasoning": "Brief explanation of why this category was chosen"
-}`;
-  };
-
   const testGemini = async () => {
     try {
       setIsLoading(true);
@@ -62,7 +43,7 @@ Responda somente com esse JSON e nada mais:
       const customText = transactionName.trim() || "Exemplo de transação";
       const fullPrompt = getCategoryByTransactionNamePrompt(customText);
 
-      const res = await fetch("/api/test-gemini", {
+      const res = await fetch("/api/teste-categorizador", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: fullPrompt }),
@@ -78,7 +59,7 @@ Responda somente com esse JSON e nada mais:
 
       // Se houver código MCC, enviar para categorização também
       if (mccCode.trim()) {
-        // Primeiro tenta buscar no mapeamento local
+        // Buscar no mapeamento otimizado (apenas código → categoria)
         const mccRes = await fetch(`/api/mcc-category?code=${mccCode.trim()}`);
         const mccData = await mccRes.json();
 
@@ -86,24 +67,12 @@ Responda somente com esse JSON e nada mais:
           setMccCategoryResult(JSON.stringify(mccData.data, null, 2));
         } else {
           setMccCategoryResult(
-            `Código MCC ${mccCode.trim()} não encontrado no mapeamento`
+            `Código MCC ${mccCode.trim()} não encontrado no mapeamento otimizado`
           );
         }
 
-        // Também faz a categorização via Gemini para comparação
-        const mccPrompt = getCategoryByMccPrompt(mccCode.trim());
-
-        const geminiRes = await fetch("/api/test-gemini", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: mccPrompt }),
-        });
-
-        const geminiData = await geminiRes.json();
-
-        if (geminiData.success) {
-          setMccResponse(geminiData.response);
-        }
+        // Não usa mais Gemini para MCC - apenas mapeamento otimizado
+        setMccResponse(""); // Limpar resposta do Gemini para MCC
       }
     } catch (error) {
       setError(`Erro na requisição: ${error}`);
@@ -118,7 +87,7 @@ Responda somente com esse JSON e nada mais:
       setResponse("");
       setError("");
 
-      const res = await fetch("/api/test-gemini");
+      const res = await fetch("/api/teste-categorizador");
       const data = await res.json();
 
       if (data.success) {
@@ -149,7 +118,7 @@ Responda somente com esse JSON e nada mais:
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <span>🚀 Teste de Categorização</span>
-              <Badge variant="secondary">POST /api/test-gemini</Badge>
+              <Badge variant="secondary">POST /api/teste-categorizador</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -195,7 +164,7 @@ Responda somente com esse JSON e nada mais:
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <span>⚡ Teste Rápido</span>
-              <Badge variant="outline">GET /api/test-gemini</Badge>
+              <Badge variant="outline">GET /api/teste-categorizador</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -241,7 +210,7 @@ Responda somente com esse JSON e nada mais:
             <CardContent className="pt-6">
               <div className="text-blue-700">
                 <h4 className="font-semibold mb-2">
-                  🎯 Categoria do Mapeamento Local [Código MCC]:
+                  🎯 Categoria do Mapeamento Otimizado [Código MCC]:
                 </h4>
                 <div className="p-4 bg-white rounded border">
                   <p className="whitespace-pre-wrap">{mccCategoryResult}</p>
@@ -251,55 +220,44 @@ Responda somente com esse JSON e nada mais:
           </Card>
         )}
 
-        {mccResponse && (
-          <Card className="border-green-200 bg-green-50">
+        {/* Preview do prompt para nome da transação */}
+        {transactionName.trim() && (
+          <Card className="bg-gray-50 border-gray-200">
             <CardContent className="pt-6">
-              <div className="text-green-700">
+              <div className="text-gray-700">
                 <h4 className="font-semibold mb-2">
-                  ✅ Comparação Gemini [Código MCC]:
+                  👀 Prompt enviado para Gemini:
                 </h4>
-                <div className="p-4 bg-white rounded border">
-                  <p className="whitespace-pre-wrap">{mccResponse}</p>
+                <h5 className="font-medium text-gray-600 mb-2">
+                  📝 Categorização por Nome da Transação:
+                </h5>
+                <div className="p-4 bg-white rounded border text-sm">
+                  <p className="whitespace-pre-wrap">
+                    {getCategoryByTransactionNamePrompt(transactionName.trim())}
+                  </p>
                 </div>
               </div>
             </CardContent>
           </Card>
         )}
 
-        {/* Preview dos prompts que serão enviados */}
-        {(transactionName.trim() || mccCode.trim()) && (
+        {/* Informação sobre MCC */}
+        {mccCode.trim() && (
           <Card className="bg-gray-50 border-gray-200">
             <CardContent className="pt-6">
               <div className="text-gray-700">
-                <h4 className="font-semibold mb-2">👀 Prompts:</h4>
-
-                {transactionName.trim() && (
-                  <div className="mb-4">
-                    <h5 className="font-medium text-gray-600 mb-2">
-                      📝 Prompt para Nome da Transação:
-                    </h5>
-                    <div className="p-4 bg-white rounded border text-sm">
-                      <p className="whitespace-pre-wrap">
-                        {getCategoryByTransactionNamePrompt(
-                          transactionName.trim()
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {mccCode.trim() && (
-                  <div>
-                    <h5 className="font-medium text-gray-600 mb-2">
-                      🔢 Prompt para Código MCC:
-                    </h5>
-                    <div className="p-4 bg-white rounded border text-sm">
-                      <p className="whitespace-pre-wrap">
-                        {getCategoryByMccPrompt(mccCode.trim())}
-                      </p>
-                    </div>
-                  </div>
-                )}
+                <h4 className="font-semibold mb-2">
+                  ℹ️ Categorização por MCC:
+                </h4>
+                <p className="text-sm text-gray-600">
+                  A categorização por código MCC agora usa apenas o arquivo
+                  otimizado{" "}
+                  <code className="bg-gray-200 px-1 rounded">
+                    mcc-mappings-category-only.json
+                  </code>{" "}
+                  para busca instantânea da categoria. Não usa mais o Gemini
+                  para comparação.
+                </p>
               </div>
             </CardContent>
           </Card>

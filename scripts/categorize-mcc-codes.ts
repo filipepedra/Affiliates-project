@@ -34,61 +34,73 @@ interface GeminiResponse {
   >;
 }
 
-const categorizeWithGemini = async (
-  mccCodes: MCCCode[]
-): Promise<Record<string, MCCMapping>> => {
-  const batchSize = 20; // Processar em lotes menores para melhor qualidade
-  const results: Record<string, MCCMapping> = {};
-  const totalBatches = Math.ceil(mccCodes.length / batchSize);
+const BATCH_SIZE = 10; // Processar 10 códigos por vez
+const DELAY_BETWEEN_BATCHES = 2000; // 2 segundos entre lotes
 
-  console.log(
-    `🚀 Iniciando categorização de ${mccCodes.length} códigos MCC em ${totalBatches} lotes`
-  );
+async function loadMCCCodes(): Promise<MCCCode[]> {
+  const filePath = path.join(process.cwd(), "src/data/mcc_codes.json");
+  const data = await fs.readFile(filePath, "utf-8");
+  return JSON.parse(data);
+}
 
-  for (let i = 0; i < mccCodes.length; i += batchSize) {
-    const batch = mccCodes.slice(i, i + batchSize);
-    const batchNumber = Math.floor(i / batchSize) + 1;
+async function loadExistingMappings(): Promise<Record<string, MCCMapping>> {
+  try {
+    const filePath = path.join(process.cwd(), "src/data/mcc-mappings.json");
+    const data = await fs.readFile(filePath, "utf-8");
+    return JSON.parse(data);
+  } catch (error) {
+    console.log("Nenhum mapeamento existente encontrado, começando do zero");
+    return {};
+  }
+}
 
-    console.log(
-      `📦 Processando lote ${batchNumber}/${totalBatches} (códigos ${i + 1}-${Math.min(i + batchSize, mccCodes.length)})`
-    );
+function createPrompt(batch: MCCCode[]): string {
+  return `Você é um especialista em categorização de transações financeiras. Analise os códigos MCC (Merchant Category Code) abaixo e categorize cada um deles.
 
-    const prompt = `Você é um especialista em códigos MCC (Merchant Category Code). 
-Categorize cada código MCC nas seguintes categorias do sistema Teller:
+Para cada código MCC, você deve:
+1. Analisar a descrição do estabelecimento
+2. Escolher UMA categoria das opções disponíveis
+3. Dar uma nota de confiança de 0 a 1 (onde 1 = muito confiante)
+4. Explicar brevemente o motivo da escolha
 
+Categorias disponíveis:
 ${formatCategoriesForPrompt()}
 
-INSTRUÇÕES IMPORTANTES:
-1. Analise cuidadosamente cada descrição
-2. Escolha a categoria mais apropriada
-3. Se não tiver certeza, use "Outros"
-4. Considere o contexto brasileiro quando possível
+IMPORTANTE: 
+- Escolha sempre a categoria mais específica possível
+- Se houver dúvida entre duas categorias, escolha a mais comum
+- Mantenha consistência nas escolhas
+- Use confiança alta (0.8-1.0) apenas quando tiver certeza absoluta
 
-Para cada código MCC, forneça:
-- category: Uma das categorias listadas acima
-- confidence: Nível de confiança de 0.0 a 1.0
-- reasoning: Breve explicação da escolha
-
-RESPONDA APENAS com este JSON (sem markdown, sem explicações extras):
+Responda APENAS com um JSON válido no formato:
 {
   "mappings": {
-    "0742": {
-      "category": "Pets",
-      "confidence": 0.95,
-      "reasoning": "Serviços veterinários são claramente relacionados a pets"
+    "CÓDIGO_MCC": {
+      "category": "Nome da Categoria",
+      "confidence": 0.85,
+      "reasoning": "Explicação breve"
     }
   }
 }
 
 Códigos para categorizar:
 ${batch.map(code => `${code.mcc}: ${code.combined_description}`).join("\n")}`;
+}
 
+async function callGeminiAPI(prompt: string): Promise<GeminiResponse> {
+  const maxRetries = 3;
+  let lastError: Error;
+
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      const response = await fetch("http://localhost:3000/api/test-gemini", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
-      });
+      const response = await fetch(
+        "http://localhost:3000/api/teste-categorizador",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt }),
+        }
+      );
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -103,125 +115,158 @@ ${batch.map(code => `${code.mcc}: ${code.combined_description}`).join("\n")}`;
             .replace(/```json\n?|\n?```/g, "")
             .trim();
           const parsed: GeminiResponse = JSON.parse(cleanResponse);
-
-          // Processar cada mapeamento
-          Object.entries(parsed.mappings).forEach(([code, mapping]) => {
-            const originalCode = batch.find(c => c.mcc === code);
-            if (originalCode) {
-              results[code] = {
-                description: originalCode.combined_description,
-                category: mapping.category,
-                confidence: mapping.confidence,
-                reasoning: mapping.reasoning,
-                verified: false,
-              };
-            }
-          });
-
-          console.log(
-            `✅ Lote ${batchNumber} processado com sucesso (${Object.keys(parsed.mappings).length} códigos)`
-          );
+          return parsed;
         } catch (parseError) {
-          console.error(
-            `❌ Erro ao parsear resposta do lote ${batchNumber}:`,
-            parseError
-          );
-          console.log("Resposta recebida:", data.response);
+          console.error("Erro ao fazer parse da resposta:", data.response);
+          throw new Error(`Erro de parse: ${parseError}`);
         }
       } else {
-        console.error(
-          `❌ Erro na API do lote ${batchNumber}:`,
-          data.error || "Resposta inválida"
-        );
+        throw new Error(data.error || "Resposta inválida da API");
       }
     } catch (error) {
-      console.error(`❌ Erro na requisição do lote ${batchNumber}:`, error);
-    }
+      lastError = error as Error;
+      console.error(
+        `Tentativa ${attempt}/${maxRetries} falhou:`,
+        error instanceof Error ? error.message : error
+      );
 
-    // Delay entre lotes para não sobrecarregar a API
-    if (i + batchSize < mccCodes.length) {
-      console.log("⏳ Aguardando 2 segundos antes do próximo lote...");
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      if (attempt < maxRetries) {
+        const delay = 1000 * attempt; // Delay progressivo
+        console.log(`Aguardando ${delay}ms antes da próxima tentativa...`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
     }
   }
 
-  console.log(
-    `🎉 Categorização concluída! ${Object.keys(results).length}/${mccCodes.length} códigos processados`
-  );
-  return results;
-};
+  throw lastError!;
+}
 
-const main = async () => {
+async function processBatch(
+  batch: MCCCode[],
+  batchNumber: number,
+  results: Record<string, MCCMapping>
+): Promise<void> {
+  console.log(`\n🔄 Processando lote ${batchNumber} (${batch.length} códigos)`);
+
+  const prompt = createPrompt(batch);
+
   try {
-    console.log("🔍 Carregando códigos MCC...");
+    const parsed = await callGeminiAPI(prompt);
 
-    // Carregar códigos MCC originais
-    const mccCodesPath = path.join(process.cwd(), "src/data/mcc_codes.json");
-    const mccCodesData = await fs.readFile(mccCodesPath, "utf-8");
-    const mccCodes: MCCCode[] = JSON.parse(mccCodesData);
+    // Processar cada mapeamento
+    Object.entries(parsed.mappings).forEach(([code, mapping]) => {
+      const originalCode = batch.find(c => c.mcc === code);
+      if (originalCode) {
+        results[code] = {
+          description: originalCode.combined_description,
+          category: mapping.category,
+          confidence: mapping.confidence,
+          reasoning: mapping.reasoning,
+          verified: false,
+        };
+      }
+    });
 
-    console.log(`📊 Carregados ${mccCodes.length} códigos MCC`);
+    console.log(
+      `✅ Lote ${batchNumber} processado com sucesso (${Object.keys(parsed.mappings).length} códigos)`
+    );
+  } catch (error) {
+    console.error(`❌ Erro no lote ${batchNumber}:`, error);
+    throw error;
+  }
+}
 
-    // Categorizar com Gemini
-    const mappings = await categorizeWithGemini(mccCodes);
+async function main() {
+  try {
+    console.log("🚀 Iniciando categorização automática de códigos MCC");
 
-    if (Object.keys(mappings).length === 0) {
-      console.error(
-        "❌ Nenhum código foi categorizado. Verifique os logs de erro acima."
-      );
-      process.exit(1);
+    // Carregar códigos MCC
+    console.log("📂 Carregando códigos MCC...");
+    const mccCodes = await loadMCCCodes();
+    console.log(`📊 ${mccCodes.length} códigos MCC carregados`);
+
+    // Carregar mapeamentos existentes
+    console.log("📂 Carregando mapeamentos existentes...");
+    const existingMappings = await loadExistingMappings();
+    const existingCount = Object.keys(existingMappings).length;
+    console.log(`📊 ${existingCount} mapeamentos existentes encontrados`);
+
+    // Filtrar códigos que ainda não foram mapeados
+    const unmappedCodes = mccCodes.filter(code => !existingMappings[code.mcc]);
+    console.log(`📊 ${unmappedCodes.length} códigos precisam ser mapeados`);
+
+    if (unmappedCodes.length === 0) {
+      console.log("✅ Todos os códigos já foram mapeados!");
+      return;
+    }
+
+    // Dividir em lotes
+    const batches: MCCCode[][] = [];
+    for (let i = 0; i < unmappedCodes.length; i += BATCH_SIZE) {
+      batches.push(unmappedCodes.slice(i, i + BATCH_SIZE));
+    }
+
+    console.log(
+      `📦 ${batches.length} lotes serão processados (${BATCH_SIZE} códigos por lote)`
+    );
+
+    // Processar cada lote
+    const results: Record<string, MCCMapping> = { ...existingMappings };
+
+    for (let i = 0; i < batches.length; i++) {
+      const batch = batches[i];
+      const batchNumber = i + 1;
+
+      try {
+        await processBatch(batch, batchNumber, results);
+
+        // Delay entre lotes (exceto no último)
+        if (i < batches.length - 1) {
+          console.log(`⏳ Aguardando ${DELAY_BETWEEN_BATCHES}ms...`);
+          await new Promise(resolve =>
+            setTimeout(resolve, DELAY_BETWEEN_BATCHES)
+          );
+        }
+      } catch (error) {
+        console.error(`❌ Falha no lote ${batchNumber}, parando execução`);
+        break;
+      }
     }
 
     // Salvar mapeamentos
     const outputPath = path.join(process.cwd(), "src/data/mcc-mappings.json");
-    await fs.writeFile(outputPath, JSON.stringify(mappings, null, 2));
+    await fs.writeFile(outputPath, JSON.stringify(results, null, 2));
 
-    // Estatísticas
-    const stats = EXPENSE_CATEGORIES.reduce(
-      (acc, category) => {
-        acc[category] = Object.values(mappings).filter(
-          m => m.category === category
-        ).length;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
+    const totalMapped = Object.keys(results).length;
+    const newlyMapped = totalMapped - existingCount;
 
-    console.log("\n📈 Estatísticas por categoria:");
-    Object.entries(stats).forEach(([category, count]) => {
-      if (count > 0) {
-        console.log(`  ${category}: ${count} códigos`);
-      }
+    console.log("\n🎉 Categorização concluída!");
+    console.log(`📊 Total de mapeamentos: ${totalMapped}`);
+    console.log(`📊 Novos mapeamentos: ${newlyMapped}`);
+    console.log(`📁 Arquivo salvo em: ${outputPath}`);
+
+    // Estatísticas por categoria
+    const categoryStats: Record<string, number> = {};
+    Object.values(results).forEach(mapping => {
+      categoryStats[mapping.category] =
+        (categoryStats[mapping.category] || 0) + 1;
     });
 
-    const lowConfidence = Object.values(mappings).filter(
-      m => m.confidence < 0.7
-    ).length;
-    const unverified = Object.values(mappings).filter(m => !m.verified).length;
-
-    console.log(`\n📋 Resumo:`);
-    console.log(
-      `  ✅ Total processado: ${Object.keys(mappings).length} códigos`
-    );
-    console.log(`  ⚠️  Baixa confiança (<0.7): ${lowConfidence} códigos`);
-    console.log(`  🔍 Não verificados: ${unverified} códigos`);
-    console.log(`  📁 Arquivo salvo em: ${outputPath}`);
-
-    console.log("\n🎯 Próximos passos:");
-    console.log(
-      "  1. Acesse /admin/mcc-categorization para revisar as categorizações"
-    );
-    console.log("  2. Foque nos códigos com baixa confiança");
-    console.log("  3. Verifique e aprove as categorizações corretas");
+    console.log("\n📈 Distribuição por categoria:");
+    Object.entries(categoryStats)
+      .sort(([, a], [, b]) => b - a)
+      .forEach(([category, count]) => {
+        console.log(`  ${category}: ${count} códigos`);
+      });
   } catch (error) {
-    console.error("❌ Erro na categorização:", error);
+    console.error("❌ Erro fatal:", error);
     process.exit(1);
   }
-};
+}
 
-// Executar apenas se chamado diretamente
+// Executar se chamado diretamente
 if (require.main === module) {
   main();
 }
 
-export { main as categorizeMCCCodes };
+export { main };
