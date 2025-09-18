@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatCategoriesForPrompt } from "@/lib/constants/expense-categories";
 
-export default function TesteGeminiPage() {
+export default function TesteCategorizadorPage() {
   const [transactionName, setTransactionName] = useState("");
   const [mccCode, setMccCode] = useState("");
   const [response, setResponse] = useState("");
@@ -137,7 +137,12 @@ Responda somente com esse JSON e nada mais:
     <div className="container mx-auto p-8">
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="text-center">
-          <h1 className="text-4xl font-bold mb-2">🧪 Teste categorizador</h1>
+          <h1 className="text-4xl font-bold mb-2">
+            🧪 Teste categorizador [ADMIN]
+          </h1>
+          <p className="text-gray-600">
+            Ferramenta administrativa para testar categorização de transações
+          </p>
         </div>
 
         <Card>
