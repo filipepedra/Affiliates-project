@@ -4,7 +4,7 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { WelcomeBanner } from "@/components/welcome-banner";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
 import { withAuth } from "@/hoc/withAuth";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useConsents } from "@/hooks/use-consents";
@@ -16,9 +16,13 @@ import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useSyncCreditCardsBills } from "@/hooks/use-credit-cards-bills";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
+import { useToast } from "@/hooks/use-toast";
+import { Card, CardContent } from "@/components/ui/card";
 
 function DashboardPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { toast } = useToast();
   const { user, isFetched, isLoading } = useCurrentUser();
   const { consents, approvedConsents, isLoadingConsents } = useConsents();
   const {
@@ -41,6 +45,30 @@ function DashboardPage() {
   // If there are no completed syncs, show 10% progress
   const progress =
     totalSyncs > 0 ? (completedSyncs / totalSyncs || 0.1) * 100 : 0;
+
+  // Verificar se há parâmetros de erro na URL (redirecionamento do middleware admin)
+  useEffect(() => {
+    const error = searchParams.get("error");
+    if (error === "access-denied") {
+      toast({
+        title: "Acesso Negado",
+        description:
+          "Você não tem permissão para acessar a área administrativa.",
+        variant: "destructive",
+      });
+      // Limpar o parâmetro de erro da URL
+      router.replace("/");
+    } else if (error === "auth-error") {
+      toast({
+        title: "Erro de Autenticação",
+        description:
+          "Ocorreu um erro ao verificar suas permissões. Tente novamente.",
+        variant: "destructive",
+      });
+      // Limpar o parâmetro de erro da URL
+      router.replace("/");
+    }
+  }, [searchParams, toast, router]);
 
   // If user exists but has no CPF, redirect to welcome page
   if (isFetched && (!user || !user?.cpf)) {
