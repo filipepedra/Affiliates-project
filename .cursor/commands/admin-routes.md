@@ -35,7 +35,6 @@ Quando criar uma nova rota em `/src/app/admin/`, **SEMPRE** adicionar ela na lis
 
 ### ✅ Resultado:
 
-- A nova rota aparecerá automaticamente no painel `/admin`
 - Estará protegida pelo layout admin
 - Funcionará tanto em desenvolvimento quanto produção
 
