@@ -54,7 +54,7 @@ export default function AdminPage() {
     };
 
     loadAdminRoutes();
-  }, []);
+  }, [user]);
 
   const handleNavigate = (path: string) => {
     router.push(path);

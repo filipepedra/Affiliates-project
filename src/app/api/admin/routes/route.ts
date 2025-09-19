@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
+import { prisma } from "@/lib/prisma";
+import { AccessLevel } from "@prisma/client";
 import fs from "fs";
 import path from "path";
 
@@ -41,6 +44,39 @@ function generateDefaultMetadata(folderName: string): Omit<AdminRoute, "path"> {
 }
 
 export async function GET() {
+  // Verificar se o usuário está autenticado e é admin
+  let session;
+  try {
+    session = await auth();
+    if (!session?.userId) {
+      return new NextResponse("Unauthorized", { status: 401 });
+    }
+  } catch (error) {
+    console.error("Error authenticating user:", error);
+    return new NextResponse("Authentication error", { status: 401 });
+  }
+
+  // Verificar se o usuário tem acesso de admin
+  try {
+    const user = await prisma.user.findUnique({
+      where: { clerkId: session.userId },
+      select: { accessLevel: true },
+    });
+
+    if (!user) {
+      return new NextResponse("User not found", { status: 404 });
+    }
+
+    if (user.accessLevel !== AccessLevel.ADMIN) {
+      return new NextResponse("Forbidden: Admin access required", {
+        status: 403,
+      });
+    }
+  } catch (error) {
+    console.error("Error checking user permissions:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
+
   try {
     const adminPath = path.join(process.cwd(), "src", "app", "admin");
 

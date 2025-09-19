@@ -1,5 +1,6 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
 
+// Middleware simples do Clerk - apenas para autenticação básica
 export default clerkMiddleware();
 
 export const config = {
