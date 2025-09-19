@@ -167,48 +167,32 @@ export default function AdminPage() {
         {/* Admin Routes Grid */}
         {!loading && !error && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {adminRoutes.length === 0 ? (
-              <Card className="col-span-full border-yellow-200 bg-yellow-50">
-                <CardContent className="p-8 text-center">
-                  <div className="text-4xl mb-4">🔍</div>
-                  <h3 className="font-semibold text-lg text-yellow-800 mb-2">
-                    Nenhuma Ferramenta Encontrada
-                  </h3>
-                  <p className="text-yellow-700 text-sm">
-                    Não foram encontradas ferramentas administrativas. Crie uma
-                    pasta com page.tsx dentro de /src/app/admin/ para adicionar
-                    novas ferramentas.
-                  </p>
+            {adminRoutes.map(route => (
+              <Card
+                key={route.path}
+                className="hover:shadow-lg transition-shadow duration-200 cursor-pointer"
+                onClick={() => handleNavigate(route.path)}
+              >
+                <CardHeader className="text-center pb-4">
+                  <div className="text-4xl mb-2">{route.icon}</div>
+                  <CardTitle className="text-xl">{route.title}</CardTitle>
+                  <CardDescription className="text-sm">
+                    {route.description}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-0">
+                  <Button
+                    className="w-full"
+                    onClick={e => {
+                      e.stopPropagation();
+                      handleNavigate(route.path);
+                    }}
+                  >
+                    Acessar
+                  </Button>
                 </CardContent>
               </Card>
-            ) : (
-              adminRoutes.map(route => (
-                <Card
-                  key={route.path}
-                  className="hover:shadow-lg transition-shadow duration-200 cursor-pointer"
-                  onClick={() => handleNavigate(route.path)}
-                >
-                  <CardHeader className="text-center pb-4">
-                    <div className="text-4xl mb-2">{route.icon}</div>
-                    <CardTitle className="text-xl">{route.title}</CardTitle>
-                    <CardDescription className="text-sm">
-                      {route.description}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="pt-0">
-                    <Button
-                      className="w-full"
-                      onClick={e => {
-                        e.stopPropagation();
-                        handleNavigate(route.path);
-                      }}
-                    >
-                      Acessar
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))
-            )}
+            ))}
           </div>
         )}
 
@@ -219,21 +203,23 @@ export default function AdminPage() {
               <div className="text-2xl">ℹ️</div>
               <div>
                 <h3 className="font-semibold text-lg text-blue-800 mb-2">
-                  Detecção Automática de Ferramentas
+                  Ferramentas Administrativas
                 </h3>
                 <p className="text-blue-700 text-sm">
-                  Este painel detecta automaticamente todas as ferramentas
-                  administrativas disponíveis. Para adicionar uma nova
-                  ferramenta, basta criar uma pasta dentro de{" "}
+                  Este painel centraliza todas as ferramentas administrativas do
+                  sistema. Para adicionar uma nova ferramenta, crie a página em{" "}
                   <code className="bg-blue-100 px-1 rounded">
-                    /src/app/admin/
+                    /src/app/admin/nova-rota/page.tsx
+                  </code>{" "}
+                  e adicione a rota na lista em{" "}
+                  <code className="bg-blue-100 px-1 rounded">
+                    /src/app/api/admin/routes/route.ts
                   </code>
-                  com um arquivo{" "}
-                  <code className="bg-blue-100 px-1 rounded">page.tsx</code>.
+                  .
                 </p>
                 <p className="text-blue-600 text-xs mt-2">
-                  🔄 As ferramentas são carregadas dinamicamente • 🔒 Acesso
-                  restrito a administradores
+                  🛠️ Ferramentas configuradas estaticamente • 🔒 Acesso restrito
+                  a administradores
                 </p>
               </div>
             </div>
