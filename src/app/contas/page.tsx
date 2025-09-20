@@ -9,7 +9,7 @@ function AccountsPage() {
   return (
     <DashboardShell>
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Contas Bancárias</h1>
+        <h1 className="text-3xl font-bold">Conexões bancos</h1>
         <p className="text-muted-foreground">
           Gerencie suas contas bancárias conectadas via Open Finance
         </p>

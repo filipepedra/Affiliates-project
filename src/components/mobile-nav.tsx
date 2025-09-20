@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
   // CreditCard,
-  Wallet,
+  // Wallet,
   // PieChart,
   // ArrowRightLeft,
   Receipt,
@@ -23,12 +23,6 @@ export function MobileNav() {
       icon: LayoutDashboard,
       label: "Início",
       active: pathname === "/",
-    },
-    {
-      href: "/contas",
-      icon: Wallet,
-      label: "Contas",
-      active: pathname === "/contas",
     },
     {
       href: "/extrato",
@@ -64,7 +58,7 @@ export function MobileNav() {
 
   return (
     <div className="fixed bottom-0 left-0 z-50 w-full h-16 bg-background border-t md:hidden safe-area-bottom">
-      <div className={`grid h-full grid-cols-4`}>
+      <div className={`grid h-full grid-cols-3`}>
         {routes.map(route => (
           <Link
             key={route.href}
