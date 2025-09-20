@@ -29,7 +29,7 @@ export function UserNav() {
   };
 
   const handleOpenFinance = () => {
-    router.push("/contas");
+    router.push("/conexoes-bancos");
   };
 
   return (
