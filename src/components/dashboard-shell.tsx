@@ -8,7 +8,7 @@ import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { SplashScreen } from "@/components/splash-screen";
 import { NetworkStatus } from "@/components/network-status";
 import { Suspense } from "react";
-import { UserButton } from "@clerk/nextjs";
+import { UserNav } from "@/components/user-nav";
 import { usePathname } from "next/navigation";
 import { useCurrentUser } from "@/hooks/use-current-user";
 
@@ -34,7 +34,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
             <Logo />
           </div>
           <MainNav />
-          <UserButton />
+          <UserNav />
         </div>
       </header>
       <main className="flex-1 container px-3 md:px-8 py-6 pb-20 md:pb-6 flex flex-col">

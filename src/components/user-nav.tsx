@@ -1,52 +1,100 @@
 "use client";
 
+import { useUser, useClerk } from "@clerk/nextjs";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import Link from "next/link";
+import { Settings, LogOut, User, Unplug } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 export function UserNav() {
+  const { user } = useUser();
+  const { signOut, openUserProfile } = useClerk();
+  const router = useRouter();
+
+  if (!user) return null;
+
+  const handleSignOut = () => {
+    signOut();
+  };
+
+  const handleManageAccount = () => {
+    openUserProfile();
+  };
+
+  const handleOpenFinance = () => {
+    router.push("/contas");
+  };
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="relative h-10 w-10 rounded-full">
-          <Avatar className="h-10 w-10">
-            <AvatarImage src="/avatar.png" alt="Avatar" />
-            <AvatarFallback>JD</AvatarFallback>
+        <button className="relative h-8 w-8 rounded-full">
+          <Avatar className="h-8 w-8">
+            <AvatarImage src={user.imageUrl} alt={user.fullName || ""} />
+            <AvatarFallback>
+              {user.firstName?.charAt(0) ||
+                user.emailAddresses[0]?.emailAddress.charAt(0) ||
+                "U"}
+            </AvatarFallback>
           </Avatar>
-        </Button>
+        </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-56" align="end" forceMount>
-        <DropdownMenuLabel>
-          <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none">João Silva</p>
-            <p className="text-xs leading-none text-muted-foreground">
-              joao.silva@exemplo.com
-            </p>
+      <DropdownMenuContent
+        className="pt-9 pb-4 px-6 min-w-[250px] rounded-xl"
+        align="end"
+        forceMount
+      >
+        <DropdownMenuLabel className="font-normal">
+          <div className="flex flex-col items-center space-y-3 text-center pb-2">
+            <Avatar className="h-16 w-16">
+              <AvatarImage src={user.imageUrl} alt={user.fullName || ""} />
+              <AvatarFallback>
+                {user.firstName?.charAt(0) ||
+                  user.emailAddresses[0]?.emailAddress.charAt(0) ||
+                  "U"}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex flex-col space-y-1.5">
+              <p className="text-base font-medium leading-none">
+                {user.fullName || user.firstName || "Usuário"}
+              </p>
+              <p className="text-xs leading-none text-muted-foreground">
+                {user.primaryEmailAddress?.emailAddress}
+              </p>
+            </div>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem asChild>
-            <Link href="/perfil">Perfil</Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href="/configuracoes">Configurações</Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href="/conectar-banco">Conectar novo banco</Link>
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
+        <DropdownMenuItem
+          onClick={handleManageAccount}
+          className="cursor-pointer py-3"
+        >
+          <Settings className="mr-2 h-4 w-4" />
+          <span>Gerenciar conta</span>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem>Sair</DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={handleOpenFinance}
+          className="cursor-pointer py-3"
+        >
+          <Unplug className="mr-2 h-4 w-4" />
+          <span>Conexões bancos</span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={handleSignOut}
+          className="cursor-pointer py-3"
+        >
+          <LogOut className="mr-2 h-4 w-4" />
+          <span>Sair</span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
