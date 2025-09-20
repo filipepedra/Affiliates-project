@@ -1,6 +1,6 @@
 "use client";
 
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import { WelcomeBanner } from "@/components/welcome-banner";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
 import { withAuth } from "@/hoc/withAuth";
@@ -168,7 +168,7 @@ function DashboardPage() {
   // Show loading state while fetching user data or while accounts are loading
   if (isLoading || isLoadingAccounts) {
     return (
-      <DashboardShell>
+      <Layout>
         <div className="space-y-6">
           <Skeleton className="h-[120px] w-full" />
           <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
@@ -178,12 +178,12 @@ function DashboardPage() {
           </div>
           <Skeleton className="h-[400px]" />
         </div>
-      </DashboardShell>
+      </Layout>
     );
   }
 
   return (
-    <DashboardShell>
+    <Layout>
       {approvedConsents?.length === 0 && <WelcomeBanner />}
       {isSyncingAccounts && (
         <div className="space-y-3 mb-4">
@@ -202,7 +202,7 @@ function DashboardPage() {
         <BankAccountsOverview />
         <CreditCardsOverview />
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }
 

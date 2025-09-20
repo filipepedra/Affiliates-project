@@ -1,7 +1,7 @@
 "use client";
 
 import { withAuth } from "@/hoc/withAuth";
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import {
   Card,
   CardContent,
@@ -34,7 +34,7 @@ function ConnectBankErrorPage() {
   };
 
   return (
-    <DashboardShell>
+    <Layout>
       <div className="mx-auto max-w-2xl">
         <Card>
           <CardHeader>
@@ -110,7 +110,7 @@ function ConnectBankErrorPage() {
           </CardContent>
         </Card>
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { withAuth } from "@/hoc/withAuth";
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import { LastXDaysExpenses } from "@/components/last-x-days-expenses";
 import {
   Select,
@@ -87,7 +87,7 @@ function ExpensesPage() {
   };
 
   return (
-    <DashboardShell>
+    <Layout>
       <div className="space-y-6">
         <div>
           <div className="flex items-center justify-between">
@@ -179,7 +179,7 @@ function ExpensesPage() {
           )}
         </div>
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }
 

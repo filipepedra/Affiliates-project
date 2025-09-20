@@ -1,4 +1,4 @@
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { WifiOff, RefreshCw } from "lucide-react";
@@ -6,7 +6,7 @@ import Link from "next/link";
 
 export default function OfflinePage() {
   return (
-    <DashboardShell>
+    <Layout>
       <div className="flex items-center justify-center min-h-[60vh]">
         <Card className="w-full max-w-md">
           <CardHeader>
@@ -31,6 +31,6 @@ export default function OfflinePage() {
           </CardContent>
         </Card>
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }

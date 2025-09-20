@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/form";
 import { Spinner } from "@/components/ui/spinner";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 
 const formSchema = z.object({
   cpf: z
@@ -73,7 +73,7 @@ function WelcomePage() {
   }
 
   return (
-    <DashboardShell>
+    <Layout>
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-center">
@@ -125,7 +125,7 @@ function WelcomePage() {
           </Form>
         </CardContent>
       </Card>
-    </DashboardShell>
+    </Layout>
   );
 }
 

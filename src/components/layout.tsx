@@ -12,11 +12,11 @@ import { UserNav } from "@/components/user-nav";
 import { usePathname } from "next/navigation";
 import { useCurrentUser } from "@/hooks/use-current-user";
 
-interface DashboardShellProps {
+interface LayoutProps {
   children: React.ReactNode;
 }
 
-export function DashboardShell({ children }: DashboardShellProps) {
+export function Layout({ children }: LayoutProps) {
   const pathname = usePathname();
   const hideMobileNavInPages = [
     "/welcome",
@@ -37,7 +37,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
           <UserNav />
         </div>
       </header>
-      <main className="flex-1 container px-3 md:px-8 py-6 pb-20 md:pb-6 flex flex-col">
+      <main className="flex-1 container px-3 md:px-8 py-14 md:py-20 pb-20 md:pb-6 flex flex-col">
         <Suspense
           fallback={
             <div className="flex items-center justify-center min-h-[400px]">

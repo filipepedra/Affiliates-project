@@ -1,7 +1,7 @@
 "use client";
 
 import { withAuth } from "@/hoc/withAuth";
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import {
   Card,
   CardHeader,
@@ -46,7 +46,7 @@ function ConnectBankPage() {
   }, [consents, router]);
 
   return (
-    <DashboardShell>
+    <Layout>
       <div className="space-y-6">
         <h1 className="text-3xl font-bold">Conectar Banco</h1>
         <p className="text-muted-foreground">
@@ -79,7 +79,7 @@ function ConnectBankPage() {
           </CardFooter>
         </Card>
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }
 
