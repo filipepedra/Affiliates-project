@@ -1,9 +1,9 @@
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {
   return (
-    <DashboardShell>
+    <Layout>
       <div className="w-full max-w-md">
         <div className="space-y-4">
           <div className="space-y-2 text-center">
@@ -16,6 +16,6 @@ export default function Loading() {
           </div>
         </div>
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }

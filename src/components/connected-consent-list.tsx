@@ -3,15 +3,8 @@
 import Link from "next/link";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { PlusCircle, RefreshCw, Trash2 } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { useConsents } from "@/hooks/use-consents";
 import { BankLogo } from "@/components/bank-logo";
 import {
@@ -132,82 +125,37 @@ export function ConnectedConsentList() {
   };
 
   return (
-    <Card>
-      <CardHeader className="flex items-start justify-between">
-        <div className="flex flex-row items-start justify-between w-full">
-          <CardTitle className="text-lg font-light">
-            Conexões bancárias
-          </CardTitle>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-2"
-            disabled={isSyncingConsents}
-            onClick={handleRefreshConsent}
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${isSyncingConsents ? "animate-spin" : ""}`}
-            />
-            <span className="sr-only">Atualizar conexões</span>
+    <div className="space-y-4">
+      {isLoadingConsents ? (
+        <div className="flex items-center justify-center rounded-lg border border-dashed p-8 text-center">
+          <Spinner className="h-10 w-10 animate-spin" />
+        </div>
+      ) : !approvedConsents || approvedConsents.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-8 text-center">
+          <h3 className="mb-2 text-lg font-medium">
+            Nenhuma conexão encontrada
+          </h3>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Conecte seu primeiro banco para começar a gerenciar suas finanças.
+          </p>
+          <Button asChild>
+            <Link href="/conectar-banco">Conectar banco</Link>
           </Button>
         </div>
-        <CardDescription className="text-pretty">
-          Gerencie suas conexões bancárias via Open Finance
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          {isLoadingConsents ? (
-            <div className="flex items-center justify-center rounded-lg border border-dashed p-8 text-center">
-              <Spinner className="h-10 w-10 animate-spin" />
-            </div>
-          ) : consents.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-8 text-center">
-              <h3 className="mb-2 text-lg font-medium">
-                Nenhuma conexão encontrada
-              </h3>
-              <p className="mb-4 text-sm text-muted-foreground">
-                Conecte seu primeiro banco para começar a gerenciar suas
-                finanças.
-              </p>
-              <Button asChild>
-                <Link href="/conectar-banco">
-                  <PlusCircle className="mr-2 h-4 w-4" />
-                  Conectar banco
-                </Link>
-              </Button>
-            </div>
-          ) : (
-            <>
-              {approvedConsents &&
-                approvedConsents.length > 0 &&
-                approvedConsents?.map(consent => (
-                  <ConsentItemList
-                    key={consent.id}
-                    consent={consent}
-                    isRevokingConsent={isRevokingConsent}
-                    revokeConsent={revokeConsent}
-                  />
-                ))}
-              {restConsents && restConsents.length > 0 && (
-                <>
-                  {approvedConsents && approvedConsents.length > 0 && (
-                    <Separator />
-                  )}
-                  {restConsents?.map(consent => (
-                    <ConsentItemList
-                      key={consent.id}
-                      consent={consent}
-                      isRevokingConsent={isRevokingConsent}
-                      revokeConsent={revokeConsent}
-                    />
-                  ))}
-                </>
-              )}
-            </>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+      ) : (
+        <>
+          {approvedConsents &&
+            approvedConsents.length > 0 &&
+            approvedConsents?.map(consent => (
+              <ConsentItemList
+                key={consent.id}
+                consent={consent}
+                isRevokingConsent={isRevokingConsent}
+                revokeConsent={revokeConsent}
+              />
+            ))}
+        </>
+      )}
+    </div>
   );
 }

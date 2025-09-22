@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import { withAuth } from "@/hoc/withAuth";
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import {
   Card,
   CardContent,
@@ -96,7 +96,7 @@ function ConnectBankCallbackPage() {
   }, [syncConsentsError?.message, status]);
 
   return (
-    <DashboardShell>
+    <Layout>
       <div className="mx-auto max-w-2xl">
         <Card>
           <CardHeader>
@@ -207,7 +207,7 @@ function ConnectBankCallbackPage() {
           </CardContent>
         </Card>
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }
 

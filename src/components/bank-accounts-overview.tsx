@@ -1,101 +1,104 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { useAccounts } from "@/hooks/use-accounts";
-import { useToast } from "@/hooks/use-toast";
-import { RefreshCw } from "lucide-react";
 import { BankLogo } from "@/components/bank-logo";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowUpRight } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 const removeLeadingZeros = (number: string) => {
   return number.replace(/^0+/, "");
 };
 
 export function BankAccountsOverview() {
-  const { toast } = useToast();
-  const { accounts, syncAccountBalance, isSyncingBalance } = useAccounts();
+  const { accounts } = useAccounts();
+  const router = useRouter();
+
+  const handleCardClick = () => {
+    router.push("/extrato");
+  };
 
   const totalBalance = accounts.reduce(
     (acc, account) => acc + account.balance.available,
     0
   );
 
-  const handleRefresh = () => {
-    accounts.forEach(account => {
-      syncAccountBalance(account.id);
-    });
-    toast({
-      title: "Atualizando saldos...",
-      description: "Estamos atualizando os saldos das suas contas.",
-    });
-  };
-
   if (accounts.length === 0) {
     return (
       <div className="col-span-1 md:col-span-2">
-        <h3 className="text-lg font-medium">Contas Bancárias</h3>
-        <p className="text-sm text-muted-foreground">Nenhuma conta conectada</p>
+        <Card
+          className="bg-muted shadow-none cursor-pointer hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
+          onClick={handleCardClick}
+        >
+          <CardHeader>
+            <CardTitle>Contas Bancárias</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              Nenhuma conta conectada
+            </p>
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
   return (
     <div className="col-span-1 md:col-span-2">
-      <div className="flex flex-row items-start justify-between mb-4">
-        <h3 className="text-lg font-light">
-          Saldo total: <br />
-          <span className="text-2xl font-bold">
-            R${" "}
-            {totalBalance.toLocaleString("pt-BR", {
-              minimumFractionDigits: 2,
-            })}
-          </span>
-        </h3>
-        <Button
-          onClick={handleRefresh}
-          loading={isSyncingBalance}
-          variant="ghost"
-          size="sm"
-          className="gap-2"
-        >
-          <RefreshCw
-            className={`h-4 w-4 ${isSyncingBalance ? "animate-spin" : ""}`}
-          />
-          Atualizar saldos
-        </Button>
-      </div>
-      <div className="space-y-4">
-        {accounts.map(account => {
-          return (
-            <div
-              key={account.id}
-              className="flex items-center justify-between rounded-lg border p-4 bg-white/5 backdrop-blur-md backdrop-filter border-white/10 shadow-md hover:bg-white/10 transition-all"
-            >
-              <div className="flex items-center space-x-4">
-                <BankLogo
-                  logo={account.organization.logo || undefined}
-                  name={account.bankName.shortName}
-                  size="lg"
-                />
-                <div>
-                  <p className="font-medium">{account.bankName.longName}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {account.branch.code} •{" "}
-                    {removeLeadingZeros(account.branch.number)}
-                  </p>
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="font-medium">
-                  R${" "}
-                  {account.balance.available.toLocaleString("pt-BR", {
-                    minimumFractionDigits: 2,
-                  })}
-                </p>
-              </div>
+      <Card
+        className="bg-muted shadow-none cursor-pointer hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
+        onClick={handleCardClick}
+      >
+        <CardHeader>
+          <CardTitle className="flex items-center justify-center relative">
+            <div className="flex flex-col items-center">
+              <span className="text-lg font-light pt-2">Saldo total</span>
+              <span className="text-3xl font-bold">
+                R${" "}
+                {totalBalance.toLocaleString("pt-BR", {
+                  minimumFractionDigits: 2,
+                })}
+              </span>
             </div>
-          );
-        })}
-      </div>
+            <ArrowUpRight className="h-7 w-7 text-black absolute top-0 right-0 transition-all duration-200 ease-in-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            {accounts.map(account => {
+              return (
+                <div
+                  key={account.id}
+                  className="flex items-center justify-between rounded-lg border p-4 bg-white transition-all"
+                >
+                  <div className="flex items-center space-x-4">
+                    <BankLogo
+                      logo={account.organization.logo || undefined}
+                      name={account.bankName.shortName}
+                      size="lg"
+                    />
+                    <div>
+                      <p className="font-medium">{account.bankName.longName}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {account.branch.code} •{" "}
+                        {removeLeadingZeros(account.branch.number)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-medium">
+                      R${" "}
+                      {account.balance.available.toLocaleString("pt-BR", {
+                        minimumFractionDigits: 2,
+                      })}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

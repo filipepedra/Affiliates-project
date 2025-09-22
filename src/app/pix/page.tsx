@@ -1,14 +1,14 @@
 "use client";
 
 import { withAuth } from "@/hoc/withAuth";
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import { PixDashboard } from "@/components/pix-dashboard";
 
 function PixPage() {
   return (
-    <DashboardShell>
+    <Layout>
       <PixDashboard />
-    </DashboardShell>
+    </Layout>
   );
 }
 

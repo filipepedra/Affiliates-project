@@ -1,10 +1,10 @@
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {
   return (
-    <DashboardShell>
+    <Layout>
       <Skeleton className="h-[500px] w-full" />
-    </DashboardShell>
+    </Layout>
   );
 }

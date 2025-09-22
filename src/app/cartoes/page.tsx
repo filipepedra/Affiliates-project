@@ -1,14 +1,14 @@
 "use client";
 
 import { withAuth } from "@/hoc/withAuth";
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { CreditCardDetails } from "@/components/credit-card-details";
 import { CreditCardInvoice } from "@/components/credit-card-invoice";
 
 function CardsPage() {
   return (
-    <DashboardShell>
+    <Layout>
       <div className="space-y-6">
         <h1 className="text-3xl font-bold">Cartões de Crédito</h1>
         <p className="text-muted-foreground">
@@ -21,7 +21,7 @@ function CardsPage() {
           <CreditCardInvoice />
         </div>
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }
 

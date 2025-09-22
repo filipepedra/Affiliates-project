@@ -1,0 +1,120 @@
+import { formatCurrency } from "@/lib/utils";
+import {
+  format,
+  isSameMonth,
+  subMonths,
+  parseISO,
+  startOfMonth,
+} from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@/components/ui/chart";
+
+interface MonthlyExpensesProps {
+  expenses: { date: Date | string; total: number }[];
+  months?: number;
+}
+
+function getLastXMonthsExpenses(
+  expenses: MonthlyExpensesProps["expenses"],
+  months: number
+) {
+  const today = new Date();
+  const lastXMonths = Array.from({ length: months }, (_, i) => {
+    const date = subMonths(today, i);
+    return {
+      month: format(startOfMonth(date), "MMMM", { locale: ptBR }),
+      total: 0,
+    };
+  });
+
+  expenses.forEach(expense => {
+    const expenseDate =
+      typeof expense.date === "string" ? parseISO(expense.date) : expense.date;
+    const index = lastXMonths.findIndex(monthData => {
+      const monthDate = subMonths(today, lastXMonths.indexOf(monthData));
+      return isSameMonth(expenseDate, monthDate);
+    });
+    if (index !== -1) {
+      lastXMonths[index].total += expense.total;
+    }
+  });
+
+  return lastXMonths.reverse();
+}
+
+const chartConfig = {
+  total: {
+    label: "Gastos",
+    color: "var(--primary)",
+  },
+} satisfies ChartConfig;
+
+export function MonthlyExpenses({
+  expenses,
+  months = 6,
+}: MonthlyExpensesProps) {
+  const data = getLastXMonthsExpenses(expenses, months);
+  console.log("MonthlyExpenses", { data, expenses });
+
+  // Calculate average of all bar values
+  const averageExpense =
+    data.length > 0
+      ? data.reduce((sum, month) => sum + month.total, 0) / data.length
+      : 0;
+
+  return (
+    <Card className="border-0 shadow-none">
+      <CardContent className="px-0">
+        <ChartContainer config={chartConfig}>
+          <BarChart accessibilityLayer data={data}>
+            <CartesianGrid vertical={false} />
+            <XAxis
+              dataKey="month"
+              tickLine={false}
+              tickMargin={10}
+              axisLine={false}
+              tickFormatter={value => value.slice(0, 3)}
+            />
+            <ChartTooltip
+              cursor={false}
+              content={<ChartTooltipContent hideLabel />}
+            />
+            <Bar dataKey="total" fill="hsl(var(--primary))" radius={8} />
+          </BarChart>
+        </ChartContainer>
+      </CardContent>
+      <CardFooter className="flex justify-between items-start gap-2 text-sm px-0">
+        <div className="flex-col items-start gap-2">
+          <div className="leading-none font-medium text-base mb-1">
+            {formatCurrency(averageExpense)}
+          </div>
+          <div className="text-muted-foreground leading-none">
+            Gasto médio mensal
+          </div>
+        </div>
+        <div className="flex-col items-end gap-2">
+          <div className="leading-none font-medium text-base text-right mb-1">
+            Gastos mensais
+          </div>
+          <div className="text-muted-foreground leading-none text-right">
+            Gastos mês
+          </div>
+        </div>
+      </CardFooter>
+    </Card>
+  );
+}

@@ -27,7 +27,7 @@ export function ConnectAccount({ className, children }: ConnectAccountProps) {
       onClick={handleConnectBank}
       loading={isConnecting}
     >
-      {children || "Conectar conta"}
+      {children || "Nova conexão"}
     </Button>
   );
 }

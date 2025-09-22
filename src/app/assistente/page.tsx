@@ -14,7 +14,7 @@ import {
 import { Send, Loader2, Lightbulb, Trash2, Bug } from "lucide-react";
 import { useAssistantChatbot } from "@/hooks/use-assistant-chatbot";
 import { useLLMData } from "@/hooks/use-llm-data";
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 
 function AssistantPage() {
@@ -47,7 +47,7 @@ function AssistantPage() {
   };
 
   return (
-    <DashboardShell>
+    <Layout>
       <div className="flex justify-center h-full">
         <div className="w-full max-w-[700px] flex flex-col h-full">
           {/* Chat Container */}
@@ -360,7 +360,7 @@ function AssistantPage() {
           </Card>
         </div>
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }
 

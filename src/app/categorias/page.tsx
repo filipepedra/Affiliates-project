@@ -1,7 +1,7 @@
 "use client";
 
 import { withAuth } from "@/hoc/withAuth";
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import { CategoryOverview } from "@/components/category-overview";
 import { CategoryTransactions } from "@/components/category-transactions";
 import { CategoryBudgets } from "@/components/category-budgets";
@@ -10,7 +10,7 @@ import { SpendingCategories } from "@/components/spending-categories";
 
 function CategoriesPage() {
   return (
-    <DashboardShell>
+    <Layout>
       <div className="space-y-6">
         <h1 className="text-3xl font-bold">Categorias de Gastos</h1>
         <p className="text-muted-foreground">
@@ -28,7 +28,7 @@ function CategoriesPage() {
 
         <CategoryTransactions />
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }
 

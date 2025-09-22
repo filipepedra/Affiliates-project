@@ -1,6 +1,6 @@
 "use client";
 
-import { DashboardShell } from "@/components/dashboard-shell";
+import { Layout } from "@/components/layout";
 import { WelcomeBanner } from "@/components/welcome-banner";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
 import { withAuth } from "@/hoc/withAuth";
@@ -15,7 +15,6 @@ import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useSyncCreditCardsBills } from "@/hooks/use-credit-cards-bills";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
-import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -168,7 +167,7 @@ function DashboardPage() {
   // Show loading state while fetching user data or while accounts are loading
   if (isLoading || isLoadingAccounts) {
     return (
-      <DashboardShell>
+      <Layout>
         <div className="space-y-6">
           <Skeleton className="h-[120px] w-full" />
           <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
@@ -178,31 +177,32 @@ function DashboardPage() {
           </div>
           <Skeleton className="h-[400px]" />
         </div>
-      </DashboardShell>
+      </Layout>
     );
   }
 
   return (
-    <DashboardShell>
-      {approvedConsents?.length === 0 && <WelcomeBanner />}
-      {isSyncingAccounts && (
-        <div className="space-y-3 mb-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">
-              Sincronizando contas bancárias...
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {completedSyncs} de {totalSyncs} concluído
-            </p>
+    <Layout>
+      <div className="h-full flex flex-col">
+        {approvedConsents?.length === 0 && <WelcomeBanner />}
+        {isSyncingAccounts && (
+          <div className="space-y-3 mb-4">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-muted-foreground">
+                Sincronizando contas bancárias...
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {completedSyncs} de {totalSyncs} concluído
+              </p>
+            </div>
+            <Progress value={progress} className="w-full" />
           </div>
-          <Progress value={progress} className="w-full" />
+        )}
+        <div className="flex-1">
+          <BankAccountsOverview />
         </div>
-      )}
-      <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-        <BankAccountsOverview />
-        <CreditCardsOverview />
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }
 

@@ -1,8 +1,8 @@
 "use client";
 
 import { withAuth } from "@/hoc/withAuth";
-import { DashboardShell } from "@/components/dashboard-shell";
-import { LastXDaysExpenses } from "@/components/last-x-days-expenses";
+import { Layout } from "@/components/layout";
+import { MonthlyExpenses } from "@/components/monthly-expenses";
 import {
   Select,
   SelectContent,
@@ -16,16 +16,25 @@ import { getRecentTransactions } from "@/lib/transactions/analysis/date-range";
 import { useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
-import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
+import { ChevronsUpDown } from "lucide-react";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTrigger,
+  DrawerClose,
+} from "@/components/ui/drawer";
+import { CreditCardsOverview } from "@/components/credit-cards-overview";
 
 function ExpensesPage() {
   const { accounts, isLoadingAccounts } = useAccounts();
   const { creditCards, isLoadingCreditCards } = useCreditCards();
+  const [currentView, setCurrentView] = useState<"extrato" | "cartoes">(
+    "extrato"
+  );
   const {
     syncCreditCardTransactions,
     isSyncingCreditCardTransactions,
@@ -61,8 +70,11 @@ function ExpensesPage() {
     return allTransactions;
   }, [allTransactions, selectedFilter, selectedAccountId]);
 
-  const last7DaysTransactions = getRecentTransactions(filteredTransactions, 70);
-  const last7DaysExpenses = last7DaysTransactions.map(transaction => ({
+  const last6MonthsTransactions = getRecentTransactions(
+    filteredTransactions,
+    180
+  );
+  const monthlyExpenses = last6MonthsTransactions.map(transaction => ({
     date: transaction.dateTime,
     total: transaction.amount,
   }));
@@ -86,47 +98,55 @@ function ExpensesPage() {
     });
   };
 
+  const handleViewChange = (view: "extrato" | "cartoes") => {
+    setCurrentView(view);
+  };
+
   return (
-    <DashboardShell>
+    <Layout>
       <div className="space-y-6">
-        <div>
-          <div className="flex items-center justify-between">
-            <h1 className="text-3xl font-bold tracking-tight">Extrato</h1>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-2"
-              disabled={
-                isSyncingTransactions || isSyncingCreditCardTransactions
-              }
-              onClick={handleRefreshTransactions}
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${
-                  isSyncingTransactions || isSyncingCreditCardTransactions
-                    ? "animate-spin"
-                    : ""
-                }`}
-              />
-              <span className="sr-only">Atualizar transações</span>
-            </Button>
-          </div>
-          <p className="text-muted-foreground">
-            Visualize e gerencie todas as suas transações
-          </p>
-        </div>
+        <div className="flex items-center justify-between">
+          <Drawer>
+            <DrawerTrigger asChild>
+              <div className="flex items-center gap-2 cursor-pointer">
+                <h1 className="text-3xl font-bold tracking-tight">
+                  {currentView === "extrato" ? "Extrato" : "Cartões"}
+                </h1>
+                <ChevronsUpDown className="h-6 w-6 text-black" />
+              </div>
+            </DrawerTrigger>
+            <DrawerContent>
+              <div className="flex flex-col items-center justify-center h-full py-8 space-y-6">
+                <DrawerClose asChild>
+                  <button
+                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                    onClick={() => handleViewChange("extrato")}
+                  >
+                    Extrato
+                  </button>
+                </DrawerClose>
+                <DrawerClose asChild>
+                  <button
+                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                    onClick={() => handleViewChange("cartoes")}
+                  >
+                    Cartões
+                  </button>
+                </DrawerClose>
+                <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
+                  Contas
+                </h2>
+                <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
+                  Ganhos
+                </h2>
+                <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
+                  Resultado
+                </h2>
+              </div>
+            </DrawerContent>
+          </Drawer>
 
-        {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
-          <Progress value={progress} className="w-full" />
-        )}
-
-        {last7DaysExpenses.length > 0 && (
-          <LastXDaysExpenses expenses={last7DaysExpenses} />
-        )}
-
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-md">Transações</h2>
+          {currentView === "extrato" && (
             <div className="flex gap-2">
               <Select
                 value={selectedFilter}
@@ -170,16 +190,34 @@ function ExpensesPage() {
                 </Select>
               )}
             </div>
-          </div>
-          {(isLoading || isLoadingAccounts || isLoadingCreditCards) &&
-          allTransactions.length === 0 ? (
-            <Skeleton className="h-[400px] w-full" />
-          ) : (
-            <RecentTransactionsList transactions={filteredTransactions} />
           )}
         </div>
+
+        {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
+          <Progress value={progress} className="w-full" />
+        )}
+
+        {currentView === "extrato" ? (
+          <>
+            {monthlyExpenses.length > 0 && (
+              <MonthlyExpenses expenses={monthlyExpenses} />
+            )}
+
+            <div className="space-y-4">
+              <h2 className="text-md">Transações</h2>
+              {(isLoading || isLoadingAccounts || isLoadingCreditCards) &&
+              allTransactions.length === 0 ? (
+                <Skeleton className="h-[400px] w-full" />
+              ) : (
+                <RecentTransactionsList transactions={filteredTransactions} />
+              )}
+            </div>
+          </>
+        ) : currentView === "cartoes" ? (
+          <CreditCardsOverview />
+        ) : null}
       </div>
-    </DashboardShell>
+    </Layout>
   );
 }
 
