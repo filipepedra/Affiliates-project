@@ -16,12 +16,12 @@ import { getRecentTransactions } from "@/lib/transactions/analysis/date-range";
 import { useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
-import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
+import { ChevronsUpDown } from "lucide-react";
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer";
 
 function ExpensesPage() {
   const { accounts, isLoadingAccounts } = useAccounts();
@@ -90,30 +90,23 @@ function ExpensesPage() {
     <Layout>
       <div className="space-y-6">
         <div>
-          <div className="flex items-center justify-between">
-            <h1 className="text-3xl font-bold tracking-tight">Extrato</h1>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-2"
-              disabled={
-                isSyncingTransactions || isSyncingCreditCardTransactions
-              }
-              onClick={handleRefreshTransactions}
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${
-                  isSyncingTransactions || isSyncingCreditCardTransactions
-                    ? "animate-spin"
-                    : ""
-                }`}
-              />
-              <span className="sr-only">Atualizar transações</span>
-            </Button>
-          </div>
-          <p className="text-muted-foreground">
-            Visualize e gerencie todas as suas transações
-          </p>
+          <Drawer>
+            <DrawerTrigger asChild>
+              <div className="flex items-center gap-2 cursor-pointer">
+                <h1 className="text-3xl font-bold tracking-tight">Extrato</h1>
+                <ChevronsUpDown className="h-6 w-6 text-black" />
+              </div>
+            </DrawerTrigger>
+            <DrawerContent>
+              <div className="flex flex-col items-center justify-center h-full py-8 space-y-6">
+                <h2 className="text-3xl font-bold tracking-tight">Extrato</h2>
+                <h2 className="text-3xl font-bold tracking-tight">Cartões</h2>
+                <h2 className="text-3xl font-bold tracking-tight">Contas</h2>
+                <h2 className="text-3xl font-bold tracking-tight">Ganhos</h2>
+                <h2 className="text-3xl font-bold tracking-tight">Resultado</h2>
+              </div>
+            </DrawerContent>
+          </Drawer>
         </div>
 
         {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
