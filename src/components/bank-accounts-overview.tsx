@@ -15,7 +15,7 @@ export function BankAccountsOverview() {
   const router = useRouter();
 
   const handleCardClick = () => {
-    router.push("/extrato");
+    router.push("/financas");
   };
 
   const totalBalance = accounts.reduce(

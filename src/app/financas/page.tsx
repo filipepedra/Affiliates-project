@@ -32,8 +32,8 @@ import { CreditCardsOverview } from "@/components/credit-cards-overview";
 function ExpensesPage() {
   const { accounts, isLoadingAccounts } = useAccounts();
   const { creditCards, isLoadingCreditCards } = useCreditCards();
-  const [currentView, setCurrentView] = useState<"extrato" | "cartoes">(
-    "extrato"
+  const [currentView, setCurrentView] = useState<"financas" | "cartoes">(
+    "financas"
   );
   const {
     syncCreditCardTransactions,
@@ -98,7 +98,7 @@ function ExpensesPage() {
     });
   };
 
-  const handleViewChange = (view: "extrato" | "cartoes") => {
+  const handleViewChange = (view: "financas" | "cartoes") => {
     setCurrentView(view);
   };
 
@@ -110,7 +110,7 @@ function ExpensesPage() {
             <DrawerTrigger asChild>
               <div className="flex items-center gap-2 cursor-pointer">
                 <h1 className="text-3xl font-bold tracking-tight">
-                  {currentView === "extrato" ? "Extrato" : "Cartões"}
+                  {currentView === "financas" ? "Finanças" : "Cartões"}
                 </h1>
                 <ChevronsUpDown className="h-6 w-6 text-black" />
               </div>
@@ -120,9 +120,9 @@ function ExpensesPage() {
                 <DrawerClose asChild>
                   <button
                     className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("extrato")}
+                    onClick={() => handleViewChange("financas")}
                   >
-                    Extrato
+                    Finanças
                   </button>
                 </DrawerClose>
                 <DrawerClose asChild>
@@ -146,7 +146,7 @@ function ExpensesPage() {
             </DrawerContent>
           </Drawer>
 
-          {currentView === "extrato" && (
+          {currentView === "financas" && (
             <div className="flex gap-2">
               <Select
                 value={selectedFilter}
@@ -197,14 +197,13 @@ function ExpensesPage() {
           <Progress value={progress} className="w-full" />
         )}
 
-        {currentView === "extrato" ? (
+        {currentView === "financas" ? (
           <>
             {monthlyExpenses.length > 0 && (
               <MonthlyExpenses expenses={monthlyExpenses} />
             )}
 
             <div className="space-y-4">
-              <h2 className="text-md">Transações</h2>
               {(isLoading || isLoadingAccounts || isLoadingCreditCards) &&
               allTransactions.length === 0 ? (
                 <Skeleton className="h-[400px] w-full" />
