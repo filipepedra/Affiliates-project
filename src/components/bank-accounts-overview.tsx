@@ -4,6 +4,7 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { BankLogo } from "@/components/bank-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ArrowUpRight } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 const removeLeadingZeros = (number: string) => {
   return number.replace(/^0+/, "");
@@ -11,6 +12,11 @@ const removeLeadingZeros = (number: string) => {
 
 export function BankAccountsOverview() {
   const { accounts } = useAccounts();
+  const router = useRouter();
+
+  const handleCardClick = () => {
+    router.push("/extrato");
+  };
 
   const totalBalance = accounts.reduce(
     (acc, account) => acc + account.balance.available,
@@ -20,7 +26,10 @@ export function BankAccountsOverview() {
   if (accounts.length === 0) {
     return (
       <div className="col-span-1 md:col-span-2">
-        <Card className="bg-muted shadow-none">
+        <Card
+          className="bg-muted shadow-none cursor-pointer hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
+          onClick={handleCardClick}
+        >
           <CardHeader>
             <CardTitle>Contas Bancárias</CardTitle>
           </CardHeader>
@@ -36,7 +45,10 @@ export function BankAccountsOverview() {
 
   return (
     <div className="col-span-1 md:col-span-2">
-      <Card className="bg-muted shadow-none">
+      <Card
+        className="bg-muted shadow-none cursor-pointer hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
+        onClick={handleCardClick}
+      >
         <CardHeader>
           <CardTitle className="flex items-center justify-center relative">
             <div className="flex flex-col items-center">
@@ -48,7 +60,7 @@ export function BankAccountsOverview() {
                 })}
               </span>
             </div>
-            <ArrowUpRight className="h-6 w-6 text-black absolute top-0 right-0" />
+            <ArrowUpRight className="h-7 w-7 text-black absolute top-0 right-0 transition-all duration-200 ease-in-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </CardTitle>
         </CardHeader>
         <CardContent>
