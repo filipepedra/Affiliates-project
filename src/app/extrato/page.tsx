@@ -2,7 +2,7 @@
 
 import { withAuth } from "@/hoc/withAuth";
 import { Layout } from "@/components/layout";
-import { LastXDaysExpenses } from "@/components/last-x-days-expenses";
+import { MonthlyExpenses } from "@/components/monthly-expenses";
 import {
   Select,
   SelectContent,
@@ -70,8 +70,11 @@ function ExpensesPage() {
     return allTransactions;
   }, [allTransactions, selectedFilter, selectedAccountId]);
 
-  const last7DaysTransactions = getRecentTransactions(filteredTransactions, 70);
-  const last7DaysExpenses = last7DaysTransactions.map(transaction => ({
+  const last6MonthsTransactions = getRecentTransactions(
+    filteredTransactions,
+    180
+  );
+  const monthlyExpenses = last6MonthsTransactions.map(transaction => ({
     date: transaction.dateTime,
     total: transaction.amount,
   }));
@@ -102,7 +105,7 @@ function ExpensesPage() {
   return (
     <Layout>
       <div className="space-y-6">
-        <div>
+        <div className="flex items-center justify-between">
           <Drawer>
             <DrawerTrigger asChild>
               <div className="flex items-center gap-2 cursor-pointer">
@@ -142,6 +145,52 @@ function ExpensesPage() {
               </div>
             </DrawerContent>
           </Drawer>
+
+          {currentView === "extrato" && (
+            <div className="flex gap-2">
+              <Select
+                value={selectedFilter}
+                onValueChange={value => {
+                  setSelectedFilter(value);
+                  if (value !== "account") {
+                    setSelectedAccountId(null);
+                  }
+                }}
+              >
+                <SelectTrigger className="w-[180px]">
+                  <SelectValue placeholder="Filtrar por tipo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas as transações</SelectItem>
+                  <SelectItem value="bank">Conta bancária</SelectItem>
+                  <SelectItem value="credit-card">Cartão de crédito</SelectItem>
+                  <SelectItem value="account">Por conta específica</SelectItem>
+                </SelectContent>
+              </Select>
+              {selectedFilter === "account" && (
+                <Select
+                  value={selectedAccountId || ""}
+                  onValueChange={value => setSelectedAccountId(value || null)}
+                >
+                  <SelectTrigger className="w-[180px]">
+                    <SelectValue placeholder="Selecionar conta" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {accounts.map(account => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.brandName} - {account.branch.number}
+                      </SelectItem>
+                    ))}
+                    {creditCards.map(creditCard => (
+                      <SelectItem key={creditCard.id} value={creditCard.id}>
+                        {creditCard.brandName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
         </div>
 
         {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
@@ -150,63 +199,12 @@ function ExpensesPage() {
 
         {currentView === "extrato" ? (
           <>
-            {last7DaysExpenses.length > 0 && (
-              <LastXDaysExpenses expenses={last7DaysExpenses} />
+            {monthlyExpenses.length > 0 && (
+              <MonthlyExpenses expenses={monthlyExpenses} />
             )}
 
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-md">Transações</h2>
-                <div className="flex gap-2">
-                  <Select
-                    value={selectedFilter}
-                    onValueChange={value => {
-                      setSelectedFilter(value);
-                      if (value !== "account") {
-                        setSelectedAccountId(null);
-                      }
-                    }}
-                  >
-                    <SelectTrigger className="w-[180px]">
-                      <SelectValue placeholder="Filtrar por tipo" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Todas as transações</SelectItem>
-                      <SelectItem value="bank">Conta bancária</SelectItem>
-                      <SelectItem value="credit-card">
-                        Cartão de crédito
-                      </SelectItem>
-                      <SelectItem value="account">
-                        Por conta específica
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {selectedFilter === "account" && (
-                    <Select
-                      value={selectedAccountId || ""}
-                      onValueChange={value =>
-                        setSelectedAccountId(value || null)
-                      }
-                    >
-                      <SelectTrigger className="w-[180px]">
-                        <SelectValue placeholder="Selecionar conta" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {accounts.map(account => (
-                          <SelectItem key={account.id} value={account.id}>
-                            {account.brandName} - {account.branch.number}
-                          </SelectItem>
-                        ))}
-                        {creditCards.map(creditCard => (
-                          <SelectItem key={creditCard.id} value={creditCard.id}>
-                            {creditCard.brandName}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-              </div>
+              <h2 className="text-md">Transações</h2>
               {(isLoading || isLoadingAccounts || isLoadingCreditCards) &&
               allTransactions.length === 0 ? (
                 <Skeleton className="h-[400px] w-full" />
