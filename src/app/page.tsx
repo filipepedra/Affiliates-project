@@ -15,7 +15,6 @@ import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useSyncCreditCardsBills } from "@/hooks/use-credit-cards-bills";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
-import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -184,23 +183,24 @@ function DashboardPage() {
 
   return (
     <Layout>
-      {approvedConsents?.length === 0 && <WelcomeBanner />}
-      {isSyncingAccounts && (
-        <div className="space-y-3 mb-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">
-              Sincronizando contas bancárias...
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {completedSyncs} de {totalSyncs} concluído
-            </p>
+      <div className="h-full flex flex-col">
+        {approvedConsents?.length === 0 && <WelcomeBanner />}
+        {isSyncingAccounts && (
+          <div className="space-y-3 mb-4">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-muted-foreground">
+                Sincronizando contas bancárias...
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {completedSyncs} de {totalSyncs} concluído
+              </p>
+            </div>
+            <Progress value={progress} className="w-full" />
           </div>
-          <Progress value={progress} className="w-full" />
+        )}
+        <div className="flex-1">
+          <BankAccountsOverview />
         </div>
-      )}
-      <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-        <BankAccountsOverview />
-        <CreditCardsOverview />
       </div>
     </Layout>
   );

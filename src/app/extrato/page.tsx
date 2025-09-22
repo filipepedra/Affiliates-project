@@ -21,11 +21,20 @@ import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
 import { ChevronsUpDown } from "lucide-react";
-import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTrigger,
+  DrawerClose,
+} from "@/components/ui/drawer";
+import { CreditCardsOverview } from "@/components/credit-cards-overview";
 
 function ExpensesPage() {
   const { accounts, isLoadingAccounts } = useAccounts();
   const { creditCards, isLoadingCreditCards } = useCreditCards();
+  const [currentView, setCurrentView] = useState<"extrato" | "cartoes">(
+    "extrato"
+  );
   const {
     syncCreditCardTransactions,
     isSyncingCreditCardTransactions,
@@ -86,6 +95,10 @@ function ExpensesPage() {
     });
   };
 
+  const handleViewChange = (view: "extrato" | "cartoes") => {
+    setCurrentView(view);
+  };
+
   return (
     <Layout>
       <div className="space-y-6">
@@ -93,17 +106,39 @@ function ExpensesPage() {
           <Drawer>
             <DrawerTrigger asChild>
               <div className="flex items-center gap-2 cursor-pointer">
-                <h1 className="text-3xl font-bold tracking-tight">Extrato</h1>
+                <h1 className="text-3xl font-bold tracking-tight">
+                  {currentView === "extrato" ? "Extrato" : "Cartões"}
+                </h1>
                 <ChevronsUpDown className="h-6 w-6 text-black" />
               </div>
             </DrawerTrigger>
             <DrawerContent>
               <div className="flex flex-col items-center justify-center h-full py-8 space-y-6">
-                <h2 className="text-3xl font-bold tracking-tight">Extrato</h2>
-                <h2 className="text-3xl font-bold tracking-tight">Cartões</h2>
-                <h2 className="text-3xl font-bold tracking-tight">Contas</h2>
-                <h2 className="text-3xl font-bold tracking-tight">Ganhos</h2>
-                <h2 className="text-3xl font-bold tracking-tight">Resultado</h2>
+                <DrawerClose asChild>
+                  <button
+                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                    onClick={() => handleViewChange("extrato")}
+                  >
+                    Extrato
+                  </button>
+                </DrawerClose>
+                <DrawerClose asChild>
+                  <button
+                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                    onClick={() => handleViewChange("cartoes")}
+                  >
+                    Cartões
+                  </button>
+                </DrawerClose>
+                <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
+                  Contas
+                </h2>
+                <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
+                  Ganhos
+                </h2>
+                <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
+                  Resultado
+                </h2>
               </div>
             </DrawerContent>
           </Drawer>
@@ -113,64 +148,76 @@ function ExpensesPage() {
           <Progress value={progress} className="w-full" />
         )}
 
-        {last7DaysExpenses.length > 0 && (
-          <LastXDaysExpenses expenses={last7DaysExpenses} />
-        )}
+        {currentView === "extrato" ? (
+          <>
+            {last7DaysExpenses.length > 0 && (
+              <LastXDaysExpenses expenses={last7DaysExpenses} />
+            )}
 
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-md">Transações</h2>
-            <div className="flex gap-2">
-              <Select
-                value={selectedFilter}
-                onValueChange={value => {
-                  setSelectedFilter(value);
-                  if (value !== "account") {
-                    setSelectedAccountId(null);
-                  }
-                }}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Filtrar por tipo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas as transações</SelectItem>
-                  <SelectItem value="bank">Conta bancária</SelectItem>
-                  <SelectItem value="credit-card">Cartão de crédito</SelectItem>
-                  <SelectItem value="account">Por conta específica</SelectItem>
-                </SelectContent>
-              </Select>
-              {selectedFilter === "account" && (
-                <Select
-                  value={selectedAccountId || ""}
-                  onValueChange={value => setSelectedAccountId(value || null)}
-                >
-                  <SelectTrigger className="w-[180px]">
-                    <SelectValue placeholder="Selecionar conta" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts.map(account => (
-                      <SelectItem key={account.id} value={account.id}>
-                        {account.brandName} - {account.branch.number}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-md">Transações</h2>
+                <div className="flex gap-2">
+                  <Select
+                    value={selectedFilter}
+                    onValueChange={value => {
+                      setSelectedFilter(value);
+                      if (value !== "account") {
+                        setSelectedAccountId(null);
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="w-[180px]">
+                      <SelectValue placeholder="Filtrar por tipo" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Todas as transações</SelectItem>
+                      <SelectItem value="bank">Conta bancária</SelectItem>
+                      <SelectItem value="credit-card">
+                        Cartão de crédito
                       </SelectItem>
-                    ))}
-                    {creditCards.map(creditCard => (
-                      <SelectItem key={creditCard.id} value={creditCard.id}>
-                        {creditCard.brandName}
+                      <SelectItem value="account">
+                        Por conta específica
                       </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                    </SelectContent>
+                  </Select>
+                  {selectedFilter === "account" && (
+                    <Select
+                      value={selectedAccountId || ""}
+                      onValueChange={value =>
+                        setSelectedAccountId(value || null)
+                      }
+                    >
+                      <SelectTrigger className="w-[180px]">
+                        <SelectValue placeholder="Selecionar conta" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {accounts.map(account => (
+                          <SelectItem key={account.id} value={account.id}>
+                            {account.brandName} - {account.branch.number}
+                          </SelectItem>
+                        ))}
+                        {creditCards.map(creditCard => (
+                          <SelectItem key={creditCard.id} value={creditCard.id}>
+                            {creditCard.brandName}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              </div>
+              {(isLoading || isLoadingAccounts || isLoadingCreditCards) &&
+              allTransactions.length === 0 ? (
+                <Skeleton className="h-[400px] w-full" />
+              ) : (
+                <RecentTransactionsList transactions={filteredTransactions} />
               )}
             </div>
-          </div>
-          {(isLoading || isLoadingAccounts || isLoadingCreditCards) &&
-          allTransactions.length === 0 ? (
-            <Skeleton className="h-[400px] w-full" />
-          ) : (
-            <RecentTransactionsList transactions={filteredTransactions} />
-          )}
-        </div>
+          </>
+        ) : currentView === "cartoes" ? (
+          <CreditCardsOverview />
+        ) : null}
       </div>
     </Layout>
   );
