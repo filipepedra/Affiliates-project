@@ -309,7 +309,7 @@ function ExpensesPage() {
         ) : currentView === "ganhos" ? (
           <>
             {monthlyExpenses.length > 0 && (
-              <MonthlyExpenses expenses={monthlyExpenses} />
+              <MonthlyExpenses expenses={monthlyExpenses} type="gains" />
             )}
 
             <div>

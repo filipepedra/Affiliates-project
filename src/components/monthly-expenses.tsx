@@ -26,6 +26,7 @@ import {
 interface MonthlyExpensesProps {
   expenses: { date: Date | string; total: number }[];
   months?: number;
+  type?: "expenses" | "gains";
 }
 
 function getLastXMonthsExpenses(
@@ -56,16 +57,18 @@ function getLastXMonthsExpenses(
   return lastXMonths.reverse();
 }
 
-const chartConfig = {
-  total: {
-    label: "Gastos",
-    color: "var(--primary)",
-  },
-} satisfies ChartConfig;
+const getChartConfig = (type: "expenses" | "gains" = "expenses") =>
+  ({
+    total: {
+      label: type === "gains" ? "Ganhos" : "Gastos",
+      color: "var(--primary)",
+    },
+  }) satisfies ChartConfig;
 
 export function MonthlyExpenses({
   expenses,
   months = 6,
+  type = "expenses",
 }: MonthlyExpensesProps) {
   const data = getLastXMonthsExpenses(expenses, months);
   console.log("MonthlyExpenses", { data, expenses });
@@ -75,6 +78,9 @@ export function MonthlyExpenses({
     data.length > 0
       ? data.reduce((sum, month) => sum + month.total, 0) / data.length
       : 0;
+
+  const chartConfig = getChartConfig(type);
+  const isGains = type === "gains";
 
   return (
     <Card className="border-0 shadow-none">
@@ -98,7 +104,9 @@ export function MonthlyExpenses({
                 return (
                   <div className="rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
                     <div className="flex items-center gap-1">
-                      <span className="text-muted-foreground mr-1">Gastos</span>
+                      <span className="text-muted-foreground mr-1">
+                        {isGains ? "Ganhos" : "Gastos"}
+                      </span>
                       <span className="font-mono font-medium tabular-nums text-foreground">
                         R${" "}
                         {data.value?.toLocaleString("pt-BR", {
@@ -121,15 +129,15 @@ export function MonthlyExpenses({
             {formatCurrency(averageExpense)}
           </div>
           <div className="text-muted-foreground leading-none">
-            Gasto médio mensal
+            {isGains ? "Ganho médio mensal" : "Gasto médio mensal"}
           </div>
         </div>
         <div className="flex-col items-end gap-2">
           <div className="leading-none font-medium text-base text-right mb-1">
-            Gastos mensais
+            {isGains ? "Ganhos mensais" : "Gastos mensais"}
           </div>
           <div className="text-muted-foreground leading-none text-right">
-            Gastos mês
+            {isGains ? "Ganhos mês" : "Gastos mês"}
           </div>
         </div>
       </CardFooter>
