@@ -91,7 +91,25 @@ export function MonthlyExpenses({
             />
             <ChartTooltip
               cursor={false}
-              content={<ChartTooltipContent hideLabel />}
+              content={({ active, payload }) => {
+                if (!active || !payload || payload.length === 0) return null;
+
+                const data = payload[0];
+                return (
+                  <div className="rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+                    <div className="flex items-center gap-1">
+                      <span className="text-muted-foreground mr-1">Gastos</span>
+                      <span className="font-mono font-medium tabular-nums text-foreground">
+                        R${" "}
+                        {data.value?.toLocaleString("pt-BR", {
+                          minimumFractionDigits: 2,
+                          useGrouping: true,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                );
+              }}
             />
             <Bar dataKey="total" fill="hsl(var(--primary))" radius={8} />
           </BarChart>

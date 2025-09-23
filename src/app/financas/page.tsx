@@ -28,13 +28,14 @@ import {
   DrawerClose,
 } from "@/components/ui/drawer";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
+import { BankLogo } from "@/components/bank-logo";
 
 function ExpensesPage() {
   const { accounts, isLoadingAccounts } = useAccounts();
   const { creditCards, isLoadingCreditCards } = useCreditCards();
-  const [currentView, setCurrentView] = useState<"financas" | "cartoes">(
-    "financas"
-  );
+  const [currentView, setCurrentView] = useState<
+    "financas" | "cartoes" | "contas"
+  >("financas");
   const {
     syncCreditCardTransactions,
     isSyncingCreditCardTransactions,
@@ -110,7 +111,11 @@ function ExpensesPage() {
             <DrawerTrigger asChild>
               <div className="flex items-center gap-2 cursor-pointer">
                 <h1 className="text-3xl font-bold tracking-tight">
-                  {currentView === "financas" ? "Finanças" : "Cartões"}
+                  {currentView === "financas"
+                    ? "Despesas"
+                    : currentView === "cartoes"
+                      ? "Cartões"
+                      : "Contas"}
                 </h1>
                 <ChevronsUpDown className="h-6 w-6 text-black" />
               </div>
@@ -122,7 +127,7 @@ function ExpensesPage() {
                     className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
                     onClick={() => handleViewChange("financas")}
                   >
-                    Finanças
+                    Despesas
                   </button>
                 </DrawerClose>
                 <DrawerClose asChild>
@@ -133,9 +138,14 @@ function ExpensesPage() {
                     Cartões
                   </button>
                 </DrawerClose>
-                <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
-                  Contas
-                </h2>
+                <DrawerClose asChild>
+                  <button
+                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                    onClick={() => handleViewChange("contas")}
+                  >
+                    Contas
+                  </button>
+                </DrawerClose>
                 <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
                   Ganhos
                 </h2>
@@ -146,51 +156,49 @@ function ExpensesPage() {
             </DrawerContent>
           </Drawer>
 
-          {currentView === "financas" && (
-            <div className="flex gap-2">
+          <div className="flex gap-2">
+            <Select
+              value={selectedFilter}
+              onValueChange={value => {
+                setSelectedFilter(value);
+                if (value !== "account") {
+                  setSelectedAccountId(null);
+                }
+              }}
+            >
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Filtrar por tipo" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas as transações</SelectItem>
+                <SelectItem value="bank">Conta bancária</SelectItem>
+                <SelectItem value="credit-card">Cartão de crédito</SelectItem>
+                <SelectItem value="account">Por conta específica</SelectItem>
+              </SelectContent>
+            </Select>
+            {selectedFilter === "account" && (
               <Select
-                value={selectedFilter}
-                onValueChange={value => {
-                  setSelectedFilter(value);
-                  if (value !== "account") {
-                    setSelectedAccountId(null);
-                  }
-                }}
+                value={selectedAccountId || ""}
+                onValueChange={value => setSelectedAccountId(value || null)}
               >
                 <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Filtrar por tipo" />
+                  <SelectValue placeholder="Selecionar conta" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Todas as transações</SelectItem>
-                  <SelectItem value="bank">Conta bancária</SelectItem>
-                  <SelectItem value="credit-card">Cartão de crédito</SelectItem>
-                  <SelectItem value="account">Por conta específica</SelectItem>
+                  {accounts.map(account => (
+                    <SelectItem key={account.id} value={account.id}>
+                      {account.brandName} - {account.branch.number}
+                    </SelectItem>
+                  ))}
+                  {creditCards.map(creditCard => (
+                    <SelectItem key={creditCard.id} value={creditCard.id}>
+                      {creditCard.brandName}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-              {selectedFilter === "account" && (
-                <Select
-                  value={selectedAccountId || ""}
-                  onValueChange={value => setSelectedAccountId(value || null)}
-                >
-                  <SelectTrigger className="w-[180px]">
-                    <SelectValue placeholder="Selecionar conta" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts.map(account => (
-                      <SelectItem key={account.id} value={account.id}>
-                        {account.brandName} - {account.branch.number}
-                      </SelectItem>
-                    ))}
-                    {creditCards.map(creditCard => (
-                      <SelectItem key={creditCard.id} value={creditCard.id}>
-                        {creditCard.brandName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
@@ -214,6 +222,67 @@ function ExpensesPage() {
           </>
         ) : currentView === "cartoes" ? (
           <CreditCardsOverview />
+        ) : currentView === "contas" ? (
+          <div className="space-y-6">
+            {/* Accounts Overview */}
+            <div className="rounded-lg border p-6">
+              <div className="flex items-center justify-center relative mb-6">
+                <div className="flex flex-col items-center">
+                  <span className="text-lg font-light pt-2">Saldo total</span>
+                  <span className="text-3xl font-bold">
+                    R${" "}
+                    {accounts
+                      .reduce(
+                        (acc, account) => acc + account.balance.available,
+                        0
+                      )
+                      .toLocaleString("pt-BR", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                  </span>
+                </div>
+              </div>
+
+              {/* Accounts List */}
+              <div className="space-y-4">
+                {accounts.map(account => (
+                  <div
+                    key={account.id}
+                    className="flex items-center justify-between rounded-lg border p-4 bg-white"
+                  >
+                    <div className="flex items-center space-x-4">
+                      <BankLogo
+                        logo={account.organization.logo || undefined}
+                        name={account.bankName.shortName}
+                        size="lg"
+                      />
+                      <div>
+                        <p className="font-medium">
+                          {account.bankName.longName}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {account.branch.code} •{" "}
+                          {account.branch.number.replace(/^0+/, "")}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-medium">
+                        R${" "}
+                        {account.balance.available.toLocaleString("pt-BR", {
+                          minimumFractionDigits: 2,
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Transactions List */}
+            <RecentTransactionsList transactions={allTransactions} />
+          </div>
         ) : null}
       </div>
     </Layout>
