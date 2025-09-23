@@ -175,51 +175,64 @@ function ExpensesPage() {
                           ? "Ganhos"
                           : "Resultado"}
                 </h1>
-                <ChevronsUpDown className="h-6 w-6 text-black" />
+                <ChevronsUpDown
+                  className="h-6 w-6 text-black"
+                  strokeWidth={3}
+                />
               </div>
             </DrawerTrigger>
             <DrawerContent>
               <div className="flex flex-col items-center justify-center h-full py-8 space-y-6">
-                <DrawerClose asChild>
-                  <button
-                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("financas")}
-                  >
-                    Despesas
-                  </button>
-                </DrawerClose>
-                <DrawerClose asChild>
-                  <button
-                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("cartoes")}
-                  >
-                    Cartões
-                  </button>
-                </DrawerClose>
-                <DrawerClose asChild>
-                  <button
-                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("contas")}
-                  >
-                    Contas
-                  </button>
-                </DrawerClose>
-                <DrawerClose asChild>
-                  <button
-                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("ganhos")}
-                  >
-                    Ganhos
-                  </button>
-                </DrawerClose>
-                <DrawerClose asChild>
-                  <button
-                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("resultado")}
-                  >
-                    Resultado
-                  </button>
-                </DrawerClose>
+                {currentView !== "financas" && (
+                  <DrawerClose asChild>
+                    <button
+                      className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      onClick={() => handleViewChange("financas")}
+                    >
+                      Despesas
+                    </button>
+                  </DrawerClose>
+                )}
+                {currentView !== "ganhos" && (
+                  <DrawerClose asChild>
+                    <button
+                      className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      onClick={() => handleViewChange("ganhos")}
+                    >
+                      Ganhos
+                    </button>
+                  </DrawerClose>
+                )}
+                {currentView !== "resultado" && (
+                  <DrawerClose asChild>
+                    <button
+                      className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      onClick={() => handleViewChange("resultado")}
+                    >
+                      Resultado
+                    </button>
+                  </DrawerClose>
+                )}
+                {currentView !== "cartoes" && (
+                  <DrawerClose asChild>
+                    <button
+                      className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      onClick={() => handleViewChange("cartoes")}
+                    >
+                      Cartões
+                    </button>
+                  </DrawerClose>
+                )}
+                {currentView !== "contas" && (
+                  <DrawerClose asChild>
+                    <button
+                      className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      onClick={() => handleViewChange("contas")}
+                    >
+                      Contas
+                    </button>
+                  </DrawerClose>
+                )}
               </div>
             </DrawerContent>
           </Drawer>
