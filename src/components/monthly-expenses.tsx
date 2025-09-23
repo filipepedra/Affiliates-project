@@ -93,7 +93,7 @@ export function MonthlyExpenses({
   const isResult = type === "result";
 
   return (
-    <Card className="border-0 shadow-none">
+    <Card>
       <CardContent className="px-0">
         <ChartContainer config={chartConfig}>
           <BarChart accessibilityLayer data={data}>
@@ -140,7 +140,7 @@ export function MonthlyExpenses({
           </BarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex justify-between items-start gap-2 text-sm px-0">
+      <CardFooter className="flex justify-between items-start gap-2 text-sm">
         <div className="flex-col items-start gap-2">
           <div className="leading-none font-medium text-base mb-1">
             {formatCurrency(averageExpense)}

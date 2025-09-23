@@ -330,7 +330,7 @@ function ExpensesPage() {
                 {accounts.map(account => (
                   <div
                     key={account.id}
-                    className="flex items-center justify-between rounded-lg border p-4 bg-white"
+                    className="flex items-center justify-between rounded-lg border p-4 bg-white max-w-[400px] mx-auto"
                   >
                     <div className="flex items-center space-x-4">
                       <BankLogo
