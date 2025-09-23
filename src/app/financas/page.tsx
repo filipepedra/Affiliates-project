@@ -34,7 +34,7 @@ function ExpensesPage() {
   const { accounts, isLoadingAccounts } = useAccounts();
   const { creditCards, isLoadingCreditCards } = useCreditCards();
   const [currentView, setCurrentView] = useState<
-    "financas" | "cartoes" | "contas"
+    "financas" | "cartoes" | "contas" | "ganhos"
   >("financas");
   const {
     syncCreditCardTransactions,
@@ -55,21 +55,37 @@ function ExpensesPage() {
   const { allTransactions, isLoading } = useAllTransactions();
 
   const filteredTransactions = useMemo(() => {
+    // Filter only debit transactions (outgoing/saídas) for expenses
+    const debitTransactions = allTransactions.filter(
+      transaction => transaction.creditDebitType === "DEBITO"
+    );
+
+    // Filter only credit transactions (incoming/entradas) for gains
+    const creditTransactions = allTransactions.filter(
+      transaction => transaction.creditDebitType === "CREDITO"
+    );
+
+    // Choose which transactions to use based on current view
+    const baseTransactions =
+      currentView === "ganhos" ? creditTransactions : debitTransactions;
+
     if (selectedFilter === "bank") {
-      return allTransactions.filter(transaction => transaction.type === "bank");
+      return baseTransactions.filter(
+        transaction => transaction.type === "bank"
+      );
     }
     if (selectedFilter === "credit-card") {
-      return allTransactions.filter(
+      return baseTransactions.filter(
         transaction => transaction.type === "credit-card"
       );
     }
     if (selectedAccountId) {
-      return allTransactions.filter(
+      return baseTransactions.filter(
         transaction => transaction.accountId === selectedAccountId
       );
     }
-    return allTransactions;
-  }, [allTransactions, selectedFilter, selectedAccountId]);
+    return baseTransactions;
+  }, [allTransactions, selectedFilter, selectedAccountId, currentView]);
 
   const last6MonthsTransactions = getRecentTransactions(
     filteredTransactions,
@@ -115,7 +131,9 @@ function ExpensesPage() {
                     ? "Despesas"
                     : currentView === "cartoes"
                       ? "Cartões"
-                      : "Contas"}
+                      : currentView === "contas"
+                        ? "Contas"
+                        : "Ganhos"}
                 </h1>
                 <ChevronsUpDown className="h-6 w-6 text-black" />
               </div>
@@ -146,9 +164,14 @@ function ExpensesPage() {
                     Contas
                   </button>
                 </DrawerClose>
-                <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
-                  Ganhos
-                </h2>
+                <DrawerClose asChild>
+                  <button
+                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                    onClick={() => handleViewChange("ganhos")}
+                  >
+                    Ganhos
+                  </button>
+                </DrawerClose>
                 <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
                   Resultado
                 </h2>
@@ -283,6 +306,24 @@ function ExpensesPage() {
             {/* Transactions List */}
             <RecentTransactionsList transactions={allTransactions} />
           </div>
+        ) : currentView === "ganhos" ? (
+          <>
+            {monthlyExpenses.length > 0 && (
+              <MonthlyExpenses expenses={monthlyExpenses} />
+            )}
+
+            <div>
+              {isLoading ? (
+                <div className="space-y-4">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-full" />
+                </div>
+              ) : (
+                <RecentTransactionsList transactions={filteredTransactions} />
+              )}
+            </div>
+          </>
         ) : null}
       </div>
     </Layout>
