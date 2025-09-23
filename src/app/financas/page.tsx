@@ -14,6 +14,8 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
 import { getRecentTransactions } from "@/lib/transactions/analysis/date-range";
 import { useMemo, useState } from "react";
+import { format, subMonths, startOfMonth, isSameMonth } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
@@ -34,7 +36,7 @@ function ExpensesPage() {
   const { accounts, isLoadingAccounts } = useAccounts();
   const { creditCards, isLoadingCreditCards } = useCreditCards();
   const [currentView, setCurrentView] = useState<
-    "financas" | "cartoes" | "contas" | "ganhos"
+    "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
   >("financas");
   const {
     syncCreditCardTransactions,
@@ -96,6 +98,42 @@ function ExpensesPage() {
     total: transaction.amount,
   }));
 
+  // Calculate monthly results (entradas - saídas)
+  const monthlyResults = useMemo(() => {
+    const today = new Date();
+    const last6Months = Array.from({ length: 6 }, (_, i) => {
+      const date = subMonths(today, i);
+      return {
+        date: startOfMonth(date),
+        total: 0,
+      };
+    });
+
+    // Calculate credits (entradas) and debits (saídas) for each month
+    allTransactions.forEach(transaction => {
+      const transactionDate = new Date(transaction.dateTime);
+      const monthIndex = last6Months.findIndex(monthData => {
+        return isSameMonth(transactionDate, monthData.date);
+      });
+
+      if (monthIndex !== -1) {
+        const amount =
+          typeof transaction.amount === "number"
+            ? transaction.amount
+            : transaction.amount.amount;
+        if (transaction.creditDebitType === "CREDITO") {
+          last6Months[monthIndex].total += amount;
+        } else if (transaction.creditDebitType === "DEBITO") {
+          last6Months[monthIndex].total -= amount;
+        }
+      }
+    });
+
+    const result = last6Months.reverse();
+    console.log("Monthly Results:", result);
+    return result;
+  }, [allTransactions]);
+
   // Calculate sync progress
   const totalSyncs = (accounts?.length ?? 0) + (creditCards?.length ?? 0);
   const completedSyncs =
@@ -133,7 +171,9 @@ function ExpensesPage() {
                       ? "Cartões"
                       : currentView === "contas"
                         ? "Contas"
-                        : "Ganhos"}
+                        : currentView === "ganhos"
+                          ? "Ganhos"
+                          : "Resultado"}
                 </h1>
                 <ChevronsUpDown className="h-6 w-6 text-black" />
               </div>
@@ -172,9 +212,14 @@ function ExpensesPage() {
                     Ganhos
                   </button>
                 </DrawerClose>
-                <h2 className="text-3xl font-bold tracking-tight text-muted-foreground">
-                  Resultado
-                </h2>
+                <DrawerClose asChild>
+                  <button
+                    className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                    onClick={() => handleViewChange("resultado")}
+                  >
+                    Resultado
+                  </button>
+                </DrawerClose>
               </div>
             </DrawerContent>
           </Drawer>
@@ -323,6 +368,12 @@ function ExpensesPage() {
                 <RecentTransactionsList transactions={filteredTransactions} />
               )}
             </div>
+          </>
+        ) : currentView === "resultado" ? (
+          <>
+            {monthlyResults.length > 0 && (
+              <MonthlyExpenses expenses={monthlyResults} type="result" />
+            )}
           </>
         ) : null}
       </div>
