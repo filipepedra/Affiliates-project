@@ -10,19 +10,19 @@ export function SplashScreen() {
     // Ensure we're on the client side
     if (typeof window === "undefined") return;
 
-    // FOR DEVELOPMENT: Always show splash screen
-    // Comment out the conditions below to always show splash screen
-    // const isStandalone = window.matchMedia(
-    //   "(display-mode: standalone)"
-    // ).matches;
+    // Only show splash screen in standalone mode (PWA)
+    const isStandalone = window.matchMedia(
+      "(display-mode: standalone)"
+    ).matches;
 
-    // const hasShownSplashThisSession =
-    //   sessionStorage.getItem("splashShownThisSession") === "true";
+    // Check if splash screen has already been shown in this session
+    const hasShownSplashThisSession =
+      sessionStorage.getItem("splashShownThisSession") === "true";
 
-    // if (!isStandalone || hasShownSplashThisSession) {
-    //   setShow(false);
-    //   return;
-    // }
+    if (!isStandalone || hasShownSplashThisSession) {
+      setShow(false);
+      return;
+    }
 
     setShow(true);
 
