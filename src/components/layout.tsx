@@ -39,7 +39,7 @@ export function Layout({ children }: LayoutProps) {
             </div>
           }
         >
-          <div className="flex-1 flex flex-col w-full lg:w-1/2 lg:mx-auto">
+          <div className="flex-1 flex flex-col w-full md:w-1/2 md:mx-auto">
             {children}
           </div>
         </Suspense>
