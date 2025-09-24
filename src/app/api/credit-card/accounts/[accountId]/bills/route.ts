@@ -99,9 +99,13 @@ export async function POST(
             billId: apiBill.billId,
             // NOTE: The dueDate is a date without time, so we need to set it to 00:00:00
             dueDate: new Date(`${apiBill.dueDate}T00:00:00`),
-            billTotalAmount: parseFloat(apiBill.billTotalAmount.amount),
+            billTotalAmount:
+              Math.round(parseFloat(apiBill.billTotalAmount.amount) * 100) /
+              100,
             billTotalAmountCurrency: apiBill.billTotalAmount.currency,
-            billMinimumAmount: parseFloat(apiBill.billMinimumAmount.amount),
+            billMinimumAmount:
+              Math.round(parseFloat(apiBill.billMinimumAmount.amount) * 100) /
+              100,
             billMinimumAmountCurrency: apiBill.billMinimumAmount.currency,
             isInstalment: apiBill.isInstalment,
           };

@@ -7,7 +7,7 @@ import {
   startOfMonth,
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, XAxis, Cell } from "recharts";
 import {
   Card,
   CardContent,
@@ -26,6 +26,7 @@ import {
 interface MonthlyExpensesProps {
   expenses: { date: Date | string; total: number }[];
   months?: number;
+  type?: "expenses" | "gains" | "result";
 }
 
 function getLastXMonthsExpenses(
@@ -49,23 +50,34 @@ function getLastXMonthsExpenses(
       return isSameMonth(expenseDate, monthDate);
     });
     if (index !== -1) {
-      lastXMonths[index].total += expense.total;
+      const total =
+        typeof expense.total === "number"
+          ? expense.total
+          : expense.total.amount || 0;
+      lastXMonths[index].total += total;
     }
   });
 
   return lastXMonths.reverse();
 }
 
-const chartConfig = {
-  total: {
-    label: "Gastos",
-    color: "var(--primary)",
-  },
-} satisfies ChartConfig;
+const getChartConfig = (type: "expenses" | "gains" | "result" = "expenses") =>
+  ({
+    total: {
+      label:
+        type === "gains"
+          ? "Ganhos"
+          : type === "result"
+            ? "Resultado"
+            : "Gastos",
+      color: "var(--primary)",
+    },
+  }) satisfies ChartConfig;
 
 export function MonthlyExpenses({
   expenses,
   months = 6,
+  type = "expenses",
 }: MonthlyExpensesProps) {
   const data = getLastXMonthsExpenses(expenses, months);
   console.log("MonthlyExpenses", { data, expenses });
@@ -76,8 +88,12 @@ export function MonthlyExpenses({
       ? data.reduce((sum, month) => sum + month.total, 0) / data.length
       : 0;
 
+  const chartConfig = getChartConfig(type);
+  const isGains = type === "gains";
+  const isResult = type === "result";
+
   return (
-    <Card className="border-0 shadow-none">
+    <Card>
       <CardContent className="px-0">
         <ChartContainer config={chartConfig}>
           <BarChart accessibilityLayer data={data}>
@@ -91,27 +107,62 @@ export function MonthlyExpenses({
             />
             <ChartTooltip
               cursor={false}
-              content={<ChartTooltipContent hideLabel />}
+              content={({ active, payload }) => {
+                if (!active || !payload || payload.length === 0) return null;
+
+                const data = payload[0];
+                return (
+                  <div className="rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+                    <div className="flex items-center gap-1">
+                      <span className="text-muted-foreground mr-1">
+                        {isGains ? "Ganhos" : isResult ? "Resultado" : "Gastos"}
+                      </span>
+                      <span className="font-mono font-medium tabular-nums text-foreground">
+                        R${" "}
+                        {data.value?.toLocaleString("pt-BR", {
+                          minimumFractionDigits: 2,
+                          useGrouping: true,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                );
+              }}
             />
-            <Bar dataKey="total" fill="hsl(var(--primary))" radius={8} />
+            <Bar dataKey="total" radius={8}>
+              {data.map((entry, index) => (
+                <Cell
+                  key={`cell-${index}`}
+                  fill={entry.total < 0 ? "#ef4444" : "hsl(var(--primary))"}
+                />
+              ))}
+            </Bar>
           </BarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex justify-between items-start gap-2 text-sm px-0">
+      <CardFooter className="flex justify-between items-start gap-2 text-sm">
         <div className="flex-col items-start gap-2">
           <div className="leading-none font-medium text-base mb-1">
             {formatCurrency(averageExpense)}
           </div>
           <div className="text-muted-foreground leading-none">
-            Gasto médio mensal
+            {isGains
+              ? "Ganho médio mensal"
+              : isResult
+                ? "Resultado médio mensal"
+                : "Gasto médio mensal"}
           </div>
         </div>
         <div className="flex-col items-end gap-2">
           <div className="leading-none font-medium text-base text-right mb-1">
-            Gastos mensais
+            {isGains
+              ? "Ganhos mensais"
+              : isResult
+                ? "Resultados mensais"
+                : "Gastos mensais"}
           </div>
           <div className="text-muted-foreground leading-none text-right">
-            Gastos mês
+            {isGains ? "Ganhos mês" : isResult ? "Resultado mês" : "Gastos mês"}
           </div>
         </div>
       </CardFooter>

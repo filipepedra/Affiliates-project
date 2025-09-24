@@ -18,6 +18,13 @@ function TransactionItem({ transaction }: TransactionItemProps) {
     currency: transaction.currency,
   }).format(transaction.amount);
 
+  const formatPaymentType = (paymentType: string): string => {
+    return paymentType
+      .toLowerCase()
+      .replace(/_/g, " ")
+      .replace(/^\w/, l => l.toUpperCase());
+  };
+
   return (
     <div className="flex items-center justify-between p-4 border-b border-gray-100 hover:bg-gray-50 transition-colors">
       <div className="flex items-center space-x-3">
@@ -38,8 +45,12 @@ function TransactionItem({ transaction }: TransactionItemProps) {
           <p className="font-medium text-gray-900">{transaction.name}</p>
           <p className="text-sm text-gray-500">
             {format(date, "HH:mm", { locale: ptBR })}
+            {transaction.paymentType && (
+              <span className="ml-1">
+                • {formatPaymentType(transaction.paymentType)}
+              </span>
+            )}
           </p>
-          <p className="text-sm text-gray-500">{transaction.paymentType}</p>
         </div>
       </div>
       <div
@@ -117,10 +128,7 @@ export function RecentTransactionsList({
   });
 
   return (
-    <div
-      ref={parentRef}
-      className="max-h-[600px] overflow-auto rounded-lg border border-gray-200"
-    >
+    <div ref={parentRef} className="rounded-lg border border-gray-200">
       <div
         style={{
           height:
