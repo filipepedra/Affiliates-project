@@ -10,19 +10,19 @@ export function SplashScreen() {
     // Ensure we're on the client side
     if (typeof window === "undefined") return;
 
-    // Only show splash screen in standalone mode (PWA)
-    const isStandalone = window.matchMedia(
-      "(display-mode: standalone)"
-    ).matches;
+    // FOR DEVELOPMENT: Always show splash screen
+    // Comment out the conditions below to always show splash screen
+    // const isStandalone = window.matchMedia(
+    //   "(display-mode: standalone)"
+    // ).matches;
 
-    // Check if splash screen has already been shown in this session
-    const hasShownSplashThisSession =
-      sessionStorage.getItem("splashShownThisSession") === "true";
+    // const hasShownSplashThisSession =
+    //   sessionStorage.getItem("splashShownThisSession") === "true";
 
-    if (!isStandalone || hasShownSplashThisSession) {
-      setShow(false);
-      return;
-    }
+    // if (!isStandalone || hasShownSplashThisSession) {
+    //   setShow(false);
+    //   return;
+    // }
 
     setShow(true);
 
@@ -42,19 +42,13 @@ export function SplashScreen() {
   return (
     <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-primary">
       <div className="flex flex-col items-center">
-        <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white">
-          <Image
-            src="/icons/logo.svg"
-            alt="Teller Logo"
-            width={48}
-            height={48}
-            priority
-          />
-        </div>
-        <h1 className="mt-6 text-3xl font-bold text-white">Teller</h1>
-        <p className="mt-2 text-primary-foreground/80">
-          Sua solução Open Finance
-        </p>
+        <Image
+          src="/icons/logo_negativo.svg"
+          alt="Teller Logo"
+          width={150}
+          height={150}
+          priority
+        />
       </div>
     </div>
   );
