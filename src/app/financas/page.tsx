@@ -163,8 +163,8 @@ function ExpensesPage() {
         <div className="flex items-center justify-between">
           <Drawer>
             <DrawerTrigger asChild>
-              <div className="flex items-center gap-2 cursor-pointer">
-                <h1 className="text-3xl font-bold tracking-tight">
+              <div className="flex items-center gap-1 cursor-pointer">
+                <h1 className="text-3xl font-semibold tracking-tight">
                   {currentView === "financas"
                     ? "Despesas"
                     : currentView === "cartoes"
@@ -186,7 +186,7 @@ function ExpensesPage() {
                 {currentView !== "financas" && (
                   <DrawerClose asChild>
                     <button
-                      className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
                       onClick={() => handleViewChange("financas")}
                     >
                       Despesas
@@ -196,7 +196,7 @@ function ExpensesPage() {
                 {currentView !== "ganhos" && (
                   <DrawerClose asChild>
                     <button
-                      className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
                       onClick={() => handleViewChange("ganhos")}
                     >
                       Ganhos
@@ -206,7 +206,7 @@ function ExpensesPage() {
                 {currentView !== "resultado" && (
                   <DrawerClose asChild>
                     <button
-                      className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
                       onClick={() => handleViewChange("resultado")}
                     >
                       Resultado
@@ -216,7 +216,7 @@ function ExpensesPage() {
                 {currentView !== "cartoes" && (
                   <DrawerClose asChild>
                     <button
-                      className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
                       onClick={() => handleViewChange("cartoes")}
                     >
                       Cartões
@@ -226,7 +226,7 @@ function ExpensesPage() {
                 {currentView !== "contas" && (
                   <DrawerClose asChild>
                     <button
-                      className="text-3xl font-bold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
                       onClick={() => handleViewChange("contas")}
                     >
                       Contas
