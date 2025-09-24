@@ -7,7 +7,7 @@ import {
   startOfMonth,
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Bar, BarChart, CartesianGrid, XAxis, Cell } from "recharts";
+import { Bar, BarChart, XAxis, Cell } from "recharts";
 import {
   Card,
   CardContent,
@@ -97,7 +97,6 @@ export function MonthlyExpenses({
       <CardContent className="px-0">
         <ChartContainer config={chartConfig}>
           <BarChart accessibilityLayer data={data}>
-            <CartesianGrid vertical={false} />
             <XAxis
               dataKey="month"
               tickLine={false}
