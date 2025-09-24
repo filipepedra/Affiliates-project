@@ -2,6 +2,7 @@
 
 import { MessageCircle } from "lucide-react";
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer";
+import { ChatInterface } from "@/components/chat-interface";
 
 interface TellerButtonProps {
   className?: string;
@@ -37,12 +38,8 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
           <span>Teller</span>
         </button>
       </DrawerTrigger>
-      <DrawerContent>
-        <div className="flex flex-col items-center justify-center h-full py-8">
-          <p className="text-muted-foreground">
-            Conteúdo do Teller em breve...
-          </p>
-        </div>
+      <DrawerContent className="h-[90vh] md:h-[80vh]">
+        <ChatInterface />
       </DrawerContent>
     </Drawer>
   );
