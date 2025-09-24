@@ -26,12 +26,22 @@ export function SplashScreen() {
 
     setShow(true);
 
+    // Change status bar color to primary when splash screen shows
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute("content", "#0066FF");
+    }
+
     // Mark that we've shown the splash screen in this session
     sessionStorage.setItem("splashShownThisSession", "true");
 
     // Hide splash screen after a delay
     const timer = setTimeout(() => {
       setShow(false);
+      // Reset status bar color to white when splash screen hides
+      if (metaThemeColor) {
+        metaThemeColor.setAttribute("content", "#FFFFFF");
+      }
     }, 2000);
 
     return () => clearTimeout(timer);
