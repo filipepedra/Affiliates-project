@@ -309,7 +309,7 @@ function ExpensesPage() {
             <div className="rounded-lg border p-6">
               <div className="flex items-center justify-center relative mb-6">
                 <div className="flex flex-col items-center">
-                  <span className="text-lg font-light pt-2">Saldo total</span>
+                  <span className="text-lg font-normal pt-2">Saldo total</span>
                   <span className="text-3xl font-bold">
                     R${" "}
                     {accounts

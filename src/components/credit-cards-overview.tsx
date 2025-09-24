@@ -273,7 +273,7 @@ function CreditCardSection({
       <CardHeader>
         <CardTitle className="flex items-center justify-center relative">
           <div className="flex flex-col items-center">
-            <span className="text-lg font-light pt-2">Fatura total</span>
+            <span className="text-lg font-normal pt-2">Fatura total</span>
             <span className="text-3xl font-bold">
               R${" "}
               {totalBillAmount.toLocaleString("pt-BR", {
