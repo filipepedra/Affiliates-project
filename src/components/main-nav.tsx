@@ -9,16 +9,6 @@ export function MainNav() {
   const pathname = usePathname();
 
   const routes = [
-    {
-      href: "/",
-      label: "Dashboard",
-      active: pathname === "/",
-    },
-    {
-      href: "/assistente",
-      label: "Assistente",
-      active: pathname === "/assistente",
-    },
     // {
     //   href: "/cartoes",
     //   label: "Cartões",

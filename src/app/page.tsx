@@ -17,7 +17,6 @@ import { useSyncCreditCardsBills } from "@/hooks/use-credit-cards-bills";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent } from "@/components/ui/card";
-import { TellerButton } from "@/components/teller-button";
 
 function DashboardPage() {
   const router = useRouter();
@@ -201,9 +200,6 @@ function DashboardPage() {
         )}
         <div className="flex-1">
           <BankAccountsOverview />
-          <div className="flex justify-center mt-8">
-            <TellerButton />
-          </div>
         </div>
       </div>
     </Layout>

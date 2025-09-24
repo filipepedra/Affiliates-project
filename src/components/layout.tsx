@@ -9,6 +9,7 @@ import { NetworkStatus } from "@/components/network-status";
 import { Suspense } from "react";
 import { UserNav } from "@/components/user-nav";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { TellerButton } from "@/components/teller-button";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -27,7 +28,7 @@ export function Layout({ children }: LayoutProps) {
           <UserNav />
         </div>
       </header>
-      <main className="flex-1 container px-3 md:px-8 py-14 md:py-20 pb-6 flex flex-col">
+      <main className="flex-1 container px-3 md:px-8 py-14 md:py-20 pb-32 md:pb-32 flex flex-col">
         <Suspense
           fallback={
             <div className="flex items-center justify-center min-h-[400px]">
@@ -43,6 +44,9 @@ export function Layout({ children }: LayoutProps) {
           </div>
         </Suspense>
       </main>
+      <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 z-50">
+        <TellerButton />
+      </div>
       <PWAInstallPrompt />
       <NetworkStatus />
     </div>
