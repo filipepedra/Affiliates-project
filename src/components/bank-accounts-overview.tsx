@@ -116,7 +116,7 @@ export function BankAccountsOverview() {
         <CardHeader className="pb-8">
           <CardTitle className="flex items-center justify-center relative">
             <div className="flex flex-col items-center">
-              <span className="text-lg font-light pt-8">Saldo total</span>
+              <span className="text-lg font-normal pt-8">Saldo total</span>
               <span className="text-3xl font-bold">
                 R${" "}
                 {totalBalance.toLocaleString("pt-BR", {
@@ -132,9 +132,9 @@ export function BankAccountsOverview() {
           <div className="flex flex-row gap-16 justify-center mb-8 max-w-[500px] mx-auto">
             {/* Análises */}
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
                 <BarChart3 className="h-5 w-5 text-muted-foreground" />
-                <span className="text-muted-foreground font-medium">
+                <span className="text-muted-foreground font-normal">
                   Análises
                 </span>
               </div>
@@ -143,7 +143,7 @@ export function BankAccountsOverview() {
                 {/* Ganhos */}
                 <div className="flex flex-col">
                   <span className="text-muted-foreground text-sm">Ganhos</span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
                     <TrendingUp className="h-4 w-4 text-green-500" />
                     <span className="text-green-500 font-medium text-sm">
                       R${" "}
@@ -160,7 +160,7 @@ export function BankAccountsOverview() {
                   <span className="text-muted-foreground text-sm">
                     Despesas
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
                     <TrendingDown className="h-4 w-4 text-red-500" />
                     <span className="text-red-500 font-medium text-sm">
                       R${" "}
@@ -176,9 +176,9 @@ export function BankAccountsOverview() {
 
             {/* Cartões */}
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
                 <CreditCard className="h-5 w-5 text-muted-foreground" />
-                <span className="text-muted-foreground font-medium">
+                <span className="text-muted-foreground font-normal">
                   Cartões
                 </span>
               </div>

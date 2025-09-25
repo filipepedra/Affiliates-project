@@ -1,11 +1,14 @@
 import type React from "react";
-import { Inter } from "next/font/google";
+import { Poppins } from "next/font/google";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { ClientProviders } from "@/components/client-providers";
 import { AnalyticsProvider } from "@/components/analytics-provider";
 
-const inter = Inter({ subsets: ["latin"] });
+const poppins = Poppins({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700"],
+});
 
 export const metadata: Metadata = {
   title: "Teller",
@@ -56,7 +59,7 @@ export default function RootLayout({
           content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
         />
       </head>
-      <body className={inter.className}>
+      <body className={poppins.className}>
         <ClientProviders>
           <AnalyticsProvider />
           {children}

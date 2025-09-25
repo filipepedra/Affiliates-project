@@ -24,7 +24,7 @@ export function Spinner({
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
         <div
           className={cn(
-            "animate-spin text-muted-foreground",
+            "animate-spin text-primary",
             sizeClasses[size],
             className
           )}
@@ -38,11 +38,7 @@ export function Spinner({
 
   return (
     <div
-      className={cn(
-        "animate-spin text-muted-foreground",
-        sizeClasses[size],
-        className
-      )}
+      className={cn("animate-spin text-primary", sizeClasses[size], className)}
       {...props}
     >
       <Loader2 className="h-full w-full" />
