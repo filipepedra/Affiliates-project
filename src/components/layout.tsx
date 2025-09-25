@@ -10,6 +10,7 @@ import { Suspense } from "react";
 import { UserNav } from "@/components/user-nav";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { TellerButton } from "@/components/teller-button";
+import { Toaster } from "@/components/ui/sonner";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -49,6 +50,7 @@ export function Layout({ children }: LayoutProps) {
       </div>
       <PWAInstallPrompt />
       <NetworkStatus />
+      <Toaster />
     </div>
   );
 }
