@@ -22,6 +22,15 @@ export type CreateJourneyResponse = {
   };
 };
 
+export type Institution = {
+  AuthorisationServerId: string;
+  CustomerFriendlyName: string;
+  CustomerFriendlyLogoUri: string;
+  CustomerFriendlyDescription: string;
+  isFavorite: boolean;
+  id: string;
+};
+
 export async function createJourney(
   cpf: string
 ): Promise<CreateJourneyResponse> {
@@ -49,6 +58,24 @@ export async function createJourney(
     return data;
   } catch (error) {
     logOpenFinanceError("createJourney", error);
+    throw error;
+  }
+}
+
+export async function getAvailableInstitutions(): Promise<Institution[]> {
+  try {
+    const token = await tokenManager.getToken();
+    const { data } = await axios.get<Institution[]>(
+      `${consentBaseURL}/api/smart-keys/brands/v1/brands`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    return data;
+  } catch (error) {
+    logOpenFinanceError("getAvailableInstitutions", error);
     throw error;
   }
 }
