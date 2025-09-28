@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { withAuth } from "@/hoc/withAuth";
 import { Layout } from "@/components/layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +18,7 @@ import { toast } from "sonner";
 import Image from "next/image";
 
 function NovaConexaoPage() {
+  const router = useRouter();
   const [isTermsAccepted, setIsTermsAccepted] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -28,8 +30,8 @@ function NovaConexaoPage() {
       return;
     }
 
-    // Aqui você implementará a lógica de conexão
-    console.log("Conectando banco...");
+    // Redirecionar para a página de escolher banco
+    router.push("/nova-conexao/escolher-banco");
   };
 
   return (
