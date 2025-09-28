@@ -64,7 +64,7 @@ function CallbackPage() {
   };
 
   return (
-    <Layout>
+    <Layout showTellerButton={false}>
       <div className="mx-auto max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border">
           <CardHeader className="text-center pt-8 pb-0">
