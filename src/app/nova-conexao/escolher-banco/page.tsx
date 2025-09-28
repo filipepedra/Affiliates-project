@@ -7,6 +7,7 @@ import { Landmark, X } from "lucide-react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useInstitutions } from "@/hooks/use-institutions";
 import { useBankConnection } from "@/hooks/use-bank-connection";
+import { useConsents } from "@/hooks/use-consents";
 import { toast } from "sonner";
 import {
   Command,
@@ -23,6 +24,7 @@ function EscolherBancoPage() {
   const { user } = useCurrentUser();
   const { data: institutions, isLoading, error } = useInstitutions();
   const { connectBank, isConnecting } = useBankConnection();
+  const { approvedConsents } = useConsents();
   const [selectedBank, setSelectedBank] = useState<{
     value: string;
     label: string;
@@ -50,6 +52,23 @@ function EscolherBancoPage() {
 
     if (!user?.cpfNumbers) {
       toast.error("CPF do usuário não encontrado");
+      return;
+    }
+
+    // Verificar se já existe um consentimento ativo com esta instituição
+    const hasActiveConsent = approvedConsents?.some(consent => {
+      // Comparar por brandId (ID da instituição) ou por nome da organização
+      return (
+        consent.brandId === selectedBank.value ||
+        consent.organization.name?.toLowerCase() ===
+          selectedBank.label.toLowerCase()
+      );
+    });
+
+    if (hasActiveConsent) {
+      toast.error(
+        "Você já tem conexão ativa com a instituição escolhida. Escolha outra instituição"
+      );
       return;
     }
 
