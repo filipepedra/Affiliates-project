@@ -67,8 +67,8 @@ function CallbackPage() {
     <Layout>
       <div className="mx-auto max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border">
-          <CardHeader className="text-center pt-8">
-            <div className="flex justify-center mb-6">
+          <CardHeader className="text-center pt-8 pb-0">
+            <div className="flex justify-center mb-3">
               {status === "loading" && (
                 <Loader2 className="w-16 h-16 text-primary animate-spin" />
               )}
