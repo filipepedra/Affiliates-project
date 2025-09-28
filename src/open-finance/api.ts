@@ -104,10 +104,6 @@ export async function createConsentDirectly(
   brandId: string,
   permissions: string[]
 ): Promise<CreateConsentResponse> {
-  // Definir data de expiração para 1 ano no futuro
-  // const expirationDate = new Date();
-  // expirationDate.setFullYear(expirationDate.getFullYear() + 1);
-
   const body: CreateConsentRequest = {
     data: {
       loggedUser: {
@@ -117,15 +113,11 @@ export async function createConsentDirectly(
         },
       },
       permissions,
+      // Foi tirada a data de expiração porque na doc do open finance diz que assim não expira
       // expirationDateTime: expirationDate.toISOString(),
     },
     brandId,
   };
-
-  console.log(
-    "createConsentDirectly request body:",
-    JSON.stringify(body, null, 2)
-  );
 
   try {
     const token = await tokenManager.getToken();
