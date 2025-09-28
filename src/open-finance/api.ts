@@ -14,14 +14,6 @@ export type Links = {
   next?: string;
 };
 
-export type CreateJourneyResponse = {
-  url: string;
-  links: Links;
-  meta: {
-    requestDateTime: string;
-  };
-};
-
 export type Institution = {
   AuthorisationServerId: string;
   CustomerFriendlyName: string;
@@ -49,37 +41,6 @@ export type CreateConsentRequest = {
   };
   brandId: string;
 };
-
-export async function createJourney(
-  cpf: string
-): Promise<CreateJourneyResponse> {
-  const body = {
-    loggedUser: {
-      document: {
-        identification: cpf,
-        rel: "CPF",
-      },
-    },
-  };
-
-  try {
-    const token = await tokenManager.getToken();
-    const { data } = await axios.post<CreateJourneyResponse>(
-      `${baseURL}/api/open-keys/v1/journeys`,
-      body,
-      {
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
-    return data;
-  } catch (error) {
-    logOpenFinanceError("createJourney", error);
-    throw error;
-  }
-}
 
 export async function getAvailableInstitutions(): Promise<Institution[]> {
   try {
