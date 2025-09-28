@@ -3,7 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
-import { Landmark, Check } from "lucide-react";
+import { Landmark } from "lucide-react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useInstitutions } from "@/hooks/use-institutions";
 import { useBankConnection } from "@/hooks/use-bank-connection";
@@ -161,20 +161,13 @@ function EscolherBancoPage() {
                           {banks.map(bank => (
                             <CommandItem
                               key={bank.value}
-                              value={bank.label}
+                              value={`${bank.label} ${bank.value}`}
                               onSelect={() => {
                                 setSelectedBank(bank);
                                 setShowResults(false);
                               }}
                               className="flex items-center cursor-pointer"
                             >
-                              <Check
-                                className={`mr-2 h-4 w-4 ${
-                                  selectedBank?.value === bank.value
-                                    ? "opacity-100"
-                                    : "opacity-0"
-                                }`}
-                              />
                               <div className="flex items-center">
                                 {bank.logo && (
                                   <Image
