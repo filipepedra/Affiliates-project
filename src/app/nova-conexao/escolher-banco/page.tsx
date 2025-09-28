@@ -3,7 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
-import { Landmark } from "lucide-react";
+import { Landmark, X } from "lucide-react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useInstitutions } from "@/hooks/use-institutions";
 import { useBankConnection } from "@/hooks/use-bank-connection";
@@ -78,8 +78,8 @@ function EscolherBancoPage() {
 
   return (
     <Layout showTellerButton={false}>
-      <div className="mx-auto max-w-[400px]">
-        <Card className="shadow-none border-0 md:shadow-lg md:border">
+      <div className="mx-auto w-full max-w-[400px] px-4">
+        <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
           <CardHeader className="text-center pt-8">
             <div className="flex justify-center mb-6">
               <div className="w-16 h-16 bg-gradient-to-br from-primary via-primary/90 to-primary/70 rounded-xl flex items-center justify-center shadow-lg">
@@ -106,7 +106,64 @@ function EscolherBancoPage() {
 
           <CardContent className="space-y-6">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Selecione seu banco</label>
+              {/* Command para busca - só aparece quando não há banco selecionado */}
+              {!selectedBank && (
+                <Command className="border rounded-lg">
+                  <CommandInput
+                    placeholder="Digite o nome do banco..."
+                    className="h-10"
+                    onValueChange={value => {
+                      setShowResults(value.length > 0);
+                    }}
+                  />
+                  {showResults && (
+                    <CommandList>
+                      {isLoading ? (
+                        <div className="p-4 text-center text-sm text-muted-foreground">
+                          Carregando bancos...
+                        </div>
+                      ) : error ? (
+                        <div className="p-4 text-center text-sm text-destructive">
+                          Erro ao carregar bancos. Tente novamente.
+                        </div>
+                      ) : (
+                        <>
+                          <CommandEmpty>Nenhum banco encontrado.</CommandEmpty>
+                          <CommandGroup>
+                            {banks.map(bank => (
+                              <CommandItem
+                                key={bank.value}
+                                value={`${bank.label} ${bank.value}`}
+                                onSelect={() => {
+                                  setSelectedBank(bank);
+                                  setShowResults(false);
+                                }}
+                                className="flex items-center cursor-pointer"
+                              >
+                                <div className="flex items-center">
+                                  {bank.logo && (
+                                    <Image
+                                      src={bank.logo}
+                                      alt="Logo do banco"
+                                      width={24}
+                                      height={24}
+                                      className="w-6 h-6 mr-2 rounded-sm"
+                                      onError={e => {
+                                        e.currentTarget.style.display = "none";
+                                      }}
+                                    />
+                                  )}
+                                  {bank.label}
+                                </div>
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        </>
+                      )}
+                    </CommandList>
+                  )}
+                </Command>
+              )}
 
               {/* Banco selecionado */}
               {selectedBank && (
@@ -127,70 +184,13 @@ function EscolherBancoPage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="ml-auto h-6 w-6 p-0"
+                    className="ml-auto h-8 w-8 p-0"
                     onClick={() => setSelectedBank(null)}
                   >
-                    ×
+                    <X className="h-4 w-4" />
                   </Button>
                 </div>
               )}
-
-              {/* Command para busca */}
-              <Command className="border rounded-lg">
-                <CommandInput
-                  placeholder="Digite o nome do banco..."
-                  className="h-10"
-                  onValueChange={value => {
-                    setShowResults(value.length > 0);
-                  }}
-                />
-                {showResults && (
-                  <CommandList>
-                    {isLoading ? (
-                      <div className="p-4 text-center text-sm text-muted-foreground">
-                        Carregando bancos...
-                      </div>
-                    ) : error ? (
-                      <div className="p-4 text-center text-sm text-destructive">
-                        Erro ao carregar bancos. Tente novamente.
-                      </div>
-                    ) : (
-                      <>
-                        <CommandEmpty>Nenhum banco encontrado.</CommandEmpty>
-                        <CommandGroup>
-                          {banks.map(bank => (
-                            <CommandItem
-                              key={bank.value}
-                              value={`${bank.label} ${bank.value}`}
-                              onSelect={() => {
-                                setSelectedBank(bank);
-                                setShowResults(false);
-                              }}
-                              className="flex items-center cursor-pointer"
-                            >
-                              <div className="flex items-center">
-                                {bank.logo && (
-                                  <Image
-                                    src={bank.logo}
-                                    alt="Logo do banco"
-                                    width={24}
-                                    height={24}
-                                    className="w-6 h-6 mr-2 rounded-sm"
-                                    onError={e => {
-                                      e.currentTarget.style.display = "none";
-                                    }}
-                                  />
-                                )}
-                                {bank.label}
-                              </div>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </>
-                    )}
-                  </CommandList>
-                )}
-              </Command>
             </div>
 
             <Button
