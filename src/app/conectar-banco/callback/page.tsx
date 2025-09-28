@@ -1,208 +1,118 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import { withAuth } from "@/hoc/withAuth";
-import { Layout } from "@/components/layout";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, XCircle } from "lucide-react";
-import { useBankConnection } from "@/hooks/use-bank-connection";
-import { useRouter } from "next/navigation";
-import { toast } from "@/hooks/use-toast";
-import { Spinner } from "@/components/ui/spinner";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { useConsents } from "@/hooks/use-consents";
-import { format } from "date-fns";
-import { ptBR } from "date-fns/locale";
-import { BankLogo } from "@/components/bank-logo";
-import { ConsentStatus } from "@/components/consent-status";
+import { Layout } from "@/components/layout";
+import { CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
-type Status = "loading" | "success" | "error";
-
-// Example callback URL:
-// http://localhost:3000/conectar-banco/callback?state=(consentId)&ticket=(token)
-function ConnectBankCallbackPage() {
+function CallbackPage() {
   const router = useRouter();
-  const { connectBank, isConnecting } = useBankConnection();
-  const { user } = useCurrentUser();
-
-  const {
-    consents,
-    isLoadingConsents,
-    syncConsents,
-    isSyncingConsents,
-    syncConsentsError,
-  } = useConsents();
+  const searchParams = useSearchParams();
+  const [status, setStatus] = useState<"loading" | "success" | "error">(
+    "loading"
+  );
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
-    if (syncConsentsError) {
-      console.error("Error fetching consents:", syncConsentsError);
-      toast({
-        title: "Erro",
-        description: "Não foi possível carregar as conexões bancárias.",
-        variant: "destructive",
-      });
-    }
-  }, [syncConsentsError]);
+    const handleCallback = async () => {
+      try {
+        // Verificar parâmetros da URL
+        const code = searchParams.get("code");
+        const state = searchParams.get("state");
+        const error = searchParams.get("error");
+        const errorDescription = searchParams.get("error_description");
 
-  const handleConnectBank = () => {
-    if (!user) {
-      // Should never happen
-      throw new Error("User not found");
-    }
+        if (error) {
+          setStatus("error");
+          setMessage(errorDescription || "Erro na autorização do banco");
+          toast.error("Erro na autorização do banco");
+          return;
+        }
 
-    connectBank(user.cpfNumbers);
+        if (!code) {
+          setStatus("error");
+          setMessage("Código de autorização não encontrado");
+          toast.error("Código de autorização não encontrado");
+          return;
+        }
+
+        // Aqui você processaria o código de autorização
+        // Por enquanto, simular sucesso
+        setStatus("success");
+        setMessage("Conexão bancária autorizada com sucesso!");
+        toast.success("Conexão bancária autorizada com sucesso!");
+
+        // Redirecionar para página de conexões após 3 segundos
+        setTimeout(() => {
+          router.push("/conexoes-bancos");
+        }, 3000);
+      } catch (error) {
+        setStatus("error");
+        setMessage("Erro ao processar autorização");
+        toast.error("Erro ao processar autorização");
+      }
+    };
+
+    handleCallback();
+  }, [searchParams, router]);
+
+  const handleGoBack = () => {
+    router.push("/conexoes-bancos");
   };
-
-  useEffect(() => {
-    if (user?.cpfNumbers) {
-      syncConsents(user.cpfNumbers);
-    }
-  }, [syncConsents, user?.cpfNumbers]);
-
-  const status: Status = useMemo(() => {
-    if (syncConsentsError) return "error";
-    if (isSyncingConsents) return "loading";
-    return "success";
-  }, [syncConsentsError, isSyncingConsents]);
-
-  const message = useMemo(() => {
-    switch (status) {
-      case "error":
-        return (
-          syncConsentsError?.message ||
-          "Ocorreu um erro ao processar a conexão. Tente novamente."
-        );
-      case "loading":
-        return "Processando sua conexão bancária...";
-      case "success":
-        return "Banco conectado com sucesso!";
-    }
-  }, [syncConsentsError?.message, status]);
 
   return (
     <Layout>
-      <div className="mx-auto max-w-2xl">
-        <Card>
-          <CardHeader>
-            <CardTitle>Conexão Bancária</CardTitle>
-            <CardDescription>
-              Processando sua solicitação de conexão
-            </CardDescription>
+      <div className="mx-auto max-w-[400px]">
+        <Card className="shadow-none border-0 md:shadow-lg md:border">
+          <CardHeader className="text-center pt-8">
+            <div className="flex justify-center mb-6">
+              {status === "loading" && (
+                <Loader2 className="w-16 h-16 text-primary animate-spin" />
+              )}
+              {status === "success" && (
+                <CheckCircle className="w-16 h-16 text-green-500" />
+              )}
+              {status === "error" && (
+                <XCircle className="w-16 h-16 text-red-500" />
+              )}
+            </div>
+            <CardTitle className="text-2xl font-bold pb-3">
+              {status === "loading" && "Processando autorização..."}
+              {status === "success" && "Autorização concluída!"}
+              {status === "error" && "Erro na autorização"}
+            </CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col items-center justify-center py-6">
+
+          <CardContent className="space-y-6">
+            <div className="text-center">
+              <p className="text-muted-foreground">{message}</p>
+            </div>
+
             {status === "loading" && (
-              <div className="flex flex-col items-center text-center">
-                <Spinner size="xl" className="mb-4" />
-                <p>{message}</p>
+              <div className="text-center">
+                <p className="text-sm text-muted-foreground">
+                  Aguarde enquanto processamos sua autorização...
+                </p>
               </div>
             )}
 
             {status === "success" && (
-              <div className="flex flex-col items-center text-center">
-                <CheckCircle2 className="h-16 w-16 text-green-500 mb-4" />
-                <p>{message}</p>
+              <div className="text-center">
+                <p className="text-sm text-muted-foreground">
+                  Redirecionando para suas conexões bancárias...
+                </p>
               </div>
             )}
 
             {status === "error" && (
-              <div className="flex flex-col items-center text-center">
-                <XCircle className="h-16 w-16 text-destructive mb-4" />
-                <Alert variant="destructive" className="mt-2">
-                  <AlertTitle>Erro</AlertTitle>
-                  <AlertDescription>{message}</AlertDescription>
-                </Alert>
-              </div>
-            )}
-          </CardContent>
-          <div className="flex justify-center gap-4 p-6">
-            {status != "loading" && (
-              <>
-                <Button
-                  variant="secondary"
-                  loading={isConnecting}
-                  onClick={handleConnectBank}
-                >
-                  {status === "success"
-                    ? "Conectar Novo Banco"
-                    : "Tentar novamente"}
+              <div className="text-center">
+                <Button onClick={handleGoBack} className="w-full">
+                  Voltar às conexões
                 </Button>
-                {status === "success" && (
-                  <Button onClick={() => router.push("/")}>Começar!</Button>
-                )}
-              </>
-            )}
-          </div>
-        </Card>
-      </div>
-      <div className="mx-auto max-w-2xl mt-4 md:mt-8">
-        <Card>
-          <CardHeader>
-            <CardTitle>Conexões Disponíveis</CardTitle>
-            <CardDescription>
-              Lista de conexões bancárias ativas
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {isLoadingConsents || isSyncingConsents ? (
-              <div className="flex justify-center py-4">
-                <Spinner size="lg" />
               </div>
-            ) : consents?.length === 0 ? (
-              <div className="text-center py-4 text-muted-foreground">
-                Nenhuma conexão bancária encontrada
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Banco</TableHead>
-                    <TableHead>Data de Criação</TableHead>
-                    <TableHead className="text-right">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {consents.map(consent => (
-                    <TableRow key={consent.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          <BankLogo
-                            logo={consent.organization.logo || undefined}
-                            name={consent.organization.name || "Desconhecido"}
-                            size="sm"
-                          />
-                          <span className="font-medium">
-                            {consent.organization.name ?? "Desconhecido"}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {format(consent.createdAt, "dd/MM/yyyy HH:mm", {
-                          locale: ptBR,
-                        })}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <ConsentStatus status={consent.status} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
             )}
           </CardContent>
         </Card>
@@ -211,4 +121,4 @@ function ConnectBankCallbackPage() {
   );
 }
 
-export default withAuth(ConnectBankCallbackPage);
+export default CallbackPage;

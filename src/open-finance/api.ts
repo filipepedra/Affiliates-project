@@ -31,6 +31,25 @@ export type Institution = {
   id: string;
 };
 
+export type CreateConsentResponse = {
+  authorizationUrl: string;
+  id: string;
+};
+
+export type CreateConsentRequest = {
+  data: {
+    loggedUser: {
+      document: {
+        identification: string;
+        rel: "CPF" | "CNPJ";
+      };
+    };
+    permissions: string[];
+    expirationDateTime?: string;
+  };
+  brandId: string;
+};
+
 export async function createJourney(
   cpf: string
 ): Promise<CreateJourneyResponse> {
@@ -76,6 +95,53 @@ export async function getAvailableInstitutions(): Promise<Institution[]> {
     return data;
   } catch (error) {
     logOpenFinanceError("getAvailableInstitutions", error);
+    throw error;
+  }
+}
+
+export async function createConsentDirectly(
+  cpf: string,
+  brandId: string,
+  permissions: string[]
+): Promise<CreateConsentResponse> {
+  // Definir data de expiração para 1 ano no futuro
+  // const expirationDate = new Date();
+  // expirationDate.setFullYear(expirationDate.getFullYear() + 1);
+
+  const body: CreateConsentRequest = {
+    data: {
+      loggedUser: {
+        document: {
+          identification: cpf,
+          rel: "CPF",
+        },
+      },
+      permissions,
+      // expirationDateTime: expirationDate.toISOString(),
+    },
+    brandId,
+  };
+
+  console.log(
+    "createConsentDirectly request body:",
+    JSON.stringify(body, null, 2)
+  );
+
+  try {
+    const token = await tokenManager.getToken();
+    const { data } = await axios.post<CreateConsentResponse>(
+      `${consentBaseURL}/api/smart-keys/data-reception/v1/consents`,
+      body,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    return data;
+  } catch (error) {
+    logOpenFinanceError("createConsentDirectly", error);
     throw error;
   }
 }

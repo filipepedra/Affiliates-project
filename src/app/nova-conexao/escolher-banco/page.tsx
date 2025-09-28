@@ -6,6 +6,8 @@ import { Layout } from "@/components/layout";
 import { Landmark, Check, ChevronsUpDown } from "lucide-react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useInstitutions } from "@/hooks/use-institutions";
+import { useBankConnection } from "@/hooks/use-bank-connection";
+import { toast } from "sonner";
 import {
   Command,
   CommandEmpty,
@@ -24,17 +26,59 @@ import { useState } from "react";
 function EscolherBancoPage() {
   const { user } = useCurrentUser();
   const { data: institutions, isLoading, error } = useInstitutions();
+  const { connectBank, isConnecting } = useBankConnection();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
 
   // Transform institutions from API to combobox format
   const banks =
     institutions?.map(institution => ({
-      value: institution.id,
+      value: institution.AuthorisationServerId, // Usar AuthorisationServerId em vez de id
       label: institution.CustomerFriendlyName,
       logo: institution.CustomerFriendlyLogoUri,
       description: institution.CustomerFriendlyDescription,
+      originalId: institution.id, // Manter id original para referência
     })) || [];
+
+  const handleContinue = () => {
+    if (!value) {
+      toast.error("Selecione um banco para continuar");
+      return;
+    }
+
+    if (!user?.cpfNumbers) {
+      toast.error("CPF do usuário não encontrado");
+      return;
+    }
+
+    const selectedBank = banks.find(bank => bank.value === value);
+    if (!selectedBank) {
+      toast.error("Banco selecionado não encontrado");
+      return;
+    }
+
+    // Definir permissões padrão baseadas na documentação da API
+    const permissions = [
+      "ACCOUNTS_READ",
+      "ACCOUNTS_OVERDRAFT_LIMITS_READ",
+      "ACCOUNTS_BALANCES_READ",
+      "ACCOUNTS_TRANSACTIONS_READ",
+      "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
+      "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
+      "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",
+      "CREDIT_CARDS_ACCOUNTS_READ",
+      "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
+      "CUSTOMERS_PERSONAL_ADITTIONALINFO_READ",
+      "CUSTOMERS_PERSONAL_IDENTIFICATIONS_READ",
+      "RESOURCES_READ",
+    ];
+
+    connectBank({
+      cpf: user.cpfNumbers,
+      institution: selectedBank,
+      permissions,
+    });
+  };
 
   return (
     <Layout showTellerButton={false}>
@@ -130,8 +174,13 @@ function EscolherBancoPage() {
               </Popover>
             </div>
 
-            <Button className="w-full mt-12" size="lg">
-              Continuar
+            <Button
+              className="w-full mt-12"
+              size="lg"
+              onClick={handleContinue}
+              disabled={isConnecting}
+            >
+              {isConnecting ? "Conectando..." : "Continuar"}
             </Button>
           </CardContent>
         </Card>
