@@ -3,7 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
-import { Landmark, Check, ChevronsUpDown } from "lucide-react";
+import { Landmark, Check } from "lucide-react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useInstitutions } from "@/hooks/use-institutions";
 import { useBankConnection } from "@/hooks/use-bank-connection";
@@ -16,19 +16,21 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { useState } from "react";
+import Image from "next/image";
 
 function EscolherBancoPage() {
   const { user } = useCurrentUser();
   const { data: institutions, isLoading, error } = useInstitutions();
   const { connectBank, isConnecting } = useBankConnection();
-  const [open, setOpen] = useState(false);
-  const [value, setValue] = useState("");
+  const [selectedBank, setSelectedBank] = useState<{
+    value: string;
+    label: string;
+    logo?: string;
+    description?: string;
+    originalId?: string;
+  } | null>(null);
+  const [showResults, setShowResults] = useState(false);
 
   // Transform institutions from API to combobox format
   const banks =
@@ -41,19 +43,13 @@ function EscolherBancoPage() {
     })) || [];
 
   const handleContinue = () => {
-    if (!value) {
+    if (!selectedBank) {
       toast.error("Selecione um banco para continuar");
       return;
     }
 
     if (!user?.cpfNumbers) {
       toast.error("CPF do usuário não encontrado");
-      return;
-    }
-
-    const selectedBank = banks.find(bank => bank.value === value);
-    if (!selectedBank) {
-      toast.error("Banco selecionado não encontrado");
       return;
     }
 
@@ -111,67 +107,97 @@ function EscolherBancoPage() {
           <CardContent className="space-y-6">
             <div className="space-y-2">
               <label className="text-sm font-medium">Selecione seu banco</label>
-              <Popover open={open} onOpenChange={setOpen}>
-                <PopoverTrigger asChild>
+
+              {/* Banco selecionado */}
+              {selectedBank && (
+                <div className="flex items-center p-3 bg-muted rounded-lg">
+                  {selectedBank.logo && (
+                    <Image
+                      src={selectedBank.logo}
+                      alt="Logo do banco"
+                      width={24}
+                      height={24}
+                      className="w-6 h-6 mr-3 rounded-sm"
+                      onError={e => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  )}
+                  <span className="font-medium">{selectedBank.label}</span>
                   <Button
-                    variant="outline"
-                    role="combobox"
-                    aria-expanded={open}
-                    className="w-full justify-between"
-                    disabled={isLoading}
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto h-6 w-6 p-0"
+                    onClick={() => setSelectedBank(null)}
                   >
-                    {isLoading
-                      ? "Carregando bancos..."
-                      : value
-                        ? banks.find(bank => bank.value === value)?.label
-                        : "Selecione um banco..."}
-                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    ×
                   </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-full p-0">
-                  <Command>
-                    <CommandInput placeholder="Buscar banco..." />
-                    <CommandList>
-                      {isLoading ? (
-                        <div className="p-4 text-center text-sm text-muted-foreground">
-                          Carregando bancos...
-                        </div>
-                      ) : error ? (
-                        <div className="p-4 text-center text-sm text-destructive">
-                          Erro ao carregar bancos. Tente novamente.
-                        </div>
-                      ) : (
-                        <>
-                          <CommandEmpty>Nenhum banco encontrado.</CommandEmpty>
-                          <CommandGroup>
-                            {banks.map(bank => (
-                              <CommandItem
-                                key={bank.value}
-                                value={bank.value}
-                                onSelect={currentValue => {
-                                  setValue(
-                                    currentValue === value ? "" : currentValue
-                                  );
-                                  setOpen(false);
-                                }}
-                              >
-                                <Check
-                                  className={`mr-2 h-4 w-4 ${
-                                    value === bank.value
-                                      ? "opacity-100"
-                                      : "opacity-0"
-                                  }`}
-                                />
+                </div>
+              )}
+
+              {/* Command para busca */}
+              <Command className="border rounded-lg">
+                <CommandInput
+                  placeholder="Digite o nome do banco..."
+                  className="h-10"
+                  onValueChange={value => {
+                    setShowResults(value.length > 0);
+                  }}
+                />
+                {showResults && (
+                  <CommandList>
+                    {isLoading ? (
+                      <div className="p-4 text-center text-sm text-muted-foreground">
+                        Carregando bancos...
+                      </div>
+                    ) : error ? (
+                      <div className="p-4 text-center text-sm text-destructive">
+                        Erro ao carregar bancos. Tente novamente.
+                      </div>
+                    ) : (
+                      <>
+                        <CommandEmpty>Nenhum banco encontrado.</CommandEmpty>
+                        <CommandGroup>
+                          {banks.map(bank => (
+                            <CommandItem
+                              key={bank.value}
+                              value={bank.label}
+                              onSelect={() => {
+                                setSelectedBank(bank);
+                                setShowResults(false);
+                              }}
+                              className="flex items-center cursor-pointer"
+                            >
+                              <Check
+                                className={`mr-2 h-4 w-4 ${
+                                  selectedBank?.value === bank.value
+                                    ? "opacity-100"
+                                    : "opacity-0"
+                                }`}
+                              />
+                              <div className="flex items-center">
+                                {bank.logo && (
+                                  <Image
+                                    src={bank.logo}
+                                    alt="Logo do banco"
+                                    width={24}
+                                    height={24}
+                                    className="w-6 h-6 mr-2 rounded-sm"
+                                    onError={e => {
+                                      e.currentTarget.style.display = "none";
+                                    }}
+                                  />
+                                )}
                                 {bank.label}
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </>
-                      )}
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
+                              </div>
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </>
+                    )}
+                  </CommandList>
+                )}
+              </Command>
             </div>
 
             <Button
