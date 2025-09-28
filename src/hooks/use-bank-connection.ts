@@ -27,9 +27,9 @@ export function useBankConnection() {
         window.location.href = data.authorizationUrl;
       }
     },
-    onError: (error: Error) => {
+    onError: () => {
       toast.error(
-        error.message || "Ocorreu um erro ao iniciar a conexão com o banco."
+        "A conexão com a instituição escolhida está temporariamente indisponível, tente novamente mais tarde."
       );
     },
   });

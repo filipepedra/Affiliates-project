@@ -78,7 +78,7 @@ function EscolherBancoPage() {
 
   return (
     <Layout showTellerButton={false}>
-      <div className="mx-auto w-full max-w-[400px] px-4">
+      <div className="mx-auto w-full max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
           <CardHeader className="text-center pt-8">
             <div className="flex justify-center mb-6">
