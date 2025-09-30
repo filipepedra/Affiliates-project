@@ -3,7 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
-import { Database, Search, BarChart3, Bell, Clock } from "lucide-react";
+import { Database, BarChart3, Clock } from "lucide-react";
 import {
   Accordion,
   AccordionContent,
@@ -25,12 +25,59 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useBankSelection } from "@/contexts/BankSelectionContext";
+import { useBankConnection } from "@/hooks/use-bank-connection";
+import { toast } from "sonner";
 import { useState } from "react";
 
 function DadosPage() {
   const { user } = useCurrentUser();
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const { selectedBank } = useBankSelection();
+  const { connectBank } = useBankConnection();
+  const [connectionDuration, setConnectionDuration] = useState("indeterminado");
 
+  const handleContinue = () => {
+    if (!selectedBank) {
+      toast.error("Banco não selecionado");
+      return;
+    }
+
+    if (!user?.cpfNumbers) {
+      toast.error("CPF do usuário não encontrado");
+      return;
+    }
+
+    // Definir permissões padrão baseadas na documentação da API
+    const permissions = [
+      "ACCOUNTS_READ",
+      "ACCOUNTS_OVERDRAFT_LIMITS_READ",
+      "ACCOUNTS_BALANCES_READ",
+      "ACCOUNTS_TRANSACTIONS_READ",
+      "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
+      "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
+      "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",
+      "CREDIT_CARDS_ACCOUNTS_READ",
+      "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
+      "CUSTOMERS_PERSONAL_ADITTIONALINFO_READ",
+      "CUSTOMERS_PERSONAL_IDENTIFICATIONS_READ",
+      "RESOURCES_READ",
+    ];
+
+    // Calcular expirationDateTime baseado na seleção
+    let expirationDateTime: string | undefined;
+    if (connectionDuration === "12-meses") {
+      const expirationDate = new Date();
+      expirationDate.setFullYear(expirationDate.getFullYear() + 1);
+      expirationDateTime = expirationDate.toISOString();
+    }
+
+    connectBank({
+      cpf: user.cpfNumbers,
+      institution: selectedBank,
+      permissions,
+      expirationDateTime,
+    });
+  };
   return (
     <Layout showTellerButton={false}>
       <div className="mx-auto w-full max-w-[400px]">
@@ -53,6 +100,12 @@ function DadosPage() {
               <div className="space-y-2">
                 <div className="text-sm">{user?.name || "Carregando..."}</div>
                 <div className="text-sm">{user?.cpf || "Carregando..."}</div>
+                {selectedBank && (
+                  <div className="text-sm">
+                    <span className="font-medium">Banco:</span>{" "}
+                    {selectedBank.label}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -65,11 +118,9 @@ function DadosPage() {
                   <span>Centralizar saldos e transações</span>
                 </div>
                 <div className="flex items-center space-x-3 text-sm">
-                  <Search className="w-4 h-4 text-muted-foreground" />
                   <span>Ferramentas de controle financeiro</span>
                 </div>
                 <div className="flex items-center space-x-3 text-sm">
-                  <Bell className="w-4 h-4 text-muted-foreground" />
                   <span>Avisos e notificações personalizadas</span>
                 </div>
               </div>
@@ -78,7 +129,10 @@ function DadosPage() {
             {/* Tempo de conexão */}
             <div className="space-y-3">
               <h3 className="font-semibold text-sm">Tempo de conexão</h3>
-              <Select defaultValue="indeterminado">
+              <Select
+                value={connectionDuration}
+                onValueChange={setConnectionDuration}
+              >
                 <SelectTrigger className="w-full">
                   <div className="flex items-center space-x-2">
                     <Clock className="w-4 h-4 text-muted-foreground" />
@@ -91,7 +145,8 @@ function DadosPage() {
                 </SelectContent>
               </Select>
             </div>
-            {/* Tempo de conexão */}
+
+            {/* Dados conectados */}
             <div className="space-y-3">
               <h3 className="font-semibold text-sm">Dados conectados</h3>
               <Accordion type="single" collapsible className="w-full border-0">
@@ -225,7 +280,7 @@ function DadosPage() {
                 <div className="flex items-center space-x-3 text-sm">
                   <span>
                     Confira os{" "}
-                    <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+                    <Dialog>
                       <DialogTrigger asChild>
                         <button className="text-primary hover:underline font-medium">
                           termos e condições
@@ -473,7 +528,7 @@ function DadosPage() {
               </div>
             </div>
 
-            <Button className="w-full mt-12" size="lg">
+            <Button className="w-full mt-12" size="lg" onClick={handleContinue}>
               Continuar
             </Button>
           </CardContent>

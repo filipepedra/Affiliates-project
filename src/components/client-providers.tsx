@@ -6,6 +6,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { ptBR } from "@clerk/localizations";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
+import { BankSelectionProvider } from "@/contexts/BankSelectionContext";
 
 export function ClientProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -23,15 +24,17 @@ export function ClientProviders({ children }: { children: React.ReactNode }) {
   return (
     <ClerkProvider localization={ptBR} afterSignOutUrl="/sign-in">
       <QueryClientProvider client={queryClient}>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="light"
-          enableSystem
-          disableTransitionOnChange
-        >
-          {children}
-          <Toaster />
-        </ThemeProvider>
+        <BankSelectionProvider>
+          <ThemeProvider
+            attribute="class"
+            defaultTheme="light"
+            enableSystem
+            disableTransitionOnChange
+          >
+            {children}
+            <Toaster />
+          </ThemeProvider>
+        </BankSelectionProvider>
       </QueryClientProvider>
     </ClerkProvider>
   );

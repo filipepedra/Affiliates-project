@@ -1,13 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
 import { Landmark, X } from "lucide-react";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import { useInstitutions } from "@/hooks/use-institutions";
 import { useBankConnection } from "@/hooks/use-bank-connection";
-import { useConsents } from "@/hooks/use-consents";
+import { useBankSelection } from "@/contexts/BankSelectionContext";
 import { toast } from "sonner";
 import {
   Command,
@@ -30,17 +30,10 @@ const normalizeText = (text: string): string => {
 };
 
 function EscolherBancoPage() {
-  const { user } = useCurrentUser();
-  const { data: institutions, isLoading, error } = useInstitutions();
-  const { connectBank, isConnecting } = useBankConnection();
-  const { approvedConsents } = useConsents();
-  const [selectedBank, setSelectedBank] = useState<{
-    value: string;
-    label: string;
-    logo?: string;
-    description?: string;
-    originalId?: string;
-  } | null>(null);
+  const router = useRouter();
+  const { data: institutions, isLoading } = useInstitutions();
+  const { isConnecting } = useBankConnection();
+  const { selectedBank, setSelectedBank } = useBankSelection();
   const [showResults, setShowResults] = useState(false);
 
   // Transform institutions from API to combobox format, filtering out blocked servers
@@ -64,49 +57,8 @@ function EscolherBancoPage() {
       return;
     }
 
-    if (!user?.cpfNumbers) {
-      toast.error("CPF do usuário não encontrado");
-      return;
-    }
-
-    // Verificar se já existe um consentimento ativo com esta instituição
-    const hasActiveConsent = approvedConsents?.some(consent => {
-      // Comparar por brandId (ID da instituição) ou por nome da organização
-      return (
-        consent.brandId === selectedBank.value ||
-        consent.organization.name?.toLowerCase() ===
-          selectedBank.label.toLowerCase()
-      );
-    });
-
-    if (hasActiveConsent) {
-      toast.error(
-        "Você já tem conexão ativa com a instituição escolhida. Escolha outra instituição"
-      );
-      return;
-    }
-
-    // Definir permissões padrão baseadas na documentação da API
-    const permissions = [
-      "ACCOUNTS_READ",
-      "ACCOUNTS_OVERDRAFT_LIMITS_READ",
-      "ACCOUNTS_BALANCES_READ",
-      "ACCOUNTS_TRANSACTIONS_READ",
-      "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
-      "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
-      "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",
-      "CREDIT_CARDS_ACCOUNTS_READ",
-      "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
-      "CUSTOMERS_PERSONAL_ADITTIONALINFO_READ",
-      "CUSTOMERS_PERSONAL_IDENTIFICATIONS_READ",
-      "RESOURCES_READ",
-    ];
-
-    connectBank({
-      cpf: user.cpfNumbers,
-      institution: selectedBank,
-      permissions,
-    });
+    // Redirecionar para a página de detalhes
+    router.push("/nova-conexao/detalhes");
   };
 
   return (
@@ -141,10 +93,6 @@ function EscolherBancoPage() {
                       {isLoading ? (
                         <div className="p-4 text-center text-sm text-muted-foreground">
                           Carregando bancos...
-                        </div>
-                      ) : error ? (
-                        <div className="p-4 text-center text-sm text-destructive">
-                          Erro ao carregar bancos. Tente novamente.
                         </div>
                       ) : (
                         <>
