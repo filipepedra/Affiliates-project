@@ -172,7 +172,7 @@ function EscolherBancoPage() {
                                       }}
                                     />
                                   )}
-                                  {bank.label} ({bank.value})
+                                  {bank.label}
                                 </div>
                               </CommandItem>
                             ))}
