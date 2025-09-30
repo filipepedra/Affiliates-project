@@ -3,7 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
-import { Database, BarChart3, Clock } from "lucide-react";
+import { Database, BarChart3, Clock, Search, Bell, Wallet } from "lucide-react";
 import Image from "next/image";
 import {
   Accordion,
@@ -127,14 +127,16 @@ function DadosPage() {
             <div className="space-y-3">
               <h3 className="font-semibold text-sm">Objetivo da conexão</h3>
               <div className="space-y-2">
-                <div className="flex items-center space-x-3 text-sm">
-                  <BarChart3 className="w-4 h-4 text-muted-foreground" />
+                <div className="flex items-center space-x-2 text-sm">
+                  <Wallet className="w-4 h-4 text-muted-foreground" />
                   <span>Centralizar saldos e transações</span>
                 </div>
-                <div className="flex items-center space-x-3 text-sm">
+                <div className="flex items-center space-x-2 text-sm">
+                  <BarChart3 className="w-4 h-4 text-muted-foreground" />
                   <span>Ferramentas de controle financeiro</span>
                 </div>
-                <div className="flex items-center space-x-3 text-sm">
+                <div className="flex items-center space-x-2 text-sm">
+                  <Bell className="w-4 h-4 text-muted-foreground" />
                   <span>Avisos e notificações personalizadas</span>
                 </div>
               </div>
