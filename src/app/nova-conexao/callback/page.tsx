@@ -9,7 +9,7 @@ import { CheckCircle, XCircle, Loader2 } from "lucide-react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { syncConsents } from "@/lib/api";
 
-function SucessoPage() {
+function CallbackPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useCurrentUser();
@@ -155,4 +155,4 @@ function SucessoPage() {
   );
 }
 
-export default SucessoPage;
+export default CallbackPage;
