@@ -1,13 +1,23 @@
 "use client";
 
+import { useEffect } from "react";
 import { withAuth } from "@/hoc/withAuth";
 import { Layout } from "@/components/layout";
 import { ConnectedConsentList } from "@/components/connected-consent-list";
 import { ConnectAccount } from "@/components/connect-account";
 import { useConsents } from "@/hooks/use-consents";
+import { useCurrentUser } from "@/hooks/use-current-user";
 
 function AccountsPage() {
-  const { approvedConsents } = useConsents();
+  const { user } = useCurrentUser();
+  const { approvedConsents, syncConsents } = useConsents();
+
+  // Sincronizar consentimentos sempre que o usuário acessar a página
+  useEffect(() => {
+    if (user?.cpfNumbers) {
+      syncConsents(user.cpfNumbers);
+    }
+  }, [user?.cpfNumbers, syncConsents]);
 
   return (
     <Layout>
