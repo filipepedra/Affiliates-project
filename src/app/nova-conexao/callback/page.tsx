@@ -11,7 +11,6 @@ import { syncConsents } from "@/lib/api";
 
 function CallbackPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { user } = useCurrentUser();
   const [status, setStatus] = useState<"loading" | "success" | "error">(
     "loading"
@@ -20,31 +19,6 @@ function CallbackPage() {
 
   useEffect(() => {
     const handleCallback = async () => {
-      try {
-        // Verificar parâmetros da URL
-        const code = searchParams.get("code");
-        const error = searchParams.get("error");
-        const errorDescription = searchParams.get("error_description");
-
-        if (error) {
-          setStatus("error");
-          setMessage(errorDescription || "Erro na autorização do banco");
-          return;
-        }
-
-        if (!code) {
-          setStatus("error");
-          setMessage("Código de autorização não encontrado");
-          return;
-        }
-
-        // Processar código de autorização
-        setStatus("loading");
-        setMessage("Processando autorização...");
-
-        // Simular processamento do código
-        await new Promise(resolve => setTimeout(resolve, 2000));
-
         // Sincronizar consentimentos se usuário estiver logado
         if (user?.cpfNumbers) {
           try {
@@ -65,15 +39,11 @@ function CallbackPage() {
         setTimeout(() => {
           router.push("/conexoes-bancos");
         }, 3000);
-      } catch (error) {
-        console.error("Erro no callback:", error);
-        setStatus("error");
-        setMessage("Erro ao processar autorização");
       }
     };
 
     handleCallback();
-  }, [searchParams, router, user]);
+  }, [router, user]);
 
   const handleGoBack = () => {
     router.push("/conexoes-bancos");
