@@ -19,6 +19,15 @@ import {
 } from "@/components/ui/command";
 import { useState } from "react";
 import Image from "next/image";
+import filteredServers from "@/data/filtered-authorization-server-id.json";
+
+// Função para normalizar texto removendo acentos
+const normalizeText = (text: string): string => {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") // Remove diacritics
+    .toLowerCase();
+};
 
 function EscolherBancoPage() {
   const { user } = useCurrentUser();
@@ -34,15 +43,20 @@ function EscolherBancoPage() {
   } | null>(null);
   const [showResults, setShowResults] = useState(false);
 
-  // Transform institutions from API to combobox format
+  // Transform institutions from API to combobox format, filtering out blocked servers
   const banks =
-    institutions?.map(institution => ({
-      value: institution.AuthorisationServerId, // Usar AuthorisationServerId em vez de id
-      label: institution.CustomerFriendlyName,
-      logo: institution.CustomerFriendlyLogoUri,
-      description: institution.CustomerFriendlyDescription,
-      originalId: institution.id, // Manter id original para referência
-    })) || [];
+    institutions
+      ?.filter(
+        institution =>
+          !filteredServers.includes(institution.AuthorisationServerId)
+      )
+      .map(institution => ({
+        value: institution.AuthorisationServerId, // Usar AuthorisationServerId em vez de id
+        label: institution.CustomerFriendlyName,
+        logo: institution.CustomerFriendlyLogoUri,
+        description: institution.CustomerFriendlyDescription,
+        originalId: institution.id, // Manter id original para referência
+      })) || [];
 
   const handleContinue = () => {
     if (!selectedBank) {
@@ -152,7 +166,7 @@ function EscolherBancoPage() {
                             {banks.map(bank => (
                               <CommandItem
                                 key={bank.value}
-                                value={`${bank.label} ${bank.value}`}
+                                value={`${normalizeText(bank.label)} ${bank.value}`}
                                 onSelect={() => {
                                   setSelectedBank(bank);
                                   setShowResults(false);
