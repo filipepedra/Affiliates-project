@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
@@ -19,27 +19,26 @@ function CallbackPage() {
 
   useEffect(() => {
     const handleCallback = async () => {
-        // Sincronizar consentimentos se usuário estiver logado
-        if (user?.cpfNumbers) {
-          try {
-            await syncConsents(user.cpfNumbers);
-            setStatus("success");
-            setMessage("Conexão bancária autorizada com sucesso!");
-          } catch (syncError) {
-            console.error("Erro ao sincronizar consentimentos:", syncError);
-            setStatus("success");
-            setMessage("Conexão bancária autorizada com sucesso!");
-          }
-        } else {
+      // Sincronizar consentimentos se usuário estiver logado
+      if (user?.cpfNumbers) {
+        try {
+          await syncConsents(user.cpfNumbers);
+          setStatus("success");
+          setMessage("Conexão bancária autorizada com sucesso!");
+        } catch (syncError) {
+          console.error("Erro ao sincronizar consentimentos:", syncError);
           setStatus("success");
           setMessage("Conexão bancária autorizada com sucesso!");
         }
-
-        // Redirecionar para página de conexões após 3 segundos
-        setTimeout(() => {
-          router.push("/conexoes-bancos");
-        }, 3000);
+      } else {
+        setStatus("success");
+        setMessage("Conexão bancária autorizada com sucesso!");
       }
+
+      // Redirecionar para página de conexões após 3 segundos
+      setTimeout(() => {
+        router.push("/conexoes-bancos");
+      }, 3000);
     };
 
     handleCallback();
