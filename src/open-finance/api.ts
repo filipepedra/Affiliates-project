@@ -14,30 +14,76 @@ export type Links = {
   next?: string;
 };
 
-export type CreateJourneyResponse = {
-  url: string;
-  links: Links;
-  meta: {
-    requestDateTime: string;
-  };
+export type Institution = {
+  AuthorisationServerId: string;
+  CustomerFriendlyName: string;
+  CustomerFriendlyLogoUri: string;
+  CustomerFriendlyDescription: string;
+  isFavorite: boolean;
+  id: string;
 };
 
-export async function createJourney(
-  cpf: string
-): Promise<CreateJourneyResponse> {
-  const body = {
+export type CreateConsentResponse = {
+  authorizationUrl: string;
+  id: string;
+};
+
+export type CreateConsentRequest = {
+  data: {
     loggedUser: {
       document: {
-        identification: cpf,
-        rel: "CPF",
+        identification: string;
+        rel: "CPF" | "CNPJ";
+      };
+    };
+    permissions: string[];
+    expirationDateTime?: string;
+  };
+  brandId: string;
+};
+
+export async function getAvailableInstitutions(): Promise<Institution[]> {
+  try {
+    const token = await tokenManager.getToken();
+    const { data } = await axios.get<Institution[]>(
+      `${consentBaseURL}/api/smart-keys/brands/v1/brands`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    return data;
+  } catch (error) {
+    logOpenFinanceError("getAvailableInstitutions", error);
+    throw error;
+  }
+}
+
+export async function createConsentDirectly(
+  cpf: string,
+  brandId: string,
+  permissions: string[]
+): Promise<CreateConsentResponse> {
+  const body: CreateConsentRequest = {
+    data: {
+      loggedUser: {
+        document: {
+          identification: cpf,
+          rel: "CPF",
+        },
       },
+      permissions,
+      // Foi tirada a data de expiração porque na doc do open finance diz que assim não expira
+      // expirationDateTime: expirationDate.toISOString(),
     },
+    brandId,
   };
 
   try {
     const token = await tokenManager.getToken();
-    const { data } = await axios.post<CreateJourneyResponse>(
-      `${baseURL}/api/open-keys/v1/journeys`,
+    const { data } = await axios.post<CreateConsentResponse>(
+      `${consentBaseURL}/api/smart-keys/data-reception/v1/consents`,
       body,
       {
         headers: {
@@ -48,7 +94,7 @@ export async function createJourney(
     );
     return data;
   } catch (error) {
-    logOpenFinanceError("createJourney", error);
+    logOpenFinanceError("createConsentDirectly", error);
     throw error;
   }
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { ConsentStatus } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
   try {
@@ -47,6 +48,7 @@ export async function GET(request: NextRequest) {
       where: {
         creditCard: {
           userId: userIdToSearch,
+          consent: { status: ConsentStatus.AUTHORISED },
         },
       },
       orderBy: {

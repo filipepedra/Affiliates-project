@@ -4,24 +4,17 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { X } from "lucide-react";
-import { useBankConnection } from "@/hooks/use-bank-connection";
-import { useCurrentUser } from "@/hooks/use-current-user";
+import { useRouter } from "next/navigation";
 
 export function WelcomeBanner() {
   const [isVisible, setIsVisible] = useState(true);
-  const { connectBank, isConnecting } = useBankConnection();
-  const { user } = useCurrentUser();
+  const router = useRouter();
 
   const handleConnectBank = () => {
-    if (!user) {
-      // Should never happen
-      throw new Error("User not found");
-    }
-
-    connectBank(user.cpfNumbers);
+    router.push("/nova-conexao");
   };
 
-  if (!isVisible || !user) {
+  if (!isVisible) {
     return null;
   }
 
@@ -40,7 +33,6 @@ export function WelcomeBanner() {
             variant="secondary"
             className="text-primary"
             onClick={handleConnectBank}
-            loading={isConnecting}
           >
             Conectar Banco
           </Button>

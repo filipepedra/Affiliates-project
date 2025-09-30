@@ -13,20 +13,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { XCircle, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useBankConnection } from "@/hooks/use-bank-connection";
-import { useCurrentUser } from "@/hooks/use-current-user";
 
 function ConnectBankErrorPage() {
   const router = useRouter();
-  const { connectBank, isConnecting } = useBankConnection();
-  const { user } = useCurrentUser();
 
   const handleTryAgain = () => {
-    if (!user) {
-      router.push("/sign-in");
-      return;
-    }
-    connectBank(user.cpfNumbers);
+    router.push("/nova-conexao");
   };
 
   const handleGoBack = () => {
@@ -72,18 +64,10 @@ function ConnectBankErrorPage() {
           </CardContent>
 
           <div className="flex justify-center gap-4 p-6">
-            <Button
-              variant="outline"
-              onClick={handleGoBack}
-              disabled={isConnecting}
-            >
+            <Button variant="outline" onClick={handleGoBack}>
               Voltar
             </Button>
-            <Button
-              onClick={handleTryAgain}
-              loading={isConnecting}
-              className="gap-2"
-            >
+            <Button onClick={handleTryAgain} className="gap-2">
               <RefreshCw className="h-4 w-4" />
               Tentar Novamente
             </Button>

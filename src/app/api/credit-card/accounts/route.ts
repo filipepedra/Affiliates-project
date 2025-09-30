@@ -8,6 +8,7 @@ import {
   SerializedCreditCard,
 } from "@/lib/serializers/credit-card";
 import { logOpenFinanceError } from "@/open-finance/helper";
+import { ConsentStatus } from "@prisma/client";
 
 const syncCreditCardsSchema = z.object({
   consentId: z.string(),
@@ -264,7 +265,10 @@ export async function GET() {
   let creditCards;
   try {
     creditCards = await prisma.creditCard.findMany({
-      where: { userId: dbUser.id },
+      where: {
+        userId: dbUser.id,
+        consent: { status: ConsentStatus.AUTHORISED },
+      },
       orderBy: { createdAt: "desc" },
       include: {
         consent: {

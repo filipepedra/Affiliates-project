@@ -10,12 +10,14 @@ import { Suspense } from "react";
 import { UserNav } from "@/components/user-nav";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { TellerButton } from "@/components/teller-button";
+import { Toaster } from "@/components/ui/sonner";
 
 interface LayoutProps {
   children: React.ReactNode;
+  showTellerButton?: boolean;
 }
 
-export function Layout({ children }: LayoutProps) {
+export function Layout({ children, showTellerButton = true }: LayoutProps) {
   return (
     <div className="flex min-h-screen flex-col">
       <SplashScreen />
@@ -44,11 +46,14 @@ export function Layout({ children }: LayoutProps) {
           </div>
         </Suspense>
       </main>
-      <div className="fixed bottom-6 md:bottom-12 left-1/2 transform -translate-x-1/2 z-50">
-        <TellerButton />
-      </div>
+      {showTellerButton && (
+        <div className="fixed bottom-6 md:bottom-12 left-1/2 transform -translate-x-1/2 z-50">
+          <TellerButton />
+        </div>
+      )}
       <PWAInstallPrompt />
       <NetworkStatus />
+      <Toaster />
     </div>
   );
 }

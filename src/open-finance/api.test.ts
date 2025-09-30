@@ -1,6 +1,5 @@
 import axios from "axios";
 import {
-  createJourney,
   getConsentList,
   getAvailableResources,
   accountsApi,
@@ -28,41 +27,6 @@ describe("Open Finance API", () => {
     (tokenManager.getToken as jest.Mock).mockResolvedValue(mockToken);
     (openFinanceTokenManager.getInstance as jest.Mock).mockReturnValue({
       getToken: jest.fn().mockResolvedValue(mockToken),
-    });
-  });
-
-  describe("createJourney", () => {
-    it("should create a journey successfully", async () => {
-      const mockResponse = {
-        url: "https://example.com/journey",
-        links: { self: "https://example.com/self" },
-        meta: { requestDateTime: "2024-03-20T00:00:00Z" },
-      };
-
-      mockedAxios.post.mockResolvedValueOnce({ data: mockResponse });
-
-      const result = await createJourney(mockCpf);
-
-      expect(result).toEqual(mockResponse);
-      expect(mockedAxios.post).toHaveBeenCalledWith(
-        expect.stringContaining("/journeys"),
-        {
-          loggedUser: {
-            document: {
-              identification: mockCpf,
-              rel: "CPF",
-            },
-          },
-        },
-        expect.any(Object)
-      );
-    });
-
-    it("should handle errors when creating journey", async () => {
-      const error = new Error("API Error");
-      mockedAxios.post.mockRejectedValueOnce(error);
-
-      await expect(createJourney(mockCpf)).rejects.toThrow(error);
     });
   });
 

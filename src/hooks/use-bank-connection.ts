@@ -1,24 +1,36 @@
 import { useMutation } from "@tanstack/react-query";
-import { createJourney } from "@/open-finance/api";
-import { useToast } from "@/hooks/use-toast";
+import { createConsentDirectly } from "@/open-finance/api";
+import { toast } from "sonner";
+
+export interface ConnectBankParams {
+  cpf: string;
+  institution: {
+    value: string; // AuthorisationServerId
+    label: string;
+    logo?: string;
+    description?: string;
+    originalId?: string; // ID original da instituição
+  };
+  permissions: string[];
+}
 
 export function useBankConnection() {
-  const { toast } = useToast();
-
   const connectMutation = useMutation({
-    mutationFn: (cpf: string) => createJourney(cpf),
-    onSuccess: (data: { url: string }) => {
-      if (data.url) {
-        window.location.href = data.url;
+    mutationFn: (params: ConnectBankParams) =>
+      createConsentDirectly(
+        params.cpf,
+        params.institution.value,
+        params.permissions
+      ),
+    onSuccess: (data: { authorizationUrl: string }) => {
+      if (data.authorizationUrl) {
+        window.location.href = data.authorizationUrl;
       }
     },
-    onError: (error: Error) => {
-      toast({
-        title: "Erro ao conectar banco",
-        description:
-          error.message || "Ocorreu um erro ao iniciar a conexão com o banco.",
-        variant: "destructive",
-      });
+    onError: () => {
+      toast.error(
+        "A conexão com a instituição escolhida está temporariamente indisponível, tente novamente mais tarde."
+      );
     },
   });
 
