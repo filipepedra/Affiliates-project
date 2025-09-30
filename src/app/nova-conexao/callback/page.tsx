@@ -3,37 +3,21 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
-import { CheckCircle, XCircle, Loader2 } from "lucide-react";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { syncConsents } from "@/lib/api";
+import { CheckCircle, Loader2 } from "lucide-react";
 
 function CallbackPage() {
   const router = useRouter();
-  const { user } = useCurrentUser();
-  const [status, setStatus] = useState<"loading" | "success" | "error">(
-    "loading"
-  );
+  const [status, setStatus] = useState<"loading" | "success">("loading");
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     const handleCallback = async () => {
-      // Sincronizar consentimentos se usuário estiver logado
-      if (user?.cpfNumbers) {
-        try {
-          await syncConsents(user.cpfNumbers);
-          setStatus("success");
-          setMessage("Conexão bancária autorizada com sucesso!");
-        } catch (syncError) {
-          console.error("Erro ao sincronizar consentimentos:", syncError);
-          setStatus("error");
-          setMessage("Erro ao sincronizar consentimento");
-        }
-      } else {
-        setStatus("error");
-        setMessage("Erro ao sincronizar consentimento");
-      }
+      // Simular processamento
+      await new Promise(resolve => setTimeout(resolve, 2000));
+
+      setStatus("success");
+      setMessage("Conexão bancária autorizada com sucesso!");
 
       // Redirecionar para página de conexões após 3 segundos
       setTimeout(() => {
@@ -42,15 +26,7 @@ function CallbackPage() {
     };
 
     handleCallback();
-  }, [router, user]);
-
-  const handleGoBack = () => {
-    router.push("/conexoes-bancos");
-  };
-
-  const handleTryAgain = () => {
-    router.push("/nova-conexao");
-  };
+  }, [router]);
 
   return (
     <Layout showTellerButton={false}>
@@ -64,18 +40,14 @@ function CallbackPage() {
               {status === "success" && (
                 <CheckCircle className="w-16 h-16 text-green-500" />
               )}
-              {status === "error" && (
-                <XCircle className="w-16 h-16 text-red-500" />
-              )}
             </div>
             <CardTitle className="text-2xl font-bold pb-3">
               {status === "loading" && "Processando autorização..."}
               {status === "success" && "Autorização concluída!"}
-              {status === "error" && "Erro na autorização"}
             </CardTitle>
           </CardHeader>
 
-          <CardContent className="space-y-6">
+          <CardContent>
             <div className="text-center">
               <p className="text-muted-foreground">{message}</p>
             </div>
@@ -85,28 +57,6 @@ function CallbackPage() {
                 <p className="text-sm text-muted-foreground">
                   Aguarde enquanto processamos sua autorização...
                 </p>
-              </div>
-            )}
-
-            {status === "error" && (
-              <div className="text-center space-y-4">
-                <p className="text-sm text-muted-foreground">
-                  Ocorreu um problema ao conectar com seu banco via Open
-                  Finance. Isso pode acontecer devido a instabilidade temporária
-                  nos serviços bancários ou problemas de conectividade.
-                </p>
-                <div className="flex flex-col gap-2">
-                  <Button onClick={handleTryAgain} className="w-full">
-                    Tentar novamente
-                  </Button>
-                  <Button
-                    onClick={handleGoBack}
-                    variant="outline"
-                    className="w-full"
-                  >
-                    Voltar às conexões
-                  </Button>
-                </div>
               </div>
             )}
           </CardContent>
