@@ -113,7 +113,7 @@ function EscolherBancoPage() {
     <Layout showTellerButton={false}>
       <div className="mx-auto w-full max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
-          <CardHeader className="text-center pt-8">
+          <CardHeader className="text-center pt-4 sm:pt-12">
             <div className="flex justify-center mb-6">
               <div className="w-16 h-16 bg-gradient-to-br from-primary via-primary/90 to-primary/70 rounded-xl flex items-center justify-center shadow-lg">
                 <Landmark className="w-8 h-8 text-white drop-shadow-sm" />
@@ -122,19 +122,6 @@ function EscolherBancoPage() {
             <CardTitle className="text-2xl font-bold pb-3">
               Selecionar banco
             </CardTitle>
-
-            <div className="bg-muted rounded-xl p-4 mb-4">
-              <div className="space-y-2">
-                <div className="text-sm">
-                  <span className="font-medium">CPF:</span>{" "}
-                  {user?.cpf || "Carregando..."}
-                </div>
-                <div className="text-sm">
-                  <span className="font-medium">Objetivo:</span> compartilhar
-                  dados
-                </div>
-              </div>
-            </div>
           </CardHeader>
 
           <CardContent className="space-y-6">

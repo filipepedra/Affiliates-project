@@ -11,8 +11,8 @@ function NovaConexaoPage() {
   const router = useRouter();
 
   const handleConnectBank = () => {
-    // Redirecionar para a página de escolher banco
-    router.push("/nova-conexao/escolher-banco");
+    // Redirecionar para a página de selecionar banco
+    router.push("/nova-conexao/selecionar-banco");
   };
 
   return (
