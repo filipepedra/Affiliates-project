@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
 import { Database, BarChart3, Clock } from "lucide-react";
+import Image from "next/image";
 import {
   Accordion,
   AccordionContent,
@@ -94,18 +95,31 @@ function DadosPage() {
           </CardHeader>
 
           <CardContent className="space-y-10">
+            {/* Banco selecionado */}
+            {selectedBank && (
+              <div className="flex items-center p-3 bg-muted rounded-lg">
+                {selectedBank.logo && (
+                  <Image
+                    src={selectedBank.logo}
+                    alt="Logo do banco"
+                    width={24}
+                    height={24}
+                    className="w-6 h-6 mr-3 rounded-sm"
+                    onError={e => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                )}
+                <span className="font-medium">{selectedBank.label}</span>
+              </div>
+            )}
+
             {/* Títular */}
             <div className="space-y-3">
               <h3 className="font-semibold text-sm">Titular</h3>
               <div className="space-y-2">
                 <div className="text-sm">{user?.name || "Carregando..."}</div>
                 <div className="text-sm">{user?.cpf || "Carregando..."}</div>
-                {selectedBank && (
-                  <div className="text-sm">
-                    <span className="font-medium">Banco:</span>{" "}
-                    {selectedBank.label}
-                  </div>
-                )}
               </div>
             </div>
 
