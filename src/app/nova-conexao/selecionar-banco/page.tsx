@@ -8,6 +8,7 @@ import { Landmark, X } from "lucide-react";
 import { useInstitutions } from "@/hooks/use-institutions";
 import { useBankConnection } from "@/hooks/use-bank-connection";
 import { useBankSelection } from "@/contexts/BankSelectionContext";
+import { useConsents } from "@/hooks/use-consents";
 import { toast } from "sonner";
 import {
   Command,
@@ -34,6 +35,7 @@ function EscolherBancoPage() {
   const { data: institutions, isLoading } = useInstitutions();
   const { isConnecting } = useBankConnection();
   const { selectedBank, setSelectedBank } = useBankSelection();
+  const { approvedConsents } = useConsents();
   const [showResults, setShowResults] = useState(false);
 
   // Transform institutions from API to combobox format, filtering out blocked servers
@@ -54,6 +56,16 @@ function EscolherBancoPage() {
   const handleContinue = () => {
     if (!selectedBank) {
       toast.error("Selecione um banco para continuar");
+      return;
+    }
+
+    // Verificar se já existe consentimento para este banco
+    const hasExistingConsent = approvedConsents?.some(
+      consent => consent.brandId === selectedBank.value
+    );
+
+    if (hasExistingConsent) {
+      toast.error("Você já tem conexão com o banco escolhido");
       return;
     }
 
