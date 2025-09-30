@@ -25,6 +25,9 @@ export function useBankConnection() {
         params.expirationDateTime
       ),
     onSuccess: (data: { authorizationUrl: string }) => {
+      // Limpar apenas o banco selecionado do localStorage após conectar com sucesso
+      localStorage.removeItem("selectedBank");
+
       if (data.authorizationUrl) {
         window.location.href = data.authorizationUrl;
       }
