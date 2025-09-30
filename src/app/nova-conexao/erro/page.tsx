@@ -68,7 +68,8 @@ function ErroPage() {
               <div className="text-center space-y-4">
                 <p className="text-sm text-muted-foreground">
                   Ocorreu um problema ao conectar com seu banco via Open
-                  Finance.
+                  Finance. Isso pode acontecer devido a instabilidade temporária
+                  nos serviços bancários ou problemas de conectividade.
                 </p>
                 <div className="flex flex-col gap-2">
                   <Button onClick={handleTryAgain} className="w-full">
