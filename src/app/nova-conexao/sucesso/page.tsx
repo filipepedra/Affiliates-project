@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
-import { CheckCircle, Loader2, XCircle } from "lucide-react";
+import { CheckCircle, XCircle, Loader2 } from "lucide-react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { syncConsents } from "@/lib/api";
 
@@ -74,6 +75,14 @@ function SucessoPage() {
     handleCallback();
   }, [searchParams, router, user]);
 
+  const handleGoBack = () => {
+    router.push("/conexoes-bancos");
+  };
+
+  const handleTryAgain = () => {
+    router.push("/nova-conexao");
+  };
+
   return (
     <Layout showTellerButton={false}>
       <div className="mx-auto max-w-[400px]">
@@ -97,7 +106,7 @@ function SucessoPage() {
             </CardTitle>
           </CardHeader>
 
-          <CardContent>
+          <CardContent className="space-y-6">
             <div className="text-center">
               <p className="text-muted-foreground">{message}</p>
             </div>
@@ -110,6 +119,14 @@ function SucessoPage() {
               </div>
             )}
 
+            {status === "success" && (
+              <div className="text-center">
+                <p className="text-sm text-muted-foreground">
+                  Redirecionando para suas conexões bancárias...
+                </p>
+              </div>
+            )}
+
             {status === "error" && (
               <div className="text-center space-y-4">
                 <p className="text-sm text-muted-foreground">
@@ -118,18 +135,16 @@ function SucessoPage() {
                   nos serviços bancários ou problemas de conectividade.
                 </p>
                 <div className="flex flex-col gap-2">
-                  <button
-                    onClick={() => router.push("/nova-conexao")}
-                    className="w-full px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
-                  >
+                  <Button onClick={handleTryAgain} className="w-full">
                     Tentar novamente
-                  </button>
-                  <button
-                    onClick={() => router.push("/conexoes-bancos")}
-                    className="w-full px-4 py-2 border border-input bg-background rounded-md hover:bg-accent"
+                  </Button>
+                  <Button
+                    onClick={handleGoBack}
+                    variant="outline"
+                    className="w-full"
                   >
                     Voltar às conexões
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
