@@ -27,12 +27,12 @@ function CallbackPage() {
           setMessage("Conexão bancária autorizada com sucesso!");
         } catch (syncError) {
           console.error("Erro ao sincronizar consentimentos:", syncError);
-          setStatus("success");
-          setMessage("Conexão bancária autorizada com sucesso!");
+          setStatus("error");
+          setMessage("Erro ao sincronizar consentimento");
         }
       } else {
-        setStatus("success");
-        setMessage("Conexão bancária autorizada com sucesso!");
+        setStatus("error");
+        setMessage("Erro ao sincronizar consentimento");
       }
 
       // Redirecionar para página de conexões após 3 segundos
@@ -84,14 +84,6 @@ function CallbackPage() {
               <div className="text-center">
                 <p className="text-sm text-muted-foreground">
                   Aguarde enquanto processamos sua autorização...
-                </p>
-              </div>
-            )}
-
-            {status === "success" && (
-              <div className="text-center">
-                <p className="text-sm text-muted-foreground">
-                  Redirecionando para suas conexões bancárias...
                 </p>
               </div>
             )}
