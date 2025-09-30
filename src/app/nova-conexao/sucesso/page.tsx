@@ -1,32 +1,78 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Layout } from "@/components/layout";
-import { CheckCircle, Loader2 } from "lucide-react";
+import { CheckCircle, Loader2, XCircle } from "lucide-react";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { syncConsents } from "@/lib/api";
 
 function SucessoPage() {
   const router = useRouter();
-  const [status, setStatus] = useState<"loading" | "success">("loading");
+  const searchParams = useSearchParams();
+  const { user } = useCurrentUser();
+  const [status, setStatus] = useState<"loading" | "success" | "error">(
+    "loading"
+  );
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    const handleSuccess = async () => {
-      // Simular processamento
-      await new Promise(resolve => setTimeout(resolve, 2000));
+    const handleCallback = async () => {
+      try {
+        // Verificar parâmetros da URL
+        const code = searchParams.get("code");
+        const error = searchParams.get("error");
+        const errorDescription = searchParams.get("error_description");
 
-      setStatus("success");
-      setMessage("Conexão bancária autorizada com sucesso!");
+        if (error) {
+          setStatus("error");
+          setMessage(errorDescription || "Erro na autorização do banco");
+          return;
+        }
 
-      // Redirecionar para página de conexões após 3 segundos
-      setTimeout(() => {
-        router.push("/conexoes-bancos");
-      }, 3000);
+        if (!code) {
+          setStatus("error");
+          setMessage("Código de autorização não encontrado");
+          return;
+        }
+
+        // Processar código de autorização
+        setStatus("loading");
+        setMessage("Processando autorização...");
+
+        // Simular processamento do código
+        await new Promise(resolve => setTimeout(resolve, 2000));
+
+        // Sincronizar consentimentos se usuário estiver logado
+        if (user?.cpfNumbers) {
+          try {
+            await syncConsents(user.cpfNumbers);
+            setStatus("success");
+            setMessage("Conexão bancária autorizada com sucesso!");
+          } catch (syncError) {
+            console.error("Erro ao sincronizar consentimentos:", syncError);
+            setStatus("success");
+            setMessage("Conexão bancária autorizada com sucesso!");
+          }
+        } else {
+          setStatus("success");
+          setMessage("Conexão bancária autorizada com sucesso!");
+        }
+
+        // Redirecionar para página de conexões após 3 segundos
+        setTimeout(() => {
+          router.push("/conexoes-bancos");
+        }, 3000);
+      } catch (error) {
+        console.error("Erro no callback:", error);
+        setStatus("error");
+        setMessage("Erro ao processar autorização");
+      }
     };
 
-    handleSuccess();
-  }, [router]);
+    handleCallback();
+  }, [searchParams, router, user]);
 
   return (
     <Layout showTellerButton={false}>
@@ -40,10 +86,14 @@ function SucessoPage() {
               {status === "success" && (
                 <CheckCircle className="w-16 h-16 text-green-500" />
               )}
+              {status === "error" && (
+                <XCircle className="w-16 h-16 text-red-500" />
+              )}
             </div>
             <CardTitle className="text-2xl font-bold pb-3">
               {status === "loading" && "Processando autorização..."}
               {status === "success" && "Autorização concluída!"}
+              {status === "error" && "Erro na autorização"}
             </CardTitle>
           </CardHeader>
 
@@ -57,6 +107,30 @@ function SucessoPage() {
                 <p className="text-sm text-muted-foreground">
                   Aguarde enquanto processamos sua autorização...
                 </p>
+              </div>
+            )}
+
+            {status === "error" && (
+              <div className="text-center space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Ocorreu um problema ao conectar com seu banco via Open
+                  Finance. Isso pode acontecer devido a instabilidade temporária
+                  nos serviços bancários ou problemas de conectividade.
+                </p>
+                <div className="flex flex-col gap-2">
+                  <button
+                    onClick={() => router.push("/nova-conexao")}
+                    className="w-full px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+                  >
+                    Tentar novamente
+                  </button>
+                  <button
+                    onClick={() => router.push("/conexoes-bancos")}
+                    className="w-full px-4 py-2 border border-input bg-background rounded-md hover:bg-accent"
+                  >
+                    Voltar às conexões
+                  </button>
+                </div>
               </div>
             )}
           </CardContent>
