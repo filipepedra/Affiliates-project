@@ -69,7 +69,10 @@ function DadosPage() {
     if (connectionDuration === "12-meses") {
       const expirationDate = new Date();
       expirationDate.setFullYear(expirationDate.getFullYear() + 1);
-      expirationDateTime = expirationDate.toISOString();
+      expirationDate.setMilliseconds(0); // Remove milissegundos para compatibilidade com a API
+      expirationDateTime = expirationDate
+        .toISOString()
+        .replace(/\.\d{3}Z$/, "Z");
     }
 
     connectBank({
