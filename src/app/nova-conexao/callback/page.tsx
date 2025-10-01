@@ -13,6 +13,9 @@ function CallbackPage() {
 
   useEffect(() => {
     const handleCallback = async () => {
+      // Limpar banco selecionado do localStorage
+      localStorage.removeItem("selectedBank");
+
       // Simular processamento
       await new Promise(resolve => setTimeout(resolve, 2000));
 

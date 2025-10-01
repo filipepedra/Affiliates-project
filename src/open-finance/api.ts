@@ -63,7 +63,8 @@ export async function getAvailableInstitutions(): Promise<Institution[]> {
 export async function createConsentDirectly(
   cpf: string,
   brandId: string,
-  permissions: string[]
+  permissions: string[],
+  expirationDateTime?: string
 ): Promise<CreateConsentResponse> {
   const body: CreateConsentRequest = {
     data: {
@@ -74,8 +75,7 @@ export async function createConsentDirectly(
         },
       },
       permissions,
-      // Foi tirada a data de expiração porque na doc do open finance diz que assim não expira
-      // expirationDateTime: expirationDate.toISOString(),
+      ...(expirationDateTime && { expirationDateTime }),
     },
     brandId,
   };

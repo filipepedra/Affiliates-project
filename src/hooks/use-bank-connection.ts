@@ -12,6 +12,7 @@ export interface ConnectBankParams {
     originalId?: string; // ID original da instituição
   };
   permissions: string[];
+  expirationDateTime?: string; // RFC3339 / ISO-8601 em UTC
 }
 
 export function useBankConnection() {
@@ -20,7 +21,8 @@ export function useBankConnection() {
       createConsentDirectly(
         params.cpf,
         params.institution.value,
-        params.permissions
+        params.permissions,
+        params.expirationDateTime
       ),
     onSuccess: (data: { authorizationUrl: string }) => {
       if (data.authorizationUrl) {
