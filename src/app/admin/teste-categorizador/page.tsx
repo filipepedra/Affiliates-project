@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import mccCodes from "@/data/mcc_codes.json";
+import categoriesExamples from "@/data/categories_examples.json";
 
 interface Transaction {
   id: string;
@@ -45,8 +46,15 @@ interface CreditCardIdentifierAgent {
   decision_basis: "nome" | "mcc";
 }
 
+interface ClassificationResult {
+  categoryName: string;
+  confidence: number;
+  reasons: string[];
+}
+
 interface TransactionWithCategories extends Transaction {
   creditCardIdentifierAgent?: CreditCardIdentifierAgent;
+  classificationResult?: ClassificationResult;
   isProcessing?: boolean;
   isReasoningExpanded?: boolean;
 }
@@ -216,6 +224,147 @@ TRANSAÇÃO:
     }
   };
 
+  // Função CreditCardClassifierAgent: Classificação baseada no summary do CreditCardIdentifierAgent
+  const CreditCardClassifierAgent = (summaryText: string) => {
+    const categoriesList = categoriesExamples
+      .map(
+        (cat: { name: string; description: string }) =>
+          `- ${cat.name}: ${cat.description}`
+      )
+      .join("\n");
+
+    return `Você é um classificador de transações financeiras.
+
+Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardIdentifierAgent para uma categoria específica.
+
+SUMMARY DO CreditCardIdentifierAgent:
+${summaryText}
+
+🚫 PROIBIDO:
+- NÃO analise dados originais da transação (MCC, valores, datas, nomes originais)
+- NÃO faça sua própria interpretação dos dados brutos
+- NÃO cite informações que não estão explicitamente na identificação conceitual acima
+
+✅ PERMITIDO:
+- Use APENAS o summary textual fornecido
+- Mapeie a descrição conceitual para a categoria correta da lista
+- NUNCA retorne "ABSTAIN"; se o summary parecer insuficiente, escolha a categoria mais próxima disponível e justifique sucintamente com base no próprio summary
+
+CATEGORIAS DISPONÍVEIS (LISTA FECHADA):
+${categoriesList}
+
+TAREFA:
+Analise a identificação conceitual acima e classifique-a em uma das categorias listadas.
+
+EXEMPLOS DE MAPEAMENTO (a partir de summary):
+
+1. Identificação: "Restaurante de comida japonesa com delivery"
+   → Categoria: "Delivery de comida"
+   → Motivo: Estabelecimento de comida com serviço de entrega
+
+2. Identificação: "Supermercado de rede nacional"
+   → Categoria: "Mercado"
+   → Motivo: Estabelecimento de venda de produtos alimentícios e domésticos
+
+3. Identificação: "Farmácia com medicamentos e produtos de saúde"
+   → Categoria: "Saúde"
+   → Motivo: Estabelecimento focado em produtos farmacêuticos e saúde
+
+4. Identificação: "Serviço de transporte individual por aplicativo"
+   → Categoria: "Transporte"
+   → Motivo: Serviço de locomoção/transporte
+
+5. Identificação: "Assinatura mensal de serviço de streaming"
+   → Categoria: "Assinaturas"
+   → Motivo: Pagamento recorrente por serviço digital
+
+6. Identificação: "Compra de produto eletrônico em loja física"
+   → Categoria: "Compras"
+   → Motivo: Aquisição de bem material
+
+7. Identificação: "Pagamento de imposto sobre operação financeira"
+   → Categoria: "Taxas e tributos"
+   → Motivo: Taxa governamental sobre transação financeira
+
+8. Identificação: "Estabelecimento não identificado ou genérico"
+   → Categoria: "Outros"
+   → Motivo: Escolha a categoria mais próxima disponível; quando ambíguo, justifique sucintamente
+
+REGRAS ESPECIAIS PARA IFOOD:
+- Se a identificação menciona "iFood" ou "Ifd", NUNCA retorne "ABSTAIN"
+- Se não conseguir determinar o tipo específico, use "Delivery de comida"
+
+Analise esta transação e retorne APENAS um JSON válido no formato:
+{"categoryName": "categoria_exata_da_lista", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
+
+CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
+  };
+
+  // Função para categorização completa da transação
+  const creditCardTransactionCategorization = async (
+    transactionName: string,
+    amount: number,
+    date: string,
+    mcc: number | null,
+    creditDebitType: string
+  ): Promise<ClassificationResult | undefined> => {
+    try {
+      // 1. Primeiro, obter o summary do CreditCardIdentifierAgent
+      const summary = await creditCardIdentifierAgent(
+        transactionName,
+        amount,
+        date,
+        mcc,
+        creditDebitType
+      );
+
+      if (!summary?.summary) {
+        console.error(
+          "❌ CreditCardIdentifierAgent não retornou summary válido"
+        );
+        return undefined;
+      }
+
+      // 2. Depois, classificar usando o CreditCardClassifierAgent
+      const prompt = CreditCardClassifierAgent(summary.summary);
+
+      console.log("🏷️ CreditCardClassifierAgent: Classificando transação...");
+
+      const res = await fetch("/api/teste-categorizador", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        try {
+          const cleanResponse = data.response
+            .replace(/```json\n?|\n?```/g, "")
+            .trim();
+
+          const parsed = JSON.parse(cleanResponse);
+          console.log("✅ Classificação parseada com sucesso:", parsed);
+          return parsed;
+        } catch (parseError) {
+          console.error(
+            "❌ Erro no parse do JSON da classificação:",
+            parseError
+          );
+          console.error("Resposta que falhou no parse:", data.response);
+          return undefined;
+        }
+      } else {
+        console.error("❌ API retornou erro na classificação:", data.error);
+        return undefined;
+      }
+    } catch (error) {
+      console.error("❌ Erro na categorização da transação:", error);
+      return undefined;
+    }
+  };
+
   const loadTransactions = async (count: number = transactionCount) => {
     try {
       setIsLoading(true);
@@ -264,9 +413,9 @@ TRANSAÇÃO:
       setTransactions([...updatedTransactions]);
 
       try {
-        // CreditCardIdentifierAgent: Análise completa da transação
+        // Categorização completa da transação
         console.log(
-          `🧠 CreditCardIdentifierAgent - Processando transação ${i + 1}: ${transaction.transactionName}`
+          `🔄 Processando transação ${i + 1}: ${transaction.transactionName}`
         );
 
         const result = await creditCardIdentifierAgent(
@@ -277,6 +426,16 @@ TRANSAÇÃO:
           transaction.creditDebitType || "DEBITO"
         );
         transaction.creditCardIdentifierAgent = result;
+
+        // Categorização completa usando o fluxo: CreditCardIdentifierAgent -> CreditCardClassifierAgent
+        const classificationResult = await creditCardTransactionCategorization(
+          transaction.transactionName,
+          transaction.amount.amount,
+          transaction.transactionDateTime,
+          transaction.payeeMCC,
+          transaction.creditDebitType || "DEBITO"
+        );
+        transaction.classificationResult = classificationResult;
 
         transaction.isProcessing = false;
         setProcessedCount(i + 1);
@@ -499,6 +658,7 @@ TRANSAÇÃO:
                       <TableHead className="min-w-96">
                         CreditCardIdentifierAgent - Análise
                       </TableHead>
+                      <TableHead className="min-w-48">Classificação</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -586,6 +746,35 @@ TRANSAÇÃO:
                           ) : (
                             <span className="text-gray-400 text-sm">
                               Não processado
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {transaction.classificationResult ? (
+                            <div className="space-y-1">
+                              <Badge
+                                variant="default"
+                                className="text-xs bg-blue-100 text-blue-800"
+                              >
+                                {transaction.classificationResult.categoryName}
+                              </Badge>
+                              <div className="text-xs text-gray-500">
+                                Confiança:{" "}
+                                {(
+                                  transaction.classificationResult.confidence *
+                                  100
+                                ).toFixed(0)}
+                                %
+                              </div>
+                              <div className="text-xs text-gray-400">
+                                {transaction.classificationResult.reasons.join(
+                                  ", "
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-gray-400 text-sm">
+                              Não classificado
                             </span>
                           )}
                         </TableCell>
