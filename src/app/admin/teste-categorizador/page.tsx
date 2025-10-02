@@ -224,8 +224,8 @@ TRANSAÇÃO:
     }
   };
 
-  // Função CreditCardClassifierAgent: Classificação baseada no summary do CreditCardIdentifierAgent
-  const CreditCardClassifierAgent = (summaryText: string) => {
+  // Função creditCardClassifierAgent: Classificação baseada no summary do CreditCardIdentifierAgent
+  const creditCardClassifierAgent = (summaryText: string) => {
     const categoriesList = categoriesExamples
       .map(
         (cat: { name: string; description: string }) =>
@@ -300,6 +300,138 @@ Analise esta transação e retorne APENAS um JSON válido no formato:
 CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
   };
 
+  // Função creditCardClassifierAgentIfood: Classificação específica para iFood
+  const creditCardClassifierAgentIfood = (summaryText: string) => {
+    return `Você é um classificador especializado em transações iFood.
+
+Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardIdentifierAgent para uma categoria específica.
+
+SUMMARY DO CreditCardIdentifierAgent:
+${summaryText}
+
+🚫 PROIBIDO:
+- NÃO analise dados originais da transação (MCC, valores, datas, nomes originais)
+- NÃO faça sua própria interpretação dos dados brutos
+- NÃO cite informações que não estão explicitamente na identificação conceitual acima
+- NÃO use categorias que não estão na lista fechada abaixo
+- NÃO invente categorias ou use conhecimento geral sobre categorias
+
+✅ PERMITIDO:
+- Use APENAS o summary fornecido. Não invente campos.
+- Mapeie a descrição conceitual para a categoria correta da lista
+- NUNCA retorne "ABSTAIN" para transações iFood
+- USE EXCLUSIVAMENTE as categorias listadas abaixo
+
+CATEGORIAS DISPONÍVEIS (LISTA FECHADA):
+• Delivery de comida: Pedidos por aplicativo (iFood, Uber Eats, Rappi, etc.) em restaurantes, bares, docerias, etc., incluindo restaurantes que atuam apenas com delivery (ex: Domino's)
+• Mercado: Supermercados, açougues, padarias, bombonieres, feiras, etc.
+• Saúde: Farmácias, medicamentos, etc.
+• Assinaturas: Ifood club
+• Pets: Veterinário, ração, petshop, medicamentos para animais, etc.
+
+TAREFA:
+Analise a identificação conceitual acima e classifique-a em uma das categorias listadas.
+
+⚠️ ATENÇÃO CRÍTICA: Você DEVE usar APENAS as categorias listadas acima. NÃO use nenhuma outra categoria, mesmo que pareça mais apropriada. Se a identificação não se encaixar perfeitamente, escolha a categoria mais próxima da lista.
+
+EXEMPLOS DE MAPEAMENTO PARA IFOOD (a partir de summary):
+
+1. Identificação: "Restaurante no iFood que serve comida japonesa"
+   → Categoria: "Delivery de comida"
+   → Motivo: Estabelecimento de comida no iFood
+
+2. Identificação: "Cafeteria no iFood"
+   → Categoria: "Delivery de comida"
+   → Motivo: Cafeteria no iFood = delivery de comida
+
+3. Identificação: "Supermercado no iFood Market"
+   → Categoria: "Mercado"
+   → Motivo: Estabelecimento de supermercado no iFood
+
+4. Identificação: "Farmácia no iFood Pharmacy"
+   → Categoria: "Saúde"
+   → Motivo: Estabelecimento farmacêutico no iFood
+
+5. Identificação: "Assinatura do iFood Club"
+   → Categoria: "Assinaturas"
+   → Motivo: Serviço de assinatura do iFood
+
+6. Identificação: "Petshop no iFood"
+   → Categoria: "Pets"
+   → Motivo: Estabelecimento para animais de estimação
+
+7. Identificação: "Estabelecimento iFood não identificado"
+   → Categoria: "Delivery de comida"
+   → Motivo: Default para transações iFood não identificadas
+
+REGRAS ESPECIAIS PARA IFD:
+- Se a identificação menciona "iFood" ou "Ifd", NUNCA retorne "ABSTAIN"
+- Se não conseguir determinar o tipo específico, use "Delivery de comida"
+- Cafeterias, restaurantes, bares, lanchonetes no iFood = "Delivery de comida" (não "Restaurantes e bares")
+- Qualquer estabelecimento de comida no iFood = "Delivery de comida"
+
+Analise esta transação e retorne APENAS um JSON válido no formato:
+{"categoryName": "categoria_exata_da_lista", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
+
+CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
+  };
+
+  // Função creditCardClassifierAgentApple: Classificação específica para Apple
+  const creditCardClassifierAgentApple = (summaryText: string) => {
+    const categoriesList = categoriesExamples
+      .map(
+        (cat: { name: string; description: string }) =>
+          `- ${cat.name}: ${cat.description}`
+      )
+      .join("\n");
+
+    return `Você é um classificador especializado em transações Apple.
+
+Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardIdentifierAgent para uma categoria específica.
+
+SUMMARY DO CreditCardIdentifierAgent:
+${summaryText}
+
+🚫 PROIBIDO:
+- NÃO analise dados originais da transação (MCC, valores, datas, nomes originais)
+- NÃO faça sua própria interpretação dos dados brutos
+- NÃO cite informações que não estão explicitamente na identificação conceitual acima
+
+✅ PERMITIDO:
+- Use APENAS o summary fornecido
+- Mapeie a descrição conceitual para a categoria correta da lista
+- NUNCA retorne "ABSTAIN"; se o summary parecer insuficiente, escolha a categoria mais próxima disponível e justifique sucintamente com base no próprio summary
+
+CATEGORIAS DISPONÍVEIS (LISTA FECHADA):
+${categoriesList}
+
+TAREFA:
+Analise a identificação conceitual acima e classifique-a em uma das categorias listadas.
+
+EXEMPLOS DE MAPEAMENTO PARA APPLE:
+
+1. Identificação: "Assinatura mensal do iCloud"
+   → Categoria: "Assinaturas"
+   → Motivo: Serviço de assinatura recorrente
+
+2. Identificação: "Compra de iPhone em loja Apple"
+   → Categoria: "Compras"
+   → Motivo: Aquisição de produto físico
+
+3. Identificação: "Assinatura do Apple Music"
+   → Categoria: "Assinaturas"
+   → Motivo: Serviço de streaming com assinatura
+
+4. Identificação: "Serviço de reparo de MacBook"
+   → Categoria: "Outros"
+   → Motivo: Serviço técnico/suporte
+
+Analise esta transação e retorne APENAS um JSON válido no formato:
+{"categoryName": "categoria_exata_da_lista", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
+
+CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
+  };
+
   // Função para categorização completa da transação
   const creditCardTransactionCategorization = async (
     transactionName: string,
@@ -325,10 +457,22 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
         return undefined;
       }
 
-      // 2. Depois, classificar usando o CreditCardClassifierAgent
-      const prompt = CreditCardClassifierAgent(summary.summary);
+      // 2. Depois, classificar usando a função apropriada baseada no nome da transação
+      let prompt: string;
+      let classifierName: string;
 
-      console.log("🏷️ CreditCardClassifierAgent: Classificando transação...");
+      if (transactionName.toLowerCase().includes("ifd")) {
+        prompt = creditCardClassifierAgentIfood(summary.summary);
+        classifierName = "creditCardClassifierAgentIfood";
+      } else if (transactionName.toLowerCase().includes("apple")) {
+        prompt = creditCardClassifierAgentApple(summary.summary);
+        classifierName = "creditCardClassifierAgentApple";
+      } else {
+        prompt = creditCardClassifierAgent(summary.summary);
+        classifierName = "creditCardClassifierAgent";
+      }
+
+      console.log(`🏷️ ${classifierName}: Classificando transação...`);
 
       const res = await fetch("/api/teste-categorizador", {
         method: "POST",
