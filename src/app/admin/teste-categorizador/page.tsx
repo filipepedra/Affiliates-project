@@ -40,8 +40,6 @@ interface CategoryResult {
 }
 
 interface TransactionWithCategories extends Transaction {
-  stringCategory?: CategoryResult;
-  mccCategory?: string;
   enhancedCategory?: CategoryResult;
   isProcessing?: boolean;
   isReasoningExpanded?: boolean;
@@ -57,21 +55,6 @@ export default function TesteCategorizadorPage() {
   const [processedCount, setProcessedCount] = useState(0);
   const [transactionCount, setTransactionCount] = useState(100);
   const [targetUserId, setTargetUserId] = useState("");
-
-  // Função para categorizar a transação pelo nome (método original)
-  const getCategoryByTransactionNamePrompt = (customText: string) => {
-    return `1. Indique a qual categoria esse nome de transação pertence: "${customText}", essas são as categorias:
-${formatCategoriesForPrompt()}
-2. Avalie a confiança dessa categorização em uma escala de 0 a 1.
-3. Faça uma breve explicação de por que essa categoria foi escolhida.
-
-Responda somente com esse JSON e nada mais:
-{
-  "categoryName": "Category Name",
-  "confidence": 0.85,
-  "reasoning": "Brief explanation of why this category was chosen"
-}`;
-  };
 
   // Função para categorização melhorada com mais contexto
   const getEnhancedCategoryPrompt = (transaction: Transaction) => {
@@ -142,65 +125,6 @@ Responda APENAS com este JSON:
       setError(`Erro na requisição: ${fetchError}`);
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  // Categorizar por nome usando Gemini (método original)
-  const categorizeByName = async (
-    transactionName: string
-  ): Promise<CategoryResult> => {
-    try {
-      const prompt = getCategoryByTransactionNamePrompt(transactionName);
-
-      console.log(
-        "Enviando prompt para Gemini:",
-        prompt.substring(0, 100) + "..."
-      );
-
-      const res = await fetch("/api/teste-categorizador", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
-      });
-
-      const data = await res.json();
-      console.log("Resposta completa da API:", data);
-
-      if (data.success) {
-        try {
-          // Log da resposta para debug
-          console.log("Resposta bruta do Gemini:", data.response);
-
-          // Limpar a resposta removendo possível markdown
-          const cleanResponse = data.response
-            .replace(/```json\n?|\n?```/g, "")
-            .trim();
-
-          console.log("Resposta limpa para parse:", cleanResponse);
-
-          const parsed = JSON.parse(cleanResponse);
-
-          console.log("JSON parseado com sucesso:", parsed);
-
-          return {
-            categoryName: parsed.categoryName,
-            confidence: parsed.confidence,
-            reasoning: parsed.reasoning,
-          };
-        } catch (parseError) {
-          console.error("❌ Erro no parse do JSON:", parseError);
-          console.error("Resposta que falhou no parse:", data.response);
-          return {
-            error: `Erro ao processar JSON do Gemini. Resposta: "${data.response?.substring(0, 100)}..."`,
-          };
-        }
-      } else {
-        console.error("❌ API retornou erro:", data.error);
-        return { error: data.error || "Erro na API" };
-      }
-    } catch (error) {
-      console.error("❌ Erro na requisição para Gemini:", error);
-      return { error: `Erro na requisição: ${error}` };
     }
   };
 
@@ -275,22 +199,6 @@ Responda APENAS com este JSON:
     }
   };
 
-  // Categorizar por MCC usando arquivo otimizado
-  const categorizeByMCC = async (mccCode: number): Promise<string> => {
-    try {
-      const res = await fetch(`/api/mcc-category?code=${mccCode}`);
-      const data = await res.json();
-
-      if (data.success) {
-        return data.data.category;
-      } else {
-        return "Não encontrado";
-      }
-    } catch {
-      return "Erro na busca";
-    }
-  };
-
   // Processar todas as categorizações
   const processAllCategorizations = async () => {
     if (isProcessing) return;
@@ -309,28 +217,13 @@ Responda APENAS com este JSON:
       setTransactions([...updatedTransactions]);
 
       try {
-        // Categorização por nome (método original)
+        // Categorização melhorada (contexto completo)
         console.log(
           `Processando transação ${i + 1}: ${transaction.transactionName}`
         );
-
-        const stringCategory = await categorizeByName(
-          transaction.transactionName
-        );
-        transaction.stringCategory = stringCategory;
-
-        // Categorização melhorada (contexto completo)
         const enhancedCategory =
           await categorizeWithEnhancedContext(transaction);
         transaction.enhancedCategory = enhancedCategory;
-
-        // Categorização por MCC (só se tiver código MCC)
-        if (transaction.payeeMCC) {
-          const mccCategory = await categorizeByMCC(transaction.payeeMCC);
-          transaction.mccCategory = mccCategory;
-        } else {
-          transaction.mccCategory = "Sem código MCC";
-        }
 
         transaction.isProcessing = false;
         setProcessedCount(i + 1);
@@ -345,8 +238,6 @@ Responda APENAS com este JSON:
       } catch (error) {
         console.error(`❌ Erro no processamento da transação ${i + 1}:`, error);
         transaction.isProcessing = false;
-        transaction.stringCategory = { error: "Erro no processamento" };
-        transaction.mccCategory = "Erro";
         setTransactions([...updatedTransactions]);
       }
     }
@@ -398,29 +289,6 @@ Responda APENAS com este JSON:
           : transaction
       )
     );
-  };
-
-  const getCategorizationStatus = (transaction: TransactionWithCategories) => {
-    if (!transaction.stringCategory?.categoryName || !transaction.mccCategory) {
-      return "processing";
-    }
-
-    const mccCat = transaction.mccCategory.toLowerCase().trim();
-
-    // Casos especiais
-    if (mccCat === "sem código mcc") {
-      return "no_mcc";
-    }
-    if (mccCat === "não encontrado" || mccCat === "erro") {
-      return "mcc_error";
-    }
-
-    // Comparar categorias (case-insensitive)
-    const stringCat = transaction.stringCategory.categoryName
-      .toLowerCase()
-      .trim();
-
-    return stringCat === mccCat ? "equal" : "different";
   };
 
   if (isLoading) {
@@ -545,63 +413,6 @@ Responda APENAS com este JSON:
           </CardContent>
         </Card>
 
-        {/* Tabela de resumo de status */}
-        {transactions.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>📈 Resumo de Categorizações</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div className="text-center p-4 bg-green-50 rounded-lg border border-green-200">
-                  <div className="text-2xl font-bold text-green-700">
-                    {
-                      transactions.filter(
-                        t => getCategorizationStatus(t) === "equal"
-                      ).length
-                    }
-                  </div>
-                  <div className="text-sm text-green-600">✅ Igual</div>
-                </div>
-                <div className="text-center p-4 bg-yellow-50 rounded-lg border border-yellow-200">
-                  <div className="text-2xl font-bold text-yellow-700">
-                    {
-                      transactions.filter(
-                        t => getCategorizationStatus(t) === "no_mcc"
-                      ).length
-                    }
-                  </div>
-                  <div className="text-sm text-yellow-600">
-                    📋 Sem código MCC
-                  </div>
-                </div>
-                <div className="text-center p-4 bg-red-50 rounded-lg border border-red-200">
-                  <div className="text-2xl font-bold text-red-700">
-                    {
-                      transactions.filter(
-                        t => getCategorizationStatus(t) === "different"
-                      ).length
-                    }
-                  </div>
-                  <div className="text-sm text-red-600">⚠️ Divergência</div>
-                </div>
-                <div className="text-center p-4 bg-gray-50 rounded-lg border border-gray-200">
-                  <div className="text-2xl font-bold text-gray-700">
-                    {
-                      transactions.filter(
-                        t =>
-                          getCategorizationStatus(t) === "processing" ||
-                          !getCategorizationStatus(t)
-                      ).length
-                    }
-                  </div>
-                  <div className="text-sm text-gray-600">⏳ Processando</div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center justify-between">
@@ -645,18 +456,7 @@ Responda APENAS com este JSON:
                       </TableHead>
                       <TableHead className="w-20">Valor</TableHead>
                       <TableHead className="w-24">Código MCC</TableHead>
-                      <TableHead className="min-w-96">
-                        Categorização por String
-                      </TableHead>
-                      <TableHead className="min-w-96">
-                        Categorização Melhorada
-                      </TableHead>
-                      <TableHead className="w-40">
-                        Categorização por MCC
-                      </TableHead>
-                      <TableHead className="w-48">
-                        Diferenças Detectadas
-                      </TableHead>
+                      <TableHead className="min-w-96">Categoria</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -676,77 +476,6 @@ Responda APENAS com este JSON:
                         </TableCell>
                         <TableCell className="text-sm">
                           {transaction.payeeMCC || "-"}
-                        </TableCell>
-                        <TableCell>
-                          {transaction.isProcessing ? (
-                            <div className="flex items-center gap-2">
-                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-purple-600"></div>
-                              <span className="text-sm text-gray-500">
-                                Processando...
-                              </span>
-                            </div>
-                          ) : transaction.stringCategory ? (
-                            transaction.stringCategory.error ? (
-                              <Badge
-                                variant="destructive"
-                                className="text-xs"
-                                title={transaction.stringCategory.error}
-                              >
-                                Erro no processamento
-                              </Badge>
-                            ) : (
-                              <div className="space-y-1">
-                                <Badge variant="default" className="text-xs">
-                                  {transaction.stringCategory.categoryName}
-                                </Badge>
-                                <div className="text-xs text-gray-500">
-                                  Confiança:{" "}
-                                  {(
-                                    (transaction.stringCategory.confidence ||
-                                      0) * 100
-                                  ).toFixed(0)}
-                                  %
-                                </div>
-                                <div className="text-xs text-gray-400 max-w-80">
-                                  {transaction.stringCategory.reasoning &&
-                                  transaction.stringCategory.reasoning.length >
-                                    100 ? (
-                                    <div>
-                                      <div
-                                        className={`leading-relaxed break-words ${
-                                          !transaction.isReasoningExpanded
-                                            ? "line-clamp-2"
-                                            : ""
-                                        }`}
-                                      >
-                                        {transaction.stringCategory.reasoning}
-                                      </div>
-                                      <button
-                                        onClick={() =>
-                                          toggleReasoningExpansion(
-                                            transaction.id
-                                          )
-                                        }
-                                        className="text-blue-500 hover:text-blue-700 text-xs mt-1 underline"
-                                      >
-                                        {transaction.isReasoningExpanded
-                                          ? "Ver menos"
-                                          : "Ver mais"}
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <div className="leading-relaxed break-words">
-                                      {transaction.stringCategory.reasoning}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )
-                          ) : (
-                            <span className="text-gray-400 text-sm">
-                              Não processado
-                            </span>
-                          )}
                         </TableCell>
                         <TableCell>
                           {transaction.isProcessing ? (
@@ -820,97 +549,6 @@ Responda APENAS com este JSON:
                               Não processado
                             </span>
                           )}
-                        </TableCell>
-                        <TableCell>
-                          {transaction.isProcessing ? (
-                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                          ) : transaction.mccCategory ? (
-                            <Badge
-                              variant={
-                                transaction.mccCategory === "Não encontrado" ||
-                                transaction.mccCategory === "Sem código MCC"
-                                  ? "outline"
-                                  : "secondary"
-                              }
-                              className="text-xs"
-                            >
-                              {transaction.mccCategory}
-                            </Badge>
-                          ) : (
-                            <span className="text-gray-400 text-sm">
-                              Não processado
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {(() => {
-                            const status = getCategorizationStatus(transaction);
-
-                            if (transaction.isProcessing) {
-                              return (
-                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-orange-600"></div>
-                              );
-                            }
-
-                            switch (status) {
-                              case "no_mcc":
-                                return (
-                                  <Badge
-                                    variant="outline"
-                                    className="text-xs bg-yellow-50 text-yellow-700 border-yellow-300"
-                                  >
-                                    📋 Sem código MCC
-                                  </Badge>
-                                );
-                              case "mcc_error":
-                                return (
-                                  <Badge
-                                    variant="destructive"
-                                    className="text-xs"
-                                  >
-                                    ❌ Erro MCC
-                                  </Badge>
-                                );
-                              case "different":
-                                return (
-                                  <div className="space-y-1">
-                                    <Badge
-                                      variant="destructive"
-                                      className="text-xs"
-                                    >
-                                      ⚠️ Divergência
-                                    </Badge>
-                                    <div className="text-xs text-gray-600">
-                                      <div className="font-medium">
-                                        String:{" "}
-                                        {
-                                          transaction.stringCategory
-                                            ?.categoryName
-                                        }
-                                      </div>
-                                      <div className="font-medium">
-                                        MCC: {transaction.mccCategory}
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              case "equal":
-                                return (
-                                  <Badge
-                                    variant="default"
-                                    className="text-xs bg-green-100 text-green-800"
-                                  >
-                                    ✅ Igual
-                                  </Badge>
-                                );
-                              default:
-                                return (
-                                  <span className="text-gray-400 text-sm">
-                                    Não processado
-                                  </span>
-                                );
-                            }
-                          })()}
                         </TableCell>
                       </TableRow>
                     ))}
