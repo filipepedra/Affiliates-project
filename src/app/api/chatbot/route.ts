@@ -1,5 +1,5 @@
 import {
-  langchainModel,
+  langchainModelCreative,
   validateLangChainGeminiConfig,
 } from "@/lib/ai/langchain-gemini";
 import { auth } from "@clerk/nextjs/server";
@@ -226,7 +226,7 @@ Use essas informações para fornecer análises personalizadas, identificar padr
 
     fullPrompt += `Usuário: ${message}\nAssistente:`;
 
-    const response = await langchainModel.invoke(fullPrompt);
+    const response = await langchainModelCreative.invoke(fullPrompt);
 
     console.log("✅ Chatbot via LangChain respondeu com sucesso");
 

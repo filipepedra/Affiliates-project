@@ -7,8 +7,16 @@ if (!process.env.GOOGLE_API_KEY) {
   );
 }
 
-// Configurar o modelo LangChain com Gemini
+// Modelo com temperatura 0 (determinístico) - ideal para categorização
 export const langchainModel = new ChatGoogleGenerativeAI({
+  apiKey: process.env.GOOGLE_API_KEY,
+  model: "gemini-1.5-flash",
+  maxOutputTokens: 2048,
+  temperature: 0,
+});
+
+// Modelo com temperatura 0.7 (criativo) - ideal para geração de texto
+export const langchainModelCreative = new ChatGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_API_KEY,
   model: "gemini-1.5-flash",
   maxOutputTokens: 2048,
