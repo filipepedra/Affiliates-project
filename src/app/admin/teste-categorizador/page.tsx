@@ -6,7 +6,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatCategoriesForPrompt } from "@/lib/constants/expense-categories";
 import {
   Table,
   TableBody,
@@ -16,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
+import mccCodes from "@/data/mcc_codes.json";
 
 interface Transaction {
   id: string;
@@ -32,18 +32,43 @@ interface Transaction {
   paymentType?: string;
 }
 
-interface CategoryResult {
-  categoryName?: string;
-  confidence?: number;
-  reasoning?: string;
-  error?: string;
+interface CreditCardIdentifierAgent {
+  knowledge_level: "known" | "inferred" | "hypothesis" | "unknown";
+  reason_name: string;
+  reason_mcc: string;
+  reason_time: string;
+  reason_amount: string;
+  mcc_status: "presente" | "ausente";
+  mcc_fit: "alinhado" | "genérico" | "não_relacionado";
+  summary: string;
+  decision_kind: string;
+  decision_basis: "nome" | "mcc";
 }
 
 interface TransactionWithCategories extends Transaction {
-  enhancedCategory?: CategoryResult;
+  creditCardIdentifierAgent?: CreditCardIdentifierAgent;
   isProcessing?: boolean;
   isReasoningExpanded?: boolean;
 }
+
+interface MccCodeItem {
+  mcc: string;
+  combined_description?: string;
+  edited_description?: string;
+  usda_description?: string;
+  irs_description?: string;
+}
+
+// Criar mapa MCC para busca rápida
+const MCC_MAP: { [key: string]: string } = {};
+(mccCodes as MccCodeItem[]).forEach((item: MccCodeItem) => {
+  MCC_MAP[item.mcc] =
+    item.combined_description ||
+    item.edited_description ||
+    item.usda_description ||
+    item.irs_description ||
+    "";
+});
 
 export default function TesteCategorizadorPage() {
   const [transactions, setTransactions] = useState<TransactionWithCategories[]>(
@@ -56,46 +81,139 @@ export default function TesteCategorizadorPage() {
   const [transactionCount, setTransactionCount] = useState(100);
   const [targetUserId, setTargetUserId] = useState("");
 
-  // Função para categorização melhorada com mais contexto
-  const getEnhancedCategoryPrompt = (transaction: Transaction) => {
-    const date = new Date(transaction.transactionDateTime);
-    const dayOfWeek = date.toLocaleDateString("pt-BR", { weekday: "long" });
-    const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+  // Função CreditCardIdentifierAgent: Análise completa da transação
+  const creditCardIdentifierAgent = async (
+    transactionName: string,
+    amount: number,
+    date: string,
+    mcc: number | null,
+    creditDebitType: string
+  ): Promise<CreditCardIdentifierAgent | undefined> => {
+    try {
+      const mccStr = mcc ? mcc.toString() : "";
+      const mccDesc = MCC_MAP[mccStr] || "";
 
-    return `Analise esta transação de cartão de crédito e categorize-a baseado em TODAS as informações disponíveis:
+      // Construir contexto MCC explícito para reduzir alucinação
+      const mccContext = mccDesc
+        ? `MCC ${mccStr} significado: '${mccDesc}'.`
+        : mccStr
+          ? `MCC ${mccStr} sem significado conhecido.`
+          : "MCC não informado.";
 
-INFORMAÇÕES DA TRANSAÇÃO:
-- Nome: "${transaction.transactionName}"
-- Valor: R$ ${transaction.amount.amount.toFixed(2)}
-- Data: ${date.toLocaleDateString("pt-BR")} (${dayOfWeek}${isWeekend ? " - Fim de semana" : ""})
-- Código MCC: ${transaction.payeeMCC || "Não informado"}
-- Tipo: ${transaction.creditDebitType || "Não informado"}
-${transaction.transactionalAdditionalInfo ? `- Informações adicionais: "${transaction.transactionalAdditionalInfo}"` : ""}
+      const reasoningPrompt = `Você fará um raciocínio curto sobre esta transação.
 
-CONTEXTO PARA ANÁLISE:
-- Valores baixos (até R$ 50): podem ser taxas, pequenas compras, lanches
-- Valores médios (R$ 50-500): compras do dia a dia, restaurantes, serviços
-- Valores altos (acima de R$ 500): podem ser eletrônicos, móveis, viagens
-- Fins de semana: mais propensos a lazer, restaurantes, entretenimento
-- Dias úteis: trabalho, transporte, alimentação no trabalho
-- Código MCC: use como dica, mas priorize o contexto geral
+Regras gerais:
+1) Primeiro, APENAS ANALISANDO O NOME DO MERCHANT, classifique o nível de conhecimento (knowledge_level):
+   - known: marcas/nomes notórios e amplamente reconhecidos (ex: "Starbucks", "McDonald's", "Nike", "Uber", "Mercado Livre")
+   - inferred: nome permite dedução única e clara de UMA atividade específica (ex: "Padaria Central", "Farmácia São João", "Restaurante Geraldo")
+   - hypothesis: nome ambíguo, múltiplas interpretações possíveis, ou composto incomum (ex: "Vetstecnologia", "Tech Store", "Vida Fitnes", "Ifd*Olga Ri Alimentos")
+   - unknown: não consegue deduzir nada; precisaria pesquisar (ex: "Pagar.me", "Mercado Pago")
 
-CATEGORIAS DISPONÍVEIS:
-${formatCategoriesForPrompt()}
+CRITÉRIOS RÍGIDOS PARA CLASSIFICAÇÃO:
+- Se o nome tem 2+ interpretações plausíveis → hypothesis
+- Se o nome é composto, neologismo, sigla, ou mistura domínios → hypothesis  
+- Se você tem dúvida entre múltiplas atividades possíveis → hypothesis
+- Só use "inferred" se conseguir nomear UMA atividade específica sem ambiguidade
 
-INSTRUÇÕES:
-1. Analise TODAS as informações fornecidas
-2. Considere o valor, data, nome e contexto
-3. Use o código MCC como dica adicional (não como regra absoluta)
-4. Avalie a confiança da categorização (0 a 1)
-5. Explique seu raciocínio considerando todas as informações
+REGRA DE PRECEDÊNCIA DO PRODUTO/SERVIÇO:
+- Se o nome tem estrutura "plataforma/marca + produto/serviço explícito" (ex: "Smiles * Ubercredit", "Ifood * Farmacia X", "MercadoPago * Recarga TIM"), o produto/serviço explícito tem precedência sobre a plataforma/marca, mesmo com MCC conflitante
+- Racional: o usuário comprou crédito Uber; a plataforma (Smiles/airline) é meio de venda/pagamento
+- Nesses casos, classifique como known/inferred baseado no produto/serviço, não na plataforma
 
-Responda APENAS com este JSON:
+EXEMPLOS CONTRASTIVOS:
+- "Vetstecnologia" → hypothesis (pode ser empresa vet, tech para vet, clínica com software, etc.)
+- "Padaria Central" → inferred (comércio de pães/alimentos - atividade única e clara)
+- "Tech Store" → hypothesis (software, hardware, assistência? - múltiplas possibilidades)
+- "Smiles * Ubercredit" → known (produto: créditos Uber - precedência sobre plataforma Smiles)
+
+2) Depois, escreva explicações curtas para cada fator: name, mcc, time, amount.
+3) Não use JSON de identificação, não chame ferramentas externas.
+
+Política de decisão para construir o summary:
+- Decisão ÚNICA obrigatória: o summary deve conter uma decisão única, sem usar "ou". Não escreva disjunções.
+- Se knowledge_level = known ⇒ o NOME é preponderante. Mesmo com MCC conflitante, a decisão segue o nome.
+- Se knowledge_level = inferred ⇒ pondere nome × MCC. Em caso de conflito, escolha o lado mais consistente com o conjunto das evidências (nome + MCC + valor + horário).
+- Se knowledge_level ∈ {hypothesis, unknown} ⇒ o MCC é preponderante. Havendo conflito entre nome e MCC, o MCC deve ter maior peso. Utilize os dados acessórios (valor, horário) para fazer um sanity check do MCC. Caso haja evidente incompatibilidade (ex: MCC de aluguel com valor de R$ 16), priorize a evidência mais plausível (nome + MCC + valor + horário). Registre em 1 frase a razão do desempate.
+- Desempate geral (quando houver mais de uma hipótese plausível): priorize a evidência mais forte e específica presente no contexto do summary, por exemplo: (1) palavras-chave explícitas do domínio (termos que indiquem produto/serviço ou tipo de local), (2) sinais temporais relevantes (ex.: janela de horário que discrimine contextos), (3) plausibilidade do valor para o tipo de gasto. Registre em 1 frase a razão do desempate.
+
+Defina também o status do MCC:
+- mcc_status: "presente" | "ausente"
+- mcc_fit: "alinhado" | "genérico" | "não_relacionado" (em relação ao domínio sugerido pelo nome; se o nome for fraco, avalie o domínio mais provável do contexto do summary)
+
+Além do summary, você deve devolver a decisão de forma estruturada:
+- decision_kind: rótulo curto do tipo de estabelecimento/serviço decidido (ex.: "aplicativo_de_transporte", "restaurante", "mercado", "farmácia", "loja_produtos_fitness", "plataforma_delivery", "assinatura", "serviço_pessoal", "posto_combustível", etc.).
+- decision_basis: "nome" | "mcc" (qual evidência foi preponderante na decisão real)
+
+Inclua esta pista factual do MCC (se conhecida):
+${mccContext}
+
+Formato de saída OBRIGATÓRIO (APENAS JSON, sem markdown):
 {
-  "categoryName": "Nome da Categoria",
-  "confidence": 0.85,
-  "reasoning": "Explicação detalhada considerando valor, data, nome e contexto"
-}`;
+"knowledge_level": "known|inferred|hypothesis|unknown",
+"reason_name": "…",
+"reason_mcc": "…",
+"reason_time": "…",
+"reason_amount": "…",
+"mcc_status": "presente|ausente",
+"mcc_fit": "alinhado|genérico|não_relacionado",
+"summary": "síntese em 1-2 frases, com decisão única (sem 'ou'); se houver ambiguidade, inclua 1 frase explicando o critério de desempate aplicado",
+"decision_kind": "rótulo_curto_da_decisão",
+"decision_basis": "nome|mcc"
+}
+
+TRANSAÇÃO:
+- Nome: ${transactionName}
+- Valor: ${amount}
+- Data/Hora: ${date}
+- MCC: ${mcc}
+- Tipo: ${creditDebitType}`;
+
+      console.log(
+        "🧠 CreditCardIdentifierAgent: Analisando transação (nome, MCC, horário, valor)..."
+      );
+
+      const res = await fetch("/api/teste-categorizador", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: reasoningPrompt }),
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        try {
+          const cleanResponse = data.response
+            .replace(/```json\n?|\n?```/g, "")
+            .trim();
+
+          const parsed = JSON.parse(cleanResponse);
+          console.log(
+            "✅ CreditCardIdentifierAgent reasoning parseado com sucesso:",
+            parsed
+          );
+          return parsed;
+        } catch (parseError) {
+          console.error(
+            "❌ Erro no parse do JSON do CreditCardIdentifierAgent:",
+            parseError
+          );
+          console.error("Resposta que falhou no parse:", data.response);
+          return undefined;
+        }
+      } else {
+        console.error(
+          "❌ API retornou erro no CreditCardIdentifierAgent:",
+          data.error
+        );
+        return undefined;
+      }
+    } catch (error) {
+      console.error(
+        "❌ Erro na requisição do CreditCardIdentifierAgent:",
+        error
+      );
+      return undefined;
+    }
   };
 
   const loadTransactions = async (count: number = transactionCount) => {
@@ -128,77 +246,6 @@ Responda APENAS com este JSON:
     }
   };
 
-  // Categorizar com método melhorado (contexto completo)
-  const categorizeWithEnhancedContext = async (
-    transaction: Transaction
-  ): Promise<CategoryResult> => {
-    try {
-      const prompt = getEnhancedCategoryPrompt(transaction);
-
-      console.log(
-        "Enviando prompt melhorado para Gemini:",
-        prompt.substring(0, 100) + "..."
-      );
-
-      const res = await fetch("/api/teste-categorizador", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
-      });
-
-      const data = await res.json();
-      console.log("Resposta completa da API (método melhorado):", data);
-
-      if (data.success) {
-        try {
-          // Log da resposta para debug
-          console.log(
-            "Resposta bruta do Gemini (método melhorado):",
-            data.response
-          );
-
-          // Limpar a resposta removendo possível markdown
-          const cleanResponse = data.response
-            .replace(/```json\n?|\n?```/g, "")
-            .trim();
-
-          console.log(
-            "Resposta limpa para parse (método melhorado):",
-            cleanResponse
-          );
-
-          const parsed = JSON.parse(cleanResponse);
-
-          console.log("JSON parseado com sucesso (método melhorado):", parsed);
-
-          return {
-            categoryName: parsed.categoryName,
-            confidence: parsed.confidence,
-            reasoning: parsed.reasoning,
-          };
-        } catch (parseError) {
-          console.error(
-            "❌ Erro no parse do JSON (método melhorado):",
-            parseError
-          );
-          console.error("Resposta que falhou no parse:", data.response);
-          return {
-            error: `Erro ao processar JSON do Gemini. Resposta: "${data.response?.substring(0, 100)}..."`,
-          };
-        }
-      } else {
-        console.error("❌ API retornou erro (método melhorado):", data.error);
-        return { error: data.error || "Erro na API" };
-      }
-    } catch (error) {
-      console.error(
-        "❌ Erro na requisição para Gemini (método melhorado):",
-        error
-      );
-      return { error: `Erro na requisição: ${error}` };
-    }
-  };
-
   // Processar todas as categorizações
   const processAllCategorizations = async () => {
     if (isProcessing) return;
@@ -217,13 +264,19 @@ Responda APENAS com este JSON:
       setTransactions([...updatedTransactions]);
 
       try {
-        // Categorização melhorada (contexto completo)
+        // CreditCardIdentifierAgent: Análise completa da transação
         console.log(
-          `Processando transação ${i + 1}: ${transaction.transactionName}`
+          `🧠 CreditCardIdentifierAgent - Processando transação ${i + 1}: ${transaction.transactionName}`
         );
-        const enhancedCategory =
-          await categorizeWithEnhancedContext(transaction);
-        transaction.enhancedCategory = enhancedCategory;
+
+        const result = await creditCardIdentifierAgent(
+          transaction.transactionName,
+          transaction.amount.amount,
+          transaction.transactionDateTime,
+          transaction.payeeMCC,
+          transaction.creditDebitType || "DEBITO"
+        );
+        transaction.creditCardIdentifierAgent = result;
 
         transaction.isProcessing = false;
         setProcessedCount(i + 1);
@@ -278,19 +331,6 @@ Responda APENAS com este JSON:
     }).format(amount);
   };
 
-  const toggleReasoningExpansion = (transactionId: string) => {
-    setTransactions(prev =>
-      prev.map(transaction =>
-        transaction.id === transactionId
-          ? {
-              ...transaction,
-              isReasoningExpanded: !transaction.isReasoningExpanded,
-            }
-          : transaction
-      )
-    );
-  };
-
   if (isLoading) {
     return (
       <div className="container mx-auto p-8">
@@ -323,7 +363,7 @@ Responda APENAS com este JSON:
             🧪 Teste categorizador [ADMIN]
           </h1>
           <p className="text-gray-600">
-            Análise de transações recentes com categorização por nome e MCC
+            Análise de transações recentes com CreditCardIdentifierAgent
           </p>
         </div>
 
@@ -431,10 +471,10 @@ Responda APENAS com este JSON:
                   {isProcessing ? (
                     <>
                       <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                      Categorizando...
+                      Processando...
                     </>
                   ) : (
-                    <>🚀 Categorizar Todas</>
+                    <>🚀 Processar Todas</>
                   )}
                 </Button>
               </div>
@@ -456,7 +496,9 @@ Responda APENAS com este JSON:
                       </TableHead>
                       <TableHead className="w-20">Valor</TableHead>
                       <TableHead className="w-24">Código MCC</TableHead>
-                      <TableHead className="min-w-96">Categoria</TableHead>
+                      <TableHead className="min-w-96">
+                        CreditCardIdentifierAgent - Análise
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -480,70 +522,67 @@ Responda APENAS com este JSON:
                         <TableCell>
                           {transaction.isProcessing ? (
                             <div className="flex items-center gap-2">
-                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-600"></div>
+                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
                               <span className="text-sm text-gray-500">
                                 Processando...
                               </span>
                             </div>
-                          ) : transaction.enhancedCategory ? (
-                            transaction.enhancedCategory.error ? (
-                              <Badge variant="destructive" className="text-xs">
-                                {transaction.enhancedCategory.error}
-                              </Badge>
-                            ) : (
-                              <div className="space-y-1">
+                          ) : transaction.creditCardIdentifierAgent ? (
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2">
                                 <Badge
-                                  variant="default"
-                                  className="text-xs bg-green-100 text-green-800"
+                                  variant={
+                                    transaction.creditCardIdentifierAgent
+                                      .knowledge_level === "known"
+                                      ? "default"
+                                      : transaction.creditCardIdentifierAgent
+                                            .knowledge_level === "inferred"
+                                        ? "secondary"
+                                        : "outline"
+                                  }
+                                  className="text-xs"
                                 >
-                                  {transaction.enhancedCategory.categoryName}
+                                  {
+                                    transaction.creditCardIdentifierAgent
+                                      .knowledge_level
+                                  }
                                 </Badge>
-                                <div className="text-xs text-gray-500">
-                                  Confiança:{" "}
-                                  {(
-                                    (transaction.enhancedCategory.confidence ||
-                                      0) * 100
-                                  ).toFixed(0)}
-                                  %
-                                </div>
-                                <div
-                                  className="text-xs text-gray-400 max-w-80 leading-relaxed break-words"
-                                  title={transaction.enhancedCategory.reasoning}
+                                <Badge
+                                  variant={
+                                    transaction.creditCardIdentifierAgent
+                                      .mcc_fit === "alinhado"
+                                      ? "default"
+                                      : transaction.creditCardIdentifierAgent
+                                            .mcc_fit === "genérico"
+                                        ? "secondary"
+                                        : "destructive"
+                                  }
+                                  className="text-xs"
                                 >
-                                  {transaction.enhancedCategory.reasoning &&
-                                  transaction.enhancedCategory.reasoning
-                                    .length > 100 ? (
-                                    <div>
-                                      <div
-                                        className={`leading-relaxed break-words ${
-                                          !transaction.isReasoningExpanded
-                                            ? "line-clamp-2"
-                                            : ""
-                                        }`}
-                                      >
-                                        {transaction.enhancedCategory.reasoning}
-                                      </div>
-                                      <button
-                                        onClick={() =>
-                                          toggleReasoningExpansion(
-                                            transaction.id
-                                          )
-                                        }
-                                        className="text-blue-500 hover:text-blue-700 text-xs mt-1 underline"
-                                      >
-                                        {transaction.isReasoningExpanded
-                                          ? "Ver menos"
-                                          : "Ver mais"}
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <div className="leading-relaxed break-words">
-                                      {transaction.enhancedCategory.reasoning}
-                                    </div>
-                                  )}
-                                </div>
+                                  MCC:{" "}
+                                  {
+                                    transaction.creditCardIdentifierAgent
+                                      .mcc_fit
+                                  }
+                                </Badge>
                               </div>
-                            )
+                              <div className="text-xs font-medium">
+                                {
+                                  transaction.creditCardIdentifierAgent
+                                    .decision_kind
+                                }
+                              </div>
+                              <div className="text-xs text-gray-600">
+                                {transaction.creditCardIdentifierAgent.summary}
+                              </div>
+                              <div className="text-xs text-gray-500">
+                                Base:{" "}
+                                {
+                                  transaction.creditCardIdentifierAgent
+                                    .decision_basis
+                                }
+                              </div>
+                            </div>
                           ) : (
                             <span className="text-gray-400 text-sm">
                               Não processado

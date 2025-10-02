@@ -12,9 +12,10 @@ if (!process.env.GOOGLE_API_KEY) {
 // Configurar o modelo LangChain com Gemini
 const llm = new ChatGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_API_KEY,
-  model: "gemini-1.5-flash",
+  model: "gemini-2.5-pro", // Versão mais recente disponível na API v1
   maxOutputTokens: 2048,
   temperature: 0.7, // Temperatura mais alta para análises criativas
+  apiVersion: "v1", // Usar versão estável v1 em vez de v1beta
 });
 
 export async function POST(request: Request) {
