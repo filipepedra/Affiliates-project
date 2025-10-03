@@ -42,7 +42,7 @@ const columns: ColumnDef<SerializedTransaction>[] = [
     },
     cell: ({ row }) => {
       const date = new Date(row.getValue("dateTime"));
-      return <div>{date.toLocaleDateString("pt-BR")}</div>;
+      return <div>{date.toLocaleDateString("pt-BR", { timeZone: "UTC" })}</div>;
     },
   },
   {

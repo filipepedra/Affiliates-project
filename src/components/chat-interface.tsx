@@ -150,7 +150,7 @@ export function ChatInterface() {
                         {llmData.creditCardTransactions.map((tx, index) => {
                           const date = new Date(
                             tx.transactionDateTime as Date
-                          ).toLocaleDateString("pt-BR");
+                          ).toLocaleDateString("pt-BR", { timeZone: "UTC" });
                           const amount = (
                             tx.amount.amount as number
                           ).toLocaleString("pt-BR", {

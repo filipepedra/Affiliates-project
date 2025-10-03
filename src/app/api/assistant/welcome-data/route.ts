@@ -140,7 +140,10 @@ export async function POST() {
       })),
       recentTransactions,
       previousMonthSpent: monthlyTrend._sum.amount || 0,
-      monthName: filterDateStart.toLocaleDateString("pt-BR", { month: "long" }),
+      monthName: filterDateStart.toLocaleDateString("pt-BR", {
+        month: "long",
+        timeZone: "UTC",
+      }),
       hasData: transactionCount > 0,
     };
 

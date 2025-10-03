@@ -44,7 +44,7 @@ function TransactionItem({ transaction }: TransactionItemProps) {
         <div>
           <p className="font-medium text-gray-900">{transaction.name}</p>
           <p className="text-sm text-gray-500">
-            {format(date, "HH:mm", { locale: ptBR })}
+            {format(date, "HH:mm", { locale: ptBR, timeZone: "UTC" })}
             {transaction.paymentType && (
               <span className="ml-1">
                 • {formatPaymentType(transaction.paymentType)}
@@ -80,6 +80,7 @@ function DateDivider({ date }: DateDividerProps) {
       <h3 className="text-sm font-medium text-gray-500">
         {format(date, `EEEE, d 'de' MMMM${showYear ? " 'de' yyyy" : ""}`, {
           locale: ptBR,
+          timeZone: "UTC",
         })}
       </h3>
     </div>
