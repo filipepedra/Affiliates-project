@@ -1,0 +1,104 @@
+import { NextRequest, NextResponse } from "next/server";
+import { PrismaClient } from "@prisma/client";
+import { auth } from "@clerk/nextjs/server";
+
+const prisma = new PrismaClient();
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const limit = parseInt(searchParams.get("limit") || "50");
+    const userId = searchParams.get("userId");
+
+    // Se não há userId, buscar o usuário logado
+    let targetUserId = userId;
+    if (!targetUserId) {
+      const { userId: clerkUserId } = await auth();
+
+      if (!clerkUserId) {
+        return NextResponse.json(
+          { success: false, error: "Usuário não autenticado" },
+          { status: 401 }
+        );
+      }
+
+      // Buscar o usuário no banco pelo Clerk ID
+      const user = await prisma.user.findUnique({
+        where: { clerkId: clerkUserId },
+        select: { id: true },
+      });
+
+      if (!user) {
+        return NextResponse.json(
+          { success: false, error: "Usuário não encontrado no banco de dados" },
+          { status: 404 }
+        );
+      }
+
+      targetUserId = user.id;
+      console.log(
+        `⚠️ userId não fornecido, usando usuário logado: ${targetUserId}`
+      );
+    }
+
+    console.log(
+      `🔍 Buscando ${limit} transações unificadas para userId: ${targetUserId}`
+    );
+
+    // Buscar transações unificadas (ambos os tipos)
+    const transactions = await prisma.unifiedTransactions.findMany({
+      where: {
+        userId: targetUserId,
+      },
+      orderBy: {
+        transactionDateTime: "desc",
+      },
+      take: limit,
+    });
+
+    console.log(`✅ Encontradas ${transactions.length} transações unificadas`);
+
+    // Transformar para o formato esperado pelo frontend
+    const formattedTransactions = transactions.map(tx => ({
+      id: tx.id,
+      transactionDateTime: tx.transactionDateTime.toISOString(),
+      transactionName: tx.transactionName,
+      payeeMCC: tx.payeeMcc,
+      amount: {
+        amount: tx.amount,
+        currency: tx.currency,
+      },
+      creditDebitType: tx.creditDebitType,
+      transactionType: tx.transactionType,
+      paymentType: tx.paymentType,
+      // Campos específicos do unifiedTransactions
+      sourceType: tx.sourceType,
+      partiePersonType: tx.partiePersonType,
+      sameHolder: tx.sameHolder,
+      bankName: tx.bankName,
+      isInstallment: tx.isInstallment,
+      // Campos calculados
+      monthYear: tx.monthYear,
+      dayOfWeek: tx.dayOfWeek,
+      amountAbs: tx.amountAbs,
+    }));
+
+    return NextResponse.json({
+      success: true,
+      data: formattedTransactions,
+      total: transactions.length,
+      message: `Carregadas ${transactions.length} transações unificadas`,
+    });
+  } catch (error) {
+    console.error("❌ Erro ao buscar transações unificadas:", error);
+    return NextResponse.json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : "Erro desconhecido",
+      },
+      { status: 500 }
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+}

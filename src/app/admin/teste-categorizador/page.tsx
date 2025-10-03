@@ -31,6 +31,16 @@ interface Transaction {
   transactionType?: string;
   transactionalAdditionalInfo?: string;
   paymentType?: string;
+  // Campos específicos do unifiedTransactions
+  sourceType: string; // 'account' ou 'credit_card'
+  partiePersonType?: string | null; // 'PESSOA_NATURAL' ou 'PESSOA_JURIDICA'
+  sameHolder?: boolean;
+  bankName?: string | null;
+  isInstallment?: boolean;
+  // Campos calculados
+  monthYear?: string;
+  dayOfWeek?: number;
+  amountAbs?: number;
 }
 
 interface CreditCardIdentifierAgent {
@@ -515,7 +525,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
       setError("");
 
       const url = new URL(
-        "/api/credit-card-transactions-recent",
+        "/api/unified-transactions-recent",
         window.location.origin
       );
       url.searchParams.set("limit", count.toString());
@@ -559,27 +569,56 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
       try {
         // Categorização completa da transação
         console.log(
-          `🔄 Processando transação ${i + 1}: ${transaction.transactionName}`
+          `🔄 Processando transação ${i + 1}: ${transaction.transactionName} (${transaction.sourceType})`
         );
 
-        const result = await creditCardIdentifierAgent(
-          transaction.transactionName,
-          transaction.amount.amount,
-          transaction.transactionDateTime,
-          transaction.payeeMCC,
-          transaction.creditDebitType || "DEBITO"
-        );
-        transaction.creditCardIdentifierAgent = result;
+        // Lógica específica por tipo de transação
+        if (transaction.sourceType === "credit_card") {
+          // Para cartão: usar agentes existentes
+          const result = await creditCardIdentifierAgent(
+            transaction.transactionName,
+            transaction.amount.amount,
+            transaction.transactionDateTime,
+            transaction.payeeMCC,
+            transaction.creditDebitType || "DEBITO"
+          );
+          transaction.creditCardIdentifierAgent = result;
 
-        // Categorização completa usando o fluxo: CreditCardIdentifierAgent -> CreditCardClassifierAgent
-        const classificationResult = await creditCardTransactionCategorization(
-          transaction.transactionName,
-          transaction.amount.amount,
-          transaction.transactionDateTime,
-          transaction.payeeMCC,
-          transaction.creditDebitType || "DEBITO"
-        );
-        transaction.classificationResult = classificationResult;
+          // Categorização completa usando o fluxo: CreditCardIdentifierAgent -> CreditCardClassifierAgent
+          const classificationResult =
+            await creditCardTransactionCategorization(
+              transaction.transactionName,
+              transaction.amount.amount,
+              transaction.transactionDateTime,
+              transaction.payeeMCC,
+              transaction.creditDebitType || "DEBITO"
+            );
+          transaction.classificationResult = classificationResult;
+        } else if (transaction.sourceType === "account") {
+          // Para conta: por enquanto, apenas marcar como não processado
+          // TODO: Implementar agentes específicos para conta
+          console.log(
+            `📝 Transação de conta - agentes específicos serão implementados`
+          );
+          transaction.creditCardIdentifierAgent = {
+            knowledge_level: "unknown",
+            reason_name: "Transação de conta - agente não implementado",
+            reason_mcc: "N/A",
+            reason_time: "N/A",
+            reason_amount: "N/A",
+            mcc_status: "ausente",
+            mcc_fit: "não_relacionado",
+            summary:
+              "Transação de conta - categorização específica será implementada",
+            decision_kind: "account_transaction",
+            decision_basis: "nome",
+          };
+          transaction.classificationResult = {
+            categoryName: "Pendente",
+            confidence: 0,
+            reasons: ["Agente específico para conta será implementado"],
+          };
+        }
 
         transaction.isProcessing = false;
         setProcessedCount(i + 1);
@@ -795,6 +834,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-24">Data</TableHead>
+                      <TableHead className="w-20">Tipo</TableHead>
                       <TableHead className="min-w-48">
                         Nome da Transação
                       </TableHead>
@@ -811,6 +851,19 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                       <TableRow key={transaction.id}>
                         <TableCell className="text-sm">
                           {formatDate(transaction.transactionDateTime)}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          <Badge
+                            variant={
+                              transaction.sourceType === "credit_card"
+                                ? "default"
+                                : "secondary"
+                            }
+                          >
+                            {transaction.sourceType === "credit_card"
+                              ? "💳 Cartão"
+                              : "🏦 Conta"}
+                          </Badge>
                         </TableCell>
                         <TableCell className="font-medium">
                           {transaction.transactionName}
