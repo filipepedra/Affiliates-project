@@ -10,6 +10,31 @@ config();
 const prisma = new PrismaClient();
 
 /**
+ * Função para normalizar CPF/CNPJ removendo caracteres especiais
+ */
+function normalizeDocument(document: string | null | undefined): string | null {
+  if (!document) return null;
+  return document.replace(/[^\d]/g, "");
+}
+
+/**
+ * Função para verificar se a transação é entre contas do mesmo titular
+ */
+function isSameHolder(
+  userCpf: string | null | undefined,
+  partieCnpjCpf: string | null | undefined
+): boolean {
+  if (!userCpf || !partieCnpjCpf) return false;
+
+  const normalizedUserCpf = normalizeDocument(userCpf);
+  const normalizedPartieCpf = normalizeDocument(partieCnpjCpf);
+
+  if (!normalizedUserCpf || !normalizedPartieCpf) return false;
+
+  return normalizedUserCpf === normalizedPartieCpf;
+}
+
+/**
  * Função para determinar a data mais relevante para análise
  * Opção 1: Para compras parceladas, usar billPostDate; senão, usar transactionDateTime
  */
@@ -37,6 +62,8 @@ function transformAccountTransaction(tx: any) {
     null // Contas não têm paymentType
   );
 
+  const sameHolder = isSameHolder(tx.User?.cpf, tx.partieCnpjCpf);
+
   return {
     sourceType: "account",
     transactionId: tx.transactionId,
@@ -57,6 +84,7 @@ function transformAccountTransaction(tx: any) {
     userId: tx.userId,
     accountId: tx.accountId,
     bankName: tx.account?.consent?.organizationName || null,
+    sameHolder,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),
@@ -80,6 +108,9 @@ function transformCreditCardTransaction(tx: any) {
       (tx.chargeNumber && tx.chargeNumber > 1)
   );
 
+  // Transações de cartão não têm partieCnpjCpf, então sameHolder é sempre false
+  const sameHolder = false;
+
   return {
     sourceType: "credit_card",
     transactionId: tx.transactionId,
@@ -100,6 +131,7 @@ function transformCreditCardTransaction(tx: any) {
     userId: tx.userId,
     accountId: tx.creditCardAccountId,
     bankName: tx.creditCard?.consent?.organizationName || null,
+    sameHolder,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),
@@ -126,6 +158,11 @@ async function syncUnifiedTransactions() {
             },
           },
         },
+        User: {
+          select: {
+            cpf: true,
+          },
+        },
       },
     });
 
@@ -140,6 +177,11 @@ async function syncUnifiedTransactions() {
                 organizationName: true,
               },
             },
+          },
+        },
+        user: {
+          select: {
+            cpf: true,
           },
         },
       },

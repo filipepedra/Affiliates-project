@@ -389,6 +389,7 @@ model UnifiedTransactions {
   userId                String
   accountId             String?   // ID da conta original
   bankName              String?   // Nome do banco
+  sameHolder            Boolean   @default(false) // Se a transação é entre contas do mesmo titular
   
   // Campos calculados para facilitar queries
   monthYear             String    // '2024-01' para facilitar agrupamentos
@@ -402,4 +403,5 @@ model UnifiedTransactions {
   @@index([payeeMcc])
   @@index([paymentType])
   @@index([isInstallment])
+  @@index([sameHolder])
 }
