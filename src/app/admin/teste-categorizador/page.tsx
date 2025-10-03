@@ -1204,6 +1204,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                     <TableRow>
                       <TableHead className="w-24">Data</TableHead>
                       <TableHead className="w-20">Tipo</TableHead>
+                      <TableHead className="w-24">Entrada/Saída</TableHead>
                       <TableHead className="min-w-48">
                         Nome da Transação
                       </TableHead>
@@ -1234,6 +1235,23 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                             {transaction.sourceType === "credit_card"
                               ? "💳 Cartão"
                               : "🏦 Conta"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          <Badge
+                            variant={
+                              transaction.creditDebitType === "CREDITO"
+                                ? "default"
+                                : transaction.creditDebitType === "DEBITO"
+                                  ? "destructive"
+                                  : "outline"
+                            }
+                          >
+                            {transaction.creditDebitType === "CREDITO"
+                              ? "📈 Entrada"
+                              : transaction.creditDebitType === "DEBITO"
+                                ? "📉 Saída"
+                                : "❓ Indefinido"}
                           </Badge>
                         </TableCell>
                         <TableCell className="font-medium">
