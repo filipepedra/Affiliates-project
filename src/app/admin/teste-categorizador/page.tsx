@@ -17,6 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import mccCodes from "@/data/mcc_codes.json";
 import categoriesExamples from "@/data/categories_examples.json";
+import { consultarCNPJ } from "@/lib/brasil-api";
 
 interface Transaction {
   id: string;
@@ -527,6 +528,78 @@ ${empresaDataFormatted}`;
     }
   };
 
+  // Função accountDebitIdentifier: Wrapper inteligente que decide qual função usar
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const accountDebitIdentifier = async (
+    description: string,
+    amount: number,
+    date: string,
+    creditDebitType: string = "",
+    typeInfo: string = "",
+    currency: string = "",
+    partieCnpjCpf: string = ""
+  ): Promise<
+    AccountDebitIdentifierAgent | AccountDebitIdentifierPJAgent | undefined
+  > => {
+    try {
+      // Verificar se é CNPJ (14 dígitos) ou CPF (11 dígitos)
+      const cleanCnpjCpf = partieCnpjCpf.replace(/\D/g, ""); // Remove caracteres não numéricos
+
+      if (cleanCnpjCpf.length === 14) {
+        // É CNPJ - usar accountDebitIdentifierPJ com dados da API Brasil
+        console.log(
+          "🏢 CNPJ detectado, buscando dados da empresa via API Brasil..."
+        );
+
+        try {
+          // Buscar dados reais da empresa via API Brasil
+          const empresaData = await consultarCNPJ(cleanCnpjCpf);
+
+          return await accountDebitIdentifierPJ(
+            description,
+            amount,
+            date,
+            creditDebitType,
+            typeInfo,
+            currency,
+            partieCnpjCpf,
+            empresaData
+          );
+        } catch (apiError) {
+          console.error("❌ Erro ao buscar dados da empresa:", apiError);
+          // Fallback para função genérica se API falhar
+          console.log("🔄 Fallback para accountDebitIdentifierGeneric...");
+          return await accountDebitIdentifierGeneric(
+            description,
+            amount,
+            date,
+            creditDebitType,
+            typeInfo,
+            currency,
+            partieCnpjCpf
+          );
+        }
+      } else {
+        // É CPF ou não tem CNPJ/CPF - usar accountDebitIdentifierGeneric
+        console.log(
+          "👤 CPF ou sem identificação, usando accountDebitIdentifierGeneric..."
+        );
+        return await accountDebitIdentifierGeneric(
+          description,
+          amount,
+          date,
+          creditDebitType,
+          typeInfo,
+          currency,
+          partieCnpjCpf
+        );
+      }
+    } catch (error) {
+      console.error("❌ Erro na função accountDebitIdentifier:", error);
+      return undefined;
+    }
+  };
+
   // Função creditCardClassifierAgent: Classificação baseada no summary do CreditCardIdentifierAgent
   const creditCardClassifierAgent = (summaryText: string) => {
     const categoriesList = categoriesExamples
@@ -888,12 +961,10 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
             );
           transaction.classificationResult = classificationResult;
         } else if (transaction.sourceType === "account") {
-          // Para conta: usar o novo agente AccountDebitIdentifierGeneric
-          console.log(
-            `📝 Transação de conta - usando AccountDebitIdentifierGeneric`
-          );
+          // Para conta: usar o agente inteligente accountDebitIdentifier
+          console.log(`📝 Transação de conta - usando accountDebitIdentifier`);
 
-          const accountResult = await accountDebitIdentifierGeneric(
+          const accountResult = await accountDebitIdentifier(
             transaction.transactionName,
             transaction.amount.amount,
             transaction.transactionDateTime,
@@ -903,7 +974,18 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
             "" // partieCnpjCpf não disponível na estrutura atual
           );
 
-          transaction.accountDebitIdentifierAgent = accountResult;
+          // O resultado pode ser AccountDebitIdentifierAgent ou AccountDebitIdentifierPJAgent
+          // Precisamos verificar qual tipo retornou para atribuir ao campo correto
+          if (accountResult) {
+            // Verificar se tem campos específicos do PJ (reason_razao_social)
+            if ("reason_razao_social" in accountResult) {
+              transaction.accountDebitIdentifierPJAgent =
+                accountResult as AccountDebitIdentifierPJAgent;
+            } else {
+              transaction.accountDebitIdentifierAgent =
+                accountResult as AccountDebitIdentifierAgent;
+            }
+          }
 
           // Não definir classificationResult para transações de conta ainda
           // TODO: Implementar classificador específico para conta
@@ -1232,61 +1314,133 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                               </div>
                             </div>
                           ) : transaction.sourceType === "account" &&
-                            transaction.accountDebitIdentifierAgent ? (
+                            (transaction.accountDebitIdentifierAgent ||
+                              transaction.accountDebitIdentifierPJAgent) ? (
                             <div className="space-y-2">
-                              <div className="flex items-center gap-2">
-                                <Badge
-                                  variant={
-                                    transaction.accountDebitIdentifierAgent
-                                      .knowledge_level === "known"
-                                      ? "default"
-                                      : transaction.accountDebitIdentifierAgent
-                                            .knowledge_level === "inferred"
-                                        ? "secondary"
-                                        : "outline"
-                                  }
-                                  className="text-xs"
-                                >
-                                  {
-                                    transaction.accountDebitIdentifierAgent
-                                      .knowledge_level
-                                  }
-                                </Badge>
-                                <Badge
-                                  variant={
-                                    transaction.accountDebitIdentifierAgent
-                                      .amount_fit === "plausível"
-                                      ? "default"
-                                      : "destructive"
-                                  }
-                                  className="text-xs"
-                                >
-                                  Valor:{" "}
-                                  {
-                                    transaction.accountDebitIdentifierAgent
-                                      .amount_fit
-                                  }
-                                </Badge>
-                              </div>
-                              <div className="text-xs font-medium">
-                                {
-                                  transaction.accountDebitIdentifierAgent
-                                    .decision_kind
-                                }
-                              </div>
-                              <div className="text-xs text-gray-600">
-                                {
-                                  transaction.accountDebitIdentifierAgent
-                                    .summary
-                                }
-                              </div>
-                              <div className="text-xs text-gray-500">
-                                Base:{" "}
-                                {
-                                  transaction.accountDebitIdentifierAgent
-                                    .decision_basis
-                                }
-                              </div>
+                              {/* Exibir AccountDebitIdentifierAgent (Generic) */}
+                              {transaction.accountDebitIdentifierAgent && (
+                                <div className="space-y-2">
+                                  <div className="flex items-center gap-2">
+                                    <Badge
+                                      variant={
+                                        transaction.accountDebitIdentifierAgent
+                                          .knowledge_level === "known"
+                                          ? "default"
+                                          : transaction
+                                                .accountDebitIdentifierAgent
+                                                .knowledge_level === "inferred"
+                                            ? "secondary"
+                                            : "outline"
+                                      }
+                                      className="text-xs"
+                                    >
+                                      {
+                                        transaction.accountDebitIdentifierAgent
+                                          .knowledge_level
+                                      }
+                                    </Badge>
+                                    <Badge
+                                      variant={
+                                        transaction.accountDebitIdentifierAgent
+                                          .amount_fit === "plausível"
+                                          ? "default"
+                                          : "destructive"
+                                      }
+                                      className="text-xs"
+                                    >
+                                      Valor:{" "}
+                                      {
+                                        transaction.accountDebitIdentifierAgent
+                                          .amount_fit
+                                      }
+                                    </Badge>
+                                  </div>
+                                  <div className="text-xs font-medium">
+                                    {
+                                      transaction.accountDebitIdentifierAgent
+                                        .decision_kind
+                                    }
+                                  </div>
+                                  <div className="text-xs text-gray-600">
+                                    {
+                                      transaction.accountDebitIdentifierAgent
+                                        .summary
+                                    }
+                                  </div>
+                                  <div className="text-xs text-gray-500">
+                                    Base:{" "}
+                                    {
+                                      transaction.accountDebitIdentifierAgent
+                                        .decision_basis
+                                    }
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Exibir AccountDebitIdentifierPJAgent (Com dados da empresa) */}
+                              {transaction.accountDebitIdentifierPJAgent && (
+                                <div className="space-y-2 border-l-2 border-blue-200 pl-2">
+                                  <div className="text-xs text-blue-600 font-medium">
+                                    🏢 Análise com dados da empresa
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <Badge
+                                      variant={
+                                        transaction
+                                          .accountDebitIdentifierPJAgent
+                                          .knowledge_level === "known"
+                                          ? "default"
+                                          : transaction
+                                                .accountDebitIdentifierPJAgent
+                                                .knowledge_level === "inferred"
+                                            ? "secondary"
+                                            : "outline"
+                                      }
+                                      className="text-xs"
+                                    >
+                                      {
+                                        transaction
+                                          .accountDebitIdentifierPJAgent
+                                          .knowledge_level
+                                      }
+                                    </Badge>
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-xs"
+                                    >
+                                      Empresa:{" "}
+                                      {(() => {
+                                        const razaoSocial =
+                                          transaction
+                                            .accountDebitIdentifierPJAgent
+                                            .reason_razao_social;
+                                        return razaoSocial.length > 30
+                                          ? razaoSocial.substring(0, 30) + "..."
+                                          : razaoSocial;
+                                      })()}
+                                    </Badge>
+                                  </div>
+                                  <div className="text-xs font-medium">
+                                    {
+                                      transaction.accountDebitIdentifierPJAgent
+                                        .decision_kind
+                                    }
+                                  </div>
+                                  <div className="text-xs text-gray-600">
+                                    {
+                                      transaction.accountDebitIdentifierPJAgent
+                                        .summary
+                                    }
+                                  </div>
+                                  <div className="text-xs text-gray-500">
+                                    Base:{" "}
+                                    {
+                                      transaction.accountDebitIdentifierPJAgent
+                                        .decision_basis
+                                    }
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           ) : (
                             <span className="text-gray-400 text-sm">
