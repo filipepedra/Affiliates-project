@@ -191,7 +191,8 @@ ${creditCardTransactions
   .slice(0, 10)
   .map(tx => {
     const date = new Date(tx.transactionDateTime as Date).toLocaleDateString(
-      "pt-BR"
+      "pt-BR",
+      { timeZone: "UTC" }
     );
     const amount = (tx.amount.amount as number).toLocaleString("pt-BR", {
       style: "currency",

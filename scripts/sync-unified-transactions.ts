@@ -56,7 +56,7 @@ function transformAccountTransaction(tx: any) {
     isInstallment: false,
     userId: tx.userId,
     accountId: tx.accountId,
-    organizationName: tx.account?.consent?.organizationName || null,
+    bankName: tx.account?.consent?.organizationName || null,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),
@@ -99,7 +99,7 @@ function transformCreditCardTransaction(tx: any) {
     isInstallment,
     userId: tx.userId,
     accountId: tx.creditCardAccountId,
-    organizationName: tx.creditCard?.consent?.organizationName || null,
+    bankName: tx.creditCard?.consent?.organizationName || null,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),

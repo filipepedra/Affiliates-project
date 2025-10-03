@@ -388,7 +388,7 @@ model UnifiedTransactions {
   // Campos de contexto
   userId                String
   accountId             String?   // ID da conta original
-  organizationName      String?   // Nome da organização
+  bankName              String?   // Nome do banco
   
   // Campos calculados para facilitar queries
   monthYear             String    // '2024-01' para facilitar agrupamentos

@@ -620,6 +620,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
+        timeZone: "UTC", // Forçar UTC para evitar problemas de fuso
       });
     } catch (error) {
       console.error("Erro ao formatar data:", error);
