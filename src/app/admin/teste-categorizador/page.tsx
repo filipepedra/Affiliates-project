@@ -705,9 +705,6 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
           <h1 className="text-4xl font-bold mb-2">
             🧪 Teste categorizador [ADMIN]
           </h1>
-          <p className="text-gray-600">
-            Análise de transações recentes com CreditCardIdentifierAgent
-          </p>
         </div>
 
         {error && (
@@ -841,9 +838,11 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                       <TableHead className="w-20">Valor</TableHead>
                       <TableHead className="w-24">Código MCC</TableHead>
                       <TableHead className="min-w-96">
-                        CreditCardIdentifierAgent - Análise
+                        IdentifierAgent
                       </TableHead>
-                      <TableHead className="min-w-48">Classificação</TableHead>
+                      <TableHead className="min-w-48">
+                        ClassifierAgent
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
