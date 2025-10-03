@@ -390,6 +390,7 @@ model UnifiedTransactions {
   accountId             String?   // ID da conta original
   bankName              String?   // Nome do banco
   sameHolder            Boolean   @default(false) // Se a transação é entre contas do mesmo titular
+  partiePersonType      String?   // 'PESSOA_NATURAL' ou 'PESSOA_JURIDICA' (null para cartão = sempre pessoa jurídica)
   
   // Campos calculados para facilitar queries
   monthYear             String    // '2024-01' para facilitar agrupamentos

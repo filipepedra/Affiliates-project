@@ -64,6 +64,9 @@ function transformAccountTransaction(tx: any) {
 
   const sameHolder = isSameHolder(tx.User?.cpf, tx.partieCnpjCpf);
 
+  // Para transações de conta, usar o partiePersonType do Open Finance
+  const partiePersonType = tx.partiePersonType || null;
+
   return {
     sourceType: "account",
     transactionId: tx.transactionId,
@@ -85,6 +88,7 @@ function transformAccountTransaction(tx: any) {
     accountId: tx.accountId,
     bankName: tx.account?.consent?.organizationName || null,
     sameHolder,
+    partiePersonType,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),
@@ -111,6 +115,9 @@ function transformCreditCardTransaction(tx: any) {
   // Transações de cartão não têm partieCnpjCpf, então sameHolder é sempre false
   const sameHolder = false;
 
+  // Transações de cartão são sempre para pessoa jurídica (estabelecimentos comerciais)
+  const partiePersonType = "PESSOA_JURIDICA";
+
   return {
     sourceType: "credit_card",
     transactionId: tx.transactionId,
@@ -132,6 +139,7 @@ function transformCreditCardTransaction(tx: any) {
     accountId: tx.creditCardAccountId,
     bankName: tx.creditCard?.consent?.organizationName || null,
     sameHolder,
+    partiePersonType,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),
