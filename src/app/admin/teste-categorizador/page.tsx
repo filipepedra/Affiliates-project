@@ -70,6 +70,33 @@ interface AccountDebitIdentifierAgent {
   decision_basis: "descrição" | "valor" | "contexto";
 }
 
+interface AccountDebitIdentifierPJAgent {
+  knowledge_level: "known" | "inferred" | "hypothesis" | "unknown";
+  reason_description: string;
+  reason_amount: string;
+  reason_time: string;
+  reason_credit_debit: string;
+  reason_razao_social: string;
+  reason_nome_fantasia: string;
+  reason_cnae: string;
+  amount_status: "positivo" | "negativo" | "zero";
+  summary: string;
+  decision_kind: string;
+  decision_basis: "descrição" | "valor" | "contexto" | "empresa";
+}
+
+interface EmpresaData {
+  razao_social?: string;
+  nome_fantasia?: string;
+  cnae_principal?: {
+    codigo?: string;
+    descricao?: string;
+  };
+  cnpj?: string;
+  atividade_principal?: string;
+  [key: string]: string | { codigo?: string; descricao?: string } | undefined;
+}
+
 interface ClassificationResult {
   categoryName: string;
   confidence: number;
@@ -79,6 +106,7 @@ interface ClassificationResult {
 interface TransactionWithCategories extends Transaction {
   creditCardIdentifierAgent?: CreditCardIdentifierAgent;
   accountDebitIdentifierAgent?: AccountDebitIdentifierAgent;
+  accountDebitIdentifierPJAgent?: AccountDebitIdentifierPJAgent;
   classificationResult?: ClassificationResult;
   isProcessing?: boolean;
   isReasoningExpanded?: boolean;
@@ -355,6 +383,144 @@ TRANSAÇÃO DE CONTA:
     } catch (error) {
       console.error(
         "❌ Erro na requisição do AccountDebitIdentifierGeneric:",
+        error
+      );
+      return undefined;
+    }
+  };
+
+  // Função auxiliar para formatar dados da empresa
+  const formatEmpresaData = (empresaData: EmpresaData | null): string => {
+    if (!empresaData) {
+      return "- Nenhum dado de empresa disponível";
+    }
+
+    const razaoSocial = empresaData.razao_social || "N/A";
+    const nomeFantasia = empresaData.nome_fantasia || "N/A";
+    const cnaeCodigo = empresaData.cnae_principal?.codigo || "N/A";
+    const cnaeDescricao = empresaData.cnae_principal?.descricao || "N/A";
+
+    return `- Razão Social: ${razaoSocial}
+- Nome Fantasia: ${nomeFantasia}
+- CNAE Principal: ${cnaeCodigo} - ${cnaeDescricao}`;
+  };
+
+  // Função accountDebitIdentifierPJ: Análise de transações de conta corrente com dados de empresa (PJ)
+  // Esta função será usada quando houver dados de empresa (CNPJ) disponíveis para a transação
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const accountDebitIdentifierPJ = async (
+    description: string,
+    amount: number,
+    date: string,
+    creditDebitType: string = "",
+    typeInfo: string = "",
+    currency: string = "",
+    partieCnpjCpf: string = "",
+    empresaData: EmpresaData | null = null
+  ): Promise<AccountDebitIdentifierPJAgent | undefined> => {
+    try {
+      const empresaDataFormatted = formatEmpresaData(empresaData);
+
+      const reasoningPrompt = `Você fará um raciocínio curto sobre esta transação de conta corrente.
+
+Regras gerais:
+1) Primeiro, APENAS ANALISANDO A RAZÃO SOCIAL, classifique o nível de conhecimento (knowledge_level):
+   - known: empresas notórias e amplamente reconhecidas (ex: "IFOOD", "UBER", "AMAZON", "NETFLIX", "SPOTIFY")
+   - inferred: razão social permite dedução única e clara de UMA atividade específica (ex: "FARMACIA SAO JOAO", "PADARIA CENTRAL", "POSTO PREMIER", "HOSPITAL SAO LUCAS", "ESCOLA MUNICIPAL")
+   - hypothesis: razão social ambígua, múltiplas interpretações possíveis (ex: "TECH SOLUTIONS", "SERVICOS GERAIS", "COMERCIO LTDA")
+   - unknown: não consegue deduzir nada; precisaria mais informações
+
+2) Depois, escreva explicações curtas para cada fator: description, amount, time, razão_social, nome_fantasia, cnae.
+
+3) Não use JSON de identificação, não chame ferramentas externas.
+
+ANÁLISE OBRIGATÓRIA DOS DADOS DA EMPRESA:
+- RAZÃO SOCIAL: classifique em known (empresas notórias) | inferred (atividade clara) | hypothesis (ambíguo) | unknown
+- CNAE: analise como evidência importante
+
+Política de decisão para construir o summary:
+- Decisão ÚNICA obrigatória: o summary deve conter uma decisão única, sem usar "ou"
+- Analise TODAS as evidências: descrição, valor, horário, tipo crédito/débito, razão social, CNAE, nome fantasia
+- Se há conflito entre evidências, escolha a mais consistente com o conjunto
+- Considere o tipo crédito/débito: "DEBITO" geralmente indica saída, "CREDITO" indica entrada
+
+Defina também o status do valor:
+- amount_status: "positivo" | "negativo" | "zero"
+
+Além do summary, você deve devolver a decisão de forma estruturada:
+- decision_kind: rótulo curto do tipo de transação decidido (ex.: "transferência_interna", "saque", "investimento", "pagamento", "depósito", etc.)
+- decision_basis: "descrição" | "valor" | "contexto" | "empresa" (qual evidência foi preponderante na decisão real)
+
+Formato de saída OBRIGATÓRIO (APENAS JSON, sem markdown):
+{
+"knowledge_level": "known|inferred|hypothesis|unknown",
+"reason_description": "…",
+"reason_amount": "…",
+"reason_time": "…",
+"reason_credit_debit": "…",
+"reason_razao_social": "…",
+"reason_nome_fantasia": "…",
+"reason_cnae": "análise do CNAE como evidência",
+"amount_status": "positivo|negativo|zero",
+"summary": "síntese em 1-2 frases, com decisão única (sem 'ou'); se houver ambiguidade, inclua 1 frase explicando o critério de desempate aplicado",
+"decision_kind": "rótulo_curto_da_decisão",
+"decision_basis": "descrição|valor|contexto|empresa"
+}
+
+TRANSAÇÃO DE CONTA:
+- Descrição: ${description}
+- Valor: ${amount}
+- Data: ${date}
+- Tipo Crédito/Débito: ${creditDebitType}
+- Tipo adicional: ${typeInfo}
+- Moeda: ${currency}
+- CPF/CNPJ da parte: ${partieCnpjCpf}
+
+DADOS DA EMPRESA:
+${empresaDataFormatted}`;
+
+      console.log(
+        "🧠 AccountDebitIdentifierPJ: Analisando transação de conta com dados de empresa (razão social, CNAE, valor, horário, tipo)..."
+      );
+
+      const res = await fetch("/api/teste-categorizador", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: reasoningPrompt }),
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        try {
+          const cleanResponse = data.response
+            .replace(/```json\n?|\n?```/g, "")
+            .trim();
+
+          const parsed = JSON.parse(cleanResponse);
+          console.log(
+            "✅ AccountDebitIdentifierPJ reasoning parseado com sucesso:",
+            parsed
+          );
+          return parsed;
+        } catch (parseError) {
+          console.error(
+            "❌ Erro no parse do JSON do AccountDebitIdentifierPJ:",
+            parseError
+          );
+          console.error("Resposta que falhou no parse:", data.response);
+          return undefined;
+        }
+      } else {
+        console.error(
+          "❌ API retornou erro no AccountDebitIdentifierPJ:",
+          data.error
+        );
+        return undefined;
+      }
+    } catch (error) {
+      console.error(
+        "❌ Erro na requisição do AccountDebitIdentifierPJ:",
         error
       );
       return undefined;
