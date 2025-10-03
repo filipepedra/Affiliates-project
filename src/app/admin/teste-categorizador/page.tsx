@@ -56,6 +56,20 @@ interface CreditCardIdentifierAgent {
   decision_basis: "nome" | "mcc";
 }
 
+interface AccountDebitIdentifierAgent {
+  knowledge_level: "known" | "inferred" | "hypothesis" | "unknown";
+  reason_description: string;
+  reason_amount: string;
+  reason_time: string;
+  reason_credit_debit: string;
+  amount_status: "positivo" | "negativo" | "zero";
+  amount_fit: "plausível" | "suspeito";
+  credit_debit_consistency: "consistente" | "inconsistente";
+  summary: string;
+  decision_kind: string;
+  decision_basis: "descrição" | "valor" | "contexto";
+}
+
 interface ClassificationResult {
   categoryName: string;
   confidence: number;
@@ -64,6 +78,7 @@ interface ClassificationResult {
 
 interface TransactionWithCategories extends Transaction {
   creditCardIdentifierAgent?: CreditCardIdentifierAgent;
+  accountDebitIdentifierAgent?: AccountDebitIdentifierAgent;
   classificationResult?: ClassificationResult;
   isProcessing?: boolean;
   isReasoningExpanded?: boolean;
@@ -228,6 +243,118 @@ TRANSAÇÃO:
     } catch (error) {
       console.error(
         "❌ Erro na requisição do CreditCardIdentifierAgent:",
+        error
+      );
+      return undefined;
+    }
+  };
+
+  // Função accountDebitIdentifierGeneric: Análise de transações de conta corrente
+  const accountDebitIdentifierGeneric = async (
+    description: string,
+    amount: number,
+    date: string,
+    creditDebitType: string = "",
+    typeInfo: string = "",
+    currency: string = "",
+    partieCnpjCpf: string = ""
+  ): Promise<AccountDebitIdentifierAgent | undefined> => {
+    try {
+      const reasoningPrompt = `Você fará um raciocínio curto sobre esta transação de conta corrente.
+
+Regras gerais:
+1) Primeiro, APENAS ANALISANDO A DESCRIÇÃO, classifique o nível de conhecimento (knowledge_level):
+   - known: descrições claras e específicas (ex: "PIX para João Silva", "Saque ATM", "Aplicação CDB")
+   - inferred: descrição permite dedução única e clara de UMA atividade específica (ex: "Transferência conta poupança", "Pagamento boleto energia")
+   - hypothesis: descrição ambígua, múltiplas interpretações possíveis (ex: "Transferência", "Movimentação", "Operação")
+   - unknown: não consegue deduzir nada; precisaria mais informações
+
+2) Depois, escreva explicações curtas para cada fator: description, amount, time, credit_debit_type.
+
+3) Não use JSON de identificação, não chame ferramentas externas.
+
+Política de decisão para construir o summary:
+- Decisão ÚNICA obrigatória: o summary deve conter uma decisão única, sem usar "ou"
+- Se knowledge_level = known ⇒ a DESCRIÇÃO é preponderante
+- Se knowledge_level = inferred ⇒ pondere descrição × valor × horário × tipo crédito/débito
+- Se knowledge_level ∈ {hypothesis, unknown} ⇒ use o valor, horário e tipo crédito/débito para fazer inferências plausíveis
+- Considere o tipo crédito/débito: "DEBITO" geralmente indica saída, "CREDITO" indica entrada
+
+Defina também o status do valor:
+- amount_status: "positivo" | "negativo" | "zero"
+- amount_fit: "plausível" | "suspeito" (em relação ao tipo de transação inferido)
+- credit_debit_consistency: "consistente" | "inconsistente" (se o tipo crédito/débito é consistente com o valor e descrição)
+
+Além do summary, você deve devolver a decisão de forma estruturada:
+- decision_kind: rótulo curto do tipo de transação decidido (ex.: "transferência_interna", "saque", "investimento", "pagamento", "depósito", etc.)
+- decision_basis: "descrição" | "valor" | "contexto" (qual evidência foi preponderante na decisão real)
+
+Formato de saída OBRIGATÓRIO (APENAS JSON, sem markdown):
+{
+"knowledge_level": "known|inferred|hypothesis|unknown",
+"reason_description": "…",
+"reason_amount": "…",
+"reason_time": "…",
+"reason_credit_debit": "…",
+"amount_status": "positivo|negativo|zero",
+"amount_fit": "plausível|suspeito",
+"credit_debit_consistency": "consistente|inconsistente",
+"summary": "síntese em 1-2 frases, com decisão única (sem 'ou'); se houver ambiguidade, inclua 1 frase explicando o critério de desempate aplicado",
+"decision_kind": "rótulo_curto_da_decisão",
+"decision_basis": "descrição|valor|contexto"
+}
+
+TRANSAÇÃO DE CONTA:
+- Descrição: ${description}
+- Valor: ${amount}
+- Data: ${date}
+- Tipo Crédito/Débito: ${creditDebitType}
+- Tipo adicional: ${typeInfo}
+- Moeda: ${currency}
+- CPF/CNPJ da parte: ${partieCnpjCpf}`;
+
+      console.log(
+        "🧠 AccountDebitIdentifierGeneric: Analisando transação de conta (descrição, valor, horário, tipo)..."
+      );
+
+      const res = await fetch("/api/teste-categorizador", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: reasoningPrompt }),
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        try {
+          const cleanResponse = data.response
+            .replace(/```json\n?|\n?```/g, "")
+            .trim();
+
+          const parsed = JSON.parse(cleanResponse);
+          console.log(
+            "✅ AccountDebitIdentifierGeneric reasoning parseado com sucesso:",
+            parsed
+          );
+          return parsed;
+        } catch (parseError) {
+          console.error(
+            "❌ Erro no parse do JSON do AccountDebitIdentifierGeneric:",
+            parseError
+          );
+          console.error("Resposta que falhou no parse:", data.response);
+          return undefined;
+        }
+      } else {
+        console.error(
+          "❌ API retornou erro no AccountDebitIdentifierGeneric:",
+          data.error
+        );
+        return undefined;
+      }
+    } catch (error) {
+      console.error(
+        "❌ Erro na requisição do AccountDebitIdentifierGeneric:",
         error
       );
       return undefined;
@@ -595,29 +722,26 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
             );
           transaction.classificationResult = classificationResult;
         } else if (transaction.sourceType === "account") {
-          // Para conta: por enquanto, apenas marcar como não processado
-          // TODO: Implementar agentes específicos para conta
+          // Para conta: usar o novo agente AccountDebitIdentifierGeneric
           console.log(
-            `📝 Transação de conta - agentes específicos serão implementados`
+            `📝 Transação de conta - usando AccountDebitIdentifierGeneric`
           );
-          transaction.creditCardIdentifierAgent = {
-            knowledge_level: "unknown",
-            reason_name: "Transação de conta - agente não implementado",
-            reason_mcc: "N/A",
-            reason_time: "N/A",
-            reason_amount: "N/A",
-            mcc_status: "ausente",
-            mcc_fit: "não_relacionado",
-            summary:
-              "Transação de conta - categorização específica será implementada",
-            decision_kind: "account_transaction",
-            decision_basis: "nome",
-          };
-          transaction.classificationResult = {
-            categoryName: "Pendente",
-            confidence: 0,
-            reasons: ["Agente específico para conta será implementado"],
-          };
+
+          const accountResult = await accountDebitIdentifierGeneric(
+            transaction.transactionName,
+            transaction.amount.amount,
+            transaction.transactionDateTime,
+            transaction.creditDebitType || "",
+            transaction.transactionalAdditionalInfo || "",
+            transaction.amount.currency || "",
+            "" // partieCnpjCpf não disponível na estrutura atual
+          );
+
+          transaction.accountDebitIdentifierAgent = accountResult;
+
+          // Não definir classificationResult para transações de conta ainda
+          // TODO: Implementar classificador específico para conta
+          transaction.classificationResult = undefined;
         }
 
         transaction.isProcessing = false;
@@ -884,7 +1008,8 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                 Processando...
                               </span>
                             </div>
-                          ) : transaction.creditCardIdentifierAgent ? (
+                          ) : transaction.sourceType === "credit_card" &&
+                            transaction.creditCardIdentifierAgent ? (
                             <div className="space-y-2">
                               <div className="flex items-center gap-2">
                                 <Badge
@@ -936,6 +1061,63 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                 Base:{" "}
                                 {
                                   transaction.creditCardIdentifierAgent
+                                    .decision_basis
+                                }
+                              </div>
+                            </div>
+                          ) : transaction.sourceType === "account" &&
+                            transaction.accountDebitIdentifierAgent ? (
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2">
+                                <Badge
+                                  variant={
+                                    transaction.accountDebitIdentifierAgent
+                                      .knowledge_level === "known"
+                                      ? "default"
+                                      : transaction.accountDebitIdentifierAgent
+                                            .knowledge_level === "inferred"
+                                        ? "secondary"
+                                        : "outline"
+                                  }
+                                  className="text-xs"
+                                >
+                                  {
+                                    transaction.accountDebitIdentifierAgent
+                                      .knowledge_level
+                                  }
+                                </Badge>
+                                <Badge
+                                  variant={
+                                    transaction.accountDebitIdentifierAgent
+                                      .amount_fit === "plausível"
+                                      ? "default"
+                                      : "destructive"
+                                  }
+                                  className="text-xs"
+                                >
+                                  Valor:{" "}
+                                  {
+                                    transaction.accountDebitIdentifierAgent
+                                      .amount_fit
+                                  }
+                                </Badge>
+                              </div>
+                              <div className="text-xs font-medium">
+                                {
+                                  transaction.accountDebitIdentifierAgent
+                                    .decision_kind
+                                }
+                              </div>
+                              <div className="text-xs text-gray-600">
+                                {
+                                  transaction.accountDebitIdentifierAgent
+                                    .summary
+                                }
+                              </div>
+                              <div className="text-xs text-gray-500">
+                                Base:{" "}
+                                {
+                                  transaction.accountDebitIdentifierAgent
                                     .decision_basis
                                 }
                               </div>
