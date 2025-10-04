@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import mccCodes from "@/data/mcc_codes.json";
-import categoriesExamples from "@/data/categories_examples.json";
+import creditCardDebitCategoriesExamples from "@/data/credit_card_debit_categories_examples.json";
 import accountDebitCategoriesExamples from "@/data/account_debit_categories_examples.json";
 import { consultarCNPJ } from "@/lib/brasil-api";
 
@@ -606,7 +606,7 @@ ${empresaDataFormatted}`;
     summaryText: string
   ): Promise<ClassificationResult | undefined> => {
     try {
-      const accountCategoriesList = accountDebitCategoriesExamples
+      const accountCategories = accountDebitCategoriesExamples
         .map(
           (cat: { name: string; description: string }) =>
             `- ${cat.name}: ${cat.description}`
@@ -631,7 +631,7 @@ ${summaryText}
 - NUNCA retorne "ABSTAIN"; se o summary parecer insuficiente, escolha a categoria mais próxima disponível e justifique sucintamente com base no próprio summary
 
 CATEGORIAS DISPONÍVEIS (LISTA FECHADA):
-${accountCategoriesList}
+${accountCategories}
 
 TAREFA:
 Analise a identificação conceitual acima e classifique-a em uma das categorias listadas.
@@ -712,7 +712,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
   // Função creditCardClassifierAgent: Classificação baseada no summary do CreditCardIdentifierAgent
   const creditCardClassifierAgent = (summaryText: string) => {
-    const categoriesList = categoriesExamples
+    const categoriesList = creditCardDebitCategoriesExamples
       .map(
         (cat: { name: string; description: string }) =>
           `- ${cat.name}: ${cat.description}`
@@ -864,7 +864,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
   // Função creditCardClassifierAgentApple: Classificação específica para Apple
   const creditCardClassifierAgentApple = (summaryText: string) => {
-    const categoriesList = categoriesExamples
+    const categoriesList = creditCardDebitCategoriesExamples
       .map(
         (cat: { name: string; description: string }) =>
           `- ${cat.name}: ${cat.description}`
