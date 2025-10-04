@@ -17,6 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import mccCodes from "@/data/mcc_codes.json";
 import categoriesExamples from "@/data/categories_examples.json";
+import accountDebitCategoriesExamples from "@/data/account_debit_categories_examples.json";
 import { consultarCNPJ } from "@/lib/brasil-api";
 
 interface Transaction {
@@ -600,6 +601,131 @@ ${empresaDataFormatted}`;
     }
   };
 
+  // Função accountDebitClassifier: Classificação de transações de conta baseada no summary do AccountDebitIdentifier
+  const accountDebitClassifier = async (
+    summaryText: string
+  ): Promise<ClassificationResult | undefined> => {
+    try {
+      const accountCategoriesList = accountDebitCategoriesExamples
+        .map(
+          (cat: { name: string; description: string }) =>
+            `- ${cat.name}: ${cat.description}`
+        )
+        .join("\n");
+
+      const classificationPrompt = `Você é um classificador de transações financeiras de conta corrente.
+
+Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo Agent 1 para uma categoria específica.
+
+SUMMARY DO AGENT 1:
+${summaryText}
+
+🚫 PROIBIDO:
+- NÃO analise dados originais da transação (valores, datas, nomes originais)
+- NÃO faça sua própria interpretação dos dados brutos
+- NÃO cite informações que não estão explicitamente na identificação conceitual acima
+
+✅ PERMITIDO:
+- Use APENAS o summary textual fornecido
+- Mapeie a descrição conceitual para a categoria correta da lista
+- NUNCA retorne "ABSTAIN"; se o summary parecer insuficiente, escolha a categoria mais próxima disponível e justifique sucintamente com base no próprio summary
+
+CATEGORIAS DISPONÍVEIS (LISTA FECHADA):
+${accountCategoriesList}
+
+TAREFA:
+Analise a identificação conceitual acima e classifique-a em uma das categorias listadas.
+
+EXEMPLOS DE MAPEAMENTO (a partir de summary):
+
+1. Identificação: "Transferência PIX entre contas da mesma titularidade"
+   → Categoria: "Transferências Internas"
+   → Motivo: Movimentação entre contas próprias
+
+2. Identificação: "PIX enviado para terceiro"
+   → Categoria: "Transferências não categorizadas"
+   → Motivo: Transferência para outra pessoa
+
+3. Identificação: "Saque em caixa eletrônico"
+   → Categoria: "Saques"
+   → Motivo: Retirada de dinheiro físico
+
+4. Identificação: "Aplicação em CDB"
+   → Categoria: "Investimentos"
+   → Motivo: Aplicação financeira
+
+5. Identificação: "Pagamento de boleto de conta de luz"
+   → Categoria: "Moradia"
+   → Motivo: Conta de energia elétrica
+
+6. Identificação: "Depósito de salário"
+   → Categoria: "Depósitos"
+   → Motivo: Recebimento de renda
+
+7. Identificação: "Compra com débito em supermercado"
+   → Categoria: "Mercado"
+   → Motivo: Compra de produtos alimentícios
+
+8. Identificação: "Transferência para investimento"
+   → Categoria: "Investimentos"
+   → Motivo: Movimentação relacionada a aplicações financeiras
+
+REGRAS ESPECIAIS PARA TRANSAÇÕES DE CONTA:
+- Se a identificação menciona "PIX", "TED" ou "DOC", analise se é entre contas próprias ou para terceiros
+- Valores negativos geralmente indicam saídas (pagamentos, saques, transferências)
+- Valores positivos geralmente indicam entradas (depósitos, recebimentos, rendimentos)
+- Se não conseguir determinar o tipo específico, use "Outros" e justifique
+
+Analise esta transação de conta e retorne APENAS um JSON válido no formato:
+{"categoryName": "categoria_exata_da_lista_ou_ABSTAIN", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
+
+CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
+
+      console.log(
+        "🏷️ AccountDebitClassifier: Classificando transação de conta..."
+      );
+
+      const res = await fetch("/api/teste-categorizador", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: classificationPrompt }),
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        try {
+          const cleanResponse = data.response
+            .replace(/```json\n?|\n?```/g, "")
+            .trim();
+
+          const parsed = JSON.parse(cleanResponse);
+          console.log(
+            "✅ AccountDebitClassifier parseado com sucesso:",
+            parsed
+          );
+          return parsed;
+        } catch (parseError) {
+          console.error(
+            "❌ Erro no parse do JSON do AccountDebitClassifier:",
+            parseError
+          );
+          console.error("Resposta que falhou no parse:", data.response);
+          return undefined;
+        }
+      } else {
+        console.error(
+          "❌ API retornou erro no AccountDebitClassifier:",
+          data.error
+        );
+        return undefined;
+      }
+    } catch (error) {
+      console.error("❌ Erro na classificação da transação de conta:", error);
+      return undefined;
+    }
+  };
+
   // Função creditCardClassifierAgent: Classificação baseada no summary do CreditCardIdentifierAgent
   const creditCardClassifierAgent = (summaryText: string) => {
     const categoriesList = categoriesExamples
@@ -987,9 +1113,17 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
             }
           }
 
-          // Não definir classificationResult para transações de conta ainda
-          // TODO: Implementar classificador específico para conta
-          transaction.classificationResult = undefined;
+          // Classificar transação de conta usando o novo classificador
+          if (accountResult && accountResult.summary) {
+            console.log("🏷️ Classificando transação de conta...");
+
+            const classificationResult = await accountDebitClassifier(
+              accountResult.summary
+            );
+            transaction.classificationResult = classificationResult;
+          } else {
+            transaction.classificationResult = undefined;
+          }
         }
 
         transaction.isProcessing = false;
