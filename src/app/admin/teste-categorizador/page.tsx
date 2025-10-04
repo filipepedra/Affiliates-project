@@ -638,37 +638,21 @@ Analise a identificação conceitual acima e classifique-a em uma das categorias
 
 EXEMPLOS DE MAPEAMENTO (a partir de summary):
 
-1. Identificação: "Transferência PIX entre contas da mesma titularidade"
-   → Categoria: "Transferências Internas"
-   → Motivo: Movimentação entre contas próprias
-
-2. Identificação: "PIX enviado para terceiro"
+1. Identificação: "PIX enviado para terceiro"
    → Categoria: "Transferências não categorizadas"
    → Motivo: Transferência para outra pessoa
 
-3. Identificação: "Saque em caixa eletrônico"
+2. Identificação: "Saque em caixa eletrônico"
    → Categoria: "Saques"
    → Motivo: Retirada de dinheiro físico
 
-4. Identificação: "Aplicação em CDB"
-   → Categoria: "Investimentos"
-   → Motivo: Aplicação financeira
-
-5. Identificação: "Pagamento de boleto de conta de luz"
+3. Identificação: "Pagamento de boleto de conta de luz"
    → Categoria: "Moradia"
    → Motivo: Conta de energia elétrica
 
-6. Identificação: "Depósito de salário"
-   → Categoria: "Depósitos"
-   → Motivo: Recebimento de renda
-
-7. Identificação: "Compra com débito em supermercado"
+4. Identificação: "Compra com débito em supermercado"
    → Categoria: "Mercado"
    → Motivo: Compra de produtos alimentícios
-
-8. Identificação: "Transferência para investimento"
-   → Categoria: "Investimentos"
-   → Motivo: Movimentação relacionada a aplicações financeiras
 
 REGRAS ESPECIAIS PARA TRANSAÇÕES DE CONTA:
 - Se a identificação menciona "PIX", "TED" ou "DOC", analise se é entre contas próprias ou para terceiros
