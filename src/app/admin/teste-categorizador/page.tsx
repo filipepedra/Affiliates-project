@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import mccCodes from "@/data/mcc_codes.json";
 import creditCardDebitCategoriesExamples from "@/data/credit_card_debit_categories_examples.json";
 import accountDebitCategoriesExamples from "@/data/account_debit_categories_examples.json";
+import accountCreditCategoriesExamples from "@/data/account_credit_categories_examples.json";
 import { consultarCNPJ } from "@/lib/brasil-api";
 
 interface Transaction {
@@ -801,6 +802,130 @@ ${empresaDataFormatted}`;
     }
   };
 
+  // Função auxiliar para formatar categorias de crédito para o prompt
+  const formatCreditCategoriesForPrompt = (): string => {
+    return accountCreditCategoriesExamples
+      .map(
+        (cat: { name: string; description: string }) =>
+          `- ${cat.name}: ${cat.description}`
+      )
+      .join("\n");
+  };
+
+  // Função accountCreditClassifier: Classificação de transações de crédito de conta baseada no summary do AccountCreditIdentifier
+  const accountCreditClassifier = async (
+    summaryText: string
+  ): Promise<ClassificationResult | undefined> => {
+    try {
+      const creditCategories = formatCreditCategoriesForPrompt();
+
+      const classificationPrompt = `Você é um especialista em categorização de transações financeiras de RECEBIMENTOS.
+
+CREDIT_RULES = """
+REGRAS ESPECIAIS PARA TRANSAÇÕES DE CRÉDITO (RECEBIMENTOS):
+- Se a identificação menciona "PIX", "TED" ou "DOC", analise se é de terceiros ou contas próprias
+- Valores positivos indicam entrada de dinheiro na conta
+- Foque em "QUEM está enviando" e "POR QUÊ"
+- Se não conseguir determinar o tipo específico, use "Outros" e justifique
+- Considere o contexto da transação para determinar a categoria mais apropriada
+"""
+
+🚫 PROIBIDO:
+- NÃO analise dados originais da transação (valores, datas, nomes originais)
+- NÃO faça sua própria interpretação dos dados brutos
+- NÃO cite informações que não estão explicitamente na identificação conceitual acima
+
+✅ PERMITIDO:
+- Use APENAS o summary textual fornecido
+- Mapeie a descrição conceitual para a categoria correta da lista
+- NUNCA retorne "ABSTAIN"; se o summary parecer insuficiente, escolha a categoria mais próxima disponível e justifique sucintamente com base no próprio summary
+
+CATEGORIAS DISPONÍVEIS (LISTA FECHADA):
+${creditCategories}
+
+TAREFA:
+Analise a identificação conceitual acima e classifique-a em uma das categorias listadas.
+
+EXEMPLOS DE MAPEAMENTO (a partir de summary):
+
+1. Identificação: "PIX recebido de cliente para pagamento de serviços"
+   → Categoria: "Salário e renda"
+   → Motivo: Pagamento por serviços prestados
+
+2. Identificação: "Cashback do cartão de crédito"
+   → Categoria: "Cashback e rewards"
+   → Motivo: Recompensa de programa de fidelidade
+
+3. Identificação: "Dividendos de investimento em ações"
+   → Categoria: "Rendimentos"
+   → Motivo: Rendimento financeiro de investimento
+
+4. Identificação: "PIX recebido de amigo para dividir conta"
+   → Categoria: "Transferências recebidas"
+   → Motivo: Transferência entre pessoas físicas
+
+5. Identificação: "Reembolso de compra cancelada"
+   → Categoria: "Outros"
+   → Motivo: Receita eventual não categorizada
+
+REGRAS ESPECIAIS PARA TRANSAÇÕES DE CRÉDITO:
+- Se a identificação menciona "PIX", "TED" ou "DOC", analise se é de terceiros ou contas próprias
+- Valores positivos geralmente indicam entradas (salários, vendas, transferências, rendimentos)
+- Se não conseguir determinar o tipo específico, use "Outros" e justifique
+
+Analise esta transação de crédito e retorne APENAS um JSON válido no formato:
+{"categoryName": "categoria_exata_da_lista_ou_ABSTAIN", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
+
+SUMMARY DO AGENT 1:
+${summaryText}
+
+CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
+
+      console.log(
+        "🏷️ AccountCreditClassifier: Classificando transação de crédito de conta..."
+      );
+
+      const res = await fetch("/api/teste-categorizador", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: classificationPrompt }),
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        try {
+          const cleanResponse = data.response
+            .replace(/```json\n?|\n?```/g, "")
+            .trim();
+
+          const parsed = JSON.parse(cleanResponse);
+          console.log(
+            "✅ AccountCreditClassifier parseado com sucesso:",
+            parsed
+          );
+          return parsed;
+        } catch (parseError) {
+          console.error(
+            "❌ Erro no parse do JSON do AccountCreditClassifier:",
+            parseError
+          );
+          console.error("Resposta que falhou no parse:", data.response);
+          return undefined;
+        }
+      } else {
+        console.error(
+          "❌ API retornou erro no AccountCreditClassifier:",
+          data.error
+        );
+        return undefined;
+      }
+    } catch (error) {
+      console.error("❌ Erro na classificação da transação de crédito:", error);
+      return undefined;
+    }
+  };
+
   // Função accountCreditIdentifier: Wrapper inteligente que decide qual função usar para transações de crédito
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const accountCreditIdentifier = async (
@@ -1448,12 +1573,11 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
               }
             }
 
-            // Para transações de crédito, usar o mesmo classificador de débito por enquanto
-            // TODO: Criar classificador específico para transações de crédito
+            // Para transações de crédito, usar o classificador específico de crédito
             if (accountCreditResult && accountCreditResult.summary) {
               console.log("🏷️ Classificando transação de crédito de conta...");
 
-              const classificationResult = await accountDebitClassifier(
+              const classificationResult = await accountCreditClassifier(
                 accountCreditResult.summary
               );
               transaction.classificationResult = classificationResult;
