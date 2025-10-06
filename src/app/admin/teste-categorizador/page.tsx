@@ -144,6 +144,7 @@ interface TransactionWithCategories extends Transaction {
   accountCreditIdentifierAgent?: AccountCreditIdentifierGeneric;
   accountCreditIdentifierPJAgent?: AccountCreditIdentifierPJ;
   classificationResult?: ClassificationResult;
+  classifierType?: string; // Tipo do classificador usado
   isProcessing?: boolean;
   isReasoningExpanded?: boolean;
 }
@@ -1542,6 +1543,17 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
               transaction.creditDebitType || "DEBITO"
             );
           transaction.classificationResult = classificationResult;
+
+          // Definir tipo do classificador baseado no nome da transação
+          if (transaction.transactionName.toLowerCase().includes("ifd")) {
+            transaction.classifierType = "CreditCardClassifierAgentIfood";
+          } else if (
+            transaction.transactionName.toLowerCase().includes("apple")
+          ) {
+            transaction.classifierType = "CreditCardClassifierAgentApple";
+          } else {
+            transaction.classifierType = "CreditCardClassifierAgent";
+          }
         } else if (transaction.sourceType === "account") {
           // Para conta: decidir entre débito ou crédito
           if (transaction.creditDebitType === "CREDITO") {
@@ -1581,8 +1593,10 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                 accountCreditResult.summary
               );
               transaction.classificationResult = classificationResult;
+              transaction.classifierType = "AccountCreditClassifier";
             } else {
               transaction.classificationResult = undefined;
+              transaction.classifierType = undefined;
             }
           } else {
             // Para transações de débito: usar o agente inteligente accountDebitIdentifier
@@ -1621,8 +1635,10 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                 accountResult.summary
               );
               transaction.classificationResult = classificationResult;
+              transaction.classifierType = "AccountDebitClassifier";
             } else {
               transaction.classificationResult = undefined;
+              transaction.classifierType = undefined;
             }
           }
         }
@@ -1914,6 +1930,14 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                             <div className="space-y-2">
                               <div className="flex items-center gap-2">
                                 <Badge
+                                  variant="outline"
+                                  className="text-xs bg-blue-50 text-blue-700"
+                                >
+                                  creditCardIdentifier
+                                </Badge>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Badge
                                   variant={
                                     transaction.creditCardIdentifierAgent
                                       .knowledge_level === "known"
@@ -1977,6 +2001,14 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                 <div className="space-y-2">
                                   <div className="flex items-center gap-2">
                                     <Badge
+                                      variant="outline"
+                                      className="text-xs bg-orange-50 text-orange-700"
+                                    >
+                                      accountDebitIdentifierGeneric
+                                    </Badge>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <Badge
                                       variant={
                                         transaction.accountDebitIdentifierAgent
                                           .knowledge_level === "known"
@@ -2035,8 +2067,16 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                               {/* Exibir AccountDebitIdentifierPJAgent (Com dados da empresa) */}
                               {transaction.accountDebitIdentifierPJAgent && (
                                 <div className="space-y-2 border-l-2 border-blue-200 pl-2">
-                                  <div className="text-xs text-blue-600 font-medium">
-                                    🏢 Análise com dados da empresa
+                                  <div className="flex items-center gap-2">
+                                    <Badge
+                                      variant="outline"
+                                      className="text-xs bg-blue-50 text-blue-700"
+                                    >
+                                      accountDebitIdentifierPJ
+                                    </Badge>
+                                    <div className="text-xs text-blue-600 font-medium">
+                                      🏢 Análise com dados da empresa
+                                    </div>
                                   </div>
                                   <div className="flex items-center gap-2">
                                     <Badge
@@ -2099,9 +2139,14 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
                               {/* Exibir AccountCreditIdentifierAgent (Generic) */}
                               {transaction.accountCreditIdentifierAgent && (
-                                <div className="space-y-2 border-l-2 border-green-200 pl-2">
-                                  <div className="text-xs text-green-600 font-medium">
-                                    📈 Análise de transação de crédito
+                                <div className="space-y-2">
+                                  <div className="flex items-center gap-2">
+                                    <Badge
+                                      variant="outline"
+                                      className="text-xs bg-green-50 text-green-700"
+                                    >
+                                      accountCreditIdentifierGeneric
+                                    </Badge>
                                   </div>
                                   <div className="flex items-center gap-2">
                                     <Badge
@@ -2162,10 +2207,14 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
                               {/* Exibir AccountCreditIdentifierPJAgent (Com dados da empresa) */}
                               {transaction.accountCreditIdentifierPJAgent && (
-                                <div className="space-y-2 border-l-2 border-green-200 pl-2">
-                                  <div className="text-xs text-green-600 font-medium">
-                                    📈 Análise de transação de crédito com dados
-                                    da empresa
+                                <div className="space-y-2">
+                                  <div className="flex items-center gap-2">
+                                    <Badge
+                                      variant="outline"
+                                      className="text-xs bg-green-50 text-green-700"
+                                    >
+                                      accountCreditIdentifierPJ
+                                    </Badge>
                                   </div>
                                   <div className="flex items-center gap-2">
                                     <Badge
@@ -2235,6 +2284,14 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                         <TableCell>
                           {transaction.classificationResult ? (
                             <div className="space-y-1">
+                              {transaction.classifierType && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-xs bg-purple-50 text-purple-700"
+                                >
+                                  {transaction.classifierType}
+                                </Badge>
+                              )}
                               <Badge
                                 variant="default"
                                 className="text-xs bg-blue-100 text-blue-800"
