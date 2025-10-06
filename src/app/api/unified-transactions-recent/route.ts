@@ -80,6 +80,7 @@ export async function GET(request: NextRequest) {
         bankName: txWithNewFields.bankName,
         isInstallment: tx.isInstallment,
         isBillPayment: txWithNewFields.isBillPayment,
+        isInvestment: txWithNewFields.isInvestment,
         // Campos calculados
         monthYear: tx.monthYear,
         dayOfWeek: tx.dayOfWeek,

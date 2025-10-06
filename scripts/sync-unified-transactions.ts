@@ -5,8 +5,12 @@ import { PrismaClient } from "@prisma/client";
 import { format, getDay } from "date-fns";
 import {
   processBillPayments,
-  type UnifiedTransaction,
+  type UnifiedTransaction as BillPaymentTransaction,
 } from "../src/lib/bill-payment-identifier";
+import {
+  processInvestments,
+  type UnifiedTransaction,
+} from "../src/lib/investment-identifier";
 
 // Carregar variáveis de ambiente
 config();
@@ -97,6 +101,7 @@ function transformAccountTransaction(tx: any): UnifiedTransaction {
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),
     isBillPayment: false, // Será calculado posteriormente
+    isInvestment: false, // Será calculado posteriormente
   };
 }
 
@@ -149,6 +154,7 @@ function transformCreditCardTransaction(tx: any): UnifiedTransaction {
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),
     isBillPayment: false, // Será calculado posteriormente
+    isInvestment: false, // Será calculado posteriormente
   };
 }
 
@@ -217,17 +223,29 @@ async function syncUnifiedTransactions() {
 
     // 4. Identificar pagamentos de fatura
     console.log("💳 Identificando pagamentos de fatura...");
-    const processedTransactions = processBillPayments(
-      unifiedTransactions as UnifiedTransaction[]
+    const transactionsWithBillPayments = processBillPayments(
+      unifiedTransactions as BillPaymentTransaction[]
     );
 
     // Contar quantos pagamentos de fatura foram identificados
-    const identifiedBillPaymentCount = processedTransactions.filter(
+    const identifiedBillPaymentCount = transactionsWithBillPayments.filter(
       tx => tx.isBillPayment
     ).length;
     console.log(
       `📊 Identificados ${identifiedBillPaymentCount} pagamentos de fatura`
     );
+
+    // 5. Identificar investimentos
+    console.log("💰 Identificando investimentos...");
+    const processedTransactions = processInvestments(
+      transactionsWithBillPayments
+    );
+
+    // Contar quantos investimentos foram identificados
+    const identifiedInvestmentCount = processedTransactions.filter(
+      tx => tx.isInvestment
+    ).length;
+    console.log(`📊 Identificados ${identifiedInvestmentCount} investimentos`);
 
     // 4. Limpar tabela existente (para recriar)
     console.log("🗑️ Limpando tabela existente...");
@@ -269,6 +287,14 @@ async function syncUnifiedTransactions() {
       SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "isBillPayment" = false
     `) as [{ count: bigint }];
 
+    // Estatísticas de investimentos usando query direta
+    const investmentCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "isInvestment" = true
+    `) as [{ count: bigint }];
+    const nonInvestmentCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "isInvestment" = false
+    `) as [{ count: bigint }];
+
     console.log("📈 Estatísticas:");
     stats.forEach(stat => {
       console.log(`  ${stat.sourceType}: ${stat._count.id} transações`);
@@ -277,6 +303,10 @@ async function syncUnifiedTransactions() {
     console.log("💳 Pagamentos de fatura:");
     console.log(`  Sim: ${Number(billPaymentCount[0].count)} transações`);
     console.log(`  Não: ${Number(nonBillPaymentCount[0].count)} transações`);
+
+    console.log("💰 Investimentos:");
+    console.log(`  Sim: ${Number(investmentCount[0].count)} transações`);
+    console.log(`  Não: ${Number(nonInvestmentCount[0].count)} transações`);
   } catch (error) {
     console.error("❌ Erro na sincronização:", error);
     throw error;
