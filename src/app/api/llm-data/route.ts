@@ -38,6 +38,7 @@ export async function GET() {
       day: "numeric",
       month: "long",
       year: "numeric",
+      timeZone: "UTC",
     });
 
     // Fetch credit card transactions from database filtered by date range

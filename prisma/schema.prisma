@@ -388,12 +388,16 @@ model UnifiedTransactions {
   // Campos de contexto
   userId                String
   accountId             String?   // ID da conta original
-  organizationName      String?   // Nome da organização
+  bankName              String?   // Nome do banco
+  sameHolder            Boolean   @default(false) // Se a transação é entre contas do mesmo titular
+  partiePersonType      String?   // 'PESSOA_NATURAL' ou 'PESSOA_JURIDICA' (null para cartão = sempre pessoa jurídica)
   
   // Campos calculados para facilitar queries
   monthYear             String    // '2024-01' para facilitar agrupamentos
   dayOfWeek             Int       // 1-7 para análise temporal
   amountAbs             Float     // Valor absoluto
+  isBillPayment         Boolean   @default(false) // Se é pagamento de fatura de cartão
+  isInvestment          Boolean   @default(false) // Se é transação de investimento
   
   // Índices otimizados para NL2SQL
   @@index([userId, transactionDate])
@@ -402,4 +406,7 @@ model UnifiedTransactions {
   @@index([payeeMcc])
   @@index([paymentType])
   @@index([isInstallment])
+  @@index([sameHolder])
+  @@index([isBillPayment])
+  @@index([isInvestment])
 }

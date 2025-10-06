@@ -3,11 +3,44 @@
 import { config } from "dotenv";
 import { PrismaClient } from "@prisma/client";
 import { format, getDay } from "date-fns";
+import {
+  processBillPayments,
+  type UnifiedTransaction as BillPaymentTransaction,
+} from "../src/lib/bill-payment-identifier";
+import {
+  processInvestments,
+  type UnifiedTransaction,
+} from "../src/lib/investment-identifier";
 
 // Carregar variáveis de ambiente
 config();
 
 const prisma = new PrismaClient();
+
+/**
+ * Função para normalizar CPF/CNPJ removendo caracteres especiais
+ */
+function normalizeDocument(document: string | null | undefined): string | null {
+  if (!document) return null;
+  return document.replace(/[^\d]/g, "");
+}
+
+/**
+ * Função para verificar se a transação é entre contas do mesmo titular
+ */
+function isSameHolder(
+  userCpf: string | null | undefined,
+  partieCnpjCpf: string | null | undefined
+): boolean {
+  if (!userCpf || !partieCnpjCpf) return false;
+
+  const normalizedUserCpf = normalizeDocument(userCpf);
+  const normalizedPartieCpf = normalizeDocument(partieCnpjCpf);
+
+  if (!normalizedUserCpf || !normalizedPartieCpf) return false;
+
+  return normalizedUserCpf === normalizedPartieCpf;
+}
 
 /**
  * Função para determinar a data mais relevante para análise
@@ -30,12 +63,17 @@ function getTransactionDate(
 /**
  * Transforma transação de conta para formato unificado
  */
-function transformAccountTransaction(tx: any) {
+function transformAccountTransaction(tx: any): UnifiedTransaction {
   const transactionDate = getTransactionDate(
     tx.transactionDateTime,
     null, // Contas não têm billPostDate
     null // Contas não têm paymentType
   );
+
+  const sameHolder = isSameHolder(tx.User?.cpf, tx.partieCnpjCpf);
+
+  // Para transações de conta, usar o partiePersonType do Open Finance
+  const partiePersonType = tx.partiePersonType || null;
 
   return {
     sourceType: "account",
@@ -56,17 +94,21 @@ function transformAccountTransaction(tx: any) {
     isInstallment: false,
     userId: tx.userId,
     accountId: tx.accountId,
-    organizationName: tx.account?.consent?.organizationName || null,
+    bankName: tx.account?.consent?.organizationName || null,
+    sameHolder,
+    partiePersonType,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),
+    isBillPayment: false, // Será calculado posteriormente
+    isInvestment: false, // Será calculado posteriormente
   };
 }
 
 /**
  * Transforma transação de cartão de crédito para formato unificado
  */
-function transformCreditCardTransaction(tx: any) {
+function transformCreditCardTransaction(tx: any): UnifiedTransaction {
   const transactionDate = getTransactionDate(
     tx.transactionDateTime,
     tx.billPostDate,
@@ -79,6 +121,12 @@ function transformCreditCardTransaction(tx: any) {
       tx.otherCreditsType === "PARCELAMENTO_FATURA" ||
       (tx.chargeNumber && tx.chargeNumber > 1)
   );
+
+  // Transações de cartão não têm partieCnpjCpf, então sameHolder é sempre false
+  const sameHolder = false;
+
+  // Transações de cartão são sempre para pessoa jurídica (estabelecimentos comerciais)
+  const partiePersonType = "PESSOA_JURIDICA";
 
   return {
     sourceType: "credit_card",
@@ -99,10 +147,14 @@ function transformCreditCardTransaction(tx: any) {
     isInstallment,
     userId: tx.userId,
     accountId: tx.creditCardAccountId,
-    organizationName: tx.creditCard?.consent?.organizationName || null,
+    bankName: tx.creditCard?.consent?.organizationName || null,
+    sameHolder,
+    partiePersonType,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),
+    isBillPayment: false, // Será calculado posteriormente
+    isInvestment: false, // Será calculado posteriormente
   };
 }
 
@@ -126,6 +178,11 @@ async function syncUnifiedTransactions() {
             },
           },
         },
+        User: {
+          select: {
+            cpf: true,
+          },
+        },
       },
     });
 
@@ -140,6 +197,11 @@ async function syncUnifiedTransactions() {
                 organizationName: true,
               },
             },
+          },
+        },
+        user: {
+          select: {
+            cpf: true,
           },
         },
       },
@@ -159,6 +221,32 @@ async function syncUnifiedTransactions() {
       ...creditCardTransactions.map(transformCreditCardTransaction),
     ].filter(tx => tx.userId !== null && tx.userId !== undefined);
 
+    // 4. Identificar pagamentos de fatura
+    console.log("💳 Identificando pagamentos de fatura...");
+    const transactionsWithBillPayments = processBillPayments(
+      unifiedTransactions as BillPaymentTransaction[]
+    );
+
+    // Contar quantos pagamentos de fatura foram identificados
+    const identifiedBillPaymentCount = transactionsWithBillPayments.filter(
+      tx => tx.isBillPayment
+    ).length;
+    console.log(
+      `📊 Identificados ${identifiedBillPaymentCount} pagamentos de fatura`
+    );
+
+    // 5. Identificar investimentos
+    console.log("💰 Identificando investimentos...");
+    const processedTransactions = processInvestments(
+      transactionsWithBillPayments
+    );
+
+    // Contar quantos investimentos foram identificados
+    const identifiedInvestmentCount = processedTransactions.filter(
+      tx => tx.isInvestment
+    ).length;
+    console.log(`📊 Identificados ${identifiedInvestmentCount} investimentos`);
+
     // 4. Limpar tabela existente (para recriar)
     console.log("🗑️ Limpando tabela existente...");
     await prisma.unifiedTransactions.deleteMany({});
@@ -168,19 +256,19 @@ async function syncUnifiedTransactions() {
 
     // Inserir em lotes para evitar problemas de memória
     const batchSize = 1000;
-    for (let i = 0; i < unifiedTransactions.length; i += batchSize) {
-      const batch = unifiedTransactions.slice(i, i + batchSize);
+    for (let i = 0; i < processedTransactions.length; i += batchSize) {
+      const batch = processedTransactions.slice(i, i + batchSize);
       await prisma.unifiedTransactions.createMany({
         data: batch,
         skipDuplicates: true,
       });
       console.log(
-        `📦 Inserido lote ${Math.floor(i / batchSize) + 1}/${Math.ceil(unifiedTransactions.length / batchSize)}`
+        `📦 Inserido lote ${Math.floor(i / batchSize) + 1}/${Math.ceil(processedTransactions.length / batchSize)}`
       );
     }
 
     console.log(
-      `✅ Sincronização concluída! ${unifiedTransactions.length} transações processadas`
+      `✅ Sincronização concluída! ${processedTransactions.length} transações processadas`
     );
 
     // 6. Estatísticas
@@ -191,10 +279,34 @@ async function syncUnifiedTransactions() {
       },
     });
 
+    // Estatísticas de pagamentos de fatura usando query direta
+    const billPaymentCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "isBillPayment" = true
+    `) as [{ count: bigint }];
+    const nonBillPaymentCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "isBillPayment" = false
+    `) as [{ count: bigint }];
+
+    // Estatísticas de investimentos usando query direta
+    const investmentCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "isInvestment" = true
+    `) as [{ count: bigint }];
+    const nonInvestmentCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "isInvestment" = false
+    `) as [{ count: bigint }];
+
     console.log("📈 Estatísticas:");
     stats.forEach(stat => {
       console.log(`  ${stat.sourceType}: ${stat._count.id} transações`);
     });
+
+    console.log("💳 Pagamentos de fatura:");
+    console.log(`  Sim: ${Number(billPaymentCount[0].count)} transações`);
+    console.log(`  Não: ${Number(nonBillPaymentCount[0].count)} transações`);
+
+    console.log("💰 Investimentos:");
+    console.log(`  Sim: ${Number(investmentCount[0].count)} transações`);
+    console.log(`  Não: ${Number(nonInvestmentCount[0].count)} transações`);
   } catch (error) {
     console.error("❌ Erro na sincronização:", error);
     throw error;

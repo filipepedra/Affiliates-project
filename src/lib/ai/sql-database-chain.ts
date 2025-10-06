@@ -18,9 +18,10 @@ if (!process.env.DATABASE_URL) {
 // Configurar o modelo LangChain com Gemini
 const llm = new ChatGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_API_KEY,
-  model: "gemini-1.5-flash",
+  model: "gemini-2.5-pro", // Versão mais recente disponível na API v1
   maxOutputTokens: 2048,
   temperature: 0.1, // Baixa temperatura para queries SQL mais precisas
+  apiVersion: "v1", // Usar versão estável v1 em vez de v1beta
 });
 
 // Função para serializar dados com BigInt
@@ -64,7 +65,7 @@ async function generateSqlQuery(question: string) {
   const prompt = `
 Você é um especialista em SQL e análise financeira. Gere uma query SQL para responder à pergunta do usuário.
 
-DATA ATUAL: ${currentDateStr} (${currentDate.toLocaleDateString("pt-BR")})
+DATA ATUAL: ${currentDateStr} (${currentDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })})
 
 Estrutura da tabela "UnifiedTransactions":
 - id: String (Identificador único)
@@ -148,7 +149,9 @@ async function interpretResults(
 ) {
   // Obter data atual para referência
   const currentDate = new Date();
-  const currentDateStr = currentDate.toLocaleDateString("pt-BR");
+  const currentDateStr = currentDate.toLocaleDateString("pt-BR", {
+    timeZone: "UTC",
+  });
 
   const prompt = `
 Você é um assistente financeiro especializado em análise de dados bancários.

@@ -1,5 +1,5 @@
 import {
-  langchainModel,
+  langchainModelCreative,
   validateLangChainGeminiConfig,
 } from "@/lib/ai/langchain-gemini";
 import { auth } from "@clerk/nextjs/server";
@@ -167,6 +167,7 @@ Instruções:
         day: "numeric",
         month: "long",
         year: "numeric",
+        timeZone: "UTC",
       });
 
       systemPrompt += `
@@ -191,7 +192,8 @@ ${creditCardTransactions
   .slice(0, 10)
   .map(tx => {
     const date = new Date(tx.transactionDateTime as Date).toLocaleDateString(
-      "pt-BR"
+      "pt-BR",
+      { timeZone: "UTC" }
     );
     const amount = (tx.amount.amount as number).toLocaleString("pt-BR", {
       style: "currency",
@@ -226,14 +228,14 @@ Use essas informações para fornecer análises personalizadas, identificar padr
 
     fullPrompt += `Usuário: ${message}\nAssistente:`;
 
-    const response = await langchainModel.invoke(fullPrompt);
+    const response = await langchainModelCreative.invoke(fullPrompt);
 
     console.log("✅ Chatbot via LangChain respondeu com sucesso");
 
     return Response.json({
       success: true,
       response: response.content,
-      model: "gemini-1.5-flash",
+      model: "gemini-2.5-pro",
       framework: "langchain",
       timestamp: new Date().toISOString(),
     });

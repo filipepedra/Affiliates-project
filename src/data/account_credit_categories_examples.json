@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Salário e renda",
+    "description": "Salários, comissões, bonificações, renda do trabalho, pagamentos de serviços prestados"
+  },
+  {
+    "name": "Cashback e rewards",
+    "description": "Cashback de cartões, programas de fidelidade, pontos convertidos, recompensas"
+  },
+  {
+    "name": "Rendimentos",
+    "description": "Dividendos, juros, resgates, rendimentos financeiros, aplicações"
+  },
+  {
+    "name": "Transferências recebidas",
+    "description": "PIX, TED, DOC recebidos de pessoas físicas, transferências externas"
+  },
+  {
+    "name": "Outros",
+    "description": "Outras receitas não categorizadas, rendas diversas, receitas eventuais"
+  }
+]

@@ -1,0 +1,78 @@
+[
+  {
+    "name": "Moradia",
+    "description": "Aluguel, condomínio, IPTU, reformas, mobília, utensílios domésticos, contas de luz, água, internet, TV a cabo, etc."
+  },
+  {
+    "name": "Serviços financeiros",
+    "description": "Tarifas bancárias, anuidades de cartão, seguros, investimentos, empréstimos, financiamentos (NÃO inclui pagamentos de fatura do cartão)"
+  },
+  {
+    "name": "Restaurantes e bares",
+    "description": "Refeições em restaurantes, bares, cafés, lanchonetes, pizzarias, etc."
+  },
+  {
+    "name": "Mercado",
+    "description": "Supermercados, açougues, padarias, bombonieres, feiras, mercados de produtos naturais/fitness, etc."
+  },
+  {
+    "name": "Delivery de comida",
+    "description": "Pedidos por aplicativo (iFood, Uber Eats, Rappi, etc.); jamais presuma que um restaurante seja de delivery, a não ser que ele sabidamente atue apenas com delivery (ex: Domino's)"
+  },
+  {
+    "name": "Compras",
+    "description": "Roupas, eletrônicos, presentes, artigos pessoais, itens para a casa, etc."
+  },
+  {
+    "name": "Saúde",
+    "description": "Médicos, dentistas, farmácias, exames, planos de saúde, medicamentos, etc."
+  },
+  {
+    "name": "Transporte",
+    "description": "NuTag, Combustível, Uber, táxi, transporte público, estacionamento, pedágios, etc."
+  },
+  {
+    "name": "Assinaturas",
+    "description": "Netflix, Spotify, revistas, jornais, softwares, serviços mensais, etc."
+  },
+  {
+    "name": "Educação",
+    "description": "Cursos, material escolar, mensalidades, certificações, etc."
+  },
+  {
+    "name": "Pets",
+    "description": "Veterinário, ração, petshop, medicamentos para animais, etc."
+  },
+  {
+    "name": "Viagens",
+    "description": "Passagens aéreas, hotéis, hospedagem, turismo, bagagem, etc."
+  },
+  {
+    "name": "Lazer e cultura",
+    "description": "Cinema, teatro, shows, parques, museus, eventos, jogos, baladas, esportes, etc."
+  },
+  {
+    "name": "Presentes e doações",
+    "description": "Presentes para terceiros, doações, caridade, ajuda financeira, etc."
+  },
+  {
+    "name": "Cuidados pessoais",
+    "description": "Salão de beleza, barbeiro, cosméticos, produtos de higiene pessoal, academia, ioga, crossfit (não inclui prática de esportes recreacionais, como tênis, futebol, etc.) etc."
+  },
+  {
+    "name": "Taxas e tributos",
+    "description": "IOF, impostos, multas, taxas governamentais, cartórios, etc."
+  },
+  {
+    "name": "Transferências não categorizadas",
+    "description": "pix, ted, doc, transferência, envio, terceiro, outro, externa, diferente titularidade, pessoa, amigo, familiar"
+  },
+  {
+    "name": "Saques",
+    "description": "saque, retirada, dinheiro, caixa eletrônico, atm, terminal, auto atendimento, cash, efetivo"
+  },
+  {
+    "name": "Outros",
+    "description": "Gastos que não se encaixam nas categorias anteriores"
+  }
+]
