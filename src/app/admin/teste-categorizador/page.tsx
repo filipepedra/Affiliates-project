@@ -87,6 +87,20 @@ interface AccountDebitIdentifierPJAgent {
   decision_basis: "descrição" | "valor" | "contexto" | "empresa";
 }
 
+interface AccountCreditIdentifierGeneric {
+  knowledge_level: "known" | "inferred" | "hypothesis" | "unknown";
+  reason_description: string;
+  reason_amount: string;
+  reason_time: string;
+  reason_credit_debit: string;
+  amount_status: "positivo" | "negativo" | "zero";
+  amount_fit: "plausível" | "suspeito";
+  credit_debit_consistency: "consistente" | "inconsistente";
+  summary: string;
+  decision_kind: string;
+  decision_basis: "descrição" | "valor" | "contexto";
+}
+
 interface EmpresaData {
   razao_social?: string;
   nome_fantasia?: string;
@@ -523,6 +537,119 @@ ${empresaDataFormatted}`;
     } catch (error) {
       console.error(
         "❌ Erro na requisição do AccountDebitIdentifierPJ:",
+        error
+      );
+      return undefined;
+    }
+  };
+
+  // Função accountCreditIdentifierGeneric: Análise de transações de RECEBIMENTO (crédito)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const accountCreditIdentifierGeneric = async (
+    description: string,
+    amount: number,
+    date: string,
+    creditDebitType: string = "",
+    typeInfo: string = "",
+    currency: string = "",
+    partieCnpjCpf: string = ""
+  ): Promise<AccountCreditIdentifierGeneric | undefined> => {
+    try {
+      const reasoningPrompt = `Você fará um raciocínio curto sobre esta transação de RECEBIMENTO (crédito).
+
+Regras gerais:
+1) Primeiro, APENAS ANALISANDO A DESCRIÇÃO, classifique o nível de conhecimento (knowledge_level):
+   - known: descrições claras e específicas (ex: "PIX recebido de João Silva", "Salário", "Venda produto")
+   - inferred: descrição permite dedução única e clara de UMA atividade específica (ex: "Transferência recebida", "Pagamento cliente", "Reembolso")
+   - hypothesis: descrição ambígua, múltiplas interpretações possíveis (ex: "Transferência", "Recebimento", "Depósito")
+   - unknown: não consegue deduzir nada; precisaria mais informações
+
+2) Depois, escreva explicações curtas para cada fator: description, amount, time, credit_debit_type.
+
+3) Não use JSON de identificação, não chame ferramentas externas.
+
+Política de decisão para construir o summary:
+- Decisão ÚNICA obrigatória: o summary deve conter uma decisão única, sem usar "ou"
+- Se knowledge_level = known ⇒ a DESCRIÇÃO é preponderante
+- Se knowledge_level = inferred ⇒ pondere descrição × valor × horário × tipo crédito/débito
+- Se knowledge_level ∈ {hypothesis, unknown} ⇒ use o valor, horário e tipo crédito/débito para fazer inferências plausíveis
+- Considere o tipo crédito/débito: "CREDITO" indica entrada de dinheiro
+
+Defina também o status do valor:
+- amount_status: "positivo" | "negativo" | "zero"
+- amount_fit: "plausível" | "suspeito" (em relação ao tipo de transação inferido)
+- credit_debit_consistency: "consistente" | "inconsistente" (se o tipo crédito/débito é consistente com o valor e descrição)
+
+Além do summary, você deve devolver a decisão de forma estruturada:
+- decision_kind: rótulo curto do tipo de transação decidido (ex.: "salario", "venda", "reembolso", "transferencia", "investimento", etc.)
+- decision_basis: "descrição" | "valor" | "contexto" (qual evidência foi preponderante na decisão real)
+
+Formato de saída OBRIGATÓRIO (APENAS JSON, sem markdown):
+{
+"knowledge_level": "known|inferred|hypothesis|unknown",
+"reason_description": "…",
+"reason_amount": "…",
+"reason_time": "…",
+"reason_credit_debit": "…",
+"amount_status": "positivo|negativo|zero",
+"amount_fit": "plausível|suspeito",
+"credit_debit_consistency": "consistente|inconsistente",
+"summary": "síntese em 1-2 frases, com decisão única (sem 'ou'); se houver ambiguidade, inclua 1 frase explicando o critério de desempate aplicado",
+"decision_kind": "rótulo_curto_da_decisão",
+"decision_basis": "descrição|valor|contexto"
+}
+
+TRANSAÇÃO DE CRÉDITO:
+- Descrição: ${description}
+- Valor: ${amount}
+- Data: ${date}
+- Tipo Crédito/Débito: ${creditDebitType}
+- Tipo adicional: ${typeInfo}
+- Moeda: ${currency}
+- CPF/CNPJ da parte: ${partieCnpjCpf}`;
+
+      console.log(
+        "🧠 AccountCreditIdentifierGeneric: Analisando transação de RECEBIMENTO (crédito)..."
+      );
+
+      const res = await fetch("/api/teste-categorizador", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: reasoningPrompt }),
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        try {
+          const cleanResponse = data.response
+            .replace(/```json\n?|\n?```/g, "")
+            .trim();
+
+          const parsed = JSON.parse(cleanResponse);
+          console.log(
+            "✅ AccountCreditIdentifierGeneric reasoning parseado com sucesso:",
+            parsed
+          );
+          return parsed;
+        } catch (parseError) {
+          console.error(
+            "❌ Erro no parse do JSON do AccountCreditIdentifierGeneric:",
+            parseError
+          );
+          console.error("Resposta que falhou no parse:", data.response);
+          return undefined;
+        }
+      } else {
+        console.error(
+          "❌ API retornou erro no AccountCreditIdentifierGeneric:",
+          data.error
+        );
+        return undefined;
+      }
+    } catch (error) {
+      console.error(
+        "❌ Erro na requisição do AccountCreditIdentifierGeneric:",
         error
       );
       return undefined;
