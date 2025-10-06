@@ -46,7 +46,7 @@ interface Transaction {
   amountAbs?: number;
 }
 
-interface CreditCardIdentifierAgent {
+interface CreditCardDebitIdentifier {
   knowledge_level: "known" | "inferred" | "hypothesis" | "unknown";
   reason_name: string;
   reason_mcc: string;
@@ -138,7 +138,7 @@ interface ClassificationResult {
 }
 
 interface TransactionWithCategories extends Transaction {
-  creditCardIdentifierAgent?: CreditCardIdentifierAgent;
+  creditCardDebitIdentifier?: CreditCardDebitIdentifier;
   accountDebitIdentifierAgent?: AccountDebitIdentifierAgent;
   accountDebitIdentifierPJAgent?: AccountDebitIdentifierPJAgent;
   accountCreditIdentifierAgent?: AccountCreditIdentifierGeneric;
@@ -179,14 +179,14 @@ export default function TesteCategorizadorPage() {
   const [transactionCount, setTransactionCount] = useState(100);
   const [targetUserId, setTargetUserId] = useState("");
 
-  // Função CreditCardIdentifierAgent: Análise completa da transação
-  const creditCardIdentifierAgent = async (
+  // Função CreditCardDebitIdentifier: Análise completa da transação
+  const creditCardDebitIdentifier = async (
     transactionName: string,
     amount: number,
     date: string,
     mcc: number | null,
     creditDebitType: string
-  ): Promise<CreditCardIdentifierAgent | undefined> => {
+  ): Promise<CreditCardDebitIdentifier | undefined> => {
     try {
       const mccStr = mcc ? mcc.toString() : "";
       const mccDesc = MCC_MAP[mccStr] || "";
@@ -267,7 +267,7 @@ TRANSAÇÃO:
 - Tipo: ${creditDebitType}`;
 
       console.log(
-        "🧠 CreditCardIdentifierAgent: Analisando transação (nome, MCC, horário, valor)..."
+        "🧠 CreditCardDebitIdentifier: Analisando transação (nome, MCC, horário, valor)..."
       );
 
       const res = await fetch("/api/teste-categorizador", {
@@ -286,13 +286,13 @@ TRANSAÇÃO:
 
           const parsed = JSON.parse(cleanResponse);
           console.log(
-            "✅ CreditCardIdentifierAgent reasoning parseado com sucesso:",
+            "✅ CreditCardDebitIdentifier reasoning parseado com sucesso:",
             parsed
           );
           return parsed;
         } catch (parseError) {
           console.error(
-            "❌ Erro no parse do JSON do CreditCardIdentifierAgent:",
+            "❌ Erro no parse do JSON do CreditCardDebitIdentifier:",
             parseError
           );
           console.error("Resposta que falhou no parse:", data.response);
@@ -300,14 +300,14 @@ TRANSAÇÃO:
         }
       } else {
         console.error(
-          "❌ API retornou erro no CreditCardIdentifierAgent:",
+          "❌ API retornou erro no CreditCardDebitIdentifier:",
           data.error
         );
         return undefined;
       }
     } catch (error) {
       console.error(
-        "❌ Erro na requisição do CreditCardIdentifierAgent:",
+        "❌ Erro na requisição do CreditCardDebitIdentifier:",
         error
       );
       return undefined;
@@ -1183,8 +1183,8 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
     }
   };
 
-  // Função creditCardClassifierAgent: Classificação baseada no summary do CreditCardIdentifierAgent
-  const creditCardClassifierAgent = (summaryText: string) => {
+  // Função creditCardDebitClassifierGeneric: Classificação baseada no summary do CreditCardDebitIdentifier
+  const creditCardDebitClassifierGeneric = (summaryText: string) => {
     const categoriesList = creditCardDebitCategoriesExamples
       .map(
         (cat: { name: string; description: string }) =>
@@ -1194,9 +1194,9 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
     return `Você é um classificador de transações financeiras.
 
-Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardIdentifierAgent para uma categoria específica.
+Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardDebitIdentifier para uma categoria específica.
 
-SUMMARY DO CreditCardIdentifierAgent:
+SUMMARY DO CreditCardDebitIdentifier:
 ${summaryText}
 
 🚫 PROIBIDO:
@@ -1259,13 +1259,13 @@ Analise esta transação e retorne APENAS um JSON válido no formato:
 CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
   };
 
-  // Função creditCardClassifierAgentIfood: Classificação específica para iFood
-  const creditCardClassifierAgentIfood = (summaryText: string) => {
+  // Função creditCardDebitClassifierIfood: Classificação específica para iFood
+  const creditCardDebitClassifierIfood = (summaryText: string) => {
     return `Você é um classificador especializado em transações iFood.
 
-Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardIdentifierAgent para uma categoria específica.
+Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardDebitIdentifier para uma categoria específica.
 
-SUMMARY DO CreditCardIdentifierAgent:
+SUMMARY DO CreditCardDebitIdentifier:
 ${summaryText}
 
 🚫 PROIBIDO:
@@ -1335,8 +1335,8 @@ Analise esta transação e retorne APENAS um JSON válido no formato:
 CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
   };
 
-  // Função creditCardClassifierAgentApple: Classificação específica para Apple
-  const creditCardClassifierAgentApple = (summaryText: string) => {
+  // Função creditCardDebitClassifierApple: Classificação específica para Apple
+  const creditCardDebitClassifierApple = (summaryText: string) => {
     const categoriesList = creditCardDebitCategoriesExamples
       .map(
         (cat: { name: string; description: string }) =>
@@ -1346,9 +1346,9 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
     return `Você é um classificador especializado em transações Apple.
 
-Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardIdentifierAgent para uma categoria específica.
+Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardDebitIdentifier para uma categoria específica.
 
-SUMMARY DO CreditCardIdentifierAgent:
+SUMMARY DO CreditCardDebitIdentifier:
 ${summaryText}
 
 🚫 PROIBIDO:
@@ -1400,8 +1400,8 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
     creditDebitType: string
   ): Promise<ClassificationResult | undefined> => {
     try {
-      // 1. Primeiro, obter o summary do CreditCardIdentifierAgent
-      const summary = await creditCardIdentifierAgent(
+      // 1. Primeiro, obter o summary do CreditCardDebitIdentifier
+      const summary = await creditCardDebitIdentifier(
         transactionName,
         amount,
         date,
@@ -1411,7 +1411,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
       if (!summary?.summary) {
         console.error(
-          "❌ CreditCardIdentifierAgent não retornou summary válido"
+          "❌ CreditCardDebitIdentifier não retornou summary válido"
         );
         return undefined;
       }
@@ -1421,14 +1421,14 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
       let classifierName: string;
 
       if (transactionName.toLowerCase().includes("ifd")) {
-        prompt = creditCardClassifierAgentIfood(summary.summary);
-        classifierName = "creditCardClassifierAgentIfood";
+        prompt = creditCardDebitClassifierIfood(summary.summary);
+        classifierName = "creditCardDebitClassifierIfood";
       } else if (transactionName.toLowerCase().includes("apple")) {
-        prompt = creditCardClassifierAgentApple(summary.summary);
-        classifierName = "creditCardClassifierAgentApple";
+        prompt = creditCardDebitClassifierApple(summary.summary);
+        classifierName = "creditCardDebitClassifierApple";
       } else {
-        prompt = creditCardClassifierAgent(summary.summary);
-        classifierName = "creditCardClassifierAgent";
+        prompt = creditCardDebitClassifierGeneric(summary.summary);
+        classifierName = "creditCardDebitClassifierGeneric";
       }
 
       console.log(`🏷️ ${classifierName}: Classificando transação...`);
@@ -1524,16 +1524,16 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
         // Lógica específica por tipo de transação
         if (transaction.sourceType === "credit_card") {
           // Para cartão: usar agentes existentes
-          const result = await creditCardIdentifierAgent(
+          const result = await creditCardDebitIdentifier(
             transaction.transactionName,
             transaction.amount.amount,
             transaction.transactionDateTime,
             transaction.payeeMCC,
             transaction.creditDebitType || "DEBITO"
           );
-          transaction.creditCardIdentifierAgent = result;
+          transaction.creditCardDebitIdentifier = result;
 
-          // Categorização completa usando o fluxo: CreditCardIdentifierAgent -> CreditCardClassifierAgent
+          // Categorização completa usando o fluxo: CreditCardDebitIdentifier -> CreditCardDebitClassifier
           const classificationResult =
             await creditCardTransactionCategorization(
               transaction.transactionName,
@@ -1546,13 +1546,13 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
           // Definir tipo do classificador baseado no nome da transação
           if (transaction.transactionName.toLowerCase().includes("ifd")) {
-            transaction.classifierType = "CreditCardClassifierAgentIfood";
+            transaction.classifierType = "CreditCardDebitClassifierIfood";
           } else if (
             transaction.transactionName.toLowerCase().includes("apple")
           ) {
-            transaction.classifierType = "CreditCardClassifierAgentApple";
+            transaction.classifierType = "CreditCardDebitClassifierApple";
           } else {
-            transaction.classifierType = "CreditCardClassifierAgent";
+            transaction.classifierType = "CreditCardDebitClassifierGeneric";
           }
         } else if (transaction.sourceType === "account") {
           // Para conta: decidir entre débito ou crédito
@@ -1926,23 +1926,23 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                               </span>
                             </div>
                           ) : transaction.sourceType === "credit_card" &&
-                            transaction.creditCardIdentifierAgent ? (
+                            transaction.creditCardDebitIdentifier ? (
                             <div className="space-y-2">
                               <div className="flex items-center gap-2">
                                 <Badge
                                   variant="outline"
                                   className="text-xs bg-blue-50 text-blue-700"
                                 >
-                                  creditCardIdentifier
+                                  creditCardDebitIdentifier
                                 </Badge>
                               </div>
                               <div className="flex items-center gap-2">
                                 <Badge
                                   variant={
-                                    transaction.creditCardIdentifierAgent
+                                    transaction.creditCardDebitIdentifier
                                       .knowledge_level === "known"
                                       ? "default"
-                                      : transaction.creditCardIdentifierAgent
+                                      : transaction.creditCardDebitIdentifier
                                             .knowledge_level === "inferred"
                                         ? "secondary"
                                         : "outline"
@@ -1950,16 +1950,16 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                   className="text-xs"
                                 >
                                   {
-                                    transaction.creditCardIdentifierAgent
+                                    transaction.creditCardDebitIdentifier
                                       .knowledge_level
                                   }
                                 </Badge>
                                 <Badge
                                   variant={
-                                    transaction.creditCardIdentifierAgent
+                                    transaction.creditCardDebitIdentifier
                                       .mcc_fit === "alinhado"
                                       ? "default"
-                                      : transaction.creditCardIdentifierAgent
+                                      : transaction.creditCardDebitIdentifier
                                             .mcc_fit === "genérico"
                                         ? "secondary"
                                         : "destructive"
@@ -1968,24 +1968,24 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                 >
                                   MCC:{" "}
                                   {
-                                    transaction.creditCardIdentifierAgent
+                                    transaction.creditCardDebitIdentifier
                                       .mcc_fit
                                   }
                                 </Badge>
                               </div>
                               <div className="text-xs font-medium">
                                 {
-                                  transaction.creditCardIdentifierAgent
+                                  transaction.creditCardDebitIdentifier
                                     .decision_kind
                                 }
                               </div>
                               <div className="text-xs text-gray-600">
-                                {transaction.creditCardIdentifierAgent.summary}
+                                {transaction.creditCardDebitIdentifier.summary}
                               </div>
                               <div className="text-xs text-gray-500">
                                 Base:{" "}
                                 {
-                                  transaction.creditCardIdentifierAgent
+                                  transaction.creditCardDebitIdentifier
                                     .decision_basis
                                 }
                               </div>
