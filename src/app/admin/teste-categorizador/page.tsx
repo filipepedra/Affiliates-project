@@ -59,7 +59,7 @@ interface CreditCardDebitIdentifier {
   decision_basis: "nome" | "mcc";
 }
 
-interface AccountDebitIdentifierAgent {
+interface AccountDebitIdentifierGeneric {
   knowledge_level: "known" | "inferred" | "hypothesis" | "unknown";
   reason_description: string;
   reason_amount: string;
@@ -73,7 +73,7 @@ interface AccountDebitIdentifierAgent {
   decision_basis: "descrição" | "valor" | "contexto";
 }
 
-interface AccountDebitIdentifierPJAgent {
+interface AccountDebitIdentifierPJ {
   knowledge_level: "known" | "inferred" | "hypothesis" | "unknown";
   reason_description: string;
   reason_amount: string;
@@ -139,10 +139,10 @@ interface ClassificationResult {
 
 interface TransactionWithCategories extends Transaction {
   creditCardDebitIdentifier?: CreditCardDebitIdentifier;
-  accountDebitIdentifierAgent?: AccountDebitIdentifierAgent;
-  accountDebitIdentifierPJAgent?: AccountDebitIdentifierPJAgent;
-  accountCreditIdentifierAgent?: AccountCreditIdentifierGeneric;
-  accountCreditIdentifierPJAgent?: AccountCreditIdentifierPJ;
+  accountDebitIdentifierGeneric?: AccountDebitIdentifierGeneric;
+  accountDebitIdentifierPJ?: AccountDebitIdentifierPJ;
+  accountCreditIdentifierGeneric?: AccountCreditIdentifierGeneric;
+  accountCreditIdentifierPJ?: AccountCreditIdentifierPJ;
   classificationResult?: ClassificationResult;
   classifierType?: string; // Tipo do classificador usado
   isProcessing?: boolean;
@@ -323,7 +323,7 @@ TRANSAÇÃO:
     typeInfo: string = "",
     currency: string = "",
     partieCnpjCpf: string = ""
-  ): Promise<AccountDebitIdentifierAgent | undefined> => {
+  ): Promise<AccountDebitIdentifierGeneric | undefined> => {
     try {
       const reasoningPrompt = `Você fará um raciocínio curto sobre esta transação de conta corrente.
 
@@ -454,7 +454,7 @@ TRANSAÇÃO DE CONTA:
     currency: string = "",
     partieCnpjCpf: string = "",
     empresaData: EmpresaData | null = null
-  ): Promise<AccountDebitIdentifierPJAgent | undefined> => {
+  ): Promise<AccountDebitIdentifierPJ | undefined> => {
     try {
       const empresaDataFormatted = formatEmpresaData(empresaData);
 
@@ -1013,7 +1013,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
     currency: string = "",
     partieCnpjCpf: string = ""
   ): Promise<
-    AccountDebitIdentifierAgent | AccountDebitIdentifierPJAgent | undefined
+    AccountDebitIdentifierGeneric | AccountDebitIdentifierPJ | undefined
   > => {
     try {
       // Verificar se é CNPJ (14 dígitos) ou CPF (11 dígitos)
@@ -1071,6 +1071,135 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
     } catch (error) {
       console.error("❌ Erro na função accountDebitIdentifier:", error);
       return undefined;
+    }
+  };
+
+  // ===== WRAPPER UNIVERSAL: accountIdentifier =====
+  // Engloba todas as funções identifier de conta (crédito e débito)
+  const accountIdentifier = async (
+    description: string,
+    amount: number,
+    date: string,
+    creditDebitType: string = "",
+    typeInfo: string = "",
+    currency: string = "",
+    partieCnpjCpf: string = ""
+  ): Promise<{
+    result:
+      | AccountDebitIdentifierGeneric
+      | AccountDebitIdentifierPJ
+      | AccountCreditIdentifierGeneric
+      | AccountCreditIdentifierPJ
+      | undefined;
+    type:
+      | "debit_generic"
+      | "debit_pj"
+      | "credit_generic"
+      | "credit_pj"
+      | "unknown";
+    summary?: string;
+    decision_kind?: string;
+    decision_basis?: string;
+  }> => {
+    console.log(
+      `🔍 AccountIdentifier: Analisando transação - Tipo: ${creditDebitType}`
+    );
+
+    try {
+      if (creditDebitType === "CREDITO") {
+        // Fluxo de Crédito
+        const creditResult = await accountCreditIdentifier(
+          description,
+          amount,
+          date,
+          creditDebitType,
+          typeInfo,
+          currency,
+          partieCnpjCpf
+        );
+
+        if (!creditResult) {
+          return { result: undefined, type: "unknown" };
+        }
+
+        // Determinar tipo específico
+        const isPJ = "reason_razao_social" in creditResult;
+        const type = isPJ ? "credit_pj" : "credit_generic";
+
+        return {
+          result: creditResult,
+          type,
+          summary: creditResult.summary,
+          decision_kind: creditResult.decision_kind,
+          decision_basis: creditResult.decision_basis,
+        };
+      } else if (creditDebitType === "DEBITO") {
+        // Fluxo de Débito
+        const debitResult = await accountDebitIdentifier(
+          description,
+          amount,
+          date,
+          creditDebitType,
+          typeInfo,
+          currency,
+          partieCnpjCpf
+        );
+
+        if (!debitResult) {
+          return { result: undefined, type: "unknown" };
+        }
+
+        // Determinar tipo específico
+        const isPJ = "reason_razao_social" in debitResult;
+        const type = isPJ ? "debit_pj" : "debit_generic";
+
+        return {
+          result: debitResult,
+          type,
+          summary: debitResult.summary,
+          decision_kind: debitResult.decision_kind,
+          decision_basis: debitResult.decision_basis,
+        };
+      } else {
+        console.log("⚠️ AccountIdentifier: Tipo de transação desconhecido");
+        return { result: undefined, type: "unknown" };
+      }
+    } catch (error) {
+      console.error(
+        "❌ AccountIdentifier: Erro ao processar transação:",
+        error
+      );
+      return { result: undefined, type: "unknown" };
+    }
+  };
+
+  // ===== WRAPPER UNIVERSAL: accountClassifier =====
+  // Engloba todas as funções classifier de conta (crédito e débito)
+  const accountClassifier = async (
+    summaryText: string,
+    creditDebitType: string
+  ): Promise<{
+    result: ClassificationResult | undefined;
+    type: "debit" | "credit" | "unknown";
+  }> => {
+    console.log(
+      `🏷️ AccountClassifier: Classificando - Tipo: ${creditDebitType}`
+    );
+
+    try {
+      if (creditDebitType === "CREDITO") {
+        const result = await accountCreditClassifier(summaryText);
+        return { result, type: "credit" };
+      } else if (creditDebitType === "DEBITO") {
+        const result = await accountDebitClassifier(summaryText);
+        return { result, type: "debit" };
+      } else {
+        console.log("⚠️ AccountClassifier: Tipo de transação desconhecido");
+        return { result: undefined, type: "unknown" };
+      }
+    } catch (error) {
+      console.error("❌ AccountClassifier: Erro ao classificar:", error);
+      return { result: undefined, type: "unknown" };
     }
   };
 
@@ -1555,91 +1684,56 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
             transaction.classifierType = "CreditCardDebitClassifierGeneric";
           }
         } else if (transaction.sourceType === "account") {
-          // Para conta: decidir entre débito ou crédito
-          if (transaction.creditDebitType === "CREDITO") {
-            // Para transações de crédito: usar accountCreditIdentifier
-            console.log(
-              `📈 Transação de crédito de conta - usando accountCreditIdentifier`
+          // Para conta: usar wrappers universais
+          console.log(
+            `🏦 Transação de conta - Tipo: ${transaction.creditDebitType}`
+          );
+
+          // 1. Identificar usando wrapper universal
+          const identifierResult = await accountIdentifier(
+            transaction.transactionName,
+            transaction.amount.amount,
+            transaction.transactionDateTime,
+            transaction.creditDebitType || "",
+            transaction.transactionalAdditionalInfo || "",
+            transaction.amount.currency || "",
+            "" // partieCnpjCpf não disponível na estrutura atual
+          );
+
+          // 2. Armazenar resultado do identifier baseado no tipo
+          if (identifierResult.result) {
+            if (identifierResult.type === "debit_pj") {
+              transaction.accountDebitIdentifierPJ =
+                identifierResult.result as AccountDebitIdentifierPJ;
+            } else if (identifierResult.type === "debit_generic") {
+              transaction.accountDebitIdentifierGeneric =
+                identifierResult.result as AccountDebitIdentifierGeneric;
+            } else if (identifierResult.type === "credit_pj") {
+              transaction.accountCreditIdentifierPJ =
+                identifierResult.result as AccountCreditIdentifierPJ;
+            } else if (identifierResult.type === "credit_generic") {
+              transaction.accountCreditIdentifierGeneric =
+                identifierResult.result as AccountCreditIdentifierGeneric;
+            }
+          }
+
+          // 3. Classificar usando wrapper universal se temos summary
+          if (identifierResult.summary && identifierResult.result) {
+            console.log("🏷️ Classificando transação de conta...");
+
+            const classifierResult = await accountClassifier(
+              identifierResult.summary,
+              transaction.creditDebitType || ""
             );
 
-            const accountCreditResult = await accountCreditIdentifier(
-              transaction.transactionName,
-              transaction.amount.amount,
-              transaction.transactionDateTime,
-              transaction.creditDebitType || "",
-              transaction.transactionalAdditionalInfo || "",
-              transaction.amount.currency || "",
-              "" // partieCnpjCpf não disponível na estrutura atual
-            );
-
-            // O resultado pode ser AccountCreditIdentifierGeneric ou AccountCreditIdentifierPJ
-            // Precisamos verificar qual tipo retornou para atribuir ao campo correto
-            if (accountCreditResult) {
-              // Verificar se tem campos específicos do PJ (reason_razao_social)
-              if ("reason_razao_social" in accountCreditResult) {
-                transaction.accountCreditIdentifierPJAgent =
-                  accountCreditResult as AccountCreditIdentifierPJ;
-              } else {
-                transaction.accountCreditIdentifierAgent =
-                  accountCreditResult as AccountCreditIdentifierGeneric;
-              }
-            }
-
-            // Para transações de crédito, usar o classificador específico de crédito
-            if (accountCreditResult && accountCreditResult.summary) {
-              console.log("🏷️ Classificando transação de crédito de conta...");
-
-              const classificationResult = await accountCreditClassifier(
-                accountCreditResult.summary
-              );
-              transaction.classificationResult = classificationResult;
-              transaction.classifierType = "AccountCreditClassifier";
-            } else {
-              transaction.classificationResult = undefined;
-              transaction.classifierType = undefined;
-            }
+            transaction.classificationResult = classifierResult.result;
+            transaction.classifierType =
+              classifierResult.type === "credit"
+                ? "AccountCreditClassifier"
+                : "AccountDebitClassifier";
           } else {
-            // Para transações de débito: usar o agente inteligente accountDebitIdentifier
-            console.log(
-              `📝 Transação de débito de conta - usando accountDebitIdentifier`
-            );
-
-            const accountResult = await accountDebitIdentifier(
-              transaction.transactionName,
-              transaction.amount.amount,
-              transaction.transactionDateTime,
-              transaction.creditDebitType || "",
-              transaction.transactionalAdditionalInfo || "",
-              transaction.amount.currency || "",
-              "" // partieCnpjCpf não disponível na estrutura atual
-            );
-
-            // O resultado pode ser AccountDebitIdentifierAgent ou AccountDebitIdentifierPJAgent
-            // Precisamos verificar qual tipo retornou para atribuir ao campo correto
-            if (accountResult) {
-              // Verificar se tem campos específicos do PJ (reason_razao_social)
-              if ("reason_razao_social" in accountResult) {
-                transaction.accountDebitIdentifierPJAgent =
-                  accountResult as AccountDebitIdentifierPJAgent;
-              } else {
-                transaction.accountDebitIdentifierAgent =
-                  accountResult as AccountDebitIdentifierAgent;
-              }
-            }
-
-            // Classificar transação de conta usando o novo classificador
-            if (accountResult && accountResult.summary) {
-              console.log("🏷️ Classificando transação de débito de conta...");
-
-              const classificationResult = await accountDebitClassifier(
-                accountResult.summary
-              );
-              transaction.classificationResult = classificationResult;
-              transaction.classifierType = "AccountDebitClassifier";
-            } else {
-              transaction.classificationResult = undefined;
-              transaction.classifierType = undefined;
-            }
+            transaction.classificationResult = undefined;
+            transaction.classifierType = undefined;
           }
         }
 
@@ -1991,13 +2085,13 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                               </div>
                             </div>
                           ) : transaction.sourceType === "account" &&
-                            (transaction.accountDebitIdentifierAgent ||
-                              transaction.accountDebitIdentifierPJAgent ||
-                              transaction.accountCreditIdentifierAgent ||
-                              transaction.accountCreditIdentifierPJAgent) ? (
+                            (transaction.accountDebitIdentifierGeneric ||
+                              transaction.accountDebitIdentifierPJ ||
+                              transaction.accountCreditIdentifierGeneric ||
+                              transaction.accountCreditIdentifierPJ) ? (
                             <div className="space-y-2">
-                              {/* Exibir AccountDebitIdentifierAgent (Generic) */}
-                              {transaction.accountDebitIdentifierAgent && (
+                              {/* Exibir AccountDebitIdentifierGeneric (Generic) */}
+                              {transaction.accountDebitIdentifierGeneric && (
                                 <div className="space-y-2">
                                   <div className="flex items-center gap-2">
                                     <Badge
@@ -2010,11 +2104,12 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                   <div className="flex items-center gap-2">
                                     <Badge
                                       variant={
-                                        transaction.accountDebitIdentifierAgent
+                                        transaction
+                                          .accountDebitIdentifierGeneric
                                           .knowledge_level === "known"
                                           ? "default"
                                           : transaction
-                                                .accountDebitIdentifierAgent
+                                                .accountDebitIdentifierGeneric
                                                 .knowledge_level === "inferred"
                                             ? "secondary"
                                             : "outline"
@@ -2022,13 +2117,15 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                       className="text-xs"
                                     >
                                       {
-                                        transaction.accountDebitIdentifierAgent
+                                        transaction
+                                          .accountDebitIdentifierGeneric
                                           .knowledge_level
                                       }
                                     </Badge>
                                     <Badge
                                       variant={
-                                        transaction.accountDebitIdentifierAgent
+                                        transaction
+                                          .accountDebitIdentifierGeneric
                                           .amount_fit === "plausível"
                                           ? "default"
                                           : "destructive"
@@ -2037,35 +2134,36 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                     >
                                       Valor:{" "}
                                       {
-                                        transaction.accountDebitIdentifierAgent
+                                        transaction
+                                          .accountDebitIdentifierGeneric
                                           .amount_fit
                                       }
                                     </Badge>
                                   </div>
                                   <div className="text-xs font-medium">
                                     {
-                                      transaction.accountDebitIdentifierAgent
+                                      transaction.accountDebitIdentifierGeneric
                                         .decision_kind
                                     }
                                   </div>
                                   <div className="text-xs text-gray-600">
                                     {
-                                      transaction.accountDebitIdentifierAgent
+                                      transaction.accountDebitIdentifierGeneric
                                         .summary
                                     }
                                   </div>
                                   <div className="text-xs text-gray-500">
                                     Base:{" "}
                                     {
-                                      transaction.accountDebitIdentifierAgent
+                                      transaction.accountDebitIdentifierGeneric
                                         .decision_basis
                                     }
                                   </div>
                                 </div>
                               )}
 
-                              {/* Exibir AccountDebitIdentifierPJAgent (Com dados da empresa) */}
-                              {transaction.accountDebitIdentifierPJAgent && (
+                              {/* Exibir AccountDebitIdentifierPJ (Com dados da empresa) */}
+                              {transaction.accountDebitIdentifierPJ && (
                                 <div className="space-y-2 border-l-2 border-blue-200 pl-2">
                                   <div className="flex items-center gap-2">
                                     <Badge
@@ -2081,12 +2179,10 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                   <div className="flex items-center gap-2">
                                     <Badge
                                       variant={
-                                        transaction
-                                          .accountDebitIdentifierPJAgent
+                                        transaction.accountDebitIdentifierPJ
                                           .knowledge_level === "known"
                                           ? "default"
-                                          : transaction
-                                                .accountDebitIdentifierPJAgent
+                                          : transaction.accountDebitIdentifierPJ
                                                 .knowledge_level === "inferred"
                                             ? "secondary"
                                             : "outline"
@@ -2094,8 +2190,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                       className="text-xs"
                                     >
                                       {
-                                        transaction
-                                          .accountDebitIdentifierPJAgent
+                                        transaction.accountDebitIdentifierPJ
                                           .knowledge_level
                                       }
                                     </Badge>
@@ -2106,8 +2201,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                       Empresa:{" "}
                                       {(() => {
                                         const razaoSocial =
-                                          transaction
-                                            .accountDebitIdentifierPJAgent
+                                          transaction.accountDebitIdentifierPJ
                                             .reason_razao_social;
                                         return razaoSocial.length > 30
                                           ? razaoSocial.substring(0, 30) + "..."
@@ -2117,28 +2211,28 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                   </div>
                                   <div className="text-xs font-medium">
                                     {
-                                      transaction.accountDebitIdentifierPJAgent
+                                      transaction.accountDebitIdentifierPJ
                                         .decision_kind
                                     }
                                   </div>
                                   <div className="text-xs text-gray-600">
                                     {
-                                      transaction.accountDebitIdentifierPJAgent
+                                      transaction.accountDebitIdentifierPJ
                                         .summary
                                     }
                                   </div>
                                   <div className="text-xs text-gray-500">
                                     Base:{" "}
                                     {
-                                      transaction.accountDebitIdentifierPJAgent
+                                      transaction.accountDebitIdentifierPJ
                                         .decision_basis
                                     }
                                   </div>
                                 </div>
                               )}
 
-                              {/* Exibir AccountCreditIdentifierAgent (Generic) */}
-                              {transaction.accountCreditIdentifierAgent && (
+                              {/* Exibir AccountCreditIdentifier (Generic) */}
+                              {transaction.accountCreditIdentifierGeneric && (
                                 <div className="space-y-2">
                                   <div className="flex items-center gap-2">
                                     <Badge
@@ -2151,11 +2245,12 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                   <div className="flex items-center gap-2">
                                     <Badge
                                       variant={
-                                        transaction.accountCreditIdentifierAgent
+                                        transaction
+                                          .accountCreditIdentifierGeneric
                                           .knowledge_level === "known"
                                           ? "default"
                                           : transaction
-                                                .accountCreditIdentifierAgent
+                                                .accountCreditIdentifierGeneric
                                                 .knowledge_level === "inferred"
                                             ? "secondary"
                                             : "outline"
@@ -2163,13 +2258,15 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                       className="text-xs"
                                     >
                                       {
-                                        transaction.accountCreditIdentifierAgent
+                                        transaction
+                                          .accountCreditIdentifierGeneric
                                           .knowledge_level
                                       }
                                     </Badge>
                                     <Badge
                                       variant={
-                                        transaction.accountCreditIdentifierAgent
+                                        transaction
+                                          .accountCreditIdentifierGeneric
                                           .amount_fit === "plausível"
                                           ? "default"
                                           : "destructive"
@@ -2178,35 +2275,36 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                     >
                                       Valor:{" "}
                                       {
-                                        transaction.accountCreditIdentifierAgent
+                                        transaction
+                                          .accountCreditIdentifierGeneric
                                           .amount_fit
                                       }
                                     </Badge>
                                   </div>
                                   <div className="text-xs font-medium">
                                     {
-                                      transaction.accountCreditIdentifierAgent
+                                      transaction.accountCreditIdentifierGeneric
                                         .decision_kind
                                     }
                                   </div>
                                   <div className="text-xs text-gray-600">
                                     {
-                                      transaction.accountCreditIdentifierAgent
+                                      transaction.accountCreditIdentifierGeneric
                                         .summary
                                     }
                                   </div>
                                   <div className="text-xs text-gray-500">
                                     Base:{" "}
                                     {
-                                      transaction.accountCreditIdentifierAgent
+                                      transaction.accountCreditIdentifierGeneric
                                         .decision_basis
                                     }
                                   </div>
                                 </div>
                               )}
 
-                              {/* Exibir AccountCreditIdentifierPJAgent (Com dados da empresa) */}
-                              {transaction.accountCreditIdentifierPJAgent && (
+                              {/* Exibir AccountCreditIdentifierPJ (Com dados da empresa) */}
+                              {transaction.accountCreditIdentifierPJ && (
                                 <div className="space-y-2">
                                   <div className="flex items-center gap-2">
                                     <Badge
@@ -2219,12 +2317,11 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                   <div className="flex items-center gap-2">
                                     <Badge
                                       variant={
-                                        transaction
-                                          .accountCreditIdentifierPJAgent
+                                        transaction.accountCreditIdentifierPJ
                                           .knowledge_level === "known"
                                           ? "default"
                                           : transaction
-                                                .accountCreditIdentifierPJAgent
+                                                .accountCreditIdentifierPJ
                                                 .knowledge_level === "inferred"
                                             ? "secondary"
                                             : "outline"
@@ -2232,8 +2329,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                       className="text-xs"
                                     >
                                       {
-                                        transaction
-                                          .accountCreditIdentifierPJAgent
+                                        transaction.accountCreditIdentifierPJ
                                           .knowledge_level
                                       }
                                     </Badge>
@@ -2244,8 +2340,7 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                       Empresa:{" "}
                                       {(() => {
                                         const razaoSocial =
-                                          transaction
-                                            .accountCreditIdentifierPJAgent
+                                          transaction.accountCreditIdentifierPJ
                                             .reason_razao_social;
                                         return razaoSocial.length > 30
                                           ? razaoSocial.substring(0, 30) + "..."
@@ -2255,20 +2350,20 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
                                   </div>
                                   <div className="text-xs font-medium">
                                     {
-                                      transaction.accountCreditIdentifierPJAgent
+                                      transaction.accountCreditIdentifierPJ
                                         .decision_kind
                                     }
                                   </div>
                                   <div className="text-xs text-gray-600">
                                     {
-                                      transaction.accountCreditIdentifierPJAgent
+                                      transaction.accountCreditIdentifierPJ
                                         .summary
                                     }
                                   </div>
                                   <div className="text-xs text-gray-500">
                                     Base:{" "}
                                     {
-                                      transaction.accountCreditIdentifierPJAgent
+                                      transaction.accountCreditIdentifierPJ
                                         .decision_basis
                                     }
                                   </div>
