@@ -59,29 +59,33 @@ export async function GET(request: NextRequest) {
     console.log(`✅ Encontradas ${transactions.length} transações unificadas`);
 
     // Transformar para o formato esperado pelo frontend
-    const formattedTransactions = transactions.map(tx => ({
-      id: tx.id,
-      transactionDateTime: tx.transactionDateTime.toISOString(),
-      transactionName: tx.transactionName,
-      payeeMCC: tx.payeeMcc,
-      amount: {
-        amount: tx.amount,
-        currency: tx.currency,
-      },
-      creditDebitType: tx.creditDebitType,
-      transactionType: tx.transactionType,
-      paymentType: tx.paymentType,
-      // Campos específicos do unifiedTransactions
-      sourceType: tx.sourceType,
-      partiePersonType: tx.partiePersonType,
-      sameHolder: tx.sameHolder,
-      bankName: tx.bankName,
-      isInstallment: tx.isInstallment,
-      // Campos calculados
-      monthYear: tx.monthYear,
-      dayOfWeek: tx.dayOfWeek,
-      amountAbs: tx.amountAbs,
-    }));
+    const formattedTransactions = transactions.map(tx => {
+      const txWithNewFields = tx as any; // Type assertion para campos novos
+      return {
+        id: tx.id,
+        transactionDateTime: tx.transactionDateTime.toISOString(),
+        transactionName: tx.transactionName,
+        payeeMCC: tx.payeeMcc,
+        amount: {
+          amount: tx.amount,
+          currency: tx.currency,
+        },
+        creditDebitType: tx.creditDebitType,
+        transactionType: tx.transactionType,
+        paymentType: tx.paymentType,
+        // Campos específicos do unifiedTransactions
+        sourceType: tx.sourceType,
+        partiePersonType: txWithNewFields.partiePersonType,
+        sameHolder: txWithNewFields.sameHolder,
+        bankName: txWithNewFields.bankName,
+        isInstallment: tx.isInstallment,
+        isBillPayment: txWithNewFields.isBillPayment,
+        // Campos calculados
+        monthYear: tx.monthYear,
+        dayOfWeek: tx.dayOfWeek,
+        amountAbs: tx.amountAbs,
+      };
+    });
 
     return NextResponse.json({
       success: true,

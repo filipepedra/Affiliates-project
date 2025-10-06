@@ -396,6 +396,7 @@ model UnifiedTransactions {
   monthYear             String    // '2024-01' para facilitar agrupamentos
   dayOfWeek             Int       // 1-7 para análise temporal
   amountAbs             Float     // Valor absoluto
+  isBillPayment         Boolean   @default(false) // Se é pagamento de fatura de cartão
   
   // Índices otimizados para NL2SQL
   @@index([userId, transactionDate])
@@ -405,4 +406,5 @@ model UnifiedTransactions {
   @@index([paymentType])
   @@index([isInstallment])
   @@index([sameHolder])
+  @@index([isBillPayment])
 }
