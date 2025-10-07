@@ -813,6 +813,112 @@ ${empresaDataFormatted}`;
       .join("\n");
   };
 
+  // Função auxiliar para normalizar texto (equivalente ao _normalize do Python)
+  const _normalize = (text: string): string => {
+    if (!text || typeof text !== "string") {
+      return "";
+    }
+
+    // Remove acentos e normaliza
+    const normalized = text
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, ""); // Remove diacríticos
+
+    return normalized;
+  };
+
+  // Função auxiliar para classificar por nome da transação (equivalente ao _classify_by_name do Python)
+  const _classifyByTransactionName = (
+    transactionName: string
+  ): string | null => {
+    const nameNorm = _normalize(transactionName);
+
+    // Estorno/Reembolso (incluindo "Crédito de" + algo)
+    if (
+      nameNorm.includes("estorno") ||
+      nameNorm.includes("reembolso") ||
+      nameNorm.startsWith("credito de")
+    ) {
+      return "Estorno ou reembolso";
+    }
+
+    // IOF = sempre Estorno (não Tributos)
+    if (nameNorm.includes("iof")) {
+      return "Estorno ou reembolso";
+    }
+
+    // Cashback
+    if (
+      nameNorm.includes("cashback") ||
+      nameNorm.includes("pontos") ||
+      nameNorm.includes("recompensa") ||
+      nameNorm.includes("fidelidade")
+    ) {
+      return "Cashback ou programa de pontos";
+    }
+
+    return null;
+  };
+
+  // Função creditCardCreditClassifier: Categorização de créditos no cartão de crédito
+  const creditCardCreditClassifier = async (
+    transactionName: string,
+    transactionType: string
+  ): Promise<ClassificationResult | undefined> => {
+    try {
+      const normalizedTransactionType = _normalize(transactionType);
+
+      // 1) Verificar transactionType primeiro
+      if (normalizedTransactionType.includes("cashback")) {
+        return {
+          categoryName: "Cashback ou programa de pontos",
+          confidence: 0.95,
+          reasons: ["transactionType indica cashback"],
+        };
+      }
+
+      if (
+        normalizedTransactionType.includes("estorno") ||
+        normalizedTransactionType.includes("reembolso")
+      ) {
+        return {
+          categoryName: "Estorno ou reembolso",
+          confidence: 0.95,
+          reasons: ["transactionType indica estorno/reembolso"],
+        };
+      }
+
+      // 2) Classificar por palavra-chave no nome
+      const category = _classifyByTransactionName(transactionName);
+
+      if (category) {
+        return {
+          categoryName: category,
+          confidence: 0.8,
+          reasons: [`Palavra-chave no nome indica ${category.toLowerCase()}`],
+        };
+      }
+
+      // 3) Se não conseguiu classificar
+      return {
+        categoryName: "Outras entradas",
+        confidence: 0.5,
+        reasons: [
+          "Sem regra determinística e sem palavra-chave identificável no nome da transação",
+        ],
+      };
+    } catch (error) {
+      console.error("❌ Erro na classificação de crédito do cartão:", error);
+      return {
+        categoryName: "Outras entradas",
+        confidence: 0.3,
+        reasons: ["Erro na classificação automática"],
+      };
+    }
+  };
+
   // Função accountCreditClassifier: Classificação de transações de crédito de conta baseada no summary do AccountCreditIdentifier
   const accountCreditClassifier = async (
     summaryText: string
@@ -1652,36 +1758,48 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
         // Lógica específica por tipo de transação
         if (transaction.sourceType === "credit_card") {
-          // Para cartão: usar agentes existentes
-          const result = await creditCardDebitIdentifier(
-            transaction.transactionName,
-            transaction.amount.amount,
-            transaction.transactionDateTime,
-            transaction.payeeMCC,
-            transaction.creditDebitType || "DEBITO"
-          );
-          transaction.creditCardDebitIdentifier = result;
+          if (transaction.creditDebitType === "CREDITO") {
+            // Para créditos no cartão: usar creditCardCreditClassifier
+            console.log("💳 Processando crédito no cartão...");
 
-          // Categorização completa usando o fluxo: CreditCardDebitIdentifier -> CreditCardDebitClassifier
-          const classificationResult =
-            await creditCardTransactionCategorization(
+            const classificationResult = await creditCardCreditClassifier(
+              transaction.transactionName,
+              transaction.transactionType || ""
+            );
+            transaction.classificationResult = classificationResult;
+            transaction.classifierType = "CreditCardCreditClassifier";
+          } else {
+            // Para débitos no cartão: usar agentes existentes
+            const result = await creditCardDebitIdentifier(
               transaction.transactionName,
               transaction.amount.amount,
               transaction.transactionDateTime,
               transaction.payeeMCC,
               transaction.creditDebitType || "DEBITO"
             );
-          transaction.classificationResult = classificationResult;
+            transaction.creditCardDebitIdentifier = result;
 
-          // Definir tipo do classificador baseado no nome da transação
-          if (transaction.transactionName.toLowerCase().includes("ifd")) {
-            transaction.classifierType = "CreditCardDebitClassifierIfood";
-          } else if (
-            transaction.transactionName.toLowerCase().includes("apple")
-          ) {
-            transaction.classifierType = "CreditCardDebitClassifierApple";
-          } else {
-            transaction.classifierType = "CreditCardDebitClassifierGeneric";
+            // Categorização completa usando o fluxo: CreditCardDebitIdentifier -> CreditCardDebitClassifier
+            const classificationResult =
+              await creditCardTransactionCategorization(
+                transaction.transactionName,
+                transaction.amount.amount,
+                transaction.transactionDateTime,
+                transaction.payeeMCC,
+                transaction.creditDebitType || "DEBITO"
+              );
+            transaction.classificationResult = classificationResult;
+
+            // Definir tipo do classificador baseado no nome da transação
+            if (transaction.transactionName.toLowerCase().includes("ifd")) {
+              transaction.classifierType = "CreditCardDebitClassifierIfood";
+            } else if (
+              transaction.transactionName.toLowerCase().includes("apple")
+            ) {
+              transaction.classifierType = "CreditCardDebitClassifierApple";
+            } else {
+              transaction.classifierType = "CreditCardDebitClassifierGeneric";
+            }
           }
         } else if (transaction.sourceType === "account") {
           // Para conta: usar wrappers universais
