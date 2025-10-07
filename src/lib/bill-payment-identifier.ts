@@ -45,7 +45,7 @@ function hasBillPaymentKeywords(transactionName: string): boolean {
     /pgto\s+(de\s+)?cartao/,
     /fatura\s+(de\s+)?cartao/,
     /cartao\s+(de\s+)?credito/,
-    /visa|mastercard|elo|amex|diners/,
+    /(visa|mastercard|elo|amex|diners)\s+(pagamento|pgto|fatura|cartao)/,
   ];
 
   return patterns.some(pattern => pattern.test(name));
