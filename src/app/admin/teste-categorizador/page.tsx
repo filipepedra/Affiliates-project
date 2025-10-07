@@ -40,6 +40,8 @@ interface Transaction {
   sameHolder?: boolean;
   bankName?: string | null;
   isInstallment?: boolean;
+  isBillPayment?: boolean;
+  isInvestment?: boolean;
   // Campos calculados
   monthYear?: string;
   dayOfWeek?: number;
@@ -1721,8 +1723,23 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
       const data = await res.json();
 
       if (data.success) {
-        setTransactions(data.data);
-        console.log(`Carregadas ${data.data.length} transações:`, data.data[0]); // Debug
+        // Filtrar transações indesejadas
+        const filteredTransactions = data.data.filter(
+          (transaction: TransactionWithCategories) => {
+            // Excluir transações com sameHolder=true, isBillPayment=true ou isInvestment=true
+            return !(
+              transaction.sameHolder === true ||
+              transaction.isBillPayment === true ||
+              transaction.isInvestment === true
+            );
+          }
+        );
+
+        setTransactions(filteredTransactions);
+        console.log(
+          `Carregadas ${data.data.length} transações, ${filteredTransactions.length} após filtro:`,
+          filteredTransactions[0]
+        ); // Debug
       } else {
         setError("Erro ao carregar transações");
       }
@@ -1940,6 +1957,10 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
           <h1 className="text-4xl font-bold mb-2">
             🧪 Teste categorizador [ADMIN]
           </h1>
+          <p className="text-gray-600 mb-4">
+            ℹ️ Transações filtradas: sameHolder=true, isBillPayment=true,
+            isInvestment=true
+          </p>
         </div>
 
         {error && (
