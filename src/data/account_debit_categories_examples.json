@@ -72,7 +72,7 @@
     "description": "saque, retirada, dinheiro, caixa eletrônico, atm, terminal, auto atendimento, cash, efetivo"
   },
   {
-    "name": "Outros",
+    "name": "Outros gastos",
     "description": "Gastos que não se encaixam nas categorias anteriores"
   }
 ]
