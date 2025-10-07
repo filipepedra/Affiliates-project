@@ -235,7 +235,7 @@ Use essas informações para fornecer análises personalizadas, identificar padr
     return Response.json({
       success: true,
       response: response.content,
-      model: "gemini-2.5-flash",
+      model: "gemini-2.5-pro",
       framework: "langchain",
       timestamp: new Date().toISOString(),
     });

@@ -90,7 +90,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       response: response.content || response,
-      model: "gemini-2.5-flash",
+      model: "gemini-2.5-pro",
       framework: "langchain-sql",
       timestamp: new Date().toISOString(),
     });
