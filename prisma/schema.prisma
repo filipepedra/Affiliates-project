@@ -417,10 +417,13 @@ model UnifiedTransactions {
 
 model TransactionCategory {
   id              String   @id @default(cuid())
-  transactionName String   @unique
+  transactionName String
+  sourceType      String   // "account" ou "credit_card"
   category        String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   
+  @@unique([transactionName, sourceType])
   @@index([transactionName])
+  @@index([sourceType])
 }
