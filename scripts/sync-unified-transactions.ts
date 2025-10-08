@@ -248,16 +248,16 @@ async function syncUnifiedTransactions() {
     ).length;
     console.log(`📊 Identificados ${identifiedInvestmentCount} investimentos`);
 
-    // 6. Categorizar transações
-    console.log("🏷️ Categorizando transações...");
-    const categoryMap = await categorizeTransactionsBatch(
-      processedTransactions
+    // 6. Categorizar transações (modo verbose para ver progresso)
+    const categorizationResult = await categorizeTransactionsBatch(
+      processedTransactions,
+      { verbose: true } // Modo detalhado para script manual
     );
 
     // Adicionar categorias às transações
     const transactionsWithCategory = processedTransactions.map(tx => ({
       ...tx,
-      category: categoryMap.get(tx.transactionId) || null,
+      category: categorizationResult.categoryMap.get(tx.transactionId) || null,
     }));
 
     // 7. Limpar tabela existente (para recriar)
