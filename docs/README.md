@@ -1,0 +1,126 @@
+# Open Bank v0 - Documentation
+
+## Project Overview
+
+A banking service built on top of Open Finance APIs to centralize user financial data including balances, transactions, credit cards, investments, and enable actions like payments.
+
+## Key Technologies
+
+- **Frontend**: React 18, Next.js
+- **Styling**: Tailwind CSS
+- **Database**: Prisma ORM
+- **Authentication**: Clerk
+- **State Management**: React Query (TanStack Query)
+- **Form Handling**: React Hook Form with Zod validation
+- **UI Components**: Shadcn (Radix UI components)
+- **Monitoring**: Sentry
+- **Analytics**: Segment
+
+## Documentation
+
+### Architecture & Refactoring
+
+- [`refactor-transaction-plan.md`](./refactor-transaction-plan.md) - Complete plan and results of transaction categorization refactoring
+- [`CATEGORIZATION_ARCHITECTURE.md`](./CATEGORIZATION_ARCHITECTURE.md) - Detailed architecture documentation for the categorization system
+
+### Project Structure
+
+```
+src/
+├── app/                    # Next.js app directory
+├── components/             # UI components
+├── hooks/                  # Custom React hooks
+├── lib/                    # Utility functions and helpers
+│   ├── serializers/        # Data serialization
+│   └── transactions/       # Transaction-related utilities
+│       └── categorization/ # Transaction categorization modules
+├── open-finance/           # Open Finance API integration
+└── contexts/               # React contexts
+```
+
+## Transaction Categorization System
+
+The project includes a sophisticated transaction categorization system that was recently refactored for better modularity and reusability.
+
+### Quick Start
+
+```typescript
+// Credit Card Categorization
+import { creditCardTransactionCategorization } from "@/lib/transactions/categorization/credit-card-transaction-categorization";
+
+const result = await creditCardTransactionCategorization(
+  transactionName,
+  amount,
+  date,
+  mcc,
+  creditDebitType
+);
+
+// Account Categorization
+import {
+  accountIdentifier,
+  accountClassifier,
+} from "@/lib/transactions/categorization/account-transaction-categorization";
+
+const identifier = await accountIdentifier(
+  description,
+  amount,
+  date,
+  creditDebitType
+);
+const classifier = await accountClassifier(identifier.summary, creditDebitType);
+```
+
+### Available Modules
+
+- **Credit Card**: `credit-card-transaction-categorization.ts`
+- **Account**: `account-transaction-categorization.ts`
+- **Utilities**: `utils.ts`
+- **LLM Interface**: `llm-caller.ts`
+
+## Development
+
+### Setup
+
+1. Install dependencies: `npm install`
+2. Set up environment variables in `.env.local`
+3. Run database migrations: `npx prisma migrate dev`
+4. Start development server: `npm run dev`
+
+### Key Environment Variables
+
+- `GOOGLE_API_KEY` - Required for LLM categorization
+- Database connection strings
+- Clerk authentication keys
+- Sentry DSN
+
+## Features
+
+### Current
+
+- ✅ Transaction categorization (credit cards & accounts)
+- ✅ Admin interface for testing categorization
+- ✅ Open Finance API integration
+- ✅ User authentication
+- ✅ Data serialization and management
+
+### In Development
+
+- 🔄 Integration with cron jobs and sync scripts
+- 🔄 Production deployment of categorization modules
+
+## Contributing
+
+When working with the categorization system:
+
+1. Follow the architecture documented in `CATEGORIZATION_ARCHITECTURE.md`
+2. Maintain the separation between client and server-side code
+3. Use the universal `callLLM()` function for LLM interactions
+4. Keep categorization logic in the appropriate module files
+
+## Support
+
+For questions about the categorization system or architecture, refer to:
+
+- [`CATEGORIZATION_ARCHITECTURE.md`](./CATEGORIZATION_ARCHITECTURE.md)
+- [`refactor-transaction-plan.md`](./refactor-transaction-plan.md)

@@ -1,0 +1,462 @@
+import { callLLM } from "./llm-caller";
+import { MCC_MAP, normalize, classifyByTransactionName } from "./utils";
+import type { CreditCardDebitIdentifier, ClassificationResult } from "../types";
+import creditCardDebitCategoriesExamples from "@/data/credit_card_debit_categories_examples.json";
+
+/**
+ * Credit Card Debit Identifier
+ * Analyzes credit card debit transactions using LLM to understand merchant, MCC, time, and amount
+ */
+export async function creditCardDebitIdentifier(
+  transactionName: string,
+  amount: number,
+  date: string,
+  mcc: number | null,
+  creditDebitType: string
+): Promise<CreditCardDebitIdentifier | undefined> {
+  try {
+    const mccStr = mcc ? mcc.toString() : "";
+    const mccDesc = MCC_MAP[mccStr] || "";
+
+    // Construir contexto MCC explícito para reduzir alucinação
+    const mccContext = mccDesc
+      ? `MCC ${mccStr} significado: '${mccDesc}'.`
+      : mccStr
+        ? `MCC ${mccStr} sem significado conhecido.`
+        : "MCC não informado.";
+
+    const reasoningPrompt = `Você fará um raciocínio curto sobre esta transação.
+
+Regras gerais:
+1) Primeiro, APENAS ANALISANDO O NOME DO MERCHANT, classifique o nível de conhecimento (knowledge_level):
+   - known: marcas/nomes notórios e amplamente reconhecidos (ex: "Starbucks", "McDonald's", "Nike", "Uber", "Mercado Livre")
+   - inferred: nome permite dedução única e clara de UMA atividade específica (ex: "Padaria Central", "Farmácia São João", "Restaurante Geraldo")
+   - hypothesis: nome ambíguo, múltiplas interpretações possíveis, ou composto incomum (ex: "Vetstecnologia", "Tech Store", "Vida Fitnes", "Ifd*Olga Ri Alimentos")
+   - unknown: não consegue deduzir nada; precisaria pesquisar (ex: "Pagar.me", "Mercado Pago")
+
+CRITÉRIOS RÍGIDOS PARA CLASSIFICAÇÃO:
+- Se o nome tem 2+ interpretações plausíveis → hypothesis
+- Se o nome é composto, neologismo, sigla, ou mistura domínios → hypothesis  
+- Se você tem dúvida entre múltiplas atividades possíveis → hypothesis
+- Só use "inferred" se conseguir nomear UMA atividade específica sem ambiguidade
+
+REGRA DE PRECEDÊNCIA DO PRODUTO/SERVIÇO:
+- Se o nome tem estrutura "plataforma/marca + produto/serviço explícito" (ex: "Smiles * Ubercredit", "Ifood * Farmacia X", "MercadoPago * Recarga TIM"), o produto/serviço explícito tem precedência sobre a plataforma/marca, mesmo com MCC conflitante
+- Racional: o usuário comprou crédito Uber; a plataforma (Smiles/airline) é meio de venda/pagamento
+- Nesses casos, classifique como known/inferred baseado no produto/serviço, não na plataforma
+
+EXEMPLOS CONTRASTIVOS:
+- "Vetstecnologia" → hypothesis (pode ser empresa vet, tech para vet, clínica com software, etc.)
+- "Padaria Central" → inferred (comércio de pães/alimentos - atividade única e clara)
+- "Tech Store" → hypothesis (software, hardware, assistência? - múltiplas possibilidades)
+- "Smiles * Ubercredit" → known (produto: créditos Uber - precedência sobre plataforma Smiles)
+
+2) Depois, escreva explicações curtas para cada fator: name, mcc, time, amount.
+3) Não use JSON de identificação, não chame ferramentas externas.
+
+Política de decisão para construir o summary:
+- Decisão ÚNICA obrigatória: o summary deve conter uma decisão única, sem usar "ou". Não escreva disjunções.
+- Se knowledge_level = known ⇒ o NOME é preponderante. Mesmo com MCC conflitante, a decisão segue o nome.
+- Se knowledge_level = inferred ⇒ pondere nome × MCC. Em caso de conflito, escolha o lado mais consistente com o conjunto das evidências (nome + MCC + valor + horário).
+- Se knowledge_level ∈ {hypothesis, unknown} ⇒ o MCC é preponderante. Havendo conflito entre nome e MCC, o MCC deve ter maior peso. Utilize os dados acessórios (valor, horário) para fazer um sanity check do MCC. Caso haja evidente incompatibilidade (ex: MCC de aluguel com valor de R$ 16), priorize a evidência mais plausível (nome + MCC + valor + horário). Registre em 1 frase a razão do desempate.
+- Desempate geral (quando houver mais de uma hipótese plausível): priorize a evidência mais forte e específica presente no contexto do summary, por exemplo: (1) palavras-chave explícitas do domínio (termos que indiquem produto/serviço ou tipo de local), (2) sinais temporais relevantes (ex.: janela de horário que discrimine contextos), (3) plausibilidade do valor para o tipo de gasto. Registre em 1 frase a razão do desempate.
+
+Defina também o status do MCC:
+- mcc_status: "presente" | "ausente"
+- mcc_fit: "alinhado" | "genérico" | "não_relacionado" (em relação ao domínio sugerido pelo nome; se o nome for fraco, avalie o domínio mais provável do contexto do summary)
+
+Além do summary, você deve devolver a decisão de forma estruturada:
+- decision_kind: rótulo curto do tipo de estabelecimento/serviço decidido (ex.: "aplicativo_de_transporte", "restaurante", "mercado", "farmácia", "loja_produtos_fitness", "plataforma_delivery", "assinatura", "serviço_pessoal", "posto_combustível", etc.).
+- decision_basis: "nome" | "mcc" (qual evidência foi preponderante na decisão real)
+
+Inclua esta pista factual do MCC (se conhecida):
+${mccContext}
+
+Formato de saída OBRIGATÓRIO (APENAS JSON, sem markdown):
+{
+"knowledge_level": "known|inferred|hypothesis|unknown",
+"reason_name": "…",
+"reason_mcc": "…",
+"reason_time": "…",
+"reason_amount": "…",
+"mcc_status": "presente|ausente",
+"mcc_fit": "alinhado|genérico|não_relacionado",
+"summary": "síntese em 1-2 frases, com decisão única (sem 'ou'); se houver ambiguidade, inclua 1 frase explicando o critério de desempate aplicado",
+"decision_kind": "rótulo_curto_da_decisão",
+"decision_basis": "nome|mcc"
+}
+
+TRANSAÇÃO:
+- Nome: ${transactionName}
+- Valor: ${amount}
+- Data/Hora: ${date}
+- MCC: ${mcc}
+- Tipo: ${creditDebitType}`;
+
+    console.log(
+      "🧠 CreditCardDebitIdentifier: Analisando transação (nome, MCC, horário, valor)..."
+    );
+
+    const response = await callLLM(reasoningPrompt);
+
+    try {
+      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
+
+      const parsed = JSON.parse(cleanResponse);
+      console.log(
+        "✅ CreditCardDebitIdentifier reasoning parseado com sucesso:",
+        parsed
+      );
+      return parsed;
+    } catch (parseError) {
+      console.error(
+        "❌ Erro no parse do JSON do CreditCardDebitIdentifier:",
+        parseError
+      );
+      console.error("Resposta que falhou no parse:", response);
+      return undefined;
+    }
+  } catch (error) {
+    console.error("❌ Erro na requisição do CreditCardDebitIdentifier:", error);
+    return undefined;
+  }
+}
+
+/**
+ * Generic Credit Card Debit Classifier
+ * Classifies credit card debit transactions based on summary from identifier
+ */
+export function creditCardDebitClassifierGeneric(summaryText: string): string {
+  const categoriesList = creditCardDebitCategoriesExamples
+    .map(
+      (cat: { name: string; description: string }) =>
+        `- ${cat.name}: ${cat.description}`
+    )
+    .join("\n");
+
+  return `Você é um classificador de transações financeiras.
+
+Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardDebitIdentifier para uma categoria específica.
+
+SUMMARY DO CreditCardDebitIdentifier:
+${summaryText}
+
+🚫 PROIBIDO:
+- NÃO analise dados originais da transação (MCC, valores, datas, nomes originais)
+- NÃO faça sua própria interpretação dos dados brutos
+- NÃO cite informações que não estão explicitamente na identificação conceitual acima
+
+✅ PERMITIDO:
+- Use APENAS o summary textual fornecido
+- Mapeie a descrição conceitual para a categoria correta da lista
+- NUNCA retorne "ABSTAIN"; se o summary parecer insuficiente, escolha a categoria mais próxima disponível e justifique sucintamente com base no próprio summary
+
+CATEGORIAS DISPONÍVEIS (LISTA FECHADA):
+${categoriesList}
+
+TAREFA:
+Analise a identificação conceitual acima e classifique-a em uma das categorias listadas.
+
+EXEMPLOS DE MAPEAMENTO (a partir de summary):
+
+1. Identificação: "Restaurante de comida japonesa com delivery"
+   → Categoria: "Delivery de comida"
+   → Motivo: Estabelecimento de comida com serviço de entrega
+
+2. Identificação: "Supermercado de rede nacional"
+   → Categoria: "Mercado"
+   → Motivo: Estabelecimento de venda de produtos alimentícios e domésticos
+
+3. Identificação: "Farmácia com medicamentos e produtos de saúde"
+   → Categoria: "Saúde"
+   → Motivo: Estabelecimento focado em produtos farmacêuticos e saúde
+
+4. Identificação: "Serviço de transporte individual por aplicativo"
+   → Categoria: "Transporte"
+   → Motivo: Serviço de locomoção/transporte
+
+5. Identificação: "Assinatura mensal de serviço de streaming"
+   → Categoria: "Assinaturas"
+   → Motivo: Pagamento recorrente por serviço digital
+
+6. Identificação: "Compra de produto eletrônico em loja física"
+   → Categoria: "Compras"
+   → Motivo: Aquisição de bem material
+
+7. Identificação: "Pagamento de imposto sobre operação financeira"
+   → Categoria: "Taxas e tributos"
+   → Motivo: Taxa governamental sobre transação financeira
+
+8. Identificação: "Estabelecimento não identificado ou genérico"
+   → Categoria: "Outros"
+   → Motivo: Escolha a categoria mais próxima disponível; quando ambíguo, justifique sucintamente
+
+REGRAS ESPECIAIS PARA IFOOD:
+- Se a identificação menciona "iFood" ou "Ifd", NUNCA retorne "ABSTAIN"
+- Se não conseguir determinar o tipo específico, use "Delivery de comida"
+
+Analise esta transação e retorne APENAS um JSON válido no formato:
+{"categoryName": "categoria_exata_da_lista", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
+
+CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
+}
+
+/**
+ * iFood-specific Credit Card Debit Classifier
+ * Specialized classifier for iFood transactions
+ */
+export function creditCardDebitClassifierIfood(summaryText: string): string {
+  return `Você é um classificador especializado em transações iFood.
+
+Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardDebitIdentifier para uma categoria específica.
+
+SUMMARY DO CreditCardDebitIdentifier:
+${summaryText}
+
+🚫 PROIBIDO:
+- NÃO analise dados originais da transação (MCC, valores, datas, nomes originais)
+- NÃO faça sua própria interpretação dos dados brutos
+- NÃO cite informações que não estão explicitamente na identificação conceitual acima
+- NÃO use categorias que não estão na lista fechada abaixo
+- NÃO invente categorias ou use conhecimento geral sobre categorias
+
+✅ PERMITIDO:
+- Use APENAS o summary fornecido. Não invente campos.
+- Mapeie a descrição conceitual para a categoria correta da lista
+- NUNCA retorne "ABSTAIN" para transações iFood
+- USE EXCLUSIVAMENTE as categorias listadas abaixo
+
+CATEGORIAS DISPONÍVEIS (LISTA FECHADA):
+• Delivery de comida: Pedidos por aplicativo (iFood, Uber Eats, Rappi, etc.) em restaurantes, bares, docerias, etc., incluindo restaurantes que atuam apenas com delivery (ex: Domino's)
+• Mercado: Supermercados, açougues, padarias, bombonieres, feiras, etc.
+• Saúde: Farmácias, medicamentos, etc.
+• Assinaturas: Ifood club
+• Pets: Veterinário, ração, petshop, medicamentos para animais, etc.
+
+TAREFA:
+Analise a identificação conceitual acima e classifique-a em uma das categorias listadas.
+
+⚠️ ATENÇÃO CRÍTICA: Você DEVE usar APENAS as categorias listadas acima. NÃO use nenhuma outra categoria, mesmo que pareça mais apropriada. Se a identificação não se encaixar perfeitamente, escolha a categoria mais próxima da lista.
+
+EXEMPLOS DE MAPEAMENTO PARA IFOOD (a partir de summary):
+
+1. Identificação: "Restaurante no iFood que serve comida japonesa"
+   → Categoria: "Delivery de comida"
+   → Motivo: Estabelecimento de comida no iFood
+
+2. Identificação: "Cafeteria no iFood"
+   → Categoria: "Delivery de comida"
+   → Motivo: Cafeteria no iFood = delivery de comida
+
+3. Identificação: "Supermercado no iFood Market"
+   → Categoria: "Mercado"
+   → Motivo: Estabelecimento de supermercado no iFood
+
+4. Identificação: "Farmácia no iFood Pharmacy"
+   → Categoria: "Saúde"
+   → Motivo: Estabelecimento farmacêutico no iFood
+
+5. Identificação: "Assinatura do iFood Club"
+   → Categoria: "Assinaturas"
+   → Motivo: Serviço de assinatura do iFood
+
+6. Identificação: "Petshop no iFood"
+   → Categoria: "Pets"
+   → Motivo: Estabelecimento para animais de estimação
+
+7. Identificação: "Estabelecimento iFood não identificado"
+   → Categoria: "Delivery de comida"
+   → Motivo: Default para transações iFood não identificadas
+
+REGRAS ESPECIAIS PARA IFD:
+- Se a identificação menciona "iFood" ou "Ifd", NUNCA retorne "ABSTAIN"
+- Se não conseguir determinar o tipo específico, use "Delivery de comida"
+- Cafeterias, restaurantes, bares, lanchonetes no iFood = "Delivery de comida" (não "Restaurantes e bares")
+- Qualquer estabelecimento de comida no iFood = "Delivery de comida"
+
+Analise esta transação e retorne APENAS um JSON válido no formato:
+{"categoryName": "categoria_exata_da_lista", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
+
+CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
+}
+
+/**
+ * Apple-specific Credit Card Debit Classifier
+ * Specialized classifier for Apple transactions
+ */
+export function creditCardDebitClassifierApple(summaryText: string): string {
+  const categoriesList = creditCardDebitCategoriesExamples
+    .map(
+      (cat: { name: string; description: string }) =>
+        `- ${cat.name}: ${cat.description}`
+    )
+    .join("\n");
+
+  return `Você é um classificador especializado em transações Apple.
+
+Sua ÚNICA tarefa é mapear o RESUMO (summary) fornecido pelo CreditCardDebitIdentifier para uma categoria específica.
+
+SUMMARY DO CreditCardDebitIdentifier:
+${summaryText}
+
+🚫 PROIBIDO:
+- NÃO analise dados originais da transação (MCC, valores, datas, nomes originais)
+- NÃO faça sua própria interpretação dos dados brutos
+- NÃO cite informações que não estão explicitamente na identificação conceitual acima
+
+✅ PERMITIDO:
+- Use APENAS o summary fornecido
+- Mapeie a descrição conceitual para a categoria correta da lista
+- NUNCA retorne "ABSTAIN"; se o summary parecer insuficiente, escolha a categoria mais próxima disponível e justifique sucintamente com base no próprio summary
+
+CATEGORIAS DISPONÍVEIS (LISTA FECHADA):
+${categoriesList}
+
+TAREFA:
+Analise a identificação conceitual acima e classifique-a em uma das categorias listadas.
+
+EXEMPLOS DE MAPEAMENTO PARA APPLE:
+
+1. Identificação: "Assinatura mensal do iCloud"
+   → Categoria: "Assinaturas"
+   → Motivo: Serviço de assinatura recorrente
+
+2. Identificação: "Compra de iPhone em loja Apple"
+   → Categoria: "Compras"
+   → Motivo: Aquisição de produto físico
+
+3. Identificação: "Assinatura do Apple Music"
+   → Categoria: "Assinaturas"
+   → Motivo: Serviço de streaming com assinatura
+
+4. Identificação: "Serviço de reparo de MacBook"
+   → Categoria: "Outros"
+   → Motivo: Serviço técnico/suporte
+
+Analise esta transação e retorne APENAS um JSON válido no formato:
+{"categoryName": "categoria_exata_da_lista", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
+
+CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
+}
+
+/**
+ * Credit Card Credit Transaction Classifier
+ * Classifies credit transactions on credit cards (refunds, cashback, etc.)
+ */
+export async function creditCardCreditClassifier(
+  transactionName: string,
+  transactionType: string
+): Promise<ClassificationResult | undefined> {
+  try {
+    const normalizedTransactionType = normalize(transactionType);
+
+    // 1) Verificar transactionType primeiro
+    if (normalizedTransactionType.includes("cashback")) {
+      return {
+        categoryName: "Cashback ou programa de pontos",
+        confidence: 0.95,
+        reasons: ["transactionType indica cashback"],
+      };
+    }
+
+    if (
+      normalizedTransactionType.includes("estorno") ||
+      normalizedTransactionType.includes("reembolso")
+    ) {
+      return {
+        categoryName: "Estorno ou reembolso",
+        confidence: 0.95,
+        reasons: ["transactionType indica estorno/reembolso"],
+      };
+    }
+
+    // 2) Classificar por palavra-chave no nome
+    const category = classifyByTransactionName(transactionName);
+
+    if (category) {
+      return {
+        categoryName: category,
+        confidence: 0.8,
+        reasons: [`Palavra-chave no nome indica ${category.toLowerCase()}`],
+      };
+    }
+
+    // 3) Se não conseguiu classificar
+    return {
+      categoryName: "Outras entradas",
+      confidence: 0.5,
+      reasons: [
+        "Sem regra determinística e sem palavra-chave identificável no nome da transação",
+      ],
+    };
+  } catch (error) {
+    console.error("❌ Erro na classificação de crédito do cartão:", error);
+    return {
+      categoryName: "Outras entradas",
+      confidence: 0.3,
+      reasons: ["Erro na classificação automática"],
+    };
+  }
+}
+
+/**
+ * Main Credit Card Transaction Categorization Function
+ * Orchestrates the full categorization process for credit card transactions
+ */
+export async function creditCardTransactionCategorization(
+  transactionName: string,
+  amount: number,
+  date: string,
+  mcc: number | null,
+  creditDebitType: string
+): Promise<ClassificationResult | undefined> {
+  try {
+    // 1. Primeiro, obter o summary do CreditCardDebitIdentifier
+    const summary = await creditCardDebitIdentifier(
+      transactionName,
+      amount,
+      date,
+      mcc,
+      creditDebitType
+    );
+
+    if (!summary?.summary) {
+      console.error("❌ CreditCardDebitIdentifier não retornou summary válido");
+      return undefined;
+    }
+
+    // 2. Depois, classificar usando a função apropriada baseada no nome da transação
+    let prompt: string;
+    let classifierName: string;
+
+    if (transactionName.toLowerCase().includes("ifd")) {
+      prompt = creditCardDebitClassifierIfood(summary.summary);
+      classifierName = "creditCardDebitClassifierIfood";
+    } else if (transactionName.toLowerCase().includes("apple")) {
+      prompt = creditCardDebitClassifierApple(summary.summary);
+      classifierName = "creditCardDebitClassifierApple";
+    } else {
+      prompt = creditCardDebitClassifierGeneric(summary.summary);
+      classifierName = "creditCardDebitClassifierGeneric";
+    }
+
+    console.log(`🏷️ ${classifierName}: Classificando transação...`);
+
+    const response = await callLLM(prompt);
+
+    try {
+      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
+
+      const parsed = JSON.parse(cleanResponse);
+      console.log("✅ Classificação parseada com sucesso:", parsed);
+      return parsed;
+    } catch (parseError) {
+      console.error("❌ Erro no parse do JSON da classificação:", parseError);
+      console.error("Resposta que falhou no parse:", response);
+      return undefined;
+    }
+  } catch (error) {
+    console.error("❌ Erro na categorização da transação:", error);
+    return undefined;
+  }
+}
