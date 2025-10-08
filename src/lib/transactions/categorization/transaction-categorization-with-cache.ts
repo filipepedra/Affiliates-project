@@ -65,10 +65,16 @@ let stats = {
  * Busca categoria no cache
  */
 export async function getCachedCategory(
-  transactionName: string
+  transactionName: string,
+  sourceType: string
 ): Promise<string | null> {
   const cached = await prisma.transactionCategory.findUnique({
-    where: { transactionName },
+    where: {
+      transactionName_sourceType: {
+        transactionName,
+        sourceType,
+      },
+    },
   });
 
   if (cached?.category) {
@@ -83,12 +89,18 @@ export async function getCachedCategory(
  */
 export async function saveCategoryToCache(
   transactionName: string,
+  sourceType: string,
   category: string
 ) {
   await prisma.transactionCategory.upsert({
-    where: { transactionName },
+    where: {
+      transactionName_sourceType: {
+        transactionName,
+        sourceType,
+      },
+    },
     update: { category },
-    create: { transactionName, category },
+    create: { transactionName, sourceType, category },
   });
 }
 
@@ -120,11 +132,16 @@ export async function categorizeTransaction(
   }
 
   // Regra 2: Verificar cache primeiro
-  const cachedCategory = await getCachedCategory(tx.transactionName);
+  const cachedCategory = await getCachedCategory(
+    tx.transactionName,
+    tx.sourceType
+  );
   if (cachedCategory) {
     // ========== VERBOSE LOG: Cache hit ==========
     if (verbose) {
-      console.log(`✅ Cache: ${tx.transactionName} → ${cachedCategory}`);
+      console.log(
+        `✅ Cache: [${tx.sourceType}] ${tx.transactionName} → ${cachedCategory}`
+      );
     }
     // ============================================
 
@@ -167,11 +184,11 @@ export async function categorizeTransaction(
   const category = result?.categoryName || null;
 
   if (category) {
-    await saveCategoryToCache(tx.transactionName, category);
+    await saveCategoryToCache(tx.transactionName, tx.sourceType, category);
 
     // ========== VERBOSE LOG: Resultado da categorização ==========
     if (verbose) {
-      console.log(`   ✓ Categorizado como: ${category}`);
+      console.log(`   ✓ [${tx.sourceType}] Categorizado como: ${category}`);
     }
     // ==============================================================
   }
