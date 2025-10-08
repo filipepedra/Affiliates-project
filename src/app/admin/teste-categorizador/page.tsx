@@ -20,10 +20,7 @@ import {
   creditCardCreditClassifier,
   creditCardTransactionCategorization,
 } from "@/lib/transactions/categorization/credit-card-transaction-categorization";
-import {
-  accountIdentifier,
-  accountClassifier,
-} from "@/lib/transactions/categorization/account-transaction-categorization";
+import { accountTransactionCategorization } from "@/lib/transactions/categorization/account-transaction-categorization";
 import type {
   CreditCardDebitIdentifier,
   AccountDebitIdentifierGeneric,
@@ -201,8 +198,8 @@ export default function TesteCategorizadorPage() {
             `🏦 Transação de conta - Tipo: ${transaction.creditDebitType}`
           );
 
-          // 1. Identificar usando wrapper universal
-          const identifierResult = await accountIdentifier(
+          // Usar função unificada de categorização
+          const result = await accountTransactionCategorization(
             transaction.transactionName,
             transaction.amount.amount,
             transaction.transactionDateTime,
@@ -212,40 +209,15 @@ export default function TesteCategorizadorPage() {
             "" // partieCnpjCpf não disponível na estrutura atual
           );
 
-          // 2. Armazenar resultado do identifier baseado no tipo
-          if (identifierResult.result) {
-            if (identifierResult.type === "debit_pj") {
-              transaction.accountDebitIdentifierPJ =
-                identifierResult.result as AccountDebitIdentifierPJ;
-            } else if (identifierResult.type === "debit_generic") {
-              transaction.accountDebitIdentifierGeneric =
-                identifierResult.result as AccountDebitIdentifierGeneric;
-            } else if (identifierResult.type === "credit_pj") {
-              transaction.accountCreditIdentifierPJ =
-                identifierResult.result as AccountCreditIdentifierPJ;
-            } else if (identifierResult.type === "credit_generic") {
-              transaction.accountCreditIdentifierGeneric =
-                identifierResult.result as AccountCreditIdentifierGeneric;
-            }
-          }
+          // Armazenar resultado da classificação
+          transaction.classificationResult = result;
 
-          // 3. Classificar usando wrapper universal se temos summary
-          if (identifierResult.summary && identifierResult.result) {
-            console.log("🏷️ Classificando transação de conta...");
-
-            const classifierResult = await accountClassifier(
-              identifierResult.summary,
-              transaction.creditDebitType || ""
-            );
-
-            transaction.classificationResult = classifierResult.result;
+          // Definir tipo do classifier baseado no creditDebitType
+          if (result) {
             transaction.classifierType =
-              classifierResult.type === "credit"
+              transaction.creditDebitType === "CREDITO"
                 ? "AccountCreditClassifier"
                 : "AccountDebitClassifier";
-          } else {
-            transaction.classificationResult = undefined;
-            transaction.classifierType = undefined;
           }
         }
 
