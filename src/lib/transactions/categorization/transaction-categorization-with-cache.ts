@@ -66,13 +66,15 @@ let stats = {
  */
 export async function getCachedCategory(
   transactionName: string,
-  sourceType: string
+  sourceType: string,
+  creditDebitType: string
 ): Promise<string | null> {
   const cached = await prisma.transactionCategory.findUnique({
     where: {
-      transactionName_sourceType: {
+      transactionName_sourceType_creditDebitType: {
         transactionName,
         sourceType,
+        creditDebitType,
       },
     },
   });
@@ -90,17 +92,19 @@ export async function getCachedCategory(
 export async function saveCategoryToCache(
   transactionName: string,
   sourceType: string,
+  creditDebitType: string,
   category: string
 ) {
   await prisma.transactionCategory.upsert({
     where: {
-      transactionName_sourceType: {
+      transactionName_sourceType_creditDebitType: {
         transactionName,
         sourceType,
+        creditDebitType,
       },
     },
     update: { category },
-    create: { transactionName, sourceType, category },
+    create: { transactionName, sourceType, creditDebitType, category },
   });
 }
 
@@ -134,13 +138,14 @@ export async function categorizeTransaction(
   // Regra 2: Verificar cache primeiro
   const cachedCategory = await getCachedCategory(
     tx.transactionName,
-    tx.sourceType
+    tx.sourceType,
+    tx.creditDebitType
   );
   if (cachedCategory) {
     // ========== VERBOSE LOG: Cache hit ==========
     if (verbose) {
       console.log(
-        `✅ Cache: [${tx.sourceType}] ${tx.transactionName} → ${cachedCategory}`
+        `✅ Cache: [${tx.sourceType}/${tx.creditDebitType}] ${tx.transactionName} → ${cachedCategory}`
       );
     }
     // ============================================
@@ -184,11 +189,18 @@ export async function categorizeTransaction(
   const category = result?.categoryName || null;
 
   if (category) {
-    await saveCategoryToCache(tx.transactionName, tx.sourceType, category);
+    await saveCategoryToCache(
+      tx.transactionName,
+      tx.sourceType,
+      tx.creditDebitType,
+      category
+    );
 
     // ========== VERBOSE LOG: Resultado da categorização ==========
     if (verbose) {
-      console.log(`   ✓ [${tx.sourceType}] Categorizado como: ${category}`);
+      console.log(
+        `   ✓ [${tx.sourceType}/${tx.creditDebitType}] Categorizado como: ${category}`
+      );
     }
     // ==============================================================
   }

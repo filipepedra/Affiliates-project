@@ -419,11 +419,13 @@ model TransactionCategory {
   id              String   @id @default(cuid())
   transactionName String
   sourceType      String   // "account" ou "credit_card"
+  creditDebitType String   // "CREDITO" ou "DEBITO"
   category        String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   
-  @@unique([transactionName, sourceType])
+  @@unique([transactionName, sourceType, creditDebitType])
   @@index([transactionName])
   @@index([sourceType])
+  @@index([creditDebitType])
 }
