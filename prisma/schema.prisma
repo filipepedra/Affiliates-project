@@ -399,6 +399,9 @@ model UnifiedTransactions {
   isBillPayment         Boolean   @default(false) // Se é pagamento de fatura de cartão
   isInvestment          Boolean   @default(false) // Se é transação de investimento
   
+  // Categorização automática
+  category              String?   // Categoria da transação (null se não categorizada)
+  
   // Índices otimizados para NL2SQL
   @@index([userId, transactionDate])
   @@index([userId, monthYear])
@@ -409,4 +412,15 @@ model UnifiedTransactions {
   @@index([sameHolder])
   @@index([isBillPayment])
   @@index([isInvestment])
+  @@index([category])
+}
+
+model TransactionCategory {
+  id              String   @id @default(cuid())
+  transactionName String   @unique
+  category        String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([transactionName])
 }

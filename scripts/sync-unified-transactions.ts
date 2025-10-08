@@ -11,6 +11,7 @@ import {
   processInvestments,
   type UnifiedTransaction,
 } from "../src/lib/investment-identifier";
+import { categorizeTransactionsBatch } from "../src/lib/transactions/categorization/transaction-categorization-with-cache";
 
 // Carregar variáveis de ambiente
 config();
@@ -247,28 +248,40 @@ async function syncUnifiedTransactions() {
     ).length;
     console.log(`📊 Identificados ${identifiedInvestmentCount} investimentos`);
 
-    // 4. Limpar tabela existente (para recriar)
+    // 6. Categorizar transações
+    console.log("🏷️ Categorizando transações...");
+    const categoryMap = await categorizeTransactionsBatch(
+      processedTransactions
+    );
+
+    // Adicionar categorias às transações
+    const transactionsWithCategory = processedTransactions.map(tx => ({
+      ...tx,
+      category: categoryMap.get(tx.transactionId) || null,
+    }));
+
+    // 7. Limpar tabela existente (para recriar)
     console.log("🗑️ Limpando tabela existente...");
     await prisma.unifiedTransactions.deleteMany({});
 
-    // 5. Inserir dados unificados
+    // 8. Inserir dados unificados
     console.log("💾 Inserindo transações unificadas...");
 
     // Inserir em lotes para evitar problemas de memória
     const batchSize = 1000;
-    for (let i = 0; i < processedTransactions.length; i += batchSize) {
-      const batch = processedTransactions.slice(i, i + batchSize);
+    for (let i = 0; i < transactionsWithCategory.length; i += batchSize) {
+      const batch = transactionsWithCategory.slice(i, i + batchSize);
       await prisma.unifiedTransactions.createMany({
         data: batch,
         skipDuplicates: true,
       });
       console.log(
-        `📦 Inserido lote ${Math.floor(i / batchSize) + 1}/${Math.ceil(processedTransactions.length / batchSize)}`
+        `📦 Inserido lote ${Math.floor(i / batchSize) + 1}/${Math.ceil(transactionsWithCategory.length / batchSize)}`
       );
     }
 
     console.log(
-      `✅ Sincronização concluída! ${processedTransactions.length} transações processadas`
+      `✅ Sincronização concluída! ${transactionsWithCategory.length} transações processadas`
     );
 
     // 6. Estatísticas
@@ -307,6 +320,22 @@ async function syncUnifiedTransactions() {
     console.log("💰 Investimentos:");
     console.log(`  Sim: ${Number(investmentCount[0].count)} transações`);
     console.log(`  Não: ${Number(nonInvestmentCount[0].count)} transações`);
+
+    // Estatísticas de categorização usando query direta
+    const categorizedCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "category" IS NOT NULL
+    `) as [{ count: bigint }];
+    const notCategorizedCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "category" IS NULL
+    `) as [{ count: bigint }];
+
+    console.log("🏷️ Categorização:");
+    console.log(
+      `  Categorizadas: ${Number(categorizedCount[0].count)} transações`
+    );
+    console.log(
+      `  Não categorizadas: ${Number(notCategorizedCount[0].count)} transações`
+    );
   } catch (error) {
     console.error("❌ Erro na sincronização:", error);
     throw error;
