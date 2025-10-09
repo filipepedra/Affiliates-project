@@ -165,7 +165,7 @@ function ExpensesPage() {
                       : currentView === "contas"
                         ? "Contas"
                         : currentView === "ganhos"
-                          ? "Ganhos"
+                          ? "Entradas"
                           : "Resultado"}
                 </h1>
                 <ChevronsUpDown
@@ -192,7 +192,7 @@ function ExpensesPage() {
                       className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
                       onClick={() => handleViewChange("ganhos")}
                     >
-                      Ganhos
+                      Entradas
                     </button>
                   </DrawerClose>
                 )}

@@ -66,7 +66,7 @@ const getChartConfig = (type: "expenses" | "gains" | "result" = "expenses") =>
     total: {
       label:
         type === "gains"
-          ? "Ganhos"
+          ? "Entradas"
           : type === "result"
             ? "Resultado"
             : "Gastos",
@@ -114,7 +114,11 @@ export function MonthlyExpenses({
                   <div className="rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
                     <div className="flex items-center gap-1">
                       <span className="text-muted-foreground mr-1">
-                        {isGains ? "Ganhos" : isResult ? "Resultado" : "Gastos"}
+                        {isGains
+                          ? "Entradas"
+                          : isResult
+                            ? "Resultado"
+                            : "Gastos"}
                       </span>
                       <span className="font-mono font-medium tabular-nums text-foreground">
                         R${" "}
@@ -146,7 +150,7 @@ export function MonthlyExpenses({
           </div>
           <div className="text-muted-foreground leading-none">
             {isGains
-              ? "Ganho médio mensal"
+              ? "Entrada média mensal"
               : isResult
                 ? "Resultado médio mensal"
                 : "Gasto médio mensal"}
@@ -155,13 +159,17 @@ export function MonthlyExpenses({
         <div className="flex-col items-end gap-2">
           <div className="leading-none font-medium text-base text-right mb-1">
             {isGains
-              ? "Ganhos mensais"
+              ? "Entradas mensais"
               : isResult
                 ? "Resultados mensais"
                 : "Gastos mensais"}
           </div>
           <div className="text-muted-foreground leading-none text-right">
-            {isGains ? "Ganhos mês" : isResult ? "Resultado mês" : "Gastos mês"}
+            {isGains
+              ? "Entradas mês"
+              : isResult
+                ? "Resultado mês"
+                : "Gastos mês"}
           </div>
         </div>
       </CardFooter>
