@@ -27,20 +27,85 @@ function normalizeDocument(document: string | null | undefined): string | null {
 }
 
 /**
+ * Função para normalizar texto: remove acentos, converte para maiúsculas, remove caracteres especiais
+ */
+function normalizeText(text: string | null | undefined): string | null {
+  if (!text) return null;
+
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") // Remove acentos
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, " ") // Remove caracteres especiais
+    .replace(/\s+/g, " ") // Remove espaços múltiplos
+    .trim();
+}
+
+/**
+ * Função para verificar se o nome do usuário está presente no transactionName
+ * Alternativa B: Parcial mas rigoroso - verifica se o primeiro nome + pelo menos um sobrenome estão presentes
+ */
+function checkNameInTransaction(
+  userName: string | null | undefined,
+  transactionName: string | null | undefined
+): boolean {
+  if (!userName || !transactionName) return false;
+
+  const normalizedName = normalizeText(userName);
+  const normalizedTransaction = normalizeText(transactionName);
+
+  if (!normalizedName || !normalizedTransaction) return false;
+
+  // Alternativa B: Parcial mas rigoroso (nome + sobrenome mínimo)
+  const nameParts = normalizedName.split(" ").filter(part => part.length > 0);
+
+  // Precisa ter pelo menos 2 partes (nome + sobrenome)
+  if (nameParts.length < 2) return false;
+
+  // Verifica se o primeiro nome + pelo menos um sobrenome estão presentes
+  const firstName = nameParts[0];
+  const hasFirstName = normalizedTransaction.includes(firstName);
+
+  if (!hasFirstName) return false;
+
+  // Verifica se pelo menos um sobrenome está presente
+  const hasLastName = nameParts
+    .slice(1)
+    .some(lastName => normalizedTransaction.includes(lastName));
+
+  return hasLastName;
+}
+
+/**
  * Função para verificar se a transação é entre contas do mesmo titular
+ * Verifica por CPF ou por nome completo no transactionName
  */
 function isSameHolder(
   userCpf: string | null | undefined,
-  partieCnpjCpf: string | null | undefined
+  partieCnpjCpf: string | null | undefined,
+  userName?: string | null,
+  transactionName?: string | null
 ): boolean {
-  if (!userCpf || !partieCnpjCpf) return false;
+  // Verificação por CPF (atual)
+  if (userCpf && partieCnpjCpf) {
+    const normalizedUserCpf = normalizeDocument(userCpf);
+    const normalizedPartieCpf = normalizeDocument(partieCnpjCpf);
 
-  const normalizedUserCpf = normalizeDocument(userCpf);
-  const normalizedPartieCpf = normalizeDocument(partieCnpjCpf);
+    if (
+      normalizedUserCpf &&
+      normalizedPartieCpf &&
+      normalizedUserCpf === normalizedPartieCpf
+    ) {
+      return true;
+    }
+  }
 
-  if (!normalizedUserCpf || !normalizedPartieCpf) return false;
+  // Verificação por nome completo
+  if (userName && transactionName) {
+    return checkNameInTransaction(userName, transactionName);
+  }
 
-  return normalizedUserCpf === normalizedPartieCpf;
+  return false;
 }
 
 /**
@@ -71,7 +136,12 @@ function transformAccountTransaction(tx: any): UnifiedTransaction {
     null // Contas não têm paymentType
   );
 
-  const sameHolder = isSameHolder(tx.User?.cpf, tx.partieCnpjCpf);
+  const sameHolder = isSameHolder(
+    tx.User?.cpf,
+    tx.partieCnpjCpf,
+    tx.User?.name,
+    tx.transactionName
+  );
 
   // Para transações de conta, usar o partiePersonType do Open Finance
   const partiePersonType = tx.partiePersonType || null;
@@ -182,6 +252,7 @@ async function syncUnifiedTransactions() {
         User: {
           select: {
             cpf: true,
+            name: true,
           },
         },
       },
