@@ -90,10 +90,11 @@ export function MonthlyExpenses({
   const data = getLastXMonthsExpenses(expenses, months);
   console.log("MonthlyExpenses", { data, expenses });
 
-  // Calculate average of all bar values
+  // Calculate average of the first 5 months (excluding current month)
   const averageExpense =
-    data.length > 0
-      ? data.reduce((sum, month) => sum + month.total, 0) / data.length
+    data.length > 1
+      ? data.slice(0, -1).reduce((sum, month) => sum + month.total, 0) /
+        (data.length - 1)
       : 0;
 
   const chartConfig = getChartConfig(type);

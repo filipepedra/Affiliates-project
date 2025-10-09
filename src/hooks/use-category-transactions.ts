@@ -71,11 +71,14 @@ export function useCategoryTransactions(
     });
   })();
 
-  // Calcular média mensal dos últimos 6 meses para a categoria
+  // Calcular média mensal dos 5 meses anteriores (excluindo o mês atual) para a categoria
   const monthlyAverage = (() => {
-    if (monthlyData.length === 0) return 0;
+    if (monthlyData.length <= 1) return 0;
+    // Usar apenas os primeiros 5 meses (excluindo o último que é o mês atual)
+    const previousMonths = monthlyData.slice(0, -1);
     return (
-      monthlyData.reduce((sum, val) => sum + val.total, 0) / monthlyData.length
+      previousMonths.reduce((sum, val) => sum + val.total, 0) /
+      previousMonths.length
     );
   })();
 
