@@ -21,19 +21,21 @@ import {
   GridNine,
   HandArrowDown,
   Money,
+  BuildingOffice,
+  CurrencyCircleDollar,
 } from "@phosphor-icons/react";
 
 interface Category {
   name: string;
   value: number;
   percentage: number;
-  icon: React.ComponentType<{ size?: number; weight?: string }>;
+  icon: React.ComponentType<any>;
   backgroundColor: string;
   progressColor: string;
   progressWidth: number;
 }
 
-const categories: Category[] = [
+const expenseCategories: Category[] = [
   {
     name: "Moradia",
     value: 2394.82,
@@ -216,7 +218,61 @@ const categories: Category[] = [
   },
 ];
 
-export function CategoryList() {
+const incomeCategories: Category[] = [
+  {
+    name: "Salário e renda",
+    value: 2784.0,
+    percentage: 30,
+    icon: BuildingOffice,
+    backgroundColor: "#d9d9d9",
+    progressColor: "#d9d9d9",
+    progressWidth: 73,
+  },
+  {
+    name: "Rendimentos",
+    value: 983.28,
+    percentage: 14,
+    icon: CurrencyCircleDollar,
+    backgroundColor: "#7b89be",
+    progressColor: "#7b89be",
+    progressWidth: 38,
+  },
+  {
+    name: "Transferências",
+    value: 789.94,
+    percentage: 12,
+    icon: HandArrowDown,
+    backgroundColor: "#a8b6d3",
+    progressColor: "#a8b6d3",
+    progressWidth: 38,
+  },
+  {
+    name: "Cashback e pontos",
+    value: 100.21,
+    percentage: 1,
+    icon: Money,
+    backgroundColor: "#aecca1",
+    progressColor: "#aecca1",
+    progressWidth: 12,
+  },
+  {
+    name: "Outras entradas",
+    value: 159.52,
+    percentage: 2,
+    icon: GridNine,
+    backgroundColor: "#d9d9d9",
+    progressColor: "#d9d9d9",
+    progressWidth: 12,
+  },
+];
+
+interface CategoryListProps {
+  type?: "expenses" | "income";
+}
+
+export function CategoryList({ type = "expenses" }: CategoryListProps) {
+  const categories = type === "income" ? incomeCategories : expenseCategories;
+
   return (
     <div className="flex flex-col gap-8">
       {categories.map((category, index) => {

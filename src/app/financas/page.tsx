@@ -14,9 +14,7 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
 import { getRecentTransactions } from "@/lib/transactions/analysis/date-range";
 import { useMemo, useState } from "react";
-import { format, subMonths, startOfMonth, isSameMonth } from "date-fns";
-import { ptBR } from "date-fns/locale";
-import { Skeleton } from "@/components/ui/skeleton";
+import { subMonths, startOfMonth, isSameMonth } from "date-fns";
 import { Progress } from "@/components/ui/progress";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
@@ -34,28 +32,20 @@ import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { BankLogo } from "@/components/bank-logo";
 
 function ExpensesPage() {
-  const { accounts, isLoadingAccounts } = useAccounts();
-  const { creditCards, isLoadingCreditCards } = useCreditCards();
+  const { accounts } = useAccounts();
+  const { creditCards } = useCreditCards();
   const [currentView, setCurrentView] = useState<
     "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
   >("financas");
-  const {
-    syncCreditCardTransactions,
-    isSyncingCreditCardTransactions,
-    completedCreditCardTransactions,
-    resetSyncingCreditCardTransactions,
-  } = useSyncCreditCardTransactions();
-  const {
-    syncTransactions,
-    isSyncingTransactions,
-    completedTransactions,
-    resetSyncingTransactions,
-  } = useSyncTransactions();
+  const { isSyncingCreditCardTransactions, completedCreditCardTransactions } =
+    useSyncCreditCardTransactions();
+  const { isSyncingTransactions, completedTransactions } =
+    useSyncTransactions();
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
     null
   );
   const [selectedFilter, setSelectedFilter] = useState<string>("all");
-  const { allTransactions, isLoading } = useAllTransactions();
+  const { allTransactions } = useAllTransactions();
 
   const filteredTransactions = useMemo(() => {
     // Filter only debit transactions (outgoing/saídas) for expenses
@@ -121,7 +111,7 @@ function ExpensesPage() {
         const amount =
           typeof transaction.amount === "number"
             ? transaction.amount
-            : transaction.amount.amount;
+            : (transaction.amount as any).amount;
         if (transaction.creditDebitType === "CREDITO") {
           last6Months[monthIndex].total += amount;
         } else if (transaction.creditDebitType === "DEBITO") {
@@ -143,18 +133,20 @@ function ExpensesPage() {
   const progress =
     totalSyncs > 0 ? (completedSyncs / totalSyncs || 0.1) * 100 : 0;
 
-  const handleRefreshTransactions = () => {
-    resetSyncingTransactions();
-    resetSyncingCreditCardTransactions();
-    accounts.forEach(account => {
-      syncTransactions(account);
-    });
-    creditCards.forEach(creditCard => {
-      syncCreditCardTransactions(creditCard);
-    });
-  };
+  // const handleRefreshTransactions = () => {
+  //   resetSyncingTransactions();
+  //   resetSyncingCreditCardTransactions();
+  //   accounts.forEach(account => {
+  //     syncTransactions(account);
+  //   });
+  //   creditCards.forEach(creditCard => {
+  //     syncCreditCardTransactions(creditCard);
+  //   });
+  // };
 
-  const handleViewChange = (view: "financas" | "cartoes") => {
+  const handleViewChange = (
+    view: "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
+  ) => {
     setCurrentView(view);
   };
 
@@ -366,16 +358,8 @@ function ExpensesPage() {
               <MonthlyExpenses expenses={monthlyExpenses} type="gains" />
             )}
 
-            <div>
-              {isLoading ? (
-                <div className="space-y-4">
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-full" />
-                </div>
-              ) : (
-                <RecentTransactionsList transactions={filteredTransactions} />
-              )}
+            <div className="space-y-4">
+              <CategoryList type="income" />
             </div>
           </>
         ) : currentView === "resultado" ? (
