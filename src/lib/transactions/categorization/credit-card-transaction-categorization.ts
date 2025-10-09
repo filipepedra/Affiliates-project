@@ -340,6 +340,51 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 }
 
 /**
+ * Credit Card Debit Classifier
+ * Routes to the appropriate specialized classifier based on transaction name
+ */
+export async function creditCardDebitClassifier(
+  summaryText: string,
+  transactionName: string
+): Promise<ClassificationResult | undefined> {
+  try {
+    let prompt: string;
+    let classifierName: string;
+
+    // Decidir qual classificador usar baseado no nome da transação
+    if (transactionName.toLowerCase().includes("ifd")) {
+      prompt = creditCardDebitClassifierIfood(summaryText);
+      classifierName = "creditCardDebitClassifierIfood";
+    } else if (transactionName.toLowerCase().includes("apple")) {
+      prompt = creditCardDebitClassifierApple(summaryText);
+      classifierName = "creditCardDebitClassifierApple";
+    } else {
+      prompt = creditCardDebitClassifierGeneric(summaryText);
+      classifierName = "creditCardDebitClassifierGeneric";
+    }
+
+    console.log(`🏷️ ${classifierName}: Classificando transação...`);
+
+    const response = await callLLM(prompt);
+
+    try {
+      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
+
+      const parsed = JSON.parse(cleanResponse);
+      console.log("✅ Classificação parseada com sucesso:", parsed);
+      return parsed;
+    } catch (parseError) {
+      console.error("❌ Erro no parse do JSON da classificação:", parseError);
+      console.error("Resposta que falhou no parse:", response);
+      return undefined;
+    }
+  } catch (error) {
+    console.error("❌ Erro na classificação de débito do cartão:", error);
+    return undefined;
+  }
+}
+
+/**
  * Credit Card Credit Transaction Classifier
  * Classifies credit transactions on credit cards (refunds, cashback, etc.)
  */
@@ -408,9 +453,24 @@ export async function creditCardTransactionCategorization(
   amount: number,
   date: string,
   mcc: number | null,
-  creditDebitType: string
+  creditDebitType: string,
+  transactionType?: string
 ): Promise<ClassificationResult | undefined> {
   try {
+    // Verificar se é transação de CRÉDITO (entrada) ou DÉBITO (saída)
+    if (creditDebitType === "CREDITO") {
+      // CRÉDITO: Estornos, cashback, reembolsos, etc.
+      // Nota: Transações de crédito no cartão não utilizam uma função de identificação (identifier)
+      // pois são categorizadas diretamente com base em regras determinísticas e palavras-chave
+      console.log("💳 Categorizando transação de CRÉDITO no cartão...");
+
+      return await creditCardCreditClassifier(
+        transactionName,
+        transactionType || ""
+      );
+    }
+
+    // DÉBITO: Compras normais no cartão
     // 1. Primeiro, obter o summary do CreditCardDebitIdentifier
     const summary = await creditCardDebitIdentifier(
       transactionName,
@@ -425,36 +485,13 @@ export async function creditCardTransactionCategorization(
       return undefined;
     }
 
-    // 2. Depois, classificar usando a função apropriada baseada no nome da transação
-    let prompt: string;
-    let classifierName: string;
+    // 2. Depois, classificar usando creditCardDebitClassifier
+    const classificationResult = await creditCardDebitClassifier(
+      summary.summary,
+      transactionName
+    );
 
-    if (transactionName.toLowerCase().includes("ifd")) {
-      prompt = creditCardDebitClassifierIfood(summary.summary);
-      classifierName = "creditCardDebitClassifierIfood";
-    } else if (transactionName.toLowerCase().includes("apple")) {
-      prompt = creditCardDebitClassifierApple(summary.summary);
-      classifierName = "creditCardDebitClassifierApple";
-    } else {
-      prompt = creditCardDebitClassifierGeneric(summary.summary);
-      classifierName = "creditCardDebitClassifierGeneric";
-    }
-
-    console.log(`🏷️ ${classifierName}: Classificando transação...`);
-
-    const response = await callLLM(prompt);
-
-    try {
-      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
-
-      const parsed = JSON.parse(cleanResponse);
-      console.log("✅ Classificação parseada com sucesso:", parsed);
-      return parsed;
-    } catch (parseError) {
-      console.error("❌ Erro no parse do JSON da classificação:", parseError);
-      console.error("Resposta que falhou no parse:", response);
-      return undefined;
-    }
+    return classificationResult;
   } catch (error) {
     console.error("❌ Erro na categorização da transação:", error);
     return undefined;

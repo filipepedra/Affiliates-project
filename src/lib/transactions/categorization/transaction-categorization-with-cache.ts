@@ -172,7 +172,8 @@ export async function categorizeTransaction(
       tx.amount,
       tx.transactionDateTime.toISOString(),
       tx.payeeMcc || null,
-      tx.creditDebitType
+      tx.creditDebitType,
+      tx.transactionType || undefined
     );
   } else if (tx.sourceType === "account") {
     result = await accountTransactionCategorization(

@@ -16,9 +16,8 @@ import {
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  creditCardDebitIdentifier,
-  creditCardCreditClassifier,
   creditCardTransactionCategorization,
+  creditCardDebitIdentifier,
 } from "@/lib/transactions/categorization/credit-card-transaction-categorization";
 import { accountTransactionCategorization } from "@/lib/transactions/categorization/account-transaction-categorization";
 import type {
@@ -149,47 +148,49 @@ export default function TesteCategorizadorPage() {
 
         // Lógica específica por tipo de transação
         if (transaction.sourceType === "credit_card") {
-          if (transaction.creditDebitType === "CREDITO") {
-            // Para créditos no cartão: usar creditCardCreditClassifier
-            console.log("💳 Processando crédito no cartão...");
+          // Usar a função unificada creditCardTransactionCategorization
+          // que internamente decide entre creditCardCreditClassifier ou creditCardDebitClassifier
+          console.log(
+            `💳 Processando cartão de crédito (${transaction.creditDebitType})...`
+          );
 
-            const classificationResult = await creditCardCreditClassifier(
-              transaction.transactionName,
-              transaction.transactionType || ""
-            );
-            transaction.classificationResult = classificationResult;
-            transaction.classifierType = "CreditCardCreditClassifier";
-          } else {
-            // Para débitos no cartão: usar agentes existentes
-            const result = await creditCardDebitIdentifier(
+          // Para DÉBITO: obter o identifier para exibir detalhes
+          if (transaction.creditDebitType !== "CREDITO") {
+            const identifierResult = await creditCardDebitIdentifier(
               transaction.transactionName,
               transaction.amount.amount,
               transaction.transactionDateTime,
               transaction.payeeMCC,
               transaction.creditDebitType || "DEBITO"
             );
-            transaction.creditCardDebitIdentifier = result;
+            transaction.creditCardDebitIdentifier = identifierResult;
+          }
 
-            // Categorização completa usando o fluxo: CreditCardDebitIdentifier -> CreditCardDebitClassifier
-            const classificationResult =
-              await creditCardTransactionCategorization(
-                transaction.transactionName,
-                transaction.amount.amount,
-                transaction.transactionDateTime,
-                transaction.payeeMCC,
-                transaction.creditDebitType || "DEBITO"
-              );
-            transaction.classificationResult = classificationResult;
+          const classificationResult =
+            await creditCardTransactionCategorization(
+              transaction.transactionName,
+              transaction.amount.amount,
+              transaction.transactionDateTime,
+              transaction.payeeMCC,
+              transaction.creditDebitType || "DEBITO",
+              transaction.transactionType
+            );
+          transaction.classificationResult = classificationResult;
 
-            // Definir tipo do classificador baseado no nome da transação
+          // Definir tipo do classificador baseado no creditDebitType e nome
+          if (transaction.creditDebitType === "CREDITO") {
+            transaction.classifierType = "CreditCardCreditClassifier";
+          } else {
+            // Para débito, identificar qual classifier específico foi usado
             if (transaction.transactionName.toLowerCase().includes("ifd")) {
-              transaction.classifierType = "CreditCardDebitClassifierIfood";
+              transaction.classifierType = "CreditCardDebitClassifier (iFood)";
             } else if (
               transaction.transactionName.toLowerCase().includes("apple")
             ) {
-              transaction.classifierType = "CreditCardDebitClassifierApple";
+              transaction.classifierType = "CreditCardDebitClassifier (Apple)";
             } else {
-              transaction.classifierType = "CreditCardDebitClassifierGeneric";
+              transaction.classifierType =
+                "CreditCardDebitClassifier (Generic)";
             }
           }
         } else if (transaction.sourceType === "account") {
@@ -570,6 +571,22 @@ export default function TesteCategorizadorPage() {
                                   transaction.creditCardDebitIdentifier
                                     .decision_basis
                                 }
+                              </div>
+                            </div>
+                          ) : transaction.sourceType === "credit_card" &&
+                            transaction.creditDebitType === "CREDITO" ? (
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2">
+                                <Badge
+                                  variant="outline"
+                                  className="text-xs bg-green-50 text-green-700"
+                                >
+                                  Crédito (sem identifier)
+                                </Badge>
+                              </div>
+                              <div className="text-xs text-gray-600">
+                                Categorizado diretamente por regras
+                                determinísticas (cashback, estorno, etc.)
                               </div>
                             </div>
                           ) : transaction.sourceType === "account" &&
