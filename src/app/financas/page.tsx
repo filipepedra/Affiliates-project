@@ -3,13 +3,6 @@
 import { withAuth } from "@/hoc/withAuth";
 import { Layout } from "@/components/layout";
 import { MonthlyExpenses } from "@/components/monthly-expenses";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
 import { getRecentTransactions } from "@/lib/transactions/analysis/date-range";
@@ -41,10 +34,6 @@ function ExpensesPage() {
     useSyncCreditCardTransactions();
   const { isSyncingTransactions, completedTransactions } =
     useSyncTransactions();
-  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
-    null
-  );
-  const [selectedFilter, setSelectedFilter] = useState<string>("all");
   const { allTransactions } = useAllTransactions();
 
   const filteredTransactions = useMemo(() => {
@@ -59,26 +48,8 @@ function ExpensesPage() {
     );
 
     // Choose which transactions to use based on current view
-    const baseTransactions =
-      currentView === "ganhos" ? creditTransactions : debitTransactions;
-
-    if (selectedFilter === "bank") {
-      return baseTransactions.filter(
-        transaction => transaction.type === "bank"
-      );
-    }
-    if (selectedFilter === "credit-card") {
-      return baseTransactions.filter(
-        transaction => transaction.type === "credit-card"
-      );
-    }
-    if (selectedAccountId) {
-      return baseTransactions.filter(
-        transaction => transaction.accountId === selectedAccountId
-      );
-    }
-    return baseTransactions;
-  }, [allTransactions, selectedFilter, selectedAccountId, currentView]);
+    return currentView === "ganhos" ? creditTransactions : debitTransactions;
+  }, [allTransactions, currentView]);
 
   const last6MonthsTransactions = getRecentTransactions(
     filteredTransactions,
@@ -229,50 +200,6 @@ function ExpensesPage() {
               </div>
             </DrawerContent>
           </Drawer>
-
-          <div className="flex gap-2">
-            <Select
-              value={selectedFilter}
-              onValueChange={value => {
-                setSelectedFilter(value);
-                if (value !== "account") {
-                  setSelectedAccountId(null);
-                }
-              }}
-            >
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Filtrar por tipo" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas as transações</SelectItem>
-                <SelectItem value="bank">Conta bancária</SelectItem>
-                <SelectItem value="credit-card">Cartão de crédito</SelectItem>
-                <SelectItem value="account">Por conta específica</SelectItem>
-              </SelectContent>
-            </Select>
-            {selectedFilter === "account" && (
-              <Select
-                value={selectedAccountId || ""}
-                onValueChange={value => setSelectedAccountId(value || null)}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Selecionar conta" />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map(account => (
-                    <SelectItem key={account.id} value={account.id}>
-                      {account.brandName} - {account.branch.number}
-                    </SelectItem>
-                  ))}
-                  {creditCards.map(creditCard => (
-                    <SelectItem key={creditCard.id} value={creditCard.id}>
-                      {creditCard.brandName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
         </div>
 
         {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
