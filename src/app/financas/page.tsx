@@ -22,6 +22,7 @@ import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
+import { CategoryList } from "@/components/category-list";
 import { ChevronsUpDown } from "lucide-react";
 import {
   Drawer,
@@ -293,12 +294,7 @@ function ExpensesPage() {
             )}
 
             <div className="space-y-4">
-              {(isLoading || isLoadingAccounts || isLoadingCreditCards) &&
-              allTransactions.length === 0 ? (
-                <Skeleton className="h-[400px] w-full" />
-              ) : (
-                <RecentTransactionsList transactions={filteredTransactions} />
-              )}
+              <CategoryList />
             </div>
           </>
         ) : currentView === "cartoes" ? (

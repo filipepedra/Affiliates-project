@@ -1,0 +1,269 @@
+"use client";
+
+import {
+  HouseLine,
+  ForkKnife,
+  Carrot,
+  Tote,
+  Car,
+  GraduationCap,
+  Pill,
+  Pizza,
+  HairDryer,
+  Bank,
+  Scales,
+  Popcorn,
+  SuitcaseRolling,
+  Gift,
+  PawPrint,
+  ArrowsClockwise,
+  VideoConference,
+  GridNine,
+  HandArrowDown,
+  Money,
+} from "@phosphor-icons/react";
+
+interface Category {
+  name: string;
+  value: number;
+  percentage: number;
+  icon: React.ComponentType<{ size?: number; weight?: string }>;
+  backgroundColor: string;
+  progressColor: string;
+  progressWidth: number;
+}
+
+const categories: Category[] = [
+  {
+    name: "Moradia",
+    value: 2394.82,
+    percentage: 30,
+    icon: HouseLine,
+    backgroundColor: "#f2d6bb",
+    progressColor: "#f2d6bb",
+    progressWidth: 118,
+  },
+  {
+    name: "Restaurantes e bares",
+    value: 1111.11,
+    percentage: 15,
+    icon: ForkKnife,
+    backgroundColor: "#92b0ea",
+    progressColor: "#92b0ea",
+    progressWidth: 80,
+  },
+  {
+    name: "Mercado",
+    value: 481.57,
+    percentage: 6,
+    icon: Carrot,
+    backgroundColor: "#fc8e94",
+    progressColor: "#fc8e94",
+    progressWidth: 67,
+  },
+  {
+    name: "Compras",
+    value: 469.99,
+    percentage: 6,
+    icon: Tote,
+    backgroundColor: "#7b89be",
+    progressColor: "#7b89be",
+    progressWidth: 30,
+  },
+  {
+    name: "Transporte",
+    value: 401.89,
+    percentage: 5,
+    icon: Car,
+    backgroundColor: "#e39382",
+    progressColor: "#e39382",
+    progressWidth: 28,
+  },
+  {
+    name: "Educação",
+    value: 397.0,
+    percentage: 5,
+    icon: GraduationCap,
+    backgroundColor: "#ffaa99",
+    progressColor: "#ffaa99",
+    progressWidth: 28,
+  },
+  {
+    name: "Saúde",
+    value: 321.48,
+    percentage: 4,
+    icon: Pill,
+    backgroundColor: "#edb37d",
+    progressColor: "#edb37d",
+    progressWidth: 27,
+  },
+  {
+    name: "Delivery de comida",
+    value: 318.92,
+    percentage: 4,
+    icon: Pizza,
+    backgroundColor: "#d86a84",
+    progressColor: "#d86a84",
+    progressWidth: 27,
+  },
+  {
+    name: "Cuidados pessoais",
+    value: 324.0,
+    percentage: 4,
+    icon: HairDryer,
+    backgroundColor: "#a8b6d3",
+    progressColor: "#a8b6d3",
+    progressWidth: 27,
+  },
+  {
+    name: "Serviços financeiros",
+    value: 243.85,
+    percentage: 3,
+    icon: Bank,
+    backgroundColor: "#e9b4b7",
+    progressColor: "#e9b4b7",
+    progressWidth: 20,
+  },
+  {
+    name: "Taxas e tributos",
+    value: 236.71,
+    percentage: 3,
+    icon: Scales,
+    backgroundColor: "#d1e4e2",
+    progressColor: "#d1e4e2",
+    progressWidth: 20,
+  },
+  {
+    name: "Lazer",
+    value: 241.29,
+    percentage: 3,
+    icon: Popcorn,
+    backgroundColor: "#9cddd5",
+    progressColor: "#9cddd5",
+    progressWidth: 20,
+  },
+  {
+    name: "Viagens",
+    value: 239.66,
+    percentage: 3,
+    icon: SuitcaseRolling,
+    backgroundColor: "#c7ad97",
+    progressColor: "#c7ad97",
+    progressWidth: 20,
+  },
+  {
+    name: "Presentes e doações",
+    value: 162.84,
+    percentage: 2,
+    icon: Gift,
+    backgroundColor: "#ebd0b9",
+    progressColor: "#ebd0b9",
+    progressWidth: 12,
+  },
+  {
+    name: "Pets",
+    value: 159.99,
+    percentage: 2,
+    icon: PawPrint,
+    backgroundColor: "#c8d6c2",
+    progressColor: "#c8d6c2",
+    progressWidth: 12,
+  },
+  {
+    name: "Assinaturas",
+    value: 163.0,
+    percentage: 2,
+    icon: ArrowsClockwise,
+    backgroundColor: "#e4d8e3",
+    progressColor: "#e4d8e3",
+    progressWidth: 12,
+  },
+  {
+    name: "Serviços",
+    value: 164.08,
+    percentage: 2,
+    icon: VideoConference,
+    backgroundColor: "#cdb3ca",
+    progressColor: "#cdb3ca",
+    progressWidth: 12,
+  },
+  {
+    name: "Outros gastos",
+    value: 159.52,
+    percentage: 2,
+    icon: GridNine,
+    backgroundColor: "#d9d9d9",
+    progressColor: "#d9d9d9",
+    progressWidth: 12,
+  },
+  {
+    name: "Transferências",
+    value: 159.52,
+    percentage: 2,
+    icon: HandArrowDown,
+    backgroundColor: "#d9d9d9",
+    progressColor: "#d9d9d9",
+    progressWidth: 12,
+  },
+  {
+    name: "Saques",
+    value: 80.0,
+    percentage: 1,
+    icon: Money,
+    backgroundColor: "#95b787",
+    progressColor: "#95b787",
+    progressWidth: 9,
+  },
+];
+
+export function CategoryList() {
+  return (
+    <div className="flex flex-col gap-8">
+      {categories.map((category, index) => {
+        const Icon = category.icon;
+        return (
+          <div key={index} className="flex items-start gap-4">
+            {/* Icon Circle */}
+            <div
+              className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
+              style={{ backgroundColor: category.backgroundColor }}
+            >
+              <Icon size={24} weight="regular" className="text-black" />
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-start justify-between gap-4 mb-1.5">
+                <div className="flex flex-col gap-1">
+                  <p className="font-semibold text-sm text-black">
+                    {category.name}
+                  </p>
+                  {/* Progress Bar */}
+                  <div
+                    className="h-[9px] rounded-lg"
+                    style={{
+                      backgroundColor: category.progressColor,
+                      width: `${category.progressWidth}px`,
+                    }}
+                  />
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="font-semibold text-sm text-black whitespace-nowrap">
+                    R$
+                    {category.value.toLocaleString("pt-BR", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </p>
+                  <p className="font-medium text-xs text-black opacity-50 whitespace-nowrap">
+                    {category.percentage}%
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
