@@ -5,7 +5,11 @@ import { Layout } from "@/components/layout";
 import { MonthlyExpenses } from "@/components/monthly-expenses";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
-import { getRecentTransactions } from "@/lib/transactions/analysis/date-range";
+import {
+  useUnifiedTransactions,
+  useUnifiedTransactionsForMonth,
+} from "@/hooks/use-unified-transactions";
+// Removido: getRecentTransactions não é mais usado com dados dinâmicos
 import { useMemo, useState } from "react";
 import { subMonths, startOfMonth, isSameMonth } from "date-fns";
 import { Progress } from "@/components/ui/progress";
@@ -36,29 +40,40 @@ function ExpensesPage() {
     useSyncTransactions();
   const { allTransactions } = useAllTransactions();
 
-  const filteredTransactions = useMemo(() => {
-    // Filter only debit transactions (outgoing/saídas) for expenses
-    const debitTransactions = allTransactions.filter(
-      transaction => transaction.creditDebitType === "DEBITO"
-    );
+  // Estados para mês selecionado
+  const [selectedExpenseMonth, setSelectedExpenseMonth] = useState(5); // Mês atual
+  const [selectedIncomeMonth, setSelectedIncomeMonth] = useState(5); // Mês atual
 
-    // Filter only credit transactions (incoming/entradas) for gains
-    const creditTransactions = allTransactions.filter(
-      transaction => transaction.creditDebitType === "CREDITO"
-    );
+  // Hooks para dados unificados
+  const { data: expenseData } = useUnifiedTransactions("expenses");
+  const { data: incomeData } = useUnifiedTransactions("income");
 
-    // Choose which transactions to use based on current view
-    return currentView === "ganhos" ? creditTransactions : debitTransactions;
-  }, [allTransactions, currentView]);
-
-  const last6MonthsTransactions = getRecentTransactions(
-    filteredTransactions,
-    180
+  // Dados do mês selecionado
+  const { data: selectedExpenseCategories } = useUnifiedTransactionsForMonth(
+    "expenses",
+    selectedExpenseMonth
   );
-  const monthlyExpenses = last6MonthsTransactions.map(transaction => ({
-    date: transaction.dateTime,
-    total: transaction.amount,
-  }));
+  const { data: selectedIncomeCategories } = useUnifiedTransactionsForMonth(
+    "income",
+    selectedIncomeMonth
+  );
+
+  // Removido: filteredTransactions não é mais usado com dados dinâmicos
+
+  // Removido: monthlyExpenses não é mais usado com dados dinâmicos
+
+  // Processar dados para gráficos dinâmicos
+  const expenseChartData =
+    expenseData?.monthlyTotals.map(item => ({
+      date: item.month,
+      total: item.total,
+    })) || [];
+
+  const incomeChartData =
+    incomeData?.monthlyTotals.map(item => ({
+      date: item.month,
+      total: item.total,
+    })) || [];
 
   // Calculate monthly results (entradas - saídas)
   const monthlyResults = useMemo(() => {
@@ -82,7 +97,7 @@ function ExpensesPage() {
         const amount =
           typeof transaction.amount === "number"
             ? transaction.amount
-            : (transaction.amount as any).amount;
+            : (transaction.amount as { amount: number }).amount;
         if (transaction.creditDebitType === "CREDITO") {
           last6Months[monthIndex].total += amount;
         } else if (transaction.creditDebitType === "DEBITO") {
@@ -208,12 +223,21 @@ function ExpensesPage() {
 
         {currentView === "financas" ? (
           <>
-            {monthlyExpenses.length > 0 && (
-              <MonthlyExpenses expenses={monthlyExpenses} />
+            {expenseChartData.length > 0 && (
+              <MonthlyExpenses
+                expenses={expenseChartData}
+                selectedMonth={selectedExpenseMonth}
+                onMonthSelect={monthIndex =>
+                  setSelectedExpenseMonth(monthIndex)
+                }
+              />
             )}
 
             <div className="space-y-4">
-              <CategoryList />
+              <CategoryList
+                categories={selectedExpenseCategories}
+                type="expenses"
+              />
             </div>
           </>
         ) : currentView === "cartoes" ? (
@@ -281,12 +305,20 @@ function ExpensesPage() {
           </div>
         ) : currentView === "ganhos" ? (
           <>
-            {monthlyExpenses.length > 0 && (
-              <MonthlyExpenses expenses={monthlyExpenses} type="gains" />
+            {incomeChartData.length > 0 && (
+              <MonthlyExpenses
+                expenses={incomeChartData}
+                type="gains"
+                selectedMonth={selectedIncomeMonth}
+                onMonthSelect={monthIndex => setSelectedIncomeMonth(monthIndex)}
+              />
             )}
 
             <div className="space-y-4">
-              <CategoryList type="income" />
+              <CategoryList
+                categories={selectedIncomeCategories}
+                type="income"
+              />
             </div>
           </>
         ) : currentView === "resultado" ? (

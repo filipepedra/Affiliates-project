@@ -52,7 +52,7 @@ const expenseCategories: Category[] = [
     icon: ForkKnife,
     backgroundColor: "#92b0ea",
     progressColor: "#92b0ea",
-    progressWidth: 80,
+    progressWidth: 30,
   },
   {
     name: "Mercado",
@@ -136,7 +136,7 @@ const expenseCategories: Category[] = [
     progressWidth: 20,
   },
   {
-    name: "Lazer",
+    name: "Lazer e cultura",
     value: 241.29,
     percentage: 3,
     icon: Popcorn,
@@ -194,15 +194,6 @@ const expenseCategories: Category[] = [
     value: 159.52,
     percentage: 2,
     icon: GridNine,
-    backgroundColor: "#d9d9d9",
-    progressColor: "#d9d9d9",
-    progressWidth: 12,
-  },
-  {
-    name: "Transferências",
-    value: 159.52,
-    percentage: 2,
-    icon: HandArrowDown,
     backgroundColor: "#d9d9d9",
     progressColor: "#d9d9d9",
     progressWidth: 12,
@@ -268,21 +259,216 @@ const incomeCategories: Category[] = [
 
 interface CategoryListProps {
   type?: "expenses" | "income";
+  categories?: Array<{ name: string; value: number; percentage: number }>;
 }
 
-export function CategoryList({ type = "expenses" }: CategoryListProps) {
-  const categories = type === "income" ? incomeCategories : expenseCategories;
+// Mapeamento de ícones para categorias dinâmicas
+const getCategoryIcon = (categoryName: string): React.ComponentType<any> => {
+  const iconMap: Record<string, React.ComponentType<any>> = {
+    // Gastos
+    Moradia: HouseLine,
+    "Restaurantes e bares": ForkKnife,
+    Mercado: Carrot,
+    Compras: Tote,
+    Transporte: Car,
+    Educação: GraduationCap,
+    Saúde: Pill,
+    "Delivery de comida": Pizza,
+    "Cuidados pessoais": HairDryer,
+    "Serviços financeiros": Bank,
+    "Taxas e tributos": Scales,
+    "Lazer e cultura": Popcorn,
+    Viagens: SuitcaseRolling,
+    "Presentes e doações": Gift,
+    Pets: PawPrint,
+    Assinaturas: ArrowsClockwise,
+    Serviços: VideoConference,
+    Saques: Money,
+    "Outros gastos": GridNine,
+
+    // Entradas
+    "Salário e renda": BuildingOffice,
+    Rendimentos: CurrencyCircleDollar,
+    "Transferências recebidas": HandArrowDown,
+    "Cashback e pontos": Money,
+    "Outras entradas": GridNine,
+  };
+
+  return iconMap[categoryName] || GridNine;
+};
+
+const getCategoryColors = (categoryName: string) => {
+  const colorMap: Record<
+    string,
+    { backgroundColor: string; progressColor: string; progressWidth: number }
+  > = {
+    // Gastos - Cores exatas do Figma
+    Moradia: {
+      backgroundColor: "#f2d6bb",
+      progressColor: "#f2d6bb",
+      progressWidth: 118, // Valor exato do Figma
+    },
+    "Restaurantes e bares": {
+      backgroundColor: "#92b0ea",
+      progressColor: "#92b0ea",
+      progressWidth: 30, // Valor exato do Figma
+    },
+    Mercado: {
+      backgroundColor: "#fc8e94", // Cor correta do Figma
+      progressColor: "#fc8e94",
+      progressWidth: 67, // Valor exato do Figma
+    },
+    Compras: {
+      backgroundColor: "#7b89be", // Cor correta do Figma
+      progressColor: "#7b89be",
+      progressWidth: 30, // Valor exato do Figma
+    },
+    Transporte: {
+      backgroundColor: "#e39382", // Cor correta do Figma
+      progressColor: "#e39382",
+      progressWidth: 28, // Valor exato do Figma
+    },
+    Educação: {
+      backgroundColor: "#ffaa99", // Cor correta do Figma
+      progressColor: "#ffaa99",
+      progressWidth: 28, // Valor exato do Figma
+    },
+    Saúde: {
+      backgroundColor: "#edb37d", // Cor correta do Figma
+      progressColor: "#edb37d",
+      progressWidth: 27, // Valor exato do Figma
+    },
+    "Delivery de comida": {
+      backgroundColor: "#d86a84", // Cor correta do Figma
+      progressColor: "#d86a84",
+      progressWidth: 27, // Valor exato do Figma
+    },
+    "Cuidados pessoais": {
+      backgroundColor: "#a8b6d3", // Cor correta do Figma
+      progressColor: "#a8b6d3",
+      progressWidth: 27, // Valor exato do Figma
+    },
+    "Serviços financeiros": {
+      backgroundColor: "#e9b4b7", // Cor correta do Figma
+      progressColor: "#e9b4b7",
+      progressWidth: 20, // Valor exato do Figma
+    },
+    "Taxas e tributos": {
+      backgroundColor: "#d1e4e2",
+      progressColor: "#d1e4e2",
+      progressWidth: 20, // Valor exato do Figma
+    },
+    "Lazer e cultura": {
+      backgroundColor: "#9cddd5",
+      progressColor: "#9cddd5",
+      progressWidth: 20, // Valor exato do Figma
+    },
+    Viagens: {
+      backgroundColor: "#c7ad97", // Cor correta do Figma
+      progressColor: "#c7ad97",
+      progressWidth: 20, // Valor exato do Figma
+    },
+    "Presentes e doações": {
+      backgroundColor: "#ebd0b9", // Cor correta do Figma
+      progressColor: "#ebd0b9",
+      progressWidth: 12, // Valor exato do Figma
+    },
+    Pets: {
+      backgroundColor: "#c8d6c2", // Cor correta do Figma
+      progressColor: "#c8d6c2",
+      progressWidth: 12, // Valor exato do Figma
+    },
+    Assinaturas: {
+      backgroundColor: "#e4d8e3", // Cor correta do Figma
+      progressColor: "#e4d8e3",
+      progressWidth: 12, // Valor exato do Figma
+    },
+    Serviços: {
+      backgroundColor: "#cdb3ca", // Cor correta do Figma
+      progressColor: "#cdb3ca",
+      progressWidth: 12, // Valor exato do Figma
+    },
+    Saques: {
+      backgroundColor: "#95b787",
+      progressColor: "#95b787",
+      progressWidth: 9, // Valor exato do Figma
+    },
+    "Outros gastos": {
+      backgroundColor: "#d9d9d9", // Cor correta do Figma
+      progressColor: "#d9d9d9",
+      progressWidth: 12, // Valor exato do Figma
+    },
+
+    // Entradas - Cores exatas do Figma
+    "Salário e renda": {
+      backgroundColor: "#d9d9d9",
+      progressColor: "#d9d9d9",
+      progressWidth: 73, // Valor exato do Figma
+    },
+    Rendimentos: {
+      backgroundColor: "#7b89be",
+      progressColor: "#7b89be",
+      progressWidth: 38, // Valor exato do Figma
+    },
+    "Transferências recebidas": {
+      backgroundColor: "#a8b6d3",
+      progressColor: "#a8b6d3",
+      progressWidth: 38, // Valor exato do Figma
+    },
+    "Cashback e pontos": {
+      backgroundColor: "#aecca1",
+      progressColor: "#aecca1",
+      progressWidth: 12, // Valor exato do Figma
+    },
+    "Outras entradas": {
+      backgroundColor: "#d9d9d9",
+      progressColor: "#d9d9d9",
+      progressWidth: 12, // Valor exato do Figma
+    },
+  };
+
+  return (
+    colorMap[categoryName] || {
+      backgroundColor: "#d1e4e2",
+      progressColor: "#d1e4e2",
+      progressWidth: 40,
+    }
+  );
+};
+
+export function CategoryList({
+  type = "expenses",
+  categories: dynamicCategories,
+}: CategoryListProps) {
+  // Se categories dinâmicas foram fornecidas, usar elas; senão, usar hardcoded
+  const isDynamic = !!dynamicCategories;
+  const categories = isDynamic
+    ? dynamicCategories
+    : type === "income"
+      ? incomeCategories
+      : expenseCategories;
 
   return (
     <div className="flex flex-col gap-8">
       {categories.map((category, index) => {
-        const Icon = category.icon;
+        // Para dados dinâmicos, usar mapeamentos; para hardcoded, usar propriedades existentes
+        const Icon = isDynamic
+          ? getCategoryIcon(category.name)
+          : (category as Category).icon;
+        const colors = isDynamic
+          ? getCategoryColors(category.name)
+          : {
+              backgroundColor: (category as Category).backgroundColor,
+              progressColor: (category as Category).progressColor,
+              progressWidth: (category as Category).progressWidth,
+            };
+
         return (
           <div key={index} className="flex items-start gap-4">
             {/* Icon Circle */}
             <div
               className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
-              style={{ backgroundColor: category.backgroundColor }}
+              style={{ backgroundColor: colors.backgroundColor }}
             >
               <Icon size={24} weight="regular" className="text-black" />
             </div>
@@ -298,8 +484,8 @@ export function CategoryList({ type = "expenses" }: CategoryListProps) {
                   <div
                     className="h-[9px] rounded-lg"
                     style={{
-                      backgroundColor: category.progressColor,
-                      width: `${category.progressWidth}px`,
+                      backgroundColor: colors.progressColor,
+                      width: `${colors.progressWidth}px`,
                     }}
                   />
                 </div>

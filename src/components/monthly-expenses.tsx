@@ -27,6 +27,8 @@ interface MonthlyExpensesProps {
   expenses: { date: Date | string; total: number }[];
   months?: number;
   type?: "expenses" | "gains" | "result";
+  selectedMonth?: number;
+  onMonthSelect?: (monthIndex: number, monthData: any) => void;
 }
 
 function getLastXMonthsExpenses(
@@ -78,6 +80,8 @@ export function MonthlyExpenses({
   expenses,
   months = 6,
   type = "expenses",
+  selectedMonth = 5, // Default: mês atual (último mês)
+  onMonthSelect,
 }: MonthlyExpensesProps) {
   const data = getLastXMonthsExpenses(expenses, months);
   console.log("MonthlyExpenses", { data, expenses });
@@ -91,6 +95,16 @@ export function MonthlyExpenses({
   const chartConfig = getChartConfig(type);
   const isGains = type === "gains";
   const isResult = type === "result";
+
+  // Handle bar click
+  const handleBarClick = (data: any, index: number) => {
+    if (onMonthSelect && data) {
+      onMonthSelect(index, data);
+    }
+  };
+
+  // Get selected month total
+  const selectedMonthTotal = data[selectedMonth]?.total || 0;
 
   return (
     <Card>
@@ -132,11 +146,16 @@ export function MonthlyExpenses({
                 );
               }}
             />
-            <Bar dataKey="total" radius={8}>
+            <Bar dataKey="total" radius={8} onClick={handleBarClick}>
               {data.map((entry, index) => (
                 <Cell
                   key={`cell-${index}`}
-                  fill={entry.total < 0 ? "#ef4444" : "hsl(var(--primary))"}
+                  fill={
+                    index === selectedMonth
+                      ? "hsl(var(--primary))"
+                      : "hsl(var(--secondary))"
+                  }
+                  style={{ cursor: onMonthSelect ? "pointer" : "default" }}
                 />
               ))}
             </Bar>
@@ -158,11 +177,7 @@ export function MonthlyExpenses({
         </div>
         <div className="flex-col items-end gap-2">
           <div className="leading-none font-medium text-base text-right mb-1">
-            {isGains
-              ? "Entradas mensais"
-              : isResult
-                ? "Resultados mensais"
-                : "Gastos mensais"}
+            {formatCurrency(selectedMonthTotal)}
           </div>
           <div className="text-muted-foreground leading-none text-right">
             {isGains
