@@ -155,11 +155,9 @@ export function BankAccountsOverview() {
                   </div>
                 </div>
 
-                {/* Despesas */}
+                {/* Gastos */}
                 <div className="flex flex-col">
-                  <span className="text-muted-foreground text-sm">
-                    Despesas
-                  </span>
+                  <span className="text-muted-foreground text-sm">Gastos</span>
                   <div className="flex items-center gap-1">
                     <TrendingDown className="h-4 w-4 text-red-500" />
                     <span className="text-red-500 font-medium text-sm">

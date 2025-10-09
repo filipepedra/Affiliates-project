@@ -226,7 +226,7 @@ export function ChatInterface() {
                   </h4>
                   <ul className="space-y-2 text-gray-600">
                     <li>• &ldquo;Analise meus gastos de dezembro&rdquo;</li>
-                    <li>• &ldquo;Quais são minhas maiores despesas?&rdquo;</li>
+                    <li>• &ldquo;Quais são meus maiores gastos?&rdquo;</li>
                     <li>• &ldquo;Como posso economizar mais?&rdquo;</li>
                   </ul>
                 </div>

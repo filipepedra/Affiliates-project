@@ -159,7 +159,7 @@ function ExpensesPage() {
               <div className="flex items-center gap-1 cursor-pointer">
                 <h1 className="text-3xl font-semibold tracking-tight">
                   {currentView === "financas"
-                    ? "Despesas"
+                    ? "Gastos"
                     : currentView === "cartoes"
                       ? "Cartões"
                       : currentView === "contas"
@@ -182,7 +182,7 @@ function ExpensesPage() {
                       className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
                       onClick={() => handleViewChange("financas")}
                     >
-                      Despesas
+                      Gastos
                     </button>
                   </DrawerClose>
                 )}

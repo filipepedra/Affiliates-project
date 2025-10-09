@@ -1,7 +1,7 @@
 /**
- * Categorias de despesas centralizadas para o sistema Teller
+ * Categorias de gastos centralizadas para o sistema Teller
  *
- * Este arquivo é a fonte única de verdade para todas as categorias de despesas.
+ * Este arquivo é a fonte única de verdade para todas as categorias de gastos.
  * Qualquer mudança aqui será refletida automaticamente em todo o sistema.
  */
 
