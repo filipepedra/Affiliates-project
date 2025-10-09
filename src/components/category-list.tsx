@@ -260,10 +260,14 @@ const incomeCategories: Category[] = [
 interface CategoryListProps {
   type?: "expenses" | "income";
   categories?: Array<{ name: string; value: number; percentage: number }>;
+  onCategoryClick?: (categoryName: string) => void;
+  selectedCategory?: string | null;
 }
 
 // Mapeamento de ícones para categorias dinâmicas
-const getCategoryIcon = (categoryName: string): React.ComponentType<any> => {
+export const getCategoryIcon = (
+  categoryName: string
+): React.ComponentType<any> => {
   const iconMap: Record<string, React.ComponentType<any>> = {
     // Gastos
     Moradia: HouseLine,
@@ -297,7 +301,7 @@ const getCategoryIcon = (categoryName: string): React.ComponentType<any> => {
   return iconMap[categoryName] || GridNine;
 };
 
-const getCategoryColors = (categoryName: string) => {
+export const getCategoryColors = (categoryName: string) => {
   const colorMap: Record<
     string,
     { backgroundColor: string; progressColor: string; progressWidth: number }
@@ -439,6 +443,8 @@ const getCategoryColors = (categoryName: string) => {
 export function CategoryList({
   type = "expenses",
   categories: dynamicCategories,
+  onCategoryClick,
+  selectedCategory = null,
 }: CategoryListProps) {
   // Se categories dinâmicas foram fornecidas, usar elas; senão, usar hardcoded
   const isDynamic = !!dynamicCategories;
@@ -447,6 +453,11 @@ export function CategoryList({
     : type === "income"
       ? incomeCategories
       : expenseCategories;
+
+  // Se uma categoria está selecionada, não mostrar nada (header agora está no topo da página)
+  if (selectedCategory) {
+    return null;
+  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -464,7 +475,11 @@ export function CategoryList({
             };
 
         return (
-          <div key={index} className="flex items-start gap-4">
+          <div
+            key={index}
+            className="flex items-start gap-4 cursor-pointer hover:bg-gray-50 transition-colors rounded-lg p-2 -mx-2"
+            onClick={() => onCategoryClick?.(category.name)}
+          >
             {/* Icon Circle */}
             <div
               className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"

@@ -29,6 +29,8 @@ interface MonthlyExpensesProps {
   type?: "expenses" | "gains" | "result";
   selectedMonth?: number;
   onMonthSelect?: (monthIndex: number, monthData: any) => void;
+  categoryMonthlyAverage?: number;
+  categoryMonthTotal?: number;
 }
 
 function getLastXMonthsExpenses(
@@ -82,6 +84,8 @@ export function MonthlyExpenses({
   type = "expenses",
   selectedMonth = 5, // Default: mês atual (último mês)
   onMonthSelect,
+  categoryMonthlyAverage,
+  categoryMonthTotal,
 }: MonthlyExpensesProps) {
   const data = getLastXMonthsExpenses(expenses, months);
   console.log("MonthlyExpenses", { data, expenses });
@@ -105,6 +109,14 @@ export function MonthlyExpenses({
 
   // Get selected month total
   const selectedMonthTotal = data[selectedMonth]?.total || 0;
+
+  // Use category values if provided
+  const displayAverage =
+    categoryMonthlyAverage !== undefined
+      ? categoryMonthlyAverage
+      : averageExpense;
+  const displayMonthTotal =
+    categoryMonthTotal !== undefined ? categoryMonthTotal : selectedMonthTotal;
 
   return (
     <Card>
@@ -165,7 +177,7 @@ export function MonthlyExpenses({
       <CardFooter className="flex justify-between items-start gap-2 text-sm">
         <div className="flex-col items-start gap-2">
           <div className="leading-none font-medium text-base mb-1">
-            {formatCurrency(averageExpense)}
+            {formatCurrency(displayAverage)}
           </div>
           <div className="text-muted-foreground leading-none">
             {isGains
@@ -177,7 +189,7 @@ export function MonthlyExpenses({
         </div>
         <div className="flex-col items-end gap-2">
           <div className="leading-none font-medium text-base text-right mb-1">
-            {formatCurrency(selectedMonthTotal)}
+            {formatCurrency(displayMonthTotal)}
           </div>
           <div className="text-muted-foreground leading-none text-right">
             {isGains

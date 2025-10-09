@@ -43,3 +43,20 @@ export function normalizeCategoryName(dbName: string): string {
 export function normalizeCategoryList(categories: string[]): string[] {
   return categories.map(normalizeCategoryName);
 }
+
+/**
+ * Converte nome de exibição para nome do banco (reverso da normalização)
+ * @param displayName Nome normalizado de exibição
+ * @returns Nome da categoria no banco de dados
+ */
+export function denormalizeCategoryName(displayName: string): string {
+  if (!displayName) return "";
+
+  // Procurar o nome original no mapeamento
+  const dbName = Object.entries(CATEGORY_NAME_MAPPING).find(
+    ([_, normalized]) => normalized === displayName
+  )?.[0];
+
+  // Se encontrou mapeamento reverso, retornar; senão, retornar o nome original
+  return dbName || displayName;
+}

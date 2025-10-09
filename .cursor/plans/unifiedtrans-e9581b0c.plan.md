@@ -1,4 +1,5 @@
 <!-- e9581b0c-c6b6-41ff-9210-5b255ab34215 6d7c1951-08cc-4d19-9583-a636015cfa5b -->
+
 # Implementar Dados Dinâmicos de UnifiedTransactions
 
 ## 1. Criar API endpoint para UnifiedTransactions filtradas
@@ -43,7 +44,7 @@ Modificar `src/components/monthly-expenses.tsx`:
 
 - Adicionar estado `selectedMonthIndex` (default: índice do mês atual = 5)
 - Adicionar prop `onMonthSelect?: (monthIndex: number, monthData: any) => void`
-- Adicionar prop `selectedMonth?: number` 
+- Adicionar prop `selectedMonth?: number`
 - Modificar `<Bar>` para incluir onClick handler
 - Atualizar cores das células: `hsl(var(--primary))` para selecionado, `hsl(var(--secondary))` para não selecionados
 - Calcular e exibir valor total do mês selecionado no footer direito (substituir texto estático)

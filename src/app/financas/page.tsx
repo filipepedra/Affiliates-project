@@ -9,6 +9,11 @@ import {
   useUnifiedTransactions,
   useUnifiedTransactionsForMonth,
 } from "@/hooks/use-unified-transactions";
+import { useCategoryTransactions } from "@/hooks/use-category-transactions";
+import { CategoryTransactionList } from "@/components/category-transaction-list";
+import { getCategoryIcon, getCategoryColors } from "@/components/category-list";
+import { X } from "lucide-react";
+import React from "react";
 // Removido: getRecentTransactions não é mais usado com dados dinâmicos
 import { useMemo, useState } from "react";
 import { subMonths, startOfMonth, isSameMonth } from "date-fns";
@@ -44,6 +49,14 @@ function ExpensesPage() {
   const [selectedExpenseMonth, setSelectedExpenseMonth] = useState(5); // Mês atual
   const [selectedIncomeMonth, setSelectedIncomeMonth] = useState(5); // Mês atual
 
+  // Estados para categoria selecionada
+  const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<
+    string | null
+  >(null);
+  const [selectedIncomeCategory, setSelectedIncomeCategory] = useState<
+    string | null
+  >(null);
+
   // Hooks para dados unificados
   const { data: expenseData } = useUnifiedTransactions("expenses");
   const { data: incomeData } = useUnifiedTransactions("income");
@@ -56,6 +69,29 @@ function ExpensesPage() {
   const { data: selectedIncomeCategories } = useUnifiedTransactionsForMonth(
     "income",
     selectedIncomeMonth
+  );
+
+  // Dados da categoria selecionada
+  const {
+    transactions: expenseCategoryTransactions,
+    monthlyAverage: expenseCategoryAvg,
+    monthTotal: expenseCategoryMonthTotal,
+    monthlyData: expenseCategoryMonthlyData,
+  } = useCategoryTransactions(
+    "expenses",
+    selectedExpenseMonth,
+    selectedExpenseCategory
+  );
+
+  const {
+    transactions: incomeCategoryTransactions,
+    monthlyAverage: incomeCategoryAvg,
+    monthTotal: incomeCategoryMonthTotal,
+    monthlyData: incomeCategoryMonthlyData,
+  } = useCategoryTransactions(
+    "income",
+    selectedIncomeMonth,
+    selectedIncomeCategory
   );
 
   // Removido: filteredTransactions não é mais usado com dados dinâmicos
@@ -134,6 +170,34 @@ function ExpensesPage() {
     view: "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
   ) => {
     setCurrentView(view);
+    // Resetar categorias selecionadas ao trocar de view
+    setSelectedExpenseCategory(null);
+    setSelectedIncomeCategory(null);
+  };
+
+  // Handler para clique em categoria
+  const handleExpenseCategoryClick = (categoryName: string) => {
+    if (selectedExpenseCategory === categoryName) {
+      setSelectedExpenseCategory(null);
+    } else {
+      setSelectedExpenseCategory(categoryName);
+    }
+    // Scroll para o topo após mudança de estado
+    setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }, 100);
+  };
+
+  const handleIncomeCategoryClick = (categoryName: string) => {
+    if (selectedIncomeCategory === categoryName) {
+      setSelectedIncomeCategory(null);
+    } else {
+      setSelectedIncomeCategory(categoryName);
+    }
+    // Scroll para o topo após mudança de estado
+    setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }, 100);
   };
 
   return (
@@ -217,18 +281,99 @@ function ExpensesPage() {
           </Drawer>
         </div>
 
+        {/* Caixa da categoria selecionada - aparece abaixo do título */}
+        {currentView === "financas" && selectedExpenseCategory && (
+          <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
+            <div className="flex items-center gap-4">
+              {/* Icon Circle */}
+              <div
+                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
+                style={{
+                  backgroundColor: getCategoryColors(selectedExpenseCategory)
+                    .backgroundColor,
+                }}
+              >
+                {React.createElement(getCategoryIcon(selectedExpenseCategory), {
+                  size: 24,
+                  weight: "regular",
+                  className: "text-black",
+                })}
+              </div>
+              <p className="font-semibold text-lg text-black">
+                {selectedExpenseCategory}
+              </p>
+            </div>
+            {/* X Button */}
+            <button
+              onClick={() =>
+                handleExpenseCategoryClick(selectedExpenseCategory)
+              }
+              className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              aria-label="Voltar para categorias"
+            >
+              <X className="h-6 w-6 text-black" />
+            </button>
+          </div>
+        )}
+
+        {currentView === "ganhos" && selectedIncomeCategory && (
+          <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
+            <div className="flex items-center gap-4">
+              {/* Icon Circle */}
+              <div
+                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
+                style={{
+                  backgroundColor: getCategoryColors(selectedIncomeCategory)
+                    .backgroundColor,
+                }}
+              >
+                {React.createElement(getCategoryIcon(selectedIncomeCategory), {
+                  size: 24,
+                  weight: "regular",
+                  className: "text-black",
+                })}
+              </div>
+              <p className="font-semibold text-lg text-black">
+                {selectedIncomeCategory}
+              </p>
+            </div>
+            {/* X Button */}
+            <button
+              onClick={() => handleIncomeCategoryClick(selectedIncomeCategory)}
+              className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              aria-label="Voltar para categorias"
+            >
+              <X className="h-6 w-6 text-black" />
+            </button>
+          </div>
+        )}
+
         {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
           <Progress value={progress} className="w-full" />
         )}
 
         {currentView === "financas" ? (
           <>
-            {expenseChartData.length > 0 && (
+            {(selectedExpenseCategory
+              ? expenseCategoryMonthlyData.length > 0
+              : expenseChartData.length > 0) && (
               <MonthlyExpenses
-                expenses={expenseChartData}
+                expenses={
+                  selectedExpenseCategory
+                    ? expenseCategoryMonthlyData
+                    : expenseChartData
+                }
                 selectedMonth={selectedExpenseMonth}
                 onMonthSelect={monthIndex =>
                   setSelectedExpenseMonth(monthIndex)
+                }
+                categoryMonthlyAverage={
+                  selectedExpenseCategory ? expenseCategoryAvg : undefined
+                }
+                categoryMonthTotal={
+                  selectedExpenseCategory
+                    ? expenseCategoryMonthTotal
+                    : undefined
                 }
               />
             )}
@@ -237,7 +382,14 @@ function ExpensesPage() {
               <CategoryList
                 categories={selectedExpenseCategories}
                 type="expenses"
+                onCategoryClick={handleExpenseCategoryClick}
+                selectedCategory={selectedExpenseCategory}
               />
+              {selectedExpenseCategory && (
+                <CategoryTransactionList
+                  transactions={expenseCategoryTransactions}
+                />
+              )}
             </div>
           </>
         ) : currentView === "cartoes" ? (
@@ -305,12 +457,24 @@ function ExpensesPage() {
           </div>
         ) : currentView === "ganhos" ? (
           <>
-            {incomeChartData.length > 0 && (
+            {(selectedIncomeCategory
+              ? incomeCategoryMonthlyData.length > 0
+              : incomeChartData.length > 0) && (
               <MonthlyExpenses
-                expenses={incomeChartData}
+                expenses={
+                  selectedIncomeCategory
+                    ? incomeCategoryMonthlyData
+                    : incomeChartData
+                }
                 type="gains"
                 selectedMonth={selectedIncomeMonth}
                 onMonthSelect={monthIndex => setSelectedIncomeMonth(monthIndex)}
+                categoryMonthlyAverage={
+                  selectedIncomeCategory ? incomeCategoryAvg : undefined
+                }
+                categoryMonthTotal={
+                  selectedIncomeCategory ? incomeCategoryMonthTotal : undefined
+                }
               />
             )}
 
@@ -318,7 +482,14 @@ function ExpensesPage() {
               <CategoryList
                 categories={selectedIncomeCategories}
                 type="income"
+                onCategoryClick={handleIncomeCategoryClick}
+                selectedCategory={selectedIncomeCategory}
               />
+              {selectedIncomeCategory && (
+                <CategoryTransactionList
+                  transactions={incomeCategoryTransactions}
+                />
+              )}
             </div>
           </>
         ) : currentView === "resultado" ? (

@@ -9,6 +9,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const creditDebitType = searchParams.get("type"); // "DEBITO" ou "CREDITO"
+    const category = searchParams.get("category"); // Categoria opcional para drill-down
 
     // Validar parâmetro type
     if (!creditDebitType || !["DEBITO", "CREDITO"].includes(creditDebitType)) {
@@ -52,25 +53,63 @@ export async function GET(request: NextRequest) {
     );
 
     // Buscar transações filtradas
+    const whereClause: any = {
+      userId: user.id,
+      creditDebitType: creditDebitType,
+      sameHolder: false,
+      isBillPayment: false,
+      isInvestment: false,
+      monthYear: {
+        gte: sixMonthsAgoStr,
+      },
+    };
+
+    // Adicionar filtro de categoria se fornecido
+    if (category) {
+      whereClause.category = category;
+    }
+
     const transactions = await prisma.unifiedTransactions.findMany({
-      where: {
-        userId: user.id,
-        creditDebitType: creditDebitType,
-        sameHolder: false,
-        isBillPayment: false,
-        isInvestment: false,
-        monthYear: {
-          gte: sixMonthsAgoStr,
-        },
-      },
-      select: {
-        amount: true,
-        monthYear: true,
-        category: true,
-      },
+      where: whereClause,
+      select: category
+        ? {
+            // Se busca por categoria, retornar dados completos das transações
+            id: true,
+            transactionName: true,
+            amount: true,
+            transactionDateTime: true,
+            category: true,
+            creditDebitType: true,
+            monthYear: true,
+          }
+        : {
+            // Senão, retornar apenas agregados
+            amount: true,
+            monthYear: true,
+            category: true,
+          },
+      orderBy: category ? { transactionDateTime: "desc" } : undefined,
     });
 
     console.log(`✅ Encontradas ${transactions.length} transações unificadas`);
+
+    // Se categoria foi especificada, retornar lista de transações
+    if (category) {
+      return NextResponse.json({
+        success: true,
+        data: {
+          transactions: transactions.map(t => ({
+            id: (t as any).id,
+            transactionName: (t as any).transactionName,
+            amount: Math.abs(t.amount),
+            transactionDateTime: (t as any).transactionDateTime,
+            category: t.category,
+            creditDebitType: (t as any).creditDebitType,
+          })),
+          totalTransactions: transactions.length,
+        },
+      });
+    }
 
     // Agrupar por mês
     const monthlyTotals: Record<string, number> = {};
