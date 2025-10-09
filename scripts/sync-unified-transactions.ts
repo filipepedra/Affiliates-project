@@ -181,6 +181,18 @@ async function syncUnifiedTransactions() {
     console.log(`  Sim: ${Number(investmentCount[0].count)} transações`);
     console.log(`  Não: ${Number(nonInvestmentCount[0].count)} transações`);
 
+    // Estatísticas de sameHolder usando query direta
+    const sameHolderCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "sameHolder" = true
+    `) as [{ count: bigint }];
+    const notSameHolderCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "sameHolder" = false
+    `) as [{ count: bigint }];
+
+    console.log("👥 Transações sameHolder:");
+    console.log(`  Sim: ${Number(sameHolderCount[0].count)} transações`);
+    console.log(`  Não: ${Number(notSameHolderCount[0].count)} transações`);
+
     // Estatísticas de categorização usando query direta
     const categorizedCount = (await prisma.$queryRaw`
       SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "category" IS NOT NULL
