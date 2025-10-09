@@ -231,7 +231,7 @@ export async function categorizeTransactionsBatch(
   options: CategorizationOptions = {}
 ): Promise<CategorizationResult> {
   const { verbose = false } = options;
-  const BATCH_SIZE = 10;
+  const BATCH_SIZE = 100;
   const categoryMap = new Map<string, string | null>();
 
   // Inicializar estatísticas
