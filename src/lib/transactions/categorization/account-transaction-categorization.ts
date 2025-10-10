@@ -632,7 +632,7 @@ Analise a identificação conceitual acima e classifique-a em uma das categorias
 EXEMPLOS DE MAPEAMENTO (a partir de summary):
 
 1. Identificação: "PIX enviado para terceiro"
-   → Categoria: "Transferências não categorizadas"
+   → Categoria: "Transferências"
    → Motivo: Transferência para outra pessoa
 
 2. Identificação: "Saque em caixa eletrônico"
@@ -725,7 +725,7 @@ EXEMPLOS DE MAPEAMENTO (a partir de summary):
    → Motivo: Pagamento por serviços prestados
 
 2. Identificação: "Cashback do cartão de crédito"
-   → Categoria: "Cashback e rewards"
+   → Categoria: "Cashback e pontos"
    → Motivo: Recompensa de programa de fidelidade
 
 3. Identificação: "Dividendos de investimento em ações"
@@ -733,7 +733,7 @@ EXEMPLOS DE MAPEAMENTO (a partir de summary):
    → Motivo: Rendimento financeiro de investimento
 
 4. Identificação: "PIX recebido de amigo para dividir conta"
-   → Categoria: "Transferências recebidas"
+   → Categoria: "Transferências"
    → Motivo: Transferência entre pessoas físicas
 
 SUMMARY DO AGENT 1:

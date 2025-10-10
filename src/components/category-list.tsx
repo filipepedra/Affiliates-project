@@ -190,7 +190,7 @@ const expenseCategories: Category[] = [
     progressWidth: 12,
   },
   {
-    name: "Outros gastos",
+    name: "Outros",
     value: 159.52,
     percentage: 2,
     icon: GridNine,
@@ -247,7 +247,7 @@ const incomeCategories: Category[] = [
     progressWidth: 12,
   },
   {
-    name: "Outras entradas",
+    name: "Outros",
     value: 159.52,
     percentage: 2,
     icon: GridNine,
@@ -288,14 +288,13 @@ export const getCategoryIcon = (
     Assinaturas: ArrowsClockwise,
     Serviços: VideoConference,
     Saques: Money,
-    "Outros gastos": GridNine,
+    Outros: GridNine,
 
     // Entradas
     "Salário e renda": BuildingOffice,
     Rendimentos: CurrencyCircleDollar,
-    "Transferências recebidas": HandArrowDown,
+    Transferências: HandArrowDown,
     "Cashback e pontos": Money,
-    "Outras entradas": GridNine,
   };
 
   return iconMap[categoryName] || GridNine;
@@ -397,7 +396,7 @@ export const getCategoryColors = (categoryName: string) => {
       progressColor: "#95b787",
       progressWidth: 9, // Valor exato do Figma
     },
-    "Outros gastos": {
+    Outros: {
       backgroundColor: "#d9d9d9", // Cor correta do Figma
       progressColor: "#d9d9d9",
       progressWidth: 12, // Valor exato do Figma
@@ -414,7 +413,7 @@ export const getCategoryColors = (categoryName: string) => {
       progressColor: "#7b89be",
       progressWidth: 38, // Valor exato do Figma
     },
-    "Transferências recebidas": {
+    Transferências: {
       backgroundColor: "#a8b6d3",
       progressColor: "#a8b6d3",
       progressWidth: 38, // Valor exato do Figma
@@ -422,11 +421,6 @@ export const getCategoryColors = (categoryName: string) => {
     "Cashback e pontos": {
       backgroundColor: "#aecca1",
       progressColor: "#aecca1",
-      progressWidth: 12, // Valor exato do Figma
-    },
-    "Outras entradas": {
-      backgroundColor: "#d9d9d9",
-      progressColor: "#d9d9d9",
       progressWidth: 12, // Valor exato do Figma
     },
   };

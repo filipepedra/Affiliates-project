@@ -10,10 +10,14 @@
 
 // Mapeamento de nomes do banco para nomes de exibição
 export const CATEGORY_NAME_MAPPING: Record<string, string> = {
-  // Entradas
+  // Mapeamentos temporários - nomes antigos no banco → nomes novos no frontend
+  "Outras entradas": "Outros",
+  "Outros gastos": "Outros",
   "Cashback e rewards": "Cashback e pontos",
+  "Cashback ou programa de pontos": "Cashback e pontos",
   "Transferências recebidas": "Transferências",
   "Transferências não categorizadas": "Transferências",
+  "Estorno ou reembolso": "Estornos e reembolsos",
 
   // Adicionar outras inconsistências conforme necessário
 };

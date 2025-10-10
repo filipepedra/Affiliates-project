@@ -64,7 +64,7 @@
     "description": "IOF, impostos, multas, taxas governamentais, cartórios, etc."
   },
   {
-    "name": "Outros gastos",
+    "name": "Outros",
     "description": "Gastos que não se encaixam nas categorias anteriores"
   }
 ]

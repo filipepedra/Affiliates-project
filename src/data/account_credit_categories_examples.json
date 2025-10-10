@@ -4,7 +4,7 @@
     "description": "Salários, comissões, bonificações, renda do trabalho, pagamentos de serviços prestados"
   },
   {
-    "name": "Cashback e rewards",
+    "name": "Cashback e pontos",
     "description": "Cashback de cartões, programas de fidelidade, pontos convertidos, recompensas"
   },
   {
@@ -12,11 +12,11 @@
     "description": "Dividendos, juros, resgates, rendimentos financeiros, aplicações"
   },
   {
-    "name": "Transferências recebidas",
+    "name": "Transferências",
     "description": "PIX, TED, DOC recebidos de pessoas físicas, transferências externas"
   },
   {
-    "name": "Outras entradas",
+    "name": "Outros",
     "description": "Outras receitas não categorizadas, rendas diversas, receitas eventuais"
   }
 ]

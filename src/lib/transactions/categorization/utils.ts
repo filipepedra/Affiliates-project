@@ -63,12 +63,12 @@ export function classifyByTransactionName(
     nameNorm.includes("reembolso") ||
     nameNorm.startsWith("credito de")
   ) {
-    return "Estorno ou reembolso";
+    return "Estornos e reembolsos";
   }
 
   // IOF = sempre Estorno (não Tributos)
   if (nameNorm.includes("iof")) {
-    return "Estorno ou reembolso";
+    return "Estornos e reembolsos";
   }
 
   // Cashback
@@ -78,7 +78,7 @@ export function classifyByTransactionName(
     nameNorm.includes("recompensa") ||
     nameNorm.includes("fidelidade")
   ) {
-    return "Cashback ou programa de pontos";
+    return "Cashback e pontos";
   }
 
   return null;

@@ -398,7 +398,7 @@ export async function creditCardCreditClassifier(
     // 1) Verificar transactionType primeiro
     if (normalizedTransactionType.includes("cashback")) {
       return {
-        categoryName: "Cashback ou programa de pontos",
+        categoryName: "Cashback e pontos",
         confidence: 0.95,
         reasons: ["transactionType indica cashback"],
       };
@@ -409,7 +409,7 @@ export async function creditCardCreditClassifier(
       normalizedTransactionType.includes("reembolso")
     ) {
       return {
-        categoryName: "Estorno ou reembolso",
+        categoryName: "Estornos e reembolsos",
         confidence: 0.95,
         reasons: ["transactionType indica estorno/reembolso"],
       };
@@ -428,7 +428,7 @@ export async function creditCardCreditClassifier(
 
     // 3) Se não conseguiu classificar
     return {
-      categoryName: "Outras entradas",
+      categoryName: "Outros",
       confidence: 0.5,
       reasons: [
         "Sem regra determinística e sem palavra-chave identificável no nome da transação",
@@ -437,7 +437,7 @@ export async function creditCardCreditClassifier(
   } catch (error) {
     console.error("❌ Erro na classificação de crédito do cartão:", error);
     return {
-      categoryName: "Outras entradas",
+      categoryName: "Outros",
       confidence: 0.3,
       reasons: ["Erro na classificação automática"],
     };
