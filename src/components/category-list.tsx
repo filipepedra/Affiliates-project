@@ -20,9 +20,12 @@ import {
   VideoConference,
   GridNine,
   HandArrowDown,
+  HandArrowUp,
   Money,
   BuildingOffice,
-  CurrencyCircleDollar,
+  ChartLineUp,
+  Coins,
+  ArrowBendUpLeft,
 } from "@phosphor-icons/react";
 
 interface Category {
@@ -199,6 +202,15 @@ const expenseCategories: Category[] = [
     progressWidth: 12,
   },
   {
+    name: "Transferências",
+    value: 159.52,
+    percentage: 2,
+    icon: HandArrowUp,
+    backgroundColor: "#d9d9d9",
+    progressColor: "#d9d9d9",
+    progressWidth: 12,
+  },
+  {
     name: "Saques",
     value: 80.0,
     percentage: 1,
@@ -215,17 +227,17 @@ const incomeCategories: Category[] = [
     value: 2784.0,
     percentage: 30,
     icon: BuildingOffice,
-    backgroundColor: "#d9d9d9",
-    progressColor: "#d9d9d9",
+    backgroundColor: "#D9D9D9",
+    progressColor: "#D9D9D9",
     progressWidth: 73,
   },
   {
     name: "Rendimentos",
     value: 983.28,
     percentage: 14,
-    icon: CurrencyCircleDollar,
-    backgroundColor: "#7b89be",
-    progressColor: "#7b89be",
+    icon: ChartLineUp,
+    backgroundColor: "#7B89BE",
+    progressColor: "#7B89BE",
     progressWidth: 38,
   },
   {
@@ -233,17 +245,26 @@ const incomeCategories: Category[] = [
     value: 789.94,
     percentage: 12,
     icon: HandArrowDown,
-    backgroundColor: "#a8b6d3",
-    progressColor: "#a8b6d3",
+    backgroundColor: "#A8B6D3",
+    progressColor: "#A8B6D3",
     progressWidth: 38,
   },
   {
     name: "Cashback e pontos",
     value: 100.21,
     percentage: 1,
-    icon: Money,
-    backgroundColor: "#aecca1",
-    progressColor: "#aecca1",
+    icon: Coins,
+    backgroundColor: "#AECCA1",
+    progressColor: "#AECCA1",
+    progressWidth: 12,
+  },
+  {
+    name: "Reembolsos e estornos",
+    value: 100.21,
+    percentage: 1,
+    icon: ArrowBendUpLeft,
+    backgroundColor: "#C8D6C2",
+    progressColor: "#C8D6C2",
     progressWidth: 12,
   },
   {
@@ -251,8 +272,8 @@ const incomeCategories: Category[] = [
     value: 159.52,
     percentage: 2,
     icon: GridNine,
-    backgroundColor: "#d9d9d9",
-    progressColor: "#d9d9d9",
+    backgroundColor: "#A6A6A6",
+    progressColor: "#A6A6A6",
     progressWidth: 12,
   },
 ];
@@ -266,8 +287,14 @@ interface CategoryListProps {
 
 // Mapeamento de ícones para categorias dinâmicas
 export const getCategoryIcon = (
-  categoryName: string
+  categoryName: string,
+  type?: "expenses" | "income"
 ): React.ComponentType<any> => {
+  // Tratamento especial para "Transferências" baseado no tipo
+  if (categoryName === "Transferências" && type) {
+    return type === "expenses" ? HandArrowUp : HandArrowDown;
+  }
+
   const iconMap: Record<string, React.ComponentType<any>> = {
     // Gastos
     Moradia: HouseLine,
@@ -292,15 +319,18 @@ export const getCategoryIcon = (
 
     // Entradas
     "Salário e renda": BuildingOffice,
-    Rendimentos: CurrencyCircleDollar,
-    Transferências: HandArrowDown,
-    "Cashback e pontos": Money,
+    Rendimentos: ChartLineUp,
+    "Cashback e pontos": Coins,
+    "Reembolsos e estornos": ArrowBendUpLeft,
   };
 
   return iconMap[categoryName] || GridNine;
 };
 
-export const getCategoryColors = (categoryName: string) => {
+export const getCategoryColors = (
+  categoryName: string,
+  type?: "expenses" | "income"
+) => {
   const colorMap: Record<
     string,
     { backgroundColor: string; progressColor: string; progressWidth: number }
@@ -404,26 +434,61 @@ export const getCategoryColors = (categoryName: string) => {
 
     // Entradas - Cores exatas do Figma
     "Salário e renda": {
-      backgroundColor: "#d9d9d9",
-      progressColor: "#d9d9d9",
+      backgroundColor: "#D9D9D9",
+      progressColor: "#D9D9D9",
       progressWidth: 73, // Valor exato do Figma
     },
     Rendimentos: {
-      backgroundColor: "#7b89be",
-      progressColor: "#7b89be",
-      progressWidth: 38, // Valor exato do Figma
-    },
-    Transferências: {
-      backgroundColor: "#a8b6d3",
-      progressColor: "#a8b6d3",
+      backgroundColor: "#7B89BE",
+      progressColor: "#7B89BE",
       progressWidth: 38, // Valor exato do Figma
     },
     "Cashback e pontos": {
-      backgroundColor: "#aecca1",
-      progressColor: "#aecca1",
+      backgroundColor: "#AECCA1",
+      progressColor: "#AECCA1",
       progressWidth: 12, // Valor exato do Figma
     },
+    "Reembolsos e estornos": {
+      backgroundColor: "#C8D6C2",
+      progressColor: "#C8D6C2",
+      progressWidth: 12, // Valor exato do Figma
+    },
+    // Nota: "Outros" e "Transferências" têm cores diferentes entre gastos e entradas
   };
+
+  // Tratamento especial para "Transferências" baseado no tipo
+  if (categoryName === "Transferências" && type) {
+    const transferenciasColors = {
+      expenses: {
+        backgroundColor: "#d9d9d9",
+        progressColor: "#d9d9d9",
+        progressWidth: 12,
+      },
+      income: {
+        backgroundColor: "#A8B6D3",
+        progressColor: "#A8B6D3",
+        progressWidth: 38,
+      },
+    };
+    return transferenciasColors[type];
+  }
+
+  // Tratamento especial para "Outros" baseado no tipo
+  if (categoryName === "Outros" && type) {
+    const otrosColors = {
+      expenses: {
+        backgroundColor: "#d9d9d9",
+        progressColor: "#d9d9d9",
+        progressWidth: 12,
+      },
+      income: {
+        backgroundColor: "#A6A6A6",
+        progressColor: "#A6A6A6",
+        progressWidth: 12,
+      },
+    };
+    return otrosColors[type];
+  }
 
   return (
     colorMap[categoryName] || {
@@ -458,10 +523,10 @@ export function CategoryList({
       {categories.map((category, index) => {
         // Para dados dinâmicos, usar mapeamentos; para hardcoded, usar propriedades existentes
         const Icon = isDynamic
-          ? getCategoryIcon(category.name)
+          ? getCategoryIcon(category.name, type)
           : (category as Category).icon;
         const colors = isDynamic
-          ? getCategoryColors(category.name)
+          ? getCategoryColors(category.name, type)
           : {
               backgroundColor: (category as Category).backgroundColor,
               progressColor: (category as Category).progressColor,
