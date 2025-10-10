@@ -519,7 +519,7 @@ export function CategoryList({
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-4">
       {categories.map((category, index) => {
         // Para dados dinâmicos, usar mapeamentos; para hardcoded, usar propriedades existentes
         const Icon = isDynamic

@@ -2,7 +2,7 @@
 
 import { withAuth } from "@/hoc/withAuth";
 import { Layout } from "@/components/layout";
-import { MonthlyExpenses } from "@/components/monthly-expenses";
+import { MonthlyAnalysis } from "@/components/monthly-analysis";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
 import {
@@ -357,7 +357,7 @@ function ExpensesPage() {
             {(selectedExpenseCategory
               ? expenseCategoryMonthlyData.length > 0
               : expenseChartData.length > 0) && (
-              <MonthlyExpenses
+              <MonthlyAnalysis
                 expenses={
                   selectedExpenseCategory
                     ? expenseCategoryMonthlyData
@@ -460,7 +460,7 @@ function ExpensesPage() {
             {(selectedIncomeCategory
               ? incomeCategoryMonthlyData.length > 0
               : incomeChartData.length > 0) && (
-              <MonthlyExpenses
+              <MonthlyAnalysis
                 expenses={
                   selectedIncomeCategory
                     ? incomeCategoryMonthlyData
@@ -495,7 +495,7 @@ function ExpensesPage() {
         ) : currentView === "resultado" ? (
           <>
             {monthlyResults.length > 0 && (
-              <MonthlyExpenses expenses={monthlyResults} type="result" />
+              <MonthlyAnalysis expenses={monthlyResults} type="result" />
             )}
           </>
         ) : null}

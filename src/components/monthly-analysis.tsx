@@ -8,33 +8,28 @@ import {
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Bar, BarChart, XAxis, Cell } from "recharts";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import {
   ChartConfig,
   ChartContainer,
   ChartTooltip,
-  ChartTooltipContent,
 } from "@/components/ui/chart";
 
-interface MonthlyExpensesProps {
-  expenses: { date: Date | string; total: number }[];
+interface MonthlyAnalysisProps {
+  expenses: { date: Date | string; total: number | { amount: number } }[];
   months?: number;
   type?: "expenses" | "gains" | "result";
   selectedMonth?: number;
-  onMonthSelect?: (monthIndex: number, monthData: any) => void;
+  onMonthSelect?: (
+    monthIndex: number,
+    monthData: { month: string; total: number }
+  ) => void;
   categoryMonthlyAverage?: number;
   categoryMonthTotal?: number;
 }
 
 function getLastXMonthsExpenses(
-  expenses: MonthlyExpensesProps["expenses"],
+  expenses: MonthlyAnalysisProps["expenses"],
   months: number
 ) {
   const today = new Date();
@@ -78,7 +73,7 @@ const getChartConfig = (type: "expenses" | "gains" | "result" = "expenses") =>
     },
   }) satisfies ChartConfig;
 
-export function MonthlyExpenses({
+export function MonthlyAnalysis({
   expenses,
   months = 6,
   type = "expenses",
@@ -86,9 +81,9 @@ export function MonthlyExpenses({
   onMonthSelect,
   categoryMonthlyAverage,
   categoryMonthTotal,
-}: MonthlyExpensesProps) {
+}: MonthlyAnalysisProps) {
   const data = getLastXMonthsExpenses(expenses, months);
-  console.log("MonthlyExpenses", { data, expenses });
+  console.log("MonthlyAnalysis", { data, expenses });
 
   // Calculate average of the first 5 months (excluding current month)
   const averageExpense =
@@ -102,7 +97,10 @@ export function MonthlyExpenses({
   const isResult = type === "result";
 
   // Handle bar click
-  const handleBarClick = (data: any, index: number) => {
+  const handleBarClick = (
+    data: { month: string; total: number },
+    index: number
+  ) => {
     if (onMonthSelect && data) {
       onMonthSelect(index, data);
     }
@@ -120,7 +118,7 @@ export function MonthlyExpenses({
     categoryMonthTotal !== undefined ? categoryMonthTotal : selectedMonthTotal;
 
   return (
-    <Card>
+    <Card className="border-0 shadow-none">
       <CardContent className="px-0">
         <ChartContainer config={chartConfig}>
           <BarChart accessibilityLayer data={data}>
