@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { useUnifiedTransactions } from "./use-unified-transactions";
 import { format, subMonths, startOfMonth } from "date-fns";
-import { denormalizeCategoryName } from "@/lib/category-mapping";
 
 export interface CategoryTransaction {
   id: string;
@@ -38,11 +37,8 @@ export function useCategoryTransactions(
     queryFn: async (): Promise<CategoryTransaction[]> => {
       if (!categoryName) return [];
 
-      // Converter nome de exibição para nome do banco
-      const dbCategoryName = denormalizeCategoryName(categoryName);
-
       const response = await axios.get<CategoryTransactionsResponse>(
-        `/api/unified-transactions?type=${creditDebitType}&category=${encodeURIComponent(dbCategoryName)}`
+        `/api/unified-transactions?type=${creditDebitType}&category=${encodeURIComponent(categoryName)}`
       );
 
       if (!response.data.success) {

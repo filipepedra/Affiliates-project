@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
-import { normalizeCategoryName } from "@/lib/category-mapping";
 
 export interface UnifiedTransactionData {
   monthlyTotals: Array<{ month: string; total: number }>;
@@ -32,27 +31,7 @@ export function useUnifiedTransactions(type: "expenses" | "income") {
         throw new Error(response.data.error || "Erro ao buscar transações");
       }
 
-      // Normalizar nomes de categorias
-      const normalizedData = {
-        ...response.data.data,
-        categoriesByMonth: response.data.data.categoriesByMonth.map(
-          monthData => ({
-            ...monthData,
-            categories: monthData.categories.map(category => ({
-              ...category,
-              name: normalizeCategoryName(category.name),
-            })),
-          })
-        ),
-        overallCategories: response.data.data.overallCategories.map(
-          category => ({
-            ...category,
-            name: normalizeCategoryName(category.name),
-          })
-        ),
-      };
-
-      return normalizedData;
+      return response.data.data;
     },
     staleTime: 5 * 60 * 1000, // 5 minutos
     retry: 2,
