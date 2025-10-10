@@ -8,29 +8,28 @@ import {
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Bar, BarChart, XAxis, Cell } from "recharts";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import {
   ChartConfig,
   ChartContainer,
   ChartTooltip,
-  ChartTooltipContent,
 } from "@/components/ui/chart";
 
-interface MonthlyExpensesProps {
-  expenses: { date: Date | string; total: number }[];
+interface MonthlyAnalysisProps {
+  expenses: { date: Date | string; total: number | { amount: number } }[];
   months?: number;
   type?: "expenses" | "gains" | "result";
+  selectedMonth?: number;
+  onMonthSelect?: (
+    monthIndex: number,
+    monthData: { month: string; total: number }
+  ) => void;
+  categoryMonthlyAverage?: number;
+  categoryMonthTotal?: number;
 }
 
 function getLastXMonthsExpenses(
-  expenses: MonthlyExpensesProps["expenses"],
+  expenses: MonthlyAnalysisProps["expenses"],
   months: number
 ) {
   const today = new Date();
@@ -66,7 +65,7 @@ const getChartConfig = (type: "expenses" | "gains" | "result" = "expenses") =>
     total: {
       label:
         type === "gains"
-          ? "Ganhos"
+          ? "Entradas"
           : type === "result"
             ? "Resultado"
             : "Gastos",
@@ -74,26 +73,52 @@ const getChartConfig = (type: "expenses" | "gains" | "result" = "expenses") =>
     },
   }) satisfies ChartConfig;
 
-export function MonthlyExpenses({
+export function MonthlyAnalysis({
   expenses,
   months = 6,
   type = "expenses",
-}: MonthlyExpensesProps) {
+  selectedMonth = 5, // Default: mês atual (último mês)
+  onMonthSelect,
+  categoryMonthlyAverage,
+  categoryMonthTotal,
+}: MonthlyAnalysisProps) {
   const data = getLastXMonthsExpenses(expenses, months);
-  console.log("MonthlyExpenses", { data, expenses });
+  console.log("MonthlyAnalysis", { data, expenses });
 
-  // Calculate average of all bar values
+  // Calculate average of the first 5 months (excluding current month)
   const averageExpense =
-    data.length > 0
-      ? data.reduce((sum, month) => sum + month.total, 0) / data.length
+    data.length > 1
+      ? data.slice(0, -1).reduce((sum, month) => sum + month.total, 0) /
+        (data.length - 1)
       : 0;
 
   const chartConfig = getChartConfig(type);
   const isGains = type === "gains";
   const isResult = type === "result";
 
+  // Handle bar click
+  const handleBarClick = (
+    data: { month: string; total: number },
+    index: number
+  ) => {
+    if (onMonthSelect && data) {
+      onMonthSelect(index, data);
+    }
+  };
+
+  // Get selected month total
+  const selectedMonthTotal = data[selectedMonth]?.total || 0;
+
+  // Use category values if provided
+  const displayAverage =
+    categoryMonthlyAverage !== undefined
+      ? categoryMonthlyAverage
+      : averageExpense;
+  const displayMonthTotal =
+    categoryMonthTotal !== undefined ? categoryMonthTotal : selectedMonthTotal;
+
   return (
-    <Card>
+    <Card className="border-0 shadow-none">
       <CardContent className="px-0">
         <ChartContainer config={chartConfig}>
           <BarChart accessibilityLayer data={data}>
@@ -114,7 +139,11 @@ export function MonthlyExpenses({
                   <div className="rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
                     <div className="flex items-center gap-1">
                       <span className="text-muted-foreground mr-1">
-                        {isGains ? "Ganhos" : isResult ? "Resultado" : "Gastos"}
+                        {isGains
+                          ? "Entradas"
+                          : isResult
+                            ? "Resultado"
+                            : "Gastos"}
                       </span>
                       <span className="font-mono font-medium tabular-nums text-foreground">
                         R${" "}
@@ -128,11 +157,16 @@ export function MonthlyExpenses({
                 );
               }}
             />
-            <Bar dataKey="total" radius={8}>
+            <Bar dataKey="total" radius={8} onClick={handleBarClick}>
               {data.map((entry, index) => (
                 <Cell
                   key={`cell-${index}`}
-                  fill={entry.total < 0 ? "#ef4444" : "hsl(var(--primary))"}
+                  fill={
+                    index === selectedMonth
+                      ? "hsl(var(--primary))"
+                      : "hsl(var(--secondary))"
+                  }
+                  style={{ cursor: onMonthSelect ? "pointer" : "default" }}
                 />
               ))}
             </Bar>
@@ -142,11 +176,11 @@ export function MonthlyExpenses({
       <CardFooter className="flex justify-between items-start gap-2 text-sm">
         <div className="flex-col items-start gap-2">
           <div className="leading-none font-medium text-base mb-1">
-            {formatCurrency(averageExpense)}
+            {formatCurrency(displayAverage)}
           </div>
           <div className="text-muted-foreground leading-none">
             {isGains
-              ? "Ganho médio mensal"
+              ? "Entrada média mensal"
               : isResult
                 ? "Resultado médio mensal"
                 : "Gasto médio mensal"}
@@ -154,14 +188,14 @@ export function MonthlyExpenses({
         </div>
         <div className="flex-col items-end gap-2">
           <div className="leading-none font-medium text-base text-right mb-1">
-            {isGains
-              ? "Ganhos mensais"
-              : isResult
-                ? "Resultados mensais"
-                : "Gastos mensais"}
+            {formatCurrency(displayMonthTotal)}
           </div>
           <div className="text-muted-foreground leading-none text-right">
-            {isGains ? "Ganhos mês" : isResult ? "Resultado mês" : "Gastos mês"}
+            {isGains
+              ? "Entradas mês"
+              : isResult
+                ? "Resultado mês"
+                : "Gastos mês"}
           </div>
         </div>
       </CardFooter>

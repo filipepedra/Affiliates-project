@@ -10,19 +10,25 @@ if (!process.env.GOOGLE_API_KEY) {
 // Modelo com temperatura 0 (determinístico) - ideal para categorização
 export const langchainModel = new ChatGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_API_KEY,
-  model: "gemini-2.5-pro", // Versão mais recente disponível na API v1
-  maxOutputTokens: 2048,
+  model: "gemini-2.5-flash", // Versão otimizada para velocidade
+  maxOutputTokens: 4096,
   temperature: 0,
   apiVersion: "v1", // Usar versão estável v1 em vez de v1beta
+  modelKwargs: {
+    response_mime_type: "application/json", // Garante JSON puro
+  },
 });
 
 // Modelo com temperatura 0.7 (criativo) - ideal para geração de texto
 export const langchainModelCreative = new ChatGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_API_KEY,
-  model: "gemini-2.5-pro", // Versão mais recente disponível na API v1
-  maxOutputTokens: 2048,
+  model: "gemini-2.5-pro", // Mantém pro para qualidade de resposta criativa
+  maxOutputTokens: 4096,
   temperature: 0.7,
   apiVersion: "v1", // Usar versão estável v1 em vez de v1beta
+  modelKwargs: {
+    response_mime_type: "application/json", // Garante JSON puro
+  },
 });
 
 // Função para validar a configuração

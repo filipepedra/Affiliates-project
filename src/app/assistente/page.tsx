@@ -251,7 +251,7 @@ function AssistantPage() {
                             • &ldquo;Analise meus gastos de dezembro&rdquo;
                           </li>
                           <li>
-                            • &ldquo;Quais são minhas maiores despesas?&rdquo;
+                            • &ldquo;Quais são meus maiores gastos?&rdquo;
                           </li>
                           <li>• &ldquo;Como posso economizar mais?&rdquo;</li>
                         </ul>

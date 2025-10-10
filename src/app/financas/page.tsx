@@ -2,26 +2,27 @@
 
 import { withAuth } from "@/hoc/withAuth";
 import { Layout } from "@/components/layout";
-import { MonthlyExpenses } from "@/components/monthly-expenses";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { MonthlyAnalysis } from "@/components/monthly-analysis";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
-import { getRecentTransactions } from "@/lib/transactions/analysis/date-range";
+import {
+  useUnifiedTransactions,
+  useUnifiedTransactionsForMonth,
+} from "@/hooks/use-unified-transactions";
+import { useCategoryTransactions } from "@/hooks/use-category-transactions";
+import { CategoryTransactionList } from "@/components/category-transaction-list";
+import { getCategoryIcon, getCategoryColors } from "@/components/category-list";
+import { X } from "lucide-react";
+import React from "react";
+// Removido: getRecentTransactions não é mais usado com dados dinâmicos
 import { useMemo, useState } from "react";
-import { format, subMonths, startOfMonth, isSameMonth } from "date-fns";
-import { ptBR } from "date-fns/locale";
-import { Skeleton } from "@/components/ui/skeleton";
+import { subMonths, startOfMonth, isSameMonth } from "date-fns";
 import { Progress } from "@/components/ui/progress";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
+import { CategoryList } from "@/components/category-list";
 import { ChevronsUpDown } from "lucide-react";
 import {
   Drawer,
@@ -33,70 +34,82 @@ import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { BankLogo } from "@/components/bank-logo";
 
 function ExpensesPage() {
-  const { accounts, isLoadingAccounts } = useAccounts();
-  const { creditCards, isLoadingCreditCards } = useCreditCards();
+  const { accounts } = useAccounts();
+  const { creditCards } = useCreditCards();
   const [currentView, setCurrentView] = useState<
     "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
   >("financas");
-  const {
-    syncCreditCardTransactions,
-    isSyncingCreditCardTransactions,
-    completedCreditCardTransactions,
-    resetSyncingCreditCardTransactions,
-  } = useSyncCreditCardTransactions();
-  const {
-    syncTransactions,
-    isSyncingTransactions,
-    completedTransactions,
-    resetSyncingTransactions,
-  } = useSyncTransactions();
-  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
-    null
+  const { isSyncingCreditCardTransactions, completedCreditCardTransactions } =
+    useSyncCreditCardTransactions();
+  const { isSyncingTransactions, completedTransactions } =
+    useSyncTransactions();
+  const { allTransactions } = useAllTransactions();
+
+  // Estados para mês selecionado
+  const [selectedExpenseMonth, setSelectedExpenseMonth] = useState(5); // Mês atual
+  const [selectedIncomeMonth, setSelectedIncomeMonth] = useState(5); // Mês atual
+
+  // Estados para categoria selecionada
+  const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<
+    string | null
+  >(null);
+  const [selectedIncomeCategory, setSelectedIncomeCategory] = useState<
+    string | null
+  >(null);
+
+  // Hooks para dados unificados
+  const { data: expenseData } = useUnifiedTransactions("expenses");
+  const { data: incomeData } = useUnifiedTransactions("income");
+
+  // Dados do mês selecionado
+  const { data: selectedExpenseCategories } = useUnifiedTransactionsForMonth(
+    "expenses",
+    selectedExpenseMonth
   );
-  const [selectedFilter, setSelectedFilter] = useState<string>("all");
-  const { allTransactions, isLoading } = useAllTransactions();
-
-  const filteredTransactions = useMemo(() => {
-    // Filter only debit transactions (outgoing/saídas) for expenses
-    const debitTransactions = allTransactions.filter(
-      transaction => transaction.creditDebitType === "DEBITO"
-    );
-
-    // Filter only credit transactions (incoming/entradas) for gains
-    const creditTransactions = allTransactions.filter(
-      transaction => transaction.creditDebitType === "CREDITO"
-    );
-
-    // Choose which transactions to use based on current view
-    const baseTransactions =
-      currentView === "ganhos" ? creditTransactions : debitTransactions;
-
-    if (selectedFilter === "bank") {
-      return baseTransactions.filter(
-        transaction => transaction.type === "bank"
-      );
-    }
-    if (selectedFilter === "credit-card") {
-      return baseTransactions.filter(
-        transaction => transaction.type === "credit-card"
-      );
-    }
-    if (selectedAccountId) {
-      return baseTransactions.filter(
-        transaction => transaction.accountId === selectedAccountId
-      );
-    }
-    return baseTransactions;
-  }, [allTransactions, selectedFilter, selectedAccountId, currentView]);
-
-  const last6MonthsTransactions = getRecentTransactions(
-    filteredTransactions,
-    180
+  const { data: selectedIncomeCategories } = useUnifiedTransactionsForMonth(
+    "income",
+    selectedIncomeMonth
   );
-  const monthlyExpenses = last6MonthsTransactions.map(transaction => ({
-    date: transaction.dateTime,
-    total: transaction.amount,
-  }));
+
+  // Dados da categoria selecionada
+  const {
+    transactions: expenseCategoryTransactions,
+    monthlyAverage: expenseCategoryAvg,
+    monthTotal: expenseCategoryMonthTotal,
+    monthlyData: expenseCategoryMonthlyData,
+  } = useCategoryTransactions(
+    "expenses",
+    selectedExpenseMonth,
+    selectedExpenseCategory
+  );
+
+  const {
+    transactions: incomeCategoryTransactions,
+    monthlyAverage: incomeCategoryAvg,
+    monthTotal: incomeCategoryMonthTotal,
+    monthlyData: incomeCategoryMonthlyData,
+  } = useCategoryTransactions(
+    "income",
+    selectedIncomeMonth,
+    selectedIncomeCategory
+  );
+
+  // Removido: filteredTransactions não é mais usado com dados dinâmicos
+
+  // Removido: monthlyExpenses não é mais usado com dados dinâmicos
+
+  // Processar dados para gráficos dinâmicos
+  const expenseChartData =
+    expenseData?.monthlyTotals.map(item => ({
+      date: item.month,
+      total: item.total,
+    })) || [];
+
+  const incomeChartData =
+    incomeData?.monthlyTotals.map(item => ({
+      date: item.month,
+      total: item.total,
+    })) || [];
 
   // Calculate monthly results (entradas - saídas)
   const monthlyResults = useMemo(() => {
@@ -120,7 +133,7 @@ function ExpensesPage() {
         const amount =
           typeof transaction.amount === "number"
             ? transaction.amount
-            : transaction.amount.amount;
+            : (transaction.amount as { amount: number }).amount;
         if (transaction.creditDebitType === "CREDITO") {
           last6Months[monthIndex].total += amount;
         } else if (transaction.creditDebitType === "DEBITO") {
@@ -142,19 +155,49 @@ function ExpensesPage() {
   const progress =
     totalSyncs > 0 ? (completedSyncs / totalSyncs || 0.1) * 100 : 0;
 
-  const handleRefreshTransactions = () => {
-    resetSyncingTransactions();
-    resetSyncingCreditCardTransactions();
-    accounts.forEach(account => {
-      syncTransactions(account);
-    });
-    creditCards.forEach(creditCard => {
-      syncCreditCardTransactions(creditCard);
-    });
+  // const handleRefreshTransactions = () => {
+  //   resetSyncingTransactions();
+  //   resetSyncingCreditCardTransactions();
+  //   accounts.forEach(account => {
+  //     syncTransactions(account);
+  //   });
+  //   creditCards.forEach(creditCard => {
+  //     syncCreditCardTransactions(creditCard);
+  //   });
+  // };
+
+  const handleViewChange = (
+    view: "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
+  ) => {
+    setCurrentView(view);
+    // Resetar categorias selecionadas ao trocar de view
+    setSelectedExpenseCategory(null);
+    setSelectedIncomeCategory(null);
   };
 
-  const handleViewChange = (view: "financas" | "cartoes") => {
-    setCurrentView(view);
+  // Handler para clique em categoria
+  const handleExpenseCategoryClick = (categoryName: string) => {
+    if (selectedExpenseCategory === categoryName) {
+      setSelectedExpenseCategory(null);
+    } else {
+      setSelectedExpenseCategory(categoryName);
+    }
+    // Scroll para o topo após mudança de estado
+    setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }, 100);
+  };
+
+  const handleIncomeCategoryClick = (categoryName: string) => {
+    if (selectedIncomeCategory === categoryName) {
+      setSelectedIncomeCategory(null);
+    } else {
+      setSelectedIncomeCategory(categoryName);
+    }
+    // Scroll para o topo após mudança de estado
+    setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }, 100);
   };
 
   return (
@@ -166,13 +209,13 @@ function ExpensesPage() {
               <div className="flex items-center gap-1 cursor-pointer">
                 <h1 className="text-3xl font-semibold tracking-tight">
                   {currentView === "financas"
-                    ? "Despesas"
+                    ? "Gastos"
                     : currentView === "cartoes"
                       ? "Cartões"
                       : currentView === "contas"
                         ? "Contas"
                         : currentView === "ganhos"
-                          ? "Ganhos"
+                          ? "Entradas"
                           : "Resultado"}
                 </h1>
                 <ChevronsUpDown
@@ -189,7 +232,7 @@ function ExpensesPage() {
                       className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
                       onClick={() => handleViewChange("financas")}
                     >
-                      Despesas
+                      Gastos
                     </button>
                   </DrawerClose>
                 )}
@@ -199,7 +242,7 @@ function ExpensesPage() {
                       className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
                       onClick={() => handleViewChange("ganhos")}
                     >
-                      Ganhos
+                      Entradas
                     </button>
                   </DrawerClose>
                 )}
@@ -236,51 +279,74 @@ function ExpensesPage() {
               </div>
             </DrawerContent>
           </Drawer>
-
-          <div className="flex gap-2">
-            <Select
-              value={selectedFilter}
-              onValueChange={value => {
-                setSelectedFilter(value);
-                if (value !== "account") {
-                  setSelectedAccountId(null);
-                }
-              }}
-            >
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Filtrar por tipo" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas as transações</SelectItem>
-                <SelectItem value="bank">Conta bancária</SelectItem>
-                <SelectItem value="credit-card">Cartão de crédito</SelectItem>
-                <SelectItem value="account">Por conta específica</SelectItem>
-              </SelectContent>
-            </Select>
-            {selectedFilter === "account" && (
-              <Select
-                value={selectedAccountId || ""}
-                onValueChange={value => setSelectedAccountId(value || null)}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Selecionar conta" />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map(account => (
-                    <SelectItem key={account.id} value={account.id}>
-                      {account.brandName} - {account.branch.number}
-                    </SelectItem>
-                  ))}
-                  {creditCards.map(creditCard => (
-                    <SelectItem key={creditCard.id} value={creditCard.id}>
-                      {creditCard.brandName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
         </div>
+
+        {/* Caixa da categoria selecionada - aparece abaixo do título */}
+        {currentView === "financas" && selectedExpenseCategory && (
+          <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
+            <div className="flex items-center gap-4">
+              {/* Icon Circle */}
+              <div
+                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
+                style={{
+                  backgroundColor: getCategoryColors(selectedExpenseCategory)
+                    .backgroundColor,
+                }}
+              >
+                {React.createElement(getCategoryIcon(selectedExpenseCategory), {
+                  size: 24,
+                  weight: "regular",
+                  className: "text-black",
+                })}
+              </div>
+              <p className="font-semibold text-lg text-black">
+                {selectedExpenseCategory}
+              </p>
+            </div>
+            {/* X Button */}
+            <button
+              onClick={() =>
+                handleExpenseCategoryClick(selectedExpenseCategory)
+              }
+              className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              aria-label="Voltar para categorias"
+            >
+              <X className="h-6 w-6 text-black" />
+            </button>
+          </div>
+        )}
+
+        {currentView === "ganhos" && selectedIncomeCategory && (
+          <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
+            <div className="flex items-center gap-4">
+              {/* Icon Circle */}
+              <div
+                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
+                style={{
+                  backgroundColor: getCategoryColors(selectedIncomeCategory)
+                    .backgroundColor,
+                }}
+              >
+                {React.createElement(getCategoryIcon(selectedIncomeCategory), {
+                  size: 24,
+                  weight: "regular",
+                  className: "text-black",
+                })}
+              </div>
+              <p className="font-semibold text-lg text-black">
+                {selectedIncomeCategory}
+              </p>
+            </div>
+            {/* X Button */}
+            <button
+              onClick={() => handleIncomeCategoryClick(selectedIncomeCategory)}
+              className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              aria-label="Voltar para categorias"
+            >
+              <X className="h-6 w-6 text-black" />
+            </button>
+          </div>
+        )}
 
         {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
           <Progress value={progress} className="w-full" />
@@ -288,16 +354,41 @@ function ExpensesPage() {
 
         {currentView === "financas" ? (
           <>
-            {monthlyExpenses.length > 0 && (
-              <MonthlyExpenses expenses={monthlyExpenses} />
+            {(selectedExpenseCategory
+              ? expenseCategoryMonthlyData.length > 0
+              : expenseChartData.length > 0) && (
+              <MonthlyAnalysis
+                expenses={
+                  selectedExpenseCategory
+                    ? expenseCategoryMonthlyData
+                    : expenseChartData
+                }
+                selectedMonth={selectedExpenseMonth}
+                onMonthSelect={monthIndex =>
+                  setSelectedExpenseMonth(monthIndex)
+                }
+                categoryMonthlyAverage={
+                  selectedExpenseCategory ? expenseCategoryAvg : undefined
+                }
+                categoryMonthTotal={
+                  selectedExpenseCategory
+                    ? expenseCategoryMonthTotal
+                    : undefined
+                }
+              />
             )}
 
             <div className="space-y-4">
-              {(isLoading || isLoadingAccounts || isLoadingCreditCards) &&
-              allTransactions.length === 0 ? (
-                <Skeleton className="h-[400px] w-full" />
-              ) : (
-                <RecentTransactionsList transactions={filteredTransactions} />
+              <CategoryList
+                categories={selectedExpenseCategories}
+                type="expenses"
+                onCategoryClick={handleExpenseCategoryClick}
+                selectedCategory={selectedExpenseCategory}
+              />
+              {selectedExpenseCategory && (
+                <CategoryTransactionList
+                  transactions={expenseCategoryTransactions}
+                />
               )}
             </div>
           </>
@@ -366,26 +457,45 @@ function ExpensesPage() {
           </div>
         ) : currentView === "ganhos" ? (
           <>
-            {monthlyExpenses.length > 0 && (
-              <MonthlyExpenses expenses={monthlyExpenses} type="gains" />
+            {(selectedIncomeCategory
+              ? incomeCategoryMonthlyData.length > 0
+              : incomeChartData.length > 0) && (
+              <MonthlyAnalysis
+                expenses={
+                  selectedIncomeCategory
+                    ? incomeCategoryMonthlyData
+                    : incomeChartData
+                }
+                type="gains"
+                selectedMonth={selectedIncomeMonth}
+                onMonthSelect={monthIndex => setSelectedIncomeMonth(monthIndex)}
+                categoryMonthlyAverage={
+                  selectedIncomeCategory ? incomeCategoryAvg : undefined
+                }
+                categoryMonthTotal={
+                  selectedIncomeCategory ? incomeCategoryMonthTotal : undefined
+                }
+              />
             )}
 
-            <div>
-              {isLoading ? (
-                <div className="space-y-4">
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-full" />
-                </div>
-              ) : (
-                <RecentTransactionsList transactions={filteredTransactions} />
+            <div className="space-y-4">
+              <CategoryList
+                categories={selectedIncomeCategories}
+                type="income"
+                onCategoryClick={handleIncomeCategoryClick}
+                selectedCategory={selectedIncomeCategory}
+              />
+              {selectedIncomeCategory && (
+                <CategoryTransactionList
+                  transactions={incomeCategoryTransactions}
+                />
               )}
             </div>
           </>
         ) : currentView === "resultado" ? (
           <>
             {monthlyResults.length > 0 && (
-              <MonthlyExpenses expenses={monthlyResults} type="result" />
+              <MonthlyAnalysis expenses={monthlyResults} type="result" />
             )}
           </>
         ) : null}

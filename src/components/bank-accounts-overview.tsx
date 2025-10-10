@@ -140,9 +140,11 @@ export function BankAccountsOverview() {
               </div>
 
               <div className="space-y-2">
-                {/* Ganhos */}
+                {/* Entradas */}
                 <div className="flex flex-col">
-                  <span className="text-muted-foreground text-sm">Ganhos</span>
+                  <span className="text-muted-foreground text-sm">
+                    Entradas
+                  </span>
                   <div className="flex items-center gap-1">
                     <TrendingUp className="h-4 w-4 text-green-500" />
                     <span className="text-green-500 font-medium text-sm">
@@ -155,11 +157,9 @@ export function BankAccountsOverview() {
                   </div>
                 </div>
 
-                {/* Despesas */}
+                {/* Gastos */}
                 <div className="flex flex-col">
-                  <span className="text-muted-foreground text-sm">
-                    Despesas
-                  </span>
+                  <span className="text-muted-foreground text-sm">Gastos</span>
                   <div className="flex items-center gap-1">
                     <TrendingDown className="h-4 w-4 text-red-500" />
                     <span className="text-red-500 font-medium text-sm">

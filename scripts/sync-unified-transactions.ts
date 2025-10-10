@@ -2,161 +2,21 @@
 
 import { config } from "dotenv";
 import { PrismaClient } from "@prisma/client";
-import { format, getDay } from "date-fns";
 import {
   processBillPayments,
   type UnifiedTransaction as BillPaymentTransaction,
 } from "../src/lib/bill-payment-identifier";
+import { processInvestments } from "../src/lib/investment-identifier";
+import { categorizeTransactionsBatch } from "../src/lib/transactions/categorization/transaction-categorization-with-cache";
 import {
-  processInvestments,
-  type UnifiedTransaction,
-} from "../src/lib/investment-identifier";
+  transformAccountTransaction,
+  transformCreditCardTransaction,
+} from "../src/lib/transactions/unified-transactions/unified-transactions";
 
 // Carregar variáveis de ambiente
 config();
 
 const prisma = new PrismaClient();
-
-/**
- * Função para normalizar CPF/CNPJ removendo caracteres especiais
- */
-function normalizeDocument(document: string | null | undefined): string | null {
-  if (!document) return null;
-  return document.replace(/[^\d]/g, "");
-}
-
-/**
- * Função para verificar se a transação é entre contas do mesmo titular
- */
-function isSameHolder(
-  userCpf: string | null | undefined,
-  partieCnpjCpf: string | null | undefined
-): boolean {
-  if (!userCpf || !partieCnpjCpf) return false;
-
-  const normalizedUserCpf = normalizeDocument(userCpf);
-  const normalizedPartieCpf = normalizeDocument(partieCnpjCpf);
-
-  if (!normalizedUserCpf || !normalizedPartieCpf) return false;
-
-  return normalizedUserCpf === normalizedPartieCpf;
-}
-
-/**
- * Função para determinar a data mais relevante para análise
- * Opção 1: Para compras parceladas, usar billPostDate; senão, usar transactionDateTime
- */
-function getTransactionDate(
-  transactionDateTime: Date,
-  billPostDate: Date | null,
-  paymentType: string | null
-): Date {
-  // Para compras parceladas, usar data da fatura se disponível
-  if (paymentType === "A_PRAZO" && billPostDate) {
-    return billPostDate;
-  }
-
-  // Para compras à vista ou sem data de fatura, usar data da transação
-  return transactionDateTime;
-}
-
-/**
- * Transforma transação de conta para formato unificado
- */
-function transformAccountTransaction(tx: any): UnifiedTransaction {
-  const transactionDate = getTransactionDate(
-    tx.transactionDateTime,
-    null, // Contas não têm billPostDate
-    null // Contas não têm paymentType
-  );
-
-  const sameHolder = isSameHolder(tx.User?.cpf, tx.partieCnpjCpf);
-
-  // Para transações de conta, usar o partiePersonType do Open Finance
-  const partiePersonType = tx.partiePersonType || null;
-
-  return {
-    sourceType: "account",
-    transactionId: tx.transactionId,
-    transactionName: tx.transactionName,
-    amount: tx.amount,
-    currency: tx.currency || "BRL",
-    transactionDate,
-    transactionDateTime: tx.transactionDateTime,
-    creditDebitType: tx.creditDebitType,
-    transactionType: "PAGAMENTO", // Contas sempre são pagamentos
-    paymentType: null,
-    payeeMcc: null,
-    chargeNumber: null,
-    chargeIdentificator: null,
-    otherCreditsType: null,
-    feeType: null,
-    isInstallment: false,
-    userId: tx.userId,
-    accountId: tx.accountId,
-    bankName: tx.account?.consent?.organizationName || null,
-    sameHolder,
-    partiePersonType,
-    monthYear: format(transactionDate, "yyyy-MM"),
-    dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
-    amountAbs: Math.abs(tx.amount),
-    isBillPayment: false, // Será calculado posteriormente
-    isInvestment: false, // Será calculado posteriormente
-  };
-}
-
-/**
- * Transforma transação de cartão de crédito para formato unificado
- */
-function transformCreditCardTransaction(tx: any): UnifiedTransaction {
-  const transactionDate = getTransactionDate(
-    tx.transactionDateTime,
-    tx.billPostDate,
-    tx.paymentType
-  );
-
-  // Determinar se é parcelado
-  const isInstallment = Boolean(
-    tx.paymentType === "A_PRAZO" ||
-      tx.otherCreditsType === "PARCELAMENTO_FATURA" ||
-      (tx.chargeNumber && tx.chargeNumber > 1)
-  );
-
-  // Transações de cartão não têm partieCnpjCpf, então sameHolder é sempre false
-  const sameHolder = false;
-
-  // Transações de cartão são sempre para pessoa jurídica (estabelecimentos comerciais)
-  const partiePersonType = "PESSOA_JURIDICA";
-
-  return {
-    sourceType: "credit_card",
-    transactionId: tx.transactionId,
-    transactionName: tx.transactionName,
-    amount: tx.amount,
-    currency: tx.currency || "BRL",
-    transactionDate,
-    transactionDateTime: tx.transactionDateTime,
-    creditDebitType: tx.creditDebitType,
-    transactionType: tx.transactionType,
-    paymentType: tx.paymentType,
-    payeeMcc: tx.payeeMCC,
-    chargeNumber: tx.chargeNumber,
-    chargeIdentificator: tx.chargeIdentificator,
-    otherCreditsType: tx.otherCreditsType,
-    feeType: tx.feeType,
-    isInstallment,
-    userId: tx.userId,
-    accountId: tx.creditCardAccountId,
-    bankName: tx.creditCard?.consent?.organizationName || null,
-    sameHolder,
-    partiePersonType,
-    monthYear: format(transactionDate, "yyyy-MM"),
-    dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
-    amountAbs: Math.abs(tx.amount),
-    isBillPayment: false, // Será calculado posteriormente
-    isInvestment: false, // Será calculado posteriormente
-  };
-}
 
 /**
  * Função principal para sincronizar transações unificadas
@@ -181,6 +41,7 @@ async function syncUnifiedTransactions() {
         User: {
           select: {
             cpf: true,
+            name: true,
           },
         },
       },
@@ -247,28 +108,40 @@ async function syncUnifiedTransactions() {
     ).length;
     console.log(`📊 Identificados ${identifiedInvestmentCount} investimentos`);
 
-    // 4. Limpar tabela existente (para recriar)
+    // 6. Categorizar transações (modo verbose para ver progresso)
+    const categorizationResult = await categorizeTransactionsBatch(
+      processedTransactions,
+      { verbose: true } // Modo detalhado para script manual
+    );
+
+    // Adicionar categorias às transações
+    const transactionsWithCategory = processedTransactions.map(tx => ({
+      ...tx,
+      category: categorizationResult.categoryMap.get(tx.transactionId) || null,
+    }));
+
+    // 7. Limpar tabela existente (para recriar)
     console.log("🗑️ Limpando tabela existente...");
     await prisma.unifiedTransactions.deleteMany({});
 
-    // 5. Inserir dados unificados
+    // 8. Inserir dados unificados
     console.log("💾 Inserindo transações unificadas...");
 
     // Inserir em lotes para evitar problemas de memória
     const batchSize = 1000;
-    for (let i = 0; i < processedTransactions.length; i += batchSize) {
-      const batch = processedTransactions.slice(i, i + batchSize);
+    for (let i = 0; i < transactionsWithCategory.length; i += batchSize) {
+      const batch = transactionsWithCategory.slice(i, i + batchSize);
       await prisma.unifiedTransactions.createMany({
         data: batch,
         skipDuplicates: true,
       });
       console.log(
-        `📦 Inserido lote ${Math.floor(i / batchSize) + 1}/${Math.ceil(processedTransactions.length / batchSize)}`
+        `📦 Inserido lote ${Math.floor(i / batchSize) + 1}/${Math.ceil(transactionsWithCategory.length / batchSize)}`
       );
     }
 
     console.log(
-      `✅ Sincronização concluída! ${processedTransactions.length} transações processadas`
+      `✅ Sincronização concluída! ${transactionsWithCategory.length} transações processadas`
     );
 
     // 6. Estatísticas
@@ -307,6 +180,34 @@ async function syncUnifiedTransactions() {
     console.log("💰 Investimentos:");
     console.log(`  Sim: ${Number(investmentCount[0].count)} transações`);
     console.log(`  Não: ${Number(nonInvestmentCount[0].count)} transações`);
+
+    // Estatísticas de sameHolder usando query direta
+    const sameHolderCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "sameHolder" = true
+    `) as [{ count: bigint }];
+    const notSameHolderCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "sameHolder" = false
+    `) as [{ count: bigint }];
+
+    console.log("👥 Transações sameHolder:");
+    console.log(`  Sim: ${Number(sameHolderCount[0].count)} transações`);
+    console.log(`  Não: ${Number(notSameHolderCount[0].count)} transações`);
+
+    // Estatísticas de categorização usando query direta
+    const categorizedCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "category" IS NOT NULL
+    `) as [{ count: bigint }];
+    const notCategorizedCount = (await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "category" IS NULL
+    `) as [{ count: bigint }];
+
+    console.log("🏷️ Categorização:");
+    console.log(
+      `  Categorizadas: ${Number(categorizedCount[0].count)} transações`
+    );
+    console.log(
+      `  Não categorizadas: ${Number(notCategorizedCount[0].count)} transações`
+    );
   } catch (error) {
     console.error("❌ Erro na sincronização:", error);
     throw error;

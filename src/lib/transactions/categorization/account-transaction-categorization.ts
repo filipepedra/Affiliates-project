@@ -1,9 +1,5 @@
 import { callLLM } from "./llm-caller";
-import {
-  normalize,
-  classifyByTransactionName,
-  formatCreditCategoriesForPrompt,
-} from "./utils";
+import { formatCreditCategoriesForPrompt } from "./utils";
 import type {
   AccountDebitIdentifierGeneric,
   AccountDebitIdentifierPJ,
@@ -636,7 +632,7 @@ Analise a identificação conceitual acima e classifique-a em uma das categorias
 EXEMPLOS DE MAPEAMENTO (a partir de summary):
 
 1. Identificação: "PIX enviado para terceiro"
-   → Categoria: "Transferências não categorizadas"
+   → Categoria: "Transferências"
    → Motivo: Transferência para outra pessoa
 
 2. Identificação: "Saque em caixa eletrônico"
@@ -729,7 +725,7 @@ EXEMPLOS DE MAPEAMENTO (a partir de summary):
    → Motivo: Pagamento por serviços prestados
 
 2. Identificação: "Cashback do cartão de crédito"
-   → Categoria: "Cashback e rewards"
+   → Categoria: "Cashback e pontos"
    → Motivo: Recompensa de programa de fidelidade
 
 3. Identificação: "Dividendos de investimento em ações"
@@ -737,7 +733,7 @@ EXEMPLOS DE MAPEAMENTO (a partir de summary):
    → Motivo: Rendimento financeiro de investimento
 
 4. Identificação: "PIX recebido de amigo para dividir conta"
-   → Categoria: "Transferências recebidas"
+   → Categoria: "Transferências"
    → Motivo: Transferência entre pessoas físicas
 
 SUMMARY DO AGENT 1:
@@ -902,5 +898,75 @@ export async function accountClassifier(
   } catch (error) {
     console.error("❌ AccountClassifier: Erro ao classificar:", error);
     return { result: undefined, type: "unknown" };
+  }
+}
+
+/**
+ * Main Account Transaction Categorization Function
+ * Orchestrates the full categorization process for account transactions
+ *
+ * This is the main entry point that combines:
+ * 1. accountIdentifier() - Analyzes the transaction and generates summary
+ * 2. accountClassifier() - Classifies based on the summary
+ *
+ * @param description - Transaction description
+ * @param amount - Transaction amount
+ * @param date - Transaction date
+ * @param creditDebitType - "CREDITO" or "DEBITO"
+ * @param typeInfo - Additional type information
+ * @param currency - Currency code
+ * @param partieCnpjCpf - CPF/CNPJ of the counterparty
+ * @returns Classification result with category, confidence, and reasons
+ */
+export async function accountTransactionCategorization(
+  description: string,
+  amount: number,
+  date: string,
+  creditDebitType: string = "",
+  typeInfo: string = "",
+  currency: string = "",
+  partieCnpjCpf: string = ""
+): Promise<ClassificationResult | undefined> {
+  try {
+    console.log(
+      `🔄 AccountTransactionCategorization: Iniciando categorização completa - Tipo: ${creditDebitType}`
+    );
+
+    // 1. Primeiro, obter o summary do AccountIdentifier
+    const identifierResult = await accountIdentifier(
+      description,
+      amount,
+      date,
+      creditDebitType,
+      typeInfo,
+      currency,
+      partieCnpjCpf
+    );
+
+    if (!identifierResult.result?.summary) {
+      console.error("❌ AccountIdentifier não retornou summary válido");
+      return undefined;
+    }
+
+    console.log(
+      `✅ AccountIdentifier completado - Tipo: ${identifierResult.type}`
+    );
+
+    // 2. Depois, classificar usando o AccountClassifier
+    const classifierResult = await accountClassifier(
+      identifierResult.result.summary,
+      creditDebitType
+    );
+
+    if (!classifierResult.result) {
+      console.error("❌ AccountClassifier não retornou resultado válido");
+      return undefined;
+    }
+
+    console.log("✅ Categorização de conta completa:", classifierResult.result);
+    return classifierResult.result;
+  } catch (error) {
+    console.error("❌ Erro na categorização da transação de conta:", error);
+    return undefined;
   }
 }

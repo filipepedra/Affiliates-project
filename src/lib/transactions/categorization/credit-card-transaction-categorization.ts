@@ -340,103 +340,26 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 }
 
 /**
- * Credit Card Credit Transaction Classifier
- * Classifies credit transactions on credit cards (refunds, cashback, etc.)
+ * Credit Card Debit Classifier
+ * Routes to the appropriate specialized classifier based on transaction name
  */
-export async function creditCardCreditClassifier(
-  transactionName: string,
-  transactionType: string
+export async function creditCardDebitClassifier(
+  summaryText: string,
+  transactionName: string
 ): Promise<ClassificationResult | undefined> {
   try {
-    const normalizedTransactionType = normalize(transactionType);
-
-    // 1) Verificar transactionType primeiro
-    if (normalizedTransactionType.includes("cashback")) {
-      return {
-        categoryName: "Cashback ou programa de pontos",
-        confidence: 0.95,
-        reasons: ["transactionType indica cashback"],
-      };
-    }
-
-    if (
-      normalizedTransactionType.includes("estorno") ||
-      normalizedTransactionType.includes("reembolso")
-    ) {
-      return {
-        categoryName: "Estorno ou reembolso",
-        confidence: 0.95,
-        reasons: ["transactionType indica estorno/reembolso"],
-      };
-    }
-
-    // 2) Classificar por palavra-chave no nome
-    const category = classifyByTransactionName(transactionName);
-
-    if (category) {
-      return {
-        categoryName: category,
-        confidence: 0.8,
-        reasons: [`Palavra-chave no nome indica ${category.toLowerCase()}`],
-      };
-    }
-
-    // 3) Se não conseguiu classificar
-    return {
-      categoryName: "Outras entradas",
-      confidence: 0.5,
-      reasons: [
-        "Sem regra determinística e sem palavra-chave identificável no nome da transação",
-      ],
-    };
-  } catch (error) {
-    console.error("❌ Erro na classificação de crédito do cartão:", error);
-    return {
-      categoryName: "Outras entradas",
-      confidence: 0.3,
-      reasons: ["Erro na classificação automática"],
-    };
-  }
-}
-
-/**
- * Main Credit Card Transaction Categorization Function
- * Orchestrates the full categorization process for credit card transactions
- */
-export async function creditCardTransactionCategorization(
-  transactionName: string,
-  amount: number,
-  date: string,
-  mcc: number | null,
-  creditDebitType: string
-): Promise<ClassificationResult | undefined> {
-  try {
-    // 1. Primeiro, obter o summary do CreditCardDebitIdentifier
-    const summary = await creditCardDebitIdentifier(
-      transactionName,
-      amount,
-      date,
-      mcc,
-      creditDebitType
-    );
-
-    if (!summary?.summary) {
-      console.error("❌ CreditCardDebitIdentifier não retornou summary válido");
-      return undefined;
-    }
-
-    // 2. Depois, classificar usando a função apropriada baseada no nome da transação
     let prompt: string;
     let classifierName: string;
 
+    // Decidir qual classificador usar baseado no nome da transação
     if (transactionName.toLowerCase().includes("ifd")) {
-      prompt = creditCardDebitClassifierIfood(summary.summary);
+      prompt = creditCardDebitClassifierIfood(summaryText);
       classifierName = "creditCardDebitClassifierIfood";
     } else if (transactionName.toLowerCase().includes("apple")) {
-      prompt = creditCardDebitClassifierApple(summary.summary);
+      prompt = creditCardDebitClassifierApple(summaryText);
       classifierName = "creditCardDebitClassifierApple";
     } else {
-      prompt = creditCardDebitClassifierGeneric(summary.summary);
+      prompt = creditCardDebitClassifierGeneric(summaryText);
       classifierName = "creditCardDebitClassifierGeneric";
     }
 
@@ -455,6 +378,120 @@ export async function creditCardTransactionCategorization(
       console.error("Resposta que falhou no parse:", response);
       return undefined;
     }
+  } catch (error) {
+    console.error("❌ Erro na classificação de débito do cartão:", error);
+    return undefined;
+  }
+}
+
+/**
+ * Credit Card Credit Transaction Classifier
+ * Classifies credit transactions on credit cards (refunds, cashback, etc.)
+ */
+export async function creditCardCreditClassifier(
+  transactionName: string,
+  transactionType: string
+): Promise<ClassificationResult | undefined> {
+  try {
+    const normalizedTransactionType = normalize(transactionType);
+
+    // 1) Verificar transactionType primeiro
+    if (normalizedTransactionType.includes("cashback")) {
+      return {
+        categoryName: "Cashback e pontos",
+        confidence: 0.95,
+        reasons: ["transactionType indica cashback"],
+      };
+    }
+
+    if (
+      normalizedTransactionType.includes("estorno") ||
+      normalizedTransactionType.includes("reembolso")
+    ) {
+      return {
+        categoryName: "Estornos e reembolsos",
+        confidence: 0.95,
+        reasons: ["transactionType indica estorno/reembolso"],
+      };
+    }
+
+    // 2) Classificar por palavra-chave no nome
+    const category = classifyByTransactionName(transactionName);
+
+    if (category) {
+      return {
+        categoryName: category,
+        confidence: 0.8,
+        reasons: [`Palavra-chave no nome indica ${category.toLowerCase()}`],
+      };
+    }
+
+    // 3) Se não conseguiu classificar
+    return {
+      categoryName: "Outros",
+      confidence: 0.5,
+      reasons: [
+        "Sem regra determinística e sem palavra-chave identificável no nome da transação",
+      ],
+    };
+  } catch (error) {
+    console.error("❌ Erro na classificação de crédito do cartão:", error);
+    return {
+      categoryName: "Outros",
+      confidence: 0.3,
+      reasons: ["Erro na classificação automática"],
+    };
+  }
+}
+
+/**
+ * Main Credit Card Transaction Categorization Function
+ * Orchestrates the full categorization process for credit card transactions
+ */
+export async function creditCardTransactionCategorization(
+  transactionName: string,
+  amount: number,
+  date: string,
+  mcc: number | null,
+  creditDebitType: string,
+  transactionType?: string
+): Promise<ClassificationResult | undefined> {
+  try {
+    // Verificar se é transação de CRÉDITO (entrada) ou DÉBITO (saída)
+    if (creditDebitType === "CREDITO") {
+      // CRÉDITO: Estornos, cashback, reembolsos, etc.
+      // Nota: Transações de crédito no cartão não utilizam uma função de identificação (identifier)
+      // pois são categorizadas diretamente com base em regras determinísticas e palavras-chave
+      console.log("💳 Categorizando transação de CRÉDITO no cartão...");
+
+      return await creditCardCreditClassifier(
+        transactionName,
+        transactionType || ""
+      );
+    }
+
+    // DÉBITO: Compras normais no cartão
+    // 1. Primeiro, obter o summary do CreditCardDebitIdentifier
+    const summary = await creditCardDebitIdentifier(
+      transactionName,
+      amount,
+      date,
+      mcc,
+      creditDebitType
+    );
+
+    if (!summary?.summary) {
+      console.error("❌ CreditCardDebitIdentifier não retornou summary válido");
+      return undefined;
+    }
+
+    // 2. Depois, classificar usando creditCardDebitClassifier
+    const classificationResult = await creditCardDebitClassifier(
+      summary.summary,
+      transactionName
+    );
+
+    return classificationResult;
   } catch (error) {
     console.error("❌ Erro na categorização da transação:", error);
     return undefined;

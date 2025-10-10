@@ -64,7 +64,7 @@
     "description": "IOF, impostos, multas, taxas governamentais, cartórios, etc."
   },
   {
-    "name": "Transferências não categorizadas",
+    "name": "Transferências",
     "description": "pix, ted, doc, transferência, envio, terceiro, outro, externa, diferente titularidade, pessoa, amigo, familiar"
   },
   {
@@ -72,7 +72,7 @@
     "description": "saque, retirada, dinheiro, caixa eletrônico, atm, terminal, auto atendimento, cash, efetivo"
   },
   {
-    "name": "Outros gastos",
+    "name": "Outros",
     "description": "Gastos que não se encaixam nas categorias anteriores"
   }
 ]
