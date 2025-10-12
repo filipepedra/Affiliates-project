@@ -232,6 +232,7 @@ export async function categorizeTransactionsBatch(
 ): Promise<CategorizationResult> {
   const { verbose = false } = options;
   const BATCH_SIZE = 400;
+  const CONCURRENT_LIMIT = 10; // Máximo de transações processadas simultaneamente (seguro para pool de 17 conexões)
   const categoryMap = new Map<string, string | null>();
 
   // Inicializar estatísticas
@@ -268,12 +269,18 @@ export async function categorizeTransactionsBatch(
     }
     // ====================================================
 
-    const results = await Promise.all(
-      batch.map(async tx => ({
-        id: tx.transactionId,
-        category: await categorizeTransaction(tx, verbose),
-      }))
-    );
+    // Processar batch em chunks menores para limitar concorrência e evitar esgotar pool de conexões
+    const results = [];
+    for (let j = 0; j < batch.length; j += CONCURRENT_LIMIT) {
+      const chunk = batch.slice(j, j + CONCURRENT_LIMIT);
+      const chunkResults = await Promise.all(
+        chunk.map(async tx => ({
+          id: tx.transactionId,
+          category: await categorizeTransaction(tx, verbose),
+        }))
+      );
+      results.push(...chunkResults);
+    }
 
     results.forEach(r => categoryMap.set(r.id, r.category));
 
