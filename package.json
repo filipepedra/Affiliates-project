@@ -24,7 +24,8 @@
     "db:test-unified": "tsx scripts/test-unified-transactions.ts",
     "db:status": "tsx scripts/db-utils.ts status",
     "mcc:categorize": "tsx scripts/categorize-mcc-codes.ts",
-    "db:delete-transaction-category": "tsx scripts/delete-transaction-category.ts"
+    "db:delete-transaction-category": "tsx scripts/delete-transaction-category.ts",
+    "db:delete-user": "tsx scripts/delete-user-data.ts"
   },
   "dependencies": {
     "@clerk/localizations": "^3.12.0",
