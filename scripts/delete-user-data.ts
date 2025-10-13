@@ -39,7 +39,6 @@
  * - Consentimentos serão revogados na API Open Finance
  * - Usuário será removido do Clerk
  * - Requer confirmação dupla: flag --confirm=true + digitar "DELETE" no terminal
- * - Verifica possibilidade de recriação no modo preview
  * - Tenta corrigir falhas parciais automaticamente
  */
 
@@ -125,6 +124,7 @@ async function verifyDeletionComplete(
     const errorMessage = error instanceof Error ? error.message : String(error);
     warnings.push(`Erro ao verificar usuário no Clerk: ${errorMessage}`);
   }
+
   // Verificar se consentimentos foram revogados
   for (const consent of user.consents) {
     if (consent.status === "AUTHORISED") {
@@ -166,61 +166,6 @@ async function verifyDeletionComplete(
 
   return {
     success: warnings.length === 0,
-    warnings,
-  };
-}
-
-// Função para verificar se a recriação é possível
-async function checkRecoveryPossible(
-  user: UserForVerification
-): Promise<{ possible: boolean; warnings: string[] }> {
-  const warnings: string[] = [];
-
-  console.log("\n🔍 Verificando possibilidade de recriação...");
-
-  // Verificar se email pode ser reutilizado (se usuário ainda existe no Clerk)
-  try {
-    const clerkExists = await checkClerkUserExists(user.clerkId);
-    if (clerkExists) {
-      warnings.push(
-        `Email ${user.email} ainda está associado ao Clerk ID ${user.clerkId}`
-      );
-    } else {
-      console.log(
-        `✅ Email ${user.email} pode ser reutilizado (não existe no Clerk)`
-      );
-    }
-  } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    warnings.push(`Erro ao verificar email no Clerk: ${errorMessage}`);
-  }
-
-  // Verificar consentimentos órfãos
-  for (const consent of user.consents) {
-    if (consent.status === "AUTHORISED") {
-      try {
-        const stillActive = await checkConsentStillActive(consent.consentId);
-        if (stillActive) {
-          warnings.push(
-            `Consentimento órfão ${consent.consentId} ainda ativo na API Open Finance`
-          );
-        } else {
-          console.log(
-            `✅ Consentimento ${consent.consentId} não está mais ativo`
-          );
-        }
-      } catch (error: unknown) {
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
-        warnings.push(
-          `Erro ao verificar consentimento ${consent.consentId}: ${errorMessage}`
-        );
-      }
-    }
-  }
-
-  return {
-    possible: warnings.length === 0,
     warnings,
   };
 }
@@ -291,17 +236,8 @@ async function deleteAllUserData(
     });
     console.log(`  - Transações unificadas: ${unifiedTransactionsCount}`);
 
-    // Verificar possibilidade de recriação no modo preview
+    // Modo preview - apenas mostrar aviso de segurança
     if (!confirmDeletion) {
-      const recoveryCheck = await checkRecoveryPossible(user);
-
-      if (!recoveryCheck.possible) {
-        console.log("\n⚠️  AVISOS IMPORTANTES para recriação:");
-        recoveryCheck.warnings.forEach(warning => {
-          console.log(`   - ${warning}`);
-        });
-      }
-
       console.log(
         "\n⚠️  ATENÇÃO: Esta operação irá deletar TODOS os dados do usuário permanentemente!"
       );
