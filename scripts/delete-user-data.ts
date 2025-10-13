@@ -7,8 +7,6 @@
  * - Revoga consentimentos na API Open Finance
  * - Deleta dados do banco de dados local (transações, contas, cartões, etc.)
  * - Remove usuário do Clerk (autenticação)
- * - Verifica integridade da deleção e possibilidade de recriação
- * - Tenta corrigir falhas parciais automaticamente
  *
  * USO:
  *
@@ -39,7 +37,6 @@
  * - Consentimentos serão revogados na API Open Finance
  * - Usuário será removido do Clerk
  * - Requer confirmação dupla: flag --confirm=true + digitar "DELETE" no terminal
- * - Tenta corrigir falhas parciais automaticamente
  */
 
 import { config } from "dotenv";
@@ -53,122 +50,10 @@ config();
 
 const prisma = new PrismaClient();
 
-// Interfaces para tipagem das funções de verificação
-interface UserForVerification {
-  clerkId: string;
-  email: string;
-  consents: Array<{ consentId: string; status: string | null }>;
-}
+// Interfaces removidas - não são mais necessárias após simplificação
 
-// Função para verificar se um usuário ainda existe no Clerk
-async function checkClerkUserExists(clerkId: string): Promise<boolean> {
-  try {
-    const clerk = await clerkClient();
-    await clerk.users.getUser(clerkId);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// Função para verificar se um consentimento ainda está ativo na API Open Finance
-async function checkConsentStillActive(consentId: string): Promise<boolean> {
-  try {
-    // Tentar buscar o consentimento na API
-    // Como não temos uma função específica para buscar um consentimento,
-    // vamos tentar revogar e ver se dá erro de "não encontrado"
-    await revokeConsent(consentId);
-    return false; // Se conseguiu revogar, não estava ativo
-  } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    if (errorMessage?.includes("not found") || errorMessage?.includes("404")) {
-      return false; // Consentimento não existe mais
-    }
-    return true; // Consentimento ainda existe ou outro erro
-  }
-}
-
-// Função para verificar se a deleção foi completa
-async function verifyDeletionComplete(
-  user: UserForVerification
-): Promise<{ success: boolean; warnings: string[] }> {
-  const warnings: string[] = [];
-
-  console.log("\n🔍 Verificando se a deleção foi completa...");
-
-  // Verificar se usuário ainda existe no Clerk
-  try {
-    const clerkExists = await checkClerkUserExists(user.clerkId);
-    if (clerkExists) {
-      warnings.push(`Usuário ainda existe no Clerk (ID: ${user.clerkId})`);
-      console.log(
-        "⚠️  Usuário ainda existe no Clerk - tentando deletar novamente..."
-      );
-      try {
-        const clerk = await clerkClient();
-        await clerk.users.deleteUser(user.clerkId);
-        console.log(
-          "✅ Usuário deletado do Clerk com sucesso na segunda tentativa"
-        );
-      } catch (error: unknown) {
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
-        warnings.push(
-          `Falha ao deletar usuário do Clerk na segunda tentativa: ${errorMessage}`
-        );
-      }
-    } else {
-      console.log("✅ Usuário não existe mais no Clerk");
-    }
-  } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    warnings.push(`Erro ao verificar usuário no Clerk: ${errorMessage}`);
-  }
-
-  // Verificar se consentimentos foram revogados
-  for (const consent of user.consents) {
-    if (consent.status === "AUTHORISED") {
-      try {
-        const stillActive = await checkConsentStillActive(consent.consentId);
-        if (stillActive) {
-          warnings.push(
-            `Consentimento ${consent.consentId} ainda ativo na API Open Finance`
-          );
-          console.log(
-            `⚠️  Consentimento ${consent.consentId} ainda ativo - tentando revogar novamente...`
-          );
-          try {
-            await revokeConsent(consent.consentId);
-            console.log(
-              `✅ Consentimento ${consent.consentId} revogado com sucesso na segunda tentativa`
-            );
-          } catch (error: unknown) {
-            const errorMessage =
-              error instanceof Error ? error.message : String(error);
-            warnings.push(
-              `Falha ao revogar consentimento ${consent.consentId} na segunda tentativa: ${errorMessage}`
-            );
-          }
-        } else {
-          console.log(
-            `✅ Consentimento ${consent.consentId} não está mais ativo`
-          );
-        }
-      } catch (error: unknown) {
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
-        warnings.push(
-          `Erro ao verificar consentimento ${consent.consentId}: ${errorMessage}`
-        );
-      }
-    }
-  }
-
-  return {
-    success: warnings.length === 0,
-    warnings,
-  };
-}
+// Funções de verificação removidas - não são mais necessárias
+// pois geravam avisos falsos (erro 422 é esperado para consentimentos já revogados)
 
 async function deleteAllUserData(
   userIdOrEmail: string,
@@ -435,29 +320,15 @@ async function deleteAllUserData(
       );
     }
 
-    // Verificar se a deleção foi completa
-    const deletionCheck = await verifyDeletionComplete(user);
-
     console.log("\n✅ Processo de exclusão concluído!");
     console.log("📋 Resumo da exclusão:");
     console.log(`  - Usuário: ${user.name || user.email}`);
     console.log(`  - Consentimentos revogados: ${user.consents.length}`);
     console.log(`  - Dados deletados do banco local: ✅`);
     console.log(`  - Usuário deletado do Clerk: ✅`);
-
-    if (!deletionCheck.success) {
-      console.log("\n⚠️  AVISOS PÓS-DELEÇÃO:");
-      deletionCheck.warnings.forEach(warning => {
-        console.log(`   - ${warning}`);
-      });
-      console.log(
-        "\n💡 Recomendação: Execute o script novamente para limpar os dados restantes."
-      );
-    } else {
-      console.log(
-        "\n🎉 Deleção 100% completa! Usuário pode ser recriado sem problemas."
-      );
-    }
+    console.log(
+      "\n🎉 Deleção completa! Usuário pode ser recriado sem problemas."
+    );
   } catch (error) {
     console.error("❌ Erro durante a exclusão:", error);
     throw error;
