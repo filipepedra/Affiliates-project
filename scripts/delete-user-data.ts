@@ -6,22 +6,22 @@
  * Este script remove completamente todos os dados de um usuário do sistema:
  * - Revoga consentimentos na API Open Finance
  * - Deleta dados do banco de dados local (transações, contas, cartões, etc.)
- * - Remove usuário do Clerk (autenticação)
+ * - Mantém usuário no Clerk para permitir reconexão futura
  *
  * USO:
  *
  * 1. Listar usuários disponíveis:
- *    npm run db:delete-user
+ *    npm run db:delete-user-data
  *    ou
  *    tsx scripts/delete-user-data.ts
  *
  * 2. Preview da deleção (mostra estatísticas sem deletar):
- *    npm run db:delete-user user@example.com
+ *    npm run db:delete-user-data user@example.com
  *    ou
  *    tsx scripts/delete-user-data.ts user@example.com
  *
- * 3. Deletar usuário (com confirmação dupla):
- *    npm run db:delete-user user@example.com -- --confirm=true
+ * 3. Deletar dados do usuário (com confirmação dupla):
+ *    npm run db:delete-user-data user@example.com -- --confirm=true
  *    ou
  *    tsx scripts/delete-user-data.ts user@example.com --confirm=true
  *
@@ -32,11 +32,16 @@
  * - --confirm=true: Flag obrigatória para confirmar a deleção
  *
  * ATENÇÃO:
- * - Esta operação é IRREVERSÍVEL
+ * - Esta operação é IRREVERSÍVEL para os dados bancários
  * - Todos os dados do usuário serão permanentemente deletados
  * - Consentimentos serão revogados na API Open Finance
- * - Usuário será removido do Clerk
+ * - Usuário será mantido no Clerk e poderá fazer login novamente
  * - Requer confirmação dupla: flag --confirm=true + digitar "DELETE" no terminal
+ *
+ * APÓS A DELEÇÃO:
+ * - Usuário pode fazer login normalmente
+ * - Será redirecionado para /welcome para informar CPF
+ * - Poderá reconectar bancos e recriar dados
  */
 
 import { config } from "dotenv";
@@ -129,8 +134,10 @@ async function deleteAllUserData(
       console.log("   Incluindo:");
       console.log("   - Dados do banco de dados local");
       console.log("   - Consentimentos na API Open Finance");
-      console.log("   - Usuário no Clerk (autenticação)");
-      console.log("\n   Para confirmar, execute o script com --confirm=true");
+      console.log(
+        "\n   O usuário será mantido no Clerk e poderá fazer login novamente."
+      );
+      console.log("   Para confirmar, execute o script com --confirm=true");
       console.log(
         "   Exemplo: tsx scripts/delete-user-data.ts user@example.com --confirm=true"
       );
@@ -304,30 +311,23 @@ async function deleteAllUserData(
     });
     console.log(`    ✅ Usuário ${user.email} deletado do banco local`);
 
-    // 3. Deletar usuário do Clerk
-    console.log("🔐 Deletando usuário do Clerk...");
-    try {
-      const clerk = await clerkClient();
-      await clerk.users.deleteUser(user.clerkId);
-      console.log(`  ✅ Usuário ${user.email} deletado do Clerk`);
-    } catch (error: unknown) {
-      console.log(
-        `  ⚠️  Erro ao deletar usuário do Clerk:`,
-        error instanceof Error ? error.message : String(error)
-      );
-      console.log(
-        `  ⚠️  O usuário pode não existir mais no Clerk ou ter sido deletado anteriormente`
-      );
-    }
+    // 3. Manter usuário no Clerk
+    console.log("🔐 Mantendo usuário no Clerk...");
+    console.log(`  ✅ Usuário ${user.email} mantido no Clerk`);
+    console.log(
+      `  💡 O usuário poderá fazer login novamente e reconectar bancos`
+    );
 
     console.log("\n✅ Processo de exclusão concluído!");
     console.log("📋 Resumo da exclusão:");
     console.log(`  - Usuário: ${user.name || user.email}`);
     console.log(`  - Consentimentos revogados: ${user.consents.length}`);
     console.log(`  - Dados deletados do banco local: ✅`);
-    console.log(`  - Usuário deletado do Clerk: ✅`);
     console.log(
-      "\n🎉 Deleção completa! Usuário pode ser recriado sem problemas."
+      `  - Usuário mantido no Clerk: ✅ (pode fazer login novamente)`
+    );
+    console.log(
+      "\n🎉 Deleção completa! Usuário pode fazer login e reconectar bancos."
     );
   } catch (error) {
     console.error("❌ Erro durante a exclusão:", error);
@@ -367,9 +367,9 @@ async function listUsers() {
       console.log("");
     });
 
-    console.log("💡 Para deletar um usuário, use:");
+    console.log("💡 Para deletar dados de um usuário, use:");
     console.log(
-      "   npm run db:delete-user <email|id|clerkId> -- --confirm=true"
+      "   npm run db:delete-user-data <email|id|clerkId> -- --confirm=true"
     );
     console.log("   ou");
     console.log(
