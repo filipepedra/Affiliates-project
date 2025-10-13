@@ -47,7 +47,6 @@
 import { config } from "dotenv";
 import { PrismaClient } from "@prisma/client";
 import { revokeConsent } from "../src/open-finance/api";
-import { clerkClient } from "@clerk/nextjs/server";
 import * as readline from "readline";
 
 // Carregar variáveis de ambiente
@@ -282,14 +281,27 @@ async function deleteAllUserData(
       `    ✅ ${deletedCreditCards.count} cartões de crédito deletados`
     );
 
-    // 2.6 Deletar contas
+    // 2.6 Deletar TODAS as transações das contas primeiro
+    console.log("  🏦 Deletando transações das contas...");
+    for (const account of user.accounts) {
+      const deletedTransactions = await prisma.transaction.deleteMany({
+        where: { accountId: account.accountId },
+      });
+      if (deletedTransactions.count > 0) {
+        console.log(
+          `    ✅ ${deletedTransactions.count} transações deletadas da conta ${account.accountId}`
+        );
+      }
+    }
+
+    // 2.7 Deletar contas
     console.log("  🏦 Deletando contas...");
     const deletedAccounts = await prisma.account.deleteMany({
       where: { userId: user.id },
     });
     console.log(`    ✅ ${deletedAccounts.count} contas deletadas`);
 
-    // 2.7 Deletar resources
+    // 2.8 Deletar resources
     console.log("  📋 Deletando resources...");
     for (const consent of user.consents) {
       await prisma.resource.deleteMany({
@@ -297,14 +309,14 @@ async function deleteAllUserData(
       });
     }
 
-    // 2.8 Deletar consentimentos
+    // 2.9 Deletar consentimentos
     console.log("  🔐 Deletando consentimentos...");
     const deletedConsents = await prisma.consent.deleteMany({
       where: { userId: user.id },
     });
     console.log(`    ✅ ${deletedConsents.count} consentimentos deletados`);
 
-    // 2.9 Deletar usuário do banco local
+    // 2.10 Deletar usuário do banco local
     console.log("  👤 Deletando usuário do banco local...");
     await prisma.user.delete({
       where: { id: user.id },
