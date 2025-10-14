@@ -35,14 +35,19 @@ const nextConfig = {
         destination:
           "https://onboard-ui.smartkeys.8429y94d.prd.fsapps.app/api/portal/onboard/v2/token",
       },
+      // PostHog asset and API rewrites
+      {
+        source: "/ingest/static/:path*",
+        destination: "https://us-assets.i.posthog.com/static/:path*",
+      },
+      {
+        source: "/ingest/:path*",
+        destination: "https://us.i.posthog.com/:path*",
+      },
     ];
   },
-};
-
-const serwistConfig = {
-  swSrc: "src/app/service-worker.ts",
-  swDest: "public/service-worker.js",
-  disable: process.env.NODE_ENV === "development",
+  // This is required to support PostHog trailing slash API requests
+  skipTrailingSlashRedirect: true,
 };
 
 mergeConfig(nextConfig, userConfig);
@@ -66,6 +71,12 @@ function mergeConfig(nextConfig, userConfig) {
     }
   }
 }
+
+const serwistConfig = {
+  swSrc: "src/app/service-worker.ts",
+  swDest: "public/service-worker.js",
+  disable: process.env.NODE_ENV === "development",
+};
 
 const sentryConfig = {
   org: "teller-ye",
