@@ -16,7 +16,7 @@ export function withAuth<P extends object>(WrappedComponent: ComponentType<P>) {
       return <Spinner fullscreen size="lg" />;
     }
 
-    // Redirect to sign-in if not authenticated
+    // Redirect to sign-up if not authenticated
     if (!isSignedIn) {
       // Only redirect with query param if it's not already a sign-in or sign-up page
       if (
@@ -29,9 +29,9 @@ export function withAuth<P extends object>(WrappedComponent: ComponentType<P>) {
           ? `${pathname}?${searchParams.toString()}`
           : pathname;
         const encodedRedirectUrl = encodeURIComponent(fullUrl);
-        redirect(`/sign-in?redirectUrl=${encodedRedirectUrl}`);
+        redirect(`/sign-up?redirectUrl=${encodedRedirectUrl}`);
       } else {
-        redirect("/sign-in");
+        redirect("/sign-up");
       }
     }
 
