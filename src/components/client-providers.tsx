@@ -7,6 +7,7 @@ import { ptBR } from "@clerk/localizations";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { BankSelectionProvider } from "@/contexts/BankSelectionContext";
+import { PostHogProvider } from "./PostHogProvider";
 
 export function ClientProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -22,20 +23,22 @@ export function ClientProviders({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <ClerkProvider localization={ptBR} afterSignOutUrl="/sign-in">
-      <QueryClientProvider client={queryClient}>
-        <BankSelectionProvider>
-          <ThemeProvider
-            attribute="class"
-            defaultTheme="light"
-            enableSystem
-            disableTransitionOnChange
-          >
-            {children}
-            <Toaster />
-          </ThemeProvider>
-        </BankSelectionProvider>
-      </QueryClientProvider>
-    </ClerkProvider>
+    <PostHogProvider>
+      <ClerkProvider localization={ptBR} afterSignOutUrl="/sign-in">
+        <QueryClientProvider client={queryClient}>
+          <BankSelectionProvider>
+            <ThemeProvider
+              attribute="class"
+              defaultTheme="light"
+              enableSystem
+              disableTransitionOnChange
+            >
+              {children}
+              <Toaster />
+            </ThemeProvider>
+          </BankSelectionProvider>
+        </QueryClientProvider>
+      </ClerkProvider>
+    </PostHogProvider>
   );
 }
