@@ -106,8 +106,9 @@ export function MonthlyAnalysis({
     }
   };
 
-  // Get selected month total
+  // Get selected month total and name
   const selectedMonthTotal = data[selectedMonth]?.total || 0;
+  const selectedMonthName = data[selectedMonth]?.month || "";
 
   // Use category values if provided
   const displayAverage =
@@ -192,10 +193,10 @@ export function MonthlyAnalysis({
           </div>
           <div className="text-muted-foreground leading-none text-right">
             {isGains
-              ? "Entradas mês"
+              ? `Entradas ${selectedMonthName.slice(0, 3)}`
               : isResult
-                ? "Resultado mês"
-                : "Gastos mês"}
+                ? `Resultado ${selectedMonthName.slice(0, 3)}`
+                : `Gastos ${selectedMonthName.slice(0, 3)}`}
           </div>
         </div>
       </CardFooter>
