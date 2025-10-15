@@ -187,25 +187,13 @@ export function BankAccountsOverview() {
                 {/* Fatura */}
                 <div className="flex flex-col">
                   <span className="text-muted-foreground text-sm">Fatura</span>
-                  <span className="font-medium text-sm">
-                    R${" "}
-                    {totalBillAmount.toLocaleString("pt-BR", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </span>
+                  <span className="font-medium text-sm">Em breve</span>
                 </div>
 
                 {/* Limite */}
                 <div className="flex flex-col">
                   <span className="text-muted-foreground text-sm">Limite</span>
-                  <span className="font-medium text-sm">
-                    R${" "}
-                    {totalLimit.toLocaleString("pt-BR", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </span>
+                  <span className="font-medium text-sm">Em breve</span>
                 </div>
               </div>
             </div>
