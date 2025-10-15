@@ -27,6 +27,7 @@ interface MonthlyAnalysisProps {
   ) => void;
   categoryMonthlyAverage?: number;
   categoryMonthTotal?: number;
+  selectedCategoryColor?: string;
 }
 
 function getLastXMonthsExpenses(
@@ -82,6 +83,7 @@ export function MonthlyAnalysis({
   onMonthSelect,
   categoryMonthlyAverage,
   categoryMonthTotal,
+  selectedCategoryColor,
 }: MonthlyAnalysisProps) {
   const [isLargeScreen, setIsLargeScreen] = useState(false);
 
@@ -180,7 +182,7 @@ export function MonthlyAnalysis({
                   key={`cell-${index}`}
                   fill={
                     index === selectedMonth
-                      ? "hsl(var(--primary))"
+                      ? selectedCategoryColor || "hsl(var(--primary))"
                       : "hsl(var(--secondary))"
                   }
                   style={{ cursor: onMonthSelect ? "pointer" : "default" }}
