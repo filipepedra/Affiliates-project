@@ -30,7 +30,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
           <UserNav />
         </div>
       </header>
-      <main className="flex-1 container px-3 md:px-8 py-14 md:py-20 pb-32 md:pb-32 flex flex-col">
+      <main className="flex-1 container px-6 md:px-12 py-14 md:py-20 pb-32 md:pb-32 flex flex-col">
         <Suspense
           fallback={
             <div className="flex items-center justify-center min-h-[400px]">
