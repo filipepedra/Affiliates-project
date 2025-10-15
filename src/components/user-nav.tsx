@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Settings, LogOut, User, Unplug } from "lucide-react";
+import { Settings, LogOut, User, Unplug, Headphones } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 export function UserNav() {
@@ -30,6 +30,13 @@ export function UserNav() {
 
   const handleOpenFinance = () => {
     router.push("/conexoes-bancos");
+  };
+
+  const handleSupport = () => {
+    window.open(
+      "https://wa.me/5511932114463?text=Oi,%20preciso%20de%20ajuda%20com%20o%20Teller%20",
+      "_blank"
+    );
   };
 
   return (
@@ -86,6 +93,14 @@ export function UserNav() {
         >
           <Unplug className="mr-2 h-4 w-4" />
           <span>Conexões bancos</span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={handleSupport}
+          className="cursor-pointer py-3"
+        >
+          <Headphones className="mr-2 h-4 w-4" />
+          <span>Suporte</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

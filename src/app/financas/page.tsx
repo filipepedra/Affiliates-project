@@ -94,6 +94,14 @@ function ExpensesPage() {
     selectedIncomeCategory
   );
 
+  // Obter cores das categorias selecionadas
+  const expenseCategoryColors = selectedExpenseCategory
+    ? getCategoryColors(selectedExpenseCategory, "expenses")
+    : null;
+  const incomeCategoryColors = selectedIncomeCategory
+    ? getCategoryColors(selectedIncomeCategory, "income")
+    : null;
+
   // Removido: filteredTransactions não é mais usado com dados dinâmicos
 
   // Removido: monthlyExpenses não é mais usado com dados dinâmicos
@@ -375,6 +383,7 @@ function ExpensesPage() {
                     ? expenseCategoryMonthTotal
                     : undefined
                 }
+                selectedCategoryColor={expenseCategoryColors?.progressColor}
               />
             )}
 
@@ -475,6 +484,7 @@ function ExpensesPage() {
                 categoryMonthTotal={
                   selectedIncomeCategory ? incomeCategoryMonthTotal : undefined
                 }
+                selectedCategoryColor={incomeCategoryColors?.progressColor}
               />
             )}
 

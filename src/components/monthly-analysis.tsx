@@ -14,6 +14,7 @@ import {
   ChartContainer,
   ChartTooltip,
 } from "@/components/ui/chart";
+import { useEffect, useState } from "react";
 
 interface MonthlyAnalysisProps {
   expenses: { date: Date | string; total: number | { amount: number } }[];
@@ -26,6 +27,7 @@ interface MonthlyAnalysisProps {
   ) => void;
   categoryMonthlyAverage?: number;
   categoryMonthTotal?: number;
+  selectedCategoryColor?: string;
 }
 
 function getLastXMonthsExpenses(
@@ -81,7 +83,21 @@ export function MonthlyAnalysis({
   onMonthSelect,
   categoryMonthlyAverage,
   categoryMonthTotal,
+  selectedCategoryColor,
 }: MonthlyAnalysisProps) {
+  const [isLargeScreen, setIsLargeScreen] = useState(false);
+
+  useEffect(() => {
+    const checkScreenSize = () => {
+      setIsLargeScreen(window.innerWidth >= 1024); // lg breakpoint
+    };
+
+    checkScreenSize();
+    window.addEventListener("resize", checkScreenSize);
+
+    return () => window.removeEventListener("resize", checkScreenSize);
+  }, []);
+
   const data = getLastXMonthsExpenses(expenses, months);
   console.log("MonthlyAnalysis", { data, expenses });
 
@@ -106,8 +122,9 @@ export function MonthlyAnalysis({
     }
   };
 
-  // Get selected month total
+  // Get selected month total and name
   const selectedMonthTotal = data[selectedMonth]?.total || 0;
+  const selectedMonthName = data[selectedMonth]?.month || "";
 
   // Use category values if provided
   const displayAverage =
@@ -129,41 +146,43 @@ export function MonthlyAnalysis({
               axisLine={false}
               tickFormatter={value => value.slice(0, 3)}
             />
-            <ChartTooltip
-              cursor={false}
-              content={({ active, payload }) => {
-                if (!active || !payload || payload.length === 0) return null;
+            {isLargeScreen && (
+              <ChartTooltip
+                cursor={false}
+                content={({ active, payload }) => {
+                  if (!active || !payload || payload.length === 0) return null;
 
-                const data = payload[0];
-                return (
-                  <div className="rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
-                    <div className="flex items-center gap-1">
-                      <span className="text-muted-foreground mr-1">
-                        {isGains
-                          ? "Entradas"
-                          : isResult
-                            ? "Resultado"
-                            : "Gastos"}
-                      </span>
-                      <span className="font-mono font-medium tabular-nums text-foreground">
-                        R${" "}
-                        {data.value?.toLocaleString("pt-BR", {
-                          minimumFractionDigits: 2,
-                          useGrouping: true,
-                        })}
-                      </span>
+                  const data = payload[0];
+                  return (
+                    <div className="rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+                      <div className="flex items-center gap-1">
+                        <span className="text-muted-foreground mr-1">
+                          {isGains
+                            ? "Entradas"
+                            : isResult
+                              ? "Resultado"
+                              : "Gastos"}
+                        </span>
+                        <span className="font-mono font-medium tabular-nums text-foreground">
+                          R${" "}
+                          {data.value?.toLocaleString("pt-BR", {
+                            minimumFractionDigits: 2,
+                            useGrouping: true,
+                          })}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                );
-              }}
-            />
+                  );
+                }}
+              />
+            )}
             <Bar dataKey="total" radius={8} onClick={handleBarClick}>
               {data.map((entry, index) => (
                 <Cell
                   key={`cell-${index}`}
                   fill={
                     index === selectedMonth
-                      ? "hsl(var(--primary))"
+                      ? selectedCategoryColor || "hsl(var(--primary))"
                       : "hsl(var(--secondary))"
                   }
                   style={{ cursor: onMonthSelect ? "pointer" : "default" }}
@@ -173,7 +192,7 @@ export function MonthlyAnalysis({
           </BarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex justify-between items-start gap-2 text-sm">
+      <CardFooter className="flex justify-between items-start gap-2 text-sm px-0 pb-8">
         <div className="flex-col items-start gap-2">
           <div className="leading-none font-medium text-base mb-1">
             {formatCurrency(displayAverage)}
@@ -192,10 +211,10 @@ export function MonthlyAnalysis({
           </div>
           <div className="text-muted-foreground leading-none text-right">
             {isGains
-              ? "Entradas mês"
+              ? `Entradas ${selectedMonthName.slice(0, 3)}`
               : isResult
-                ? "Resultado mês"
-                : "Gastos mês"}
+                ? `Resultado ${selectedMonthName.slice(0, 3)}`
+                : `Gastos ${selectedMonthName.slice(0, 3)}`}
           </div>
         </div>
       </CardFooter>

@@ -27,6 +27,12 @@ const ADMIN_ROUTES: AdminRoute[] = [
     description: "Teste e validação do sistema de categorização de transações",
     icon: "🧪",
   },
+  {
+    path: "/admin/test-splash",
+    title: "Teste SplashScreen",
+    description: "Teste e visualização da tela de carregamento do aplicativo",
+    icon: "🖼️",
+  },
   // Adicione novas rotas admin aqui conforme necessário
   // Exemplo:
   // {
