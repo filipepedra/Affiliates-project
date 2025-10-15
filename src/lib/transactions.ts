@@ -3,7 +3,6 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { serializeTransaction } from "@/lib/serializers";
 import { Links, Transaction } from "@/open-finance/api";
-import { syncAccountTransactionsCore } from "@/lib/transaction-sync-core";
 
 type UpdateTransactionsParams = {
   accountId: string;
@@ -78,39 +77,106 @@ export async function updateTransactions({
     return new NextResponse("Database error", { status: 500 });
   }
 
-  // Sync transactions using core function
+  // Fetch transactions from API
+  let transactions: Transaction[];
+  let links: Links;
   try {
-    const result = await syncAccountTransactionsCore({
+    console.log("🔄 Fetching transactions from API...");
+    const data = await getTransactionsFn(
+      account.consentId,
       accountId,
-      consentId: account.consentId,
-      userId: dbUser.id,
-      lastTransactionUpdate: account.lastTransactionUpdate,
-      getTransactionsFn,
-      mode: "upsert",
-      categorize: true,
       searchParams,
-      next,
-    });
-
-    console.log(
-      `✅ Successfully synced ${result.transactionCount} transactions`
+      next
     );
-
-    // Serialize and return transactions
-    const serializedTransactions =
-      result.transactions.map(serializeTransaction);
-
-    return NextResponse.json({
-      message: successMessage,
-      transactions: serializedTransactions,
-    });
+    transactions = data.data;
+    links = data.links;
+    console.log(`✅ Found ${transactions.length} transactions from API`);
   } catch (error) {
     console.error(
-      `[Open Finance Error] ❌ Error syncing transactions for account ${accountId}:`,
+      `[Open Finance Error] ❌ Error fetching transactions for account ${accountId}:`,
       error
     );
     return new NextResponse(`[Open Finance Error] ${errorMessage}`, {
       status: 500,
     });
+  }
+
+  // Update transactions in database
+  let updatedTransactions;
+  try {
+    console.log("🔄 Updating transactions in database...");
+    updatedTransactions = await Promise.all(
+      transactions.map(async transaction => {
+        console.log(`📝 Processing transaction: ${transaction.transactionId}`);
+
+        const data = {
+          completedAuthorisedPaymentType:
+            transaction.completedAuthorisedPaymentType,
+          creditDebitType: transaction.creditDebitType,
+          transactionName: transaction.transactionName,
+          type: transaction.type,
+          amount: parseFloat(transaction.transactionAmount.amount),
+          currency: transaction.transactionAmount.currency,
+          transactionDateTime: transaction.transactionDateTime,
+          partieCnpjCpf: transaction?.partieCnpjCpf,
+          partiePersonType: transaction?.partiePersonType,
+          partieCompeCode: transaction?.partieCompeCode,
+          partieBranchCode: transaction?.partieBranchCode,
+          partieNumber: transaction?.partieNumber,
+          partieCheckDigit: transaction?.partieCheckDigit,
+          accountId: account.accountId,
+          userId: dbUser.id,
+        };
+
+        return prisma.transaction.upsert({
+          where: { transactionId: transaction.transactionId },
+          create: {
+            transactionId: transaction.transactionId,
+            ...data,
+          },
+          update: {
+            ...data,
+          },
+        });
+      })
+    );
+    console.log(
+      `✅ Successfully updated ${updatedTransactions.length} transactions`
+    );
+  } catch (error) {
+    console.error("❌ Error updating transactions in database:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
+
+  // Update account's lastTransactionUpdate
+  try {
+    console.log("🔄 Updating account's lastTransactionUpdate...");
+    await prisma.account.update({
+      where: { accountId },
+      data: {
+        lastTransactionUpdate: new Date(),
+      },
+    });
+    console.log("✅ Successfully updated lastTransactionUpdate");
+  } catch (error) {
+    console.error("❌ Error updating account's lastTransactionUpdate:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
+
+  // Serialize and return transactions
+  try {
+    console.log("🔄 Serializing transactions...");
+    const serializedTransactions =
+      updatedTransactions.map(serializeTransaction);
+    console.log("✅ Successfully serialized transactions");
+
+    return NextResponse.json({
+      message: successMessage,
+      transactions: serializedTransactions,
+      links,
+    });
+  } catch (error) {
+    console.error("❌ Error serializing transactions:", error);
+    return new NextResponse("Error processing transactions", { status: 500 });
   }
 }

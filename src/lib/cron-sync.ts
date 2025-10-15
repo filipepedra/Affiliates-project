@@ -1,13 +1,16 @@
 import { prisma } from "./prisma";
 import { accountsApi, creditCardsApi } from "@/open-finance/api";
-import { ConsentStatus } from "@prisma/client";
-import { AxiosError } from "axios";
-import { subDays } from "date-fns";
-import { openFinanceTokenManager } from "@/open-finance/openFinanceTokenManager";
 import {
-  syncAccountTransactionsCore,
-  syncCreditCardTransactionsCore,
-} from "@/lib/transaction-sync-core";
+  ConsentStatus,
+  CreditCardTransactionCreditDebitType,
+  CreditCardTransactionFeeType,
+  CreditCardTransactionOtherCreditsType,
+  CreditCardTransactionPaymentType,
+  CreditCardTransactionTransactionType,
+} from "@prisma/client";
+import { AxiosError } from "axios";
+import { isAfter, subDays } from "date-fns";
+import { openFinanceTokenManager } from "@/open-finance/openFinanceTokenManager";
 
 export interface SyncResult {
   userId: string;
@@ -136,31 +139,84 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
       `🏦 Found ${accountsToSync.length} accounts to sync + ${creditCardsToSync.length} credit cards to sync`
     );
 
-    // 3. Sync transactions for each account using core function
+    // 3. Sync transactions for each account
     const accountResults = await Promise.all(
       accountsToSync.map(async account => {
         try {
-          const result = await syncAccountTransactionsCore({
-            accountId: account.accountId,
-            consentId: account.consentId,
-            userId: account.userId,
-            lastTransactionUpdate: account.lastTransactionUpdate,
-            getTransactionsFn: accountsApi.getTransactionsCurrent,
-            mode: "bulk",
-            categorize: true,
-          });
-
-          console.log(
-            `✅ Successfully synced ${result.transactionCount} transactions for account ${account.accountId} (${account.userName})`
+          const transactionsData = await accountsApi.getTransactionsCurrent(
+            account.consentId,
+            account.accountId
           );
 
-          return {
-            userId: account.userId,
-            userName: account.userName,
-            accountId: account.accountId,
-            success: true,
-            transactionCount: result.transactionCount,
-          };
+          // Get transactions after the last transaction update
+          const transactionsAfterLastUpdate = transactionsData.data.filter(
+            t => {
+              if (!account.lastTransactionUpdate) return true;
+              return isAfter(
+                new Date(t.transactionDateTime),
+                account.lastTransactionUpdate
+              );
+            }
+          );
+
+          if (transactionsAfterLastUpdate.length > 0) {
+            // Convert Open Finance format to our format
+            const openFinanceTransactions = transactionsAfterLastUpdate.map(
+              t => ({
+                transactionId: t.transactionId,
+                transactionName: t.transactionName,
+                amount: parseFloat(t.transactionAmount.amount),
+                currency: t.transactionAmount.currency,
+                transactionDateTime: t.transactionDateTime,
+                creditDebitType: t.creditDebitType,
+                completedAuthorisedPaymentType:
+                  t.completedAuthorisedPaymentType,
+                type: t.type,
+                partieCnpjCpf: t.partieCnpjCpf,
+                partiePersonType: t.partiePersonType,
+                partieCompeCode: t.partieCompeCode,
+                partieBranchCode: t.partieBranchCode,
+                partieNumber: t.partieNumber,
+                partieCheckDigit: t.partieCheckDigit,
+                accountId: account.accountId,
+                userId: account.userId,
+              })
+            );
+
+            // Use Prisma's createMany to insert new transactions in bulk, skipping duplicates by transactionId
+            await prisma.transaction.createMany({
+              data: openFinanceTransactions,
+              skipDuplicates: true,
+            });
+
+            // Update account's last transaction update timestamp
+            await prisma.account.update({
+              where: { accountId: account.accountId },
+              data: { lastTransactionUpdate: new Date() },
+            });
+
+            console.log(
+              `✅ Successfully synced ${openFinanceTransactions.length} transactions for account ${account.accountId} (${account.userName})`
+            );
+            return {
+              userId: account.userId,
+              userName: account.userName,
+              accountId: account.accountId,
+              success: true,
+              transactionCount: openFinanceTransactions.length,
+            };
+          } else {
+            console.log(
+              `📭 No new transactions for account ${account.accountId} (${account.userName})`
+            );
+            return {
+              userId: account.userId,
+              userName: account.userName,
+              accountId: account.accountId,
+              success: true,
+              transactionCount: 0,
+            };
+          }
         } catch (error) {
           const axiosError = error as AxiosError;
           console.error(
@@ -179,33 +235,129 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
       })
     );
 
-    // 4. Sync transactions for each credit card using core function
+    // 4. Sync transactions for each credit card
     const creditCardResults = await Promise.all(
       creditCardsToSync.map(async creditCard => {
         try {
-          const result = await syncCreditCardTransactionsCore({
-            creditCardAccountId: creditCard.creditCardAccountId,
-            consentId: creditCard.consentId,
-            userId: creditCard.userId,
-            lastTransactionUpdate: creditCard.lastTransactionUpdate,
-            billIds: creditCard.billIds,
-            getTransactionsFn: creditCardsApi.getCurrentTransactions,
-            getBillsFn: creditCardsApi.getBills,
-            mode: "bulk",
-            categorize: true,
-          });
-
-          console.log(
-            `✅ Successfully synced ${result.transactionCount} transactions for credit card ${creditCard.creditCardAccountId} (${creditCard.userName})`
+          // Sync bills
+          const creditCardBillsData = await creditCardsApi.getBills(
+            creditCard.consentId,
+            creditCard.creditCardAccountId
           );
 
-          return {
-            userId: creditCard.userId,
-            userName: creditCard.userName,
-            creditCardId: creditCard.creditCardAccountId,
-            success: true,
-            transactionCount: result.transactionCount,
-          };
+          // Create bills in the database
+          await prisma.creditCardBill.createMany({
+            data: creditCardBillsData.map(bill => ({
+              billId: bill.billId,
+              dueDate: new Date(`${bill.dueDate}T00:00:00`),
+              billTotalAmount: parseFloat(bill.billTotalAmount.amount),
+              billTotalAmountCurrency: bill.billTotalAmount.currency,
+              billMinimumAmount: parseFloat(bill.billMinimumAmount.amount),
+              billMinimumAmountCurrency: bill.billMinimumAmount.currency,
+              isInstalment: bill.isInstalment,
+              creditCardAccountId: creditCard.creditCardAccountId,
+            })),
+            skipDuplicates: true,
+          });
+          console.log(
+            `✅ Successfully synced ${creditCardBillsData.length} bills for credit card ${creditCard.creditCardAccountId} (${creditCard.userName})`
+          );
+
+          // Sync transactions
+          const creditCardTransactionsData =
+            await creditCardsApi.getCurrentTransactions(
+              creditCard.consentId,
+              creditCard.creditCardAccountId
+            );
+
+          // Get transactions after the last transaction update
+          const creditCardTransactionsAfterLastUpdate =
+            creditCardTransactionsData.data.filter(t => {
+              if (!creditCard.lastTransactionUpdate) return true;
+              return isAfter(
+                new Date(t.transactionDateTime),
+                creditCard.lastTransactionUpdate
+              );
+            });
+
+          if (creditCardTransactionsAfterLastUpdate.length > 0) {
+            // Convert Open Finance format to our format
+            const openFinanceCreditCardTransactions =
+              creditCardTransactionsAfterLastUpdate.map(t => ({
+                transactionId: t.transactionId,
+                identificationNumber: t.identificationNumber,
+                transactionName: t.transactionName,
+                // Only add billId if it exists in the database
+                billId:
+                  creditCardBillsData.find(bill => bill.billId === t.billId) ||
+                  creditCard.billIds.includes(t.billId)
+                    ? t.billId
+                    : null,
+                // Always add billIdPlaceholder (even if not in database yet, so we can save transaction)
+                billIdPlaceholder: t.billId || null,
+                creditDebitType:
+                  t.creditDebitType as CreditCardTransactionCreditDebitType,
+                transactionType:
+                  t.transactionType as CreditCardTransactionTransactionType,
+                transactionalAdditionalInfo:
+                  t.transactionalAdditionalInfo || null,
+                paymentType: t.paymentType as CreditCardTransactionPaymentType,
+                feeType: t.feeType as CreditCardTransactionFeeType,
+                feeTypeAdditionalInfo: t.feeTypeAdditionalInfo || null,
+                otherCreditsType:
+                  t.otherCreditsType as CreditCardTransactionOtherCreditsType,
+                otherCreditsAdditionalInfo:
+                  t.otherCreditsAdditionalInfo || null,
+                chargeIdentificator: t.chargeIdentificator || null,
+                chargeNumber: t.chargeNumber,
+                brazilianAmount: parseFloat(t.brazilianAmount.amount),
+                brazilianAmountCurrency: t.brazilianAmount.currency,
+                amount: parseFloat(t.amount.amount),
+                currency: t.amount.currency,
+                transactionDateTime: t.transactionDateTime,
+                // NOTE: The billPostDate is a date without time, so we need to set it to 00:00:00
+                billPostDate: t.billPostDate
+                  ? new Date(`${t.billPostDate}T00:00:00`)
+                  : null,
+                payeeMCC: t.payeeMCC || null,
+                creditCardAccountId: creditCard.creditCardAccountId,
+                userId: creditCard.userId,
+              }));
+
+            // Use Prisma's createMany to insert new transactions in bulk, skipping duplicates by transactionId
+            await prisma.creditCardTransaction.createMany({
+              data: openFinanceCreditCardTransactions,
+              skipDuplicates: true,
+            });
+
+            // Update credit card's last transaction update timestamp
+            await prisma.creditCard.update({
+              where: { creditCardAccountId: creditCard.creditCardAccountId },
+              data: { lastTransactionUpdate: new Date() },
+            });
+
+            console.log(
+              `✅ Successfully synced ${openFinanceCreditCardTransactions.length} transactions for credit card ${creditCard.creditCardAccountId} (${creditCard.userName})`
+            );
+            return {
+              userId: creditCard.userId,
+              userName: creditCard.userName,
+              creditCardId: creditCard.creditCardAccountId,
+              success: true,
+              transactionCount: openFinanceCreditCardTransactions.length,
+            };
+          } else {
+            console.log(
+              `📭 No new transactions for credit card ${creditCard.creditCardAccountId} (${creditCard.userName})`
+            );
+            return {
+              userId: creditCard.userId,
+              userName: creditCard.userName,
+              creditCardId: creditCard.creditCardAccountId,
+              success: true,
+              transactionCount: 0,
+            };
+          }
         } catch (error) {
           const axiosError = error as AxiosError;
           console.error(
