@@ -5,10 +5,10 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 /**
- * Script para testar a tabela UnifiedTransactions
+ * Script para logar e analisar dados da tabela UnifiedTransactions
  */
-async function testUnifiedTransactions() {
-  console.log("🧪 Testando tabela UnifiedTransactions...\n");
+async function logUnifiedTransactions() {
+  console.log("📊 Analisando dados da tabela UnifiedTransactions...\n");
 
   try {
     // 1. Contar total de transações
@@ -149,9 +149,9 @@ async function testUnifiedTransactions() {
       console.log(`  ${dayName}: R$ ${total.toFixed(2)} (${count} transações)`);
     });
 
-    console.log("\n✅ Teste concluído com sucesso!");
+    console.log("\n✅ Análise concluída com sucesso!");
   } catch (error) {
-    console.error("❌ Erro no teste:", error);
+    console.error("❌ Erro na análise:", error);
     throw error;
   } finally {
     await prisma.$disconnect();
@@ -160,9 +160,9 @@ async function testUnifiedTransactions() {
 
 // Executar se chamado diretamente
 if (require.main === module) {
-  testUnifiedTransactions()
+  logUnifiedTransactions()
     .then(() => {
-      console.log("🎉 Teste finalizado!");
+      console.log("🎉 Análise finalizada!");
       process.exit(0);
     })
     .catch(error => {
@@ -171,4 +171,4 @@ if (require.main === module) {
     });
 }
 
-export { testUnifiedTransactions };
+export { logUnifiedTransactions };
