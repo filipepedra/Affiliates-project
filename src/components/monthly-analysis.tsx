@@ -14,6 +14,7 @@ import {
   ChartContainer,
   ChartTooltip,
 } from "@/components/ui/chart";
+import { useEffect, useState } from "react";
 
 interface MonthlyAnalysisProps {
   expenses: { date: Date | string; total: number | { amount: number } }[];
@@ -82,6 +83,19 @@ export function MonthlyAnalysis({
   categoryMonthlyAverage,
   categoryMonthTotal,
 }: MonthlyAnalysisProps) {
+  const [isLargeScreen, setIsLargeScreen] = useState(false);
+
+  useEffect(() => {
+    const checkScreenSize = () => {
+      setIsLargeScreen(window.innerWidth >= 1024); // lg breakpoint
+    };
+
+    checkScreenSize();
+    window.addEventListener("resize", checkScreenSize);
+
+    return () => window.removeEventListener("resize", checkScreenSize);
+  }, []);
+
   const data = getLastXMonthsExpenses(expenses, months);
   console.log("MonthlyAnalysis", { data, expenses });
 
@@ -130,34 +144,36 @@ export function MonthlyAnalysis({
               axisLine={false}
               tickFormatter={value => value.slice(0, 3)}
             />
-            <ChartTooltip
-              cursor={false}
-              content={({ active, payload }) => {
-                if (!active || !payload || payload.length === 0) return null;
+            {isLargeScreen && (
+              <ChartTooltip
+                cursor={false}
+                content={({ active, payload }) => {
+                  if (!active || !payload || payload.length === 0) return null;
 
-                const data = payload[0];
-                return (
-                  <div className="rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
-                    <div className="flex items-center gap-1">
-                      <span className="text-muted-foreground mr-1">
-                        {isGains
-                          ? "Entradas"
-                          : isResult
-                            ? "Resultado"
-                            : "Gastos"}
-                      </span>
-                      <span className="font-mono font-medium tabular-nums text-foreground">
-                        R${" "}
-                        {data.value?.toLocaleString("pt-BR", {
-                          minimumFractionDigits: 2,
-                          useGrouping: true,
-                        })}
-                      </span>
+                  const data = payload[0];
+                  return (
+                    <div className="rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+                      <div className="flex items-center gap-1">
+                        <span className="text-muted-foreground mr-1">
+                          {isGains
+                            ? "Entradas"
+                            : isResult
+                              ? "Resultado"
+                              : "Gastos"}
+                        </span>
+                        <span className="font-mono font-medium tabular-nums text-foreground">
+                          R${" "}
+                          {data.value?.toLocaleString("pt-BR", {
+                            minimumFractionDigits: 2,
+                            useGrouping: true,
+                          })}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                );
-              }}
-            />
+                  );
+                }}
+              />
+            )}
             <Bar dataKey="total" radius={8} onClick={handleBarClick}>
               {data.map((entry, index) => (
                 <Cell
