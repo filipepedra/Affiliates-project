@@ -26,10 +26,10 @@ export function SplashScreen() {
 
     setShow(true);
 
-    // Change status bar color to primary when splash screen shows
+    // Change status bar color to splash background when splash screen shows
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
-      metaThemeColor.setAttribute("content", "#0066FF");
+      metaThemeColor.setAttribute("content", "#F2F4F7");
     }
 
     // Mark that we've shown the splash screen in this session
@@ -50,10 +50,13 @@ export function SplashScreen() {
   if (!show) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-primary">
+    <div
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center"
+      style={{ backgroundColor: "#F2F4F7" }}
+    >
       <div className="flex flex-col items-center">
         <Image
-          src="/icons/logo_negativo.svg"
+          src="/icons/logo_positivo.svg"
           alt="Teller Logo"
           width={150}
           height={150}
