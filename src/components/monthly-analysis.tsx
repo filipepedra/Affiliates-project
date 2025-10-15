@@ -174,7 +174,7 @@ export function MonthlyAnalysis({
           </BarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex justify-between items-start gap-2 text-sm px-0 pb-6">
+      <CardFooter className="flex justify-between items-start gap-2 text-sm px-0 pb-8">
         <div className="flex-col items-start gap-2">
           <div className="leading-none font-medium text-base mb-1">
             {formatCurrency(displayAverage)}
