@@ -16,12 +16,13 @@ import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useSyncCreditCardsBills } from "@/hooks/use-credit-cards-bills";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
 import { useToast } from "@/hooks/use-toast";
+import { Card, CardContent } from "@/components/ui/card";
 
 function DashboardPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const { user, isFetched, isLoading } = useCurrentUser();
+  const { user, isFetched, isLoading, error } = useCurrentUser();
   const { consents, approvedConsents, isLoadingConsents } = useConsents();
   const {
     syncAccountsAsync,
@@ -68,8 +69,8 @@ function DashboardPage() {
     }
   }, [searchParams, toast, router]);
 
-  // If user exists but has no CPF or has temporary CPF, redirect to welcome page
-  if (isFetched && (!user || !user?.cpf || user?.cpf.startsWith("temp_"))) {
+  // If user exists but has no CPF, or if there's an error (user not found), redirect to welcome page
+  if (isFetched && (!user || !user?.cpf || error)) {
     router.push("/welcome");
   }
 
