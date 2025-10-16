@@ -33,6 +33,12 @@ const ADMIN_ROUTES: AdminRoute[] = [
     description: "Teste e visualização da tela de carregamento do aplicativo",
     icon: "🖼️",
   },
+  {
+    path: "/admin/sync-all",
+    title: "Sincronização Geral",
+    description: "Sincroniza contas, saldos e transações de todos os usuários",
+    icon: "🔄",
+  },
   // Adicione novas rotas admin aqui conforme necessário
   // Exemplo:
   // {
