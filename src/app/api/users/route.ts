@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
@@ -13,14 +13,27 @@ export async function GET() {
       return new NextResponse("Unauthorized", { status: 401 });
     }
 
-    const user = await prisma.user.findUnique({
+    let user = await prisma.user.findUnique({
       where: {
         clerkId: userId,
       },
     });
 
+    // If user doesn't exist in database, create automatically
     if (!user) {
-      return new NextResponse("User not found", { status: 404 });
+      const clerkUser = await currentUser();
+      if (!clerkUser) {
+        return new NextResponse("Clerk user not found", { status: 404 });
+      }
+
+      user = await prisma.user.create({
+        data: {
+          clerkId: userId,
+          email: clerkUser.emailAddresses[0].emailAddress,
+          name: clerkUser.fullName,
+          cpf: `temp_${userId}`, // Temporary CPF to force redirection to /welcome
+        },
+      });
     }
 
     return NextResponse.json(serializeUser(user));
