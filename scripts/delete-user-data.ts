@@ -319,13 +319,13 @@ async function deleteAllUserData(
     });
     console.log(`    ✅ ${deletedConsents.count} consentimentos deletados`);
 
-    // 2.10 Remover CPF do usuário (manter registro)
-    console.log("  👤 Removendo CPF do usuário...");
+    // 2.10 Definir CPF temporário para o usuário (manter registro)
+    console.log("  👤 Definindo CPF temporário para o usuário...");
     await prisma.user.update({
       where: { id: user.id },
-      data: { cpf: null },
+      data: { cpf: `temp_${user.clerkId}` },
     });
-    console.log(`    ✅ CPF removido do usuário ${user.email}`);
+    console.log(`    ✅ CPF temporário definido para o usuário ${user.email}`);
 
     // 3. Manter usuário no Clerk
     console.log("🔐 Mantendo usuário no Clerk...");
