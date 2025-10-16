@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { AccessLevel } from "@prisma/client";
-import { syncUnifiedTransactions } from "../../../../scripts/sync-unified-transactions";
+import { syncUnifiedTransactions } from "@/lib/sync-unified-transactions";
 
 export async function POST() {
   // Verificar se o usuário está autenticado e é admin
