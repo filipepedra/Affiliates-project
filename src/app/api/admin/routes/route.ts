@@ -15,11 +15,23 @@ interface AdminRoute {
 // 📋 Processo: 1) Criar /src/app/admin/nova-rota/page.tsx  2) Adicionar na lista abaixo
 const ADMIN_ROUTES: AdminRoute[] = [
   {
-    path: "/admin/mcc-categorization",
-    title: "Categorização MCC",
+    path: "/admin/sync-all",
+    title: "Sincronização Geral",
+    description: "Sincroniza contas, saldos e transações de todos os usuários",
+    icon: "🔄",
+  },
+  {
+    path: "/admin/sync-unified-transactions",
+    title: "Criação unifiedTransactions",
     description:
-      "Revise e ajuste as categorizações automáticas dos códigos MCC",
-    icon: "🏷️",
+      "Unifica, processa e categoriza todas as transações de contas e cartões de crédito",
+    icon: "🔗",
+  },
+  {
+    path: "/admin/test-splash",
+    title: "Teste SplashScreen",
+    description: "Teste e visualização da tela de carregamento do aplicativo",
+    icon: "🖼️",
   },
   {
     path: "/admin/teste-categorizador",
@@ -28,10 +40,11 @@ const ADMIN_ROUTES: AdminRoute[] = [
     icon: "🧪",
   },
   {
-    path: "/admin/test-splash",
-    title: "Teste SplashScreen",
-    description: "Teste e visualização da tela de carregamento do aplicativo",
-    icon: "🖼️",
+    path: "/admin/mcc-categorization",
+    title: "Categorização MCC",
+    description:
+      "Revise e ajuste as categorizações automáticas dos códigos MCC",
+    icon: "🏷️",
   },
   // Adicione novas rotas admin aqui conforme necessário
   // Exemplo:
@@ -78,16 +91,12 @@ export async function GET() {
   }
 
   try {
-    // Retorna lista estática ordenada alfabeticamente
-    const sortedRoutes = [...ADMIN_ROUTES].sort((a, b) =>
-      a.title.localeCompare(b.title)
-    );
-
-    console.log(`✅ Admin routes loaded: ${sortedRoutes.length} routes found`);
+    // Retorna lista estática na ordem definida
+    console.log(`✅ Admin routes loaded: ${ADMIN_ROUTES.length} routes found`);
 
     return NextResponse.json({
-      routes: sortedRoutes,
-      count: sortedRoutes.length,
+      routes: ADMIN_ROUTES,
+      count: ADMIN_ROUTES.length,
     });
   } catch (error) {
     console.error("Erro ao carregar rotas admin:", error);

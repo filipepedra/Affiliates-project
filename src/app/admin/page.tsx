@@ -10,11 +10,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useRouter } from "next/navigation";
-import { RefreshCw } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import { syncAllAccounts } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { AccessLevel } from "@prisma/client";
 
 interface AdminRoute {
   path: string;
@@ -25,12 +21,10 @@ interface AdminRoute {
 
 export default function AdminPage() {
   const router = useRouter();
-  const { toast } = useToast();
   const { user } = useCurrentUser();
   const [adminRoutes, setAdminRoutes] = useState<AdminRoute[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState(false);
 
   // Carregar rotas automaticamente
   useEffect(() => {
@@ -60,36 +54,6 @@ export default function AdminPage() {
     router.push(path);
   };
 
-  const handleSyncAllAccounts = async () => {
-    try {
-      setSyncing(true);
-      const response = await syncAllAccounts();
-
-      if (response.status === "completed") {
-        toast({
-          title: "Sincronização concluída",
-          description: response.message,
-        });
-      } else {
-        toast({
-          title: "Erro ao sincronizar todas as contas",
-          description: response.message,
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      console.error(error);
-      toast({
-        title: "Erro ao sincronizar todas as contas",
-        description:
-          error instanceof Error ? error.message : "Erro desconhecido",
-        variant: "destructive",
-      });
-    } finally {
-      setSyncing(false);
-    }
-  };
-
   return (
     <div className="container mx-auto p-8">
       <div className="max-w-6xl mx-auto space-y-8">
@@ -102,36 +66,6 @@ export default function AdminPage() {
                 Ferramentas e utilitários para gerenciar o sistema
               </p>
             </div>
-
-            {/* Botão de Sincronização - Apenas para admins */}
-            {user?.accessLevel === AccessLevel.ADMIN && (
-              <Card className="border-green-200 bg-green-50">
-                <CardContent className="p-4">
-                  <div className="flex flex-col items-center gap-3">
-                    <h3 className="font-semibold text-green-800 text-sm">
-                      🔄 Sincronização Geral
-                    </h3>
-                    <Button
-                      onClick={handleSyncAllAccounts}
-                      disabled={syncing}
-                      className="bg-green-600 hover:bg-green-700 text-white min-w-48"
-                      size="sm"
-                    >
-                      <RefreshCw
-                        className={`w-4 h-4 mr-2 ${syncing ? "animate-spin" : ""}`}
-                      />
-                      {syncing
-                        ? "Sincronizando..."
-                        : "Sincronizar Todas as Contas"}
-                    </Button>
-                    <p className="text-xs text-green-700 text-center">
-                      Sincroniza contas, saldos e transações de todos os
-                      usuários
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
           </div>
         </div>
 

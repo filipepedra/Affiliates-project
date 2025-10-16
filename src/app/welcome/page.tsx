@@ -73,6 +73,9 @@ function WelcomePage() {
     redirect("/conectar-banco");
   }
 
+  // If there's an error (user not found in database), show the form to create user
+  // The form will be rendered below
+
   return (
     <Layout>
       <Card className="w-full max-w-md">
