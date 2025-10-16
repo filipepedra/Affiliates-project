@@ -45,7 +45,7 @@ function WelcomePage() {
   const { user: clerkUser, isLoaded } = useUser();
   const router = useRouter();
 
-  const { user, isLoading, error } = useCurrentUser();
+  const { user, isLoading } = useCurrentUser();
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -68,13 +68,10 @@ function WelcomePage() {
     return <Spinner fullscreen size="lg" />;
   }
 
-  // If user has CPF, redirect to connect bank page
-  if (user?.cpf) {
+  // If user has a real CPF (not temporary), redirect to connect bank page
+  if (user?.cpf && !user.cpf.startsWith("temp_")) {
     redirect("/conectar-banco");
   }
-
-  // If there's an error (user not found in database), show the form to create user
-  // The form will be rendered below
 
   return (
     <Layout>
@@ -121,9 +118,11 @@ function WelcomePage() {
               <Button
                 type="submit"
                 className="w-full"
-                loading={setupMutation.isPending}
+                disabled={setupMutation.isPending}
               >
-                Completar cadastro
+                {setupMutation.isPending
+                  ? "Completando..."
+                  : "Completar cadastro"}
               </Button>
             </form>
           </Form>
