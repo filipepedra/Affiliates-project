@@ -21,13 +21,6 @@ const ADMIN_ROUTES: AdminRoute[] = [
     icon: "🔄",
   },
   {
-    path: "/admin/sync-unified-transactions",
-    title: "Criação unifiedTransactions",
-    description:
-      "Unifica, processa e categoriza todas as transações de contas e cartões de crédito",
-    icon: "🔗",
-  },
-  {
     path: "/admin/test-splash",
     title: "Teste SplashScreen",
     description: "Teste e visualização da tela de carregamento do aplicativo",
