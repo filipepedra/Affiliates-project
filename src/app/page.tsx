@@ -22,7 +22,7 @@ function DashboardPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const { user, isFetched, isLoading } = useCurrentUser();
+  const { user, isFetched, isLoading, error } = useCurrentUser();
   const { consents, approvedConsents, isLoadingConsents } = useConsents();
   const {
     syncAccountsAsync,
@@ -69,8 +69,8 @@ function DashboardPage() {
     }
   }, [searchParams, toast, router]);
 
-  // If user exists but has no CPF, redirect to welcome page
-  if (isFetched && (!user || !user?.cpf)) {
+  // If user exists but has no CPF, or if there's an error (user not found), redirect to welcome page
+  if (isFetched && (!user || !user?.cpf || error)) {
     router.push("/welcome");
   }
 
