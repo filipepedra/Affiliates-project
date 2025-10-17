@@ -73,7 +73,7 @@ function WelcomePage() {
   }
 
   return (
-    <Layout>
+    <Layout showTellerButton={false}>
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-center">
