@@ -74,8 +74,8 @@ function DashboardPage() {
     }
   }, [searchParams, toast, router]);
 
-  // If user exists but has no CPF or has temporary CPF, redirect to welcome page
-  if (isFetched && (!user || !user?.cpf || user?.cpf.startsWith("temp_"))) {
+  // If user exists but has no CPF, redirect to welcome page
+  if (isFetched && (!user || !user?.cpf)) {
     router.push("/welcome");
   }
 
