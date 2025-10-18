@@ -16,6 +16,7 @@ import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useSyncCreditCardsBills } from "@/hooks/use-credit-cards-bills";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
 import { useToast } from "@/hooks/use-toast";
+import { syncUnifiedTransactions } from "@/lib/api";
 
 function DashboardPage() {
   const router = useRouter();
@@ -30,12 +31,17 @@ function DashboardPage() {
     isLoadingAccounts,
   } = useAccounts();
   const { syncCreditCardsAsync } = useCreditCards();
-  const { sync1YearTransactions, syncTransactions } = useSyncTransactions();
-  const { sync1YearCreditCardTransactions, syncCreditCardTransactions } =
-    useSyncCreditCardTransactions();
+  const { sync1YearTransactions, syncTransactions, completedTransactions } =
+    useSyncTransactions();
+  const {
+    sync1YearCreditCardTransactions,
+    syncCreditCardTransactions,
+    completedCreditCardTransactions,
+  } = useSyncCreditCardTransactions();
   const { syncBillsAsync } = useSyncCreditCardsBills();
   const hasSyncedAccounts = useRef(false);
   const hasSyncedCreditCards = useRef(false);
+  const hasSyncedUnifiedTransactions = useRef(false);
 
   // Calculate sync progress
   const totalSyncs = approvedConsents?.length ?? 0;
@@ -162,6 +168,39 @@ function DashboardPage() {
     syncCreditCardTransactions,
     syncCreditCardsAsync,
   ]);
+
+  // Sync unified transactions after all account and credit card transactions are synced
+  useEffect(() => {
+    const syncUnified = async () => {
+      if (
+        user?.id &&
+        completedTransactions.size > 0 &&
+        completedCreditCardTransactions.size > 0 &&
+        !hasSyncedUnifiedTransactions.current
+      ) {
+        hasSyncedUnifiedTransactions.current = true;
+        try {
+          console.log("🔄 Sincronizando transações unificadas...");
+          const result = await syncUnifiedTransactions();
+          if (result.success && result.data) {
+            console.log(
+              `✅ Transações unificadas sincronizadas com sucesso! ${result.data.totalProcessed} transações processadas`
+            );
+          } else {
+            console.error(
+              "❌ Erro ao sincronizar transações unificadas:",
+              result.error
+            );
+          }
+        } catch (error) {
+          console.error("❌ Erro ao sincronizar transações unificadas:", error);
+          // Não bloqueia a UI - transações serão sincronizadas na próxima vez
+        }
+      }
+    };
+
+    syncUnified();
+  }, [user?.id, completedTransactions, completedCreditCardTransactions]);
 
   // Show loading state while fetching user data or while accounts are loading
   if (isLoading || isLoadingAccounts) {
