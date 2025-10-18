@@ -30,11 +30,12 @@ import { useBankSelection } from "@/contexts/BankSelectionContext";
 import { useBankConnection } from "@/hooks/use-bank-connection";
 import { toast } from "sonner";
 import { useState } from "react";
+import { Loader2 } from "lucide-react";
 
 function DadosPage() {
   const { user } = useCurrentUser();
   const { selectedBank } = useBankSelection();
-  const { connectBank } = useBankConnection();
+  const { connectBank, isConnecting } = useBankConnection();
   const [connectionDuration, setConnectionDuration] = useState("indeterminado");
 
   const handleContinue = () => {
@@ -547,8 +548,17 @@ function DadosPage() {
               </div>
             </div>
 
-            <Button className="w-full mt-12" size="lg" onClick={handleContinue}>
-              Continuar
+            <Button
+              className="w-full mt-12"
+              size="lg"
+              onClick={handleContinue}
+              disabled={isConnecting}
+            >
+              {isConnecting ? (
+                <Loader2 className="h-4 w-4 animate-spin text-white" />
+              ) : (
+                "Continuar"
+              )}
             </Button>
           </CardContent>
         </Card>

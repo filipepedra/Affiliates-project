@@ -68,16 +68,12 @@ function WelcomePage() {
     return <Spinner fullscreen size="lg" />;
   }
 
-  // If user has a real CPF (not temporary), redirect to connect bank page
-  if (user?.cpf && !user.cpf.startsWith("temp_")) {
+  if (user?.cpf) {
     redirect("/conectar-banco");
   }
 
-  // If there's an error (user not found in database), show the form to create user
-  // The form will be rendered below
-
   return (
-    <Layout>
+    <Layout showTellerButton={false}>
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-center">
