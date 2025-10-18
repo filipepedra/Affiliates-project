@@ -92,6 +92,9 @@ export async function createConsentDirectly(
         },
       }
     );
+    console.log(
+      `[Open Finance] Consent created successfully. Authorization URL: ${data.authorizationUrl}`
+    );
     return data;
   } catch (error) {
     logOpenFinanceError("createConsentDirectly", error);
