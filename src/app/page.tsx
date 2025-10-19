@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useConsents } from "@/hooks/use-consents";
 import { useAccounts } from "@/hooks/use-accounts";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Progress } from "@/components/ui/progress";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { useCreditCards } from "@/hooks/use-credit-cards";
@@ -24,12 +24,8 @@ function DashboardPage() {
   const { toast } = useToast();
   const { user, isFetched, isLoading } = useCurrentUser();
   const { consents, approvedConsents, isLoadingConsents } = useConsents();
-  const {
-    syncAccountsAsync,
-    isSyncingAccounts,
-    completedAccounts,
-    isLoadingAccounts,
-  } = useAccounts();
+  const { syncAccountsAsync, isSyncingAccounts, isLoadingAccounts } =
+    useAccounts();
   const { syncCreditCardsAsync, creditCards } = useCreditCards();
   const { sync1YearTransactions, syncTransactions, completedTransactions } =
     useSyncTransactions();
@@ -44,13 +40,72 @@ function DashboardPage() {
   const hasSyncedAccountTransactions = useRef(false);
   const hasSyncedCreditCardTransactions = useRef(false);
   const hasSyncedUnifiedTransactions = useRef(false);
+  const [animatedProgress, setAnimatedProgress] = useState(0);
+  const [showProgressBar, setShowProgressBar] = useState(false);
 
-  // Calculate sync progress
-  const totalSyncs = approvedConsents?.length ?? 0;
-  const completedSyncs = completedAccounts.size;
-  // If there are no completed syncs, show 10% progress
-  const progress =
-    totalSyncs > 0 ? (completedSyncs / totalSyncs || 0.1) * 100 : 0;
+  // Calculate sync progress with 3 stages
+  const isAccountsSyncing = isSyncingAccounts;
+  const isCreditCardsSyncing =
+    !isAccountsSyncing &&
+    hasSyncedAccountTransactions.current &&
+    !hasSyncedCreditCardTransactions.current;
+  const isCategorizingSyncing =
+    hasSyncedAccountTransactions.current &&
+    hasSyncedCreditCardTransactions.current &&
+    !hasSyncedUnifiedTransactions.current;
+  const isSyncComplete = hasSyncedUnifiedTransactions.current;
+
+  // Show progress bar when any sync is happening
+  useEffect(() => {
+    if (isAccountsSyncing || isCreditCardsSyncing || isCategorizingSyncing) {
+      setShowProgressBar(true);
+    }
+  }, [isAccountsSyncing, isCreditCardsSyncing, isCategorizingSyncing]);
+
+  // Hide progress bar 2 seconds after sync completes
+  useEffect(() => {
+    if (isSyncComplete && showProgressBar) {
+      const timer = setTimeout(() => {
+        setShowProgressBar(false);
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [isSyncComplete, showProgressBar]);
+
+  // Calculate target progress based on current stage
+  let targetProgress = 0;
+  let progressLabel = "";
+
+  if (isAccountsSyncing) {
+    // Stage 1: Accounts syncing (0-25%)
+    targetProgress = 25;
+    progressLabel = "Sincronizando contas...";
+  } else if (isCreditCardsSyncing) {
+    // Stage 2: Credit cards syncing (25-50%)
+    targetProgress = 50;
+    progressLabel = "Sincronizando cartões...";
+  } else if (isCategorizingSyncing) {
+    // Stage 3: Categorizing transactions (50-100%)
+    targetProgress = 100;
+    progressLabel = "Categorizando transações...";
+  } else if (isSyncComplete) {
+    // All complete
+    targetProgress = 100;
+    progressLabel = "✅ Sincronização completa!";
+  }
+
+  // Animate progress bar smoothly
+  useEffect(() => {
+    if (animatedProgress < targetProgress) {
+      const timer = setTimeout(() => {
+        // Increment progress, but slower as it gets closer to target
+        const remaining = targetProgress - animatedProgress;
+        const increment = remaining > 10 ? 2 : 1;
+        setAnimatedProgress(prev => Math.min(prev + increment, targetProgress));
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [animatedProgress, targetProgress]);
 
   // Verificar se há parâmetros de erro na URL (redirecionamento do middleware admin)
   useEffect(() => {
@@ -257,17 +312,12 @@ function DashboardPage() {
     <Layout>
       <div className="h-full flex flex-col">
         {approvedConsents?.length === 0 && <WelcomeBanner />}
-        {isSyncingAccounts && (
+        {showProgressBar && (
           <div className="space-y-3 mb-4">
             <div className="flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">
-                Sincronizando contas bancárias...
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {completedSyncs} de {totalSyncs} concluído
-              </p>
+              <p className="text-sm text-muted-foreground">{progressLabel}</p>
             </div>
-            <Progress value={progress} className="w-full" />
+            <Progress value={animatedProgress} className="w-full" />
           </div>
         )}
         <div className="flex-1">
