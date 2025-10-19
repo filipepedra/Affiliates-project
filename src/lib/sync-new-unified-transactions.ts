@@ -1,16 +1,14 @@
-import { PrismaClient } from "@prisma/client";
 import {
   processBillPayments,
   type UnifiedTransaction as BillPaymentTransaction,
 } from "./bill-payment-identifier";
 import { processInvestments } from "./investment-identifier";
+import { prisma } from "./prisma";
 import { categorizeTransactionsBatch } from "./transactions/categorization/transaction-categorization-with-cache";
 import {
   transformAccountTransaction,
   transformCreditCardTransaction,
 } from "./transactions/unified-transactions/unified-transactions";
-
-const prisma = new PrismaClient();
 
 /**
  * Função para sincronizar apenas as novas transações para UnifiedTransactions
@@ -161,7 +159,5 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
   } catch (error) {
     console.error(`❌ Erro na sincronização para usuário ${userId}:`, error);
     throw error;
-  } finally {
-    await prisma.$disconnect();
   }
 }

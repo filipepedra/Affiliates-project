@@ -30,7 +30,7 @@ function DashboardPage() {
     completedAccounts,
     isLoadingAccounts,
   } = useAccounts();
-  const { syncCreditCardsAsync } = useCreditCards();
+  const { syncCreditCardsAsync, creditCards } = useCreditCards();
   const { sync1YearTransactions, syncTransactions, completedTransactions } =
     useSyncTransactions();
   const {
@@ -41,6 +41,8 @@ function DashboardPage() {
   const { syncBillsAsync } = useSyncCreditCardsBills();
   const hasSyncedAccounts = useRef(false);
   const hasSyncedCreditCards = useRef(false);
+  const hasSyncedAccountTransactions = useRef(false);
+  const hasSyncedCreditCardTransactions = useRef(false);
   const hasSyncedUnifiedTransactions = useRef(false);
 
   // Calculate sync progress
@@ -108,6 +110,9 @@ function DashboardPage() {
             }
           })
         );
+
+        // Mark account transactions sync as completed (regardless of new transactions)
+        hasSyncedAccountTransactions.current = true;
       }
     };
 
@@ -118,6 +123,13 @@ function DashboardPage() {
     syncAccountsAsync,
     syncTransactions,
   ]);
+
+  // Mark when account transactions have completed syncing
+  useEffect(() => {
+    if (completedTransactions.size > 0) {
+      hasSyncedAccountTransactions.current = true;
+    }
+  }, [completedTransactions.size]);
 
   // Sync credit cards when consents are fetched and approved
   useEffect(() => {
@@ -157,6 +169,9 @@ function DashboardPage() {
             }
           })
         );
+
+        // Mark credit card transactions sync as completed (regardless of new transactions)
+        hasSyncedCreditCardTransactions.current = true;
       }
     };
 
@@ -169,15 +184,29 @@ function DashboardPage() {
     syncCreditCardsAsync,
   ]);
 
-  // Sync unified transactions after all account and credit card transactions are synced
+  // Mark when credit card transactions have completed syncing
+  useEffect(() => {
+    if (completedCreditCardTransactions.size > 0) {
+      hasSyncedCreditCardTransactions.current = true;
+    }
+  }, [completedCreditCardTransactions.size]);
+
+  // Sync unified transactions after all required syncs are complete
   useEffect(() => {
     const syncUnified = async () => {
-      if (
+      // Check if user has credit cards
+      const userHasCreditCards = creditCards && creditCards.length > 0;
+
+      // Determine if sync should proceed:
+      // - Always require account transactions to be synced (accounts always exist)
+      // - Only require credit card transactions if user has credit cards
+      const canSync =
         user?.id &&
-        completedTransactions.size > 0 &&
-        completedCreditCardTransactions.size > 0 &&
-        !hasSyncedUnifiedTransactions.current
-      ) {
+        !hasSyncedUnifiedTransactions.current &&
+        hasSyncedAccountTransactions.current &&
+        (!userHasCreditCards || hasSyncedCreditCardTransactions.current);
+
+      if (canSync) {
         hasSyncedUnifiedTransactions.current = true;
         try {
           console.log("🔄 Sincronizando transações unificadas...");
@@ -200,7 +229,12 @@ function DashboardPage() {
     };
 
     syncUnified();
-  }, [user?.id, completedTransactions, completedCreditCardTransactions]);
+  }, [
+    user?.id,
+    hasSyncedAccountTransactions,
+    hasSyncedCreditCardTransactions,
+    creditCards,
+  ]);
 
   // Show loading state while fetching user data or while accounts are loading
   if (isLoading || isLoadingAccounts) {
