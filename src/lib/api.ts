@@ -363,3 +363,24 @@ export const getCreditCardLimits = async (
   );
   return response.data;
 };
+
+// Unified Transactions API functions
+
+export interface SyncUnifiedTransactionsResponse {
+  success: boolean;
+  data?: {
+    accountTransactions: number;
+    creditCardTransactions: number;
+    totalProcessed: number;
+  };
+  error?: string;
+}
+
+// Sync unified transactions for the current user
+export const syncUnifiedTransactions =
+  async (): Promise<SyncUnifiedTransactionsResponse> => {
+    const response = await api.post<SyncUnifiedTransactionsResponse>(
+      "/unified-transactions/sync"
+    );
+    return response.data;
+  };
