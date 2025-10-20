@@ -21,6 +21,7 @@ import {
 import { useState } from "react";
 import Image from "next/image";
 import filteredServers from "@/data/filtered-authorization-server-id.json";
+import { getCurrentUser } from "@/lib/api";
 
 // Função para normalizar texto removendo acentos
 const normalizeText = (text: string): string => {
@@ -35,7 +36,7 @@ function EscolherBancoPage() {
   const { data: institutions, isLoading } = useInstitutions();
   const { isConnecting } = useBankConnection();
   const { selectedBank, setSelectedBank } = useBankSelection();
-  const { approvedConsents } = useConsents();
+  const { approvedConsents, syncConsentsAsync } = useConsents();
   const [showResults, setShowResults] = useState(false);
 
   // Transform institutions from API to combobox format, filtering out blocked servers
@@ -53,13 +54,28 @@ function EscolherBancoPage() {
         originalId: institution.id, // Manter id original para referência
       })) || [];
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (!selectedBank) {
       toast.error("Selecione um banco para continuar");
       return;
     }
 
-    // Verificar se já existe consentimento para este banco
+    try {
+      // Sincronizar consentimentos antes do check
+      const user = await getCurrentUser();
+      if (!user?.cpf) {
+        toast.error("CPF do usuário não encontrado");
+        return;
+      }
+
+      await syncConsentsAsync(user.cpf);
+    } catch (error) {
+      console.error("Erro ao sincronizar consentimentos:", error);
+      toast.error("Erro ao sincronizar consentimentos. Tente novamente.");
+      return;
+    }
+
+    // Verificar se já existe consentimento AUTORIZADO para este banco
     const hasExistingConsent = approvedConsents?.some(
       consent => consent.brandId === selectedBank.value
     );

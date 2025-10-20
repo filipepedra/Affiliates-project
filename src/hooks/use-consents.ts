@@ -50,6 +50,7 @@ export function useConsents() {
     isFetchedConsents: getConsentsQuery.isFetched,
     errorConsents: getConsentsQuery.error,
     syncConsents: syncConsentsMutation.mutate,
+    syncConsentsAsync: syncConsentsMutation.mutateAsync,
     isSyncingConsents: syncConsentsMutation.isPending,
     syncConsentsError: syncConsentsMutation.error,
     revokeConsent: revokeConsentMutation.mutate,

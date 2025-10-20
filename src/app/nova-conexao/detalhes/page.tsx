@@ -3,7 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
-import { Database, BarChart3, Clock, Search, Bell, Wallet } from "lucide-react";
+import { Database, BarChart3, Clock, Bell, Wallet } from "lucide-react";
 import Image from "next/image";
 import {
   Accordion,
@@ -31,14 +31,16 @@ import { useBankConnection } from "@/hooks/use-bank-connection";
 import { toast } from "sonner";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
+import { useConsents } from "@/hooks/use-consents";
 
 function DadosPage() {
   const { user } = useCurrentUser();
   const { selectedBank } = useBankSelection();
   const { connectBank, isConnecting } = useBankConnection();
   const [connectionDuration, setConnectionDuration] = useState("indeterminado");
+  const { approvedConsents, syncConsentsAsync } = useConsents();
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (!selectedBank) {
       toast.error("Banco não selecionado");
       return;
@@ -46,6 +48,25 @@ function DadosPage() {
 
     if (!user?.cpfNumbers) {
       toast.error("CPF do usuário não encontrado");
+      return;
+    }
+
+    try {
+      // Sincronizar consentimentos antes do check
+      await syncConsentsAsync(user.cpfNumbers);
+    } catch (error) {
+      console.error("Erro ao sincronizar consentimentos:", error);
+      toast.error("Erro ao sincronizar consentimentos. Tente novamente.");
+      return;
+    }
+
+    // Verificar se já existe consentimento AUTORIZADO para este banco
+    const hasExistingConsent = approvedConsents?.some(
+      consent => consent.brandId === selectedBank.value
+    );
+
+    if (hasExistingConsent) {
+      toast.error("Você já tem conexão com o banco escolhido");
       return;
     }
 
