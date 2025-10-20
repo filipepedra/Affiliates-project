@@ -23,7 +23,13 @@ function DashboardPage() {
   const searchParams = useSearchParams();
   const { toast } = useToast();
   const { user, isFetched, isLoading } = useCurrentUser();
-  const { consents, approvedConsents, isLoadingConsents } = useConsents();
+  const {
+    consents,
+    approvedConsents,
+    isLoadingConsents,
+    syncConsents,
+    isSyncingConsents,
+  } = useConsents();
   const { syncAccountsAsync, isSyncingAccounts, isLoadingAccounts } =
     useAccounts();
   const { syncCreditCardsAsync, creditCards } = useCreditCards();
@@ -35,6 +41,7 @@ function DashboardPage() {
     completedCreditCardTransactions,
   } = useSyncCreditCardTransactions();
   const { syncBillsAsync } = useSyncCreditCardsBills();
+  const hasSyncedConsents = useRef(false);
   const hasSyncedAccounts = useRef(false);
   const hasSyncedCreditCards = useRef(false);
   const hasSyncedAccountTransactions = useRef(false);
@@ -43,9 +50,12 @@ function DashboardPage() {
   const [animatedProgress, setAnimatedProgress] = useState(0);
   const [showProgressBar, setShowProgressBar] = useState(false);
 
-  // Calculate sync progress with 3 stages
-  const isAccountsSyncing = isSyncingAccounts;
+  // Calculate sync progress with 4 stages
+  const isConsentsSyncing = isSyncingConsents;
+  const isAccountsSyncing =
+    !isConsentsSyncing && hasSyncedConsents.current && isSyncingAccounts;
   const isCreditCardsSyncing =
+    !isConsentsSyncing &&
     !isAccountsSyncing &&
     hasSyncedAccountTransactions.current &&
     !hasSyncedCreditCardTransactions.current;
@@ -57,10 +67,20 @@ function DashboardPage() {
 
   // Show progress bar when any sync is happening
   useEffect(() => {
-    if (isAccountsSyncing || isCreditCardsSyncing || isCategorizingSyncing) {
+    if (
+      isConsentsSyncing ||
+      isAccountsSyncing ||
+      isCreditCardsSyncing ||
+      isCategorizingSyncing
+    ) {
       setShowProgressBar(true);
     }
-  }, [isAccountsSyncing, isCreditCardsSyncing, isCategorizingSyncing]);
+  }, [
+    isConsentsSyncing,
+    isAccountsSyncing,
+    isCreditCardsSyncing,
+    isCategorizingSyncing,
+  ]);
 
   // Hide progress bar 2 seconds after sync completes
   useEffect(() => {
@@ -76,16 +96,20 @@ function DashboardPage() {
   let targetProgress = 0;
   let progressLabel = "";
 
-  if (isAccountsSyncing) {
-    // Stage 1: Accounts syncing (0-25%)
-    targetProgress = 25;
+  if (isConsentsSyncing) {
+    // Stage 1: Consents syncing (0-15%)
+    targetProgress = 15;
+    progressLabel = "Sincronizando conexões...";
+  } else if (isAccountsSyncing) {
+    // Stage 2: Accounts syncing (15-30%)
+    targetProgress = 30;
     progressLabel = "Sincronizando contas...";
   } else if (isCreditCardsSyncing) {
-    // Stage 2: Credit cards syncing (25-50%)
-    targetProgress = 50;
+    // Stage 3: Credit cards syncing (30-45%)
+    targetProgress = 45;
     progressLabel = "Sincronizando cartões...";
   } else if (isCategorizingSyncing) {
-    // Stage 3: Categorizing transactions (50-100%)
+    // Stage 4: Categorizing transactions (45-100%)
     targetProgress = 100;
     progressLabel = "Categorizando transações...";
   } else if (isSyncComplete) {
@@ -141,12 +165,21 @@ function DashboardPage() {
     router.push("/conectar-banco");
   }
 
-  // Sync accounts & transactions when consents are fetched and approved
+  // Sync consents when user is loaded and has CPF
+  useEffect(() => {
+    if (user?.cpfNumbers && !hasSyncedConsents.current) {
+      hasSyncedConsents.current = true;
+      syncConsents(user.cpfNumbers);
+    }
+  }, [user?.cpfNumbers, syncConsents]);
+
+  // Sync accounts & transactions when consents are synced and approved
   useEffect(() => {
     const syncUserAccounts = async () => {
       if (
         approvedConsents &&
         approvedConsents.length > 0 &&
+        hasSyncedConsents.current &&
         !hasSyncedAccounts.current
       ) {
         hasSyncedAccounts.current = true;
