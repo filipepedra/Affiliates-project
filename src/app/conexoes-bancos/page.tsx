@@ -20,10 +20,10 @@ function BankConnectionsPage() {
   }, [user?.cpfNumbers, syncConsents]);
 
   return (
-    <Layout>
-      <div className="space-y-6">
+    <Layout showTellerButton={false}>
+      <div className="space-y-10">
         <h1 className="text-3xl font-bold">Conexões bancos</h1>
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-10">
           <ConnectedConsentList />
           {approvedConsents && approvedConsents.length > 0 && (
             <ConnectAccount className="w-full sm:w-auto" />

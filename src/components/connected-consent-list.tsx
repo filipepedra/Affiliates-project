@@ -1,8 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { format } from "date-fns";
-import { ptBR } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
 import { useConsents } from "@/hooks/use-consents";
@@ -19,7 +17,6 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { ConsentStatus } from "@/components/consent-status";
 import { ConsentStatus as PrismaConsentStatus } from "@prisma/client";
 import { SerializedConsent } from "@/lib/serializers";
 
@@ -32,16 +29,11 @@ const ConsentItemList = ({
   isRevokingConsent: boolean;
   revokeConsent: (consentId: string) => void;
 }) => {
-  const formatLastUpdated = (date: Date | null) => {
-    if (!date) return "Nunca";
-    return format(date, "dd/MM/yyyy 'às' HH:mm", { locale: ptBR });
-  };
-
   return (
     <div key={consent.id} className="rounded-lg border p-4">
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <BankLogo
               logo={consent?.organization?.logo ?? undefined}
               name={consent?.organization?.name ?? ""}
@@ -51,23 +43,15 @@ const ConsentItemList = ({
               {consent.organization.name ?? "Desconhecido"}
             </p>
           </div>
-          <ConsentStatus status={consent.status} />
-        </div>
-        <div className="flex items-center justify-between">
-          <p className="text-xs text-muted-foreground">
-            Última atualização:
-            <br />
-            {formatLastUpdated(consent.statusUpdatedAt)}
-          </p>
           <AlertDialog>
             {consent.status === PrismaConsentStatus.AUTHORISED && (
               <AlertDialogTrigger asChild>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="icon"
                   disabled={isRevokingConsent}
                 >
-                  <Trash2 className="h-4 w-4 text-destructive" />
+                  <Trash2 className="!h-5 !w-5" />
                   <span className="sr-only">Revogar</span>
                 </Button>
               </AlertDialogTrigger>
