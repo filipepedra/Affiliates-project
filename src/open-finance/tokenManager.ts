@@ -38,6 +38,7 @@ class TokenManager {
   private retryCount: number = 0;
   private lastError: string | null = null;
   private isRefreshing: boolean = false;
+  private refreshPromise: Promise<void> | null = null;
   private static readonly MAX_RETRIES = 3;
 
   // Buffer time (in ms) before token expiration to trigger refresh
@@ -54,55 +55,67 @@ class TokenManager {
 
   private async refreshToken(): Promise<void> {
     if (this.isRefreshing) {
-      return; // Prevent concurrent refreshes
+      // Wait for the existing refresh to complete
+      if (this.refreshPromise) {
+        await this.refreshPromise;
+      }
+      return;
     }
 
     this.isRefreshing = true;
     let lastError: Error | null = null;
 
-    try {
-      for (let attempt = 0; attempt <= TokenManager.MAX_RETRIES; attempt++) {
-        try {
-          console.log(
-            `[BasicTokenManager] Refreshing token (attempt ${attempt + 1}/${TokenManager.MAX_RETRIES + 1})`
-          );
+    // Create a promise that other requests can await
+    this.refreshPromise = (async () => {
+      try {
+        for (let attempt = 0; attempt <= TokenManager.MAX_RETRIES; attempt++) {
+          try {
+            console.log(
+              `[BasicTokenManager] Refreshing token (attempt ${attempt + 1}/${TokenManager.MAX_RETRIES + 1})`
+            );
 
-          const response = await requestConsentToken();
-          this.setTokenFromResponse(response);
-          this.retryCount = 0; // Reset on success
-          this.lastError = null;
-          console.log(`[BasicTokenManager] ✅ Token refreshed successfully`);
-          return;
-        } catch (error) {
-          lastError = error as Error;
-          this.retryCount = attempt + 1;
-          this.lastError = lastError.message;
+            const response = await requestConsentToken();
+            this.setTokenFromResponse(response);
+            this.retryCount = 0; // Reset on success
+            this.lastError = null;
+            console.log(`[BasicTokenManager] ✅ Token refreshed successfully`);
+            return;
+          } catch (error) {
+            lastError = error as Error;
+            this.retryCount = attempt + 1;
+            this.lastError = lastError.message;
 
-          console.error(
-            `[BasicTokenManager] ❌ Token refresh failed (attempt ${attempt + 1}):`,
-            error
-          );
+            console.error(
+              `[BasicTokenManager] ❌ Token refresh failed (attempt ${attempt + 1}):`,
+              error
+            );
 
-          // Check if we should retry
-          if (attempt < TokenManager.MAX_RETRIES) {
-            const delay = this.calculateRetryDelay(attempt);
-            console.log(`[BasicTokenManager] ⏳ Retrying in ${delay}ms...`);
-            await this.sleep(delay);
+            // Check if we should retry
+            if (attempt < TokenManager.MAX_RETRIES) {
+              const delay = this.calculateRetryDelay(attempt);
+              console.log(`[BasicTokenManager] ⏳ Retrying in ${delay}ms...`);
+              await this.sleep(delay);
+            }
           }
         }
+
+        // All retries exhausted
+        console.error(
+          `[BasicTokenManager] ❌ All token refresh attempts failed`
+        );
+        this.token = null;
+        this.expiresAt = null;
+
+        throw new Error(
+          `Failed to refresh basic token after ${TokenManager.MAX_RETRIES + 1} attempts: ${lastError?.message}`
+        );
+      } finally {
+        this.isRefreshing = false;
+        this.refreshPromise = null;
       }
+    })();
 
-      // All retries exhausted
-      console.error(`[BasicTokenManager] ❌ All token refresh attempts failed`);
-      this.token = null;
-      this.expiresAt = null;
-
-      throw new Error(
-        `Failed to refresh basic token after ${TokenManager.MAX_RETRIES + 1} attempts: ${lastError?.message}`
-      );
-    } finally {
-      this.isRefreshing = false;
-    }
+    await this.refreshPromise;
   }
 
   private setTokenFromResponse(response: RequestConsentTokenResponse): void {
