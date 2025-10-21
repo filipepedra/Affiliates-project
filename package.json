@@ -25,7 +25,9 @@
     "db:status": "tsx scripts/db-utils.ts status",
     "mcc:categorize": "tsx scripts/categorize-mcc-codes.ts",
     "db:delete-transaction-category": "tsx scripts/delete-transaction-category.ts",
-    "db:delete-user-data": "tsx scripts/delete-user-data.ts"
+    "db:delete-user-data": "tsx scripts/delete-user-data.ts",
+    "consents:health-check": "tsx scripts/check-consents/check-consents-health.ts",
+    "sync:consents": "tsx scripts/sync-consents/sync-user-consents.ts"
   },
   "dependencies": {
     "@clerk/localizations": "^3.12.0",

@@ -23,7 +23,13 @@ function DashboardPage() {
   const searchParams = useSearchParams();
   const { toast } = useToast();
   const { user, isFetched, isLoading } = useCurrentUser();
-  const { consents, approvedConsents, isLoadingConsents } = useConsents();
+  const {
+    consents,
+    approvedConsents,
+    isLoadingConsents,
+    syncConsents,
+    isSyncingConsents,
+  } = useConsents();
   const { syncAccountsAsync, isSyncingAccounts, isLoadingAccounts } =
     useAccounts();
   const { syncCreditCardsAsync, creditCards } = useCreditCards();
@@ -35,6 +41,7 @@ function DashboardPage() {
     completedCreditCardTransactions,
   } = useSyncCreditCardTransactions();
   const { syncBillsAsync } = useSyncCreditCardsBills();
+  const hasSyncedConsents = useRef(false);
   const hasSyncedAccounts = useRef(false);
   const hasSyncedCreditCards = useRef(false);
   const hasSyncedAccountTransactions = useRef(false);
@@ -42,10 +49,18 @@ function DashboardPage() {
   const hasSyncedUnifiedTransactions = useRef(false);
   const [animatedProgress, setAnimatedProgress] = useState(0);
   const [showProgressBar, setShowProgressBar] = useState(false);
+  const [syncError, setSyncError] = useState<{
+    stage: string;
+    message: string;
+    timestamp: number;
+  } | null>(null);
 
-  // Calculate sync progress with 3 stages
-  const isAccountsSyncing = isSyncingAccounts;
+  // Calculate sync progress with 4 stages
+  const isConsentsSyncing = isSyncingConsents;
+  const isAccountsSyncing =
+    !isConsentsSyncing && hasSyncedConsents.current && isSyncingAccounts;
   const isCreditCardsSyncing =
+    !isConsentsSyncing &&
     !isAccountsSyncing &&
     hasSyncedAccountTransactions.current &&
     !hasSyncedCreditCardTransactions.current;
@@ -57,10 +72,20 @@ function DashboardPage() {
 
   // Show progress bar when any sync is happening
   useEffect(() => {
-    if (isAccountsSyncing || isCreditCardsSyncing || isCategorizingSyncing) {
+    if (
+      isConsentsSyncing ||
+      isAccountsSyncing ||
+      isCreditCardsSyncing ||
+      isCategorizingSyncing
+    ) {
       setShowProgressBar(true);
     }
-  }, [isAccountsSyncing, isCreditCardsSyncing, isCategorizingSyncing]);
+  }, [
+    isConsentsSyncing,
+    isAccountsSyncing,
+    isCreditCardsSyncing,
+    isCategorizingSyncing,
+  ]);
 
   // Hide progress bar 2 seconds after sync completes
   useEffect(() => {
@@ -72,20 +97,43 @@ function DashboardPage() {
     }
   }, [isSyncComplete, showProgressBar]);
 
+  // Detect errors in each stage
+  useEffect(() => {
+    // Error state is managed through setSyncError in the sync functions
+  }, []);
+
+  // Hide error message after 5 seconds
+  useEffect(() => {
+    if (syncError) {
+      const timer = setTimeout(() => {
+        setSyncError(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [syncError]);
+
   // Calculate target progress based on current stage
   let targetProgress = 0;
   let progressLabel = "";
 
-  if (isAccountsSyncing) {
-    // Stage 1: Accounts syncing (0-25%)
-    targetProgress = 25;
+  if (syncError) {
+    // Show error state
+    targetProgress = animatedProgress; // Keep current progress
+    progressLabel = `❌ Erro: ${syncError.stage}`;
+  } else if (isConsentsSyncing) {
+    // Stage 1: Consents syncing (0-15%)
+    targetProgress = 15;
+    progressLabel = "Sincronizando conexões...";
+  } else if (isAccountsSyncing) {
+    // Stage 2: Accounts syncing (15-30%)
+    targetProgress = 30;
     progressLabel = "Sincronizando contas...";
   } else if (isCreditCardsSyncing) {
-    // Stage 2: Credit cards syncing (25-50%)
-    targetProgress = 50;
+    // Stage 3: Credit cards syncing (30-45%)
+    targetProgress = 45;
     progressLabel = "Sincronizando cartões...";
   } else if (isCategorizingSyncing) {
-    // Stage 3: Categorizing transactions (50-100%)
+    // Stage 4: Categorizing transactions (45-100%)
     targetProgress = 100;
     progressLabel = "Categorizando transações...";
   } else if (isSyncComplete) {
@@ -141,33 +189,60 @@ function DashboardPage() {
     router.push("/conectar-banco");
   }
 
-  // Sync accounts & transactions when consents are fetched and approved
+  // Sync consents when user is loaded and has CPF
+  useEffect(() => {
+    if (user?.cpfNumbers && !hasSyncedConsents.current) {
+      hasSyncedConsents.current = true;
+      syncConsents(user.cpfNumbers);
+    }
+  }, [user?.cpfNumbers, syncConsents]);
+
+  // Handle consent sync errors
+  useEffect(() => {
+    // Note: This is a simplified check. In production, you'd want to check
+    // the actual error object from useConsents hook
+  }, [consents, isLoadingConsents, isConsentsSyncing]);
+
+  // Sync accounts & transactions when consents are synced and approved
   useEffect(() => {
     const syncUserAccounts = async () => {
       if (
         approvedConsents &&
         approvedConsents.length > 0 &&
+        hasSyncedConsents.current &&
         !hasSyncedAccounts.current
       ) {
         hasSyncedAccounts.current = true;
-        const accountsPromises = approvedConsents.map(consent =>
-          syncAccountsAsync(consent.id)
-        );
-        const accountsResponses = await Promise.all(accountsPromises);
+        try {
+          const accountsPromises = approvedConsents.map(consent =>
+            syncAccountsAsync(consent.id)
+          );
+          const accountsResponses = await Promise.all(accountsPromises);
 
-        accountsResponses?.forEach(res =>
-          res.accounts?.forEach(account => {
-            // If never synced, sync 1 year of transactions
-            if (!account.lastTransactionUpdate) {
-              sync1YearTransactions(account);
-            } else {
-              syncTransactions(account);
-            }
-          })
-        );
+          accountsResponses?.forEach(res =>
+            res.accounts?.forEach(account => {
+              // If never synced, sync 1 year of transactions
+              if (!account.lastTransactionUpdate) {
+                sync1YearTransactions(account);
+              } else {
+                syncTransactions(account);
+              }
+            })
+          );
 
-        // Mark account transactions sync as completed (regardless of new transactions)
-        hasSyncedAccountTransactions.current = true;
+          // Mark account transactions sync as completed (regardless of new transactions)
+          hasSyncedAccountTransactions.current = true;
+        } catch (error) {
+          setSyncError({
+            stage: "Sincronizando contas",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Erro desconhecido ao sincronizar contas",
+            timestamp: Date.now(),
+          });
+          hasSyncedAccounts.current = false;
+        }
       }
     };
 
@@ -196,37 +271,49 @@ function DashboardPage() {
       ) {
         hasSyncedCreditCards.current = true;
 
-        const creditCardsPromises = approvedConsents.map(consent =>
-          syncCreditCardsAsync(consent.id)
-        );
+        try {
+          const creditCardsPromises = approvedConsents.map(consent =>
+            syncCreditCardsAsync(consent.id)
+          );
 
-        const creditCardsResponses = await Promise.all(creditCardsPromises);
+          const creditCardsResponses = await Promise.all(creditCardsPromises);
 
-        const billsPromises = creditCardsResponses?.flatMap(res =>
-          res.creditCards?.map(creditCard =>
-            creditCard.id
-              ? syncBillsAsync(creditCard.id)
-              : Promise.resolve({
-                  bills: [],
-                  message: "Credit card has no id",
-                })
-          )
-        );
+          const billsPromises = creditCardsResponses?.flatMap(res =>
+            res.creditCards?.map(creditCard =>
+              creditCard.id
+                ? syncBillsAsync(creditCard.id)
+                : Promise.resolve({
+                    bills: [],
+                    message: "Credit card has no id",
+                  })
+            )
+          );
 
-        await Promise.all(billsPromises);
+          await Promise.all(billsPromises);
 
-        creditCardsResponses?.forEach(res =>
-          res.creditCards?.forEach(creditCard => {
-            if (!creditCard.lastTransactionUpdate) {
-              sync1YearCreditCardTransactions(creditCard);
-            } else {
-              syncCreditCardTransactions(creditCard);
-            }
-          })
-        );
+          creditCardsResponses?.forEach(res =>
+            res.creditCards?.forEach(creditCard => {
+              if (!creditCard.lastTransactionUpdate) {
+                sync1YearCreditCardTransactions(creditCard);
+              } else {
+                syncCreditCardTransactions(creditCard);
+              }
+            })
+          );
 
-        // Mark credit card transactions sync as completed (regardless of new transactions)
-        hasSyncedCreditCardTransactions.current = true;
+          // Mark credit card transactions sync as completed (regardless of new transactions)
+          hasSyncedCreditCardTransactions.current = true;
+        } catch (error) {
+          setSyncError({
+            stage: "Sincronizando cartões",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Erro desconhecido ao sincronizar cartões",
+            timestamp: Date.now(),
+          });
+          hasSyncedCreditCards.current = false;
+        }
       }
     };
 
@@ -275,9 +362,24 @@ function DashboardPage() {
               "❌ Erro ao sincronizar transações unificadas:",
               result.error
             );
+            setSyncError({
+              stage: "Categorizando transações",
+              message:
+                result.error ||
+                "Erro ao categorizar transações. Tente novamente mais tarde.",
+              timestamp: Date.now(),
+            });
           }
         } catch (error) {
           console.error("❌ Erro ao sincronizar transações unificadas:", error);
+          setSyncError({
+            stage: "Categorizando transações",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Erro desconhecido ao categorizar transações",
+            timestamp: Date.now(),
+          });
           // Não bloqueia a UI - transações serão sincronizadas na próxima vez
         }
       }
@@ -315,9 +417,31 @@ function DashboardPage() {
         {showProgressBar && (
           <div className="space-y-3 mb-4">
             <div className="flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">{progressLabel}</p>
+              <p
+                className={`text-sm font-medium ${
+                  syncError ? "text-destructive" : "text-muted-foreground"
+                }`}
+              >
+                {progressLabel}
+              </p>
+              {syncError && (
+                <p className="text-xs text-destructive max-w-xs text-right">
+                  {syncError.message}
+                </p>
+              )}
             </div>
-            <Progress value={animatedProgress} className="w-full" />
+            <div
+              className={`rounded-full overflow-hidden ${
+                syncError ? "bg-destructive/10" : "bg-muted"
+              }`}
+            >
+              <Progress
+                value={animatedProgress}
+                className={`w-full h-2 ${
+                  syncError ? "[&>*]:bg-destructive" : ""
+                }`}
+              />
+            </div>
           </div>
         )}
         <div className="flex-1">

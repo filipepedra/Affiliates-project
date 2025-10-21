@@ -91,7 +91,7 @@ export function BankAccountsOverview() {
     return (
       <div className="col-span-1 md:col-span-2">
         <Card
-          className="bg-muted shadow-none cursor-pointer hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
+          className="shadow-none cursor-pointer hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
           onClick={handleCardClick}
         >
           <CardHeader>
@@ -110,7 +110,7 @@ export function BankAccountsOverview() {
   return (
     <div className="col-span-1 md:col-span-2">
       <Card
-        className="bg-muted shadow-none cursor-pointer hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
+        className="shadow-none cursor-pointer hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
         onClick={handleCardClick}
       >
         <CardHeader className="pb-8">

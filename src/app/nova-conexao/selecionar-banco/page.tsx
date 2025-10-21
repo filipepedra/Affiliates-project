@@ -21,6 +21,8 @@ import {
 import { useState } from "react";
 import Image from "next/image";
 import filteredServers from "@/data/filtered-authorization-server-id.json";
+import { getCurrentUser } from "@/lib/api";
+import { Loader2 } from "lucide-react";
 
 // Função para normalizar texto removendo acentos
 const normalizeText = (text: string): string => {
@@ -35,8 +37,9 @@ function EscolherBancoPage() {
   const { data: institutions, isLoading } = useInstitutions();
   const { isConnecting } = useBankConnection();
   const { selectedBank, setSelectedBank } = useBankSelection();
-  const { approvedConsents } = useConsents();
+  const { approvedConsents, syncConsentsAsync } = useConsents();
   const [showResults, setShowResults] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   // Transform institutions from API to combobox format, filtering out blocked servers
   const banks =
@@ -45,39 +48,72 @@ function EscolherBancoPage() {
         institution =>
           !filteredServers.includes(institution.AuthorisationServerId)
       )
+      .reduce((uniqueBanks: typeof institutions, institution) => {
+        // Check if bank with same name and AuthorisationServerId already exists
+        const isDuplicate = uniqueBanks.some(
+          existing =>
+            existing.CustomerFriendlyName ===
+              institution.CustomerFriendlyName &&
+            existing.AuthorisationServerId === institution.AuthorisationServerId
+        );
+
+        if (!isDuplicate) {
+          uniqueBanks.push(institution);
+        }
+
+        return uniqueBanks;
+      }, [])
       .map(institution => ({
-        value: institution.AuthorisationServerId, // Usar AuthorisationServerId em vez de id
+        value: institution.AuthorisationServerId,
         label: institution.CustomerFriendlyName,
         logo: institution.CustomerFriendlyLogoUri,
         description: institution.CustomerFriendlyDescription,
-        originalId: institution.id, // Manter id original para referência
+        originalId: institution.id,
       })) || [];
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (!selectedBank) {
       toast.error("Selecione um banco para continuar");
       return;
     }
 
-    // Verificar se já existe consentimento para este banco
-    const hasExistingConsent = approvedConsents?.some(
-      consent => consent.brandId === selectedBank.value
-    );
+    setIsProcessing(true);
+    try {
+      // Sincronizar consentimentos antes do check
+      const user = await getCurrentUser();
+      if (!user?.cpf) {
+        toast.error("CPF do usuário não encontrado");
+        setIsProcessing(false);
+        return;
+      }
 
-    if (hasExistingConsent) {
-      toast.error("Você já tem conexão com o banco escolhido");
-      return;
+      await syncConsentsAsync(user.cpfNumbers);
+
+      // Verificar se já existe consentimento AUTORIZADO para este banco
+      const hasExistingConsent = approvedConsents?.some(
+        consent => consent.brandId === selectedBank.value
+      );
+
+      if (hasExistingConsent) {
+        toast.error("Você já tem conexão com o banco escolhido");
+        setIsProcessing(false);
+        return;
+      }
+
+      // Redirecionar para a página de detalhes
+      router.push("/nova-conexao/detalhes");
+    } catch (error) {
+      console.error("Erro ao sincronizar consentimentos:", error);
+      toast.error("Erro ao sincronizar consentimentos. Tente novamente.");
+      setIsProcessing(false);
     }
-
-    // Redirecionar para a página de detalhes
-    router.push("/nova-conexao/detalhes");
   };
 
   return (
     <Layout showTellerButton={false}>
       <div className="mx-auto w-full max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
-          <CardHeader className="text-center pt-4 sm:pt-12">
+          <CardHeader className="text-center pt-4 sm:pt-12 px-0 lg:px-6">
             <div className="flex justify-center mb-6">
               <div className="w-16 h-16 bg-gradient-to-br from-primary via-primary/90 to-primary/70 rounded-xl flex items-center justify-center shadow-lg">
                 <Landmark className="w-8 h-8 text-white drop-shadow-sm" />
@@ -88,7 +124,7 @@ function EscolherBancoPage() {
             </CardTitle>
           </CardHeader>
 
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-6 px-0 lg:px-6">
             <div className="space-y-2">
               {/* Command para busca - só aparece quando não há banco selecionado */}
               {!selectedBank && (
@@ -112,7 +148,7 @@ function EscolherBancoPage() {
                           <CommandGroup>
                             {banks.map(bank => (
                               <CommandItem
-                                key={bank.value}
+                                key={bank.originalId}
                                 value={`${normalizeText(bank.label)} ${bank.value}`}
                                 onSelect={() => {
                                   setSelectedBank(bank);
@@ -177,9 +213,18 @@ function EscolherBancoPage() {
               className="w-full mt-12"
               size="lg"
               onClick={handleContinue}
-              disabled={isConnecting}
+              disabled={isConnecting || isProcessing}
             >
-              {isConnecting ? "Conectando..." : "Continuar"}
+              {isProcessing ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Processando...
+                </>
+              ) : isConnecting ? (
+                "Conectando..."
+              ) : (
+                "Continuar"
+              )}
             </Button>
           </CardContent>
         </Card>

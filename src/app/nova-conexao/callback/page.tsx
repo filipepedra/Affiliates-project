@@ -5,9 +5,13 @@ import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Layout } from "@/components/layout";
 import { CheckCircle, Loader2 } from "lucide-react";
+import { useConsents } from "@/hooks/use-consents";
+import { useCurrentUser } from "@/hooks/use-current-user";
 
 function CallbackPage() {
   const router = useRouter();
+  const { user } = useCurrentUser();
+  const { syncConsentsAsync } = useConsents();
   const [status, setStatus] = useState<"loading" | "success">("loading");
   const [message, setMessage] = useState("");
 
@@ -16,20 +20,28 @@ function CallbackPage() {
       // Limpar banco selecionado do localStorage
       localStorage.removeItem("selectedBank");
 
-      // Simular processamento
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      // Sincronizar consentimentos se o usuário estiver disponível
+      if (user?.cpfNumbers && user.cpfNumbers.length > 0) {
+        try {
+          // Sincronizar com o CPF disponível
+          await syncConsentsAsync(user.cpfNumbers);
+        } catch (error) {
+          console.error("Erro ao sincronizar consentimentos:", error);
+          // Continuar mesmo se houver erro na sincronização
+        }
+      }
 
       setStatus("success");
       setMessage("Conexão bancária autorizada com sucesso!");
 
-      // Redirecionar para página de conexões após 3 segundos
+      // Redirecionar para página de conexões após 2 segundos
       setTimeout(() => {
         router.push("/conexoes-bancos");
-      }, 3000);
+      }, 2000);
     };
 
     handleCallback();
-  }, [router]);
+  }, [router, user, syncConsentsAsync]);
 
   return (
     <Layout showTellerButton={false}>
