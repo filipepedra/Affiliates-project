@@ -8,7 +8,7 @@ import { ConnectAccount } from "@/components/connect-account";
 import { useConsents } from "@/hooks/use-consents";
 import { useCurrentUser } from "@/hooks/use-current-user";
 
-function AccountsPage() {
+function BankConnectionsPage() {
   const { user } = useCurrentUser();
   const { approvedConsents, syncConsents } = useConsents();
 
@@ -34,4 +34,4 @@ function AccountsPage() {
   );
 }
 
-export default withAuth(AccountsPage);
+export default withAuth(BankConnectionsPage);

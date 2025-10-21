@@ -4,7 +4,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useConsents } from "@/hooks/use-consents";
 import { BankLogo } from "@/components/bank-logo";
 import {
@@ -19,8 +19,6 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { Separator } from "@/components/ui/separator";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import { ConsentStatus } from "@/components/consent-status";
 import { ConsentStatus as PrismaConsentStatus } from "@prisma/client";
 import { SerializedConsent } from "@/lib/serializers";
@@ -104,25 +102,12 @@ const ConsentItemList = ({
 };
 
 export function ConnectedConsentList() {
-  const { user } = useCurrentUser();
   const {
     approvedConsents,
-    restConsents,
-    consents,
-    syncConsents,
-    isSyncingConsents,
     isLoadingConsents,
     revokeConsent,
     isRevokingConsent,
   } = useConsents();
-
-  const handleRefreshConsent = async () => {
-    if (!user) {
-      throw new Error("User not found");
-    }
-
-    syncConsents(user.cpfNumbers);
-  };
 
   return (
     <div className="space-y-4">
