@@ -133,7 +133,7 @@ function EscolherBancoPage() {
                           <CommandGroup>
                             {banks.map(bank => (
                               <CommandItem
-                                key={bank.value}
+                                key={bank.originalId}
                                 value={`${normalizeText(bank.label)} ${bank.value}`}
                                 onSelect={() => {
                                   setSelectedBank(bank);
