@@ -19,7 +19,7 @@ function NovaConexaoPage() {
     <Layout showTellerButton={false}>
       <div className="mx-auto max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border">
-          <CardHeader className="text-center pt-8">
+          <CardHeader className="text-center pt-8 px-0 lg:px-6">
             <div className="flex justify-center mb-8">
               <div className="w-48 h-16 flex items-center justify-center">
                 <Image
@@ -48,7 +48,7 @@ function NovaConexaoPage() {
             </p>
           </CardHeader>
 
-          <CardContent>
+          <CardContent className="px-0 lg:px-6">
             <Button
               onClick={handleConnectBank}
               className="w-full mt-6"

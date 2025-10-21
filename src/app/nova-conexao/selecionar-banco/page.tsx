@@ -113,7 +113,7 @@ function EscolherBancoPage() {
     <Layout showTellerButton={false}>
       <div className="mx-auto w-full max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
-          <CardHeader className="text-center pt-4 sm:pt-12">
+          <CardHeader className="text-center pt-4 sm:pt-12 px-0 lg:px-6">
             <div className="flex justify-center mb-6">
               <div className="w-16 h-16 bg-gradient-to-br from-primary via-primary/90 to-primary/70 rounded-xl flex items-center justify-center shadow-lg">
                 <Landmark className="w-8 h-8 text-white drop-shadow-sm" />
@@ -124,7 +124,7 @@ function EscolherBancoPage() {
             </CardTitle>
           </CardHeader>
 
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-6 px-0 lg:px-6">
             <div className="space-y-2">
               {/* Command para busca - só aparece quando não há banco selecionado */}
               {!selectedBank && (

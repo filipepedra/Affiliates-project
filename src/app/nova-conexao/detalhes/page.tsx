@@ -111,7 +111,7 @@ function DadosPage() {
     <Layout showTellerButton={false}>
       <div className="mx-auto w-full max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
-          <CardHeader className="text-center pt-4 sm:pt-16">
+          <CardHeader className="text-center pt-4 sm:pt-16 px-0 lg:px-6">
             <div className="flex justify-center mb-6">
               <div className="w-16 h-16 bg-gradient-to-br from-primary via-primary/90 to-primary/70 rounded-xl flex items-center justify-center shadow-lg">
                 <Database className="w-8 h-8 text-white drop-shadow-sm" />
@@ -122,7 +122,7 @@ function DadosPage() {
             </CardTitle>
           </CardHeader>
 
-          <CardContent className="space-y-10">
+          <CardContent className="space-y-10 px-0 lg:px-6">
             {/* Banco selecionado */}
             {selectedBank && (
               <div className="flex items-center p-3 bg-muted rounded-lg">
