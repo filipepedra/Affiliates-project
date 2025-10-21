@@ -23,8 +23,8 @@ function CallbackPage() {
       // Sincronizar consentimentos se o usuário estiver disponível
       if (user?.cpfNumbers && user.cpfNumbers.length > 0) {
         try {
-          // Sincronizar com o primeiro CPF disponível
-          await syncConsentsAsync(user.cpfNumbers[0]);
+          // Sincronizar com o CPF disponível
+          await syncConsentsAsync(user.cpfNumbers);
         } catch (error) {
           console.error("Erro ao sincronizar consentimentos:", error);
           // Continuar mesmo se houver erro na sincronização
