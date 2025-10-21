@@ -39,6 +39,7 @@ function DadosPage() {
   const { connectBank, isConnecting } = useBankConnection();
   const [connectionDuration, setConnectionDuration] = useState("indeterminado");
   const { approvedConsents, syncConsentsAsync } = useConsents();
+  const [isProcessing, setIsProcessing] = useState(false);
 
   const handleContinue = async () => {
     if (!selectedBank) {
@@ -51,58 +52,60 @@ function DadosPage() {
       return;
     }
 
+    setIsProcessing(true);
     try {
       // Sincronizar consentimentos antes do check
       await syncConsentsAsync(user.cpfNumbers);
+
+      // Verificar se já existe consentimento AUTORIZADO para este banco
+      const hasExistingConsent = approvedConsents?.some(
+        consent => consent.brandId === selectedBank.value
+      );
+
+      if (hasExistingConsent) {
+        toast.error("Você já tem conexão com o banco escolhido");
+        setIsProcessing(false);
+        return;
+      }
+
+      // Definir permissões padrão baseadas na documentação da API
+      const permissions = [
+        "ACCOUNTS_READ",
+        "ACCOUNTS_OVERDRAFT_LIMITS_READ",
+        "ACCOUNTS_BALANCES_READ",
+        "ACCOUNTS_TRANSACTIONS_READ",
+        "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
+        "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
+        "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",
+        "CREDIT_CARDS_ACCOUNTS_READ",
+        "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
+        "CUSTOMERS_PERSONAL_ADITTIONALINFO_READ",
+        "CUSTOMERS_PERSONAL_IDENTIFICATIONS_READ",
+        "RESOURCES_READ",
+      ];
+
+      // Calcular expirationDateTime baseado na seleção
+      let expirationDateTime: string | undefined;
+      if (connectionDuration === "12-meses") {
+        const expirationDate = new Date();
+        expirationDate.setFullYear(expirationDate.getFullYear() + 1);
+        expirationDate.setMilliseconds(0); // Remove milissegundos para compatibilidade com a API
+        expirationDateTime = expirationDate
+          .toISOString()
+          .replace(/\.\d{3}Z$/, "Z");
+      }
+
+      connectBank({
+        cpf: user.cpfNumbers,
+        institution: selectedBank,
+        permissions,
+        expirationDateTime,
+      });
     } catch (error) {
       console.error("Erro ao sincronizar consentimentos:", error);
       toast.error("Erro ao sincronizar consentimentos. Tente novamente.");
-      return;
+      setIsProcessing(false);
     }
-
-    // Verificar se já existe consentimento AUTORIZADO para este banco
-    const hasExistingConsent = approvedConsents?.some(
-      consent => consent.brandId === selectedBank.value
-    );
-
-    if (hasExistingConsent) {
-      toast.error("Você já tem conexão com o banco escolhido");
-      return;
-    }
-
-    // Definir permissões padrão baseadas na documentação da API
-    const permissions = [
-      "ACCOUNTS_READ",
-      "ACCOUNTS_OVERDRAFT_LIMITS_READ",
-      "ACCOUNTS_BALANCES_READ",
-      "ACCOUNTS_TRANSACTIONS_READ",
-      "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
-      "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
-      "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",
-      "CREDIT_CARDS_ACCOUNTS_READ",
-      "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
-      "CUSTOMERS_PERSONAL_ADITTIONALINFO_READ",
-      "CUSTOMERS_PERSONAL_IDENTIFICATIONS_READ",
-      "RESOURCES_READ",
-    ];
-
-    // Calcular expirationDateTime baseado na seleção
-    let expirationDateTime: string | undefined;
-    if (connectionDuration === "12-meses") {
-      const expirationDate = new Date();
-      expirationDate.setFullYear(expirationDate.getFullYear() + 1);
-      expirationDate.setMilliseconds(0); // Remove milissegundos para compatibilidade com a API
-      expirationDateTime = expirationDate
-        .toISOString()
-        .replace(/\.\d{3}Z$/, "Z");
-    }
-
-    connectBank({
-      cpf: user.cpfNumbers,
-      institution: selectedBank,
-      permissions,
-      expirationDateTime,
-    });
   };
   return (
     <Layout showTellerButton={false}>
@@ -573,9 +576,14 @@ function DadosPage() {
               className="w-full mt-12"
               size="lg"
               onClick={handleContinue}
-              disabled={isConnecting}
+              disabled={isConnecting || isProcessing}
             >
-              {isConnecting ? (
+              {isProcessing ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Processando...
+                </>
+              ) : isConnecting ? (
                 <Loader2 className="h-4 w-4 animate-spin text-white" />
               ) : (
                 "Continuar"

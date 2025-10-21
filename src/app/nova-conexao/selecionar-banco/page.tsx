@@ -22,6 +22,7 @@ import { useState } from "react";
 import Image from "next/image";
 import filteredServers from "@/data/filtered-authorization-server-id.json";
 import { getCurrentUser } from "@/lib/api";
+import { Loader2 } from "lucide-react";
 
 // Função para normalizar texto removendo acentos
 const normalizeText = (text: string): string => {
@@ -38,6 +39,7 @@ function EscolherBancoPage() {
   const { selectedBank, setSelectedBank } = useBankSelection();
   const { approvedConsents, syncConsentsAsync } = useConsents();
   const [showResults, setShowResults] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   // Transform institutions from API to combobox format, filtering out blocked servers
   const banks =
@@ -60,33 +62,36 @@ function EscolherBancoPage() {
       return;
     }
 
+    setIsProcessing(true);
     try {
       // Sincronizar consentimentos antes do check
       const user = await getCurrentUser();
       if (!user?.cpf) {
         toast.error("CPF do usuário não encontrado");
+        setIsProcessing(false);
         return;
       }
 
       await syncConsentsAsync(user.cpfNumbers);
+
+      // Verificar se já existe consentimento AUTORIZADO para este banco
+      const hasExistingConsent = approvedConsents?.some(
+        consent => consent.brandId === selectedBank.value
+      );
+
+      if (hasExistingConsent) {
+        toast.error("Você já tem conexão com o banco escolhido");
+        setIsProcessing(false);
+        return;
+      }
+
+      // Redirecionar para a página de detalhes
+      router.push("/nova-conexao/detalhes");
     } catch (error) {
       console.error("Erro ao sincronizar consentimentos:", error);
       toast.error("Erro ao sincronizar consentimentos. Tente novamente.");
-      return;
+      setIsProcessing(false);
     }
-
-    // Verificar se já existe consentimento AUTORIZADO para este banco
-    const hasExistingConsent = approvedConsents?.some(
-      consent => consent.brandId === selectedBank.value
-    );
-
-    if (hasExistingConsent) {
-      toast.error("Você já tem conexão com o banco escolhido");
-      return;
-    }
-
-    // Redirecionar para a página de detalhes
-    router.push("/nova-conexao/detalhes");
   };
 
   return (
@@ -193,9 +198,18 @@ function EscolherBancoPage() {
               className="w-full mt-12"
               size="lg"
               onClick={handleContinue}
-              disabled={isConnecting}
+              disabled={isConnecting || isProcessing}
             >
-              {isConnecting ? "Conectando..." : "Continuar"}
+              {isProcessing ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Processando...
+                </>
+              ) : isConnecting ? (
+                "Conectando..."
+              ) : (
+                "Continuar"
+              )}
             </Button>
           </CardContent>
         </Card>
