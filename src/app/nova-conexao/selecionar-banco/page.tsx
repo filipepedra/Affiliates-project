@@ -48,12 +48,27 @@ function EscolherBancoPage() {
         institution =>
           !filteredServers.includes(institution.AuthorisationServerId)
       )
+      .reduce((uniqueBanks: typeof institutions, institution) => {
+        // Check if bank with same name and AuthorisationServerId already exists
+        const isDuplicate = uniqueBanks.some(
+          existing =>
+            existing.CustomerFriendlyName ===
+              institution.CustomerFriendlyName &&
+            existing.AuthorisationServerId === institution.AuthorisationServerId
+        );
+
+        if (!isDuplicate) {
+          uniqueBanks.push(institution);
+        }
+
+        return uniqueBanks;
+      }, [])
       .map(institution => ({
-        value: institution.AuthorisationServerId, // Usar AuthorisationServerId em vez de id
+        value: institution.AuthorisationServerId,
         label: institution.CustomerFriendlyName,
         logo: institution.CustomerFriendlyLogoUri,
         description: institution.CustomerFriendlyDescription,
-        originalId: institution.id, // Manter id original para referência
+        originalId: institution.id,
       })) || [];
 
   const handleContinue = async () => {
