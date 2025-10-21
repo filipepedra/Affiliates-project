@@ -68,7 +68,7 @@ function EscolherBancoPage() {
         return;
       }
 
-      await syncConsentsAsync(user.cpf);
+      await syncConsentsAsync(user.cpfNumbers);
     } catch (error) {
       console.error("Erro ao sincronizar consentimentos:", error);
       toast.error("Erro ao sincronizar consentimentos. Tente novamente.");
