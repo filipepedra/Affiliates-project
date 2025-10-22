@@ -6,7 +6,7 @@
  * Este script remove completamente todos os dados de um usuário do sistema:
  * - Revoga consentimentos na API Open Finance
  * - Deleta dados do banco de dados local (transações, contas, cartões, etc.)
- * - Remove o CPF do usuário para permitir reconexão futura
+ * - Mantém o CPF do usuário para reconexão futura
  * - Mantém usuário no Clerk para permitir reconexão futura
  *
  * USO:
@@ -35,14 +35,14 @@
  * ATENÇÃO:
  * - Esta operação é IRREVERSÍVEL para os dados bancários
  * - Todos os dados do usuário serão permanentemente deletados
- * - O CPF do usuário será removido (não deletado)
+ * - O CPF do usuário será mantido
  * - Consentimentos serão revogados na API Open Finance
  * - Usuário será mantido no Clerk e poderá fazer login novamente
  * - Requer confirmação dupla: flag --confirm=true + digitar "DELETE" no terminal
  *
  * APÓS A DELEÇÃO:
  * - Usuário pode fazer login normalmente
- * - Será redirecionado para /welcome para informar CPF novamente
+ * - Será redirecionado para /conectar-banco para reconectar bancos
  * - Poderá reconectar bancos e recriar dados
  */
 
@@ -134,10 +134,9 @@ async function deleteAllUserData(
       );
       console.log("   Incluindo:");
       console.log("   - Dados do banco de dados local");
-      console.log("   - CPF do usuário será removido");
       console.log("   - Consentimentos na API Open Finance");
       console.log(
-        "\n   O usuário será mantido no Clerk e poderá fazer login novamente."
+        "\n   O CPF e usuário serão mantidos no Clerk e poderá fazer login novamente."
       );
       console.log("   Para confirmar, execute o script com --confirm=true");
       console.log(
@@ -151,7 +150,7 @@ async function deleteAllUserData(
     console.log("=====================================");
     console.log(`Você está prestes a deletar PERMANENTEMENTE:`);
     console.log(`- Usuário: ${user.name || user.email}`);
-    console.log(`- CPF: ${user.cpf} (será removido)`);
+    console.log(`- CPF: ${user.cpf} (será mantido)`);
     console.log(`- ID: ${user.id}`);
     console.log(`- Clerk ID: ${user.clerkId}`);
     console.log("=====================================");
@@ -319,19 +318,12 @@ async function deleteAllUserData(
     });
     console.log(`    ✅ ${deletedConsents.count} consentimentos deletados`);
 
-    // 2.10 Definir CPF temporário para o usuário (manter registro)
-    console.log("  👤 Definindo CPF temporário para o usuário...");
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { cpf: `temp_${user.clerkId}` },
-    });
-    console.log(`    ✅ CPF temporário definido para o usuário ${user.email}`);
-
-    // 3. Manter usuário no Clerk
-    console.log("🔐 Mantendo usuário no Clerk...");
+    // 3. Manter usuário no Clerk e CPF cadastrado
+    console.log("🔐 Mantendo usuário e CPF no sistema...");
     console.log(`  ✅ Usuário ${user.email} mantido no Clerk`);
+    console.log(`  ✅ CPF ${user.cpf} mantido no banco de dados`);
     console.log(
-      `  💡 O usuário poderá fazer login novamente, informar CPF e reconectar bancos`
+      `  💡 O usuário poderá fazer login novamente e reconectar bancos`
     );
 
     console.log("\n✅ Processo de exclusão concluído!");
@@ -339,12 +331,12 @@ async function deleteAllUserData(
     console.log(`  - Usuário: ${user.name || user.email}`);
     console.log(`  - Consentimentos revogados: ${user.consents.length}`);
     console.log(`  - Dados deletados do banco local: ✅`);
-    console.log(`  - CPF removido: ✅`);
+    console.log(`  - CPF mantido: ✅`);
     console.log(
       `  - Usuário mantido no Clerk: ✅ (pode fazer login novamente)`
     );
     console.log(
-      "\n🎉 Deleção completa! Usuário pode fazer login, informar CPF e reconectar bancos."
+      "\n🎉 Deleção completa! Usuário pode fazer login e reconectar bancos."
     );
   } catch (error) {
     console.error("❌ Erro durante a exclusão:", error);
