@@ -144,6 +144,13 @@ export async function getConsentList(cpf: string) {
 
     return data;
   } catch (error) {
+    // Se é 404, significa que não há consentimentos (não é erro)
+    if (axios.isAxiosError(error) && error.response?.status === 404) {
+      console.log(`[Open Finance] No consents found for CPF: ${cpf}`);
+      return [];
+    }
+
+    // Outros erros são realmente erros
     logOpenFinanceError("getConsentList", error);
     throw error;
   }
