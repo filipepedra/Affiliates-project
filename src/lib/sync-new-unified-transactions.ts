@@ -11,8 +11,159 @@ import {
 } from "./transactions/unified-transactions/unified-transactions";
 
 /**
+ * Função para sincronizar transações SEM categorização (rápido)
+ * Insere transações em UnifiedTransactions com category = null
+ * A categorização deve ser feita em background posteriormente
+ */
+export async function syncNewUnifiedTransactionsWithoutCategories(
+  userId: string
+) {
+  console.log(
+    `🔄 Iniciando sincronização (sem categorização) para usuário ${userId}...`
+  );
+
+  try {
+    // 1. Buscar IDs das transações já sincronizadas para este usuário
+    console.log("📋 Verificando transações já sincronizadas para o usuário...");
+    const existingTransactionIds = await prisma.unifiedTransactions.findMany({
+      where: {
+        userId: userId,
+      },
+      select: {
+        transactionId: true,
+        sourceType: true,
+      },
+    });
+
+    // Criar sets para busca rápida
+    const existingAccountTxIds = new Set(
+      existingTransactionIds
+        .filter(tx => tx.sourceType === "account")
+        .map(tx => tx.transactionId)
+    );
+
+    const existingCreditCardTxIds = new Set(
+      existingTransactionIds
+        .filter(tx => tx.sourceType === "credit_card")
+        .map(tx => tx.transactionId)
+    );
+
+    // 2. Buscar novas transações de conta para este usuário
+    const newAccountTransactions = await prisma.transaction.findMany({
+      where: {
+        userId: userId,
+        transactionId: {
+          notIn: Array.from(existingAccountTxIds),
+        },
+      },
+      include: {
+        account: {
+          include: {
+            consent: {
+              select: {
+                organizationName: true,
+              },
+            },
+          },
+        },
+        User: {
+          select: {
+            cpf: true,
+            name: true,
+          },
+        },
+      },
+    });
+
+    // 3. Buscar novas transações de cartão para este usuário
+    const newCreditCardTransactions =
+      await prisma.creditCardTransaction.findMany({
+        where: {
+          userId: userId,
+          transactionId: {
+            notIn: Array.from(existingCreditCardTxIds),
+          },
+        },
+        include: {
+          creditCard: {
+            include: {
+              consent: {
+                select: {
+                  organizationName: true,
+                },
+              },
+            },
+          },
+          user: {
+            select: {
+              cpf: true,
+            },
+          },
+        },
+      });
+
+    console.log(
+      `📊 ${newAccountTransactions.length} de conta, ${newCreditCardTransactions.length} de cartão`
+    );
+
+    // Se não há novas transações, finalizar
+    if (
+      newAccountTransactions.length === 0 &&
+      newCreditCardTransactions.length === 0
+    ) {
+      return { totalProcessed: 0, needsCategorization: false };
+    }
+
+    // 4. Transformar e processar (bill payments, investments)
+    const newUnifiedTransactions = [
+      ...newAccountTransactions.map(transformAccountTransaction),
+      ...newCreditCardTransactions.map(transformCreditCardTransaction),
+    ].filter(tx => tx.userId !== null && tx.userId !== undefined);
+
+    const transactionsWithBillPayments = processBillPayments(
+      newUnifiedTransactions as BillPaymentTransaction[]
+    );
+
+    const processedTransactions = processInvestments(
+      transactionsWithBillPayments
+    );
+
+    // PULAR categorização - inserir com category = null
+    const transactionsToInsert = processedTransactions.map(tx => ({
+      ...tx,
+      category: null, // Será categorizado em background
+    }));
+
+    // 5. Inserir
+    const result = await prisma.unifiedTransactions.createMany({
+      data: transactionsToInsert,
+      skipDuplicates: true,
+    });
+
+    console.log(
+      `✅ ${result.count} transações inseridas (sem categoria) para usuário ${userId}`
+    );
+
+    // Contar quantas precisam de categorização
+    const needsCategorization = processedTransactions.filter(
+      tx => !tx.isInvestment && !tx.sameHolder && !tx.isBillPayment
+    ).length;
+
+    return {
+      totalProcessed: result.count,
+      needsCategorization: needsCategorization > 0,
+      uncategorizedCount: needsCategorization,
+    };
+  } catch (error) {
+    console.error(`❌ Erro na sincronização:`, error);
+    throw error;
+  }
+}
+
+/**
  * Função para sincronizar apenas as novas transações para UnifiedTransactions
  * Identifica transações que ainda não foram sincronizadas e as processa
+ * (COM categorização - mantida para compatibilidade com scripts)
  */
 export async function syncNewUnifiedTransactionsForUser(userId: string) {
   console.log(`🔄 Iniciando sincronização para usuário ${userId}...`);
