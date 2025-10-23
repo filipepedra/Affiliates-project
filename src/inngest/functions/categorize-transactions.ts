@@ -12,6 +12,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   async ({ event, step }) => {
     const { userId } = event.data;
     const CHUNK_SIZE = 50; // Processar 50 transações por vez (estimado ~15-20s, deixando margem dentro dos 60s)
+    const CONCURRENT_UPDATE_LIMIT = 10; // Atualizar 10 em paralelo (seguro para pool de 17 conexões)
 
     const result = await step.run("categorize-chunk", async () => {
       // Buscar apenas CHUNK_SIZE transações sem categoria
@@ -44,22 +45,38 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         { verbose: true }
       );
 
-      // Atualizar transações categorizadas
+      // Atualizar transações categorizadas em paralelo (em chunks de 10)
       let updated = 0;
-      for (const tx of uncategorized) {
-        const category = categorizationResult.categoryMap.get(tx.transactionId);
-        if (category) {
-          await prisma.unifiedTransactions.updateMany({
-            where: {
-              userId,
-              transactionId: tx.transactionId,
-            },
-            data: {
-              category: category,
-            },
-          });
-          updated++;
-        }
+
+      for (
+        let i = 0;
+        i < uncategorized.length;
+        i += CONCURRENT_UPDATE_LIMIT
+      ) {
+        const updateChunk = uncategorized.slice(
+          i,
+          i + CONCURRENT_UPDATE_LIMIT
+        );
+
+        const updatePromises = updateChunk.map(async tx => {
+          const category = categorizationResult.categoryMap.get(tx.transactionId);
+          if (category) {
+            await prisma.unifiedTransactions.updateMany({
+              where: {
+                userId,
+                transactionId: tx.transactionId,
+              },
+              data: {
+                category: category,
+              },
+            });
+            return 1;
+          }
+          return 0;
+        });
+
+        const results = await Promise.all(updatePromises);
+        updated += results.reduce((acc, val) => acc + val, 0);
       }
 
       console.log(`✅ ${updated} transações categorizadas neste chunk`);
