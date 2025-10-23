@@ -11,9 +11,10 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   { event: "transaction/categorize.requested" },
   async ({ event, step }) => {
     const { userId } = event.data;
+    const CHUNK_SIZE = 100; // Processar 100 transações por vez
 
-    const result = await step.run("categorize-transactions", async () => {
-      // Buscar transações sem categoria
+    const result = await step.run("categorize-chunk", async () => {
+      // Buscar apenas CHUNK_SIZE transações sem categoria
       const uncategorized = await prisma.unifiedTransactions.findMany({
         where: {
           userId,
@@ -23,52 +24,79 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
           sameHolder: false,
           isBillPayment: false,
         },
+        take: CHUNK_SIZE, // ← Apenas 100 por vez
       });
 
       if (uncategorized.length === 0) {
-        return { categorized: 0 };
+        console.log(
+          `✅ Todas as transações já foram categorizadas para usuário ${userId}`
+        );
+        return { categorized: 0, hasMore: false, remainingCount: 0 };
       }
 
       console.log(
-        `🏷️ Categorizando ${uncategorized.length} transações para usuário ${userId}...`
+        `🏷️ Categorizando ${uncategorized.length} transações (chunk) para usuário ${userId}...`
       );
 
-      // Categorizar em batch
+      // Categorizar este chunk
       const categorizationResult = await categorizeTransactionsBatch(
         uncategorized,
         { verbose: true }
       );
 
-      // Atualizar em batch (usar transaction para performance)
-      const updates = uncategorized.map(tx => ({
-        transactionId: tx.transactionId,
-        category:
-          categorizationResult.categoryMap.get(tx.transactionId) || null,
-      }));
-
-      // Atualizar usando updateMany com loop (Prisma não tem bulk update direto)
+      // Atualizar transações categorizadas
       let updated = 0;
-      for (const update of updates) {
-        if (update.category) {
+      for (const tx of uncategorized) {
+        const category = categorizationResult.categoryMap.get(tx.transactionId);
+        if (category) {
           await prisma.unifiedTransactions.updateMany({
             where: {
               userId,
-              transactionId: update.transactionId,
+              transactionId: tx.transactionId,
             },
             data: {
-              category: update.category,
+              category: category,
             },
           });
           updated++;
         }
       }
 
+      console.log(`✅ ${updated} transações categorizadas neste chunk`);
+
+      // Verificar se ainda há mais transações para processar
+      const remainingCount = await prisma.unifiedTransactions.count({
+        where: {
+          userId,
+          category: null,
+          isInvestment: false,
+          sameHolder: false,
+          isBillPayment: false,
+        },
+      });
+
+      return {
+        categorized: updated,
+        hasMore: remainingCount > 0,
+        remainingCount,
+      };
+    });
+
+    // Se ainda há mais transações, enfileirar novo job
+    if (result.hasMore) {
       console.log(
-        `✅ ${updated} transações categorizadas para usuário ${userId}`
+        `📤 Enfileirando próximo chunk (${result.remainingCount} transações restantes)...`
       );
 
-      return { categorized: updated };
-    });
+      await step.run("enqueue-next-chunk", async () => {
+        await inngest.send({
+          name: "transaction/categorize.requested",
+          data: { userId },
+        });
+      });
+    } else {
+      console.log(`🎉 Categorização completa para usuário ${userId}!`);
+    }
 
     return result;
   }
