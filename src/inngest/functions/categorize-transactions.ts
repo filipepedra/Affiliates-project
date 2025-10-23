@@ -99,8 +99,9 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
       };
     });
 
-    // Se ainda há mais transações, enfileirar novo job
-    if (result.hasMore) {
+    // Se ainda há mais transações E conseguimos categorizar algo neste chunk,
+    // enfileirar novo job. Caso contrário, parar para evitar loop infinito.
+    if (result.hasMore && result.categorized > 0) {
       console.log(
         `📤 Enfileirando próximo chunk (${result.remainingCount} transações restantes)...`
       );
@@ -111,8 +112,12 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
           data: { userId },
         });
       });
-    } else {
+    } else if (!result.hasMore) {
       console.log(`🎉 Categorização completa para usuário ${userId}!`);
+    } else {
+      console.log(
+        `⚠️ Categorização interrompida para usuário ${userId}. Nenhuma transação foi categorizada neste chunk. Transações restantes: ${result.remainingCount}`
+      );
     }
 
     return result;
