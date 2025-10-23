@@ -11,7 +11,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   { event: "transaction/categorize.requested" },
   async ({ event, step }) => {
     const { userId } = event.data;
-    const CHUNK_SIZE = 100; // Processar 100 transações por vez
+    const CHUNK_SIZE = 50; // Processar 50 transações por vez (estimado ~15-20s, deixando margem dentro dos 60s)
 
     const result = await step.run("categorize-chunk", async () => {
       // Buscar apenas CHUNK_SIZE transações sem categoria
@@ -24,7 +24,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
           sameHolder: false,
           isBillPayment: false,
         },
-        take: CHUNK_SIZE, // ← Apenas 100 por vez
+        take: CHUNK_SIZE, // ← Apenas 50 por vez
       });
 
       if (uncategorized.length === 0) {
