@@ -202,7 +202,9 @@ async function deleteAllUserData(
     }
 
     // 1.1 Limpar cache de tokens específicos após revogação
-    console.log("🧹 Limpando cache de tokens específicos de...");
+    console.log(
+      "🧹 Limpando cache de tokens específicos de cada consentimento..."
+    );
 
     // Limpar cache dos tokens específicos para cada consentimento revogado
     for (const consent of user.consents) {
