@@ -5,6 +5,7 @@
  *
  * Este script remove completamente todos os dados de um usuário do sistema:
  * - Revoga consentimentos na API Open Finance
+ * - Limpa cache de tokens específicos para evitar erros 401
  * - Deleta dados do banco de dados local (transações, contas, cartões, etc.)
  * - Mantém o CPF do usuário para reconexão futura
  * - Mantém usuário no Clerk para permitir reconexão futura
@@ -49,6 +50,7 @@
 import { config } from "dotenv";
 import { PrismaClient } from "@prisma/client";
 import { revokeConsent } from "../src/open-finance/api";
+import { openFinanceTokenManager } from "../src/open-finance/openFinanceTokenManager";
 import * as readline from "readline";
 
 // Carregar variáveis de ambiente
@@ -199,6 +201,28 @@ async function deleteAllUserData(
       }
     }
 
+    // 1.1 Limpar cache de tokens específicos após revogação
+    console.log(
+      "🧹 Limpando cache de tokens específicos de cada consentimento..."
+    );
+
+    // Limpar cache dos tokens específicos para cada consentimento revogado
+    for (const consent of user.consents) {
+      if (consent.status === "AUTHORISED") {
+        try {
+          openFinanceTokenManager.cleanup(consent.consentId);
+          console.log(
+            `  ✅ Cache do token específico ${consent.consentId} limpo`
+          );
+        } catch (error: unknown) {
+          console.log(
+            `  ⚠️  Erro ao limpar cache do token ${consent.consentId}:`,
+            error instanceof Error ? error.message : String(error)
+          );
+        }
+      }
+    }
+
     // 2. Deletar dados em ordem correta (respeitando foreign keys)
     console.log("🗑️ Deletando dados do banco...");
 
@@ -330,6 +354,7 @@ async function deleteAllUserData(
     console.log("📋 Resumo da exclusão:");
     console.log(`  - Usuário: ${user.name || user.email}`);
     console.log(`  - Consentimentos revogados: ${user.consents.length}`);
+    console.log(`  - Cache de tokens específicos limpo: ✅`);
     console.log(`  - Dados deletados do banco local: ✅`);
     console.log(`  - CPF mantido: ✅`);
     console.log(
@@ -337,6 +362,9 @@ async function deleteAllUserData(
     );
     console.log(
       "\n🎉 Deleção completa! Usuário pode fazer login e reconectar bancos."
+    );
+    console.log(
+      "💡 Cache de tokens específicos foi limpo para evitar erros 401 na próxima conexão."
     );
   } catch (error) {
     console.error("❌ Erro durante a exclusão:", error);
