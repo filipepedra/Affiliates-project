@@ -17,6 +17,7 @@ import { useSyncCreditCardsBills } from "@/hooks/use-credit-cards-bills";
 import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
 import { useToast } from "@/hooks/use-toast";
 import { syncUnifiedTransactions } from "@/lib/api";
+import { useCategorizationStatus } from "@/hooks/use-categorization-status";
 
 function DashboardPage() {
   const router = useRouter();
@@ -54,6 +55,11 @@ function DashboardPage() {
     message: string;
     timestamp: number;
   } | null>(null);
+  const [isCategorizationInProgress, setIsCategorizationInProgress] =
+    useState(false);
+  const { status: categorizationStatus } = useCategorizationStatus(
+    isCategorizationInProgress
+  );
 
   // Calculate sync progress with 4 stages
   const isConsentsSyncing = isSyncingConsents;
@@ -353,34 +359,52 @@ function DashboardPage() {
         try {
           console.log("🔄 Sincronizando transações unificadas...");
           const result = await syncUnifiedTransactions();
+
           if (result.success && result.data) {
-            console.log(
-              `✅ Transações unificadas sincronizadas com sucesso! ${result.data.totalProcessed} transações processadas`
-            );
+            const {
+              totalProcessed,
+              categorizationInProgress,
+              uncategorizedCount,
+            } = result.data;
+
+            console.log(`✅ ${totalProcessed} transações processadas`);
+
+            if (categorizationInProgress) {
+              setIsCategorizationInProgress(true);
+              toast({
+                title: "Transações sincronizadas!",
+                description: `${totalProcessed} transações adicionadas. Categorizando ${uncategorizedCount} em background...`,
+              });
+            } else {
+              toast({
+                title: "Sucesso!",
+                description: `${totalProcessed} transações sincronizadas.`,
+                variant: "success",
+              });
+            }
           } else {
             console.error(
               "❌ Erro ao sincronizar transações unificadas:",
               result.error
             );
             setSyncError({
-              stage: "Categorizando transações",
+              stage: "Sincronizando transações",
               message:
                 result.error ||
-                "Erro ao categorizar transações. Tente novamente mais tarde.",
+                "Erro ao sincronizar transações. Tente novamente mais tarde.",
               timestamp: Date.now(),
             });
           }
         } catch (error) {
           console.error("❌ Erro ao sincronizar transações unificadas:", error);
           setSyncError({
-            stage: "Categorizando transações",
+            stage: "Sincronizando transações",
             message:
               error instanceof Error
                 ? error.message
-                : "Erro desconhecido ao categorizar transações",
+                : "Erro desconhecido ao sincronizar transações",
             timestamp: Date.now(),
           });
-          // Não bloqueia a UI - transações serão sincronizadas na próxima vez
         }
       }
     };
@@ -391,7 +415,24 @@ function DashboardPage() {
     hasSyncedAccountTransactions,
     hasSyncedCreditCardTransactions,
     creditCards,
+    toast,
   ]);
+
+  // Monitor categorization completion
+  useEffect(() => {
+    if (
+      categorizationStatus &&
+      !categorizationStatus.isProcessing &&
+      isCategorizationInProgress
+    ) {
+      setIsCategorizationInProgress(false);
+      toast({
+        title: "Categorização concluída!",
+        description: "Todas as transações foram categorizadas.",
+        variant: "success",
+      });
+    }
+  }, [categorizationStatus, isCategorizationInProgress, toast]);
 
   // Show loading state while fetching user data or while accounts are loading
   if (isLoading || isLoadingAccounts) {

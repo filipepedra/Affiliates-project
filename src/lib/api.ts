@@ -369,9 +369,9 @@ export const getCreditCardLimits = async (
 export interface SyncUnifiedTransactionsResponse {
   success: boolean;
   data?: {
-    accountTransactions: number;
-    creditCardTransactions: number;
     totalProcessed: number;
+    categorizationInProgress?: boolean;
+    uncategorizedCount?: number;
   };
   error?: string;
 }
