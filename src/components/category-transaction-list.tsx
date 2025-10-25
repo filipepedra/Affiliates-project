@@ -23,7 +23,7 @@ function TransactionItem({ transaction }: TransactionItemProps) {
   }).format(transaction.amount);
 
   return (
-    <div className="flex items-center justify-between p-4 border-b border-gray-100 hover:bg-gray-50 transition-colors">
+    <div className="flex items-center justify-between py-4 border-b border-gray-100 hover:bg-gray-50 transition-colors">
       <div className="flex items-center space-x-3">
         <div
           className={`p-2 rounded-full ${
@@ -70,7 +70,7 @@ function DateDivider({ date }: DateDividerProps) {
   const showYear = transactionYear !== currentYear;
 
   return (
-    <div className="sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-2">
+    <div className="sticky top-0 z-10 bg-white border-b border-gray-200 py-2">
       <h3 className="text-sm font-medium text-gray-500">
         {format(date, showYear ? "d 'de' MMMM 'de' yyyy" : "d 'de' MMMM", {
           locale: ptBR,
