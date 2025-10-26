@@ -39,6 +39,12 @@ const ADMIN_ROUTES: AdminRoute[] = [
       "Revise e ajuste as categorizações automáticas dos códigos MCC",
     icon: "🏷️",
   },
+  {
+    path: "/admin/financas",
+    title: "Dashboard Financeiro",
+    description: "Visualize dados financeiros de qualquer usuário",
+    icon: "📊",
+  },
   // Adicione novas rotas admin aqui conforme necessário
   // Exemplo:
   // {

@@ -31,6 +31,164 @@ export const setupUser = async (data: SetupUserData) => {
   return response.data;
 };
 
+interface AdminUsersResponse {
+  success: boolean;
+  data: SerializedUser[];
+  count: number;
+}
+
+export const getAdminUsers = async (params?: {
+  search?: string;
+  limit?: number;
+}) => {
+  const query = queryString.stringify({
+    ...(params?.search ? { search: params.search } : {}),
+    ...(params?.limit ? { limit: params.limit } : {}),
+  });
+
+  const response = await api.get<AdminUsersResponse>(
+    `/admin/users${query ? `?${query}` : ""}`
+  );
+
+  return response.data.data;
+};
+
+interface AdminAccountsResponse {
+  success: boolean;
+  data: SerializedAccount[];
+  count: number;
+}
+
+export const getAdminAccounts = async (params: {
+  userId?: string;
+  email?: string;
+}) => {
+  const query = queryString.stringify({
+    ...(params.userId ? { userId: params.userId } : {}),
+    ...(params.email ? { email: params.email } : {}),
+  });
+
+  const response = await api.get<AdminAccountsResponse>(
+    `/admin/accounts?${query}`
+  );
+
+  return response.data.data;
+};
+
+interface AdminCreditCardsResponse {
+  success: boolean;
+  data: SerializedCreditCard[];
+  count: number;
+}
+
+export const getAdminCreditCards = async (params: {
+  userId?: string;
+  email?: string;
+}) => {
+  const query = queryString.stringify({
+    ...(params.userId ? { userId: params.userId } : {}),
+    ...(params.email ? { email: params.email } : {}),
+  });
+
+  const response = await api.get<AdminCreditCardsResponse>(
+    `/admin/credit-card/accounts?${query}`
+  );
+
+  return response.data.data;
+};
+
+export interface AdminUnifiedTransactionsSummary {
+  monthlyTotals: Array<{ month: string; total: number }>;
+  categoriesByMonth: Array<{
+    month: string;
+    categories: Array<{ name: string; value: number }>;
+  }>;
+  overallCategories: Array<{ name: string; value: number }>;
+  totalTransactions: number;
+}
+
+interface AdminUnifiedTransactionsSummaryResponse {
+  success: boolean;
+  data: AdminUnifiedTransactionsSummary;
+}
+
+export const getAdminUnifiedTransactionsSummary = async (params: {
+  userId?: string;
+  email?: string;
+  type: "DEBITO" | "CREDITO";
+}) => {
+  const query = queryString.stringify({
+    ...(params.userId ? { userId: params.userId } : {}),
+    ...(params.email ? { email: params.email } : {}),
+    type: params.type,
+  });
+
+  const response = await api.get<AdminUnifiedTransactionsSummaryResponse>(
+    `/admin/unified-transactions?${query}`
+  );
+
+  return response.data.data;
+};
+
+interface AdminUnifiedTransactionsCategoryResponse {
+  success: boolean;
+  data: {
+    transactions: SerializedTransaction[];
+    totalTransactions: number;
+  };
+}
+
+export const getAdminCategoryTransactions = async (params: {
+  userId?: string;
+  email?: string;
+  type: "DEBITO" | "CREDITO";
+  category: string;
+}) => {
+  const query = queryString.stringify({
+    ...(params.userId ? { userId: params.userId } : {}),
+    ...(params.email ? { email: params.email } : {}),
+    type: params.type,
+    category: params.category,
+  });
+
+  const response = await api.get<AdminUnifiedTransactionsCategoryResponse>(
+    `/admin/unified-transactions?${query}`
+  );
+
+  return response.data.data;
+};
+
+interface AdminUnifiedTransactionsListResponse {
+  success: boolean;
+  data: {
+    transactions: SerializedTransaction[];
+    totalTransactions: number;
+  };
+}
+
+export const getAdminUnifiedTransactionsList = async (params: {
+  userId?: string;
+  email?: string;
+  type?: "DEBITO" | "CREDITO";
+  category?: string;
+  limit?: number;
+}) => {
+  const query = queryString.stringify({
+    ...(params.userId ? { userId: params.userId } : {}),
+    ...(params.email ? { email: params.email } : {}),
+    ...(params.type ? { type: params.type } : {}),
+    ...(params.category ? { category: params.category } : {}),
+    ...(params.limit ? { limit: params.limit } : {}),
+    view: "transactions",
+  });
+
+  const response = await api.get<AdminUnifiedTransactionsListResponse>(
+    `/admin/unified-transactions?${query}`
+  );
+
+  return response.data.data;
+};
+
 // Get current user
 export const getCurrentUser = async () => {
   const response = await api.get<SerializedUser>("/users");

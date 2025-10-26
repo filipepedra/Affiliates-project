@@ -1,15 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
-
-export interface UnifiedTransactionData {
-  monthlyTotals: Array<{ month: string; total: number }>;
-  categoriesByMonth: Array<{
-    month: string;
-    categories: Array<{ name: string; value: number }>;
-  }>;
-  overallCategories: Array<{ name: string; value: number }>;
-  totalTransactions: number;
-}
+import {
+  getMonthlyCategoryPercentages,
+  UnifiedTransactionData,
+  useUnifiedTransactionsQuery,
+} from "./unified-transactions-shared";
 
 interface ApiResponse {
   success: boolean;
@@ -20,9 +14,9 @@ interface ApiResponse {
 export function useUnifiedTransactions(type: "expenses" | "income") {
   const creditDebitType = type === "expenses" ? "DEBITO" : "CREDITO";
 
-  return useQuery({
+  return useUnifiedTransactionsQuery({
     queryKey: ["unified-transactions", creditDebitType],
-    queryFn: async (): Promise<UnifiedTransactionData> => {
+    fetcher: async () => {
       const response = await axios.get<ApiResponse>(
         `/api/unified-transactions?type=${creditDebitType}`
       );
@@ -33,8 +27,6 @@ export function useUnifiedTransactions(type: "expenses" | "income") {
 
       return response.data.data;
     },
-    staleTime: 5 * 60 * 1000, // 5 minutos
-    retry: 2,
   });
 }
 
@@ -46,19 +38,8 @@ export function useUnifiedTransactionsForMonth(
   monthIndex: number
 ) {
   const { data, ...rest } = useUnifiedTransactions(type);
-
-  const monthData = data?.categoriesByMonth[monthIndex];
-  const monthlyTotal = data?.monthlyTotals[monthIndex]?.total || 0;
-
-  // Calcular percentuais para as categorias do mês
-  const categoriesWithPercentages =
-    monthData?.categories.map(category => ({
-      ...category,
-      percentage:
-        monthlyTotal > 0
-          ? Math.round((category.value / monthlyTotal) * 100)
-          : 0,
-    })) || [];
+  const { categoriesWithPercentages, monthlyTotal } =
+    getMonthlyCategoryPercentages(data, monthIndex);
 
   return {
     ...rest,

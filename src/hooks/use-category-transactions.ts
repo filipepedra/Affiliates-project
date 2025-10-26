@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { useUnifiedTransactions } from "./use-unified-transactions";
-import { format, subMonths, startOfMonth } from "date-fns";
+import {
+  buildCategoryMonthlyData,
+  calculateMonthlyAverage,
+  filterTransactionsByMonth,
+  getCategoryMonthTotal,
+} from "./unified-transactions-shared";
 
 export interface CategoryTransaction {
   id: string;
@@ -53,58 +58,23 @@ export function useCategoryTransactions(
   });
 
   // Calcular valores mensais da categoria para os últimos 6 meses
-  const monthlyData = (() => {
-    if (!categoryName || !aggregatedData) return [];
-
-    return aggregatedData.categoriesByMonth.map(monthData => {
-      const categoryData = monthData.categories.find(
-        c => c.name === categoryName
-      );
-      return {
-        date: monthData.month, // Usar 'date' ao invés de 'month' para compatibilidade
-        total: categoryData?.value || 0,
-      };
-    });
-  })();
+  const monthlyData = buildCategoryMonthlyData(aggregatedData, categoryName);
 
   // Calcular média mensal dos 5 meses anteriores (excluindo o mês atual) para a categoria
-  const monthlyAverage = (() => {
-    if (monthlyData.length <= 1) return 0;
-    // Usar apenas os primeiros 5 meses (excluindo o último que é o mês atual)
-    const previousMonths = monthlyData.slice(0, -1);
-    return (
-      previousMonths.reduce((sum, val) => sum + val.total, 0) /
-      previousMonths.length
-    );
-  })();
+  const monthlyAverage = calculateMonthlyAverage(monthlyData);
 
   // Total do mês selecionado para a categoria
-  const monthTotal = (() => {
-    if (!categoryName || !aggregatedData || monthIndex < 0) return 0;
+  const monthTotal = getCategoryMonthTotal(
+    aggregatedData,
+    categoryName,
+    monthIndex
+  );
 
-    const monthData = aggregatedData.categoriesByMonth[monthIndex];
-    if (!monthData) return 0;
-
-    const categoryData = monthData.categories.find(
-      c => c.name === categoryName
-    );
-    return categoryData?.value || 0;
-  })();
-
-  // Filtrar transações do mês selecionado
-  const monthYear = (() => {
-    const today = new Date();
-    const targetMonth = subMonths(today, 5 - monthIndex);
-    return format(startOfMonth(targetMonth), "yyyy-MM");
-  })();
-
-  const transactionsForMonth = (transactionsQuery.data || []).filter(t => {
-    const transactionDate =
-      typeof t.transactionDateTime === "string"
-        ? new Date(t.transactionDateTime)
-        : t.transactionDateTime;
-    return format(transactionDate, "yyyy-MM") === monthYear;
-  });
+  const transactionsForMonth = filterTransactionsByMonth(
+    transactionsQuery.data,
+    monthIndex,
+    transaction => transaction.transactionDateTime
+  );
 
   return {
     transactions: transactionsForMonth,
