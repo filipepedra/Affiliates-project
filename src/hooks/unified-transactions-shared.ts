@@ -124,7 +124,7 @@ interface CategoryTransactionsFactoryParams<TTransaction> {
     categoryName: string | null;
     userId?: string;
   }) => boolean;
-  getTransactionDate: (transaction: TTransaction) => Date | string;
+  getTransactionDate: (transaction: TTransaction) => Date | string | null;
 }
 
 export function createCategoryTransactionsHook<TTransaction>({
@@ -285,7 +285,7 @@ export function getMonthYearForIndex(monthIndex: number) {
 export function filterTransactionsByMonth<T>(
   transactions: T[] | undefined,
   monthIndex: number,
-  getDate: (transaction: T) => Date | string
+  getDate: (transaction: T) => Date | string | null
 ) {
   if (!transactions?.length) {
     return [] as T[];
@@ -295,8 +295,17 @@ export function filterTransactionsByMonth<T>(
 
   return transactions.filter(transaction => {
     const dateOrString = getDate(transaction);
+    if (!dateOrString) {
+      return false;
+    }
+
     const date =
       typeof dateOrString === "string" ? new Date(dateOrString) : dateOrString;
+
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+      return false;
+    }
+
     return format(date, "yyyy-MM") === monthYear;
   });
 }

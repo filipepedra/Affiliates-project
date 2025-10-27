@@ -6,9 +6,34 @@ export interface CategoryTransaction {
   id: string;
   transactionName: string;
   amount: number;
-  transactionDateTime: Date | string;
+  transactionDateTime: Date | string | null;
   category: string | null;
   creditDebitType: string;
+}
+
+export function normalizeCategoryTransaction(
+  transaction: unknown
+): CategoryTransaction {
+  const record = transaction as Record<string, unknown>;
+
+  const rawName = (record.transactionName ?? record.name) as string | undefined;
+
+  const rawDate = (record.transactionDateTime ?? record.dateTime) as
+    | Date
+    | string
+    | undefined;
+
+  return {
+    id: String(record.id ?? ""),
+    transactionName: rawName && rawName.length > 0 ? rawName : "Transação",
+    amount: Number(record.amount ?? 0),
+    transactionDateTime: rawDate ?? null,
+    category:
+      typeof record.category === "string" || record.category === null
+        ? (record.category as string | null)
+        : null,
+    creditDebitType: String(record.creditDebitType ?? ""),
+  };
 }
 
 interface CategoryTransactionsResponse {
@@ -37,7 +62,7 @@ export const useCategoryTransactions =
         throw new Error(response.data.error || "Erro ao buscar transações");
       }
 
-      return response.data.data.transactions;
+      return response.data.data.transactions.map(normalizeCategoryTransaction);
     },
     getTransactionDate: transaction => transaction.transactionDateTime,
   });

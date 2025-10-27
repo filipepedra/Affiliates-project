@@ -1,10 +1,13 @@
 import { getAdminCategoryTransactions } from "@/lib/api";
-import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { useAdminUnifiedTransactions } from "./use-admin-unified-transactions";
 import { createCategoryTransactionsHook } from "./unified-transactions-shared";
+import {
+  CategoryTransaction,
+  normalizeCategoryTransaction,
+} from "./use-category-transactions";
 
 export const useAdminCategoryTransactions =
-  createCategoryTransactionsHook<SerializedTransaction>({
+  createCategoryTransactionsHook<CategoryTransaction>({
     useAggregatedHook: useAdminUnifiedTransactions,
     buildQueryKey: ({ creditDebitType, categoryName, userId }) => [
       "admin",
@@ -25,7 +28,7 @@ export const useAdminCategoryTransactions =
         category: categoryName,
       });
 
-      return response.transactions;
+      return response.transactions.map(normalizeCategoryTransaction);
     },
-    getTransactionDate: transaction => transaction.dateTime,
+    getTransactionDate: transaction => transaction.transactionDateTime,
   });

@@ -26,23 +26,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function AdminFinancasPage() {
   const { users, isLoading, error } = useAdminUsers();
   const [selectedUserId, setSelectedUserId] = useState<string | undefined>();
-
-  const selectedUser = useMemo(
-    () => users.find(user => user.id === selectedUserId),
-    [users, selectedUserId]
-  );
 
   const financesHooks = useMemo<Partial<FinancesViewHooks>>(
     () => ({
@@ -110,22 +99,7 @@ export default function AdminFinancasPage() {
               </Select>
             )}
           </div>
-
-          {selectedUser && (
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base font-medium">
-                  Usuário selecionado
-                </CardTitle>
-                <CardDescription className="text-sm">
-                  {selectedUser.email}
-                  {selectedUser.name ? ` • ${selectedUser.name}` : ""}
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          )}
         </div>
-
         {selectedUserId ? <FinancesView hooks={financesHooks} /> : null}
       </div>
     </Layout>
