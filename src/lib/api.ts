@@ -21,6 +21,18 @@ export const api = axios.create({
   },
 });
 
+function buildQueryString(params: Record<string, string | number | undefined>) {
+  return queryString.stringify(
+    Object.fromEntries(
+      Object.entries(params).filter(([, value]) => value !== undefined)
+    )
+  );
+}
+
+function buildAdminEndpoint(path: string, query: string) {
+  return query ? `${path}?${query}` : path;
+}
+
 export type SetupUserData = {
   cpf: string;
   email?: string;
@@ -42,13 +54,13 @@ export const getAdminUsers = async (params?: {
   search?: string;
   limit?: number;
 }) => {
-  const query = queryString.stringify({
-    ...(params?.search ? { search: params.search } : {}),
-    ...(params?.limit ? { limit: params.limit } : {}),
+  const query = buildQueryString({
+    search: params?.search,
+    limit: params?.limit,
   });
 
   const response = await api.get<AdminUsersResponse>(
-    `/admin/users${query ? `?${query}` : ""}`
+    buildAdminEndpoint("/admin/users", query)
   );
 
   return response.data.data;
@@ -64,13 +76,11 @@ export const getAdminAccounts = async (params: {
   userId?: string;
   email?: string;
 }) => {
-  const query = queryString.stringify({
-    ...(params.userId ? { userId: params.userId } : {}),
-    ...(params.email ? { email: params.email } : {}),
-  });
-
   const response = await api.get<AdminAccountsResponse>(
-    `/admin/accounts?${query}`
+    buildAdminEndpoint(
+      "/admin/accounts",
+      buildQueryString({ userId: params.userId, email: params.email })
+    )
   );
 
   return response.data.data;
@@ -86,13 +96,11 @@ export const getAdminCreditCards = async (params: {
   userId?: string;
   email?: string;
 }) => {
-  const query = queryString.stringify({
-    ...(params.userId ? { userId: params.userId } : {}),
-    ...(params.email ? { email: params.email } : {}),
-  });
-
   const response = await api.get<AdminCreditCardsResponse>(
-    `/admin/credit-card/accounts?${query}`
+    buildAdminEndpoint(
+      "/admin/credit-card/accounts",
+      buildQueryString({ userId: params.userId, email: params.email })
+    )
   );
 
   return response.data.data;
@@ -119,14 +127,15 @@ export const getAdminUnifiedTransactionsSummary = async (params: {
   email?: string;
   type: "DEBITO" | "CREDITO";
 }) => {
-  const query = queryString.stringify({
-    ...(params.userId ? { userId: params.userId } : {}),
-    ...(params.email ? { email: params.email } : {}),
-    type: params.type,
-  });
-
   const response = await api.get<AdminUnifiedTransactionsSummaryResponse>(
-    `/admin/unified-transactions?${query}`
+    buildAdminEndpoint(
+      "/admin/unified-transactions",
+      buildQueryString({
+        userId: params.userId,
+        email: params.email,
+        type: params.type,
+      })
+    )
   );
 
   return response.data.data;
@@ -147,15 +156,16 @@ export const getAdminCategoryTransactions = async (params: {
   type: "DEBITO" | "CREDITO";
   category: string;
 }) => {
-  const query = queryString.stringify({
-    ...(params.userId ? { userId: params.userId } : {}),
-    ...(params.email ? { email: params.email } : {}),
-    type: params.type,
-    category: params.category,
-  });
-
   const response = await api.get<AdminUnifiedTransactionsCategoryResponse>(
-    `/admin/unified-transactions?${query}`
+    buildAdminEndpoint(
+      "/admin/unified-transactions",
+      buildQueryString({
+        userId: params.userId,
+        email: params.email,
+        type: params.type,
+        category: params.category,
+      })
+    )
   );
 
   return response.data.data;
@@ -177,17 +187,18 @@ export const getAdminUnifiedTransactionsList = async (params: {
   category?: string;
   limit?: number;
 }) => {
-  const query = queryString.stringify({
-    ...(params.userId ? { userId: params.userId } : {}),
-    ...(params.email ? { email: params.email } : {}),
-    ...(params.type ? { type: params.type } : {}),
-    ...(params.category ? { category: params.category } : {}),
-    ...(params.limit ? { limit: params.limit } : {}),
-    view: "transactions",
-  });
-
   const response = await api.get<AdminUnifiedTransactionsListResponse>(
-    `/admin/unified-transactions?${query}`
+    buildAdminEndpoint(
+      "/admin/unified-transactions",
+      buildQueryString({
+        userId: params.userId,
+        email: params.email,
+        type: params.type,
+        category: params.category,
+        limit: params.limit,
+        view: "transactions",
+      })
+    )
   );
 
   return response.data.data;
