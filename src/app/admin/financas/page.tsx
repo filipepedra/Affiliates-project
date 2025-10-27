@@ -126,18 +126,7 @@ export default function AdminFinancasPage() {
           )}
         </div>
 
-        {selectedUserId ? (
-          <FinancesView hooks={financesHooks} />
-        ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>Selecione um usuário para continuar</CardTitle>
-              <CardDescription>
-                Escolha um usuário acima para carregar o dashboard financeiro.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        )}
+        {selectedUserId ? <FinancesView hooks={financesHooks} /> : null}
       </div>
     </Layout>
   );

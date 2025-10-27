@@ -2,7 +2,7 @@
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useRef, useMemo } from "react";
-import { format, isSameDay } from "date-fns";
+import { format, isSameDay, isValid, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { CategoryTransaction } from "@/hooks/use-category-transactions";
@@ -11,11 +11,22 @@ interface TransactionItemProps {
   transaction: CategoryTransaction;
 }
 
+function getTransactionDate(value: CategoryTransaction["transactionDateTime"]) {
+  if (!value) {
+    return null;
+  }
+
+  if (value instanceof Date) {
+    return isValid(value) ? value : null;
+  }
+
+  const parsedDate = parseISO(value);
+
+  return isValid(parsedDate) ? parsedDate : null;
+}
+
 function TransactionItem({ transaction }: TransactionItemProps) {
-  const date =
-    typeof transaction.transactionDateTime === "string"
-      ? new Date(transaction.transactionDateTime)
-      : transaction.transactionDateTime;
+  const date = getTransactionDate(transaction.transactionDateTime);
 
   const formattedAmount = new Intl.NumberFormat("pt-BR", {
     style: "currency",
@@ -43,7 +54,7 @@ function TransactionItem({ transaction }: TransactionItemProps) {
             {transaction.transactionName}
           </p>
           <p className="text-sm text-gray-500">
-            {format(date, "HH:mm", { locale: ptBR })}
+            {date ? format(date, "HH:mm", { locale: ptBR }) : "—"}
           </p>
         </div>
       </div>
@@ -100,13 +111,10 @@ export function CategoryTransactionList({
     let lastDate: Date | null = null;
 
     transactions.forEach(transaction => {
-      const date =
-        typeof transaction.transactionDateTime === "string"
-          ? new Date(transaction.transactionDateTime)
-          : transaction.transactionDateTime;
+      const date = getTransactionDate(transaction.transactionDateTime);
 
       // Add date divider if it's a new day
-      if (!lastDate || !isSameDay(date, lastDate)) {
+      if (date && (!lastDate || !isSameDay(date, lastDate))) {
         groups.push({ type: "divider", date });
         lastDate = date;
       }
