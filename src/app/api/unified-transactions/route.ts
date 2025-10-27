@@ -4,16 +4,51 @@ import {
   fetchUnifiedTransactions,
   isValidUnifiedTransactionType,
   UnifiedTransactionsError,
+  UnifiedTransactionsView,
 } from "@/lib/unified-transactions";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const creditDebitType = searchParams.get("type");
+    const creditDebitTypeParam = searchParams.get("type");
     const category = searchParams.get("category");
+    const viewParam = searchParams.get("view");
+    const limitParam = searchParams.get("limit");
+    const parsedLimit =
+      limitParam !== null ? Number.parseInt(limitParam, 10) : undefined;
+    const limit =
+      typeof parsedLimit === "number" && Number.isFinite(parsedLimit)
+        ? parsedLimit
+        : undefined;
 
-    if (!isValidUnifiedTransactionType(creditDebitType)) {
+    const allowedViews: UnifiedTransactionsView[] = [
+      "summary",
+      "category",
+      "transactions",
+    ];
+    const view = allowedViews.includes(viewParam as UnifiedTransactionsView)
+      ? (viewParam as UnifiedTransactionsView)
+      : undefined;
+
+    const creditDebitType = isValidUnifiedTransactionType(creditDebitTypeParam)
+      ? creditDebitTypeParam
+      : undefined;
+
+    if (view !== "transactions") {
+      if (!creditDebitType) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Parâmetro 'type' deve ser 'DEBITO' ou 'CREDITO'",
+          },
+          { status: 400 }
+        );
+      }
+    } else if (
+      creditDebitTypeParam &&
+      !isValidUnifiedTransactionType(creditDebitTypeParam)
+    ) {
       return NextResponse.json(
         {
           success: false,
@@ -49,9 +84,15 @@ export async function GET(request: NextRequest) {
       userId: user.id,
       creditDebitType,
       category,
+      view,
+      limit,
     });
 
-    return NextResponse.json({ success: true, data: result.data });
+    return NextResponse.json({
+      success: true,
+      data: result.data,
+      view: result.view,
+    });
   } catch (error) {
     if (error instanceof UnifiedTransactionsError) {
       return NextResponse.json(

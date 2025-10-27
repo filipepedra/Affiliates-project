@@ -110,6 +110,7 @@ export interface AdminUnifiedTransactionsSummary {
 interface AdminUnifiedTransactionsSummaryResponse {
   success: boolean;
   data: AdminUnifiedTransactionsSummary;
+  view: "summary";
 }
 
 export const getAdminUnifiedTransactionsSummary = async (params: {
@@ -136,6 +137,7 @@ interface AdminUnifiedTransactionsCategoryResponse {
     transactions: SerializedTransaction[];
     totalTransactions: number;
   };
+  view: "category" | "transactions";
 }
 
 export const getAdminCategoryTransactions = async (params: {
@@ -164,6 +166,7 @@ interface AdminUnifiedTransactionsListResponse {
     transactions: SerializedTransaction[];
     totalTransactions: number;
   };
+  view: "transactions";
 }
 
 export const getAdminUnifiedTransactionsList = async (params: {

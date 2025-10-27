@@ -7,6 +7,7 @@ import {
 interface ApiResponse {
   success: boolean;
   data: UnifiedTransactionData;
+  view?: "summary" | "category" | "transactions";
   error?: string;
 }
 

@@ -21,8 +21,15 @@ export async function GET(request: NextRequest) {
 
   const creditDebitType = searchParams.get("type");
   const category = searchParams.get("category");
-  const view =
-    (searchParams.get("view") as UnifiedTransactionsView | null) ?? undefined;
+  const viewParam = searchParams.get("view");
+  const allowedViews: UnifiedTransactionsView[] = [
+    "summary",
+    "category",
+    "transactions",
+  ];
+  const view = allowedViews.includes(viewParam as UnifiedTransactionsView)
+    ? (viewParam as UnifiedTransactionsView)
+    : undefined;
   const limitParam = searchParams.get("limit");
   const limit = parseInt(limitParam || "100", 10);
 
@@ -50,7 +57,11 @@ export async function GET(request: NextRequest) {
       limit: Number.isFinite(limit) ? limit : undefined,
     });
 
-    return NextResponse.json({ success: true, data: result.data });
+    return NextResponse.json({
+      success: true,
+      data: result.data,
+      view: result.view,
+    });
   } catch (error) {
     if (error instanceof UnifiedTransactionsError) {
       return NextResponse.json(
