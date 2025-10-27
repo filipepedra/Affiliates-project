@@ -22,6 +22,15 @@ export const UNIFIED_TRANSACTION_TYPES = ["DEBITO", "CREDITO"] as const;
 export type UnifiedTransactionCreditDebitType =
   (typeof UNIFIED_TRANSACTION_TYPES)[number];
 
+export const UNIFIED_TRANSACTIONS_VIEWS = [
+  "summary",
+  "category",
+  "transactions",
+] as const;
+
+export type UnifiedTransactionsView =
+  (typeof UNIFIED_TRANSACTIONS_VIEWS)[number];
+
 export interface UnifiedTransactionsSummaryData {
   monthlyTotals: Array<{ month: string; total: number }>;
   categoriesByMonth: Array<{
@@ -36,8 +45,6 @@ export interface UnifiedTransactionsListData {
   transactions: SerializedTransaction[];
   totalTransactions: number;
 }
-
-export type UnifiedTransactionsView = "summary" | "category" | "transactions";
 
 export type UnifiedTransactionsResult =
   | { view: "summary"; data: UnifiedTransactionsSummaryData }
@@ -57,6 +64,89 @@ export function isValidUnifiedTransactionType(
   value: string | null
 ): value is UnifiedTransactionCreditDebitType {
   return (UNIFIED_TRANSACTION_TYPES as readonly string[]).includes(value ?? "");
+}
+
+export interface UnifiedTransactionsQueryParams {
+  creditDebitType?: UnifiedTransactionCreditDebitType;
+  category?: string | null;
+  view?: UnifiedTransactionsView;
+  limit?: number;
+}
+
+export type ParseUnifiedTransactionsResult =
+  | { ok: true; params: UnifiedTransactionsQueryParams }
+  | { ok: false; error: { status: number; message: string } };
+
+export function parseUnifiedTransactionsQuery(
+  searchParams: URLSearchParams
+): ParseUnifiedTransactionsResult {
+  const creditDebitTypeParam = searchParams.get("type");
+  const category = searchParams.get("category");
+  const viewParam = searchParams.get("view");
+  const limitParam = searchParams.get("limit");
+
+  const parsedLimit =
+    limitParam !== null ? Number.parseInt(limitParam, 10) : undefined;
+  const limit =
+    typeof parsedLimit === "number" &&
+    Number.isFinite(parsedLimit) &&
+    parsedLimit > 0
+      ? parsedLimit
+      : undefined;
+
+  const view = UNIFIED_TRANSACTIONS_VIEWS.includes(
+    viewParam as UnifiedTransactionsView
+  )
+    ? (viewParam as UnifiedTransactionsView)
+    : undefined;
+
+  const hasTypeParam = creditDebitTypeParam !== null;
+  const isTypeValid = isValidUnifiedTransactionType(creditDebitTypeParam);
+
+  if (view !== "transactions") {
+    if (!isTypeValid) {
+      return {
+        ok: false,
+        error: {
+          status: 400,
+          message: "Parâmetro 'type' deve ser 'DEBITO' ou 'CREDITO'",
+        },
+      };
+    }
+
+    return {
+      ok: true,
+      params: {
+        creditDebitType:
+          creditDebitTypeParam as UnifiedTransactionCreditDebitType,
+        category,
+        view,
+        limit,
+      },
+    };
+  }
+
+  if (hasTypeParam && !isTypeValid) {
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message: "Parâmetro 'type' deve ser 'DEBITO' ou 'CREDITO'",
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    params: {
+      creditDebitType: isTypeValid
+        ? (creditDebitTypeParam as UnifiedTransactionCreditDebitType)
+        : undefined,
+      category,
+      view,
+      limit,
+    },
+  };
 }
 
 function mapUnifiedTransactionToSerialized(

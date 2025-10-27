@@ -1,5 +1,5 @@
 # Branch Status
 
-The current working branch is `codex/implement-admin-finances-dashboard-plan`.
+The current working branch is `work`.
 
-It points to commit `604726a` ("refactor: share finances data utilities"), which contains the shared admin finances dashboard implementation and all follow-up fixes. No other commits have been added since.
+It contains the shared finances dashboard, admin APIs/hooks, and the latest refinements that align unified transaction handling across user and admin flows.

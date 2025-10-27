@@ -12,6 +12,7 @@ import {
 import queryString from "query-string";
 import { Links } from "@/open-finance/api";
 import { SyncSummary } from "./cron-sync";
+import { UnifiedTransactionsView } from "./unified-transactions";
 
 export const api = axios.create({
   baseURL: "/api",
@@ -110,7 +111,7 @@ export interface AdminUnifiedTransactionsSummary {
 interface AdminUnifiedTransactionsSummaryResponse {
   success: boolean;
   data: AdminUnifiedTransactionsSummary;
-  view: "summary";
+  view: Extract<UnifiedTransactionsView, "summary">;
 }
 
 export const getAdminUnifiedTransactionsSummary = async (params: {
@@ -137,7 +138,7 @@ interface AdminUnifiedTransactionsCategoryResponse {
     transactions: SerializedTransaction[];
     totalTransactions: number;
   };
-  view: "category" | "transactions";
+  view: Extract<UnifiedTransactionsView, "category" | "transactions">;
 }
 
 export const getAdminCategoryTransactions = async (params: {
@@ -166,7 +167,7 @@ interface AdminUnifiedTransactionsListResponse {
     transactions: SerializedTransaction[];
     totalTransactions: number;
   };
-  view: "transactions";
+  view: Extract<UnifiedTransactionsView, "transactions">;
 }
 
 export const getAdminUnifiedTransactionsList = async (params: {

@@ -3,11 +3,12 @@ import {
   createUnifiedTransactionsHooks,
   UnifiedTransactionData,
 } from "./unified-transactions-shared";
+import { UnifiedTransactionsView } from "@/lib/unified-transactions";
 
 interface ApiResponse {
   success: boolean;
   data: UnifiedTransactionData;
-  view?: "summary" | "category" | "transactions";
+  view?: UnifiedTransactionsView;
   error?: string;
 }
 

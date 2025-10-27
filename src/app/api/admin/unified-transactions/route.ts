@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, resolveTargetUser } from "@/lib/admin/utils";
 import {
   fetchUnifiedTransactions,
-  isValidUnifiedTransactionType,
+  parseUnifiedTransactionsQuery,
   UnifiedTransactionsError,
-  UnifiedTransactionsView,
 } from "@/lib/unified-transactions";
 
 export async function GET(request: NextRequest) {
@@ -19,42 +18,23 @@ export async function GET(request: NextRequest) {
     return targetResult.error;
   }
 
-  const creditDebitType = searchParams.get("type");
-  const category = searchParams.get("category");
-  const viewParam = searchParams.get("view");
-  const allowedViews: UnifiedTransactionsView[] = [
-    "summary",
-    "category",
-    "transactions",
-  ];
-  const view = allowedViews.includes(viewParam as UnifiedTransactionsView)
-    ? (viewParam as UnifiedTransactionsView)
-    : undefined;
-  const limitParam = searchParams.get("limit");
-  const limit = parseInt(limitParam || "100", 10);
-
-  if (
-    view !== "transactions" &&
-    !isValidUnifiedTransactionType(creditDebitType)
-  ) {
+  const parsedQuery = parseUnifiedTransactionsQuery(searchParams);
+  if (!parsedQuery.ok) {
     return NextResponse.json(
-      {
-        success: false,
-        error: "Parâmetro 'type' deve ser 'DEBITO' ou 'CREDITO'",
-      },
-      { status: 400 }
+      { success: false, error: parsedQuery.error.message },
+      { status: parsedQuery.error.status }
     );
   }
 
   try {
+    const { creditDebitType, category, view, limit } = parsedQuery.params;
+
     const result = await fetchUnifiedTransactions({
       userId: targetResult.user.id,
-      creditDebitType: isValidUnifiedTransactionType(creditDebitType)
-        ? creditDebitType
-        : undefined,
+      creditDebitType,
       category,
       view,
-      limit: Number.isFinite(limit) ? limit : undefined,
+      limit,
     });
 
     return NextResponse.json({
