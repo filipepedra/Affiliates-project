@@ -1,46 +1,38 @@
 import { getAdminUnifiedTransactionsSummary } from "@/lib/api";
 import {
+  createUnifiedTransactionsHooks,
   EMPTY_UNIFIED_TRANSACTIONS_SUMMARY,
-  getMonthlyCategoryPercentages,
-  useUnifiedTransactionsQuery,
   UnifiedTransactionData,
 } from "./unified-transactions-shared";
 
-export function useAdminUnifiedTransactions(
-  type: "expenses" | "income",
-  userId?: string
-) {
-  const creditDebitType = type === "expenses" ? "DEBITO" : "CREDITO";
+const {
+  useUnifiedTransactions: baseUseAdminUnifiedTransactions,
+  useUnifiedTransactionsForMonth: baseUseAdminUnifiedTransactionsForMonth,
+} = createUnifiedTransactionsHooks({
+  buildQueryKey: ({ creditDebitType, userId }) => [
+    "admin",
+    "unified-transactions",
+    creditDebitType,
+    userId ?? "",
+  ],
+  getEnabled: ({ userId }) => !!userId,
+  getPlaceholderData: () => EMPTY_UNIFIED_TRANSACTIONS_SUMMARY,
+  fetcher: async ({
+    creditDebitType,
+    userId,
+  }): Promise<UnifiedTransactionData> => {
+    if (!userId) {
+      return EMPTY_UNIFIED_TRANSACTIONS_SUMMARY;
+    }
 
-  return useUnifiedTransactionsQuery({
-    queryKey: ["admin", "unified-transactions", creditDebitType, userId ?? ""],
-    enabled: !!userId,
-    fetcher: async (): Promise<UnifiedTransactionData> => {
-      if (!userId) {
-        return EMPTY_UNIFIED_TRANSACTIONS_SUMMARY;
-      }
+    return getAdminUnifiedTransactionsSummary({
+      userId,
+      type: creditDebitType,
+    });
+  },
+});
 
-      return getAdminUnifiedTransactionsSummary({
-        userId,
-        type: creditDebitType,
-      });
-    },
-  });
-}
+export const useAdminUnifiedTransactions = baseUseAdminUnifiedTransactions;
 
-export function useAdminUnifiedTransactionsForMonth(
-  type: "expenses" | "income",
-  monthIndex: number,
-  userId?: string
-) {
-  const { data, ...rest } = useAdminUnifiedTransactions(type, userId);
-
-  const { categoriesWithPercentages, monthlyTotal } =
-    getMonthlyCategoryPercentages(data, monthIndex);
-
-  return {
-    ...rest,
-    data: categoriesWithPercentages,
-    monthlyTotal,
-  };
-}
+export const useAdminUnifiedTransactionsForMonth =
+  baseUseAdminUnifiedTransactionsForMonth;

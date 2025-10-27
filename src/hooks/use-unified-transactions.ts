@@ -1,8 +1,7 @@
 import axios from "axios";
 import {
-  getMonthlyCategoryPercentages,
+  createUnifiedTransactionsHooks,
   UnifiedTransactionData,
-  useUnifiedTransactionsQuery,
 } from "./unified-transactions-shared";
 
 interface ApiResponse {
@@ -11,39 +10,31 @@ interface ApiResponse {
   error?: string;
 }
 
-export function useUnifiedTransactions(type: "expenses" | "income") {
-  const creditDebitType = type === "expenses" ? "DEBITO" : "CREDITO";
+const {
+  useUnifiedTransactions: baseUseUnifiedTransactions,
+  useUnifiedTransactionsForMonth: baseUseUnifiedTransactionsForMonth,
+} = createUnifiedTransactionsHooks({
+  buildQueryKey: ({ creditDebitType }) => [
+    "unified-transactions",
+    creditDebitType,
+  ],
+  fetcher: async ({ creditDebitType }) => {
+    const response = await axios.get<ApiResponse>(
+      `/api/unified-transactions?type=${creditDebitType}`
+    );
 
-  return useUnifiedTransactionsQuery({
-    queryKey: ["unified-transactions", creditDebitType],
-    fetcher: async () => {
-      const response = await axios.get<ApiResponse>(
-        `/api/unified-transactions?type=${creditDebitType}`
-      );
+    if (!response.data.success) {
+      throw new Error(response.data.error || "Erro ao buscar transações");
+    }
 
-      if (!response.data.success) {
-        throw new Error(response.data.error || "Erro ao buscar transações");
-      }
+    return response.data.data;
+  },
+});
 
-      return response.data.data;
-    },
-  });
-}
+export const useUnifiedTransactions = baseUseUnifiedTransactions;
 
 /**
  * Hook para obter dados de um mês específico
  */
-export function useUnifiedTransactionsForMonth(
-  type: "expenses" | "income",
-  monthIndex: number
-) {
-  const { data, ...rest } = useUnifiedTransactions(type);
-  const { categoriesWithPercentages, monthlyTotal } =
-    getMonthlyCategoryPercentages(data, monthIndex);
-
-  return {
-    ...rest,
-    data: categoriesWithPercentages,
-    monthlyTotal,
-  };
-}
+export const useUnifiedTransactionsForMonth =
+  baseUseUnifiedTransactionsForMonth;

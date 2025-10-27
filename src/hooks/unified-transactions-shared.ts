@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { UseQueryResult, useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, subMonths } from "date-fns";
 
 export interface UnifiedTransactionData {
@@ -22,12 +22,14 @@ interface UnifiedTransactionsQueryOptions {
   queryKey: unknown[];
   fetcher: () => Promise<UnifiedTransactionData>;
   enabled?: boolean;
+  placeholderData?: UnifiedTransactionData;
 }
 
 export function useUnifiedTransactionsQuery({
   queryKey,
   fetcher,
   enabled = true,
+  placeholderData,
 }: UnifiedTransactionsQueryOptions) {
   return useQuery<UnifiedTransactionData, Error>({
     queryKey,
@@ -35,7 +37,170 @@ export function useUnifiedTransactionsQuery({
     enabled,
     staleTime: 5 * 60 * 1000,
     retry: 2,
+    placeholderData,
   });
+}
+
+type CreditDebitType = "DEBITO" | "CREDITO";
+
+interface UnifiedTransactionsFactoryParams {
+  buildQueryKey: (params: {
+    creditDebitType: CreditDebitType;
+    userId?: string;
+  }) => unknown[];
+  fetcher: (params: {
+    creditDebitType: CreditDebitType;
+    userId?: string;
+  }) => Promise<UnifiedTransactionData>;
+  getEnabled?: (params: {
+    creditDebitType: CreditDebitType;
+    userId?: string;
+  }) => boolean;
+  getPlaceholderData?: (params: {
+    creditDebitType: CreditDebitType;
+    userId?: string;
+  }) => UnifiedTransactionData | undefined;
+}
+
+export function createUnifiedTransactionsHooks({
+  buildQueryKey,
+  fetcher,
+  getEnabled,
+  getPlaceholderData,
+}: UnifiedTransactionsFactoryParams) {
+  function useUnifiedTransactions(
+    type: "expenses" | "income",
+    userId?: string
+  ) {
+    const creditDebitType: CreditDebitType =
+      type === "expenses" ? "DEBITO" : "CREDITO";
+
+    const params = { creditDebitType, userId } as const;
+
+    return useUnifiedTransactionsQuery({
+      queryKey: buildQueryKey(params),
+      fetcher: () => fetcher(params),
+      enabled: getEnabled ? getEnabled(params) : true,
+      placeholderData: getPlaceholderData?.(params),
+    });
+  }
+
+  function useUnifiedTransactionsForMonth(
+    type: "expenses" | "income",
+    monthIndex: number,
+    userId?: string
+  ) {
+    const { data, ...rest } = useUnifiedTransactions(type, userId);
+    const { categoriesWithPercentages, monthlyTotal } =
+      getMonthlyCategoryPercentages(data, monthIndex);
+
+    return {
+      ...rest,
+      data: categoriesWithPercentages,
+      monthlyTotal,
+    };
+  }
+
+  return { useUnifiedTransactions, useUnifiedTransactionsForMonth } as const;
+}
+
+interface CategoryTransactionsFactoryParams<TTransaction> {
+  useAggregatedHook: (
+    type: "expenses" | "income",
+    userId?: string
+  ) => UseQueryResult<UnifiedTransactionData, Error>;
+  buildQueryKey: (params: {
+    creditDebitType: CreditDebitType;
+    categoryName: string | null;
+    userId?: string;
+  }) => unknown[];
+  fetcher: (params: {
+    creditDebitType: CreditDebitType;
+    categoryName: string;
+    userId?: string;
+  }) => Promise<TTransaction[]>;
+  getEnabled?: (params: {
+    creditDebitType: CreditDebitType;
+    categoryName: string | null;
+    userId?: string;
+  }) => boolean;
+  getTransactionDate: (transaction: TTransaction) => Date | string;
+}
+
+export function createCategoryTransactionsHook<TTransaction>({
+  useAggregatedHook,
+  buildQueryKey,
+  fetcher,
+  getEnabled,
+  getTransactionDate,
+}: CategoryTransactionsFactoryParams<TTransaction>) {
+  return function useCategoryTransactions(
+    type: "expenses" | "income",
+    monthIndex: number,
+    categoryName: string | null,
+    userId?: string
+  ) {
+    const creditDebitType: CreditDebitType =
+      type === "expenses" ? "DEBITO" : "CREDITO";
+
+    const aggregatedQuery = useAggregatedHook(type, userId);
+
+    const enabled =
+      getEnabled?.({ creditDebitType, categoryName, userId }) ??
+      (!!categoryName && (userId === undefined || !!userId));
+
+    const transactionsQuery = useQuery<TTransaction[], Error>({
+      queryKey: buildQueryKey({
+        creditDebitType,
+        categoryName,
+        userId,
+      }),
+      queryFn: async () => {
+        if (!categoryName) {
+          return [];
+        }
+
+        if (userId === undefined || userId) {
+          return fetcher({
+            creditDebitType,
+            categoryName,
+            ...(userId ? { userId } : {}),
+          });
+        }
+
+        return [];
+      },
+      enabled,
+      staleTime: 5 * 60 * 1000,
+      retry: 2,
+    });
+
+    const monthlyData = buildCategoryMonthlyData(
+      aggregatedQuery.data,
+      categoryName
+    );
+    const monthlyAverage = calculateMonthlyAverage(monthlyData);
+    const monthTotal = getCategoryMonthTotal(
+      aggregatedQuery.data,
+      categoryName,
+      monthIndex
+    );
+
+    const transactionsForMonth = filterTransactionsByMonth(
+      transactionsQuery.data,
+      monthIndex,
+      getTransactionDate
+    );
+
+    return {
+      transactions: transactionsForMonth,
+      isLoading: transactionsQuery.isLoading,
+      error: transactionsQuery.error ?? null,
+      monthlyAverage,
+      monthTotal,
+      monthlyData,
+    };
+  };
 }
 
 export function getMonthlyCategoryPercentages(
