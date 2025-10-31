@@ -48,7 +48,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: serializeUser(user),
+      data: [serializeUser(user)],
+      count: 1,
     });
   }
 
