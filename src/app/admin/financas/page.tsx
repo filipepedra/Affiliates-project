@@ -16,10 +16,6 @@ import {
 } from "@/hooks/use-admin-unified-transactions";
 import { useAdminCategoryTransactions } from "@/hooks/use-admin-category-transactions";
 import {
-  useAdminSyncCreditCardTransactions,
-  useAdminSyncTransactions,
-} from "@/hooks/use-admin-sync-transactions";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -49,8 +45,23 @@ export default function AdminFinancasPage() {
           categoryName,
           selectedUserId
         ),
-      useSyncTransactions: () => useAdminSyncTransactions(),
-      useSyncCreditCardTransactions: () => useAdminSyncCreditCardTransactions(),
+      // Não há sincronização no contexto admin - usar stubs vazios
+      useSyncTransactions: () => ({
+        syncTransactions: async () => undefined,
+        sync1YearTransactions: async () => undefined,
+        isSyncingTransactions: false,
+        syncingTransactions: new Set<string>(),
+        completedTransactions: new Set<string>(),
+        resetSyncingTransactions: () => {},
+      }),
+      useSyncCreditCardTransactions: () => ({
+        syncCreditCardTransactions: async () => undefined,
+        sync1YearCreditCardTransactions: async () => undefined,
+        isSyncingCreditCardTransactions: false,
+        syncingCreditCardTransactions: new Set<string>(),
+        completedCreditCardTransactions: new Set<string>(),
+        resetSyncingCreditCardTransactions: () => {},
+      }),
     }),
     [selectedUserId]
   );
