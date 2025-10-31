@@ -182,10 +182,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       );
 
       if (monthIndex !== -1) {
-        const amount =
-          typeof transaction.amount === "number"
-            ? transaction.amount
-            : (transaction.amount as { amount: number }).amount;
+        const amount = transaction.amount;
         if (transaction.creditDebitType === "CREDITO") {
           last6Months[monthIndex].total += amount;
         } else if (transaction.creditDebitType === "DEBITO") {

@@ -37,13 +37,11 @@ export async function GET(request: NextRequest) {
     });
 
     if (!user) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Usuário não encontrado",
-        },
-        { status: 404 }
-      );
+      return NextResponse.json({
+        success: true,
+        data: [],
+        count: 0,
+      });
     }
 
     return NextResponse.json({

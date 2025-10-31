@@ -47,19 +47,11 @@ export function BankAccountsOverview() {
 
     const gains = currentMonthTransactions
       .filter(t => t.creditDebitType === "CREDITO")
-      .reduce(
-        (sum, t) =>
-          sum + (typeof t.amount === "number" ? t.amount : t.amount.amount),
-        0
-      );
+      .reduce((sum, t) => sum + t.amount, 0);
 
     const expenses = currentMonthTransactions
       .filter(t => t.creditDebitType === "DEBITO")
-      .reduce(
-        (sum, t) =>
-          sum + (typeof t.amount === "number" ? t.amount : t.amount.amount),
-        0
-      );
+      .reduce((sum, t) => sum + t.amount, 0);
 
     return { gains, expenses };
   }, [allTransactions]);
