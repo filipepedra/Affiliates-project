@@ -47,7 +47,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
         </Suspense>
       </main>
       {showTellerButton && (
-        <div className="fixed bottom-6 md:bottom-12 left-1/2 transform -translate-x-1/2 z-50">
+        <div className="fixed bottom-9 md:bottom-12 left-1/2 transform -translate-x-1/2 z-50">
           <TellerButton />
         </div>
       )}
