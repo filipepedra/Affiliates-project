@@ -93,7 +93,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   } satisfies FinancesViewHooks;
 
   const { accounts } = useAccountsHook();
-  const { creditCards } = useCreditCardsHook();
+  const { creditCards, isLoadingCreditCards } = useCreditCardsHook();
   const { isSyncingTransactions, completedTransactions } =
     useSyncTransactionsHook();
   const { isSyncingCreditCardTransactions, completedCreditCardTransactions } =
@@ -410,7 +410,10 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           </div>
         </>
       ) : currentView === "cartoes" ? (
-        <CreditCardsOverview />
+        <CreditCardsOverview 
+          creditCards={creditCards}
+          isLoadingCreditCards={isLoadingCreditCards}
+        />
       ) : currentView === "contas" ? (
         <div className="space-y-6">
           <div className="rounded-lg border p-6">

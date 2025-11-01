@@ -3,7 +3,7 @@ import { syncCreditCards, getCreditCards } from "@/lib/api";
 import { useState } from "react";
 import { SerializedCreditCard } from "@/lib/serializers/credit-card";
 
-export function useCreditCards() {
+export function useCreditCards(enabled = true) {
   const queryClient = useQueryClient();
   const [syncingCreditCards, setSyncingCreditCards] = useState<Set<string>>(
     new Set()
@@ -15,6 +15,7 @@ export function useCreditCards() {
   const getCreditCardsQuery = useQuery({
     queryKey: ["credit-cards"],
     queryFn: getCreditCards,
+    enabled,
   });
 
   const syncCreditCardsMutation = useMutation({

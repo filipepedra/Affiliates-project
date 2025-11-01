@@ -3,23 +3,23 @@ import { getAdminCreditCards } from "@/lib/api";
 import { SerializedCreditCard } from "@/lib/serializers";
 
 export function useAdminCreditCards(userId?: string) {
-  const query = useQuery<{ creditCards: SerializedCreditCard[] }, Error>({
+  const query = useQuery<SerializedCreditCard[], Error>({
     queryKey: ["admin", "credit-cards", userId ?? ""],
     queryFn: async () => {
       if (!userId) {
-        return { creditCards: [] };
+        return [];
       }
 
       const creditCards = await getAdminCreditCards({ userId });
-      return { creditCards };
+      return creditCards;
     },
     enabled: !!userId,
   });
 
   return {
-    creditCards: query.data?.creditCards ?? [],
-    isLoading: query.isLoading,
-    error: query.error,
-    refetch: query.refetch,
+    creditCards: query.data ?? [],
+    isLoadingCreditCards: query.isLoading,
+    isFetchedCreditCards: query.isFetched,
+    errorCreditCards: query.error,
   };
 }
