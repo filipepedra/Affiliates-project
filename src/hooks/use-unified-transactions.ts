@@ -1,68 +1,42 @@
-import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
-
-export interface UnifiedTransactionData {
-  monthlyTotals: Array<{ month: string; total: number }>;
-  categoriesByMonth: Array<{
-    month: string;
-    categories: Array<{ name: string; value: number }>;
-  }>;
-  overallCategories: Array<{ name: string; value: number }>;
-  totalTransactions: number;
-}
+import {
+  createUnifiedTransactionsHooks,
+  UnifiedTransactionData,
+} from "./unified-transactions-shared";
+import { UnifiedTransactionsView } from "@/lib/unified-transactions";
 
 interface ApiResponse {
   success: boolean;
   data: UnifiedTransactionData;
+  view?: UnifiedTransactionsView;
   error?: string;
 }
 
-export function useUnifiedTransactions(type: "expenses" | "income") {
-  const creditDebitType = type === "expenses" ? "DEBITO" : "CREDITO";
+const {
+  useUnifiedTransactions: baseUseUnifiedTransactions,
+  useUnifiedTransactionsForMonth: baseUseUnifiedTransactionsForMonth,
+} = createUnifiedTransactionsHooks({
+  buildQueryKey: ({ creditDebitType }) => [
+    "unified-transactions",
+    creditDebitType,
+  ],
+  fetcher: async ({ creditDebitType }) => {
+    const response = await axios.get<ApiResponse>(
+      `/api/unified-transactions?type=${creditDebitType}`
+    );
 
-  return useQuery({
-    queryKey: ["unified-transactions", creditDebitType],
-    queryFn: async (): Promise<UnifiedTransactionData> => {
-      const response = await axios.get<ApiResponse>(
-        `/api/unified-transactions?type=${creditDebitType}`
-      );
+    if (!response.data.success) {
+      throw new Error(response.data.error || "Erro ao buscar transações");
+    }
 
-      if (!response.data.success) {
-        throw new Error(response.data.error || "Erro ao buscar transações");
-      }
+    return response.data.data;
+  },
+});
 
-      return response.data.data;
-    },
-    staleTime: 5 * 60 * 1000, // 5 minutos
-    retry: 2,
-  });
-}
+export const useUnifiedTransactions = baseUseUnifiedTransactions;
 
 /**
  * Hook para obter dados de um mês específico
  */
-export function useUnifiedTransactionsForMonth(
-  type: "expenses" | "income",
-  monthIndex: number
-) {
-  const { data, ...rest } = useUnifiedTransactions(type);
-
-  const monthData = data?.categoriesByMonth[monthIndex];
-  const monthlyTotal = data?.monthlyTotals[monthIndex]?.total || 0;
-
-  // Calcular percentuais para as categorias do mês
-  const categoriesWithPercentages =
-    monthData?.categories.map(category => ({
-      ...category,
-      percentage:
-        monthlyTotal > 0
-          ? Math.round((category.value / monthlyTotal) * 100)
-          : 0,
-    })) || [];
-
-  return {
-    ...rest,
-    data: categoriesWithPercentages,
-    monthlyTotal,
-  };
-}
+export const useUnifiedTransactionsForMonth =
+  baseUseUnifiedTransactionsForMonth;

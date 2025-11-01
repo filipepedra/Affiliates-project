@@ -7,8 +7,8 @@ import {
   serializeCreditCard,
   SerializedCreditCard,
 } from "@/lib/serializers/credit-card";
+import { getSerializedCreditCardsForUser } from "@/lib/credit-cards";
 import { logOpenFinanceError } from "@/open-finance/helper";
-import { ConsentStatus } from "@prisma/client";
 
 const syncCreditCardsSchema = z.object({
   consentId: z.string(),
@@ -261,38 +261,11 @@ export async function GET() {
     return new NextResponse("Database error", { status: 500 });
   }
 
-  // Fetch credit cards from database
-  let creditCards;
   try {
-    creditCards = await prisma.creditCard.findMany({
-      where: {
-        userId: dbUser.id,
-        consent: { status: ConsentStatus.AUTHORISED },
-      },
-      orderBy: { createdAt: "desc" },
-      include: {
-        consent: {
-          select: {
-            organizationLogo: true,
-            organizationName: true,
-          },
-        },
-        paymentMethod: true,
-        bills: true,
-        limits: true,
-      },
-    });
+    const creditCards = await getSerializedCreditCardsForUser(dbUser.id);
+    return NextResponse.json(creditCards);
   } catch (error) {
     console.error("Error fetching credit cards from database:", error);
     return new NextResponse("Database error", { status: 500 });
-  }
-
-  // Serialize and return credit cards
-  try {
-    const serializedCreditCards = creditCards.map(serializeCreditCard);
-    return NextResponse.json(serializedCreditCards);
-  } catch (error) {
-    console.error("Error serializing credit cards:", error);
-    return new NextResponse("Error serializing credit cards", { status: 500 });
   }
 }

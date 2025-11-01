@@ -1,0 +1,59 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin, resolveTargetUser } from "@/lib/admin/utils";
+import {
+  fetchUnifiedTransactions,
+  parseUnifiedTransactionsQuery,
+  UnifiedTransactionsError,
+} from "@/lib/unified-transactions";
+
+export async function GET(request: NextRequest) {
+  const adminResult = await requireAdmin();
+  if ("error" in adminResult) {
+    return adminResult.error;
+  }
+
+  const { searchParams } = new URL(request.url);
+  const targetResult = await resolveTargetUser(searchParams);
+  if ("error" in targetResult) {
+    return targetResult.error;
+  }
+
+  const parsedQuery = parseUnifiedTransactionsQuery(searchParams);
+  if (!parsedQuery.ok) {
+    return NextResponse.json(
+      { success: false, error: parsedQuery.error.message },
+      { status: parsedQuery.error.status }
+    );
+  }
+
+  try {
+    const { creditDebitType, category, view, limit } = parsedQuery.params;
+
+    const result = await fetchUnifiedTransactions({
+      userId: targetResult.user.id,
+      creditDebitType,
+      category,
+      view,
+      limit,
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: result.data,
+      view: result.view,
+    });
+  } catch (error) {
+    if (error instanceof UnifiedTransactionsError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: error.status }
+      );
+    }
+
+    console.error("Erro ao buscar transações unificadas (admin):", error);
+    return NextResponse.json(
+      { success: false, error: "Erro interno do servidor" },
+      { status: 500 }
+    );
+  }
+}

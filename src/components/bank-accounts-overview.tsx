@@ -47,19 +47,11 @@ export function BankAccountsOverview() {
 
     const gains = currentMonthTransactions
       .filter(t => t.creditDebitType === "CREDITO")
-      .reduce(
-        (sum, t) =>
-          sum + (typeof t.amount === "number" ? t.amount : t.amount.amount),
-        0
-      );
+      .reduce((sum, t) => sum + t.amount, 0);
 
     const expenses = currentMonthTransactions
       .filter(t => t.creditDebitType === "DEBITO")
-      .reduce(
-        (sum, t) =>
-          sum + (typeof t.amount === "number" ? t.amount : t.amount.amount),
-        0
-      );
+      .reduce((sum, t) => sum + t.amount, 0);
 
     return { gains, expenses };
   }, [allTransactions]);
@@ -91,7 +83,7 @@ export function BankAccountsOverview() {
     return (
       <div className="col-span-1 md:col-span-2">
         <Card
-          className="shadow-none cursor-pointer hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
+          className="shadow-none cursor-pointer lg:hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
           onClick={handleCardClick}
         >
           <CardHeader>
@@ -110,7 +102,7 @@ export function BankAccountsOverview() {
   return (
     <div className="col-span-1 md:col-span-2">
       <Card
-        className="shadow-none cursor-pointer hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
+        className="shadow-none cursor-pointer lg:hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
         onClick={handleCardClick}
       >
         <CardHeader className="pb-8">

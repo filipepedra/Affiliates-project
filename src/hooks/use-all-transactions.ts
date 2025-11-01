@@ -47,6 +47,27 @@ export function useAllTransactions() {
     counterparty: undefined, // Credit cards don't have counterparty info
   });
 
+  // Helper function to ensure amount is always a number
+  const normalizeAmount = (
+    amount: number | { amount: number } | undefined
+  ): number => {
+    if (typeof amount === "number") {
+      return amount;
+    }
+    if (amount && typeof amount === "object" && "amount" in amount) {
+      return amount.amount;
+    }
+    return 0;
+  };
+
+  // Helper function to normalize transaction amount
+  const normalizeTransaction = (
+    transaction: SerializedTransaction
+  ): SerializedTransaction => ({
+    ...transaction,
+    amount: normalizeAmount(transaction.amount),
+  });
+
   // Combine and process the results
   const result = useMemo(() => {
     const accountTransactionsData = accounts.map((account, index) => {
@@ -73,6 +94,7 @@ export function useAllTransactions() {
 
     const transactions = accountTransactionsData
       .flatMap(data => data.transactions)
+      .map(normalizeTransaction)
       .sort((a, b) => compareDesc(a.dateTime, b.dateTime));
 
     const creditCardTransactions = creditCardTransactionsData
@@ -87,17 +109,17 @@ export function useAllTransactions() {
     })[] = [
       ...transactions.map(t => ({ ...t, type: "bank" as const })),
       ...creditCardTransactions.map(t => ({
-        ...normalizeCreditCardTransaction(t),
+        ...normalizeTransaction(normalizeCreditCardTransaction(t)),
         type: "credit-card" as const,
       })),
     ].sort((a, b) => compareDesc(a.dateTime, b.dateTime));
 
     return {
-      // Regular bank account transactions
+      // Regular bank account transactions (already normalized)
       transactions,
-      // Credit card transactions
+      // Credit card transactions (raw, not normalized)
       creditCardTransactions,
-      // All transactions merged and sorted
+      // All transactions merged and sorted (all normalized with amount as number)
       allTransactions,
       // Check if any query is loading
       isLoading:

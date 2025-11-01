@@ -194,7 +194,7 @@ export function MonthlyAnalysis({
       </CardContent>
       <CardFooter className="flex justify-between items-start gap-2 text-sm px-0 pb-8">
         <div className="flex-col items-start gap-2">
-          <div className="leading-none font-medium text-base mb-1">
+          <div className="leading-none font-semibold text-base mb-1">
             {formatCurrency(displayAverage)}
           </div>
           <div className="text-muted-foreground leading-none">
@@ -206,7 +206,7 @@ export function MonthlyAnalysis({
           </div>
         </div>
         <div className="flex-col items-end gap-2">
-          <div className="leading-none font-medium text-base text-right mb-1">
+          <div className="leading-none font-semibold text-base text-right mb-1">
             {formatCurrency(displayMonthTotal)}
           </div>
           <div className="text-muted-foreground leading-none text-right">

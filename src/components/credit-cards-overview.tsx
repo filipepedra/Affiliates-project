@@ -25,8 +25,26 @@ import { useState, useEffect } from "react";
 type CreditCardLimit = SerializedCreditCard["limits"][0];
 type CreditCardBill = SerializedCreditCard["bills"][0];
 
-export function CreditCardsOverview() {
-  const { creditCards, isLoadingCreditCards } = useCreditCards();
+interface CreditCardsOverviewProps {
+  creditCards?: SerializedCreditCard[];
+  isLoadingCreditCards?: boolean;
+  showTransactions?: boolean;
+}
+
+export function CreditCardsOverview({
+  creditCards: propCreditCards,
+  isLoadingCreditCards: propIsLoadingCreditCards,
+  showTransactions = true,
+}: CreditCardsOverviewProps = {}) {
+  // If props are provided, disable the hook to avoid fetching twice
+  const shouldEnableHook = propCreditCards === undefined && propIsLoadingCreditCards === undefined;
+  const { creditCards: hookCreditCards, isLoadingCreditCards: hookIsLoadingCreditCards } = useCreditCards(
+    shouldEnableHook
+  );
+  
+  // Use props if provided, otherwise fall back to hook
+  const creditCards = propCreditCards ?? hookCreditCards;
+  const isLoadingCreditCards = propIsLoadingCreditCards ?? hookIsLoadingCreditCards;
   const [api, setApi] = useState<CarouselApi>();
   const [current, setCurrent] = useState(0);
 
@@ -60,9 +78,9 @@ export function CreditCardsOverview() {
   // Get current active card
   const currentCard = creditCardsWithData[current] || null;
 
-  // Get transactions for current card
+  // Get transactions for current card only if showTransactions is true
   const { transactions: currentCardTransactions } = useCreditCardTransactions(
-    currentCard?.id || ""
+    showTransactions && currentCard ? currentCard.id : ""
   );
 
   // Normalize credit card transactions to match RecentTransactionsList format
