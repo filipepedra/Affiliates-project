@@ -36,6 +36,22 @@ export function getLastCompleteMonthEnd(): Date {
   return endOfMonth(lastMonth);
 }
 
+export function getLastMonthWithData(
+  data: { month: string; total: number }[]
+): number {
+  if (data.length === 0) return 0;
+
+  // Find the last month (from right to left) that has a non-zero total
+  for (let i = data.length - 1; i >= 0; i--) {
+    if (data[i].total !== 0) {
+      return i;
+    }
+  }
+
+  // If no month has data, return the current month (last index)
+  return data.length - 1;
+}
+
 export const sync1year = async <T>(
   accountId: string,
   syncFn: (
