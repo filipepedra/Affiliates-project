@@ -25,12 +25,9 @@ export default function SyncAllPage() {
       if (response.status === "completed") {
         const accountSummary = `${response.accounts.successful}/${response.accounts.total} contas`;
         const creditCardSummary = `${response.creditCards.successful}/${response.creditCards.total} cartões`;
-        const unifiedTransactions = response.unifiedTransactions;
-        const unifiedSummary = unifiedTransactions
-          ? `${unifiedTransactions.totalTransactions} transações unificadas processadas`
-          : "0 transações unificadas processadas";
+        const unifiedSummary = `${response.unifiedTransactions?.totalTransactions ?? 0} transações unificadas processadas`;
         const categorizationCount =
-          unifiedTransactions?.categorizationQueued ?? 0;
+          response.unifiedTransactions?.categorizationQueued ?? 0;
         const categorizationSummary =
           categorizationCount > 0
             ? `Categorização em andamento para ${categorizationCount} usuário${
