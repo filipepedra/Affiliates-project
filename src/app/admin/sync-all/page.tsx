@@ -81,7 +81,9 @@ export default function SyncAllPage() {
             <CardTitle>Sincronização de Todas as Contas</CardTitle>
             <CardDescription>
               Esta operação irá sincronizar contas, saldos e transações de todos
-              os usuários do sistema. Pode levar alguns minutos para completar.
+              os usuários do sistema. As transações novas serão adicionadas ao
+              unifiedTransaction e categorizadas automaticamente. Pode levar alguns
+              minutos para completar.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -92,7 +94,10 @@ export default function SyncAllPage() {
                 <li>• Saldos atualizados das contas</li>
                 <li>• Transações recentes</li>
                 <li>• Cartões de crédito e faturas</li>
-                <li>• Transações unificadas e categorizadas</li>
+                <li>
+                  • Transações novas adicionadas ao unifiedTransaction
+                </li>
+                <li>• Categorização automática das transações</li>
               </ul>
             </div>
 
