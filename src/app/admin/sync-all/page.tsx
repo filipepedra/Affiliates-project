@@ -23,9 +23,24 @@ export default function SyncAllPage() {
       const response = await syncAllAccounts();
 
       if (response.status === "completed") {
+        const accountSummary = `${response.accounts.successful}/${response.accounts.total} contas`;
+        const creditCardSummary = `${response.creditCards.successful}/${response.creditCards.total} cartões`;
+        const unifiedTransactions = response.unifiedTransactions;
+        const unifiedSummary = unifiedTransactions
+          ? `${unifiedTransactions.totalTransactions} transações unificadas processadas`
+          : "0 transações unificadas processadas";
+        const categorizationCount =
+          unifiedTransactions?.categorizationQueued ?? 0;
+        const categorizationSummary =
+          categorizationCount > 0
+            ? `Categorização em andamento para ${categorizationCount} usuário${
+                categorizationCount === 1 ? "" : "s"
+              }`
+            : "Nenhuma categorização necessária";
+
         toast({
           title: "Sincronização concluída",
-          description: response.message,
+          description: `Sincronização concluída: ${accountSummary}, ${creditCardSummary}, ${unifiedSummary}. ${categorizationSummary}.`,
         });
       } else {
         toast({
@@ -77,6 +92,7 @@ export default function SyncAllPage() {
                 <li>• Saldos atualizados das contas</li>
                 <li>• Transações recentes</li>
                 <li>• Cartões de crédito e faturas</li>
+                <li>• Transações unificadas e categorizadas</li>
               </ul>
             </div>
 
