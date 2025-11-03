@@ -139,41 +139,22 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     [incomeData]
   );
 
-  // Create data for finding last month with data
-  const expenseMonthData = useMemo(
-    () =>
-      expenseData?.monthlyTotals.map(item => ({
-        month: item.month,
-        total: item.total,
-      })) || [],
-    [expenseData]
-  );
-
-  const incomeMonthData = useMemo(
-    () =>
-      incomeData?.monthlyTotals.map(item => ({
-        month: item.month,
-        total: item.total,
-      })) || [],
-    [incomeData]
-  );
-
   // Initialize selected months based on last month with data
   React.useEffect(() => {
-    if (!expenseMonthInitialized && expenseMonthData.length > 0) {
-      const lastExpenseMonth = getLastMonthWithData(expenseMonthData);
+    if (!expenseMonthInitialized && expenseChartData.length > 0) {
+      const lastExpenseMonth = getLastMonthWithData(expenseChartData);
       setSelectedExpenseMonth(lastExpenseMonth);
       setExpenseMonthInitialized(true);
     }
-  }, [expenseMonthData, expenseMonthInitialized]);
+  }, [expenseChartData, expenseMonthInitialized]);
 
   React.useEffect(() => {
-    if (!incomeMonthInitialized && incomeMonthData.length > 0) {
-      const lastIncomeMonth = getLastMonthWithData(incomeMonthData);
+    if (!incomeMonthInitialized && incomeChartData.length > 0) {
+      const lastIncomeMonth = getLastMonthWithData(incomeChartData);
       setSelectedIncomeMonth(lastIncomeMonth);
       setIncomeMonthInitialized(true);
     }
-  }, [incomeMonthData, incomeMonthInitialized]);
+  }, [incomeChartData, incomeMonthInitialized]);
 
   // Clamp selected month indices to valid range when data changes
   const validatedExpenseMonth = Math.min(

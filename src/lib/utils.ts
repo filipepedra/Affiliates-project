@@ -36,9 +36,7 @@ export function getLastCompleteMonthEnd(): Date {
   return endOfMonth(lastMonth);
 }
 
-export function getLastMonthWithData(
-  data: { month: string; total: number }[]
-): number {
+export function getLastMonthWithData(data: { total: number }[]): number {
   if (data.length === 0) return 0;
 
   // Find the last month (from right to left) that has a non-zero total
