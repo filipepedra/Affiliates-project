@@ -43,7 +43,8 @@ export function useInitialMonth(
     if (chartData.length === 0) {
       return null;
     }
-    return Math.min(selectedMonth, Math.max(0, chartData.length - 1));
+    // Clamp to upper bound of array index (chartData.length - 1 is always >= 0 at this point)
+    return Math.min(selectedMonth, chartData.length - 1);
   }, [selectedMonth, chartData.length]);
 
   return [validatedMonth, setSelectedMonth] as const;
