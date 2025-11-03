@@ -8,7 +8,6 @@ export function useInitialMonth(
   const [selectedMonth, setSelectedMonth] = useState(defaultMonth);
   const hasInitializedRef = useRef(false);
   const previousLengthRef = useRef(chartData.length);
-  const previousDataRef = useRef(chartData);
 
   // Initialize selected month based on last month with data
   useEffect(() => {
@@ -16,19 +15,16 @@ export function useInitialMonth(
     // Detect significant changes:
     // 1. Data length changes from 0 to > 0 (data loaded)
     // 2. Data length changes from > 0 to 0 (data cleared)
-    // 3. Array reference changes completely (new data set)
     const lengthChangedSignificantly =
       previousLengthRef.current === 0 && chartData.length > 0;
     const dataWasCleared =
       previousLengthRef.current > 0 && chartData.length === 0;
-    const dataReferenceChanged = previousDataRef.current !== chartData;
 
-    if (lengthChangedSignificantly || dataWasCleared || dataReferenceChanged) {
+    if (lengthChangedSignificantly || dataWasCleared) {
       hasInitializedRef.current = false;
     }
 
     previousLengthRef.current = chartData.length;
-    previousDataRef.current = chartData;
 
     if (!hasInitializedRef.current && chartData.length > 0) {
       const lastMonthWithData = getLastMonthWithData(chartData);
