@@ -30,7 +30,7 @@ import { useCategoryTransactions } from "@/hooks/use-category-transactions";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
-import { getLastMonthWithData } from "@/lib/utils";
+import { useInitialMonth } from "@/hooks/use-initial-month";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
@@ -105,11 +105,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
   >("financas");
 
-  const [selectedExpenseMonth, setSelectedExpenseMonth] = useState(5);
-  const [selectedIncomeMonth, setSelectedIncomeMonth] = useState(5);
-  const [expenseMonthInitialized, setExpenseMonthInitialized] = useState(false);
-  const [incomeMonthInitialized, setIncomeMonthInitialized] = useState(false);
-
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<
     string | null
   >(null);
@@ -139,39 +134,25 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     [incomeData]
   );
 
-  // Initialize selected months based on last month with data
-  React.useEffect(() => {
-    if (!expenseMonthInitialized && expenseChartData.length > 0) {
-      const lastExpenseMonth = getLastMonthWithData(expenseChartData);
-      setSelectedExpenseMonth(lastExpenseMonth);
-      setExpenseMonthInitialized(true);
-    }
-  }, [expenseChartData, expenseMonthInitialized]);
-
-  React.useEffect(() => {
-    if (!incomeMonthInitialized && incomeChartData.length > 0) {
-      const lastIncomeMonth = getLastMonthWithData(incomeChartData);
-      setSelectedIncomeMonth(lastIncomeMonth);
-      setIncomeMonthInitialized(true);
-    }
-  }, [incomeChartData, incomeMonthInitialized]);
-
-  // Clamp selected month indices to valid range when data changes
-  const validatedExpenseMonth = Math.min(
-    selectedExpenseMonth,
-    Math.max(0, expenseChartData.length - 1)
+  const [validatedExpenseMonth, setSelectedExpenseMonth] = useInitialMonth(
+    expenseChartData,
+    5
+  );
+  const [validatedIncomeMonth, setSelectedIncomeMonth] = useInitialMonth(
+    incomeChartData,
+    5
   );
 
-  const validatedIncomeMonth = Math.min(
-    selectedIncomeMonth,
-    Math.max(0, incomeChartData.length - 1)
-  );
+  // Use 0 as fallback when data is empty to satisfy hook call requirements
+  // The hooks will handle empty data gracefully with optional chaining
+  const expenseMonthIndex = validatedExpenseMonth ?? 0;
+  const incomeMonthIndex = validatedIncomeMonth ?? 0;
 
   const { data: selectedExpenseCategories } =
-    useUnifiedTransactionsForMonthHook("expenses", validatedExpenseMonth);
+    useUnifiedTransactionsForMonthHook("expenses", expenseMonthIndex);
   const { data: selectedIncomeCategories } = useUnifiedTransactionsForMonthHook(
     "income",
-    validatedIncomeMonth
+    incomeMonthIndex
   );
 
   const {
@@ -181,7 +162,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     monthlyData: expenseCategoryMonthlyData,
   } = useCategoryTransactionsHook(
     "expenses",
-    validatedExpenseMonth,
+    expenseMonthIndex,
     selectedExpenseCategory
   );
 
@@ -192,7 +173,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     monthlyData: incomeCategoryMonthlyData,
   } = useCategoryTransactionsHook(
     "income",
-    validatedIncomeMonth,
+    incomeMonthIndex,
     selectedIncomeCategory
   );
 
@@ -421,7 +402,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                   ? expenseCategoryMonthlyData
                   : expenseChartData
               }
-              selectedMonth={validatedExpenseMonth}
+              selectedMonth={expenseMonthIndex}
               onMonthSelect={monthIndex => setSelectedExpenseMonth(monthIndex)}
               categoryMonthlyAverage={
                 selectedExpenseCategory ? expenseCategoryAvg : undefined
@@ -520,7 +501,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                   : incomeChartData
               }
               type="gains"
-              selectedMonth={validatedIncomeMonth}
+              selectedMonth={incomeMonthIndex}
               onMonthSelect={monthIndex => setSelectedIncomeMonth(monthIndex)}
               categoryMonthlyAverage={
                 selectedIncomeCategory ? incomeCategoryAvg : undefined
