@@ -47,16 +47,9 @@ export async function POST() {
       summary.status === "completed" &&
       summary.usersWithNewTransactions.length > 0
     ) {
-      try {
-        unifiedTransactions = await syncUnifiedTransactionsForUsers(
-          summary.usersWithNewTransactions
-        );
-      } catch (error) {
-        console.error(
-          "❌ Error syncing unified transactions after Open Finance sync:",
-          error
-        );
-      }
+      unifiedTransactions = await syncUnifiedTransactionsForUsers(
+        summary.usersWithNewTransactions
+      );
     }
 
     if (summary.status === "error") {
