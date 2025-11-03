@@ -30,6 +30,7 @@ import { useCategoryTransactions } from "@/hooks/use-category-transactions";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
+import { useInitialMonth } from "@/hooks/use-initial-month";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
@@ -104,9 +105,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
   >("financas");
 
-  const [selectedExpenseMonth, setSelectedExpenseMonth] = useState(5);
-  const [selectedIncomeMonth, setSelectedIncomeMonth] = useState(5);
-
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<
     string | null
   >(null);
@@ -117,11 +115,44 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const { data: expenseData } = useUnifiedTransactionsHook("expenses");
   const { data: incomeData } = useUnifiedTransactionsHook("income");
 
+  // Calculate chart data for expenses and income
+  const expenseChartData = useMemo(
+    () =>
+      expenseData?.monthlyTotals.map(item => ({
+        date: item.month,
+        total: item.total,
+      })) || [],
+    [expenseData]
+  );
+
+  const incomeChartData = useMemo(
+    () =>
+      incomeData?.monthlyTotals.map(item => ({
+        date: item.month,
+        total: item.total,
+      })) || [],
+    [incomeData]
+  );
+
+  const [validatedExpenseMonth, setSelectedExpenseMonth] = useInitialMonth(
+    expenseChartData,
+    5
+  );
+  const [validatedIncomeMonth, setSelectedIncomeMonth] = useInitialMonth(
+    incomeChartData,
+    5
+  );
+
+  // Use 0 as fallback when data is empty to satisfy hook call requirements
+  // The hooks will handle empty data gracefully with optional chaining
+  const expenseMonthIndex = validatedExpenseMonth ?? 0;
+  const incomeMonthIndex = validatedIncomeMonth ?? 0;
+
   const { data: selectedExpenseCategories } =
-    useUnifiedTransactionsForMonthHook("expenses", selectedExpenseMonth);
+    useUnifiedTransactionsForMonthHook("expenses", expenseMonthIndex);
   const { data: selectedIncomeCategories } = useUnifiedTransactionsForMonthHook(
     "income",
-    selectedIncomeMonth
+    incomeMonthIndex
   );
 
   const {
@@ -131,7 +162,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     monthlyData: expenseCategoryMonthlyData,
   } = useCategoryTransactionsHook(
     "expenses",
-    selectedExpenseMonth,
+    expenseMonthIndex,
     selectedExpenseCategory
   );
 
@@ -142,7 +173,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     monthlyData: incomeCategoryMonthlyData,
   } = useCategoryTransactionsHook(
     "income",
-    selectedIncomeMonth,
+    incomeMonthIndex,
     selectedIncomeCategory
   );
 
@@ -152,18 +183,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const incomeCategoryColors = selectedIncomeCategory
     ? getCategoryColors(selectedIncomeCategory, "income")
     : null;
-
-  const expenseChartData =
-    expenseData?.monthlyTotals.map(item => ({
-      date: item.month,
-      total: item.total,
-    })) || [];
-
-  const incomeChartData =
-    incomeData?.monthlyTotals.map(item => ({
-      date: item.month,
-      total: item.total,
-    })) || [];
 
   const monthlyResults = useMemo(() => {
     const today = new Date();
@@ -383,7 +402,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                   ? expenseCategoryMonthlyData
                   : expenseChartData
               }
-              selectedMonth={selectedExpenseMonth}
+              selectedMonth={expenseMonthIndex}
               onMonthSelect={monthIndex => setSelectedExpenseMonth(monthIndex)}
               categoryMonthlyAverage={
                 selectedExpenseCategory ? expenseCategoryAvg : undefined
@@ -410,7 +429,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           </div>
         </>
       ) : currentView === "cartoes" ? (
-        <CreditCardsOverview 
+        <CreditCardsOverview
           creditCards={creditCards}
           isLoadingCreditCards={isLoadingCreditCards}
         />
@@ -482,7 +501,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                   : incomeChartData
               }
               type="gains"
-              selectedMonth={selectedIncomeMonth}
+              selectedMonth={incomeMonthIndex}
               onMonthSelect={monthIndex => setSelectedIncomeMonth(monthIndex)}
               categoryMonthlyAverage={
                 selectedIncomeCategory ? incomeCategoryAvg : undefined
