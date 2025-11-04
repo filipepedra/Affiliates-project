@@ -13,9 +13,11 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
     const { userId } = event.data;
     const CHUNK_SIZE = 50; // Processar 50 transações por vez (estimado ~15-20s, deixando margem dentro dos 60s)
     const CONCURRENT_UPDATE_LIMIT = 10; // Atualizar 10 em paralelo (seguro para pool de 17 conexões)
+    const MAX_CONSECUTIVE_FAILURES = 3; // Máximo de chunks consecutivos sem categorização antes de parar
 
     const result = await step.run("categorize-chunk", async () => {
       // Buscar apenas CHUNK_SIZE transações sem categoria
+      // Ordenar por transactionDateTime DESC para processar as mais recentes primeiro
       const uncategorized = await prisma.unifiedTransactions.findMany({
         where: {
           userId,
@@ -25,6 +27,9 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
           sameHolder: false,
           isBillPayment: false,
         },
+        orderBy: {
+          transactionDateTime: "desc", // Processar transações mais recentes primeiro
+        },
         take: CHUNK_SIZE, // ← Apenas 50 por vez
       });
 
@@ -32,11 +37,22 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         console.log(
           `✅ Todas as transações já foram categorizadas para usuário ${userId}`
         );
-        return { categorized: 0, hasMore: false, remainingCount: 0 };
+        return {
+          categorized: 0,
+          hasMore: false,
+          remainingCount: 0,
+          totalInChunk: 0,
+        };
       }
 
       console.log(
         `🏷️ Categorizando ${uncategorized.length} transações (chunk) para usuário ${userId}...`
+      );
+
+      // Log IDs das transações sendo processadas para diagnóstico
+      const transactionIds = uncategorized.map(tx => tx.transactionId);
+      console.log(
+        `📋 IDs das transações neste chunk: ${transactionIds.slice(0, 5).join(", ")}${transactionIds.length > 5 ? `... (+${transactionIds.length - 5} mais)` : ""}`
       );
 
       // Categorizar este chunk
@@ -47,19 +63,15 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
 
       // Atualizar transações categorizadas em paralelo (em chunks de 10)
       let updated = 0;
+      const uncategorizedInChunk: string[] = [];
 
-      for (
-        let i = 0;
-        i < uncategorized.length;
-        i += CONCURRENT_UPDATE_LIMIT
-      ) {
-        const updateChunk = uncategorized.slice(
-          i,
-          i + CONCURRENT_UPDATE_LIMIT
-        );
+      for (let i = 0; i < uncategorized.length; i += CONCURRENT_UPDATE_LIMIT) {
+        const updateChunk = uncategorized.slice(i, i + CONCURRENT_UPDATE_LIMIT);
 
         const updatePromises = updateChunk.map(async tx => {
-          const category = categorizationResult.categoryMap.get(tx.transactionId);
+          const category = categorizationResult.categoryMap.get(
+            tx.transactionId
+          );
           if (category) {
             await prisma.unifiedTransactions.updateMany({
               where: {
@@ -70,16 +82,30 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
                 category: category,
               },
             });
-            return 1;
+            return 1 as number;
+          } else {
+            // Registrar transações que não foram categorizadas
+            uncategorizedInChunk.push(tx.transactionId);
+            return 0 as number;
           }
-          return 0;
         });
 
         const results = await Promise.all(updatePromises);
-        updated += results.reduce((acc, val) => acc + val, 0);
+        const chunkUpdated = results.reduce(
+          (acc: number, val: number) => acc + val,
+          0
+        );
+        updated += chunkUpdated;
       }
 
       console.log(`✅ ${updated} transações categorizadas neste chunk`);
+
+      // Log transações que não foram categorizadas para diagnóstico
+      if (uncategorizedInChunk.length > 0) {
+        console.log(
+          `⚠️ ${uncategorizedInChunk.length} transações não foram categorizadas neste chunk: ${uncategorizedInChunk.slice(0, 5).join(", ")}${uncategorizedInChunk.length > 5 ? `... (+${uncategorizedInChunk.length - 5} mais)` : ""}`
+        );
+      }
 
       // Verificar se ainda há mais transações para processar
       const remainingCount = await prisma.unifiedTransactions.count({
@@ -96,28 +122,63 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         categorized: updated,
         hasMore: remainingCount > 0,
         remainingCount,
+        totalInChunk: uncategorized.length,
       };
     });
 
-    // Se ainda há mais transações E conseguimos categorizar algo neste chunk,
-    // enfileirar novo job. Caso contrário, parar para evitar loop infinito.
-    if (result.hasMore && result.categorized > 0) {
+    // Lógica melhorada de continuação com proteção contra loop infinito:
+    // 1. Se não há mais transações, finalizar
+    // 2. Se há mais transações E conseguimos categorizar algo, resetar contador e continuar
+    // 3. Se há mais transações mas nenhuma foi categorizada:
+    //    - Verificar se excedemos o limite de tentativas consecutivas
+    //    - Se sim, parar para evitar loop infinito
+    //    - Se não, incrementar contador e continuar
+    const consecutiveFailures = event.data.consecutiveFailures || 0;
+
+    if (!result.hasMore) {
+      console.log(`🎉 Categorização completa para usuário ${userId}!`);
+    } else if (result.categorized > 0) {
+      // Categorizamos algo, resetar contador e continuar normalmente
       console.log(
-        `📤 Enfileirando próximo chunk (${result.remainingCount} transações restantes)...`
+        `📤 Enfileirando próximo chunk (${result.remainingCount} transações restantes, ${result.categorized}/${result.totalInChunk} categorizadas neste chunk)...`
       );
 
       await step.run("enqueue-next-chunk", async () => {
         await inngest.send({
           name: "transaction/categorize.requested",
-          data: { userId },
+          data: {
+            userId,
+            consecutiveFailures: 0, // Reset contador ao ter sucesso
+          },
         });
       });
-    } else if (!result.hasMore) {
-      console.log(`🎉 Categorização completa para usuário ${userId}!`);
     } else {
+      // Nenhuma transação foi categorizada neste chunk, mas ainda há mais
+      const newConsecutiveFailures = consecutiveFailures + 1;
+
+      // Verificar se excedemos o limite de tentativas consecutivas
+      if (newConsecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        console.error(
+          `🛑 Parando categorização para usuário ${userId} após ${newConsecutiveFailures} chunks consecutivos sem categorização. Transações restantes: ${result.remainingCount}. Isso pode indicar um problema permanente (erro na LLM, dados inválidos, etc.).`
+        );
+        // Não re-enfileirar - parar para evitar loop infinito
+        return result;
+      }
+
       console.log(
-        `⚠️ Categorização interrompida para usuário ${userId}. Nenhuma transação foi categorizada neste chunk. Transações restantes: ${result.remainingCount}`
+        `⚠️ Nenhuma transação foi categorizada neste chunk para usuário ${userId}. Transações restantes: ${result.remainingCount}. Tentativas consecutivas sem sucesso: ${newConsecutiveFailures}/${MAX_CONSECUTIVE_FAILURES}. Continuando...`
       );
+
+      // Continuar processando, mas incrementar contador de falhas consecutivas
+      await step.run("enqueue-next-chunk", async () => {
+        await inngest.send({
+          name: "transaction/categorize.requested",
+          data: {
+            userId,
+            consecutiveFailures: newConsecutiveFailures, // Incrementar contador
+          },
+        });
+      });
     }
 
     return result;
