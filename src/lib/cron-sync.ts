@@ -51,6 +51,8 @@ export interface UnifiedTransactionsSyncSummary {
   usersProcessed: number;
   totalTransactions: number;
   categorizationQueued: number;
+  usersFailed: number;
+  errors: Array<{ userId: string; error: string }>;
 }
 
 export async function performDailyTransactionSync(): Promise<SyncSummary> {
@@ -485,6 +487,8 @@ export async function syncUnifiedTransactionsForUsers(
     usersProcessed: 0,
     totalTransactions: 0,
     categorizationQueued: 0,
+    usersFailed: 0,
+    errors: [],
   };
 
   if (uniqueUserIds.length === 0) {
@@ -499,7 +503,6 @@ export async function syncUnifiedTransactionsForUsers(
     try {
       const result = await syncNewUnifiedTransactionsWithoutCategories(userId);
 
-      summary.usersProcessed += 1;
       summary.totalTransactions += result.totalProcessed ?? 0;
 
       if (result.needsCategorization) {
@@ -514,11 +517,17 @@ export async function syncUnifiedTransactionsForUsers(
           `📤 Categorization job queued for user ${userId} (${result.uncategorizedCount || 0} transactions)`
         );
       }
+
+      // Only increment usersProcessed after all operations succeed
+      summary.usersProcessed += 1;
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
           : "Unknown error during unified sync";
+
+      summary.usersFailed += 1;
+      summary.errors.push({ userId, error: message });
 
       console.error(
         `❌ Failed to sync unified transactions for user ${userId}:`,
@@ -528,7 +537,7 @@ export async function syncUnifiedTransactionsForUsers(
   }
 
   console.log(
-    `✅ Unified transactions sync completed: ${summary.totalTransactions} transactions processed, ${summary.categorizationQueued} categorization jobs queued`
+    `✅ Unified transactions sync completed: ${summary.totalTransactions} transactions processed, ${summary.categorizationQueued} categorization jobs queued, ${summary.usersProcessed} users processed successfully${summary.usersFailed > 0 ? `, ${summary.usersFailed} users failed` : ""}`
   );
 
   return summary;

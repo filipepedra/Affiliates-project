@@ -26,16 +26,23 @@ export default function SyncAllPage() {
         const accountSummary = `${response.accounts.successful}/${response.accounts.total} contas`;
         const creditCardSummary = `${response.creditCards.successful}/${response.creditCards.total} cartões`;
         const unifiedSummary = `${response.unifiedTransactions?.totalTransactions ?? 0} transações unificadas processadas`;
+        const categorizationQueued = response.unifiedTransactions?.categorizationQueued ?? 0;
         const categorizationSummary =
-          (response.unifiedTransactions?.categorizationQueued ?? 0) > 0
-            ? `Categorização em andamento para ${response.unifiedTransactions?.categorizationQueued ?? 0} usuário${
-                (response.unifiedTransactions?.categorizationQueued ?? 0) === 1 ? "" : "s"
+          categorizationQueued > 0
+            ? `Categorização em andamento para ${categorizationQueued} usuário${
+                categorizationQueued === 1 ? "" : "s"
               }`
             : "Nenhuma categorização necessária";
+        
+        const unifiedUsersProcessed = response.unifiedTransactions?.usersProcessed ?? 0;
+        const unifiedUsersFailed = response.unifiedTransactions?.usersFailed ?? 0;
+        const unifiedUsersSummary = unifiedUsersFailed > 0
+          ? `${unifiedUsersProcessed} usuários processados com sucesso, ${unifiedUsersFailed} falharam`
+          : `${unifiedUsersProcessed} usuários processados com sucesso`;
 
         toast({
           title: "Sincronização concluída",
-          description: `Sincronização concluída: ${accountSummary}, ${creditCardSummary}, ${unifiedSummary}. ${categorizationSummary}.`,
+          description: `Sincronização concluída: ${accountSummary}, ${creditCardSummary}, ${unifiedSummary}. ${unifiedUsersSummary}. ${categorizationSummary}.`,
         });
       } else {
         toast({
