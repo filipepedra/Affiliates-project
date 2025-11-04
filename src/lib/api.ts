@@ -11,7 +11,7 @@ import {
 } from "./serializers";
 import queryString from "query-string";
 import { Links } from "@/open-finance/api";
-import { SyncSummary } from "./cron-sync";
+import { SyncSummary, UnifiedTransactionsSyncSummary } from "./cron-sync";
 import { UnifiedTransactionsView } from "./unified-transactions";
 
 export const api = axios.create({
@@ -213,6 +213,7 @@ export const getCurrentUser = async () => {
 export interface SyncAllAccountsResponse extends SyncSummary {
   triggeredBy: string;
   type: "manual";
+  unifiedTransactions?: UnifiedTransactionsSyncSummary;
 }
 
 // Sync all accounts

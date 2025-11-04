@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { performDailyTransactionSync } from "@/lib/cron-sync";
+import {
+  performDailyTransactionSync,
+  syncUnifiedTransactionsForUsers,
+} from "@/lib/cron-sync";
 import { prisma } from "@/lib/prisma";
 import { AccessLevel } from "@prisma/client";
 
@@ -38,12 +41,24 @@ export async function POST() {
   try {
     const summary = await performDailyTransactionSync();
 
+    let unifiedTransactions;
+
+    if (
+      summary.status === "completed" &&
+      summary.usersWithNewTransactions.length > 0
+    ) {
+      unifiedTransactions = await syncUnifiedTransactionsForUsers(
+        summary.usersWithNewTransactions
+      );
+    }
+
     if (summary.status === "error") {
       return NextResponse.json(summary, { status: 500 });
     }
 
     return NextResponse.json({
       ...summary,
+      unifiedTransactions,
       triggeredBy: session.userId,
       type: "manual",
     });

@@ -11,6 +11,8 @@ import {
 import { AxiosError } from "axios";
 import { isAfter, subDays } from "date-fns";
 import { openFinanceTokenManager } from "@/open-finance/openFinanceTokenManager";
+import { syncNewUnifiedTransactionsWithoutCategories } from "./sync-new-unified-transactions";
+import { inngest } from "@/inngest/client";
 
 export interface SyncResult {
   userId: string;
@@ -42,6 +44,15 @@ export interface SyncSummary {
   };
   results: SyncResult[];
   message?: string;
+  usersWithNewTransactions: string[];
+}
+
+export interface UnifiedTransactionsSyncSummary {
+  usersProcessed: number;
+  totalTransactions: number;
+  categorizationQueued: number;
+  usersFailed: number;
+  errors: Array<{ userId: string; error: string }>;
 }
 
 export async function performDailyTransactionSync(): Promise<SyncSummary> {
@@ -407,6 +418,14 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
       ${creditCardsSuccessCount}/${creditCardsToSync.length} credit cards synced successfully (${creditCardsErrorCount} failed).
       ${totalTransactions.creditCardsTransactions} credit cards transactions and ${totalTransactions.accountsTransactions} accounts transactions.`;
 
+    const usersWithNewTransactions = Array.from(
+      new Set(
+        syncResults
+          .filter(result => (result.transactionCount ?? 0) > 0)
+          .map(result => result.userId)
+      )
+    );
+
     const summary: SyncSummary = {
       status: "completed",
       duration: `${duration}ms`,
@@ -429,6 +448,7 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
       },
       results: syncResults,
       message,
+      usersWithNewTransactions,
     };
 
     console.log(message);
@@ -450,9 +470,75 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
         accountsTransactions: 0,
       },
       results: syncResults,
+      usersWithNewTransactions: [],
     };
   } finally {
     openFinanceTokenManager.cleanupAll();
     console.log("🔄 Open Finance token manager cleaned up");
   }
+}
+
+export async function syncUnifiedTransactionsForUsers(
+  userIds: string[]
+): Promise<UnifiedTransactionsSyncSummary> {
+  const uniqueUserIds = Array.from(new Set(userIds));
+
+  const summary: UnifiedTransactionsSyncSummary = {
+    usersProcessed: 0,
+    totalTransactions: 0,
+    categorizationQueued: 0,
+    usersFailed: 0,
+    errors: [],
+  };
+
+  if (uniqueUserIds.length === 0) {
+    return summary;
+  }
+
+  console.log(
+    `🔄 Starting unified transactions sync for ${uniqueUserIds.length} users`
+  );
+
+  for (const userId of uniqueUserIds) {
+    try {
+      const result = await syncNewUnifiedTransactionsWithoutCategories(userId);
+
+      summary.totalTransactions += result.totalProcessed ?? 0;
+
+      if (result.needsCategorization) {
+        await inngest.send({
+          name: "transaction/categorize.requested",
+          data: { userId },
+        });
+
+        summary.categorizationQueued += 1;
+
+        console.log(
+          `📤 Categorization job queued for user ${userId} (${result.uncategorizedCount || 0} transactions)`
+        );
+      }
+
+      // Only increment usersProcessed after all operations succeed
+      summary.usersProcessed += 1;
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unknown error during unified sync";
+
+      summary.usersFailed += 1;
+      summary.errors.push({ userId, error: message });
+
+      console.error(
+        `❌ Failed to sync unified transactions for user ${userId}:`,
+        message
+      );
+    }
+  }
+
+  console.log(
+    `✅ Unified transactions sync completed: ${summary.totalTransactions} transactions processed, ${summary.categorizationQueued} categorization jobs queued, ${summary.usersProcessed} users processed successfully${summary.usersFailed > 0 ? `, ${summary.usersFailed} users failed` : ""}`
+  );
+
+  return summary;
 }
