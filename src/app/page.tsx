@@ -18,12 +18,18 @@ import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-tran
 import { useToast } from "@/hooks/use-toast";
 import { syncUnifiedTransactions } from "@/lib/api";
 import { useCategorizationStatus } from "@/hooks/use-categorization-status";
+import { AccessLevel } from "@prisma/client";
 
 function DashboardPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
   const { user, isFetched, isLoading } = useCurrentUser();
+
+  // Skip syncing for admin users in development
+  const shouldSkipSync =
+    process.env.NODE_ENV === "development" &&
+    user?.accessLevel === AccessLevel.ADMIN;
   const {
     consents,
     approvedConsents,
@@ -197,11 +203,12 @@ function DashboardPage() {
 
   // Sync consents when user is loaded and has CPF
   useEffect(() => {
+    if (shouldSkipSync) return;
     if (user?.cpfNumbers && !hasSyncedConsents.current) {
       hasSyncedConsents.current = true;
       syncConsents(user.cpfNumbers);
     }
-  }, [user?.cpfNumbers, syncConsents]);
+  }, [user?.cpfNumbers, syncConsents, shouldSkipSync]);
 
   // Handle consent sync errors
   useEffect(() => {
@@ -212,6 +219,7 @@ function DashboardPage() {
   // Sync accounts & transactions when consents are synced and approved
   useEffect(() => {
     const syncUserAccounts = async () => {
+      if (shouldSkipSync) return;
       if (
         approvedConsents &&
         approvedConsents.length > 0 &&
@@ -258,6 +266,7 @@ function DashboardPage() {
     sync1YearTransactions,
     syncAccountsAsync,
     syncTransactions,
+    shouldSkipSync,
   ]);
 
   // Mark when account transactions have completed syncing
@@ -270,6 +279,7 @@ function DashboardPage() {
   // Sync credit cards when consents are fetched and approved
   useEffect(() => {
     const syncUserCreditCardAccounts = async () => {
+      if (shouldSkipSync) return;
       if (
         approvedConsents &&
         approvedConsents.length > 0 &&
@@ -330,6 +340,7 @@ function DashboardPage() {
     syncBillsAsync,
     syncCreditCardTransactions,
     syncCreditCardsAsync,
+    shouldSkipSync,
   ]);
 
   // Mark when credit card transactions have completed syncing
@@ -342,6 +353,7 @@ function DashboardPage() {
   // Sync unified transactions after all required syncs are complete
   useEffect(() => {
     const syncUnified = async () => {
+      if (shouldSkipSync) return;
       // Check if user has credit cards
       const userHasCreditCards = creditCards && creditCards.length > 0;
 
@@ -416,6 +428,7 @@ function DashboardPage() {
     hasSyncedCreditCardTransactions,
     creditCards,
     toast,
+    shouldSkipSync,
   ]);
 
   // Monitor categorization completion
