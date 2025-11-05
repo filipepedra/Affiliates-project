@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { performDailyTransactionSync } from "@/lib/cron-sync";
+import {
+  performDailyTransactionSync,
+  syncUnifiedTransactionsForUsers,
+} from "@/lib/cron-sync";
 
 // Force dynamic route generation
 export const dynamic = "force-dynamic";
@@ -15,10 +18,44 @@ export async function GET(request: Request) {
     const summary = await performDailyTransactionSync();
 
     if (summary.status === "error") {
-      return NextResponse.json(summary, { status: 500 });
+      return NextResponse.json(
+        {
+          ...summary,
+          unifiedTransactions: {
+            usersProcessed: 0,
+            totalTransactions: 0,
+            categorizationQueued: 0,
+            usersFailed: 0,
+            errors: [],
+          },
+        },
+        { status: 500 }
+      );
     }
 
-    return NextResponse.json(summary);
+    // If there are users with new transactions, sync unified transactions
+    let unifiedTransactionsSummary = {
+      usersProcessed: 0,
+      totalTransactions: 0,
+      categorizationQueued: 0,
+      usersFailed: 0,
+      errors: [] as Array<{ userId: string; error: string }>,
+    };
+
+    if (summary.usersWithNewTransactions.length > 0) {
+      console.log(
+        `🔄 Processing unified transactions for ${summary.usersWithNewTransactions.length} users`
+      );
+      unifiedTransactionsSummary =
+        await syncUnifiedTransactionsForUsers(
+          summary.usersWithNewTransactions
+        );
+    }
+
+    return NextResponse.json({
+      ...summary,
+      unifiedTransactions: unifiedTransactionsSummary,
+    });
   } catch (error) {
     console.error("❌ Fatal error in cron endpoint:", error);
     return NextResponse.json(
@@ -34,6 +71,13 @@ export async function GET(request: Request) {
           accountsTransactions: 0,
         },
         results: [],
+        unifiedTransactions: {
+          usersProcessed: 0,
+          totalTransactions: 0,
+          categorizationQueued: 0,
+          usersFailed: 0,
+          errors: [],
+        },
       },
       { status: 500 }
     );
