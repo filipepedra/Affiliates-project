@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { performDailyTransactionSync } from "@/lib/cron-sync";
+import {
+  performDailyTransactionSync,
+  syncUnifiedTransactionsForUsers,
+  type UnifiedTransactionsSyncSummary,
+} from "@/lib/cron-sync";
 
 // Force dynamic route generation
 export const dynamic = "force-dynamic";
@@ -11,14 +15,46 @@ export async function GET(request: Request) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 
+  // Default unified transactions summary to avoid duplication
+  const defaultUnifiedTransactionsSummary: UnifiedTransactionsSyncSummary = {
+    usersProcessed: 0,
+    totalTransactions: 0,
+    categorizationQueued: 0,
+    usersFailed: 0,
+    errors: [],
+  };
+
   try {
     const summary = await performDailyTransactionSync();
 
     if (summary.status === "error") {
-      return NextResponse.json(summary, { status: 500 });
+      return NextResponse.json(
+        {
+          ...summary,
+          unifiedTransactions: defaultUnifiedTransactionsSummary,
+        },
+        { status: 500 }
+      );
     }
 
-    return NextResponse.json(summary);
+    // If there are users with new transactions, sync unified transactions
+    let unifiedTransactionsSummary: UnifiedTransactionsSyncSummary =
+      defaultUnifiedTransactionsSummary;
+
+    if (summary.usersWithNewTransactions.length > 0) {
+      console.log(
+        `🔄 Processing unified transactions for ${summary.usersWithNewTransactions.length} users`
+      );
+      unifiedTransactionsSummary =
+        await syncUnifiedTransactionsForUsers(
+          summary.usersWithNewTransactions
+        );
+    }
+
+    return NextResponse.json({
+      ...summary,
+      unifiedTransactions: unifiedTransactionsSummary,
+    });
   } catch (error) {
     console.error("❌ Fatal error in cron endpoint:", error);
     return NextResponse.json(
@@ -34,6 +70,7 @@ export async function GET(request: Request) {
           accountsTransactions: 0,
         },
         results: [],
+        unifiedTransactions: defaultUnifiedTransactionsSummary,
       },
       { status: 500 }
     );
