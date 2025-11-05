@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   performDailyTransactionSync,
   syncUnifiedTransactionsForUsers,
+  type UnifiedTransactionsSyncSummary,
 } from "@/lib/cron-sync";
 
 // Force dynamic route generation
@@ -14,6 +15,15 @@ export async function GET(request: Request) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 
+  // Default unified transactions summary to avoid duplication
+  const defaultUnifiedTransactionsSummary: UnifiedTransactionsSyncSummary = {
+    usersProcessed: 0,
+    totalTransactions: 0,
+    categorizationQueued: 0,
+    usersFailed: 0,
+    errors: [],
+  };
+
   try {
     const summary = await performDailyTransactionSync();
 
@@ -21,26 +31,15 @@ export async function GET(request: Request) {
       return NextResponse.json(
         {
           ...summary,
-          unifiedTransactions: {
-            usersProcessed: 0,
-            totalTransactions: 0,
-            categorizationQueued: 0,
-            usersFailed: 0,
-            errors: [],
-          },
+          unifiedTransactions: defaultUnifiedTransactionsSummary,
         },
         { status: 500 }
       );
     }
 
     // If there are users with new transactions, sync unified transactions
-    let unifiedTransactionsSummary = {
-      usersProcessed: 0,
-      totalTransactions: 0,
-      categorizationQueued: 0,
-      usersFailed: 0,
-      errors: [] as Array<{ userId: string; error: string }>,
-    };
+    let unifiedTransactionsSummary: UnifiedTransactionsSyncSummary =
+      defaultUnifiedTransactionsSummary;
 
     if (summary.usersWithNewTransactions.length > 0) {
       console.log(
@@ -71,13 +70,7 @@ export async function GET(request: Request) {
           accountsTransactions: 0,
         },
         results: [],
-        unifiedTransactions: {
-          usersProcessed: 0,
-          totalTransactions: 0,
-          categorizationQueued: 0,
-          usersFailed: 0,
-          errors: [],
-        },
+        unifiedTransactions: defaultUnifiedTransactionsSummary,
       },
       { status: 500 }
     );
