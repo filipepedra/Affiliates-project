@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useConsents } from "@/hooks/use-consents";
 import { useAccounts } from "@/hooks/use-accounts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Progress } from "@/components/ui/progress";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { useCreditCards } from "@/hooks/use-credit-cards";
@@ -18,7 +18,7 @@ import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-tran
 import { useToast } from "@/hooks/use-toast";
 import { syncUnifiedTransactions } from "@/lib/api";
 import { useCategorizationStatus } from "@/hooks/use-categorization-status";
-import { AccessLevel } from "@prisma/client";
+import { AccessLevel, ConsentStatus } from "@prisma/client";
 
 function DashboardPage() {
   const router = useRouter();
@@ -32,11 +32,16 @@ function DashboardPage() {
     user?.accessLevel === AccessLevel.ADMIN;
   const {
     consents,
-    approvedConsents,
     isLoadingConsents,
     syncConsents,
     isSyncingConsents,
   } = useConsents();
+
+  // Memoize approvedConsents to prevent unnecessary useEffect executions
+  const approvedConsents = useMemo(
+    () => consents.filter(c => c.status === ConsentStatus.AUTHORISED),
+    [consents]
+  );
   const { syncAccountsAsync, isSyncingAccounts, isLoadingAccounts } =
     useAccounts();
   const { syncCreditCardsAsync, creditCards } = useCreditCards();
@@ -208,7 +213,7 @@ function DashboardPage() {
       hasSyncedConsents.current = true;
       syncConsents(user.cpfNumbers);
     }
-  }, [user?.cpfNumbers, syncConsents, shouldSkipSync]);
+  }, [user, syncConsents]);
 
   // Handle consent sync errors
   useEffect(() => {
@@ -262,11 +267,11 @@ function DashboardPage() {
 
     syncUserAccounts();
   }, [
+    user,
     approvedConsents,
     sync1YearTransactions,
     syncAccountsAsync,
     syncTransactions,
-    shouldSkipSync,
   ]);
 
   // Mark when account transactions have completed syncing
@@ -335,12 +340,12 @@ function DashboardPage() {
 
     syncUserCreditCardAccounts();
   }, [
+    user,
     approvedConsents,
     sync1YearCreditCardTransactions,
     syncBillsAsync,
     syncCreditCardTransactions,
     syncCreditCardsAsync,
-    shouldSkipSync,
   ]);
 
   // Mark when credit card transactions have completed syncing
@@ -423,12 +428,11 @@ function DashboardPage() {
 
     syncUnified();
   }, [
-    user?.id,
+    user,
     hasSyncedAccountTransactions,
     hasSyncedCreditCardTransactions,
     creditCards,
     toast,
-    shouldSkipSync,
   ]);
 
   // Monitor categorization completion
