@@ -529,9 +529,6 @@ export async function syncUnifiedTransactionsForUsers(
   const BATCH_SIZE = 3;
   const totalBatches = Math.ceil(uniqueUserIds.length / BATCH_SIZE);
 
-  // Track users that need categorization for later processing
-  const usersNeedingCategorization: Map<string, number> = new Map();
-
   for (let i = 0; i < uniqueUserIds.length; i += BATCH_SIZE) {
     const batch = uniqueUserIds.slice(i, i + BATCH_SIZE);
     const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
@@ -545,7 +542,7 @@ export async function syncUnifiedTransactionsForUsers(
         const result = await syncNewUnifiedTransactionsWithoutCategories(userId);
         const transactionsCount = result.totalProcessed ?? 0;
 
-        return { userId, success: true, transactionsCount, needsCategorization: result.needsCategorization };
+        return { userId, success: true, transactionsCount };
       })
     );
 
@@ -553,13 +550,10 @@ export async function syncUnifiedTransactionsForUsers(
     batchResults.forEach((result, index) => {
       const userId = batch[index];
       if (result.status === "fulfilled") {
-        const { transactionsCount, needsCategorization } = result.value;
+        const { transactionsCount } = result.value;
         summary.usersProcessed += 1;
-        summary.totalTransactions += transactionsCount;
-        summary.newTransactionsInserted += transactionsCount; // Contar transações novas inseridas
-        if (needsCategorization) {
-          usersNeedingCategorization.set(userId, transactionsCount);
-        }
+        // newTransactionsInserted: apenas transações novas inseridas nesta fase
+        summary.newTransactionsInserted += transactionsCount;
       } else {
         const message =
           result.reason instanceof Error
@@ -601,9 +595,6 @@ export async function syncUnifiedTransactionsForUsers(
   }
 
   // PHASE 2: Check for uncategorized transactions (old and new) and enqueue categorization jobs
-  console.log(
-    `\n🔍 Checking for uncategorized transactions in ${uniqueUserIds.length} users...`
-  );
 
   // Otimização: usar groupBy para evitar N+1 queries
   // Buscar contagem de transações não categorizadas para todos os usuários de uma vez
@@ -652,17 +643,16 @@ export async function syncUnifiedTransactionsForUsers(
 
       summary.categorizedCount += categorizedCountForUser;
 
+      // totalTransactions: inclui TODAS as transações sendo processadas para categorização
+      // (novas inseridas + antigas sem categoria)
+      summary.totalTransactions += uncategorizedCount;
+
       if (uncategorizedCount > 0) {
         try {
           await inngest.send({
             name: "transaction/categorize.requested",
             data: { userId },
           });
-
-          const newTransactionsCount = usersNeedingCategorization.get(userId) || 0;
-          console.log(
-            `📤 Categorization job queued for user ${userId} (${uncategorizedCount} uncategorized transactions${newTransactionsCount > 0 ? `, ${newTransactionsCount} new` : ""})`
-          );
 
           summary.categorizationQueued += 1;
         } catch (inngestError) {
