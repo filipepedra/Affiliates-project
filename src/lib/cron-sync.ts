@@ -604,45 +604,55 @@ export async function syncUnifiedTransactionsForUsers(
   console.log(
     `\n🔍 Checking for uncategorized transactions in ${uniqueUserIds.length} users...`
   );
-  console.log(`📋 User IDs to check: ${uniqueUserIds.join(", ")}`);
 
+  // Otimização: usar groupBy para evitar N+1 queries
+  // Buscar contagem de transações não categorizadas para todos os usuários de uma vez
+  const uncategorizedCounts = await prisma.unifiedTransactions.groupBy({
+    by: ["userId"],
+    where: {
+      userId: { in: uniqueUserIds },
+      category: null,
+      isInvestment: false,
+      sameHolder: false,
+      isBillPayment: false,
+    },
+    _count: {
+      _all: true,
+    },
+  });
+
+  // Buscar contagem de transações categorizadas para todos os usuários de uma vez
+  const categorizedCounts = await prisma.unifiedTransactions.groupBy({
+    by: ["userId"],
+    where: {
+      userId: { in: uniqueUserIds },
+      category: { not: null },
+      isInvestment: false,
+      sameHolder: false,
+      isBillPayment: false,
+    },
+    _count: {
+      _all: true,
+    },
+  });
+
+  // Criar mapas para acesso rápido
+  const uncategorizedMap = new Map(
+    uncategorizedCounts.map((item) => [item.userId, item._count._all])
+  );
+  const categorizedMap = new Map(
+    categorizedCounts.map((item) => [item.userId, item._count._all])
+  );
+
+  // Iterar sobre usuários e enfileirar jobs quando necessário
   for (const userId of uniqueUserIds) {
     try {
-      // DEBUG: Log antes da query
-      console.log(`\n🔍 [DEBUG] Checking user ${userId}...`);
-
-      const uncategorizedCount = await prisma.unifiedTransactions.count({
-        where: {
-          userId,
-          category: null,
-          isInvestment: false,
-          sameHolder: false,
-          isBillPayment: false,
-        },
-      });
-
-      // DEBUG: Log resultado da query
-      console.log(`📊 [DEBUG] User ${userId}: ${uncategorizedCount} uncategorized transactions found`);
-
-      // Contar quantas transações foram categorizadas para este usuário
-      // (apenas as que precisam de categoria: não são investment, billPayment ou sameHolder)
-      const categorizedCountForUser = await prisma.unifiedTransactions.count({
-        where: {
-          userId,
-          category: { not: null },
-          isInvestment: false,
-          sameHolder: false,
-          isBillPayment: false,
-        },
-      });
+      const uncategorizedCount = uncategorizedMap.get(userId) || 0;
+      const categorizedCountForUser = categorizedMap.get(userId) || 0;
 
       summary.categorizedCount += categorizedCountForUser;
 
-      // DEBUG: Log informações completas
-      console.log(`📊 [DEBUG] User ${userId}: ${uncategorizedCount} uncategorized, ${categorizedCountForUser} categorized`);
-
       if (uncategorizedCount > 0) {
-        console.log(`✅ [DEBUG] User ${userId} has ${uncategorizedCount} uncategorized transactions - enqueuing job...`);
         try {
           await inngest.send({
             name: "transaction/categorize.requested",
@@ -662,12 +672,10 @@ export async function syncUnifiedTransactionsForUsers(
           );
           // Continue to next user instead of breaking the loop
         }
-      } else {
-        console.log(`ℹ️  [DEBUG] User ${userId} has 0 uncategorized transactions (${categorizedCountForUser} already categorized)`);
       }
     } catch (error) {
       console.error(
-        `❌ Error checking uncategorized transactions for user ${userId}:`,
+        `❌ Error processing user ${userId}:`,
         error instanceof Error ? error.message : "Unknown error"
       );
       // Continue to next user instead of breaking the loop

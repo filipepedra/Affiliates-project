@@ -28,18 +28,20 @@ export default function SyncAllPage() {
   const [categorizationInProgress, setCategorizationInProgress] = useState(false);
   const [categorizationStatus, setCategorizationStatus] = useState<SyncStatus | null>(null);
   const [syncResult, setSyncResult] = useState<SyncAllAccountsResponse | null>(null);
-  const [pollingAttempts, setPollingAttempts] = useState(0);
 
   // Polling para verificar status de categorização
   useEffect(() => {
     if (!categorizationInProgress) return;
 
+    let attempts = 0; // Variável local para contar tentativas
+    let intervalId: NodeJS.Timeout | null = null;
+
     const pollStatus = async () => {
       try {
         // Verificar timeout
-        if (pollingAttempts >= MAX_POLLING_ATTEMPTS) {
+        if (attempts >= MAX_POLLING_ATTEMPTS) {
           setCategorizationInProgress(false);
-          setPollingAttempts(0);
+          if (intervalId) clearInterval(intervalId);
           toast({
             title: "⚠️ Timeout de categorização",
             description: "A categorização está demorando mais que o esperado (>10 minutos). Verifique o dashboard do Inngest.",
@@ -56,25 +58,29 @@ export default function SyncAllPage() {
         // Parar polling quando não houver mais transações
         if (!response.data.isProcessing) {
           setCategorizationInProgress(false);
-          setPollingAttempts(0);
+          if (intervalId) clearInterval(intervalId);
           toast({
             title: "✅ Categorização concluída!",
             description: "Todas as transações foram categorizadas.",
             variant: "default",
           });
         } else {
-          setPollingAttempts(prev => prev + 1);
+          attempts++; // Incrementar contador local
         }
       } catch (error) {
         console.error("Erro ao verificar status de categorização:", error);
+        setCategorizationInProgress(false);
+        if (intervalId) clearInterval(intervalId);
       }
     };
 
     pollStatus(); // Primeira chamada imediata
-    const intervalId = setInterval(pollStatus, 3000); // Poll a cada 3s
+    intervalId = setInterval(pollStatus, 3000); // Poll a cada 3s
 
-    return () => clearInterval(intervalId);
-  }, [categorizationInProgress, toast, pollingAttempts]);
+    return () => {
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [categorizationInProgress, toast]);
 
   const handleSyncAllAccounts = async () => {
     try {
