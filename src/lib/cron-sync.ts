@@ -13,6 +13,7 @@ import { isAfter, subDays } from "date-fns";
 import { openFinanceTokenManager } from "@/open-finance/openFinanceTokenManager";
 import { syncNewUnifiedTransactionsWithoutCategories } from "./sync-new-unified-transactions";
 import { inngest } from "@/inngest/client";
+import * as Sentry from "@sentry/nextjs";
 
 export interface SyncResult {
   userId: string;
@@ -53,6 +54,8 @@ export interface UnifiedTransactionsSyncSummary {
   categorizationQueued: number;
   usersFailed: number;
   errors: Array<{ userId: string; error: string }>;
+  newTransactionsInserted: number; // Número de transações novas inseridas
+  categorizedCount: number; // Número de transações que foram categorizadas (não são null)
 }
 
 export async function performDailyTransactionSync(): Promise<SyncSummary> {
@@ -478,9 +481,28 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
   }
 }
 
+/**
+ * Synchronizes unified transactions for multiple users using parallel batch processing.
+ * 
+ * Performance: Processes users in batches to balance speed and database load.
+ * - BATCH_SIZE: 3 users processed simultaneously
+ * - Each user uses ~4 database connections
+ * - Total: 3 × 4 = 12 connections (pool size: 20, margin: 8)
+ * 
+ * Error Handling: Uses Promise.allSettled to ensure one user's failure 
+ * doesn't block others. Failed syncs are logged but don't throw.
+ * 
+ * Categorization: Always checks for uncategorized transactions (both new and existing)
+ * and enqueues categorization jobs. This ensures that old uncategorized transactions
+ * are also processed when sync-all is triggered.
+ * 
+ * @param userIds - Array of user IDs to sync transactions for
+ * @returns Summary with counts of processed users, transactions, and queued categorizations
+ */
 export async function syncUnifiedTransactionsForUsers(
   userIds: string[]
 ): Promise<UnifiedTransactionsSyncSummary> {
+  const startTime = Date.now();
   const uniqueUserIds = Array.from(new Set(userIds));
 
   const summary: UnifiedTransactionsSyncSummary = {
@@ -489,6 +511,8 @@ export async function syncUnifiedTransactionsForUsers(
     categorizationQueued: 0,
     usersFailed: 0,
     errors: [],
+    newTransactionsInserted: 0,
+    categorizedCount: 0,
   };
 
   if (uniqueUserIds.length === 0) {
@@ -499,46 +523,178 @@ export async function syncUnifiedTransactionsForUsers(
     `🔄 Starting unified transactions sync for ${uniqueUserIds.length} users`
   );
 
-  for (const userId of uniqueUserIds) {
-    try {
-      const result = await syncNewUnifiedTransactionsWithoutCategories(userId);
+  // BATCH_SIZE: Configured for connection_limit=20
+  // Calculation: 3 users × 4 connections/user = 12 connections used
+  // Leaves 8 connections for other operations (queries, categorization jobs, etc.)
+  const BATCH_SIZE = 3;
+  const totalBatches = Math.ceil(uniqueUserIds.length / BATCH_SIZE);
 
-      summary.totalTransactions += result.totalProcessed ?? 0;
+  for (let i = 0; i < uniqueUserIds.length; i += BATCH_SIZE) {
+    const batch = uniqueUserIds.slice(i, i + BATCH_SIZE);
+    const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
 
-      if (result.needsCategorization) {
-        await inngest.send({
-          name: "transaction/categorize.requested",
-          data: { userId },
-        });
+    console.log(
+      `📦 Processing batch ${batchNumber}/${totalBatches} (${batch.length} users: ${batch.join(", ")})`
+    );
 
-        summary.categorizationQueued += 1;
+    const batchResults = await Promise.allSettled(
+      batch.map(async (userId) => {
+        const result = await syncNewUnifiedTransactionsWithoutCategories(userId);
+        const transactionsCount = result.totalProcessed ?? 0;
 
-        console.log(
-          `📤 Categorization job queued for user ${userId} (${result.uncategorizedCount || 0} transactions)`
+        return { userId, success: true, transactionsCount };
+      })
+    );
+
+    // Process batch results and update summary
+    batchResults.forEach((result, index) => {
+      const userId = batch[index];
+      if (result.status === "fulfilled") {
+        const { transactionsCount } = result.value;
+        summary.usersProcessed += 1;
+        // newTransactionsInserted: apenas transações novas inseridas nesta fase
+        summary.newTransactionsInserted += transactionsCount;
+      } else {
+        const message =
+          result.reason instanceof Error
+            ? result.reason.message
+            : "Unknown error during unified sync";
+
+        summary.usersFailed += 1;
+        summary.errors.push({ userId, error: message });
+
+        console.error(
+          `❌ Failed to sync unified transactions for user ${userId}:`,
+          message
         );
       }
+    });
 
-      // Only increment usersProcessed after all operations succeed
-      summary.usersProcessed += 1;
+    // Log batch completion summary
+    const succeeded = batchResults.filter(
+      (result) => result.status === "fulfilled"
+    ).length;
+    const failed = batchResults.filter(
+      (result) => result.status === "rejected"
+    ).length;
+
+    console.log(
+      `✅ Batch ${batchNumber}/${totalBatches} completed: ${succeeded} succeeded, ${failed} failed`
+    );
+
+    // Log errors for failed promises
+    batchResults.forEach((result, index) => {
+      if (result.status === "rejected") {
+        const userId = batch[index];
+        console.error(
+          `❌ Batch ${batchNumber} - User ${userId} failed:`,
+          result.reason
+        );
+      }
+    });
+  }
+
+  // PHASE 2: Check for uncategorized transactions (old and new) and enqueue categorization jobs
+
+  // Otimização: usar groupBy para evitar N+1 queries
+  // Buscar contagem de transações não categorizadas para todos os usuários de uma vez
+  const uncategorizedCounts = await prisma.unifiedTransactions.groupBy({
+    by: ["userId"],
+    where: {
+      userId: { in: uniqueUserIds },
+      category: null,
+      isInvestment: false,
+      sameHolder: false,
+      isBillPayment: false,
+    },
+    _count: {
+      _all: true,
+    },
+  });
+
+  // Buscar contagem de transações categorizadas para todos os usuários de uma vez
+  const categorizedCounts = await prisma.unifiedTransactions.groupBy({
+    by: ["userId"],
+    where: {
+      userId: { in: uniqueUserIds },
+      category: { not: null },
+      isInvestment: false,
+      sameHolder: false,
+      isBillPayment: false,
+    },
+    _count: {
+      _all: true,
+    },
+  });
+
+  // Criar mapas para acesso rápido
+  const uncategorizedMap = new Map(
+    uncategorizedCounts.map((item) => [item.userId, item._count._all])
+  );
+  const categorizedMap = new Map(
+    categorizedCounts.map((item) => [item.userId, item._count._all])
+  );
+
+  // Iterar sobre usuários e enfileirar jobs quando necessário
+  for (const userId of uniqueUserIds) {
+    try {
+      const uncategorizedCount = uncategorizedMap.get(userId) || 0;
+      const categorizedCountForUser = categorizedMap.get(userId) || 0;
+
+      summary.categorizedCount += categorizedCountForUser;
+
+      // totalTransactions: inclui TODAS as transações sendo processadas para categorização
+      // (novas inseridas + antigas sem categoria)
+      summary.totalTransactions += uncategorizedCount;
+
+      if (uncategorizedCount > 0) {
+        try {
+          await inngest.send({
+            name: "transaction/categorize.requested",
+            data: { userId },
+          });
+
+          summary.categorizationQueued += 1;
+        } catch (inngestError) {
+          console.error(
+            `❌ Error enqueuing categorization job for user ${userId}:`,
+            inngestError instanceof Error ? inngestError.message : "Unknown error"
+          );
+          // Continue to next user instead of breaking the loop
+        }
+      }
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Unknown error during unified sync";
-
-      summary.usersFailed += 1;
-      summary.errors.push({ userId, error: message });
-
       console.error(
-        `❌ Failed to sync unified transactions for user ${userId}:`,
-        message
+        `❌ Error processing user ${userId}:`,
+        error instanceof Error ? error.message : "Unknown error"
       );
+      // Continue to next user instead of breaking the loop
     }
   }
+
+  const duration = Date.now() - startTime;
 
   console.log(
     `✅ Unified transactions sync completed: ${summary.totalTransactions} transactions processed, ${summary.categorizationQueued} categorization jobs queued, ${summary.usersProcessed} users processed successfully${summary.usersFailed > 0 ? `, ${summary.usersFailed} users failed` : ""}`
   );
+  console.log(
+    `⏱️  Total sync duration: ${duration}ms (${(duration / 1000).toFixed(1)}s)`
+  );
+
+  Sentry.addBreadcrumb({
+    category: "sync",
+    message: "Unified transactions sync completed",
+    level: "info",
+    data: {
+      totalUsers: uniqueUserIds.length,
+      usersProcessed: summary.usersProcessed,
+      totalTransactions: summary.totalTransactions,
+      categorizationQueued: summary.categorizationQueued,
+      duration,
+      durationSeconds: (duration / 1000).toFixed(1),
+      batchSize: BATCH_SIZE,
+    },
+  });
 
   return summary;
 }
