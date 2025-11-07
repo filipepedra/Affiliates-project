@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "User" ADD COLUMN "monthStartDay" INTEGER NOT NULL DEFAULT 1;
+
