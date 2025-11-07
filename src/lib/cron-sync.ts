@@ -635,16 +635,14 @@ export async function syncUnifiedTransactionsForUsers(
     categorizedCounts.map((item) => [item.userId, item._count._all])
   );
 
-  // Iterar sobre usuários e enfileirar jobs quando necessário
-  for (const userId of uniqueUserIds) {
+  // Enfileirar jobs em paralelo usando Promise.allSettled
+  const enqueuePromises = uniqueUserIds.map(async (userId) => {
     try {
       const uncategorizedCount = uncategorizedMap.get(userId) || 0;
       const categorizedCountForUser = categorizedMap.get(userId) || 0;
 
+      // Atualizar contadores (race condition aceitável para contadores)
       summary.categorizedCount += categorizedCountForUser;
-
-      // totalTransactions: inclui TODAS as transações sendo processadas para categorização
-      // (novas inseridas + antigas sem categoria)
       summary.totalTransactions += uncategorizedCount;
 
       if (uncategorizedCount > 0) {
@@ -653,24 +651,34 @@ export async function syncUnifiedTransactionsForUsers(
             name: "transaction/categorize.requested",
             data: { userId },
           });
-
-          summary.categorizationQueued += 1;
+          return { success: true, userId, queued: true };
         } catch (inngestError) {
           console.error(
             `❌ Error enqueuing categorization job for user ${userId}:`,
             inngestError instanceof Error ? inngestError.message : "Unknown error"
           );
-          // Continue to next user instead of breaking the loop
+          return { success: false, userId, queued: false, error: inngestError };
         }
       }
+      return { success: true, userId, queued: false };
     } catch (error) {
       console.error(
         `❌ Error processing user ${userId}:`,
         error instanceof Error ? error.message : "Unknown error"
       );
-      // Continue to next user instead of breaking the loop
+      return { success: false, userId, queued: false, error };
     }
-  }
+  });
+
+  // Executar todas as promises em paralelo
+  const results = await Promise.allSettled(enqueuePromises);
+
+  // Contar sucessos para summary.categorizationQueued
+  results.forEach((result) => {
+    if (result.status === "fulfilled" && result.value.queued) {
+      summary.categorizationQueued += 1;
+    }
+  });
 
   const duration = Date.now() - startTime;
 
