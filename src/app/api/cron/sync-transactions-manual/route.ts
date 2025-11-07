@@ -5,7 +5,7 @@ import {
   syncUnifiedTransactionsForUsers,
 } from "@/lib/cron-sync";
 import { prisma } from "@/lib/prisma";
-import { AccessLevel } from "@prisma/client";
+import { AccessLevel, ConsentStatus } from "@prisma/client";
 
 export async function POST() {
   // Verify user is authenticated (for manual testing)
@@ -43,13 +43,31 @@ export async function POST() {
 
     let unifiedTransactions;
 
-    if (
-      summary.status === "completed" &&
-      summary.usersWithNewTransactions.length > 0
-    ) {
-      unifiedTransactions = await syncUnifiedTransactionsForUsers(
-        summary.usersWithNewTransactions
-      );
+    // Always call syncUnifiedTransactionsForUsers to check for old uncategorized transactions
+    // Get all users with active consents (not just those with new transactions)
+    if (summary.status === "completed") {
+      // Get all user IDs that have active consents
+      const allUsersWithConsents = await prisma.user.findMany({
+        where: {
+          consents: {
+            some: {
+              status: ConsentStatus.AUTHORISED,
+            },
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      const allUserIds = allUsersWithConsents.map((user) => user.id);
+
+      if (allUserIds.length > 0) {
+        console.log(
+          `🔄 Syncing unified transactions for ${allUserIds.length} users (including checking old uncategorized transactions)...`
+        );
+        unifiedTransactions = await syncUnifiedTransactionsForUsers(allUserIds);
+      }
     }
 
     if (summary.status === "error") {

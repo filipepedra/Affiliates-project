@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useConsents } from "@/hooks/use-consents";
 import { useAccounts } from "@/hooks/use-accounts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Progress } from "@/components/ui/progress";
 import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { useCreditCards } from "@/hooks/use-credit-cards";
@@ -18,19 +18,30 @@ import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-tran
 import { useToast } from "@/hooks/use-toast";
 import { syncUnifiedTransactions } from "@/lib/api";
 import { useCategorizationStatus } from "@/hooks/use-categorization-status";
+import { AccessLevel, ConsentStatus } from "@prisma/client";
 
 function DashboardPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
   const { user, isFetched, isLoading } = useCurrentUser();
+
+  // Skip syncing for admin users in development
+  const shouldSkipSync =
+    process.env.NODE_ENV === "development" &&
+    user?.accessLevel === AccessLevel.ADMIN;
   const {
     consents,
-    approvedConsents,
     isLoadingConsents,
     syncConsents,
     isSyncingConsents,
   } = useConsents();
+
+  // Memoize approvedConsents to prevent unnecessary useEffect executions
+  const approvedConsents = useMemo(
+    () => consents.filter(c => c.status === ConsentStatus.AUTHORISED),
+    [consents]
+  );
   const { syncAccountsAsync, isSyncingAccounts, isLoadingAccounts } =
     useAccounts();
   const { syncCreditCardsAsync, creditCards } = useCreditCards();
@@ -197,11 +208,12 @@ function DashboardPage() {
 
   // Sync consents when user is loaded and has CPF
   useEffect(() => {
+    if (shouldSkipSync) return;
     if (user?.cpfNumbers && !hasSyncedConsents.current) {
       hasSyncedConsents.current = true;
       syncConsents(user.cpfNumbers);
     }
-  }, [user?.cpfNumbers, syncConsents]);
+  }, [user, syncConsents]);
 
   // Handle consent sync errors
   useEffect(() => {
@@ -212,6 +224,7 @@ function DashboardPage() {
   // Sync accounts & transactions when consents are synced and approved
   useEffect(() => {
     const syncUserAccounts = async () => {
+      if (shouldSkipSync) return;
       if (
         approvedConsents &&
         approvedConsents.length > 0 &&
@@ -254,6 +267,7 @@ function DashboardPage() {
 
     syncUserAccounts();
   }, [
+    user,
     approvedConsents,
     sync1YearTransactions,
     syncAccountsAsync,
@@ -270,6 +284,7 @@ function DashboardPage() {
   // Sync credit cards when consents are fetched and approved
   useEffect(() => {
     const syncUserCreditCardAccounts = async () => {
+      if (shouldSkipSync) return;
       if (
         approvedConsents &&
         approvedConsents.length > 0 &&
@@ -325,6 +340,7 @@ function DashboardPage() {
 
     syncUserCreditCardAccounts();
   }, [
+    user,
     approvedConsents,
     sync1YearCreditCardTransactions,
     syncBillsAsync,
@@ -342,6 +358,7 @@ function DashboardPage() {
   // Sync unified transactions after all required syncs are complete
   useEffect(() => {
     const syncUnified = async () => {
+      if (shouldSkipSync) return;
       // Check if user has credit cards
       const userHasCreditCards = creditCards && creditCards.length > 0;
 
@@ -411,7 +428,7 @@ function DashboardPage() {
 
     syncUnified();
   }, [
-    user?.id,
+    user,
     hasSyncedAccountTransactions,
     hasSyncedCreditCardTransactions,
     creditCards,

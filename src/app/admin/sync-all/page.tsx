@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -9,13 +9,78 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, CheckCircle2, Clock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { syncAllAccounts } from "@/lib/api";
+import { syncAllAccounts, api, SyncAllAccountsResponse } from "@/lib/api";
+import { Progress } from "@/components/ui/progress";
+
+interface SyncStatus {
+  isProcessing: boolean;
+  uncategorizedCount: number;
+  usersWithUncategorized: number;
+}
+
+const MAX_POLLING_ATTEMPTS = 200; // 200 * 3s = 10 minutos máximo
 
 export default function SyncAllPage() {
   const { toast } = useToast();
   const [syncing, setSyncing] = useState(false);
+  const [categorizationInProgress, setCategorizationInProgress] = useState(false);
+  const [categorizationStatus, setCategorizationStatus] = useState<SyncStatus | null>(null);
+  const [syncResult, setSyncResult] = useState<SyncAllAccountsResponse | null>(null);
+
+  // Polling para verificar status de categorização
+  useEffect(() => {
+    if (!categorizationInProgress) return;
+
+    let attempts = 0; // Variável local para contar tentativas
+    let intervalId: NodeJS.Timeout | null = null;
+
+    const pollStatus = async () => {
+      try {
+        // Verificar timeout
+        if (attempts >= MAX_POLLING_ATTEMPTS) {
+          setCategorizationInProgress(false);
+          if (intervalId) clearInterval(intervalId);
+          toast({
+            title: "⚠️ Timeout de categorização",
+            description: "A categorização está demorando mais que o esperado (>10 minutos). Verifique o dashboard do Inngest.",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        const response = await api.get<SyncStatus>(
+          "/admin/sync-status"
+        );
+        setCategorizationStatus(response.data);
+
+        // Parar polling quando não houver mais transações
+        if (!response.data.isProcessing) {
+          setCategorizationInProgress(false);
+          if (intervalId) clearInterval(intervalId);
+          toast({
+            title: "✅ Categorização concluída!",
+            description: "Todas as transações foram categorizadas.",
+            variant: "default",
+          });
+        } else {
+          attempts++; // Incrementar contador local
+        }
+      } catch (error) {
+        console.error("Erro ao verificar status de categorização:", error);
+        setCategorizationInProgress(false);
+        if (intervalId) clearInterval(intervalId);
+      }
+    };
+
+    pollStatus(); // Primeira chamada imediata
+    intervalId = setInterval(pollStatus, 3000); // Poll a cada 3s
+
+    return () => {
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [categorizationInProgress, toast]);
 
   const handleSyncAllAccounts = async () => {
     try {
@@ -23,16 +88,11 @@ export default function SyncAllPage() {
       const response = await syncAllAccounts();
 
       if (response.status === "completed") {
+        setSyncResult(response);
         const accountSummary = `${response.accounts.successful}/${response.accounts.total} contas`;
         const creditCardSummary = `${response.creditCards.successful}/${response.creditCards.total} cartões`;
         const unifiedSummary = `${response.unifiedTransactions?.totalTransactions ?? 0} transações unificadas processadas`;
         const categorizationQueued = response.unifiedTransactions?.categorizationQueued ?? 0;
-        const categorizationSummary =
-          categorizationQueued > 0
-            ? `Categorização em andamento para ${categorizationQueued} usuário${
-                categorizationQueued === 1 ? "" : "s"
-              }`
-            : "Nenhuma categorização necessária";
         
         const unifiedUsersProcessed = response.unifiedTransactions?.usersProcessed ?? 0;
         const unifiedUsersFailed = response.unifiedTransactions?.usersFailed ?? 0;
@@ -41,9 +101,19 @@ export default function SyncAllPage() {
           : `${unifiedUsersProcessed} usuários processados com sucesso`;
 
         toast({
-          title: "Sincronização concluída",
-          description: `Sincronização concluída: ${accountSummary}, ${creditCardSummary}, ${unifiedSummary}. ${unifiedUsersSummary}. ${categorizationSummary}.`,
+          title: "✅ Sincronização de contas concluída",
+          description: `${accountSummary}, ${creditCardSummary}, ${unifiedSummary}. ${unifiedUsersSummary}.`,
         });
+
+        // Se há transações para categorizar, iniciar polling
+        if (categorizationQueued > 0) {
+          setCategorizationInProgress(true);
+          setCategorizationStatus({
+            isProcessing: true,
+            uncategorizedCount: response.unifiedTransactions?.totalTransactions ?? 0,
+            usersWithUncategorized: categorizationQueued,
+          });
+        }
       } else {
         toast({
           title: "Erro ao sincronizar todas as contas",
@@ -123,6 +193,99 @@ export default function SyncAllPage() {
                   Sincronização em andamento... Isso pode levar alguns minutos.
                 </p>
               </div>
+            )}
+
+            {categorizationInProgress && categorizationStatus && (
+              <Card className="border-blue-200 bg-blue-50">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-blue-600" />
+                    Categorização em andamento...
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span>Transações a categorizar</span>
+                      <span className="font-semibold">
+                        {categorizationStatus.uncategorizedCount} transações
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span>Usuários com categorização em andamento</span>
+                      <span className="font-semibold">
+                        {categorizationStatus.usersWithUncategorized}
+                      </span>
+                    </div>
+                  </div>
+                  
+                  <div className="text-center">
+                    <p className="text-xs text-blue-600">
+                      Aguardando conclusão da categorização...
+                    </p>
+                    <div className="mt-2 flex justify-center">
+                      <RefreshCw className="w-4 h-4 text-blue-600 animate-spin" />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {!syncing && !categorizationInProgress && syncResult && (
+              <Card className="border-green-200 bg-green-50">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-green-600" />
+                    Sincronização concluída com sucesso!
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span>Contas sincronizadas:</span>
+                      <span className="font-semibold">
+                        {syncResult.accounts.successful}/{syncResult.accounts.total}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Cartões sincronizados:</span>
+                      <span className="font-semibold">
+                        {syncResult.creditCards.successful}/{syncResult.creditCards.total}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Transações unificadas:</span>
+                      <span className="font-semibold">
+                        {syncResult.unifiedTransactions?.totalTransactions ?? 0}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Transações novas inseridas:</span>
+                      <span className="font-semibold">
+                        {syncResult.unifiedTransactions?.newTransactionsInserted ?? 0}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Usuários processados:</span>
+                      <span className="font-semibold">
+                        {syncResult.unifiedTransactions?.usersProcessed ?? 0}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Transações categorizadas:</span>
+                      <span className="font-semibold text-green-600">
+                        {syncResult.unifiedTransactions?.categorizedCount ?? 0} transações
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Jobs de categorização enfileirados:</span>
+                      <span className="font-semibold">
+                        {syncResult.unifiedTransactions?.categorizationQueued ?? 0}
+                      </span>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
             )}
           </CardContent>
         </Card>
