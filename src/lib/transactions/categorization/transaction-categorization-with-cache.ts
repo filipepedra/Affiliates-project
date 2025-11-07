@@ -263,15 +263,19 @@ export async function categorizeTransactionsBatch(
     }));
 
   // Buscar todas as categorias do cache em uma única query
-  const cachedCategories = await prisma.transactionCategory.findMany({
-    where: {
-      OR: cacheKeys.map(key => ({
-        transactionName: key.transactionName,
-        sourceType: key.sourceType,
-        creditDebitType: key.creditDebitType,
-      })),
-    },
-  });
+  // Evitar OR vazio que causaria erro no Prisma
+  const cachedCategories =
+    cacheKeys.length > 0
+      ? await prisma.transactionCategory.findMany({
+          where: {
+            OR: cacheKeys.map(key => ({
+              transactionName: key.transactionName,
+              sourceType: key.sourceType,
+              creditDebitType: key.creditDebitType,
+            })),
+          },
+        })
+      : [];
 
   // Criar Map para lookup O(1): key format = "transactionName|sourceType|creditDebitType"
   const cacheMap = new Map<string, string>(

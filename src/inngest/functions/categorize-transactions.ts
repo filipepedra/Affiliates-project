@@ -80,23 +80,26 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         }
       });
 
-      let updated = 0;
-      // Processar updates em batch, limitando a 3 categorias simultâneas para evitar pico de conexões
+      // Processar updates em batch, limitando a simultaneidade para evitar pico de conexões
+      const CATEGORY_UPDATE_CONCURRENCY = 3;
       const categories = Array.from(updatesByCategory.entries());
-      for (let i = 0; i < categories.length; i += 3) {
-        const batch = categories.slice(i, i + 3);
+      let updated = 0;
+      
+      for (let i = 0; i < categories.length; i += CATEGORY_UPDATE_CONCURRENCY) {
+        const batch = categories.slice(i, i + CATEGORY_UPDATE_CONCURRENCY);
         await Promise.all(
-          batch.map(async ([category, transactionIds]) => {
-            await prisma.unifiedTransactions.updateMany({
+          batch.map(([category, transactionIds]) =>
+            prisma.unifiedTransactions.updateMany({
               where: {
                 userId,
                 transactionId: { in: transactionIds },
               },
               data: { category },
-            });
-            updated += transactionIds.length;
-          })
+            })
+          )
         );
+        // Atualiza o contador de forma segura após o batch ser concluído
+        updated += batch.reduce((acc, [, ids]) => acc + ids.length, 0);
       }
 
       console.log(`✅ ${updated} transações categorizadas neste chunk`);

@@ -641,42 +641,71 @@ export async function syncUnifiedTransactionsForUsers(
       const uncategorizedCount = uncategorizedMap.get(userId) || 0;
       const categorizedCountForUser = categorizedMap.get(userId) || 0;
 
-      // Atualizar contadores (race condition aceitável para contadores)
-      summary.categorizedCount += categorizedCountForUser;
-      summary.totalTransactions += uncategorizedCount;
-
       if (uncategorizedCount > 0) {
         try {
           await inngest.send({
             name: "transaction/categorize.requested",
             data: { userId },
           });
-          return { success: true, userId, queued: true };
+          return {
+            success: true,
+            userId,
+            queued: true,
+            uncategorizedCount,
+            categorizedCountForUser,
+          };
         } catch (inngestError) {
           console.error(
             `❌ Error enqueuing categorization job for user ${userId}:`,
             inngestError instanceof Error ? inngestError.message : "Unknown error"
           );
-          return { success: false, userId, queued: false, error: inngestError };
+          return {
+            success: false,
+            userId,
+            queued: false,
+            uncategorizedCount,
+            categorizedCountForUser,
+            error: inngestError,
+          };
         }
       }
-      return { success: true, userId, queued: false };
+      return {
+        success: true,
+        userId,
+        queued: false,
+        uncategorizedCount,
+        categorizedCountForUser,
+      };
     } catch (error) {
       console.error(
         `❌ Error processing user ${userId}:`,
         error instanceof Error ? error.message : "Unknown error"
       );
-      return { success: false, userId, queued: false, error };
+      const uncategorizedCount = uncategorizedMap.get(userId) || 0;
+      const categorizedCountForUser = categorizedMap.get(userId) || 0;
+      return {
+        success: false,
+        userId,
+        queued: false,
+        uncategorizedCount,
+        categorizedCountForUser,
+        error,
+      };
     }
   });
 
   // Executar todas as promises em paralelo
   const results = await Promise.allSettled(enqueuePromises);
 
-  // Contar sucessos para summary.categorizationQueued
+  // Agregar contadores de forma segura após todas as promises resolverem
   results.forEach((result) => {
-    if (result.status === "fulfilled" && result.value.queued) {
-      summary.categorizationQueued += 1;
+    if (result.status === "fulfilled") {
+      const value = result.value;
+      summary.categorizedCount += value.categorizedCountForUser;
+      summary.totalTransactions += value.uncategorizedCount;
+      if (value.queued) {
+        summary.categorizationQueued += 1;
+      }
     }
   });
 
