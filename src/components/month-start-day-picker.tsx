@@ -119,11 +119,11 @@ export function MonthStartDayPicker({
 
       <Drawer open={isOpen} onOpenChange={setIsOpen}>
         <DrawerContent className="max-h-[80vh]">
-          <div className="px-4 pb-8 pt-8 md:px-[10%] lg:px-[17%]">
+          <div className="pb-8 pt-8">
             {/* Scrollable list container */}
             <div className="relative h-64 overflow-hidden">
               {/* Visual indicator for selected item - fixed at center */}
-              <div className="absolute left-4 right-4 md:left-[10%] md:right-[10%] lg:left-[17%] lg:right-[17%] top-[104px] z-10 pointer-events-none">
+              <div className="absolute left-0 right-0 top-[104px] z-10 pointer-events-none">
                 <div className="h-12 rounded-lg border-2 border-primary bg-primary/5" />
               </div>
               

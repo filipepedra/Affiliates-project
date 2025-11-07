@@ -46,12 +46,9 @@ export function MonthStartSettings() {
   };
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="space-y-4">
+    <div className="pb-9 space-y-6">
+      <div className="space-y-4 pt-0">
         <div>
-          <label className="text-sm font-medium mb-2 block">
-            Dia de início do mês
-          </label>
           <MonthStartDayPicker
             value={selectedDay}
             onChange={setSelectedDay}
@@ -67,10 +64,7 @@ export function MonthStartSettings() {
           />
         </div>
 
-        <div className="pt-4 border-t">
-          <p className="text-xs text-muted-foreground mb-4">
-            Dia atual: <span className="font-semibold">{String(selectedDay).padStart(2, "0")}</span>
-          </p>
+        <div>
           <Button
             onClick={handleSave}
             disabled={updateMutation.isPending || selectedDay === user?.monthStartDay}
