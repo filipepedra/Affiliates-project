@@ -2,6 +2,7 @@ import { format, subMonths } from "date-fns";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
+import { getCustomMonthPeriods } from "./transactions/date-utils";
 
 type PrismaTransactionSelection = Pick<
   Prisma.UnifiedTransactionsSelect,
@@ -32,9 +33,10 @@ export type UnifiedTransactionsView =
   (typeof UNIFIED_TRANSACTIONS_VIEWS)[number];
 
 export interface UnifiedTransactionsSummaryData {
-  monthlyTotals: Array<{ month: string; total: number }>;
+  monthlyTotals: Array<{ month: string; total: number; label: string }>;
   categoriesByMonth: Array<{
     month: string;
+    label: string;
     categories: Array<{ name: string; value: number }>;
   }>;
   overallCategories: Array<{ name: string; value: number }>;
@@ -253,14 +255,33 @@ export async function fetchUnifiedTransactions({
     );
   }
 
-  const sixMonthsAgo = subMonths(new Date(), 5);
-  const sixMonthsAgoStr = format(sixMonthsAgo, "yyyy-MM");
+  // Buscar monthStartDay do usuário
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { monthStartDay: true },
+  });
+  const monthStartDay = user?.monthStartDay || 1;
+
+  console.log(`[unified-transactions] userId: ${userId}, monthStartDay: ${monthStartDay}`);
+
+  // Criar períodos customizados (6 meses)
+  const periods = getCustomMonthPeriods(6, monthStartDay);
+  
+  console.log(`[unified-transactions] Períodos gerados:`, periods.map(p => ({
+    label: p.label,
+    key: p.key,
+    start: format(p.start, "dd/MM/yyyy"),
+    end: format(p.end, "dd/MM/yyyy"),
+  })));
+  
+  // Calcular data mínima para filtrar transações (6 meses atrás do primeiro período)
+  const sixMonthsAgo = periods[0]?.start || subMonths(new Date(), 5);
 
   const whereClause: Prisma.UnifiedTransactionsWhereInput = {
     ...baseWhere,
     creditDebitType,
-    monthYear: {
-      gte: sixMonthsAgoStr,
+    transactionDateTime: {
+      gte: sixMonthsAgo,
     },
   };
 
@@ -302,44 +323,58 @@ export async function fetchUnifiedTransactions({
     where: whereClause,
     select: {
       amount: true,
-      monthYear: true,
+      transactionDateTime: true,
       category: true,
     },
   });
 
+  // Inicializar estruturas de dados com os períodos
   const monthlyTotals: Record<string, number> = {};
   const categoriesByMonth: Record<string, Record<string, number>> = {};
   const overallCategories: Record<string, number> = {};
 
-  transactions.forEach(transaction => {
-    const month = transaction.monthYear;
-    const amount = Math.abs(transaction.amount);
-    const txnCategory = transaction.category || "Sem categoria";
-
-    monthlyTotals[month] = (monthlyTotals[month] || 0) + amount;
-
-    if (!categoriesByMonth[month]) {
-      categoriesByMonth[month] = {};
-    }
-    categoriesByMonth[month][txnCategory] =
-      (categoriesByMonth[month][txnCategory] || 0) + amount;
-
-    overallCategories[txnCategory] =
-      (overallCategories[txnCategory] || 0) + amount;
+  periods.forEach(period => {
+    monthlyTotals[period.key] = 0;
+    categoriesByMonth[period.key] = {};
   });
 
-  const monthlyData = Object.entries(monthlyTotals)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, total]) => ({ month, total }));
+  // Agrupar transações pelos períodos
+  transactions.forEach(transaction => {
+    const txDate = new Date(transaction.transactionDateTime);
+    
+    // Encontrar o período correto
+    const period = periods.find(p => txDate >= p.start && txDate <= p.end);
+    
+    if (period) {
+      const amount = Math.abs(transaction.amount);
+      const txnCategory = transaction.category || "Sem categoria";
+      
+      monthlyTotals[period.key] += amount;
+      
+      if (!categoriesByMonth[period.key][txnCategory]) {
+        categoriesByMonth[period.key][txnCategory] = 0;
+      }
+      categoriesByMonth[period.key][txnCategory] += amount;
+      
+      overallCategories[txnCategory] =
+        (overallCategories[txnCategory] || 0) + amount;
+    }
+  });
 
-  const categoriesByMonthData = Object.entries(categoriesByMonth)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, categories]) => ({
-      month,
-      categories: Object.entries(categories)
-        .map(([name, value]) => ({ name, value }))
-        .sort((a, b) => b.value - a.value),
-    }));
+  // Converter para arrays, mantendo a ordem dos períodos
+  const monthlyData = periods.map(period => ({
+    month: period.start.toISOString(),
+    label: period.label,
+    total: monthlyTotals[period.key] || 0,
+  }));
+
+  const categoriesByMonthData = periods.map(period => ({
+    month: period.start.toISOString(),
+    label: period.label,
+    categories: Object.entries(categoriesByMonth[period.key] || {})
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value),
+  }));
 
   const overallCategoriesData = Object.entries(overallCategories)
     .map(([name, value]) => ({ name, value }))

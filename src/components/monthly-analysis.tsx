@@ -1,7 +1,6 @@
 import { formatCurrency } from "@/lib/utils";
 import {
   format,
-  isSameMonth,
   subMonths,
   parseISO,
   startOfMonth,
@@ -15,10 +14,13 @@ import {
   ChartTooltip,
 } from "@/components/ui/chart";
 import { useEffect, useState } from "react";
-import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
 interface MonthlyAnalysisProps {
-  expenses: { date: Date | string; total: number | { amount: number } }[];
+  expenses: { 
+    date: Date | string; 
+    total: number | { amount: number };
+    label?: string; // Label do mês vindo do backend
+  }[];
   months?: number;
   type?: "expenses" | "gains" | "result";
   selectedMonth?: number;
@@ -29,73 +31,34 @@ interface MonthlyAnalysisProps {
   categoryMonthlyAverage?: number;
   categoryMonthTotal?: number;
   selectedCategoryColor?: string;
-  monthStartDay?: number;
 }
 
 function getLastXMonthsExpenses(
   expenses: MonthlyAnalysisProps["expenses"],
-  months: number,
-  monthStartDay?: number
+  months: number
 ) {
-  // Use custom month periods if monthStartDay is provided
-  if (monthStartDay && monthStartDay !== 1) {
-    const periods = getCustomMonthPeriods(months, monthStartDay);
-    const result = periods.map(period => ({
-      month: period.label,
-      total: 0,
-      periodStart: period.start,
-      periodEnd: period.end,
-    }));
-
-    expenses.forEach(expense => {
+  // O backend já retorna os dados agrupados pelos períodos customizados com o label correto
+  return expenses.map(expense => {
+    const total =
+      typeof expense.total === "number"
+        ? expense.total
+        : expense.total.amount || 0;
+    
+    // Usar o label do backend se disponível, caso contrário calcular
+    let monthLabel: string;
+    if (expense.label) {
+      monthLabel = expense.label;
+    } else {
       const expenseDate =
         typeof expense.date === "string" ? parseISO(expense.date) : expense.date;
-      
-      const periodIndex = result.findIndex(period => {
-        return (
-          expenseDate >= period.periodStart && expenseDate <= period.periodEnd
-        );
-      });
-
-      if (periodIndex !== -1) {
-        const total =
-          typeof expense.total === "number"
-            ? expense.total
-            : expense.total.amount || 0;
-        result[periodIndex].total += total;
-      }
-    });
-
-    return result.map(({ month, total }) => ({ month, total }));
-  }
-
-  // Default behavior: calendar months
-  const today = new Date();
-  const lastXMonths = Array.from({ length: months }, (_, i) => {
-    const date = subMonths(today, i);
+      monthLabel = format(startOfMonth(expenseDate), "MMMM", { locale: ptBR });
+    }
+    
     return {
-      month: format(startOfMonth(date), "MMMM", { locale: ptBR }),
-      total: 0,
+      month: monthLabel,
+      total,
     };
   });
-
-  expenses.forEach(expense => {
-    const expenseDate =
-      typeof expense.date === "string" ? parseISO(expense.date) : expense.date;
-    const index = lastXMonths.findIndex(monthData => {
-      const monthDate = subMonths(today, lastXMonths.indexOf(monthData));
-      return isSameMonth(expenseDate, monthDate);
-    });
-    if (index !== -1) {
-      const total =
-        typeof expense.total === "number"
-          ? expense.total
-          : expense.total.amount || 0;
-      lastXMonths[index].total += total;
-    }
-  });
-
-  return lastXMonths.reverse();
 }
 
 const getChartConfig = (type: "expenses" | "gains" | "result" = "expenses") =>
@@ -120,7 +83,6 @@ export function MonthlyAnalysis({
   categoryMonthlyAverage,
   categoryMonthTotal,
   selectedCategoryColor,
-  monthStartDay,
 }: MonthlyAnalysisProps) {
   const [isLargeScreen, setIsLargeScreen] = useState(false);
 
@@ -135,7 +97,7 @@ export function MonthlyAnalysis({
     return () => window.removeEventListener("resize", checkScreenSize);
   }, []);
 
-  const data = getLastXMonthsExpenses(expenses, months, monthStartDay);
+  const data = getLastXMonthsExpenses(expenses, months);
   console.log("MonthlyAnalysis", { data, expenses });
 
   // Calculate average of the first 5 months (excluding current month)

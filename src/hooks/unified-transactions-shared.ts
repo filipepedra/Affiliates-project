@@ -2,9 +2,10 @@ import { UseQueryResult, useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, subMonths } from "date-fns";
 
 export interface UnifiedTransactionData {
-  monthlyTotals: Array<{ month: string; total: number }>;
+  monthlyTotals: Array<{ month: string; total: number; label: string }>;
   categoriesByMonth: Array<{
     month: string;
+    label: string;
     categories: Array<{ name: string; value: number }>;
   }>;
   overallCategories: Array<{ name: string; value: number }>;
@@ -227,7 +228,7 @@ export function buildCategoryMonthlyData(
   categoryName: string | null
 ) {
   if (!categoryName || !aggregatedData) {
-    return [] as Array<{ date: string; total: number }>;
+    return [] as Array<{ date: string; total: number; label: string }>;
   }
 
   return aggregatedData.categoriesByMonth.map(monthData => {
@@ -236,6 +237,7 @@ export function buildCategoryMonthlyData(
     );
     return {
       date: monthData.month,
+      label: monthData.label,
       total: categoryData?.value || 0,
     };
   });
