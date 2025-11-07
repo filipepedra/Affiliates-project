@@ -15,6 +15,7 @@ import {
   ChartTooltip,
 } from "@/components/ui/chart";
 import { useEffect, useState } from "react";
+import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
 interface MonthlyAnalysisProps {
   expenses: { date: Date | string; total: number | { amount: number } }[];
@@ -28,12 +29,47 @@ interface MonthlyAnalysisProps {
   categoryMonthlyAverage?: number;
   categoryMonthTotal?: number;
   selectedCategoryColor?: string;
+  monthStartDay?: number;
 }
 
 function getLastXMonthsExpenses(
   expenses: MonthlyAnalysisProps["expenses"],
-  months: number
+  months: number,
+  monthStartDay?: number
 ) {
+  // Use custom month periods if monthStartDay is provided
+  if (monthStartDay && monthStartDay !== 1) {
+    const periods = getCustomMonthPeriods(months, monthStartDay);
+    const result = periods.map(period => ({
+      month: period.label,
+      total: 0,
+      periodStart: period.start,
+      periodEnd: period.end,
+    }));
+
+    expenses.forEach(expense => {
+      const expenseDate =
+        typeof expense.date === "string" ? parseISO(expense.date) : expense.date;
+      
+      const periodIndex = result.findIndex(period => {
+        return (
+          expenseDate >= period.periodStart && expenseDate <= period.periodEnd
+        );
+      });
+
+      if (periodIndex !== -1) {
+        const total =
+          typeof expense.total === "number"
+            ? expense.total
+            : expense.total.amount || 0;
+        result[periodIndex].total += total;
+      }
+    });
+
+    return result.map(({ month, total }) => ({ month, total }));
+  }
+
+  // Default behavior: calendar months
   const today = new Date();
   const lastXMonths = Array.from({ length: months }, (_, i) => {
     const date = subMonths(today, i);
@@ -84,6 +120,7 @@ export function MonthlyAnalysis({
   categoryMonthlyAverage,
   categoryMonthTotal,
   selectedCategoryColor,
+  monthStartDay,
 }: MonthlyAnalysisProps) {
   const [isLargeScreen, setIsLargeScreen] = useState(false);
 
@@ -98,7 +135,7 @@ export function MonthlyAnalysis({
     return () => window.removeEventListener("resize", checkScreenSize);
   }, []);
 
-  const data = getLastXMonthsExpenses(expenses, months);
+  const data = getLastXMonthsExpenses(expenses, months, monthStartDay);
   console.log("MonthlyAnalysis", { data, expenses });
 
   // Calculate average of the first 5 months (excluding current month)

@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { cpf } = body;
+    const { cpf, monthStartDay } = body;
 
     if (!cpf) {
       return new NextResponse("CPF is required", { status: 400 });
@@ -25,10 +25,25 @@ export async function POST(request: Request) {
       });
     }
 
+    // Validate monthStartDay if provided
+    if (monthStartDay !== undefined) {
+      if (
+        typeof monthStartDay !== "number" ||
+        monthStartDay < 1 ||
+        monthStartDay > 28
+      ) {
+        return new NextResponse(
+          "monthStartDay must be a number between 1 and 28",
+          { status: 400 }
+        );
+      }
+    }
+
     const data = {
       email: user.emailAddresses[0].emailAddress,
       name: user.fullName,
       cpf: cpf,
+      ...(monthStartDay !== undefined && { monthStartDay }),
     };
 
     // Use upsert to find or create the user

@@ -31,6 +31,8 @@ import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
@@ -100,6 +102,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const { isSyncingCreditCardTransactions, completedCreditCardTransactions } =
     useSyncCreditCardTransactionsHook();
   const { allTransactions } = useAllTransactionsHook();
+  const { user } = useCurrentUser();
+  const monthStartDay = user?.monthStartDay || 1;
 
   const [currentView, setCurrentView] = useState<
     "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
@@ -185,6 +189,39 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     : null;
 
   const monthlyResults = useMemo(() => {
+    // Use custom month periods if monthStartDay is not 1
+    if (monthStartDay !== 1) {
+      const periods = getCustomMonthPeriods(6, monthStartDay);
+      const result = periods.map(period => ({
+        date: period.start,
+        total: 0,
+        periodStart: period.start,
+        periodEnd: period.end,
+      }));
+
+      allTransactions.forEach(transaction => {
+        const transactionDate = new Date(transaction.dateTime);
+        const periodIndex = result.findIndex(period => {
+          return (
+            transactionDate >= period.periodStart &&
+            transactionDate <= period.periodEnd
+          );
+        });
+
+        if (periodIndex !== -1) {
+          const amount = transaction.amount;
+          if (transaction.creditDebitType === "CREDITO") {
+            result[periodIndex].total += amount;
+          } else if (transaction.creditDebitType === "DEBITO") {
+            result[periodIndex].total -= amount;
+          }
+        }
+      });
+
+      return result.map(({ date, total }) => ({ date, total }));
+    }
+
+    // Default behavior: calendar months
     const today = new Date();
     const last6Months = Array.from({ length: 6 }, (_, i) => {
       const date = subMonths(today, i);
@@ -212,7 +249,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
     const result = last6Months.reverse();
     return result;
-  }, [allTransactions]);
+  }, [allTransactions, monthStartDay]);
 
   const totalSyncs = (accounts?.length ?? 0) + (creditCards?.length ?? 0);
   const completedSyncs =
@@ -411,6 +448,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                 selectedExpenseCategory ? expenseCategoryMonthTotal : undefined
               }
               selectedCategoryColor={expenseCategoryColors?.progressColor}
+              monthStartDay={monthStartDay}
             />
           )}
 
@@ -510,6 +548,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                 selectedIncomeCategory ? incomeCategoryMonthTotal : undefined
               }
               selectedCategoryColor={incomeCategoryColors?.progressColor}
+              monthStartDay={monthStartDay}
             />
           )}
 
@@ -530,7 +569,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       ) : currentView === "resultado" ? (
         <>
           {monthlyResults.length > 0 && (
-            <MonthlyAnalysis expenses={monthlyResults} type="result" />
+            <MonthlyAnalysis
+              expenses={monthlyResults}
+              type="result"
+              monthStartDay={monthStartDay}
+            />
           )}
         </>
       ) : null}

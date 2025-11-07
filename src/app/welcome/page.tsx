@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { withAuth } from "@/hoc/withAuth";
 import { setupUser } from "@/lib/api";
 import { useUser } from "@clerk/nextjs";
@@ -14,21 +15,21 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
-  FormLabel,
   FormMessage,
 } from "@/components/ui/form";
 import { Spinner } from "@/components/ui/spinner";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { Layout } from "@/components/layout";
+import { MonthStartDayPicker } from "@/components/month-start-day-picker";
 
 const formSchema = z.object({
   cpf: z
@@ -37,19 +38,34 @@ const formSchema = z.object({
     .refine(val => val.replace(/[^0-9]/g, "").length === 11, {
       message: "CPF inválido",
     }),
+  monthStartDay: z.number().min(1).max(28).default(1).optional(),
 });
 
 type FormData = z.infer<typeof formSchema>;
 
 function WelcomePage() {
-  const { user: clerkUser, isLoaded } = useUser();
+  const { isLoaded } = useUser();
   const router = useRouter();
 
   const { user, isLoading } = useCurrentUser();
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
+    defaultValues: {
+      cpf: user?.cpf || "",
+      monthStartDay: user?.monthStartDay || 1,
+    },
   });
+
+  // Atualizar o formulário quando o usuário for carregado
+  useEffect(() => {
+    if (user) {
+      form.reset({
+        cpf: user.cpf || "",
+        monthStartDay: user.monthStartDay || 1,
+      });
+    }
+  }, [user, form]);
 
   const setupMutation = useMutation({
     mutationFn: setupUser,
@@ -58,9 +74,10 @@ function WelcomePage() {
     },
   });
 
-  const onSubmit = ({ cpf }: FormData) => {
+  const onSubmit = ({ cpf, monthStartDay }: FormData) => {
     setupMutation.mutate({
       cpf,
+      ...(monthStartDay && { monthStartDay }),
     });
   };
 
@@ -68,23 +85,21 @@ function WelcomePage() {
     return <Spinner fullscreen size="lg" />;
   }
 
-  if (user?.cpf) {
-    redirect("/conectar-banco");
-  }
+  // Temporariamente comentado para permitir visualização da página
+  // if (user?.cpf) {
+  //   redirect("/conectar-banco");
+  // }
 
   return (
     <Layout showTellerButton={false}>
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-center">
-            Bem-vindo ao Teller, {clerkUser?.fullName}
-          </CardTitle>
-          <CardDescription className="text-center text-pretty">
-            Precisamos do seu CPF para conseguir conectar sua conta com os seus
-            bancos.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+      <div className="mx-auto w-full max-w-md">
+        <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
+          <CardHeader className="text-center pt-8 p-0 md:p-6 md:pt-8">
+            <CardTitle className="text-center text-2xl mt-6 mb-9">
+              Bem-vindo ao Teller
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0 md:p-6 md:pt-0">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               <FormField
@@ -92,7 +107,6 @@ function WelcomePage() {
                 name="cpf"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>CPF</FormLabel>
                     <FormControl>
                       <InputMask
                         mask="999.999.999-99"
@@ -101,6 +115,38 @@ function WelcomePage() {
                         placeholder="Digite seu CPF"
                       />
                     </FormControl>
+                    <FormDescription className="text-xs text-muted-foreground text-pretty">
+                      Precisamos do seu CPF para conseguir conectar sua conta com os seus
+                      bancos.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="monthStartDay"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <MonthStartDayPicker
+                        value={field.value || 1}
+                        onChange={field.onChange}
+                        trigger={
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="w-full justify-start font-normal"
+                          >
+                            Dia {String(field.value || 1).padStart(2, "0")}
+                          </Button>
+                        }
+                      />
+                    </FormControl>
+                    <FormDescription className="text-xs text-muted-foreground text-pretty">
+                      Escolha qual dia será considerado como início do mês para seus relatórios financeiros.
+                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -127,6 +173,7 @@ function WelcomePage() {
           </Form>
         </CardContent>
       </Card>
+      </div>
     </Layout>
   );
 }

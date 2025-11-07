@@ -29,3 +29,45 @@ export async function GET() {
     return new NextResponse("Internal Error", { status: 500 });
   }
 }
+
+export async function PATCH(request: Request) {
+  try {
+    const { userId } = await auth();
+
+    if (!userId) {
+      return new NextResponse("Unauthorized", { status: 401 });
+    }
+
+    const body = await request.json();
+    const { monthStartDay } = body;
+
+    if (monthStartDay === undefined) {
+      return new NextResponse("monthStartDay is required", { status: 400 });
+    }
+
+    if (
+      typeof monthStartDay !== "number" ||
+      monthStartDay < 1 ||
+      monthStartDay > 28
+    ) {
+      return new NextResponse(
+        "monthStartDay must be a number between 1 and 28",
+        { status: 400 }
+      );
+    }
+
+    const user = await prisma.user.update({
+      where: {
+        clerkId: userId,
+      },
+      data: {
+        monthStartDay,
+      },
+    });
+
+    return NextResponse.json(serializeUser(user));
+  } catch (error) {
+    console.error("[USERS_PATCH]", error);
+    return new NextResponse("Internal Error", { status: 500 });
+  }
+}
