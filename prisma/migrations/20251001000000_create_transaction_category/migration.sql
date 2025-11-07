@@ -1,5 +1,5 @@
--- CreateTable
-CREATE TABLE "TransactionCategory" (
+-- CreateTable (idempotent: only creates if table doesn't exist)
+CREATE TABLE IF NOT EXISTS "TransactionCategory" (
     "id" TEXT NOT NULL,
     "transactionName" TEXT NOT NULL,
     "category" TEXT NOT NULL,
@@ -9,9 +9,8 @@ CREATE TABLE "TransactionCategory" (
     CONSTRAINT "TransactionCategory_pkey" PRIMARY KEY ("id")
 );
 
--- CreateIndex
-CREATE UNIQUE INDEX "TransactionCategory_transactionName_key" ON "TransactionCategory"("transactionName");
-
--- CreateIndex
-CREATE INDEX "TransactionCategory_transactionName_idx" ON "TransactionCategory"("transactionName");
+-- CreateIndex (idempotent: only creates if index doesn't exist)
+-- This unique index will be replaced by a composite unique index in subsequent migrations
+-- when sourceType and creditDebitType columns are added
+CREATE UNIQUE INDEX IF NOT EXISTS "TransactionCategory_transactionName_key" ON "TransactionCategory"("transactionName");
 
