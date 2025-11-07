@@ -9,7 +9,11 @@ import { SerializedUser } from "@/lib/serializers";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
-export function MonthStartSettings() {
+interface MonthStartSettingsProps {
+  onClose?: () => void;
+}
+
+export function MonthStartSettings({ onClose }: MonthStartSettingsProps) {
   const { user } = useCurrentUser();
   const queryClient = useQueryClient();
   const [selectedDay, setSelectedDay] = useState(user?.monthStartDay || 1);
@@ -31,6 +35,7 @@ export function MonthStartSettings() {
       queryClient.invalidateQueries({ queryKey: ["user"] });
       queryClient.invalidateQueries({ queryKey: ["unified-transactions"] });
       toast.success("Configuração salva com sucesso!");
+      onClose?.();
     },
     onError: (error) => {
       toast.error(

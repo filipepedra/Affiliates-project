@@ -146,7 +146,7 @@ export function UserNav() {
             </DrawerDescription>
           </DrawerHeader>
           <div className="overflow-auto max-h-[calc(90vh-80px)]">
-            <MonthStartSettings />
+            <MonthStartSettings onClose={() => setShowMonthStartSettings(false)} />
           </div>
         </DrawerContent>
       </Drawer>

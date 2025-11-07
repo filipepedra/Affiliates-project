@@ -262,17 +262,8 @@ export async function fetchUnifiedTransactions({
   });
   const monthStartDay = user?.monthStartDay || 1;
 
-  console.log(`[unified-transactions] userId: ${userId}, monthStartDay: ${monthStartDay}`);
-
   // Criar períodos customizados (6 meses)
   const periods = getCustomMonthPeriods(6, monthStartDay);
-  
-  console.log(`[unified-transactions] Períodos gerados:`, periods.map(p => ({
-    label: p.label,
-    key: p.key,
-    start: format(p.start, "dd/MM/yyyy"),
-    end: format(p.end, "dd/MM/yyyy"),
-  })));
   
   // Calcular data mínima para filtrar transações (6 meses atrás do primeiro período)
   const sixMonthsAgo = periods[0]?.start || subMonths(new Date(), 5);

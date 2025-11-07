@@ -150,21 +150,7 @@ export function getCustomMonthPeriods(
       const monthName = format(referenceDate, "MMMM", { locale: ptBR });
       const key = format(referenceDate, "yyyy-MM");
       
-      console.log(`[getCustomMonthPeriods] Incluindo período:`, {
-        label: monthName,
-        start: format(start, "dd/MM/yyyy"),
-        end: format(end, "dd/MM/yyyy"),
-        key,
-        monthStartDay,
-      });
-      
       periods.push({ start, end, label: monthName, key });
-    } else {
-      console.log(`[getCustomMonthPeriods] Pulando período (não começou):`, {
-        label: format(referenceDate, "MMMM", { locale: ptBR }),
-        start: format(start, "dd/MM/yyyy"),
-        today: format(today, "dd/MM/yyyy"),
-      });
     }
     
     i++;
@@ -175,6 +161,5 @@ export function getCustomMonthPeriods(
     }
   }
 
-  console.log(`[getCustomMonthPeriods] Total de períodos retornados: ${periods.length}`);
   return periods.reverse();
 }
