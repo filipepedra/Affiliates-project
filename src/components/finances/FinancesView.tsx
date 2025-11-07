@@ -31,6 +31,8 @@ import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
@@ -100,6 +102,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const { isSyncingCreditCardTransactions, completedCreditCardTransactions } =
     useSyncCreditCardTransactionsHook();
   const { allTransactions } = useAllTransactionsHook();
+  const { user } = useCurrentUser();
+  const monthStartDay = user?.monthStartDay || 1;
 
   const [currentView, setCurrentView] = useState<
     "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
@@ -121,6 +125,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       expenseData?.monthlyTotals.map(item => ({
         date: item.month,
         total: item.total,
+        label: item.label,
       })) || [],
     [expenseData]
   );
@@ -130,6 +135,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       incomeData?.monthlyTotals.map(item => ({
         date: item.month,
         total: item.total,
+        label: item.label,
       })) || [],
     [incomeData]
   );
@@ -185,34 +191,58 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     : null;
 
   const monthlyResults = useMemo(() => {
-    const today = new Date();
-    const last6Months = Array.from({ length: 6 }, (_, i) => {
-      const date = subMonths(today, i);
-      return {
-        date: startOfMonth(date),
-        total: 0,
-      };
-    });
+    const periods = getCustomMonthPeriods(6, monthStartDay);
+    const result = periods.map(period => ({
+      date: period.start,
+      label: period.label,
+      total: 0,
+      periodStart: period.start,
+      periodEnd: period.end,
+    }));
 
     allTransactions.forEach(transaction => {
       const transactionDate = new Date(transaction.dateTime);
-      const monthIndex = last6Months.findIndex(monthData =>
-        isSameMonth(transactionDate, monthData.date)
-      );
+      const periodIndex = result.findIndex(period => {
+        return (
+          transactionDate >= period.periodStart &&
+          transactionDate <= period.periodEnd
+        );
+      });
 
-      if (monthIndex !== -1) {
+      if (periodIndex !== -1) {
         const amount = transaction.amount;
         if (transaction.creditDebitType === "CREDITO") {
-          last6Months[monthIndex].total += amount;
+          result[periodIndex].total += amount;
         } else if (transaction.creditDebitType === "DEBITO") {
-          last6Months[monthIndex].total -= amount;
+          result[periodIndex].total -= amount;
         }
       }
     });
 
-    const result = last6Months.reverse();
-    return result;
-  }, [allTransactions]);
+    return result.map(({ date, label, total }) => ({ date, label, total }));
+  }, [allTransactions, monthStartDay]);
+
+  // Calculate total expenses for the selected month
+  const selectedMonthExpenseTotal = useMemo(() => {
+    if (!selectedExpenseCategories || selectedExpenseCategories.length === 0) {
+      return 0;
+    }
+    return selectedExpenseCategories.reduce(
+      (sum, category) => sum + category.value,
+      0
+    );
+  }, [selectedExpenseCategories]);
+
+  // Calculate total income for the selected month
+  const selectedMonthIncomeTotal = useMemo(() => {
+    if (!selectedIncomeCategories || selectedIncomeCategories.length === 0) {
+      return 0;
+    }
+    return selectedIncomeCategories.reduce(
+      (sum, category) => sum + category.value,
+      0
+    );
+  }, [selectedIncomeCategories]);
 
   const totalSyncs = (accounts?.length ?? 0) + (creditCards?.length ?? 0);
   const completedSyncs =
@@ -415,12 +445,18 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           )}
 
           <div className="space-y-4">
-            <CategoryList
-              categories={selectedExpenseCategories}
-              type="expenses"
-              onCategoryClick={handleExpenseCategoryClick}
-              selectedCategory={selectedExpenseCategory}
-            />
+            {selectedMonthExpenseTotal === 0 ? (
+              <div className="flex items-center justify-center py-12">
+                <p className="text-muted-foreground">Ainda não há gastos</p>
+              </div>
+            ) : (
+              <CategoryList
+                categories={selectedExpenseCategories}
+                type="expenses"
+                onCategoryClick={handleExpenseCategoryClick}
+                selectedCategory={selectedExpenseCategory}
+              />
+            )}
             {selectedExpenseCategory && (
               <CategoryTransactionList
                 transactions={expenseCategoryTransactions}
@@ -514,12 +550,18 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           )}
 
           <div className="space-y-4">
-            <CategoryList
-              categories={selectedIncomeCategories}
-              type="income"
-              onCategoryClick={handleIncomeCategoryClick}
-              selectedCategory={selectedIncomeCategory}
-            />
+            {selectedMonthIncomeTotal === 0 ? (
+              <div className="flex items-center justify-center py-12">
+                <p className="text-muted-foreground">Ainda não há entradas</p>
+              </div>
+            ) : (
+              <CategoryList
+                categories={selectedIncomeCategories}
+                type="income"
+                onCategoryClick={handleIncomeCategoryClick}
+                selectedCategory={selectedIncomeCategory}
+              />
+            )}
             {selectedIncomeCategory && (
               <CategoryTransactionList
                 transactions={incomeCategoryTransactions}
@@ -530,7 +572,10 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       ) : currentView === "resultado" ? (
         <>
           {monthlyResults.length > 0 && (
-            <MonthlyAnalysis expenses={monthlyResults} type="result" />
+            <MonthlyAnalysis
+              expenses={monthlyResults}
+              type="result"
+            />
           )}
         </>
       ) : null}

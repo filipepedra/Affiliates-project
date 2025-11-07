@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
+import { monthStartDaySchema } from "@/lib/validations/user";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,44 @@ export async function GET() {
     return NextResponse.json(serializeUser(user));
   } catch (error) {
     console.error("[USERS_GET]", error);
+    return new NextResponse("Internal Error", { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const { userId } = await auth();
+
+    if (!userId) {
+      return new NextResponse("Unauthorized", { status: 401 });
+    }
+
+    const body = await request.json();
+    const { monthStartDay } = body;
+
+    const validationResult = monthStartDaySchema.safeParse(monthStartDay);
+    if (!validationResult.success) {
+      return new NextResponse(
+        validationResult.error.errors[0]?.message ||
+          "monthStartDay must be a number between 1 and 28",
+        { status: 400 }
+      );
+    }
+
+    const validatedMonthStartDay = validationResult.data;
+
+    const user = await prisma.user.update({
+      where: {
+        clerkId: userId,
+      },
+      data: {
+        monthStartDay: validatedMonthStartDay,
+      },
+    });
+
+    return NextResponse.json(serializeUser(user));
+  } catch (error) {
+    console.error("[USERS_PATCH]", error);
     return new NextResponse("Internal Error", { status: 500 });
   }
 }
