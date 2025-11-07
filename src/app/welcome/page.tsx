@@ -85,10 +85,9 @@ function WelcomePage() {
     return <Spinner fullscreen size="lg" />;
   }
 
-  // Temporariamente comentado para permitir visualização da página
-  // if (user?.cpf) {
-  //   redirect("/conectar-banco");
-  // }
+  if (user?.cpf) {
+    redirect("/conectar-banco");
+  }
 
   return (
     <Layout showTellerButton={false}>
