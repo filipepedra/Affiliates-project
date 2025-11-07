@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
+import { monthStartDaySchema } from "@/lib/validations/user";
 
 export const dynamic = "force-dynamic";
 
@@ -41,27 +42,23 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const { monthStartDay } = body;
 
-    if (monthStartDay === undefined) {
-      return new NextResponse("monthStartDay is required", { status: 400 });
-    }
-
-    if (
-      typeof monthStartDay !== "number" ||
-      monthStartDay < 1 ||
-      monthStartDay > 28
-    ) {
+    const validationResult = monthStartDaySchema.safeParse(monthStartDay);
+    if (!validationResult.success) {
       return new NextResponse(
-        "monthStartDay must be a number between 1 and 28",
+        validationResult.error.errors[0]?.message ||
+          "monthStartDay must be a number between 1 and 28",
         { status: 400 }
       );
     }
+
+    const validatedMonthStartDay = validationResult.data;
 
     const user = await prisma.user.update({
       where: {
         clerkId: userId,
       },
       data: {
-        monthStartDay,
+        monthStartDay: validatedMonthStartDay,
       },
     });
 

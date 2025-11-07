@@ -2,6 +2,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
+import { optionalMonthStartDaySchema } from "@/lib/validations/user";
 
 export async function POST(request: Request) {
   try {
@@ -26,24 +27,28 @@ export async function POST(request: Request) {
     }
 
     // Validate monthStartDay if provided
+    let validatedMonthStartDay: number | undefined = undefined;
     if (monthStartDay !== undefined) {
-      if (
-        typeof monthStartDay !== "number" ||
-        monthStartDay < 1 ||
-        monthStartDay > 28
-      ) {
+      const validationResult = optionalMonthStartDaySchema.safeParse(
+        monthStartDay
+      );
+      if (!validationResult.success) {
         return new NextResponse(
-          "monthStartDay must be a number between 1 and 28",
+          validationResult.error.errors[0]?.message ||
+            "monthStartDay must be a number between 1 and 28",
           { status: 400 }
         );
       }
+      validatedMonthStartDay = validationResult.data;
     }
 
     const data = {
       email: user.emailAddresses[0].emailAddress,
       name: user.fullName,
       cpf: cpf,
-      ...(monthStartDay !== undefined && { monthStartDay }),
+      ...(validatedMonthStartDay !== undefined && {
+        monthStartDay: validatedMonthStartDay,
+      }),
     };
 
     // Use upsert to find or create the user

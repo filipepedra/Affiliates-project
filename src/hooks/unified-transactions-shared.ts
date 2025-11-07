@@ -1,5 +1,6 @@
 import { UseQueryResult, useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, subMonths } from "date-fns";
+import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
 export interface UnifiedTransactionData {
   monthlyTotals: Array<{ month: string; total: number; label: string }>;
@@ -126,6 +127,7 @@ interface CategoryTransactionsFactoryParams<TTransaction> {
     userId?: string;
   }) => boolean;
   getTransactionDate: (transaction: TTransaction) => Date | string | null;
+  getMonthStartDay?: () => number; // Function to get monthStartDay (defaults to 1)
 }
 
 export function createCategoryTransactionsHook<TTransaction>({
@@ -134,6 +136,7 @@ export function createCategoryTransactionsHook<TTransaction>({
   fetcher,
   getEnabled,
   getTransactionDate,
+  getMonthStartDay,
 }: CategoryTransactionsFactoryParams<TTransaction>) {
   return function useCategoryTransactions(
     type: "expenses" | "income",
@@ -187,11 +190,24 @@ export function createCategoryTransactionsHook<TTransaction>({
       monthIndex
     );
 
-    const transactionsForMonth = filterTransactionsByMonth(
-      transactionsQuery.data,
-      monthIndex,
-      getTransactionDate
-    );
+    // Use custom periods if getMonthStartDay is provided, otherwise fall back to calendar months
+    // getMonthStartDay is a function that can use hooks, so we call it here inside the hook
+    const monthStartDay = getMonthStartDay ? getMonthStartDay() : 1;
+    const periods = getCustomMonthPeriods(6, monthStartDay);
+    const period = periods[monthIndex];
+
+    const transactionsForMonth = period
+      ? filterTransactionsByCustomPeriod(
+          transactionsQuery.data,
+          period.start,
+          period.end,
+          getTransactionDate
+        )
+      : filterTransactionsByMonth(
+          transactionsQuery.data,
+          monthIndex,
+          getTransactionDate
+        );
 
     return {
       transactions: transactionsForMonth,
@@ -309,5 +325,35 @@ export function filterTransactionsByMonth<T>(
     }
 
     return format(date, "yyyy-MM") === monthYear;
+  });
+}
+
+/**
+ * Filter transactions by a custom month period (start and end dates)
+ */
+export function filterTransactionsByCustomPeriod<T>(
+  transactions: T[] | undefined,
+  periodStart: Date,
+  periodEnd: Date,
+  getDate: (transaction: T) => Date | string | null
+) {
+  if (!transactions?.length) {
+    return [] as T[];
+  }
+
+  return transactions.filter(transaction => {
+    const dateOrString = getDate(transaction);
+    if (!dateOrString) {
+      return false;
+    }
+
+    const date =
+      typeof dateOrString === "string" ? new Date(dateOrString) : dateOrString;
+
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+      return false;
+    }
+
+    return date >= periodStart && date <= periodEnd;
   });
 }

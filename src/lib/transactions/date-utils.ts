@@ -155,8 +155,9 @@ export function getCustomMonthPeriods(
     
     i++;
     
-    // Limite de segurança para evitar loop infinito (buscar no máximo 12 meses para trás)
-    if (i > 12) {
+    // Limite de segurança para evitar loop infinito
+    // O limite é baseado no parâmetro `months` para acomodar valores maiores
+    if (i > months + 12) {
       break;
     }
   }

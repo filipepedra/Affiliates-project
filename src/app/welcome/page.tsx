@@ -65,7 +65,7 @@ function WelcomePage() {
         monthStartDay: user.monthStartDay || 1,
       });
     }
-  }, [user, form]);
+  }, [user, form.reset]);
 
   const setupMutation = useMutation({
     mutationFn: setupUser,

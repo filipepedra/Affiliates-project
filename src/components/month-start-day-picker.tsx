@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Drawer,
   DrawerContent,
@@ -61,7 +61,16 @@ export function MonthStartDayPicker({
         });
       });
     }
-  }, [isOpen]);
+  }, [isOpen, value]);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
 
   const handleSelect = (day: number) => {
     onChange(day);
@@ -78,7 +87,21 @@ export function MonthStartDayPicker({
     }
   };
 
-  const handleScroll = () => {
+  // Debounce onChange to avoid excessive updates during scrolling
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const debouncedOnChange = useCallback(
+    (day: number) => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+      timeoutRef.current = setTimeout(() => {
+        onChange(day);
+      }, 150);
+    },
+    [onChange]
+  );
+
+  const handleScroll = useCallback(() => {
     if (!scrollContainerRef.current) return;
 
     const container = scrollContainerRef.current;
@@ -104,10 +127,10 @@ export function MonthStartDayPicker({
     if (closestItem) {
       const day = parseInt(closestItem.element.dataset.day || "1");
       if (day !== value) {
-        onChange(day);
+        debouncedOnChange(day);
       }
     }
-  };
+  }, [value, debouncedOnChange]);
 
   return (
     <>
