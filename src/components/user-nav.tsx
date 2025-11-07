@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useUser, useClerk } from "@clerk/nextjs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -10,13 +11,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Settings, LogOut, User, Unplug, Headphones } from "lucide-react";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerDescription,
+} from "@/components/ui/drawer";
+import { Settings, LogOut, Unplug, Headphones, Calendar } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { MonthStartSettings } from "@/components/month-start-settings";
 
 export function UserNav() {
   const { user } = useUser();
   const { signOut, openUserProfile } = useClerk();
   const router = useRouter();
+  const [showMonthStartSettings, setShowMonthStartSettings] = useState(false);
 
   if (!user) return null;
 
@@ -39,28 +49,16 @@ export function UserNav() {
     );
   };
 
+  const handleMonthStart = () => {
+    setShowMonthStartSettings(true);
+  };
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="relative h-8 w-8 rounded-full">
-          <Avatar className="h-8 w-8">
-            <AvatarImage src={user.imageUrl} alt={user.fullName || ""} />
-            <AvatarFallback>
-              {user.firstName?.charAt(0) ||
-                user.emailAddresses[0]?.emailAddress.charAt(0) ||
-                "U"}
-            </AvatarFallback>
-          </Avatar>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        className="pt-9 pb-4 px-6 min-w-[250px] rounded-xl"
-        align="end"
-        forceMount
-      >
-        <DropdownMenuLabel className="font-normal">
-          <div className="flex flex-col items-center space-y-3 text-center pb-2">
-            <Avatar className="h-16 w-16">
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button className="relative h-8 w-8 rounded-full">
+            <Avatar className="h-8 w-8">
               <AvatarImage src={user.imageUrl} alt={user.fullName || ""} />
               <AvatarFallback>
                 {user.firstName?.charAt(0) ||
@@ -68,49 +66,90 @@ export function UserNav() {
                   "U"}
               </AvatarFallback>
             </Avatar>
-            <div className="flex flex-col space-y-1.5">
-              <p className="text-base font-medium leading-none">
-                {user.fullName || user.firstName || "Usuário"}
-              </p>
-              <p className="text-xs leading-none text-muted-foreground">
-                {user.primaryEmailAddress?.emailAddress}
-              </p>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          className="pt-9 pb-4 px-6 min-w-[250px] rounded-xl"
+          align="end"
+          forceMount
+        >
+          <DropdownMenuLabel className="font-normal">
+            <div className="flex flex-col items-center space-y-3 text-center pb-2">
+              <Avatar className="h-16 w-16">
+                <AvatarImage src={user.imageUrl} alt={user.fullName || ""} />
+                <AvatarFallback>
+                  {user.firstName?.charAt(0) ||
+                    user.emailAddresses[0]?.emailAddress.charAt(0) ||
+                    "U"}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex flex-col space-y-1.5">
+                <p className="text-base font-medium leading-none">
+                  {user.fullName || user.firstName || "Usuário"}
+                </p>
+                <p className="text-xs leading-none text-muted-foreground">
+                  {user.primaryEmailAddress?.emailAddress}
+                </p>
+              </div>
             </div>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={handleManageAccount}
+            className="cursor-pointer py-3"
+          >
+            <Settings className="mr-2 h-4 w-4" />
+            <span>Gerenciar conta</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={handleOpenFinance}
+            className="cursor-pointer py-3"
+          >
+            <Unplug className="mr-2 h-4 w-4" />
+            <span>Conexões bancos</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={handleMonthStart}
+            className="cursor-pointer py-3"
+          >
+            <Calendar className="mr-2 h-4 w-4" />
+            <span>Início do mês</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={handleSupport}
+            className="cursor-pointer py-3"
+          >
+            <Headphones className="mr-2 h-4 w-4" />
+            <span>Suporte</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={handleSignOut}
+            className="cursor-pointer py-3"
+          >
+            <LogOut className="mr-2 h-4 w-4" />
+            <span>Sair</span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Drawer open={showMonthStartSettings} onOpenChange={setShowMonthStartSettings}>
+        <DrawerContent className="max-h-[90vh]">
+          <DrawerHeader className="pt-9 text-center">
+            <DrawerTitle className="pb-6 text-center">Início do mês</DrawerTitle>
+            <DrawerDescription className="text-left">
+              Configure qual dia do mês será considerado como início para seus
+              relatórios financeiros
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="overflow-auto max-h-[calc(90vh-80px)]">
+            <MonthStartSettings onClose={() => setShowMonthStartSettings(false)} />
           </div>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={handleManageAccount}
-          className="cursor-pointer py-3"
-        >
-          <Settings className="mr-2 h-4 w-4" />
-          <span>Gerenciar conta</span>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={handleOpenFinance}
-          className="cursor-pointer py-3"
-        >
-          <Unplug className="mr-2 h-4 w-4" />
-          <span>Conexões bancos</span>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={handleSupport}
-          className="cursor-pointer py-3"
-        >
-          <Headphones className="mr-2 h-4 w-4" />
-          <span>Suporte</span>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={handleSignOut}
-          className="cursor-pointer py-3"
-        >
-          <LogOut className="mr-2 h-4 w-4" />
-          <span>Sair</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </DrawerContent>
+      </Drawer>
+    </>
   );
 }

@@ -35,6 +35,7 @@ function buildAdminEndpoint(path: string, query: string) {
 
 export type SetupUserData = {
   cpf: string;
+  monthStartDay?: number;
   email?: string;
   name?: string;
 };

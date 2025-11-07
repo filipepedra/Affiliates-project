@@ -11,6 +11,7 @@ export const UserSchema = z
     createdAt: z.date(),
     updatedAt: z.date(),
     accessLevel: z.nativeEnum(AccessLevel),
+    monthStartDay: z.number().min(1).max(28).default(1),
   })
   .transform(user => ({
     id: user.id,
@@ -22,6 +23,7 @@ export const UserSchema = z
     updatedAt: user.updatedAt,
     cpfNumbers: user.cpf.replace(/\D/g, ""),
     accessLevel: user.accessLevel,
+    monthStartDay: user.monthStartDay,
   }));
 
 export type SerializedUser = z.infer<typeof UserSchema>;

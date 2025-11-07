@@ -2,6 +2,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
+import { optionalMonthStartDaySchema } from "@/lib/validations/user";
 
 export async function POST(request: Request) {
   try {
@@ -11,7 +12,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { cpf } = body;
+    const { cpf, monthStartDay } = body;
 
     if (!cpf) {
       return new NextResponse("CPF is required", { status: 400 });
@@ -25,10 +26,29 @@ export async function POST(request: Request) {
       });
     }
 
+    // Validate monthStartDay if provided
+    let validatedMonthStartDay: number | undefined = undefined;
+    if (monthStartDay !== undefined) {
+      const validationResult = optionalMonthStartDaySchema.safeParse(
+        monthStartDay
+      );
+      if (!validationResult.success) {
+        return new NextResponse(
+          validationResult.error.errors[0]?.message ||
+            "monthStartDay must be a number between 1 and 28",
+          { status: 400 }
+        );
+      }
+      validatedMonthStartDay = validationResult.data;
+    }
+
     const data = {
       email: user.emailAddresses[0].emailAddress,
       name: user.fullName,
       cpf: cpf,
+      ...(validatedMonthStartDay !== undefined && {
+        monthStartDay: validatedMonthStartDay,
+      }),
     };
 
     // Use upsert to find or create the user

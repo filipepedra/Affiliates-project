@@ -1,6 +1,8 @@
+import { useMemo } from "react";
 import axios from "axios";
 import { createCategoryTransactionsHook } from "./unified-transactions-shared";
 import { useUnifiedTransactions } from "./use-unified-transactions";
+import { useCurrentUser } from "./use-current-user";
 
 export interface CategoryTransaction {
   id: string;
@@ -45,24 +47,61 @@ interface CategoryTransactionsResponse {
   error?: string;
 }
 
-export const useCategoryTransactions =
-  createCategoryTransactionsHook<CategoryTransaction>({
-    useAggregatedHook: useUnifiedTransactions,
-    buildQueryKey: ({ creditDebitType, categoryName }) => [
-      "category-transactions",
-      creditDebitType,
-      categoryName ?? "",
-    ],
-    fetcher: async ({ creditDebitType, categoryName }) => {
-      const response = await axios.get<CategoryTransactionsResponse>(
-        `/api/unified-transactions?type=${creditDebitType}&category=${encodeURIComponent(categoryName)}`
-      );
+const categoryTransactionsHookFactory = createCategoryTransactionsHook<CategoryTransaction>({
+  useAggregatedHook: useUnifiedTransactions,
+  buildQueryKey: ({ creditDebitType, categoryName }) => [
+    "category-transactions",
+    creditDebitType,
+    categoryName ?? "",
+  ],
+  fetcher: async ({ creditDebitType, categoryName }) => {
+    const response = await axios.get<CategoryTransactionsResponse>(
+      `/api/unified-transactions?type=${creditDebitType}&category=${encodeURIComponent(categoryName)}`
+    );
 
-      if (!response.data.success) {
-        throw new Error(response.data.error || "Erro ao buscar transações");
-      }
+    if (!response.data.success) {
+      throw new Error(response.data.error || "Erro ao buscar transações");
+    }
 
-      return response.data.data.transactions.map(normalizeCategoryTransaction);
-    },
-    getTransactionDate: transaction => transaction.transactionDateTime,
-  });
+    return response.data.data.transactions.map(normalizeCategoryTransaction);
+  },
+  getTransactionDate: transaction => transaction.transactionDateTime,
+});
+
+// Export a wrapper that adds getMonthStartDay
+export function useCategoryTransactions(
+  type: "expenses" | "income",
+  monthIndex: number,
+  categoryName: string | null
+) {
+  const { user } = useCurrentUser();
+  
+  // Create hook with getMonthStartDay using useMemo to avoid recreating on every render
+  const hookWithMonthStart = useMemo(
+    () =>
+      createCategoryTransactionsHook<CategoryTransaction>({
+        useAggregatedHook: useUnifiedTransactions,
+        buildQueryKey: ({ creditDebitType, categoryName }) => [
+          "category-transactions",
+          creditDebitType,
+          categoryName ?? "",
+        ],
+        fetcher: async ({ creditDebitType, categoryName }) => {
+          const response = await axios.get<CategoryTransactionsResponse>(
+            `/api/unified-transactions?type=${creditDebitType}&category=${encodeURIComponent(categoryName)}`
+          );
+
+          if (!response.data.success) {
+            throw new Error(response.data.error || "Erro ao buscar transações");
+          }
+
+          return response.data.data.transactions.map(normalizeCategoryTransaction);
+        },
+        getTransactionDate: transaction => transaction.transactionDateTime,
+        getMonthStartDay: () => user?.monthStartDay || 1,
+      }),
+    [user?.monthStartDay]
+  );
+
+  return hookWithMonthStart(type, monthIndex, categoryName);
+}
