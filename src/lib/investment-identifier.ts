@@ -25,6 +25,7 @@ export interface UnifiedTransaction {
   bankName?: string | null;
   sameHolder: boolean;
   partiePersonType?: string | null;
+  partieCnpjCpf?: string | null;
   monthYear: string;
   dayOfWeek: number;
   amountAbs: number;

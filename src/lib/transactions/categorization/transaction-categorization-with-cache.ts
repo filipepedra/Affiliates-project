@@ -49,6 +49,7 @@ export type CategorizableTransaction = {
   // Campos específicos de conta
   transactionType?: string | null;
   currency?: string;
+  partieCnpjCpf?: string | null;
 };
 
 // Estatísticas de progresso (variável interna)
@@ -197,7 +198,7 @@ export async function categorizeTransaction(
       tx.creditDebitType,
       tx.transactionType || "",
       tx.currency,
-      "" // partieCnpjCpf - pode ser melhorado depois
+      tx.partieCnpjCpf || ""
     );
   }
 
