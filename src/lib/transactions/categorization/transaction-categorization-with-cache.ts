@@ -114,7 +114,8 @@ export async function saveCategoryToCache(
  */
 export async function categorizeTransaction(
   tx: CategorizableTransaction,
-  verbose = false
+  verbose = false,
+  cacheMap?: Map<string, string>
 ): Promise<string | null> {
   stats.processed++;
 
@@ -137,11 +138,24 @@ export async function categorizeTransaction(
   }
 
   // Regra 2: Verificar cache primeiro
-  const cachedCategory = await getCachedCategory(
-    tx.transactionName,
-    tx.sourceType,
-    tx.creditDebitType
-  );
+  const cacheKey = `${tx.transactionName}|${tx.sourceType}|${tx.creditDebitType}`;
+  let cachedCategory: string | null = null;
+
+  if (cacheMap) {
+    // Usar cacheMap fornecido (batch lookup)
+    cachedCategory = cacheMap.get(cacheKey) || null;
+    if (cachedCategory) {
+      stats.cacheHits++;
+    }
+  } else {
+    // Fallback para query individual (compatibilidade retroativa)
+    cachedCategory = await getCachedCategory(
+      tx.transactionName,
+      tx.sourceType,
+      tx.creditDebitType
+    );
+  }
+
   if (cachedCategory) {
     // ========== VERBOSE LOG: Cache hit ==========
     if (verbose) {
@@ -190,22 +204,16 @@ export async function categorizeTransaction(
 
   const category = result?.categoryName || null;
 
-  if (category) {
-    await saveCategoryToCache(
-      tx.transactionName,
-      tx.sourceType,
-      tx.creditDebitType,
-      category
-    );
+  // Não salvar no cache aqui - será feito em batch no final
+  // Apenas retornar a categoria
 
-    // ========== VERBOSE LOG: Resultado da categorização ==========
-    if (verbose) {
-      console.log(
-        `   ✓ [${tx.sourceType}/${tx.creditDebitType}] Categorizado como: ${category}`
-      );
-    }
-    // ==============================================================
+  // ========== VERBOSE LOG: Resultado da categorização ==========
+  if (verbose && category) {
+    console.log(
+      `   ✓ [${tx.sourceType}/${tx.creditDebitType}] Categorizado como: ${category}`
+    );
   }
+  // ==============================================================
 
   return category;
 }
@@ -233,7 +241,7 @@ export async function categorizeTransactionsBatch(
 ): Promise<CategorizationResult> {
   const { verbose = false } = options;
   const BATCH_SIZE = 400;
-  const CONCURRENT_LIMIT = 10; // Máximo de transações processadas simultaneamente (seguro para pool de 17 conexões)
+  const CONCURRENT_LIMIT = 20; // Máximo de transações processadas simultaneamente (otimizado com batch operations, pool de 20 conexões)
   const categoryMap = new Map<string, string | null>();
 
   // Inicializar estatísticas
@@ -245,6 +253,51 @@ export async function categorizeTransactionsBatch(
     llmCalls: 0,
     startTime: Date.now(),
   };
+
+  // ========== BATCH CACHE LOOKUP: Buscar todas as categorias do cache de uma vez ==========
+  const cacheKeys = transactions
+    .filter(tx => !tx.isInvestment && !tx.sameHolder && !tx.isBillPayment)
+    .map(tx => ({
+      transactionName: tx.transactionName,
+      sourceType: tx.sourceType,
+      creditDebitType: tx.creditDebitType,
+    }));
+
+  // Buscar todas as categorias do cache em uma única query
+  // Evitar OR vazio que causaria erro no Prisma
+  const cachedCategories =
+    cacheKeys.length > 0
+      ? await prisma.transactionCategory.findMany({
+          where: {
+            OR: cacheKeys.map(key => ({
+              transactionName: key.transactionName,
+              sourceType: key.sourceType,
+              creditDebitType: key.creditDebitType,
+            })),
+          },
+        })
+      : [];
+
+  // Criar Map para lookup O(1): key format = "transactionName|sourceType|creditDebitType"
+  const cacheMap = new Map<string, string>(
+    cachedCategories.map(c => [
+      `${c.transactionName}|${c.sourceType}|${c.creditDebitType}`,
+      c.category,
+    ])
+  );
+
+  if (verbose && cacheMap.size > 0) {
+    console.log(`📦 Cache batch lookup: ${cacheMap.size} categorias encontradas`);
+  }
+
+  // Array para acumular novas categorias que serão salvas em batch no final
+  const newCacheEntries: Array<{
+    transactionName: string;
+    sourceType: string;
+    creditDebitType: string;
+    category: string;
+  }> = [];
+  // ========================================================================================
 
   // ========== VERBOSE LOG: Cabeçalho inicial ==========
   if (verbose) {
@@ -275,10 +328,29 @@ export async function categorizeTransactionsBatch(
     for (let j = 0; j < batch.length; j += CONCURRENT_LIMIT) {
       const chunk = batch.slice(j, j + CONCURRENT_LIMIT);
       const chunkResults = await Promise.all(
-        chunk.map(async tx => ({
-          id: tx.transactionId,
-          category: await categorizeTransaction(tx, verbose),
-        }))
+        chunk.map(async tx => {
+          const category = await categorizeTransaction(tx, verbose, cacheMap);
+          
+          // Se categoria foi encontrada e não está no cache, adicionar para salvar em batch
+          if (category) {
+            const cacheKey = `${tx.transactionName}|${tx.sourceType}|${tx.creditDebitType}`;
+            if (!cacheMap.has(cacheKey)) {
+              newCacheEntries.push({
+                transactionName: tx.transactionName,
+                sourceType: tx.sourceType,
+                creditDebitType: tx.creditDebitType,
+                category: category,
+              });
+              // Adicionar ao cacheMap para evitar duplicatas
+              cacheMap.set(cacheKey, category);
+            }
+          }
+          
+          return {
+            id: tx.transactionId,
+            category: category,
+          };
+        })
       );
       results.push(...chunkResults);
     }
@@ -308,6 +380,18 @@ export async function categorizeTransactionsBatch(
     }
     // ====================================================
   }
+
+  // ========== BATCH SAVE TO CACHE: Salvar todas as novas categorias de uma vez ==========
+  if (newCacheEntries.length > 0) {
+    await prisma.transactionCategory.createMany({
+      data: newCacheEntries,
+      skipDuplicates: true,
+    });
+    if (verbose) {
+      console.log(`💾 ${newCacheEntries.length} novas categorias salvas no cache`);
+    }
+  }
+  // =======================================================================================
 
   // Calcular estatísticas finais
   const totalTime = Math.round((Date.now() - stats.startTime) / 1000);

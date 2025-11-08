@@ -254,27 +254,21 @@ export default function SyncAllPage() {
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Transações unificadas:</span>
+                      <span>Transações novas:</span>
                       <span className="font-semibold">
-                        {syncResult.unifiedTransactions?.totalTransactions ?? 0}
+                        {syncResult.unifiedTransactions?.newTransactionsInserted ?? 0}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Transações novas inseridas:</span>
+                      <span>Transações categorizadas:</span>
                       <span className="font-semibold">
-                        {syncResult.unifiedTransactions?.newTransactionsInserted ?? 0}
+                        {syncResult.unifiedTransactions?.categorizedCount ?? 0}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span>Usuários processados:</span>
                       <span className="font-semibold">
                         {syncResult.unifiedTransactions?.usersProcessed ?? 0}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Transações categorizadas:</span>
-                      <span className="font-semibold text-green-600">
-                        {syncResult.unifiedTransactions?.categorizedCount ?? 0} transações
                       </span>
                     </div>
                     <div className="flex justify-between">
