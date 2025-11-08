@@ -33,7 +33,6 @@ async function backfillSameHolder() {
         transactionId: true,
         sameHolder: true,
         category: true,
-        userId: true,
       },
     });
 
@@ -44,34 +43,57 @@ async function backfillSameHolder() {
       return;
     }
 
+    // Bulk fetch: Buscar todas as transações originais de uma vez
+    console.log("📥 Buscando transações originais em lote...");
+    const transactionIds = unifiedTransactions.map(tx => tx.transactionId);
+    const originalTransactions = await prisma.transaction.findMany({
+      where: {
+        transactionId: { in: transactionIds },
+      },
+      include: {
+        User: {
+          select: {
+            cpf: true,
+            name: true,
+          },
+        },
+      },
+    });
+
+    // Criar Map para lookup eficiente
+    const originalTxMap = new Map(
+      originalTransactions.map(tx => [tx.transactionId, tx])
+    );
+
+    // Verificar transações não encontradas
+    const missingTransactionIds = transactionIds.filter(
+      id => !originalTxMap.has(id)
+    );
+    if (missingTransactionIds.length > 0) {
+      console.warn(
+        `⚠️  ${missingTransactionIds.length} transações originais não encontradas`
+      );
+    }
+
     let updated = 0;
     let skipped = 0;
-    let errors = 0;
     let categoriesCleared = 0;
     const startTime = Date.now();
+
+    // Coletar todas as atualizações para executar em batch
+    const updates: Array<{
+      id: string;
+      data: { sameHolder: boolean; category?: null };
+    }> = [];
 
     // Processar cada transação
     for (let i = 0; i < unifiedTransactions.length; i++) {
       const unifiedTx = unifiedTransactions[i];
 
       try {
-        // Buscar a transação original para obter dados completos
-        const originalTx = await prisma.transaction.findUnique({
-          where: { transactionId: unifiedTx.transactionId },
-          include: {
-            User: {
-              select: {
-                cpf: true,
-                name: true,
-              },
-            },
-          },
-        });
+        const originalTx = originalTxMap.get(unifiedTx.transactionId);
 
         if (!originalTx) {
-          console.warn(
-            `⚠️  Transação original não encontrada: ${unifiedTx.transactionId}`
-          );
           skipped++;
           continue;
         }
@@ -85,51 +107,59 @@ async function backfillSameHolder() {
           originalTx.transactionName
         );
 
-        // Atualizar se mudou
-        if (unifiedTx.sameHolder !== newSameHolder) {
-          // Se sameHolder mudou para true, também limpar category
-          // (transações sameHolder não devem ser categorizadas)
+        // Verificar se precisa atualizar
+        const needsSameHolderUpdate = unifiedTx.sameHolder !== newSameHolder;
+        const needsCategoryClear =
+          (newSameHolder === true || unifiedTx.sameHolder === true) &&
+          unifiedTx.category !== null;
+
+        if (needsSameHolderUpdate || needsCategoryClear) {
           const updateData: { sameHolder: boolean; category?: null } = {
             sameHolder: newSameHolder,
           };
 
-          if (newSameHolder === true && unifiedTx.category !== null) {
+          if (needsCategoryClear) {
             updateData.category = null;
             categoriesCleared++;
           }
 
-          await prisma.unifiedTransactions.update({
-            where: { id: unifiedTx.id },
+          updates.push({
+            id: unifiedTx.id,
             data: updateData,
           });
           updated++;
-
-          // Log a cada 100 atualizações
-          if (updated % 100 === 0) {
-            console.log(`✅ Atualizadas: ${updated} | Processadas: ${i + 1}/${unifiedTransactions.length}`);
-          }
         } else {
-          // Mesmo que sameHolder não tenha mudado, verificar se precisa limpar category
-          // (transações sameHolder=true não devem ter category)
-          if (unifiedTx.sameHolder === true && unifiedTx.category !== null) {
-            await prisma.unifiedTransactions.update({
-              where: { id: unifiedTx.id },
-              data: { category: null },
-            });
-            categoriesCleared++;
-            updated++; // Contar como atualização também
-          } else {
-            skipped++;
-          }
+          skipped++;
         }
       } catch (error) {
-        errors++;
         console.error(
           `❌ Erro ao processar transação ${unifiedTx.transactionId}:`,
           error
         );
-        // Continuar com a próxima transação
-        continue;
+        skipped++;
+      }
+    }
+
+    // Executar atualizações em batches para melhor performance
+    console.log(`\n💾 Executando ${updates.length} atualizações em batches...`);
+    const batchSize = 1000;
+    for (let i = 0; i < updates.length; i += batchSize) {
+      const batch = updates.slice(i, i + batchSize);
+      
+      await prisma.$transaction(
+        batch.map(update =>
+          prisma.unifiedTransactions.update({
+            where: { id: update.id },
+            data: update.data,
+          })
+        )
+      );
+
+      // Log progresso
+      if ((i + batchSize) % (batchSize * 10) === 0 || i + batchSize >= updates.length) {
+        console.log(
+          `✅ Processadas: ${Math.min(i + batchSize, updates.length)}/${updates.length} atualizações`
+        );
       }
     }
 
@@ -144,7 +174,6 @@ async function backfillSameHolder() {
     console.log(`✅ Atualizadas: ${updated}`);
     console.log(`   └─ Categorias limpas: ${categoriesCleared}`);
     console.log(`⏭️  Puladas (sem mudança): ${skipped}`);
-    console.log(`❌ Erros: ${errors}`);
     console.log(`⏱️  Tempo total: ${duration}s`);
 
     // Estatísticas de sameHolder após o backfill

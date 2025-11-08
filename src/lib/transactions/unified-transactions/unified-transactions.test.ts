@@ -42,7 +42,7 @@ describe("normalizeCpfForComparison", () => {
     expect(normalizeCpfForComparison("123456789012345")).toBe("123456789012345");
   });
 
-  it("should return false immediately for PESSOA_JURIDICA", () => {
+  it("should return document as-is for PESSOA_JURIDICA", () => {
     expect(normalizeCpfForComparison("00012345678901", "PESSOA_JURIDICA")).toBe(
       "00012345678901"
     );
