@@ -109,9 +109,9 @@ async function backfillSameHolder() {
 
         // Verificar se precisa atualizar
         const needsSameHolderUpdate = unifiedTx.sameHolder !== newSameHolder;
-        const needsCategoryClear =
-          (newSameHolder === true || unifiedTx.sameHolder === true) &&
-          unifiedTx.category !== null;
+        // Limpar categoria apenas se a transação for sameHolder (newSameHolder = true)
+        // Transações que não são sameHolder podem ter categoria
+        const needsCategoryClear = newSameHolder && unifiedTx.category !== null;
 
         if (needsSameHolderUpdate || needsCategoryClear) {
           const updateData: { sameHolder: boolean; category?: null } = {
