@@ -1,7 +1,6 @@
 import { formatCurrency } from "@/lib/utils";
 import {
   format,
-  isSameMonth,
   subMonths,
   parseISO,
   startOfMonth,
@@ -17,7 +16,11 @@ import {
 import { useEffect, useState } from "react";
 
 interface MonthlyAnalysisProps {
-  expenses: { date: Date | string; total: number | { amount: number } }[];
+  expenses: { 
+    date: Date | string; 
+    total: number | { amount: number };
+    label?: string; // Label do mês vindo do backend
+  }[];
   months?: number;
   type?: "expenses" | "gains" | "result";
   selectedMonth?: number;
@@ -34,32 +37,28 @@ function getLastXMonthsExpenses(
   expenses: MonthlyAnalysisProps["expenses"],
   months: number
 ) {
-  const today = new Date();
-  const lastXMonths = Array.from({ length: months }, (_, i) => {
-    const date = subMonths(today, i);
+  // O backend já retorna os dados agrupados pelos períodos customizados com o label correto
+  return expenses.map(expense => {
+    const total =
+      typeof expense.total === "number"
+        ? expense.total
+        : expense.total.amount || 0;
+    
+    // Usar o label do backend se disponível, caso contrário calcular
+    let monthLabel: string;
+    if (expense.label) {
+      monthLabel = expense.label;
+    } else {
+      const expenseDate =
+        typeof expense.date === "string" ? parseISO(expense.date) : expense.date;
+      monthLabel = format(startOfMonth(expenseDate), "MMMM", { locale: ptBR });
+    }
+    
     return {
-      month: format(startOfMonth(date), "MMMM", { locale: ptBR }),
-      total: 0,
+      month: monthLabel,
+      total,
     };
   });
-
-  expenses.forEach(expense => {
-    const expenseDate =
-      typeof expense.date === "string" ? parseISO(expense.date) : expense.date;
-    const index = lastXMonths.findIndex(monthData => {
-      const monthDate = subMonths(today, lastXMonths.indexOf(monthData));
-      return isSameMonth(expenseDate, monthDate);
-    });
-    if (index !== -1) {
-      const total =
-        typeof expense.total === "number"
-          ? expense.total
-          : expense.total.amount || 0;
-      lastXMonths[index].total += total;
-    }
-  });
-
-  return lastXMonths.reverse();
 }
 
 const getChartConfig = (type: "expenses" | "gains" | "result" = "expenses") =>
