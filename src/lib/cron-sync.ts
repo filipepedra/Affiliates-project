@@ -635,17 +635,11 @@ export async function syncUnifiedTransactionsForUsers(
     categorizedCounts.map((item) => [item.userId, item._count._all])
   );
 
-  // Iterar sobre usuários e enfileirar jobs quando necessário
-  for (const userId of uniqueUserIds) {
+  // Enfileirar jobs em paralelo usando Promise.allSettled
+  const enqueuePromises = uniqueUserIds.map(async (userId) => {
     try {
       const uncategorizedCount = uncategorizedMap.get(userId) || 0;
       const categorizedCountForUser = categorizedMap.get(userId) || 0;
-
-      summary.categorizedCount += categorizedCountForUser;
-
-      // totalTransactions: inclui TODAS as transações sendo processadas para categorização
-      // (novas inseridas + antigas sem categoria)
-      summary.totalTransactions += uncategorizedCount;
 
       if (uncategorizedCount > 0) {
         try {
@@ -653,24 +647,67 @@ export async function syncUnifiedTransactionsForUsers(
             name: "transaction/categorize.requested",
             data: { userId },
           });
-
-          summary.categorizationQueued += 1;
+          return {
+            success: true,
+            userId,
+            queued: true,
+            uncategorizedCount,
+            categorizedCountForUser,
+          };
         } catch (inngestError) {
           console.error(
             `❌ Error enqueuing categorization job for user ${userId}:`,
             inngestError instanceof Error ? inngestError.message : "Unknown error"
           );
-          // Continue to next user instead of breaking the loop
+          return {
+            success: false,
+            userId,
+            queued: false,
+            uncategorizedCount,
+            categorizedCountForUser,
+            error: inngestError,
+          };
         }
       }
+      return {
+        success: true,
+        userId,
+        queued: false,
+        uncategorizedCount,
+        categorizedCountForUser,
+      };
     } catch (error) {
       console.error(
         `❌ Error processing user ${userId}:`,
         error instanceof Error ? error.message : "Unknown error"
       );
-      // Continue to next user instead of breaking the loop
+      const uncategorizedCount = uncategorizedMap.get(userId) || 0;
+      const categorizedCountForUser = categorizedMap.get(userId) || 0;
+      return {
+        success: false,
+        userId,
+        queued: false,
+        uncategorizedCount,
+        categorizedCountForUser,
+        error,
+      };
     }
-  }
+  });
+
+  // Executar todas as promises em paralelo
+  const results = await Promise.allSettled(enqueuePromises);
+
+  // Agregar contadores de forma segura após todas as promises resolverem
+  results.forEach((result) => {
+    if (result.status === "fulfilled") {
+      const value = result.value;
+      summary.categorizedCount += value.categorizedCountForUser;
+      summary.totalTransactions += value.uncategorizedCount;
+      if (value.queued) {
+        summary.categorizationQueued += 1;
+      }
+    }
+  });
 
   const duration = Date.now() - startTime;
 

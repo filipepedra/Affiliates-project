@@ -7,12 +7,14 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
     id: "categorize-uncategorized-transactions",
     name: "Categorize Uncategorized Transactions",
     retries: 3,
+    concurrency: {
+      limit: 2, // Processar 2 usuários simultaneamente
+    },
   },
   { event: "transaction/categorize.requested" },
   async ({ event, step }) => {
     const { userId } = event.data;
     const CHUNK_SIZE = 50; // Processar 50 transações por vez (estimado ~15-20s, deixando margem dentro dos 60s)
-    const CONCURRENT_UPDATE_LIMIT = 10; // Atualizar 10 em paralelo (seguro para pool de 17 conexões)
     const MAX_CONSECUTIVE_FAILURES = 3; // Máximo de chunks consecutivos sem categorização antes de parar
 
     const result = await step.run("categorize-chunk", async () => {
@@ -61,41 +63,43 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         { verbose: true }
       );
 
-      // Atualizar transações categorizadas em paralelo (em chunks de 10)
-      let updated = 0;
+      // ========== BATCH UPDATES: Agrupar por categoria e atualizar em batch ==========
+      const updatesByCategory = new Map<string, string[]>();
       const uncategorizedInChunk: string[] = [];
 
-      for (let i = 0; i < uncategorized.length; i += CONCURRENT_UPDATE_LIMIT) {
-        const updateChunk = uncategorized.slice(i, i + CONCURRENT_UPDATE_LIMIT);
+      uncategorized.forEach(tx => {
+        const category = categorizationResult.categoryMap.get(tx.transactionId);
+        if (category) {
+          if (!updatesByCategory.has(category)) {
+            updatesByCategory.set(category, []);
+          }
+          updatesByCategory.get(category)!.push(tx.transactionId);
+        } else {
+          // Registrar transações que não foram categorizadas
+          uncategorizedInChunk.push(tx.transactionId);
+        }
+      });
 
-        const updatePromises = updateChunk.map(async tx => {
-          const category = categorizationResult.categoryMap.get(
-            tx.transactionId
-          );
-          if (category) {
-            await prisma.unifiedTransactions.updateMany({
+      // Processar updates em batch, limitando a simultaneidade para evitar pico de conexões
+      const CATEGORY_UPDATE_CONCURRENCY = 3;
+      const categories = Array.from(updatesByCategory.entries());
+      let updated = 0;
+      
+      for (let i = 0; i < categories.length; i += CATEGORY_UPDATE_CONCURRENCY) {
+        const batch = categories.slice(i, i + CATEGORY_UPDATE_CONCURRENCY);
+        await Promise.all(
+          batch.map(([category, transactionIds]) =>
+            prisma.unifiedTransactions.updateMany({
               where: {
                 userId,
-                transactionId: tx.transactionId,
+                transactionId: { in: transactionIds },
               },
-              data: {
-                category: category,
-              },
-            });
-            return 1 as number;
-          } else {
-            // Registrar transações que não foram categorizadas
-            uncategorizedInChunk.push(tx.transactionId);
-            return 0 as number;
-          }
-        });
-
-        const results = await Promise.all(updatePromises);
-        const chunkUpdated = results.reduce(
-          (acc: number, val: number) => acc + val,
-          0
+              data: { category },
+            })
+          )
         );
-        updated += chunkUpdated;
+        // Atualiza o contador de forma segura após o batch ser concluído
+        updated += batch.reduce((acc, [, ids]) => acc + ids.length, 0);
       }
 
       console.log(`✅ ${updated} transações categorizadas neste chunk`);
@@ -106,9 +110,10 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
           `⚠️ ${uncategorizedInChunk.length} transações não foram categorizadas neste chunk: ${uncategorizedInChunk.slice(0, 5).join(", ")}${uncategorizedInChunk.length > 5 ? `... (+${uncategorizedInChunk.length - 5} mais)` : ""}`
         );
       }
+      // ==============================================================================
 
-      // Verificar se ainda há mais transações para processar
-      const remainingCount = await prisma.unifiedTransactions.count({
+      // Verificar se ainda há mais transações para processar (sem usar count)
+      const remaining = await prisma.unifiedTransactions.findMany({
         where: {
           userId,
           category: null,
@@ -116,12 +121,13 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
           sameHolder: false,
           isBillPayment: false,
         },
+        take: 1, // Só precisa saber se existe pelo menos 1
       });
 
       return {
         categorized: updated,
-        hasMore: remainingCount > 0,
-        remainingCount,
+        hasMore: remaining.length > 0,
+        remainingCount: remaining.length > 0 ? -1 : 0, // -1 = desconhecido (não necessário para lógica)
         totalInChunk: uncategorized.length,
       };
     });
