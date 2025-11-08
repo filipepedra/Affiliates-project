@@ -135,12 +135,20 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
     //    - Se não, incrementar contador e continuar
     const consecutiveFailures = event.data.consecutiveFailures || 0;
 
+    // Função auxiliar para formatar remainingCount nos logs
+    const formatRemainingCount = (count: number): string => {
+      if (count === -1) {
+        return "quantidade desconhecida (mas há mais transações)";
+      }
+      return `${count} transações`;
+    };
+
     if (!result.hasMore) {
       console.log(`🎉 Categorização completa para usuário ${userId}!`);
     } else if (result.categorized > 0) {
       // Categorizamos algo, resetar contador e continuar normalmente
       console.log(
-        `📤 Enfileirando próximo chunk (${result.remainingCount} transações restantes, ${result.categorized}/${result.totalInChunk} categorizadas neste chunk)...`
+        `📤 Enfileirando próximo chunk (${formatRemainingCount(result.remainingCount)} restantes, ${result.categorized}/${result.totalInChunk} categorizadas neste chunk)...`
       );
 
       await step.run("enqueue-next-chunk", async () => {
@@ -159,14 +167,14 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
       // Verificar se excedemos o limite de tentativas consecutivas
       if (newConsecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
         console.error(
-          `🛑 Parando categorização para usuário ${userId} após ${newConsecutiveFailures} chunks consecutivos sem categorização. Transações restantes: ${result.remainingCount}. Isso pode indicar um problema permanente (erro na LLM, dados inválidos, etc.).`
+          `🛑 Parando categorização para usuário ${userId} após ${newConsecutiveFailures} chunks consecutivos sem categorização. Transações restantes: ${formatRemainingCount(result.remainingCount)}. Isso pode indicar um problema permanente (erro na LLM, dados inválidos, etc.).`
         );
         // Não re-enfileirar - parar para evitar loop infinito
         return result;
       }
 
       console.log(
-        `⚠️ Nenhuma transação foi categorizada neste chunk para usuário ${userId}. Transações restantes: ${result.remainingCount}. Tentativas consecutivas sem sucesso: ${newConsecutiveFailures}/${MAX_CONSECUTIVE_FAILURES}. Continuando...`
+        `⚠️ Nenhuma transação foi categorizada neste chunk para usuário ${userId}. Transações restantes: ${formatRemainingCount(result.remainingCount)}. Tentativas consecutivas sem sucesso: ${newConsecutiveFailures}/${MAX_CONSECUTIVE_FAILURES}. Continuando...`
       );
 
       // Continuar processando, mas incrementar contador de falhas consecutivas

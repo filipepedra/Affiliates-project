@@ -153,6 +153,7 @@ export function transformAccountTransaction(tx: any): UnifiedTransaction {
     bankName: tx.account?.consent?.organizationName || null,
     sameHolder,
     partiePersonType,
+    partieCnpjCpf: tx.partieCnpjCpf || null,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
     amountAbs: Math.abs(tx.amount),

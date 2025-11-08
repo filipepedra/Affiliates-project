@@ -15,46 +15,67 @@ export async function consultarCNPJ(cnpj: string) {
 
     console.log(`🔍 Consultando CNPJ na Brasil API: ${cnpjClean}`);
 
-    const response = await fetch(
-      `https://brasilapi.com.br/api/cnpj/v1/${cnpjClean}`,
-      {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
-          Accept: "application/json, text/plain, */*",
-          "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
-          "Accept-Encoding": "gzip, deflate, br",
-          Connection: "keep-alive",
-          Referer: "https://brasilapi.com.br/",
-        },
-      }
-    );
+    // Configurar timeout de 10 segundos
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-    if (!response.ok) {
-      if (response.status === 404) {
-        throw new Error("CNPJ não encontrado na base de dados");
-      }
-      throw new Error(
-        `Erro na API: ${response.status} - ${response.statusText}`
+    try {
+      const response = await fetch(
+        `https://brasilapi.com.br/api/cnpj/v1/${cnpjClean}`,
+        {
+          signal: controller.signal,
+          headers: {
+            Accept: "application/json",
+            "User-Agent": "OpenBank/1.0",
+          },
+        }
       );
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        if (response.status === 404) {
+          throw new Error("CNPJ não encontrado na base de dados");
+        }
+        if (response.status === 429) {
+          throw new Error("Muitas requisições. Tente novamente mais tarde.");
+        }
+        throw new Error(
+          `Erro na API: ${response.status} - ${response.statusText}`
+        );
+      }
+
+      const data = await response.json();
+
+      // Formatar dados conforme especificado
+      const empresaData = {
+        cnpj: cnpjClean,
+        razao_social: data.razao_social || "",
+        nome_fantasia: data.nome_fantasia || "",
+        cnae_principal: {
+          codigo: String(data.cnae_fiscal || ""),
+          descricao: data.cnae_fiscal_descricao || "",
+        },
+      };
+
+      console.log(`✅ CNPJ consultado com sucesso: ${empresaData.razao_social}`);
+
+      return empresaData;
+    } catch (fetchError) {
+      clearTimeout(timeoutId);
+
+      // Tratar erros específicos
+      if (fetchError instanceof Error) {
+        if (fetchError.name === "AbortError") {
+          throw new Error("Timeout: A requisição demorou mais de 10 segundos");
+        }
+        if (fetchError.message.includes("fetch failed")) {
+          throw new Error("Erro de conexão com a Brasil API. Verifique sua internet.");
+        }
+      }
+
+      throw fetchError;
     }
-
-    const data = await response.json();
-
-    // Formatar dados conforme especificado
-    const empresaData = {
-      cnpj: cnpjClean,
-      razao_social: data.razao_social || "",
-      nome_fantasia: data.nome_fantasia || "",
-      cnae_principal: {
-        codigo: String(data.cnae_fiscal || ""),
-        descricao: data.cnae_fiscal_descricao || "",
-      },
-    };
-
-    console.log(`✅ CNPJ consultado com sucesso: ${empresaData.razao_social}`);
-
-    return empresaData;
   } catch (error) {
     console.error("❌ Erro ao consultar CNPJ:", error);
     throw error;
