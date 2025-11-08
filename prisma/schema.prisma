@@ -270,10 +270,10 @@ model UnifiedTransactions {
   bankName            String?
   sameHolder          Boolean  @default(false)
   partiePersonType    String?
+  partieCnpjCpf       String?
   isBillPayment       Boolean  @default(false)
   isInvestment        Boolean  @default(false)
   category            String?
-  partieCnpjCpf       String?
 
   @@index([amount])
   @@index([category])
