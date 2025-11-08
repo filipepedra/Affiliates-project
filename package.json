@@ -26,6 +26,7 @@
     "mcc:categorize": "tsx scripts/categorize-mcc-codes.ts",
     "db:delete-transaction-category": "tsx scripts/delete-transaction-category.ts",
     "db:delete-user-data": "tsx scripts/delete-user-data.ts",
+    "db:backfill-same-holder": "tsx scripts/backfill-same-holder.ts",
     "consents:health-check": "tsx scripts/check-consents/check-consents-health.ts",
     "sync:consents": "tsx scripts/sync-consents/sync-user-consents.ts"
   },
