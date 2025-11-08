@@ -1,12 +1,28 @@
 #!/usr/bin/env tsx
 
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { config } from "dotenv";
 import { resolve } from "path";
 import { existsSync, unlinkSync } from "fs";
 
 // Load environment variables
 config({ path: resolve(process.cwd(), ".env") });
+
+/**
+ * Remove parâmetros não suportados da URL do PostgreSQL
+ * pg_dump não aceita parâmetros como 'connection_limit'
+ */
+function cleanPostgresUrl(url: string): string {
+  try {
+    const urlObj = new URL(url);
+    // Remover parâmetros não suportados pelo pg_dump
+    urlObj.searchParams.delete("connection_limit");
+    return urlObj.toString();
+  } catch (error) {
+    // Se não conseguir parsear a URL, retorna como está
+    return url;
+  }
+}
 
 function createDumpFromNeon() {
   console.log("📥 Creating dump from Neon database...");
@@ -16,23 +32,27 @@ function createDumpFromNeon() {
     throw new Error("PROD_DATABASE_URL not found in environment variables");
   }
 
+  // Limpar URL removendo parâmetros não suportados pelo pg_dump
+  const cleanedUrl = cleanPostgresUrl(prodUrl);
+
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const dumpFile = `neon-dump-${timestamp}.sql`;
 
   try {
-    const pgDumpCommand = [
-      "pg_dump",
-      `--dbname="${prodUrl}"`,
+    // Usar execFileSync com array de argumentos para evitar problemas com caracteres especiais na URL
+    const pgDumpArgs = [
+      `--dbname=${cleanedUrl}`,
       "--verbose",
       "--clean",
       "--no-owner",
       "--no-privileges",
       "--schema=public",
-      `--file="${dumpFile}"`,
-    ].join(" ");
+      `--file=${dumpFile}`,
+    ];
 
     console.log("🔧 Running pg_dump command...");
-    execSync(pgDumpCommand, {
+    // execFileSync executa o comando diretamente sem passar pelo shell, evitando problemas de parsing
+    execFileSync("pg_dump", pgDumpArgs, {
       stdio: "inherit",
       env: {
         ...process.env,
@@ -55,16 +75,19 @@ function restoreToLocalDatabase(dumpFile: string) {
     throw new Error("DATABASE_URL not found in environment variables");
   }
 
+  // Limpar URL removendo parâmetros não suportados pelo psql
+  const cleanedUrl = cleanPostgresUrl(localUrl);
+
   try {
-    // Restore using psql
-    const psqlCommand = [
-      "psql",
-      `--dbname="${localUrl}"`,
-      `--file="${dumpFile}"`,
-    ].join(" ");
+    // Restore using psql - usar execFileSync com array de argumentos para evitar problemas
+    const psqlArgs = [
+      `--dbname=${cleanedUrl}`,
+      `--file=${dumpFile}`,
+    ];
 
     console.log("🔧 Running psql restore command...");
-    execSync(psqlCommand, {
+    // execFileSync executa o comando diretamente sem passar pelo shell, evitando problemas de parsing
+    execFileSync("psql", psqlArgs, {
       stdio: "inherit",
       env: {
         ...process.env,

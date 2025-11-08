@@ -12,6 +12,34 @@ export function normalizeDocument(
 }
 
 /**
+ * Normaliza um CPF/CNPJ para 11 dígitos se for CPF
+ * Remove apenas padding conhecido (primeiros 3 zeros se tem 14 dígitos)
+ * Preserva CPFs legítimos que começam com zero (ex: 01234567890)
+ */
+export function normalizeCpfForComparison(
+  document: string,
+  partiePersonType?: string | null
+): string {
+  // Se temos certeza que é pessoa jurídica, retornar como está
+  if (partiePersonType === "PESSOA_JURIDICA") {
+    return document;
+  }
+
+  // Se tem exatamente 14 dígitos e começa com "000", é CPF com padding
+  if (document.length === 14 && document.startsWith("000")) {
+    return document.substring(3); // Remove apenas os 3 primeiros zeros
+  }
+
+  // Se tem 11 dígitos, retornar como está (pode começar com 0 legítimo)
+  if (document.length === 11) {
+    return document;
+  }
+
+  // Se não é 11 nem 14 dígitos, retornar como está (CNPJ ou formato inválido)
+  return document;
+}
+
+/**
  * Função para normalizar texto: remove acentos, converte para maiúsculas, remove caracteres especiais
  */
 export function normalizeText(text: string | null | undefined): string | null {
@@ -63,24 +91,44 @@ export function checkNameInTransaction(
 
 /**
  * Função para verificar se a transação é entre contas do mesmo titular
- * Verifica por CPF ou por nome completo no transactionName
+ * Verifica por CPF (considerando diferentes formatos de padding) ou por nome completo no transactionName
  */
 export function isSameHolder(
   userCpf: string | null | undefined,
   partieCnpjCpf: string | null | undefined,
+  partiePersonType?: string | null,
   userName?: string | null,
   transactionName?: string | null
 ): boolean {
-  // Verificação por CPF (atual)
+  // Verificação por CPF
   if (userCpf && partieCnpjCpf) {
     const normalizedUserCpf = normalizeDocument(userCpf);
     const normalizedPartieCpf = normalizeDocument(partieCnpjCpf);
 
-    if (
-      normalizedUserCpf &&
-      normalizedPartieCpf &&
-      normalizedUserCpf === normalizedPartieCpf
-    ) {
+    if (!normalizedUserCpf || !normalizedPartieCpf) return false;
+
+    // Se é pessoa jurídica, não pode ser o mesmo titular
+    if (partiePersonType === "PESSOA_JURIDICA") {
+      return false;
+    }
+
+    // Normalizar ambos para 11 dígitos (remove apenas padding conhecido)
+    const userCpfStandardized = normalizeCpfForComparison(
+      normalizedUserCpf,
+      "PESSOA_NATURAL" // userCpf é sempre de pessoa natural
+    );
+    const partieCpfStandardized = normalizeCpfForComparison(
+      normalizedPartieCpf,
+      partiePersonType
+    );
+
+    // Se partieDocument não é 11 dígitos após normalização, é CNPJ
+    if (partieCpfStandardized.length !== 11) {
+      return false;
+    }
+
+    // Comparar CPFs normalizados
+    if (userCpfStandardized === partieCpfStandardized) {
       return true;
     }
   }
@@ -124,6 +172,7 @@ export function transformAccountTransaction(tx: any): UnifiedTransaction {
   const sameHolder = isSameHolder(
     tx.User?.cpf,
     tx.partieCnpjCpf,
+    tx.partiePersonType,
     tx.User?.name,
     tx.transactionName
   );
