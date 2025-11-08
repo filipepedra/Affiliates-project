@@ -35,21 +35,23 @@ async function checkPartieCnpjCpf() {
 
     // Estatísticas
     const [total, comCnpj, semCnpj] = await Promise.all([
-      prisma.$queryRaw<[{ count: bigint }]>`
-        SELECT COUNT(*) as count FROM "UnifiedTransactions"
-      `,
-      prisma.$queryRaw<[{ count: bigint }]>`
-        SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "partieCnpjCpf" IS NOT NULL
-      `,
-      prisma.$queryRaw<[{ count: bigint }]>`
-        SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "partieCnpjCpf" IS NULL
-      `,
+      prisma.unifiedTransactions.count(),
+      prisma.unifiedTransactions.count({
+        where: {
+          partieCnpjCpf: { not: null },
+        },
+      }),
+      prisma.unifiedTransactions.count({
+        where: {
+          partieCnpjCpf: null,
+        },
+      }),
     ]);
 
     console.log("\n📊 Estatísticas:");
-    console.log(`   Total de transações: ${total[0].count}`);
-    console.log(`   Com partieCnpjCpf: ${comCnpj[0].count}`);
-    console.log(`   Sem partieCnpjCpf: ${semCnpj[0].count}`);
+    console.log(`   Total de transações: ${total}`);
+    console.log(`   Com partieCnpjCpf: ${comCnpj}`);
+    console.log(`   Sem partieCnpjCpf: ${semCnpj}`);
 
     // Verificar campos do model
     console.log("\n📋 Campos disponíveis no Prisma Client:");

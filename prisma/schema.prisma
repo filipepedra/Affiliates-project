@@ -8,10 +8,10 @@ datasource db {
 }
 
 model Account {
-  id                                  String        @id
+  id                                  String        @id @default(cuid())
   accountId                           String        @unique
   createdAt                           DateTime      @default(now())
-  updatedAt                           DateTime
+  updatedAt                           DateTime      @updatedAt
   brandName                           String
   companyCnpj                         String
   type                                String
@@ -37,11 +37,11 @@ model Account {
 }
 
 model Consent {
-  id                   String         @id
+  id                   String         @id @default(cuid())
   consentId            String         @unique
   consentIdUrn         String         @unique
   createdAt            DateTime       @default(now())
-  updatedAt            DateTime
+  updatedAt            DateTime       @updatedAt
   status               ConsentStatus?
   statusUpdateDateTime DateTime
   userId               String
@@ -65,10 +65,10 @@ model Consent {
 }
 
 model CreditCard {
-  id                    String                  @id
+  id                    String                  @id @default(cuid())
   creditCardAccountId   String                  @unique
   createdAt             DateTime                @default(now())
-  updatedAt             DateTime
+  updatedAt             DateTime                @updatedAt
   brandName             String
   companyCnpj           String
   name                  String
@@ -88,10 +88,10 @@ model CreditCard {
 }
 
 model CreditCardBill {
-  id                          String                        @id
+  id                          String                        @id @default(cuid())
   billId                      String                        @unique
   createdAt                   DateTime                      @default(now())
-  updatedAt                   DateTime
+  updatedAt                   DateTime                      @updatedAt
   dueDate                     DateTime
   billTotalAmount             Float
   billTotalAmountCurrency     String                        @default("BRL")
@@ -106,7 +106,7 @@ model CreditCardBill {
 }
 
 model CreditCardBillFinanceCharge {
-  id             String         @id
+  id             String         @id @default(cuid())
   type           String
   additionalInfo String?
   amount         Float
@@ -116,7 +116,7 @@ model CreditCardBillFinanceCharge {
 }
 
 model CreditCardBillPayment {
-  id             String         @id
+  id             String         @id @default(cuid())
   valueType      String
   paymentDate    DateTime
   paymentMode    String
@@ -127,10 +127,10 @@ model CreditCardBillPayment {
 }
 
 model CreditCardLimits {
-  id                            String     @id
+  id                            String     @id @default(cuid())
   identificationNumber          String     @unique
   createdAt                     DateTime   @default(now())
-  updatedAt                     DateTime
+  updatedAt                     DateTime   @updatedAt
   creditLineLimitType           String
   consolidationType             String
   lineName                      String
@@ -150,10 +150,10 @@ model CreditCardLimits {
 }
 
 model CreditCardTransaction {
-  id                          String                                 @id
+  id                          String                                 @id @default(cuid())
   transactionId               String                                 @unique
   createdAt                   DateTime                               @default(now())
-  updatedAt                   DateTime
+  updatedAt                   DateTime                               @updatedAt
   identificationNumber        String
   transactionName             String
   creditDebitType             CreditCardTransactionCreditDebitType
@@ -185,7 +185,7 @@ model CreditCardTransaction {
 }
 
 model PaymentMethod {
-  id                   String     @id
+  id                   String     @id @default(cuid())
   identificationNumber String     @unique
   isMultipleCreditCard Boolean
   creditCardId         String
@@ -193,10 +193,10 @@ model PaymentMethod {
 }
 
 model Resource {
-  id         String         @id
+  id         String         @id @default(cuid())
   resourceId String         @unique
   createdAt  DateTime       @default(now())
-  updatedAt  DateTime
+  updatedAt  DateTime       @updatedAt
   type       ResourceType
   status     ResourceStatus
   consentId  String
@@ -204,10 +204,10 @@ model Resource {
 }
 
 model Transaction {
-  id                             String                     @id
+  id                             String                     @id @default(cuid())
   transactionId                  String                     @unique
   createdAt                      DateTime                   @default(now())
-  updatedAt                      DateTime
+  updatedAt                      DateTime                   @updatedAt
   completedAuthorisedPaymentType String
   creditDebitType                TransactionCreditDebitType
   transactionName                String
@@ -230,11 +230,11 @@ model Transaction {
 }
 
 model TransactionCategory {
-  id              String   @id
+  id              String   @id @default(cuid())
   transactionName String
   category        String
   createdAt       DateTime @default(now())
-  updatedAt       DateTime
+  updatedAt       DateTime @updatedAt
   creditDebitType String
   sourceType      String
 
@@ -245,7 +245,7 @@ model TransactionCategory {
 }
 
 model UnifiedTransactions {
-  id                  String   @id
+  id                  String   @id @default(cuid())
   sourceType          String
   transactionId       String
   transactionName     String
@@ -288,20 +288,20 @@ model UnifiedTransactions {
 }
 
 model User {
-  id                    String                  @id
+  id                    String                  @id @default(cuid())
   clerkId               String                  @unique
   createdAt             DateTime                @default(now())
-  updatedAt             DateTime
+  updatedAt             DateTime                @updatedAt
   email                 String                  @unique
   name                  String?
   cpf                   String                  @unique
   accessLevel           AccessLevel             @default(USER)
   monthStartDay         Int                     @default(1)
-  Account               Account[]
-  Consent               Consent[]
-  CreditCard            CreditCard[]
-  CreditCardTransaction CreditCardTransaction[]
-  Transaction           Transaction[]
+  accounts              Account[]
+  consents              Consent[]
+  creditCards           CreditCard[]
+  creditCardTransactions CreditCardTransaction[]
+  transactions          Transaction[]
 }
 
 enum AccessLevel {
