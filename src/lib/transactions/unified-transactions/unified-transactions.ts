@@ -170,10 +170,10 @@ export function transformAccountTransaction(tx: any): UnifiedTransaction {
   );
 
   const sameHolder = isSameHolder(
-    tx.User?.cpf,
+    tx.user?.cpf,
     tx.partieCnpjCpf,
     tx.partiePersonType,
-    tx.User?.name,
+    tx.user?.name,
     tx.transactionName
   );
 

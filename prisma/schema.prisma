@@ -31,9 +31,9 @@ model Account {
   userId                              String
   consentId                           String
   lastTransactionUpdate               DateTime?
-  Consent                             Consent       @relation(fields: [consentId], references: [consentId])
-  User                                User          @relation(fields: [userId], references: [id])
-  Transaction                         Transaction[]
+  consent                             Consent       @relation(fields: [consentId], references: [consentId])
+  user                                User          @relation(fields: [userId], references: [id])
+  transactions                         Transaction[]
 }
 
 model Consent {
@@ -56,10 +56,10 @@ model Consent {
   organizationLogo     String?
   consentTerm          Int?
   consentTermUnit      String?
-  Account              Account[]
-  User                 User           @relation(fields: [userId], references: [id])
-  CreditCard           CreditCard[]
-  Resource             Resource[]
+  accounts              Account[]
+  user                 User           @relation(fields: [userId], references: [id])
+  creditCards           CreditCard[]
+  resources             Resource[]
 
   @@unique([userId, consentId])
 }
@@ -79,12 +79,12 @@ model CreditCard {
   lastTransactionUpdate DateTime?
   userId                String
   consentId             String
-  Consent               Consent                 @relation(fields: [consentId], references: [consentId])
-  User                  User                    @relation(fields: [userId], references: [id])
-  CreditCardBill        CreditCardBill[]
-  CreditCardLimits      CreditCardLimits[]
-  CreditCardTransaction CreditCardTransaction[]
-  PaymentMethod         PaymentMethod[]
+  consent               Consent                 @relation(fields: [consentId], references: [consentId])
+  user                  User                    @relation(fields: [userId], references: [id])
+  bills        CreditCardBill[]
+  limits      CreditCardLimits[]
+  transactions CreditCardTransaction[]
+  paymentMethod         PaymentMethod[]
 }
 
 model CreditCardBill {
@@ -99,10 +99,10 @@ model CreditCardBill {
   billMinimumAmountCurrency   String                        @default("BRL")
   isInstalment                Boolean
   creditCardAccountId         String
-  CreditCard                  CreditCard                    @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
-  CreditCardBillFinanceCharge CreditCardBillFinanceCharge[]
-  CreditCardBillPayment       CreditCardBillPayment[]
-  CreditCardTransaction       CreditCardTransaction[]
+  creditCard                  CreditCard                    @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  financeCharges CreditCardBillFinanceCharge[]
+  payments       CreditCardBillPayment[]
+  transactions       CreditCardTransaction[]
 }
 
 model CreditCardBillFinanceCharge {
@@ -112,7 +112,7 @@ model CreditCardBillFinanceCharge {
   amount         Float
   currency       String         @default("BRL")
   billId         String
-  CreditCardBill CreditCardBill @relation(fields: [billId], references: [billId])
+  creditCardBill CreditCardBill @relation(fields: [billId], references: [billId])
 }
 
 model CreditCardBillPayment {
@@ -123,7 +123,7 @@ model CreditCardBillPayment {
   amount         Float
   currency       String         @default("BRL")
   billId         String
-  CreditCardBill CreditCardBill @relation(fields: [billId], references: [billId])
+  creditCardBill CreditCardBill @relation(fields: [billId], references: [billId])
 }
 
 model CreditCardLimits {
@@ -146,7 +146,7 @@ model CreditCardLimits {
   customizedLimitAmount         Float?
   customizedLimitAmountCurrency String     @default("BRL")
   creditCardAccountId           String
-  CreditCard                    CreditCard @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  creditCard                    CreditCard @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
 }
 
 model CreditCardTransaction {
@@ -177,9 +177,9 @@ model CreditCardTransaction {
   feeType                     CreditCardTransactionFeeType?
   otherCreditsType            CreditCardTransactionOtherCreditsType?
   billIdPlaceholder           String?
-  CreditCardBill              CreditCardBill?                        @relation(fields: [billId], references: [billId])
-  CreditCard                  CreditCard                             @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
-  User                        User                                   @relation(fields: [userId], references: [id])
+  creditCardBill              CreditCardBill?                        @relation(fields: [billId], references: [billId])
+  creditCard                  CreditCard                             @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  user                        User                                   @relation(fields: [userId], references: [id])
 
   @@index([userId, transactionDateTime])
 }
@@ -189,7 +189,7 @@ model PaymentMethod {
   identificationNumber String     @unique
   isMultipleCreditCard Boolean
   creditCardId         String
-  CreditCard           CreditCard @relation(fields: [creditCardId], references: [creditCardAccountId])
+  creditCard           CreditCard @relation(fields: [creditCardId], references: [creditCardAccountId])
 }
 
 model Resource {
@@ -200,7 +200,7 @@ model Resource {
   type       ResourceType
   status     ResourceStatus
   consentId  String
-  Consent    Consent        @relation(fields: [consentId], references: [consentId])
+  consent    Consent        @relation(fields: [consentId], references: [consentId])
 }
 
 model Transaction {
@@ -223,8 +223,8 @@ model Transaction {
   partieCheckDigit               String?
   accountId                      String
   userId                         String?
-  Account                        Account                    @relation(fields: [accountId], references: [accountId])
-  User                           User?                      @relation(fields: [userId], references: [id])
+  account                        Account                    @relation(fields: [accountId], references: [accountId])
+  user                           User?                      @relation(fields: [userId], references: [id])
 
   @@index([userId, transactionDateTime])
 }
