@@ -1,6 +1,31 @@
 import { useMutation } from "@tanstack/react-query";
-import { createConsentDirectly } from "@/open-finance/api";
 import { toast } from "sonner";
+import axios from "axios";
+
+type CreateConsentResponse = {
+  authorizationUrl: string;
+  id: string;
+};
+
+const createConsentDirectly = async (
+  cpf: string,
+  brandId: string,
+  permissions: string[],
+  expirationDateTime?: string
+): Promise<CreateConsentResponse> => {
+  // Call server-side API route that handles the consent creation
+  // Server-side credentials and token management are never exposed to client
+  const response = await axios.post<CreateConsentResponse>(
+    "/api/consents/create",
+    {
+      cpf,
+      brandId,
+      permissions,
+      expirationDateTime,
+    }
+  );
+  return response.data;
+};
 
 export interface ConnectBankParams {
   cpf: string;

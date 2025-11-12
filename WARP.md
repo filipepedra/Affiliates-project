@@ -28,7 +28,11 @@ Common commands
 - Sync user consents: npm run sync:consents <email>
 
 Environment
-- Copy .env.sample to .env.local and set: DATABASE_URL, NEXT_PUBLIC_CELCOIN_API_URL, NEXT_PUBLIC_CELCOIN_RP_CLIENT_ID, NEXT_PUBLIC_CELCOIN_RP_CLIENT_SECRET, NEXT_PUBLIC_CELCOIN_API_URL_CONSENT, NEXT_PUBLIC_SEGMENT_WRITE_KEY, NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY. If using LLM features, set GOOGLE_API_KEY. For Sentry upload on build, set SENTRY_AUTH_TOKEN (optional).
+- Copy .env.sample to .env.local and configure per .env.sample (see comments for each section).
+- Open Finance credentials (CELCOIN_RP_CLIENT_SECRET, CELCOIN_RP_CLIENT_ID, ONBOARD_API_URL) are kept server-only—never use NEXT_PUBLIC_ prefix.
+- Token requests and consent creation happen exclusively server-side via API routes at `/api/open-finance/*` and `/api/consents/create`.
+- Required: DATABASE_URL (local), NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY.
+- Optional: GOOGLE_API_KEY (for LLM), SENTRY_AUTH_TOKEN (for error tracking).
 
 Architecture overview
 - App/UI (src/app, src/components)
@@ -68,5 +72,10 @@ Notable configs
 
 Operational notes
 - Many server APIs live under src/app/api/* and use serializers from src/lib/serializers/*; UI should access data via hooks in src/hooks rather than raw fetches.
+- **Open Finance (Celcoin) flows are server-only**: Clients request institutions via GET `/api/open-finance/institutions` and create consents via POST `/api/consents/create`. Never import tokenManager.ts or helper.ts in client components.
 - Inngest jobs are triggered via API routes or internal calls; when changing transaction logic, update both unified-transactions builders and any related Inngest functions.
 - If enabling Sentry source map upload locally, ensure SENTRY_AUTH_TOKEN is set; otherwise, Sentry still captures runtime errors without uploads.
+- **Security best practices**:
+  - Never import src/open-finance/* directly in client components; use src/lib/api wrappers or API routes instead.
+  - Environment variables containing credentials must never have NEXT_PUBLIC_ prefix (except public keys like analytics keys).
+  - Validate credential configuration at runtime in API routes to catch missing env vars early.

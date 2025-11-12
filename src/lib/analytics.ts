@@ -7,6 +7,9 @@ const isClient = typeof window !== "undefined";
 const isProduction = process.env.NODE_ENV === "production";
 
 // Create or get the analytics instance
+// NOTE: NEXT_PUBLIC_SEGMENT_WRITE_KEY is acceptable for browser-side analytics.
+// Segment write keys are designed for client-side usage. However, ensure you have
+// Segment workspace security configured to prevent unauthorized data submission.
 export const analytics =
   isClient && isProduction
     ? AnalyticsBrowser.load({
