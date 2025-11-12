@@ -1,8 +1,11 @@
-import { GET } from './route';
 import { NextRequest } from 'next/server';
 
-// Mock the Open Finance API
-jest.mock('@/open-finance/api');
+// Mock the Open Finance API first, before importing the route
+jest.mock('@/open-finance/api', () => ({
+  getAvailableInstitutions: jest.fn(),
+}));
+
+import { GET } from './route';
 import { getAvailableInstitutions } from '@/open-finance/api';
 
 describe('GET /api/open-finance/institutions', () => {
@@ -11,7 +14,6 @@ describe('GET /api/open-finance/institutions', () => {
     // Mock the environment variables
     process.env.CELCOIN_RP_CLIENT_ID = 'test-client-id';
     process.env.CELCOIN_RP_CLIENT_SECRET = 'test-client-secret';
-    process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT = 'https://test-consent-url.com';
     process.env.ONBOARD_API_URL = 'https://test-onboard-url.com';
   });
 
@@ -66,9 +68,8 @@ describe('GET /api/open-finance/institutions', () => {
     expect(getAvailableInstitutions).not.toHaveBeenCalled();
   });
 
-  it('returns a 500 error if API configuration is missing', async () => {
-    // Clear the API configuration
-    delete process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT;
+  it('returns a 500 error if ONBOARD_API_URL is missing', async () => {
+    // Clear the ONBOARD_API_URL which is required
     delete process.env.ONBOARD_API_URL;
 
     const request = new NextRequest('http://localhost/api/open-finance/institutions', {
@@ -80,7 +81,7 @@ describe('GET /api/open-finance/institutions', () => {
 
     expect(response.status).toBe(500);
     expect(data.error).toBe('Server configuration error');
-    expect(data.message).toBe('API endpoints are not properly configured');
+    expect(data.message).toBe('Onboard API URL is not configured');
     expect(getAvailableInstitutions).not.toHaveBeenCalled();
   });
 
@@ -97,7 +98,7 @@ describe('GET /api/open-finance/institutions', () => {
 
     expect(response.status).toBe(500);
     expect(data.error).toBe('Failed to fetch institutions');
-    expect(data.message).toBe('API connection failed');
+    expect(data.message).toBe('An unexpected error occurred while fetching institutions.');
     expect(getAvailableInstitutions).toHaveBeenCalled();
   });
 });
