@@ -15,7 +15,7 @@ export type RequestConsentTokenResponse = {
 
 export async function requestConsentToken(): Promise<RequestConsentTokenResponse> {
   const resp = await axios.post<RequestConsentTokenResponse>(
-    "https://onboard-ui.smartkeys.8429y94d.prd.fsapps.app/api/portal/onboard/v2/token",
+    "https://onboard-ui.smartkeys.celcoin.production.fsapps.app/api/portal/onboard/v2/token",
     {},
     {
       headers: {
