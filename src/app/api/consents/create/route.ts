@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createConsentDirectly as createConsentFromOpenFinance } from '@/open-finance/api';
+import { validateOpenFinanceEnv } from '@/lib/api/env-validation';
 
 export interface CreateConsentRequest {
   cpf: string;
@@ -24,51 +25,14 @@ export interface CreateConsentResponse {
  */
 export async function POST(request: Request) {
   try {
-    // Validate that credentials are configured
-    if (
-      !process.env.CELCOIN_RP_CLIENT_ID ||
-      !process.env.CELCOIN_RP_CLIENT_SECRET
-    ) {
-      console.error(
-        '[/api/consents/create] Missing Celcoin credentials in environment'
-      );
-      return NextResponse.json(
-        {
-          error: 'Server configuration error',
-          message: 'Celcoin credentials are not properly configured',
-        },
-        { status: 500 }
-      );
-    }
-
-    if (!process.env.ONBOARD_API_URL) {
-      console.error(
-        '[/api/consents/create] Missing ONBOARD_API_URL in environment'
-      );
-      return NextResponse.json(
-        {
-          error: 'Server configuration error',
-          message: 'Onboard API URL is not configured',
-        },
-        { status: 500 }
-      );
-    }
-
-    if (
-      !process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT ||
-      !process.env.NEXT_PUBLIC_CELCOIN_API_URL
-    ) {
-      console.error(
-        '[/api/consents/create] Missing public Celcoin API URLs in environment'
-      );
-      return NextResponse.json(
-        {
-          error: 'Server configuration error',
-          message: 'API endpoints are not properly configured',
-        },
-        { status: 500 }
-      );
-    }
+    // Validate environment configuration
+    const envError = validateOpenFinanceEnv({
+      requireCelcoinCredentials: true,
+      requireOnboardApiUrl: true,
+      requirePublicCelcoinApiUrls: true,
+      routeName: '[/api/consents/create]',
+    });
+    if (envError) return envError;
 
     // Parse and validate request body
     const body = (await request.json()) as CreateConsentRequest;
@@ -108,8 +72,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error: 'Failed to create consent',
-        message:
-          error instanceof Error ? error.message : 'Unknown error occurred',
+        message: 'An unexpected error occurred while creating the consent.',
       },
       { status: 500 }
     );
