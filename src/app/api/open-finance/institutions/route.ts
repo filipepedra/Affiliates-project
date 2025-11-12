@@ -14,7 +14,6 @@ export async function GET() {
     const envError = validateOpenFinanceEnv({
       requireCelcoinCredentials: true,
       requireOnboardApiUrl: true,
-      requirePublicCelcoinApiUrls: true,
       routeName: '[/api/open-finance/institutions]',
     });
     if (envError) return envError;

@@ -7,6 +7,13 @@ export interface EnvValidationConfig {
   routeName?: string;
 }
 
+interface ValidationCheck {
+  required: boolean;
+  isValid: () => boolean;
+  logMessage: string;
+  responseMessage: string;
+}
+
 /**
  * Validates environment variables required for Open Finance operations.
  * Returns NextResponse with error if validation fails, or null if validation passes.
@@ -21,51 +28,41 @@ export function validateOpenFinanceEnv(
     routeName = '[/api]',
   } = config;
 
-  if (
-    requireCelcoinCredentials &&
-    (!process.env.CELCOIN_RP_CLIENT_ID || !process.env.CELCOIN_RP_CLIENT_SECRET)
-  ) {
-    console.error(
-      `${routeName} Missing Celcoin credentials in environment`
-    );
-    return NextResponse.json(
-      {
-        error: 'Server configuration error',
-        message: 'Celcoin credentials are not properly configured',
-      },
-      { status: 500 }
-    );
-  }
+  const checks: ValidationCheck[] = [
+    {
+      required: requireCelcoinCredentials,
+      isValid: () =>
+        !!(process.env.CELCOIN_RP_CLIENT_ID && process.env.CELCOIN_RP_CLIENT_SECRET),
+      logMessage: 'Missing Celcoin credentials in environment',
+      responseMessage: 'Celcoin credentials are not properly configured',
+    },
+    {
+      required: requireOnboardApiUrl,
+      isValid: () => !!process.env.ONBOARD_API_URL,
+      logMessage: 'Missing ONBOARD_API_URL in environment',
+      responseMessage: 'Onboard API URL is not configured',
+    },
+    {
+      required: requirePublicCelcoinApiUrls,
+      isValid: () =>
+        !!(process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT &&
+          process.env.NEXT_PUBLIC_CELCOIN_API_URL),
+      logMessage: 'Missing public Celcoin API URLs in environment',
+      responseMessage: 'API endpoints are not properly configured',
+    },
+  ];
 
-  if (
-    requireOnboardApiUrl &&
-    !process.env.ONBOARD_API_URL
-  ) {
-    console.error(`${routeName} Missing ONBOARD_API_URL in environment`);
-    return NextResponse.json(
-      {
-        error: 'Server configuration error',
-        message: 'Onboard API URL is not configured',
-      },
-      { status: 500 }
-    );
-  }
-
-  if (
-    requirePublicCelcoinApiUrls &&
-    (!process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT ||
-      !process.env.NEXT_PUBLIC_CELCOIN_API_URL)
-  ) {
-    console.error(
-      `${routeName} Missing public Celcoin API URLs in environment`
-    );
-    return NextResponse.json(
-      {
-        error: 'Server configuration error',
-        message: 'API endpoints are not properly configured',
-      },
-      { status: 500 }
-    );
+  for (const check of checks) {
+    if (check.required && !check.isValid()) {
+      console.error(`${routeName} ${check.logMessage}`);
+      return NextResponse.json(
+        {
+          error: 'Server configuration error',
+          message: check.responseMessage,
+        },
+        { status: 500 }
+      );
+    }
   }
 
   return null;
