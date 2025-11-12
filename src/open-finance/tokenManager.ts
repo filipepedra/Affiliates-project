@@ -1,8 +1,8 @@
 import axios from "axios";
 import { TokenManagerStatus } from "./openFinanceTokenManager";
 
-const user = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_ID;
-const pwd = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_SECRET;
+// Server-only credentials - never exposed to client
+// These are checked at runtime rather than module load time
 
 export type RequestConsentTokenResponse = {
   access_token: string;
@@ -14,12 +14,27 @@ export type RequestConsentTokenResponse = {
 };
 
 export async function requestConsentToken(): Promise<RequestConsentTokenResponse> {
+  // Check environment variables at runtime instead of module load time
+  const clientId = process.env.CELCOIN_RP_CLIENT_ID;
+  const clientSecret = process.env.CELCOIN_RP_CLIENT_SECRET;
+  const onboardUrl = process.env.ONBOARD_API_URL;
+  
+  // Use more explicit check for undefined, empty string, or string 'undefined'
+  if (clientId === undefined || clientSecret === undefined || onboardUrl === undefined || 
+      clientId === '' || clientSecret === '' || onboardUrl === '' || 
+      onboardUrl === 'undefined') {
+    throw new Error(
+      "Open Finance credentials are not properly configured. Ensure CELCOIN_RP_CLIENT_ID, CELCOIN_RP_CLIENT_SECRET, and ONBOARD_API_URL are set."
+    );
+  }
+
+  const url = `${onboardUrl}/api/portal/onboard/v2/token`;
   const resp = await axios.post<RequestConsentTokenResponse>(
-    "https://onboard-ui.smartkeys.8429y94d.prd.fsapps.app/api/portal/onboard/v2/token",
+    url,
     {},
     {
       headers: {
-        Authorization: `Basic ${Buffer.from(`${user}:${pwd}`).toString(
+        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString(
           "base64"
         )}`,
       },

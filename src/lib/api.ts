@@ -559,3 +559,35 @@ export const syncUnifiedTransactions =
     );
     return response.data;
   };
+
+// Open Finance API functions (server-side only)
+
+export interface Institution {
+  AuthorisationServerId: string;
+  CustomerFriendlyName: string;
+  CustomerFriendlyLogoUri: string;
+  CustomerFriendlyDescription: string;
+  isFavorite: boolean;
+  id: string;
+}
+
+// Get available institutions from the Open Finance API (server-side)
+export const getInstitutions = async (): Promise<Institution[]> => {
+  const response = await api.get<Institution[]>("/open-finance/institutions");
+  return response.data;
+};
+
+export interface ConsentTokenResponse {
+  access_token: string;
+  expires_in: number;
+  token_type: string;
+  scope: string;
+}
+
+// Get consent token from server (server-side credentials are never exposed)
+export const getConsentToken = async (): Promise<ConsentTokenResponse> => {
+  const response = await api.post<ConsentTokenResponse>(
+    "/open-finance/consent-token"
+  );
+  return response.data;
+};

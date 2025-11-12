@@ -3,8 +3,9 @@ import queryString from "query-string";
 import { AxiosError } from "axios";
 
 const baseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
-const clientId = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_ID;
-const clientSecret = process.env.NEXT_PUBLIC_CELCOIN_RP_CLIENT_SECRET;
+// Server-only credentials for Open Finance token requests
+const clientId = process.env.CELCOIN_RP_CLIENT_ID;
+const clientSecret = process.env.CELCOIN_RP_CLIENT_SECRET;
 
 export type OpenFinanceTokenResponse = {
   upgraded: boolean;
