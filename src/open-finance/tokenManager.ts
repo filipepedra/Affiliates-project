@@ -2,22 +2,7 @@ import axios from "axios";
 import { TokenManagerStatus } from "./openFinanceTokenManager";
 
 // Server-only credentials - never exposed to client
-const clientId = process.env.CELCOIN_RP_CLIENT_ID;
-const clientSecret = process.env.CELCOIN_RP_CLIENT_SECRET;
-const onboardUrl = process.env.ONBOARD_API_URL;
-
-// Validate credentials at module load time
-if (!clientId || !clientSecret) {
-  console.warn(
-    "[TokenManager] Warning: CELCOIN_RP_CLIENT_ID or CELCOIN_RP_CLIENT_SECRET not configured. Token requests will fail."
-  );
-}
-
-if (!onboardUrl) {
-  console.warn(
-    "[TokenManager] Warning: ONBOARD_API_URL not configured. Token requests will fail."
-  );
-}
+// These are checked at runtime rather than module load time
 
 export type RequestConsentTokenResponse = {
   access_token: string;
@@ -29,7 +14,15 @@ export type RequestConsentTokenResponse = {
 };
 
 export async function requestConsentToken(): Promise<RequestConsentTokenResponse> {
-  if (!clientId || !clientSecret || !onboardUrl) {
+  // Check environment variables at runtime instead of module load time
+  const clientId = process.env.CELCOIN_RP_CLIENT_ID;
+  const clientSecret = process.env.CELCOIN_RP_CLIENT_SECRET;
+  const onboardUrl = process.env.ONBOARD_API_URL;
+  
+  // Use more explicit check for undefined, empty string, or string 'undefined'
+  if (clientId === undefined || clientSecret === undefined || onboardUrl === undefined || 
+      clientId === '' || clientSecret === '' || onboardUrl === '' || 
+      onboardUrl === 'undefined') {
     throw new Error(
       "Open Finance credentials are not properly configured. Ensure CELCOIN_RP_CLIENT_ID, CELCOIN_RP_CLIENT_SECRET, and ONBOARD_API_URL are set."
     );
