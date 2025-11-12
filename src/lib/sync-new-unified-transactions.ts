@@ -66,7 +66,7 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
             },
           },
         },
-        User: {
+        user: {
           select: {
             cpf: true,
             name: true,
@@ -212,7 +212,7 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
             },
           },
         },
-        User: {
+        user: {
           select: {
             cpf: true,
             name: true,
