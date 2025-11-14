@@ -250,4 +250,71 @@ describe("Investment Identifier", () => {
       expect(identifyInvestment(transaction)).toBe(true);
     });
   });
+
+  describe("Edge cases", () => {
+    it("should handle empty transaction name", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(false);
+    });
+
+    it("should handle very long transaction names without DoS", () => {
+      const longName = "A".repeat(10000) + " investimento";
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: longName,
+        isInvestment: false,
+      };
+      expect(() => identifyInvestment(transaction)).not.toThrow();
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should handle unicode characters (emojis)", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "💰 Aplicação em CDB 🏦",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should reject false positive: Transfer from João Investimentos", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Transfer from João Investimentos",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(false);
+    });
+
+    it("should reject false positive: Compra na loja Rico Market", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Compra na loja Rico Market",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(false);
+    });
+
+    it("should reject false positive: Juros de mora", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Juros de mora",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(false);
+    });
+
+    it("should reject false positive: Transação Pix", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Transação Pix",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(false);
+    });
+  });
 });

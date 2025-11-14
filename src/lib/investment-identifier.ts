@@ -37,6 +37,10 @@ export interface UnifiedTransaction {
  * Função para normalizar texto removendo acentos e caracteres especiais
  */
 function normalizeText(text: string): string {
+  if (!text || typeof text !== "string") {
+    return "";
+  }
+
   return text
     .normalize("NFD") // Decompõe caracteres acentuados
     .replace(/[\u0300-\u036f]/g, "") // Remove diacríticos
@@ -156,10 +160,11 @@ const FALSE_POSITIVE_REGEX = new RegExp(
 
     // Transferências para pessoas/empresas (nomes próprios)
     // Bloqueamos transferências onde há nome próprio entre "para/de/from" e palavras-chave
-    "\\btransfer\\s+from\\s+[A-Z]\\w+\\s+(investimentos|aplicacoes|fundos)\\b",
-    "\\btransferencia\\s+para\\s+[A-Z]\\w+\\s+(dos|da)?\\s*(investimentos|aplicacoes|fundos)\\b",
-    "\\bpix\\s+para\\s+[A-Z]\\w+\\s+(investimentos|aplicacoes|fundos)\\b",
-    "\\bted\\s+de\\s+[A-Z]\\w+\\s+(investimentos|aplicacoes|fundos)\\b",
+    // Nota: texto já está normalizado para lowercase, então usamos [a-z]
+    "\\btransfer\\s+from\\s+[a-z]+\\s+(investimentos|aplicacoes|fundos)\\b",
+    "\\btransferencia\\s+para\\s+[a-z]+\\s+(dos|da)?\\s*(investimentos|aplicacoes|fundos)\\b",
+    "\\bpix\\s+para\\s+[a-z]+\\s+(investimentos|aplicacoes|fundos)\\b",
+    "\\bted\\s+de\\s+[a-z]+\\s+(investimentos|aplicacoes|fundos)\\b",
   ].join("|"),
   "i"
 );
