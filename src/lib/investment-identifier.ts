@@ -180,8 +180,8 @@ const FALSE_POSITIVE_REGEX = new RegExp(
     "\\btransferencia\\s+para\\s+[a-z]+\\s+(dos|da)?\\s*(investimentos|aplicacoes|fundos)\\b",
     "\\bpix\\s+para\\s+[a-z]+\\s+(investimentos|aplicacoes|fundos)\\b",
     "\\bted\\s+de\\s+[a-z]+\\s+(investimentos|aplicacoes|fundos)\\b",
-  ].join("|"),
-  "i"
+  ].join("|")
+  // Nota: não usamos flag 'i' pois texto já está normalizado para lowercase
 );
 
 /**
