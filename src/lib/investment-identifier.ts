@@ -34,6 +34,16 @@ export interface UnifiedTransaction {
 }
 
 /**
+ * Tamanho máximo de texto para processar (proteção contra ReDoS)
+ */
+const MAX_TEXT_LENGTH = 5000;
+
+/**
+ * Tamanho padrão do lote para processamento em batch
+ */
+const DEFAULT_BATCH_SIZE = 1000;
+
+/**
  * Função para normalizar texto removendo acentos e caracteres especiais
  */
 function normalizeText(text: string): string {
@@ -41,7 +51,12 @@ function normalizeText(text: string): string {
     return "";
   }
 
-  return text
+  // Proteção contra ReDoS: limitar tamanho do texto
+  const truncatedText = text.length > MAX_TEXT_LENGTH
+    ? text.substring(0, MAX_TEXT_LENGTH)
+    : text;
+
+  return truncatedText
     .normalize("NFD") // Decompõe caracteres acentuados
     .replace(/[\u0300-\u036f]/g, "") // Remove diacríticos
     .toLowerCase()
@@ -80,16 +95,16 @@ const INVESTMENT_REGEX = new RegExp(
     "\\baplicacao\\b|\\baplicar\\b|\\baplicado\\b",
 
     // Tipos de investimento de renda fixa
-    "\\bcdb\\b|\\blci\\b|\\blca\\b|\\blc\\b|\\brdb\\b|debenture",
+    "\\bcdb\\b|\\blci\\b|\\blca\\b|\\blc\\b|\\brdb\\b|\\bdebenture\\b",
 
     // Títulos do tesouro
-    "tesouro|selic|ipca|prefixado|\\btn\\b|\\bltn\\b|\\bntn\\b",
+    "\\btesouro\\b|\\bselic\\b|\\bipca\\b|\\bprefixado\\b|\\btn\\b|\\bltn\\b|\\bntn\\b",
 
     // Fundos de investimento
     "\\bfundo\\b|\\bfia\\b|\\bfim\\b|\\bfidc\\b|\\bfiagro\\b|\\bfiinfra\\b",
 
     // Ações e equity
-    "\\bacao\\b|\\bacoes\\b|equity|\\bstock\\b",
+    "\\bacao\\b|\\bacoes\\b|\\bequity\\b|\\bstock\\b",
 
     // Produtos de investimento
     "\\betf\\b|\\bbdr\\b|\\breit\\b|\\breits\\b",
@@ -101,10 +116,10 @@ const INVESTMENT_REGEX = new RegExp(
     "renda\\s+fixa|renda\\s+variavel",
 
     // Termos gerais de investimento
-    "investimento|investir|investido|investidor",
+    "\\binvestimento\\b|\\binvestir\\b|\\binvestido\\b|\\binvestidor\\b",
 
     // Resgates
-    "resgate|resgatar|resgatado",
+    "\\bresgate\\b|\\bresgatar\\b|\\bresgatado\\b",
 
     // Caixinha (aplicações informais)
     "\\bcaixinha\\b",
@@ -113,18 +128,18 @@ const INVESTMENT_REGEX = new RegExp(
     "\\bxp\\b|\\bbtg\\b|\\brico\\b|\\bclear\\b|\\bgenial\\b|\\binter\\b|\\bmodal\\b|\\bguide\\b",
 
     // Bancos digitais com investimentos
-    "nubank|\\bc6\\b|\\bnext\\b|picpay|\\bnu\\s+invest\\b|\\bc6\\s+invest\\b|\\bnext\\s+invest\\b",
+    "\\bnubank\\b|\\bc6\\b|\\bnext\\b|\\bpicpay\\b|\\bnu\\s+invest\\b|\\bc6\\s+invest\\b|\\bnext\\s+invest\\b",
 
     // Retornos de investimento
-    "rendimento|dividendo|\\bjuros\\b|\\bproventos\\b",
+    "\\brendimento\\b|\\bdividendo\\b|\\bjuros\\b|\\bproventos\\b",
 
     // Movimentações entre investimentos
-    "portabilidade|transferencia.*investimento|investimento.*transferencia",
+    "\\bportabilidade\\b|\\btransferencia\\b.*\\binvestimento\\b|\\binvestimento\\b.*\\btransferencia\\b",
 
     // Termos específicos do Open Finance
     "resgate_aplic_financeira|aplic_financeira|aplicacao_financeira",
-  ].join("|"),
-  "i" // Case insensitive
+  ].join("|")
+  // Nota: não usamos flag 'i' pois texto já está normalizado para lowercase
 );
 
 /**
@@ -235,7 +250,7 @@ export function processInvestments(
  */
 export function processInvestmentsBatch(
   transactions: UnifiedTransaction[],
-  batchSize: number = 1000
+  batchSize: number = DEFAULT_BATCH_SIZE
 ): UnifiedTransaction[] {
   const result: UnifiedTransaction[] = [];
 

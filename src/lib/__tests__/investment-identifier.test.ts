@@ -262,7 +262,8 @@ describe("Investment Identifier", () => {
     });
 
     it("should handle very long transaction names without DoS", () => {
-      const longName = "A".repeat(10000) + " investimento";
+      // Texto longo (10KB) com palavra-chave no início (para passar pelo truncamento)
+      const longName = "investimento " + "A".repeat(10000);
       const transaction: UnifiedTransaction = {
         ...baseTransaction,
         transactionName: longName,
