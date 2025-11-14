@@ -64,7 +64,8 @@ export function DemoLoginForm({
 
       // Check if login was completed
       if (completeSignIn.status === "complete") {
-        router.push("/");
+        // Use window.location to force a full page reload and revalidate the session
+        window.location.href = "/";
       } else {
         toast({
           variant: "destructive",
@@ -73,7 +74,6 @@ export function DemoLoginForm({
         });
       }
     } catch (error) {
-      console.error("Login error:", error);
       toast({
         variant: "destructive",
         title: "Error",
