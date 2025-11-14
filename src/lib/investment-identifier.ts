@@ -407,7 +407,9 @@ export function testInvestmentRegex(): void {
     console.log(`${status} ${index + 1}. ${testCase}`);
   });
 
-  const positiveMatchCount = positiveTestCases.filter(hasInvestmentKeywords).length;
+  const positiveMatchCount = positiveTestCases.filter(
+    hasInvestmentKeywords
+  ).length;
   console.log(
     `\n📊 Resultado positivos: ${positiveMatchCount}/${positiveTestCases.length} identificados corretamente`
   );
@@ -419,7 +421,9 @@ export function testInvestmentRegex(): void {
     console.log(`${status} ${index + 1}. ${testCase}`);
   });
 
-  const negativeMatchCount = negativeTestCases.filter(tc => !hasInvestmentKeywords(tc)).length;
+  const negativeMatchCount = negativeTestCases.filter(
+    tc => !hasInvestmentKeywords(tc)
+  ).length;
   console.log(
     `\n📊 Resultado negativos: ${negativeMatchCount}/${negativeTestCases.length} rejeitados corretamente`
   );
