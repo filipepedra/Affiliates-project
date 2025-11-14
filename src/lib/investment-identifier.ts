@@ -34,18 +34,30 @@ export interface UnifiedTransaction {
 }
 
 /**
+ * Função para normalizar texto removendo acentos
+ */
+function normalizeText(text: string): string {
+  return text
+    .normalize("NFD") // Decompõe caracteres acentuados
+    .replace(/[\u0300-\u036f]/g, "") // Remove diacríticos
+    .toLowerCase();
+}
+
+/**
  * Regex para identificar transações de investimento baseado no nome da transação
  *
  * Palavras-chave consideradas:
- * - "aplicação", "aplicar", "aplicado" - ações de investir
- * - "cdb", "lci", "lca", "lc", "debênture" - tipos de investimento de renda fixa
+ * - "aplicação/aplicacao", "aplicar", "aplicado" - ações de investir
+ * - "cdb", "lci", "lca", "lc", "rdb", "debênture/debenture" - tipos de investimento de renda fixa
  * - "tesouro", "selic", "ipca", "prefixado" - títulos do tesouro
  * - "fundo", "fia", "fim", "fidc" - fundos de investimento
- * - "ação", "ações", "ações", "equity" - investimentos em ações
+ * - "ação/acao", "ações/acoes", "equity" - investimentos em ações
  * - "etf", "bdr", "reit" - produtos de investimento
- * - "renda fixa", "renda variável" - categorias de investimento
+ * - "vgbl", "pgbl" - seguros com investimento
+ * - "renda fixa", "renda variável/variavel" - categorias de investimento
  * - "investimento", "investir", "investido" - termos gerais
  * - "resgate", "resgatar", "resgatado" - resgates de investimento
+ * - "caixinha" - aplicações informais/poupança
  * - "xp", "btg", "rico", "clear", "genial", "inter" - corretoras conhecidas
  * - "nubank", "c6", "next", "picpay" - bancos digitais com investimentos
  * - "nu invest", "c6 invest", "next invest" - produtos de investimento específicos
@@ -54,11 +66,11 @@ export interface UnifiedTransaction {
  */
 const INVESTMENT_REGEX = new RegExp(
   [
-    // Ações de investir
-    "aplicação|aplicar|aplicado",
+    // Ações de investir (com e sem acento)
+    "aplicacao|aplicar|aplicado",
 
-    // Tipos de investimento de renda fixa
-    "\\bcdb\\b|\\blci\\b|\\blca\\b|\\blc\\b|debênture|debenture",
+    // Tipos de investimento de renda fixa (com e sem acento)
+    "\\bcdb\\b|\\blci\\b|\\blca\\b|\\blc\\b|\\brdb\\b|debenture",
 
     // Títulos do tesouro
     "tesouro|selic|ipca|prefixado|\\btn\\b|\\bltn\\b|\\bntn\\b",
@@ -66,20 +78,26 @@ const INVESTMENT_REGEX = new RegExp(
     // Fundos de investimento
     "\\bfundo\\b|\\bfia\\b|\\bfim\\b|\\bfidc\\b|\\bfiagro\\b|\\bfiinfra\\b",
 
-    // Ações e equity
-    "\\bação\\b|\\bações\\b|equity|\\bstock\\b",
+    // Ações e equity (com e sem acento)
+    "acao|acoes|equity|\\bstock\\b",
 
     // Produtos de investimento
     "\\betf\\b|\\bbdr\\b|\\breit\\b|\\breits\\b",
 
-    // Categorias de investimento
-    "renda\\s+fixa|renda\\s+variável|renda\\s+fixa|renda\\s+variável",
+    // Seguros com investimento
+    "\\bvgbl\\b|\\bpgbl\\b",
+
+    // Categorias de investimento (com e sem acento)
+    "renda\\s+fixa|renda\\s+variavel",
 
     // Termos gerais de investimento
     "investimento|investir|investido|investidor",
 
     // Resgates
     "resgate|resgatar|resgatado",
+
+    // Caixinha (aplicações informais)
+    "caixinha",
 
     // Corretoras conhecidas
     "\\bxp\\b|\\bbtg\\b|\\brico\\b|\\bclear\\b|\\bgenial\\b|\\binter\\b|\\bmodal\\b|\\bguide\\b",
@@ -91,7 +109,7 @@ const INVESTMENT_REGEX = new RegExp(
     "rendimento|dividendo|\\bjuros\\b|\\bproventos\\b",
 
     // Movimentações entre investimentos
-    "portabilidade|transferência.*investimento|investimento.*transferência",
+    "portabilidade|transferencia.*investimento|investimento.*transferencia",
 
     // Termos específicos do Open Finance
     "resgate_aplic_financeira|aplic_financeira|aplicacao_financeira",
@@ -114,7 +132,9 @@ const INVESTMENT_TRANSACTION_TYPES = [
  * Verifica se o nome da transação indica investimento
  */
 function hasInvestmentKeywords(transactionName: string): boolean {
-  return INVESTMENT_REGEX.test(transactionName);
+  // Normalizar o texto removendo acentos para melhor matching
+  const normalizedName = normalizeText(transactionName);
+  return INVESTMENT_REGEX.test(normalizedName);
 }
 
 /**
@@ -136,11 +156,6 @@ export function identifyInvestment(transaction: UnifiedTransaction): boolean {
     return false;
   }
 
-  // Deve ser débito (saída de dinheiro para investir)
-  if (transaction.creditDebitType !== "DEBITO") {
-    return false;
-  }
-
   // Verificar se o tipo da transação indica investimento
   if (hasInvestmentTransactionType(transaction.transactionType)) {
     return true;
@@ -148,6 +163,8 @@ export function identifyInvestment(transaction: UnifiedTransaction): boolean {
 
   // Verificar se o nome da transação contém palavras-chave de investimento
   if (hasInvestmentKeywords(transaction.transactionName)) {
+    // Se tem palavras-chave de investimento, considerar como investimento independente do creditDebitType
+    // Isso captura tanto aplicações (DEBITO) quanto resgates (CREDITO)
     return true;
   }
 
@@ -190,6 +207,7 @@ export function processInvestmentsBatch(
  */
 export function testInvestmentRegex(): void {
   const testCases = [
+    // Testes originais
     "Aplicação em CDB",
     "XP Investimentos",
     "Resgate de aplicação financeira",
@@ -259,15 +277,37 @@ export function testInvestmentRegex(): void {
     "Dividendos de inflação",
     "Juros de inflação",
     "Proventos de inflação",
-    "Investimento em inflação",
-    "Resgate de inflação",
-    "Aplicação em inflação",
-    "Transferência de inflação",
-    "Portabilidade de inflação",
-    "Rendimento de inflação",
-    "Dividendos de inflação",
-    "Juros de inflação",
-    "Proventos de inflação",
+
+    // Novos testes para os termos adicionados
+    // Testes com RDB
+    "Resgate de RDB",
+    "Aplicação em RDB",
+    "RDB com rendimento",
+
+    // Testes com caixinha
+    "Caixinha de investimento",
+    "Aplicação caixinha",
+    "Resgate caixinha",
+
+    // Testes com VGBL
+    "Resgate VGBL",
+    "Aplicação VGBL",
+    "VGBL investimento",
+
+    // Testes com PGBL
+    "Resgate PGBL",
+    "Aplicação PGBL",
+    "PGBL investimento",
+
+    // Testes com variações sem acento
+    "Aplicacao em CDB",
+    "Resgate de aplicacao financeira",
+    "Compra de acoes",
+    "Investimento em acoes",
+    "Renda variavel",
+    "Acao da Petrobras",
+    "Acoes preferencias",
+    "Transferencia de investimento",
   ];
 
   console.log("🧪 Testando regex de investimentos:");

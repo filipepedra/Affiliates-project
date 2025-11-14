@@ -1,0 +1,253 @@
+import {
+  identifyInvestment,
+  processInvestments,
+  UnifiedTransaction,
+} from "../investment-identifier";
+
+describe("Investment Identifier", () => {
+  const baseTransaction: Omit<UnifiedTransaction, "isInvestment"> = {
+    id: "test-id",
+    sourceType: "account",
+    transactionId: "txn-123",
+    transactionName: "Test Transaction",
+    amount: 1000,
+    currency: "BRL",
+    transactionDate: new Date(),
+    transactionDateTime: new Date(),
+    creditDebitType: "DEBITO",
+    isInstallment: false,
+    userId: "user-123",
+    sameHolder: false,
+    monthYear: "2024-01",
+    dayOfWeek: 1,
+    amountAbs: 1000,
+  };
+
+  describe("identifyInvestment", () => {
+    it("should identify DEBITO investment transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        creditDebitType: "DEBITO",
+        transactionName: "Aplicação em CDB",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should identify CREDITO investment transactions (resgate)", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        creditDebitType: "CREDITO",
+        transactionName: "Resgate de CDB",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should identify RDB investment transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Resgate de RDB",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should identify caixinha investment transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Resgate caixinha",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should identify VGBL investment transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Resgate VGBL",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should identify PGBL investment transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Resgate PGBL",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should normalize accents - aplicacao without accent", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Aplicacao em CDB",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should normalize accents - acao without accent", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Compra de acoes",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should normalize accents - renda variavel without accent", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Investimento renda variavel",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should not identify credit card transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        sourceType: "credit_card",
+        transactionName: "Aplicação em CDB",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(false);
+    });
+
+    it("should not identify non-investment transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Compra no supermercado",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(false);
+    });
+
+    it("should identify investment by transactionType", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionType: "APLICACAO_FINANCEIRA",
+        transactionName: "Transferência para conta",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should identify investment by transactionType - RESGATE_INVESTIMENTO", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionType: "RESGATE_INVESTIMENTO",
+        transactionName: "Transferência recebida",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+  });
+
+  describe("processInvestments", () => {
+    it("should process multiple transactions correctly", () => {
+      const transactions: UnifiedTransaction[] = [
+        {
+          ...baseTransaction,
+          transactionName: "Aplicação em CDB",
+          isInvestment: false,
+        },
+        {
+          ...baseTransaction,
+          transactionName: "Compra no supermercado",
+          isInvestment: false,
+        },
+        {
+          ...baseTransaction,
+          transactionName: "Resgate de RDB",
+          isInvestment: false,
+        },
+      ];
+
+      const result = processInvestments(transactions);
+
+      expect(result[0].isInvestment).toBe(true);
+      expect(result[1].isInvestment).toBe(false);
+      expect(result[2].isInvestment).toBe(true);
+    });
+  });
+
+  describe("Complex scenarios", () => {
+    it("should identify resgate (CREDITO) as investment", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        creditDebitType: "CREDITO",
+        amount: 5500,
+        transactionName: "Resgate de aplicação financeira",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should handle mixed case", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "RESGATE DE CDB",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should handle Tesouro variants", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Tesouro SELIC",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should handle Fund variants", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Fundo FIA",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should identify LCI transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Aplicação LCI",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should identify LCA transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Aplicação LCA",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should identify ETF transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Compra ETF BOVA11",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should identify brokerage transactions", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "XP Investimentos - Ação",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+  });
+});
