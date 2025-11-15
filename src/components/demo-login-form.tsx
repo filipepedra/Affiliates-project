@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useSignIn } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 import Image from "next/image";
 
@@ -33,6 +34,7 @@ export function DemoLoginForm({
   ...props
 }: React.ComponentPropsWithoutRef<"div">) {
   const { signIn, isLoaded } = useSignIn();
+  const router = useRouter();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
@@ -63,13 +65,23 @@ export function DemoLoginForm({
 
       // Check if login was completed
       if (completeSignIn.status === "complete") {
-        // Use window.location to force a full page reload and revalidate the session
-        window.location.href = "/";
+        // Set the active session before redirecting
+        await signIn.setActive({ session: completeSignIn.createdSessionId });
+
+        // Provide user feedback
+        toast({
+          title: "Success",
+          description: "Redirecting...",
+        });
+
+        // Redirect to home
+        router.push("/");
       } else {
+        const description = completeSignIn.errors?.[0]?.longMessage ?? "Failed to sign in. Please try again.";
         toast({
           variant: "destructive",
           title: "Error",
-          description: "Invalid credentials",
+          description,
         });
       }
     } catch (error: any) {
@@ -148,15 +160,6 @@ export function DemoLoginForm({
                 type="submit"
                 className="w-full"
                 disabled={isLoading}
-                onClick={() => {
-                  if (!isLoaded) {
-                    toast({
-                      variant: "destructive",
-                      title: "Error",
-                      description: "Authentication system did not load",
-                    });
-                  }
-                }}
               >
                 {isLoading ? "Signing in..." : "Sign in"}
               </Button>
