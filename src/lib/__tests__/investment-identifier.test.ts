@@ -317,5 +317,65 @@ describe("Investment Identifier", () => {
       };
       expect(identifyInvestment(transaction)).toBe(false);
     });
+
+    it("should reject false positive: Transfer from João Silva Investimentos (multi-word name)", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Transfer from João Silva Investimentos",
+        creditDebitType: "CREDITO",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(false);
+    });
+
+    it("should reject CREDITO false positive: Salary from Fundo Investment Company", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Salary from Fundo Investment Company",
+        creditDebitType: "CREDITO",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(false);
+    });
+
+    it("should reject CREDITO false positive: Payment from XP Investimentos", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Payment from XP Investimentos",
+        creditDebitType: "CREDITO",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(false);
+    });
+
+    it("should accept CREDITO with withdrawal keywords: Resgate XP Investimentos", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Resgate XP Investimentos",
+        creditDebitType: "CREDITO",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should accept CREDITO with withdrawal keywords: Rendimento de CDB", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Rendimento de CDB",
+        creditDebitType: "CREDITO",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
+
+    it("should accept CREDITO with withdrawal keywords: Dividendos de ações", () => {
+      const transaction: UnifiedTransaction = {
+        ...baseTransaction,
+        transactionName: "Dividendos de ações",
+        creditDebitType: "CREDITO",
+        isInvestment: false,
+      };
+      expect(identifyInvestment(transaction)).toBe(true);
+    });
   });
 });

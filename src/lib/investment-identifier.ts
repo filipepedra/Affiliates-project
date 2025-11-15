@@ -131,7 +131,7 @@ const INVESTMENT_REGEX = new RegExp(
     "\\bnubank\\b|\\bc6\\b|\\bnext\\b|\\bpicpay\\b|\\bnu\\s+invest\\b|\\bc6\\s+invest\\b|\\bnext\\s+invest\\b",
 
     // Retornos de investimento
-    "\\brendimento\\b|\\bdividendo\\b|\\bjuros\\b|\\bproventos\\b",
+    "\\brendimento\\b|\\brendimentos\\b|\\bdividendo\\b|\\bdividendos\\b|\\bjuros\\b|\\bproventos\\b",
 
     // Movimentações entre investimentos
     "\\bportabilidade\\b|\\btransferencia\\b.*\\binvestimento\\b|\\binvestimento\\b.*\\btransferencia\\b",
@@ -154,6 +154,27 @@ const INVESTMENT_TRANSACTION_TYPES = [
 ];
 
 /**
+ * Regex para identificar termos de resgate/rendimento em transações CREDITO
+ * Transações CREDITO só são investimentos se contiverem estes termos
+ */
+const WITHDRAWAL_KEYWORDS_REGEX = new RegExp(
+  [
+    "\\bresgate\\b",
+    "\\bresgatar\\b",
+    "\\bresgatado\\b",
+    "\\brendimento\\b",
+    "\\brendimentos\\b",
+    "\\bdividendo\\b",
+    "\\bdividendos\\b",
+    "\\bproventos\\b",
+    "\\bjuros\\b",
+    "\\bvencimento\\b",
+    "\\bamortizacao\\b",
+  ].join("|")
+  // Nota: não usamos flag 'i' pois texto já está normalizado para lowercase
+);
+
+/**
  * Regex para identificar falsos positivos comuns
  * Padrões que NÃO devem ser considerados investimentos mesmo contendo palavras-chave
  */
@@ -174,12 +195,12 @@ const FALSE_POSITIVE_REGEX = new RegExp(
     "\\brestaurante\\b",
 
     // Transferências para pessoas/empresas (nomes próprios)
-    // Bloqueamos transferências onde há nome próprio entre "para/de/from" e palavras-chave
-    // Nota: texto já está normalizado para lowercase, então usamos [a-z]
-    "\\btransfer\\s+from\\s+[a-z]+\\s+(investimentos|aplicacoes|fundos)\\b",
-    "\\btransferencia\\s+para\\s+[a-z]+\\s+(dos|da)?\\s*(investimentos|aplicacoes|fundos)\\b",
-    "\\bpix\\s+para\\s+[a-z]+\\s+(investimentos|aplicacoes|fundos)\\b",
-    "\\bted\\s+de\\s+[a-z]+\\s+(investimentos|aplicacoes|fundos)\\b",
+    // Bloqueamos transferências onde há 1-3 palavras entre "para/de/from" e keywords
+    // Exemplos: "Transfer from João Silva Investimentos", "Pix para Maria dos Fundos"
+    "\\btransfer\\s+from\\s+(?:[a-z]+\\s+){1,3}(investimentos|aplicacoes|fundos)\\b",
+    "\\btransferencia\\s+para\\s+(?:[a-z]+\\s+){1,3}(investimentos|aplicacoes|fundos)\\b",
+    "\\bpix\\s+para\\s+(?:[a-z]+\\s+){1,3}(investimentos|aplicacoes|fundos)\\b",
+    "\\bted\\s+de\\s+(?:[a-z]+\\s+){1,3}(investimentos|aplicacoes|fundos)\\b",
   ].join("|")
   // Nota: não usamos flag 'i' pois texto já está normalizado para lowercase
 );
@@ -223,10 +244,17 @@ export function identifyInvestment(transaction: UnifiedTransaction): boolean {
     return true;
   }
 
+  const normalizedName = normalizeText(transaction.transactionName);
+
   // Verificar se o nome da transação contém palavras-chave de investimento
   if (hasInvestmentKeywords(transaction.transactionName)) {
-    // Se tem palavras-chave de investimento, considerar como investimento independente do creditDebitType
-    // Isso captura tanto aplicações (DEBITO) quanto resgates (CREDITO)
+    // Para transações CREDITO, verificar se contém palavras de resgate/rendimento
+    // Isso evita falsos positivos como "Salary from Fundo Investment Company"
+    if (transaction.creditDebitType === "CREDITO") {
+      return WITHDRAWAL_KEYWORDS_REGEX.test(normalizedName);
+    }
+
+    // Para transações DEBITO, aceitar qualquer palavra-chave de investimento
     return true;
   }
 
