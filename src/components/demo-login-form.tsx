@@ -77,19 +77,17 @@ export function DemoLoginForm({
         // Redirect to home
         router.push("/");
       } else {
-        const description = completeSignIn.errors?.[0]?.longMessage ?? "Failed to sign in. Please try again.";
         toast({
           variant: "destructive",
           title: "Error",
-          description,
+          description: "Invalid email or password. Please try again.",
         });
       }
-    } catch (error: any) {
-      const description = error.errors?.[0]?.longMessage ?? "Invalid credentials";
+    } catch (error) {
       toast({
         variant: "destructive",
         title: "Error",
-        description,
+        description: "Invalid email or password. Please try again.",
       });
     } finally {
       setIsLoading(false);
