@@ -34,69 +34,112 @@ export interface UnifiedTransaction {
 }
 
 /**
+ * Tamanho máximo de texto para processar (proteção contra ReDoS)
+ */
+const MAX_TEXT_LENGTH = 5000;
+
+/**
+ * Tamanho padrão do lote para processamento em batch
+ */
+const DEFAULT_BATCH_SIZE = 1000;
+
+/**
+ * Função para normalizar texto removendo acentos e caracteres especiais
+ */
+function normalizeText(text: string): string {
+  if (!text || typeof text !== "string") {
+    return "";
+  }
+
+  // Proteção contra ReDoS: limitar tamanho do texto
+  const truncatedText = text.length > MAX_TEXT_LENGTH
+    ? text.substring(0, MAX_TEXT_LENGTH)
+    : text;
+
+  return truncatedText
+    .normalize("NFD") // Decompõe caracteres acentuados
+    .replace(/[\u0300-\u036f]/g, "") // Remove diacríticos
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ") // Substitui caracteres não-alfanuméricos por espaço
+    .replace(/\s+/g, " ") // Normaliza múltiplos espaços
+    .trim(); // Remove espaços das extremidades
+}
+
+/**
  * Regex para identificar transações de investimento baseado no nome da transação
  *
- * Palavras-chave consideradas:
- * - "aplicação", "aplicar", "aplicado" - ações de investir
- * - "cdb", "lci", "lca", "lc", "debênture" - tipos de investimento de renda fixa
+ * IMPORTANTE: Os padrões abaixo assumem texto normalizado (sem acentos, lowercase, caracteres especiais removidos)
+ * pela função normalizeText(). Por isso, usamos apenas versões sem acento.
+ *
+ * Palavras-chave consideradas (versões normalizadas):
+ * - "aplicacao", "aplicar", "aplicado" - ações de investir
+ * - "cdb", "lci", "lca", "lc", "rdb", "debenture" - tipos de investimento de renda fixa
  * - "tesouro", "selic", "ipca", "prefixado" - títulos do tesouro
  * - "fundo", "fia", "fim", "fidc" - fundos de investimento
- * - "ação", "ações", "ações", "equity" - investimentos em ações
+ * - "acao", "acoes", "equity" - investimentos em ações
  * - "etf", "bdr", "reit" - produtos de investimento
- * - "renda fixa", "renda variável" - categorias de investimento
+ * - "vgbl", "pgbl" - seguros com investimento
+ * - "renda fixa", "renda variavel" - categorias de investimento
  * - "investimento", "investir", "investido" - termos gerais
  * - "resgate", "resgatar", "resgatado" - resgates de investimento
+ * - "caixinha" - aplicações informais/poupança
  * - "xp", "btg", "rico", "clear", "genial", "inter" - corretoras conhecidas
  * - "nubank", "c6", "next", "picpay" - bancos digitais com investimentos
  * - "nu invest", "c6 invest", "next invest" - produtos de investimento específicos
  * - "rendimento", "dividendo", "juros" - retornos de investimento
- * - "portabilidade", "transferência" - movimentações entre investimentos
+ * - "portabilidade", "transferencia" - movimentações entre investimentos
  */
 const INVESTMENT_REGEX = new RegExp(
   [
     // Ações de investir
-    "aplicação|aplicar|aplicado",
+    "\\baplicacao\\b|\\baplicar\\b|\\baplicado\\b",
 
     // Tipos de investimento de renda fixa
-    "\\bcdb\\b|\\blci\\b|\\blca\\b|\\blc\\b|debênture|debenture",
+    "\\bcdb\\b|\\blci\\b|\\blca\\b|\\blc\\b|\\brdb\\b|\\bdebenture\\b",
 
     // Títulos do tesouro
-    "tesouro|selic|ipca|prefixado|\\btn\\b|\\bltn\\b|\\bntn\\b",
+    "\\btesouro\\b|\\bselic\\b|\\bipca\\b|\\bprefixado\\b|\\btn\\b|\\bltn\\b|\\bntn\\b",
 
     // Fundos de investimento
     "\\bfundo\\b|\\bfia\\b|\\bfim\\b|\\bfidc\\b|\\bfiagro\\b|\\bfiinfra\\b",
 
     // Ações e equity
-    "\\bação\\b|\\bações\\b|equity|\\bstock\\b",
+    "\\bacao\\b|\\bacoes\\b|\\bequity\\b|\\bstock\\b",
 
     // Produtos de investimento
     "\\betf\\b|\\bbdr\\b|\\breit\\b|\\breits\\b",
 
+    // Seguros com investimento
+    "\\bvgbl\\b|\\bpgbl\\b",
+
     // Categorias de investimento
-    "renda\\s+fixa|renda\\s+variável|renda\\s+fixa|renda\\s+variável",
+    "renda\\s+fixa|renda\\s+variavel",
 
     // Termos gerais de investimento
-    "investimento|investir|investido|investidor",
+    "\\binvestimento\\b|\\binvestir\\b|\\binvestido\\b|\\binvestidor\\b",
 
     // Resgates
-    "resgate|resgatar|resgatado",
+    "\\bresgate\\b|\\bresgatar\\b|\\bresgatado\\b",
+
+    // Caixinha (aplicações informais)
+    "\\bcaixinha\\b",
 
     // Corretoras conhecidas
     "\\bxp\\b|\\bbtg\\b|\\brico\\b|\\bclear\\b|\\bgenial\\b|\\binter\\b|\\bmodal\\b|\\bguide\\b",
 
     // Bancos digitais com investimentos
-    "nubank|\\bc6\\b|\\bnext\\b|picpay|\\bnu\\s+invest\\b|\\bc6\\s+invest\\b|\\bnext\\s+invest\\b",
+    "\\bnubank\\b|\\bc6\\b|\\bnext\\b|\\bpicpay\\b|\\bnu\\s+invest\\b|\\bc6\\s+invest\\b|\\bnext\\s+invest\\b",
 
     // Retornos de investimento
-    "rendimento|dividendo|\\bjuros\\b|\\bproventos\\b",
+    "\\brendimento\\b|\\brendimentos\\b|\\bdividendo\\b|\\bdividendos\\b|\\bjuros\\b|\\bproventos\\b",
 
     // Movimentações entre investimentos
-    "portabilidade|transferência.*investimento|investimento.*transferência",
+    "\\bportabilidade\\b|\\btransferencia\\b.*\\binvestimento\\b|\\binvestimento\\b.*\\btransferencia\\b",
 
     // Termos específicos do Open Finance
     "resgate_aplic_financeira|aplic_financeira|aplicacao_financeira",
-  ].join("|"),
-  "i" // Case insensitive
+  ].join("|")
+  // Nota: não usamos flag 'i' pois texto já está normalizado para lowercase
 );
 
 /**
@@ -111,10 +154,70 @@ const INVESTMENT_TRANSACTION_TYPES = [
 ];
 
 /**
+ * Regex para identificar termos de resgate/rendimento em transações CREDITO
+ * Transações CREDITO só são investimentos se contiverem estes termos
+ */
+const WITHDRAWAL_KEYWORDS_REGEX = new RegExp(
+  [
+    "\\bresgate\\b",
+    "\\bresgatar\\b",
+    "\\bresgatado\\b",
+    "\\brendimento\\b",
+    "\\brendimentos\\b",
+    "\\bdividendo\\b",
+    "\\bdividendos\\b",
+    "\\bproventos\\b",
+    "\\bjuros\\b",
+    "\\bvencimento\\b",
+    "\\bamortizacao\\b",
+  ].join("|")
+  // Nota: não usamos flag 'i' pois texto já está normalizado para lowercase
+);
+
+/**
+ * Regex para identificar falsos positivos comuns
+ * Padrões que NÃO devem ser considerados investimentos mesmo contendo palavras-chave
+ */
+const FALSE_POSITIVE_REGEX = new RegExp(
+  [
+    // Juros de mora/atraso (não são rendimentos de investimento)
+    "\\bjuros\\s+de\\s+mora\\b",
+    "\\bjuros\\s+de\\s+atraso\\b",
+    "\\bmora\\b",
+    "\\batraso\\b",
+
+    // Compras em lojas/estabelecimentos
+    "\\bcompra\\s+(em|na|no)\\b",
+    "\\bpagamento\\s+(em|na|no)\\b",
+    "\\bloja\\b",
+    "\\bmarket\\b",
+    "\\bsupermercado\\b",
+    "\\brestaurante\\b",
+
+    // Transferências para pessoas/empresas (nomes próprios)
+    // Bloqueamos transferências onde há 1-3 palavras entre "para/de/from" e keywords
+    // Exemplos: "Transfer from João Silva Investimentos", "Pix para Maria dos Fundos"
+    "\\btransfer\\s+from\\s+(?:[a-z]+\\s+){1,3}(investimentos|aplicacoes|fundos)\\b",
+    "\\btransferencia\\s+para\\s+(?:[a-z]+\\s+){1,3}(investimentos|aplicacoes|fundos)\\b",
+    "\\bpix\\s+para\\s+(?:[a-z]+\\s+){1,3}(investimentos|aplicacoes|fundos)\\b",
+    "\\bted\\s+de\\s+(?:[a-z]+\\s+){1,3}(investimentos|aplicacoes|fundos)\\b",
+  ].join("|")
+  // Nota: não usamos flag 'i' pois texto já está normalizado para lowercase
+);
+
+/**
  * Verifica se o nome da transação indica investimento
  */
 function hasInvestmentKeywords(transactionName: string): boolean {
-  return INVESTMENT_REGEX.test(transactionName);
+  // Normalizar o texto removendo acentos para melhor matching
+  const normalizedName = normalizeText(transactionName);
+
+  // Primeiro, verificar se é um falso positivo conhecido
+  if (FALSE_POSITIVE_REGEX.test(normalizedName)) {
+    return false;
+  }
+
+  return INVESTMENT_REGEX.test(normalizedName);
 }
 
 /**
@@ -136,18 +239,22 @@ export function identifyInvestment(transaction: UnifiedTransaction): boolean {
     return false;
   }
 
-  // Deve ser débito (saída de dinheiro para investir)
-  if (transaction.creditDebitType !== "DEBITO") {
-    return false;
-  }
-
   // Verificar se o tipo da transação indica investimento
   if (hasInvestmentTransactionType(transaction.transactionType)) {
     return true;
   }
 
+  const normalizedName = normalizeText(transaction.transactionName);
+
   // Verificar se o nome da transação contém palavras-chave de investimento
   if (hasInvestmentKeywords(transaction.transactionName)) {
+    // Para transações CREDITO, verificar se contém palavras de resgate/rendimento
+    // Isso evita falsos positivos como "Salary from Fundo Investment Company"
+    if (transaction.creditDebitType === "CREDITO") {
+      return WITHDRAWAL_KEYWORDS_REGEX.test(normalizedName);
+    }
+
+    // Para transações DEBITO, aceitar qualquer palavra-chave de investimento
     return true;
   }
 
@@ -171,7 +278,7 @@ export function processInvestments(
  */
 export function processInvestmentsBatch(
   transactions: UnifiedTransaction[],
-  batchSize: number = 1000
+  batchSize: number = DEFAULT_BATCH_SIZE
 ): UnifiedTransaction[] {
   const result: UnifiedTransaction[] = [];
 
@@ -186,10 +293,19 @@ export function processInvestmentsBatch(
 }
 
 /**
- * Função para testar o regex com exemplos
+ * Função para testar o regex com exemplos (para debug e validação manual)
+ *
+ * Esta função não é chamada automaticamente no código de produção.
+ * Use-a em console/REPL para validar padrões de investimento.
+ *
+ * @example
+ * // No console do Node.js ou navegador:
+ * import { testInvestmentRegex } from './investment-identifier';
+ * testInvestmentRegex();
  */
 export function testInvestmentRegex(): void {
-  const testCases = [
+  const positiveTestCases = [
+    // Testes originais
     "Aplicação em CDB",
     "XP Investimentos",
     "Resgate de aplicação financeira",
@@ -259,29 +375,111 @@ export function testInvestmentRegex(): void {
     "Dividendos de inflação",
     "Juros de inflação",
     "Proventos de inflação",
-    "Investimento em inflação",
-    "Resgate de inflação",
-    "Aplicação em inflação",
-    "Transferência de inflação",
-    "Portabilidade de inflação",
-    "Rendimento de inflação",
-    "Dividendos de inflação",
-    "Juros de inflação",
-    "Proventos de inflação",
+
+    // Novos testes para os termos adicionados
+    // Testes com RDB
+    "Resgate de RDB",
+    "Aplicação em RDB",
+    "RDB com rendimento",
+
+    // Testes com caixinha
+    "Caixinha de investimento",
+    "Aplicação caixinha",
+    "Resgate caixinha",
+
+    // Testes com VGBL
+    "Resgate VGBL",
+    "Aplicação VGBL",
+    "VGBL investimento",
+
+    // Testes com PGBL
+    "Resgate PGBL",
+    "Aplicação PGBL",
+    "PGBL investimento",
+
+    // Testes com variações sem acento
+    "Aplicacao em CDB",
+    "Resgate de aplicacao financeira",
+    "Compra de acoes",
+    "Investimento em acoes",
+    "Renda variavel",
+    "Acao da Petrobras",
+    "Acoes preferencias",
+    "Transferencia de investimento",
+  ];
+
+  // Casos que NÃO devem ser identificados como investimento (falsos positivos)
+  const negativeTestCases = [
+    // Transferências para pessoas/empresas
+    "Transfer from João Investimentos",
+    "Transferência para Maria dos Investimentos",
+    "Pix para Pedro Aplicações",
+    "TED de Carlos Fundos Ltda",
+
+    // Juros de mora/atraso (não são rendimentos)
+    "Juros de mora",
+    "Juros de atraso",
+    "Multa e juros de mora",
+    "Cobrança de mora",
+
+    // Compras em estabelecimentos
+    "Compra na loja Rico Market",
+    "Pagamento em XP Supermercado",
+    "Compra no Restaurante Invest",
+    "Loja Clear Store",
+    "Market Rico",
+    "Supermercado BTG",
+
+    // Palavras com sufixo -ação
+    "Transação Pix",
+    "Operação bancária",
+    "Negociação comercial",
+    "Locação de imóvel",
+    "Pagamento de educação",
+    "Duplicação de documento",
+    "Complicação no sistema",
+
+    // Outros falsos positivos
+    "Atraso no pagamento",
+    "Compra em loja",
+    "Pagamento na farmácia",
   ];
 
   console.log("🧪 Testando regex de investimentos:");
   console.log("=".repeat(50));
 
-  testCases.forEach((testCase, index) => {
+  console.log("\n✅ CASOS POSITIVOS (devem ser identificados):");
+  positiveTestCases.forEach((testCase, index) => {
     const isMatch = hasInvestmentKeywords(testCase);
     const status = isMatch ? "✅" : "❌";
     console.log(`${status} ${index + 1}. ${testCase}`);
   });
 
-  const matchCount = testCases.filter(hasInvestmentKeywords).length;
-  console.log("=".repeat(50));
+  const positiveMatchCount = positiveTestCases.filter(
+    hasInvestmentKeywords
+  ).length;
   console.log(
-    `📊 Resultado: ${matchCount}/${testCases.length} casos identificados como investimento`
+    `\n📊 Resultado positivos: ${positiveMatchCount}/${positiveTestCases.length} identificados corretamente`
+  );
+
+  console.log("\n❌ CASOS NEGATIVOS (NÃO devem ser identificados):");
+  negativeTestCases.forEach((testCase, index) => {
+    const isMatch = hasInvestmentKeywords(testCase);
+    const status = !isMatch ? "✅" : "❌";
+    console.log(`${status} ${index + 1}. ${testCase}`);
+  });
+
+  const negativeMatchCount = negativeTestCases.filter(
+    tc => !hasInvestmentKeywords(tc)
+  ).length;
+  console.log(
+    `\n📊 Resultado negativos: ${negativeMatchCount}/${negativeTestCases.length} rejeitados corretamente`
+  );
+
+  console.log("\n" + "=".repeat(50));
+  const totalCorrect = positiveMatchCount + negativeMatchCount;
+  const totalCases = positiveTestCases.length + negativeTestCases.length;
+  console.log(
+    `🎯 TOTAL: ${totalCorrect}/${totalCases} casos corretos (${((totalCorrect / totalCases) * 100).toFixed(1)}%)`
   );
 }
