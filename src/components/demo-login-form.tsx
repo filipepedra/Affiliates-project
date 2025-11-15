@@ -7,7 +7,7 @@ import { z } from "zod";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Form,
   FormField,
@@ -18,8 +18,8 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useSignIn } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
+import Image from "next/image";
 
 const demoLoginSchema = z.object({
   email: z.string().email("Please enter a valid email"),
@@ -33,7 +33,6 @@ export function DemoLoginForm({
   ...props
 }: React.ComponentPropsWithoutRef<"div">) {
   const { signIn, isLoaded } = useSignIn();
-  const router = useRouter();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
@@ -73,11 +72,12 @@ export function DemoLoginForm({
           description: "Invalid credentials",
         });
       }
-    } catch (error) {
+    } catch (error: any) {
+      const description = error.errors?.[0]?.longMessage ?? "Invalid credentials";
       toast({
         variant: "destructive",
         title: "Error",
-        description: "Invalid credentials",
+        description,
       });
     } finally {
       setIsLoading(false);
@@ -94,9 +94,11 @@ export function DemoLoginForm({
             </Badge>
           </div>
           <div className="flex justify-center mb-4">
-            <img
+            <Image
               src="/icons/logo_positivo.svg"
               alt="Teller"
+              width={96}
+              height={96}
               className="w-24 h-24"
             />
           </div>
