@@ -65,17 +65,8 @@ export function DemoLoginForm({
 
       // Check if login was completed
       if (completeSignIn.status === "complete") {
-        // Set the active session before redirecting
-        await signIn.setActive({ session: completeSignIn.createdSessionId });
-
-        // Provide user feedback
-        toast({
-          title: "Success",
-          description: "Redirecting...",
-        });
-
-        // Redirect to home
-        router.push("/");
+        // Reload page to establish session
+        window.location.href = "/";
       } else {
         toast({
           variant: "destructive",
@@ -83,7 +74,8 @@ export function DemoLoginForm({
           description: "Invalid email or password. Please try again.",
         });
       }
-    } catch (error) {
+    } catch (error: any) {
+      console.error("Login error details:", error);
       toast({
         variant: "destructive",
         title: "Error",
@@ -98,8 +90,8 @@ export function DemoLoginForm({
     <div className={cn("flex flex-col gap-6", className)} {...props}>
       <Card>
         <CardHeader className="text-center">
-          <div className="flex justify-center mb-2">
-            <Badge variant="outline" className="mb-2">
+          <div className="flex justify-center mb-1">
+            <Badge variant="outline" className="mb-1">
               ⚠️  DEMO ACCESS
             </Badge>
           </div>
