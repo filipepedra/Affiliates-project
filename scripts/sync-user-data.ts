@@ -18,34 +18,64 @@ import "./load-env";
 
 // Now import everything else
 import { prisma } from "@/lib/prisma";
-import { getConsentList, Consent, accountsApi, Account, creditCardsApi, CreditCard as CreditCardAccount, CreditCardBill as Bill } from "@/open-finance/api";
-import { serializeConsent, serializeAccount, serializeTransaction, serializeCreditCard, serializeCreditCardTransaction, serializeCreditCardBill } from "@/lib/serializers";
+import {
+  getConsentList,
+  Consent as ApiConsent,
+  accountsApi,
+  creditCardsApi,
+  Transaction as ApiAccountTransaction,
+  CreditCardTransaction as ApiCreditCardTransaction,
+} from "@/open-finance/api";
 import { isAfter, subMonths, format } from "date-fns";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
 import { inngest } from "@/inngest/client";
-import { ConsentStatus } from "@prisma/client";
+import {
+  Consent as PrismaConsent,
+  ConsentStatus,
+  CreditCardTransactionCreditDebitType,
+  CreditCardTransactionFeeType,
+  CreditCardTransactionOtherCreditsType,
+  CreditCardTransactionPaymentType,
+  CreditCardTransactionTransactionType,
+  TransactionPersonType,
+} from "@prisma/client";
 
 // Validate required environment variables
 function validateEnvironment() {
   const required = [
-    'NEXT_PUBLIC_CELCOIN_API_URL',
-    'NEXT_PUBLIC_CELCOIN_API_URL_CONSENT',
-    'CELCOIN_RP_CLIENT_ID',
-    'CELCOIN_RP_CLIENT_SECRET',
+    "NEXT_PUBLIC_CELCOIN_API_URL",
+    "NEXT_PUBLIC_CELCOIN_API_URL_CONSENT",
+    "CELCOIN_RP_CLIENT_ID",
+    "CELCOIN_RP_CLIENT_SECRET",
   ];
 
   const missing = required.filter(key => !process.env[key]);
 
   if (missing.length > 0) {
-    console.error('❌ Erro: Variáveis de ambiente faltando:');
+    console.error("❌ Erro: Variáveis de ambiente faltando:");
     missing.forEach(key => console.error(`   - ${key}`));
-    console.error('\n💡 Verifique seu arquivo .env\n');
+    console.error("\n💡 Verifique seu arquivo .env\n");
     process.exit(1);
   }
 }
 
 validateEnvironment();
+
+type SyncedAccount = {
+  accountId: string;
+  consentId: string;
+  lastTransactionUpdate: Date | null;
+  userId: string;
+};
+
+type SyncedCreditCard = {
+  creditCardAccountId: string;
+  consentId: string;
+  lastTransactionUpdate: Date | null;
+  userId: string;
+  billIds: string[];
+};
 
 interface SyncStats {
   consents: { synced: number; failed: number };
@@ -66,7 +96,7 @@ async function syncConsents(
 ): Promise<{ synced: number; failed: number }> {
   console.log(`\n📱 [1/6] Sincronizando conexões...`);
 
-  let apiConsents: Consent[] = [];
+  let apiConsents: ApiConsent[] = [];
   try {
     apiConsents = await getConsentList(cpf);
   } catch (error) {
@@ -101,7 +131,7 @@ async function syncConsents(
             consentTermUnit: apiConsent.consentTermUnit,
           };
 
-          const result = await prisma.consent.upsert({
+          await prisma.consent.upsert({
             where: { consentId: apiConsent.id },
             create: {
               userId: userId,
@@ -113,9 +143,12 @@ async function syncConsents(
             update: data,
           });
 
-          return serializeConsent(result);
+          return true;
         } catch (error) {
-          console.error(`  ❌ Error processing consent ${apiConsent.id}:`, error);
+          console.error(
+            `  ❌ Error processing consent ${apiConsent.id}:`,
+            error
+          );
           return null;
         }
       })
@@ -134,11 +167,18 @@ async function syncConsents(
  * Sync accounts for approved consents
  */
 async function syncAccounts(
-  consents: any[]
-): Promise<{ synced: number; failed: number; accounts: any[] }> {
+  consents: PrismaConsent[],
+  userId: string
+): Promise<{
+  synced: number;
+  failed: number;
+  accounts: SyncedAccount[];
+}> {
   console.log(`\n🏦 [2/6] Sincronizando contas...`);
 
-  const approvedConsents = consents.filter(c => c.status === ConsentStatus.AUTHORISED);
+  const approvedConsents = consents.filter(
+    c => c.status === ConsentStatus.AUTHORISED
+  );
 
   if (approvedConsents.length === 0) {
     console.log(`  ⚠️  Nenhuma conexão autorizada encontrada`);
@@ -147,54 +187,95 @@ async function syncAccounts(
 
   let totalSynced = 0;
   let totalFailed = 0;
-  const allAccounts: any[] = [];
+  const allAccounts: SyncedAccount[] = [];
 
   for (const consent of approvedConsents) {
     try {
-      const apiAccounts = await accountsApi.getAllAccounts(consent.id);
+      const apiAccounts = await accountsApi.getAllAccounts(consent.consentId);
 
       for (const apiAccount of apiAccounts) {
         try {
+          const [accountDetails, balance] = await Promise.all([
+            accountsApi
+              .getAccountById(consent.consentId, apiAccount.accountId)
+              .catch(error => {
+                logOpenFinanceError(
+                  `Error fetching account details for ID: ${apiAccount.accountId}`,
+                  error
+                );
+                return null;
+              }),
+            accountsApi
+              .getBalance(consent.consentId, apiAccount.accountId)
+              .catch(error => {
+                logOpenFinanceError(
+                  `Error fetching balance for ID: ${apiAccount.accountId}`,
+                  error
+                );
+                return null;
+              }),
+          ]);
+
           const data = {
+            brandName: apiAccount.brandName,
+            companyCnpj: apiAccount.companyCnpj,
+            type: apiAccount.type,
             compeCode: apiAccount.compeCode,
-            branchCode: apiAccount.branchCode,
             number: apiAccount.number,
             checkDigit: apiAccount.checkDigit,
-            type: apiAccount.type,
-            subtype: apiAccount.subtype,
-            currency: apiAccount.currency,
-            balanceAmount: apiAccount.balances?.available?.amount,
-            balanceCurrency: apiAccount.balances?.available?.currency,
-            blockedBalanceAmount: apiAccount.balances?.blockedAmount?.amount,
-            blockedBalanceCurrency: apiAccount.balances?.blockedAmount?.currency,
-            automaticallyInvestedBalanceAmount: apiAccount.balances?.automaticallyInvestedAmount?.amount,
-            automaticallyInvestedBalanceCurrency: apiAccount.balances?.automaticallyInvestedAmount?.currency,
+            branchCode: apiAccount.branchCode,
+            subtype: accountDetails?.subtype ?? null,
+            currency: accountDetails?.currency ?? "BRL",
+            availableAmount: parseFloat(
+              balance?.availableAmount?.amount ?? "0"
+            ),
+            availableAmountCurrency:
+              balance?.availableAmount?.currency ?? "BRL",
+            blockedAmount: parseFloat(balance?.blockedAmount?.amount ?? "0"),
+            blockedAmountCurrency: balance?.blockedAmount?.currency ?? "BRL",
+            automaticallyInvestedAmount: parseFloat(
+              balance?.automaticallyInvestedAmount?.amount ?? "0"
+            ),
+            automaticallyInvestedAmountCurrency:
+              balance?.automaticallyInvestedAmount?.currency ?? "BRL",
+            balanceUpdateDateTime: balance?.updateDateTime
+              ? new Date(balance.updateDateTime)
+              : null,
           };
 
           const account = await prisma.account.upsert({
             where: { accountId: apiAccount.accountId },
             create: {
               accountId: apiAccount.accountId,
-              consentId: consent.id,
+              consentId: consent.consentId,
+              userId,
               ...data,
             },
             update: {
               ...data,
-              lastBalanceUpdate: new Date(),
             },
           });
 
-          const serialized = serializeAccount(account);
-          // Add consentId for API calls
-          allAccounts.push({ ...serialized, _consentId: consent.id });
+          allAccounts.push({
+            accountId: account.accountId,
+            consentId: account.consentId,
+            lastTransactionUpdate: account.lastTransactionUpdate,
+            userId: account.userId,
+          });
           totalSynced++;
         } catch (error) {
-          console.error(`  ❌ Error syncing account ${apiAccount.accountId}:`, error);
+          console.error(
+            `  ❌ Error syncing account ${apiAccount.accountId}:`,
+            error
+          );
           totalFailed++;
         }
       }
     } catch (error) {
-      console.error(`  ❌ Error fetching accounts for consent ${consent.id}:`, error);
+      console.error(
+        `  ❌ Error fetching accounts for consent ${consent.consentId}:`,
+        error
+      );
       totalFailed++;
     }
   }
@@ -209,7 +290,7 @@ async function syncAccounts(
  * Sync transactions for accounts
  */
 async function syncAccountTransactions(
-  accounts: any[]
+  accounts: SyncedAccount[]
 ): Promise<{ synced: number; failed: number }> {
   console.log(`\n💳 [3/6] Sincronizando transações de contas...`);
 
@@ -228,19 +309,21 @@ async function syncAccountTransactions(
       const fromBookingDate = format(fromDate, "yyyy-MM-dd");
       const toBookingDate = format(toDate, "yyyy-MM-dd");
 
-      let allTransactions: any[] = [];
+      let allTransactions: ApiAccountTransaction[] = [];
       let nextLink: string | undefined = undefined;
       let hasMore = true;
 
       // Paginate through all transactions
       while (hasMore) {
-        const searchParams = !nextLink ? new URLSearchParams({
-          fromBookingDate,
-          toBookingDate,
-        }) : undefined;
+        const searchParams = !nextLink
+          ? new URLSearchParams({
+              fromBookingDate,
+              toBookingDate,
+            })
+          : undefined;
 
         const response = await accountsApi.getTransactions(
-          account._consentId,
+          account.consentId,
           account.accountId,
           searchParams,
           nextLink
@@ -255,20 +338,23 @@ async function syncAccountTransactions(
       for (const apiTransaction of allTransactions) {
         try {
           const data = {
-            accountId: account.id,
-            type: apiTransaction.type,
-            status: apiTransaction.status,
-            transactionName: apiTransaction.transactionName,
+            accountId: account.accountId,
+            completedAuthorisedPaymentType:
+              apiTransaction.completedAuthorisedPaymentType,
             creditDebitType: apiTransaction.creditDebitType,
-            amount: apiTransaction.amount,
-            transactionCurrency: apiTransaction.transactionCurrency,
-            transactionDate: new Date(apiTransaction.transactionDate),
-            partieCnpjCpf: apiTransaction.partieCnpjCpf,
-            partiePersonType: apiTransaction.partiePersonType,
-            partieCompeCode: apiTransaction.partieCompeCode,
-            partieBranchCode: apiTransaction.partieBranchCode,
-            partieNumber: apiTransaction.partieNumber,
-            partieCheckDigit: apiTransaction.partieCheckDigit,
+            transactionName: apiTransaction.transactionName,
+            type: apiTransaction.type,
+            amount: parseFloat(apiTransaction.transactionAmount.amount),
+            currency: apiTransaction.transactionAmount.currency,
+            transactionDateTime: new Date(apiTransaction.transactionDateTime),
+            partieCnpjCpf: apiTransaction.partieCnpjCpf || null,
+            partiePersonType: (apiTransaction.partiePersonType ??
+              null) as TransactionPersonType | null,
+            partieCompeCode: apiTransaction.partieCompeCode || null,
+            partieBranchCode: apiTransaction.partieBranchCode || null,
+            partieNumber: apiTransaction.partieNumber || null,
+            partieCheckDigit: apiTransaction.partieCheckDigit || null,
+            userId: account.userId,
           };
 
           await prisma.transaction.upsert({
@@ -282,19 +368,24 @@ async function syncAccountTransactions(
 
           totalSynced++;
         } catch (error) {
-          console.error(`  ❌ Error syncing transaction ${apiTransaction.transactionId}:`, error);
+          console.error(
+            `  ❌ Error syncing transaction ${apiTransaction.transactionId}:`,
+            error
+          );
           totalFailed++;
         }
       }
 
       // Update last transaction sync time
       await prisma.account.update({
-        where: { id: account.id },
+        where: { accountId: account.accountId },
         data: { lastTransactionUpdate: new Date() },
       });
-
     } catch (error) {
-      console.error(`  ❌ Error syncing transactions for account ${account.accountId}:`, error);
+      console.error(
+        `  ❌ Error syncing transactions for account ${account.accountId}:`,
+        error
+      );
       totalFailed++;
     }
   }
@@ -309,11 +400,18 @@ async function syncAccountTransactions(
  * Sync credit cards for approved consents
  */
 async function syncCreditCards(
-  consents: any[]
-): Promise<{ synced: number; failed: number; creditCards: any[] }> {
+  consents: PrismaConsent[],
+  userId: string
+): Promise<{
+  synced: number;
+  failed: number;
+  creditCards: SyncedCreditCard[];
+}> {
   console.log(`\n💳 [4/6] Sincronizando cartões de crédito...`);
 
-  const approvedConsents = consents.filter(c => c.status === ConsentStatus.AUTHORISED);
+  const approvedConsents = consents.filter(
+    c => c.status === ConsentStatus.AUTHORISED
+  );
 
   if (approvedConsents.length === 0) {
     console.log(`  ⚠️  Nenhuma conexão autorizada encontrada`);
@@ -322,45 +420,110 @@ async function syncCreditCards(
 
   let totalSynced = 0;
   let totalFailed = 0;
-  const allCreditCards: any[] = [];
+  const allCreditCards: SyncedCreditCard[] = [];
 
   for (const consent of approvedConsents) {
     try {
-      const apiCreditCards = await creditCardsApi.getAllCreditCards(consent.id);
+      const apiCreditCards = await creditCardsApi.getAllCreditCards(
+        consent.consentId
+      );
 
       for (const apiCreditCard of apiCreditCards) {
         try {
+          const creditCardDetails = await creditCardsApi
+            .getCreditCardById(
+              consent.consentId,
+              apiCreditCard.creditCardAccountId
+            )
+            .catch(error => {
+              logOpenFinanceError(
+                `Error fetching credit card details for ID: ${apiCreditCard.creditCardAccountId}`,
+                error
+              );
+              return null;
+            });
+
           const data = {
+            brandName: apiCreditCard.brandName,
+            companyCnpj: apiCreditCard.companyCnpj,
             name: apiCreditCard.name,
             productType: apiCreditCard.productType,
-            productAdditionalInfo: apiCreditCard.productAdditionalInfo,
+            productAdditionalInfo: apiCreditCard.productAdditionalInfo ?? null,
             creditCardNetwork: apiCreditCard.creditCardNetwork,
-            networkAdditionalInfo: apiCreditCard.networkAdditionalInfo,
-            paymentMethodCode: apiCreditCard.paymentMethod?.code,
-            paymentMethodAdditionalInfo: apiCreditCard.paymentMethod?.additionalInfo,
+            networkAdditionalInfo: apiCreditCard.networkAdditionalInfo ?? null,
           };
 
           const creditCard = await prisma.creditCard.upsert({
             where: { creditCardAccountId: apiCreditCard.creditCardAccountId },
             create: {
               creditCardAccountId: apiCreditCard.creditCardAccountId,
-              consentId: consent.id,
+              consentId: consent.consentId,
+              userId,
               ...data,
             },
             update: data,
           });
 
-          const serialized = serializeCreditCard(creditCard);
-          // Add consentId for API calls
-          allCreditCards.push({ ...serialized, _consentId: consent.id });
+          if (creditCardDetails?.paymentMethod) {
+            const apiIdentificationNumbers = new Set(
+              creditCardDetails.paymentMethod.map(
+                method => method.identificationNumber
+              )
+            );
+
+            await Promise.all(
+              creditCardDetails.paymentMethod.map(method =>
+                prisma.paymentMethod.upsert({
+                  where: { identificationNumber: method.identificationNumber },
+                  create: {
+                    identificationNumber: method.identificationNumber,
+                    isMultipleCreditCard: method.isMultipleCreditCard,
+                    creditCardId: creditCard.creditCardAccountId,
+                  },
+                  update: {
+                    isMultipleCreditCard: method.isMultipleCreditCard,
+                    creditCardId: creditCard.creditCardAccountId,
+                  },
+                })
+              )
+            );
+
+            await prisma.paymentMethod.deleteMany({
+              where: {
+                creditCardId: creditCard.creditCardAccountId,
+                identificationNumber: {
+                  notIn: Array.from(apiIdentificationNumbers),
+                },
+              },
+            });
+          }
+
+          const existingBills = await prisma.creditCardBill.findMany({
+            where: { creditCardAccountId: creditCard.creditCardAccountId },
+            select: { billId: true },
+          });
+
+          allCreditCards.push({
+            creditCardAccountId: creditCard.creditCardAccountId,
+            consentId: creditCard.consentId,
+            lastTransactionUpdate: creditCard.lastTransactionUpdate,
+            userId: creditCard.userId,
+            billIds: existingBills.map(bill => bill.billId),
+          });
           totalSynced++;
         } catch (error) {
-          console.error(`  ❌ Error syncing credit card ${apiCreditCard.creditCardAccountId}:`, error);
+          console.error(
+            `  ❌ Error syncing credit card ${apiCreditCard.creditCardAccountId}:`,
+            error
+          );
           totalFailed++;
         }
       }
     } catch (error) {
-      console.error(`  ❌ Error fetching credit cards for consent ${consent.id}:`, error);
+      console.error(
+        `  ❌ Error fetching credit cards for consent ${consent.consentId}:`,
+        error
+      );
       totalFailed++;
     }
   }
@@ -368,14 +531,18 @@ async function syncCreditCards(
   console.log(`  ✅ ${totalSynced} cartão(ões) sincronizado(s)`);
   if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} falhou(aram)`);
 
-  return { synced: totalSynced, failed: totalFailed, creditCards: allCreditCards };
+  return {
+    synced: totalSynced,
+    failed: totalFailed,
+    creditCards: allCreditCards,
+  };
 }
 
 /**
  * Sync credit card bills
  */
 async function syncCreditCardBills(
-  creditCards: any[]
+  creditCards: SyncedCreditCard[]
 ): Promise<{ synced: number; failed: number }> {
   console.log(`\n📄 [4.5/6] Sincronizando faturas de cartão...`);
 
@@ -384,44 +551,58 @@ async function syncCreditCardBills(
 
   for (const creditCard of creditCards) {
     try {
-      const apiBills = await creditCardsApi.getBills(creditCard._consentId, creditCard.creditCardAccountId);
+      const apiBills = await creditCardsApi.getBills(
+        creditCard.consentId,
+        creditCard.creditCardAccountId
+      );
 
       for (const apiBill of apiBills) {
         try {
           const data = {
-            year: apiBill.year,
-            month: apiBill.month,
-            dueDate: apiBill.dueDate ? new Date(apiBill.dueDate) : null,
-            billTotalAmount: apiBill.billTotalAmount,
-            billTotalAmountCurrency: apiBill.billTotalAmountCurrency,
-            billMinimumAmount: apiBill.billMinimumAmount,
-            billMinimumAmountCurrency: apiBill.billMinimumAmountCurrency,
+            billId: apiBill.billId,
+            dueDate: new Date(`${apiBill.dueDate}T00:00:00`),
+            billTotalAmount:
+              Math.round(parseFloat(apiBill.billTotalAmount.amount) * 100) /
+              100,
+            billTotalAmountCurrency: apiBill.billTotalAmount.currency,
+            billMinimumAmount:
+              Math.round(parseFloat(apiBill.billMinimumAmount.amount) * 100) /
+              100,
+            billMinimumAmountCurrency: apiBill.billMinimumAmount.currency,
             isInstalment: apiBill.isInstalment,
           };
 
           await prisma.creditCardBill.upsert({
-            where: {
-              creditCardId_year_month: {
-                creditCardId: creditCard.id,
-                year: apiBill.year,
-                month: apiBill.month,
-              },
-            },
+            where: { billId: apiBill.billId },
             create: {
-              creditCardId: creditCard.id,
+              creditCard: {
+                connect: {
+                  creditCardAccountId: creditCard.creditCardAccountId,
+                },
+              },
               ...data,
             },
             update: data,
           });
 
+          if (!creditCard.billIds.includes(apiBill.billId)) {
+            creditCard.billIds.push(apiBill.billId);
+          }
+
           totalSynced++;
         } catch (error) {
-          console.error(`  ❌ Error syncing bill for ${creditCard.name}:`, error);
+          console.error(
+            `  ❌ Error syncing bill for ${creditCard.creditCardAccountId}:`,
+            error
+          );
           totalFailed++;
         }
       }
     } catch (error) {
-      console.error(`  ❌ Error fetching bills for credit card ${creditCard.creditCardAccountId}:`, error);
+      console.error(
+        `  ❌ Error fetching bills for credit card ${creditCard.creditCardAccountId}:`,
+        error
+      );
       totalFailed++;
     }
   }
@@ -436,7 +617,7 @@ async function syncCreditCardBills(
  * Sync credit card transactions
  */
 async function syncCreditCardTransactions(
-  creditCards: any[]
+  creditCards: SyncedCreditCard[]
 ): Promise<{ synced: number; failed: number }> {
   console.log(`\n💳 [5/6] Sincronizando transações de cartão...`);
 
@@ -445,6 +626,8 @@ async function syncCreditCardTransactions(
 
   for (const creditCard of creditCards) {
     try {
+      const existingBillIds = new Set(creditCard.billIds);
+
       // Determine date range (1 year if never synced, or from last update)
       const fromDate = creditCard.lastTransactionUpdate
         ? new Date(creditCard.lastTransactionUpdate)
@@ -455,19 +638,21 @@ async function syncCreditCardTransactions(
       const fromTransactionDate = format(fromDate, "yyyy-MM-dd");
       const toTransactionDate = format(toDate, "yyyy-MM-dd");
 
-      let allTransactions: any[] = [];
+      let allTransactions: ApiCreditCardTransaction[] = [];
       let nextLink: string | undefined = undefined;
       let hasMore = true;
 
       // Paginate through all transactions
       while (hasMore) {
-        const searchParams = !nextLink ? new URLSearchParams({
-          fromTransactionDate,
-          toTransactionDate,
-        }) : undefined;
+        const searchParams = !nextLink
+          ? new URLSearchParams({
+              fromTransactionDate,
+              toTransactionDate,
+            })
+          : undefined;
 
         const response = await creditCardsApi.getAllTransactions(
-          creditCard._consentId,
+          creditCard.consentId,
           creditCard.creditCardAccountId,
           searchParams,
           nextLink
@@ -481,28 +666,42 @@ async function syncCreditCardTransactions(
       // Save transactions to database
       for (const apiTransaction of allTransactions) {
         try {
+          const billExists =
+            !!apiTransaction.billId &&
+            existingBillIds.has(apiTransaction.billId);
+
           const data = {
-            creditCardId: creditCard.id,
+            creditCardAccountId: creditCard.creditCardAccountId,
             identificationNumber: apiTransaction.identificationNumber,
-            lineName: apiTransaction.lineName,
             transactionName: apiTransaction.transactionName,
-            billId: apiTransaction.billId,
-            creditDebitType: apiTransaction.creditDebitType,
-            transactionType: apiTransaction.transactionType,
-            transactionalAdditionalInfo: apiTransaction.transactionalAdditionalInfo,
-            paymentType: apiTransaction.paymentType,
-            feeType: apiTransaction.feeType,
-            feeTypeAdditionalInfo: apiTransaction.feeTypeAdditionalInfo,
-            otherCreditsType: apiTransaction.otherCreditsType,
-            otherCreditsAdditionalInfo: apiTransaction.otherCreditsAdditionalInfo,
-            chargeIdentificator: apiTransaction.chargeIdentificator,
+            billId: billExists ? apiTransaction.billId : null,
+            billIdPlaceholder: apiTransaction.billId || null,
+            creditDebitType:
+              apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
+            transactionType:
+              apiTransaction.transactionType as CreditCardTransactionTransactionType,
+            transactionalAdditionalInfo:
+              apiTransaction.transactionalAdditionalInfo || null,
+            paymentType:
+              apiTransaction.paymentType as CreditCardTransactionPaymentType,
+            feeType: apiTransaction.feeType as CreditCardTransactionFeeType,
+            feeTypeAdditionalInfo: apiTransaction.feeTypeAdditionalInfo || null,
+            otherCreditsType:
+              apiTransaction.otherCreditsType as CreditCardTransactionOtherCreditsType,
+            otherCreditsAdditionalInfo:
+              apiTransaction.otherCreditsAdditionalInfo || null,
+            chargeIdentificator: apiTransaction.chargeIdentificator || null,
             chargeNumber: apiTransaction.chargeNumber,
-            brazilianAmount: apiTransaction.brazilianAmount,
-            amount: apiTransaction.amount,
-            currency: apiTransaction.currency,
-            transactionDate: new Date(apiTransaction.transactionDate),
-            billPostDate: apiTransaction.billPostDate ? new Date(apiTransaction.billPostDate) : null,
-            payeeMCC: apiTransaction.payeeMCC,
+            brazilianAmount: parseFloat(apiTransaction.brazilianAmount.amount),
+            brazilianAmountCurrency: apiTransaction.brazilianAmount.currency,
+            amount: parseFloat(apiTransaction.amount.amount),
+            currency: apiTransaction.amount.currency,
+            transactionDateTime: new Date(apiTransaction.transactionDateTime),
+            billPostDate: apiTransaction.billPostDate
+              ? new Date(`${apiTransaction.billPostDate}T00:00:00`)
+              : null,
+            payeeMCC: apiTransaction.payeeMCC || null,
+            userId: creditCard.userId,
           };
 
           await prisma.creditCardTransaction.upsert({
@@ -516,19 +715,24 @@ async function syncCreditCardTransactions(
 
           totalSynced++;
         } catch (error) {
-          console.error(`  ❌ Error syncing transaction ${apiTransaction.transactionId}:`, error);
+          console.error(
+            `  ❌ Error syncing transaction ${apiTransaction.transactionId}:`,
+            error
+          );
           totalFailed++;
         }
       }
 
       // Update last transaction sync time
       await prisma.creditCard.update({
-        where: { id: creditCard.id },
+        where: { creditCardAccountId: creditCard.creditCardAccountId },
         data: { lastTransactionUpdate: new Date() },
       });
-
     } catch (error) {
-      console.error(`  ❌ Error syncing transactions for credit card ${creditCard.creditCardAccountId}:`, error);
+      console.error(
+        `  ❌ Error syncing transactions for credit card ${creditCard.creditCardAccountId}:`,
+        error
+      );
       totalFailed++;
     }
   }
@@ -549,15 +753,23 @@ async function main() {
   const skipCategorize = args.includes("--skip-categorize");
 
   if (!userIdOrEmail) {
-    console.error("❌ Usage: npm run sync:user <user-id-or-email> [--skip-unified] [--skip-categorize]");
+    console.error(
+      "❌ Usage: npm run sync:user <user-id-or-email> [--skip-unified] [--skip-categorize]"
+    );
     console.error("Example: npm run sync:user user@example.com --skip-unified");
     console.error("Example: npm run sync:user clxxx123 --skip-unified");
     process.exit(1);
   }
 
-  console.log("\n╔════════════════════════════════════════════════════════════════╗");
-  console.log("║              USER DATA SYNCHRONIZATION SCRIPT                  ║");
-  console.log("╚════════════════════════════════════════════════════════════════╝\n");
+  console.log(
+    "\n╔════════════════════════════════════════════════════════════════╗"
+  );
+  console.log(
+    "║              USER DATA SYNCHRONIZATION SCRIPT                  ║"
+  );
+  console.log(
+    "╚════════════════════════════════════════════════════════════════╝\n"
+  );
 
   const stats: SyncStats = {
     consents: { synced: 0, failed: 0 },
@@ -611,52 +823,74 @@ async function main() {
       where: { userId: user.id },
     });
 
-    const serializedConsents = consents.map(serializeConsent);
-
     // 2. Sync accounts
-    const accountsResult = await syncAccounts(serializedConsents);
-    stats.accounts = { synced: accountsResult.synced, failed: accountsResult.failed };
+    const accountsResult = await syncAccounts(consents, user.id);
+    stats.accounts = {
+      synced: accountsResult.synced,
+      failed: accountsResult.failed,
+    };
 
     // 3. Sync account transactions
     if (accountsResult.accounts.length > 0) {
-      stats.accountTransactions = await syncAccountTransactions(accountsResult.accounts);
+      stats.accountTransactions = await syncAccountTransactions(
+        accountsResult.accounts
+      );
     } else {
-      console.log(`\n💳 [3/6] Pulando transações de contas (nenhuma conta encontrada)`);
+      console.log(
+        `\n💳 [3/6] Pulando transações de contas (nenhuma conta encontrada)`
+      );
     }
 
     // 4. Sync credit cards
-    const creditCardsResult = await syncCreditCards(serializedConsents);
-    stats.creditCards = { synced: creditCardsResult.synced, failed: creditCardsResult.failed };
+    const creditCardsResult = await syncCreditCards(consents, user.id);
+    stats.creditCards = {
+      synced: creditCardsResult.synced,
+      failed: creditCardsResult.failed,
+    };
 
     // 4.5. Sync credit card bills
     if (creditCardsResult.creditCards.length > 0) {
-      stats.creditCardBills = await syncCreditCardBills(creditCardsResult.creditCards);
+      stats.creditCardBills = await syncCreditCardBills(
+        creditCardsResult.creditCards
+      );
     } else {
       console.log(`\n📄 [4.5/6] Pulando faturas (nenhum cartão encontrado)`);
     }
 
     // 5. Sync credit card transactions
     if (creditCardsResult.creditCards.length > 0) {
-      stats.creditCardTransactions = await syncCreditCardTransactions(creditCardsResult.creditCards);
+      stats.creditCardTransactions = await syncCreditCardTransactions(
+        creditCardsResult.creditCards
+      );
     } else {
-      console.log(`\n💳 [5/6] Pulando transações de cartão (nenhum cartão encontrado)`);
+      console.log(
+        `\n💳 [5/6] Pulando transações de cartão (nenhum cartão encontrado)`
+      );
     }
 
     // 6. Sync unified transactions
     if (!skipUnified) {
       console.log(`\n🔄 [6/6] Sincronizando transações unificadas...`);
       try {
-        const result = await syncNewUnifiedTransactionsWithoutCategories(user.id);
+        const result = await syncNewUnifiedTransactionsWithoutCategories(
+          user.id
+        );
         stats.unifiedTransactions = {
           synced: result.totalProcessed,
-          categorizing: result.needsCategorization ? result.uncategorizedCount : 0,
+          categorizing: result.needsCategorization
+            ? result.uncategorizedCount
+            : 0,
         };
 
-        console.log(`  ✅ ${result.totalProcessed} transação(ões) unificada(s) processada(s)`);
+        console.log(
+          `  ✅ ${result.totalProcessed} transação(ões) unificada(s) processada(s)`
+        );
 
         // Trigger categorization job if needed and not skipped
         if (result.needsCategorization && !skipCategorize) {
-          console.log(`  🤖 Enfileirando job de categorização para ${result.uncategorizedCount} transação(ões)...`);
+          console.log(
+            `  🤖 Enfileirando job de categorização para ${result.uncategorizedCount} transação(ões)...`
+          );
           await inngest.send({
             name: "transaction/categorize.requested",
             data: { userId: user.id },
@@ -667,29 +901,53 @@ async function main() {
         console.error(`  ❌ Erro ao sincronizar transações unificadas:`, error);
       }
     } else {
-      console.log(`\n🔄 [6/6] Pulando sincronização de transações unificadas (--skip-unified)`);
+      console.log(
+        `\n🔄 [6/6] Pulando sincronização de transações unificadas (--skip-unified)`
+      );
     }
 
     // Print summary
-    console.log("\n╔════════════════════════════════════════════════════════════════╗");
-    console.log("║                       SUMMARY REPORT                          ║");
-    console.log("╚════════════════════════════════════════════════════════════════╝\n");
+    console.log(
+      "\n╔════════════════════════════════════════════════════════════════╗"
+    );
+    console.log(
+      "║                       SUMMARY REPORT                          ║"
+    );
+    console.log(
+      "╚════════════════════════════════════════════════════════════════╝\n"
+    );
 
     console.log(`👤 Usuário:                ${user.name}`);
     console.log(`📧 Email:                  ${user.email}`);
     console.log(`📱 CPF:                    ${cpf}\n`);
 
-    console.log(`📱 Conexões:               ${stats.consents.synced} ✅  ${stats.consents.failed} ❌`);
-    console.log(`🏦 Contas:                 ${stats.accounts.synced} ✅  ${stats.accounts.failed} ❌`);
-    console.log(`💰 Transações (contas):    ${stats.accountTransactions.synced} ✅  ${stats.accountTransactions.failed} ❌`);
-    console.log(`💳 Cartões:                ${stats.creditCards.synced} ✅  ${stats.creditCards.failed} ❌`);
-    console.log(`📄 Faturas:                ${stats.creditCardBills.synced} ✅  ${stats.creditCardBills.failed} ❌`);
-    console.log(`💳 Transações (cartões):   ${stats.creditCardTransactions.synced} ✅  ${stats.creditCardTransactions.failed} ❌`);
+    console.log(
+      `📱 Conexões:               ${stats.consents.synced} ✅  ${stats.consents.failed} ❌`
+    );
+    console.log(
+      `🏦 Contas:                 ${stats.accounts.synced} ✅  ${stats.accounts.failed} ❌`
+    );
+    console.log(
+      `💰 Transações (contas):    ${stats.accountTransactions.synced} ✅  ${stats.accountTransactions.failed} ❌`
+    );
+    console.log(
+      `💳 Cartões:                ${stats.creditCards.synced} ✅  ${stats.creditCards.failed} ❌`
+    );
+    console.log(
+      `📄 Faturas:                ${stats.creditCardBills.synced} ✅  ${stats.creditCardBills.failed} ❌`
+    );
+    console.log(
+      `💳 Transações (cartões):   ${stats.creditCardTransactions.synced} ✅  ${stats.creditCardTransactions.failed} ❌`
+    );
 
     if (!skipUnified) {
-      console.log(`🔄 Transações unificadas:  ${stats.unifiedTransactions.synced} ✅`);
+      console.log(
+        `🔄 Transações unificadas:  ${stats.unifiedTransactions.synced} ✅`
+      );
       if (stats.unifiedTransactions.categorizing > 0) {
-        console.log(`🤖 Categorizando:          ${stats.unifiedTransactions.categorizing} transações`);
+        console.log(
+          `🤖 Categorizando:          ${stats.unifiedTransactions.categorizing} transações`
+        );
       }
     }
 
