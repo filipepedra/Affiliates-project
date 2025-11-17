@@ -34,6 +34,7 @@ Next.js (App Router) + React 18 TypeScript app for Open Finance aggregation (acc
 - `npm run db:reset` - Reset database (local only - destructive)
 
 **Scripts:**
+- `npm run sync:user <user-id-or-email>` - Full user data sync (consents, accounts, cards, transactions, unified)
 - `npm run consents:health-check <email>` - Check consent health for user
 - `npm run sync:consents <email>` - Sync user consents
 - `npm run mcc:categorize` - Categorize MCC codes

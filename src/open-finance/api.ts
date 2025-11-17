@@ -4,8 +4,9 @@ import { openFinanceTokenManager } from "./openFinanceTokenManager";
 import queryString from "query-string";
 import { logOpenFinanceError } from "./helper";
 
-const baseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
-const consentBaseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT;
+// Use getters to allow env vars to be loaded at runtime (important for scripts)
+const getBaseURL = () => process.env.NEXT_PUBLIC_CELCOIN_API_URL;
+const getConsentBaseURL = () => process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT;
 
 export type Links = {
   self: string;
@@ -46,7 +47,7 @@ export async function getAvailableInstitutions(): Promise<Institution[]> {
   try {
     const token = await tokenManager.getToken();
     const { data } = await axios.get<Institution[]>(
-      `${consentBaseURL}/api/smart-keys/brands/v1/brands`,
+      `${getConsentBaseURL()}/api/smart-keys/brands/v1/brands`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -83,7 +84,7 @@ export async function createConsentDirectly(
   try {
     const token = await tokenManager.getToken();
     const { data } = await axios.post<CreateConsentResponse>(
-      `${consentBaseURL}/api/smart-keys/data-reception/v1/consents`,
+      `${getConsentBaseURL()}/api/smart-keys/data-reception/v1/consents`,
       body,
       {
         headers: {
@@ -134,7 +135,7 @@ export async function getConsentList(cpf: string) {
   try {
     const token = await tokenManager.getToken();
     const { data } = await axios.get<Consent[]>(
-      `${consentBaseURL}/api/smart-keys/data-reception/v1/consents?${params}`,
+      `${getConsentBaseURL()}/api/smart-keys/data-reception/v1/consents?${params}`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -160,7 +161,7 @@ export async function revokeConsent(consentId: string) {
   try {
     const token = await tokenManager.getToken();
     await axios.delete(
-      `${consentBaseURL}/api/smart-keys/data-reception/v1/consents/${consentId}`,
+      `${getConsentBaseURL()}/api/smart-keys/data-reception/v1/consents/${consentId}`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -190,7 +191,7 @@ export async function getAvailableResources(consentId: string) {
       .getInstance(consentId)
       .getToken();
     const { data } = await axios.get<Resources[]>(
-      `${baseURL}/api/open-keys/resources/v3/resources`,
+      `${getBaseURL()}/api/open-keys/resources/v3/resources`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -265,7 +266,7 @@ export const accountsApi = {
         .getInstance(consentId)
         .getToken();
       const { data } = await axios.get<{ data: Account[] }>(
-        `${baseURL}/api/open-keys/accounts/v2/accounts`,
+        `${getBaseURL()}/api/open-keys/accounts/v2/accounts`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -284,7 +285,7 @@ export const accountsApi = {
         .getInstance(consentId)
         .getToken();
       const { data } = await axios.get<{ data: AccountDetails }>(
-        `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}`,
+        `${getBaseURL()}/api/open-keys/accounts/v2/accounts/${accountId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -304,7 +305,7 @@ export const accountsApi = {
         .getInstance(consentId)
         .getToken();
       const { data } = await axios.get<{ data: AccountBalance }>(
-        `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/balances`,
+        `${getBaseURL()}/api/open-keys/accounts/v2/accounts/${accountId}/balances`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -331,7 +332,7 @@ export const accountsApi = {
       const { data } = await axios.get<{ data: Transaction[]; links: Links }>(
         // If "next" is provided, use it to fetch the next page of transactions
         next ??
-          `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/transactions${
+          `${getBaseURL()}/api/open-keys/accounts/v2/accounts/${accountId}/transactions${
             searchParams ? `?${searchParams}` : ""
           }`,
         {
@@ -355,7 +356,7 @@ export const accountsApi = {
         data: Transaction[];
         links: Links;
       }>(
-        `${baseURL}/api/open-keys/accounts/v2/accounts/${accountId}/transactions-current`,
+        `${getBaseURL()}/api/open-keys/accounts/v2/accounts/${accountId}/transactions-current`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -482,7 +483,7 @@ export const creditCardsApi = {
 
       console.log("🔄 Fetching credit cards from API...");
       const { data } = await axios.get<{ data: CreditCard[] }>(
-        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts`,
+        `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -502,7 +503,7 @@ export const creditCardsApi = {
         .getInstance(consentId)
         .getToken();
       const { data } = await axios.get<{ data: CreditCardAccountDetails }>(
-        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}`,
+        `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -521,7 +522,7 @@ export const creditCardsApi = {
         .getInstance(consentId)
         .getToken();
       const { data } = await axios.get<{ data: CreditCardBill[] }>(
-        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/bills`,
+        `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/bills`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -544,7 +545,7 @@ export const creditCardsApi = {
         .getInstance(consentId)
         .getToken();
       const { data } = await axios.get<{ data: CreditCardTransaction[] }>(
-        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/bills/${billId}/transactions`,
+        `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/bills/${billId}/transactions`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -563,7 +564,7 @@ export const creditCardsApi = {
         .getInstance(consentId)
         .getToken();
       const { data } = await axios.get<{ data: CreditCardLimits[] }>(
-        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/limits`,
+        `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/limits`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -593,7 +594,7 @@ export const creditCardsApi = {
       }>(
         // If "next" is provided, use it to fetch the next page of transactions
         next ??
-          `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/transactions${
+          `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/transactions${
             searchParams ? `?${searchParams.toString()}` : ""
           }`,
         {
@@ -620,7 +621,7 @@ export const creditCardsApi = {
         data: CreditCardTransaction[];
         links: Links;
       }>(
-        `${baseURL}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/transactions-current`,
+        `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/transactions-current`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
