@@ -30,7 +30,8 @@
     "db:backfill-same-holder": "tsx scripts/backfill-same-holder.ts",
     "consents:health-check": "tsx scripts/check-consents/check-consents-health.ts",
     "sync:consents": "tsx scripts/sync-consents/sync-user-consents.ts",
-    "sync:user": "tsx scripts/sync-user-data.ts"
+    "sync:user": "tsx scripts/sync-user-data.ts",
+    "clear:tokens": "tsx scripts/clear-consent-tokens.ts"
   },
   "dependencies": {
     "@clerk/localizations": "^3.12.0",
