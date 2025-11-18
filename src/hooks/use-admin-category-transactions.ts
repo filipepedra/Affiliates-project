@@ -7,7 +7,7 @@ import {
   normalizeCategoryTransaction,
 } from "./use-category-transactions";
 
-function createAdminCatTransactionsHook(monthStartDay: number) {
+function createAdminCategoryTransactionsHook(monthStartDay: number) {
   return createCategoryTransactionsHook<CategoryTransaction>({
     useAggregatedHook: useAdminUnifiedTransactions,
     buildQueryKey: ({ creditDebitType, categoryName, userId }) => [
@@ -45,7 +45,7 @@ export function useAdminCategoryTransactions(
 ) {
   const normalizedMonthStartDay = monthStartDay ?? 1;
   const useCategoryTransactions = useMemo(
-    () => createAdminCatTransactionsHook(normalizedMonthStartDay),
+    () => createAdminCategoryTransactionsHook(normalizedMonthStartDay),
     [normalizedMonthStartDay]
   );
 
