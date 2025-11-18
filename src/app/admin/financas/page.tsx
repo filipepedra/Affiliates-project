@@ -28,6 +28,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function AdminFinancasPage() {
   const { users, isLoading, error } = useAdminUsers();
   const [selectedUserId, setSelectedUserId] = useState<string | undefined>();
+  const selectedUser = users.find(user => user.id === selectedUserId);
+  const selectedUserMonthStartDay = selectedUser?.monthStartDay;
 
   const financesHooks = useMemo<Partial<FinancesViewHooks>>(
     () => ({
@@ -43,7 +45,8 @@ export default function AdminFinancasPage() {
           type,
           monthIndex,
           categoryName,
-          selectedUserId
+          selectedUserId,
+          selectedUserMonthStartDay
         ),
       // Não há sincronização no contexto admin - usar stubs vazios
       useSyncTransactions: () => ({
@@ -63,7 +66,7 @@ export default function AdminFinancasPage() {
         resetSyncingCreditCardTransactions: () => {},
       }),
     }),
-    [selectedUserId]
+    [selectedUserId, selectedUserMonthStartDay]
   );
 
   return (
