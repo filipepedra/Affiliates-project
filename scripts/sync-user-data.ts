@@ -17,6 +17,7 @@
 import "./load-env";
 
 // Now import everything else
+import axios from "axios";
 import { prisma } from "@/lib/prisma";
 import {
   getConsentList,
@@ -50,7 +51,7 @@ function validateEnvironment() {
     "CELCOIN_RP_CLIENT_SECRET",
   ];
 
-  const missing = required.filter(key => !process.env[key]);
+const missing = required.filter(key => !process.env[key]);
 
   if (missing.length > 0) {
     console.error("❌ Erro: Variáveis de ambiente faltando:");
@@ -61,6 +62,80 @@ function validateEnvironment() {
 }
 
 validateEnvironment();
+
+const OPEN_FINANCE_REFRESH_ERROR_CODE = "FALHA_FLUXO_REFRESH_TOKEN";
+
+function extractOpenFinanceErrors(error: unknown) {
+  if (!axios.isAxiosError(error)) {
+    return [];
+  }
+
+  const data = error.response?.data;
+  const candidates = [
+    data?.errors,
+    data?.message?.errors,
+    data?.data?.errors,
+  ];
+
+  const extracted: unknown[] = [];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) {
+      extracted.push(...candidate);
+    }
+  }
+
+  return extracted.filter(
+    (candidate): candidate is { code?: string } =>
+      typeof candidate === "object" && candidate !== null
+  );
+}
+
+function isRefreshTokenFlowError(error: unknown) {
+  return extractOpenFinanceErrors(error).some(
+    err => err.code === OPEN_FINANCE_REFRESH_ERROR_CODE
+  );
+}
+
+async function handlePotentiallyUnhealthyConsent(
+  consent: PrismaConsent,
+  error: unknown,
+  context: string
+): Promise<boolean> {
+  if (!isRefreshTokenFlowError(error)) {
+    return false;
+  }
+
+  const label =
+    consent.organizationName ||
+    consent.clientId ||
+    consent.consentId ||
+    "consent";
+
+  console.log(
+    `  ⚠️ Consentimento ${label} (${consent.consentId}) está com fluxo de refresh token inválido durante ${context}.`
+  );
+  console.log(
+    `     Não será enviada nova requisição para o terceiro (serviços já estão rejeitados); marcando como REJECTED localmente.`
+  );
+
+  try {
+    await prisma.consent.update({
+      where: { consentId: consent.consentId },
+      data: {
+        status: ConsentStatus.REJECTED,
+        statusUpdateDateTime: new Date(),
+      },
+    });
+    console.log(`    🗄️ Consentimento atualizado para REJECTED localmente`);
+  } catch (updateError) {
+    console.error(
+      `    ❌ Não foi possível atualizar status do consentimento ${consent.consentId}:`,
+      updateError
+    );
+  }
+
+  return true;
+}
 
 type SyncedAccount = {
   accountId: string;
@@ -115,9 +190,15 @@ async function syncConsents(
       })
       .map(async apiConsent => {
         try {
-          const data = {
-            status: apiConsent.status,
-            statusUpdateDateTime: new Date(apiConsent.statusUpdateDateTime),
+          const existingConsent = await prisma.consent.findUnique({
+            where: { consentId: apiConsent.id },
+            select: {
+              status: true,
+              statusUpdateDateTime: true,
+            },
+          });
+
+          const baseData = {
             permissions: apiConsent.permissions,
             creationDateTime: new Date(apiConsent.creationDateTime),
             loggedUserDocumentId: apiConsent.loggedUser.document.identification,
@@ -131,6 +212,9 @@ async function syncConsents(
             consentTermUnit: apiConsent.consentTermUnit,
           };
 
+          const shouldKeepRejected =
+            existingConsent?.status === ConsentStatus.REJECTED;
+
           await prisma.consent.upsert({
             where: { consentId: apiConsent.id },
             create: {
@@ -138,9 +222,20 @@ async function syncConsents(
               consentId: apiConsent.id,
               consentIdUrn: apiConsent.consentId,
               createdAt: new Date(apiConsent.creationDateTime),
-              ...data,
+              status: apiConsent.status,
+              statusUpdateDateTime: new Date(apiConsent.statusUpdateDateTime),
+              ...baseData,
             },
-            update: data,
+            update: {
+              ...baseData,
+              status: shouldKeepRejected
+                ? ConsentStatus.REJECTED
+                : apiConsent.status,
+              statusUpdateDateTime: shouldKeepRejected
+                ? existingConsent?.statusUpdateDateTime ??
+                  new Date(apiConsent.statusUpdateDateTime)
+                : new Date(apiConsent.statusUpdateDateTime),
+            },
           });
 
           return true;
@@ -272,6 +367,11 @@ async function syncAccounts(
         }
       }
     } catch (error) {
+      await handlePotentiallyUnhealthyConsent(
+        consent,
+        error,
+        "fetch de contas"
+      );
       console.error(
         `  ❌ Error fetching accounts for consent ${consent.consentId}:`,
         error
@@ -520,6 +620,11 @@ async function syncCreditCards(
         }
       }
     } catch (error) {
+      await handlePotentiallyUnhealthyConsent(
+        consent,
+        error,
+        "fetch de cartões"
+      );
       console.error(
         `  ❌ Error fetching credit cards for consent ${consent.consentId}:`,
         error
@@ -819,7 +924,7 @@ async function main() {
     stats.consents = await syncConsents(cpf, user.id);
 
     // Get synced consents
-    const consents = await prisma.consent.findMany({
+    let consents = await prisma.consent.findMany({
       where: { userId: user.id },
     });
 
@@ -829,6 +934,10 @@ async function main() {
       synced: accountsResult.synced,
       failed: accountsResult.failed,
     };
+
+    consents = await prisma.consent.findMany({
+      where: { userId: user.id },
+    });
 
     // 3. Sync account transactions
     if (accountsResult.accounts.length > 0) {
