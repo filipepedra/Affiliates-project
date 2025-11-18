@@ -1,20 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Layout } from "@/components/layout";
 import {
   FinancesView,
   type FinancesViewHooks,
 } from "@/components/finances/FinancesView";
 import { useAdminUsers } from "@/hooks/use-admin-users";
-import { useAdminAccounts } from "@/hooks/use-admin-accounts";
-import { useAdminCreditCards } from "@/hooks/use-admin-credit-cards";
-import { useAdminAllTransactions } from "@/hooks/use-admin-all-transactions";
-import {
-  useAdminUnifiedTransactions,
-  useAdminUnifiedTransactionsForMonth,
-} from "@/hooks/use-admin-unified-transactions";
-import { useAdminCategoryTransactions } from "@/hooks/use-admin-category-transactions";
+import { useAdminFinancesHooks } from "@/hooks/use-admin-finances-hooks";
 import {
   Select,
   SelectContent,
@@ -31,42 +24,9 @@ export default function AdminFinancasPage() {
   const selectedUser = users.find(user => user.id === selectedUserId);
   const selectedUserMonthStartDay = selectedUser?.monthStartDay;
 
-  const financesHooks = useMemo<Partial<FinancesViewHooks>>(
-    () => ({
-      useAccounts: () => useAdminAccounts(selectedUserId),
-      useCreditCards: () => useAdminCreditCards(selectedUserId),
-      useAllTransactions: () => useAdminAllTransactions(selectedUserId),
-      useUnifiedTransactions: type =>
-        useAdminUnifiedTransactions(type, selectedUserId),
-      useUnifiedTransactionsForMonth: (type, monthIndex) =>
-        useAdminUnifiedTransactionsForMonth(type, monthIndex, selectedUserId),
-      useCategoryTransactions: (type, monthIndex, categoryName) =>
-        useAdminCategoryTransactions(
-          type,
-          monthIndex,
-          categoryName,
-          selectedUserId,
-          selectedUserMonthStartDay
-        ),
-      // Não há sincronização no contexto admin - usar stubs vazios
-      useSyncTransactions: () => ({
-        syncTransactions: async () => undefined,
-        sync1YearTransactions: async () => undefined,
-        isSyncingTransactions: false,
-        syncingTransactions: new Set<string>(),
-        completedTransactions: new Set<string>(),
-        resetSyncingTransactions: () => {},
-      }),
-      useSyncCreditCardTransactions: () => ({
-        syncCreditCardTransactions: async () => undefined,
-        sync1YearCreditCardTransactions: async () => undefined,
-        isSyncingCreditCardTransactions: false,
-        syncingCreditCardTransactions: new Set<string>(),
-        completedCreditCardTransactions: new Set<string>(),
-        resetSyncingCreditCardTransactions: () => {},
-      }),
-    }),
-    [selectedUserId, selectedUserMonthStartDay]
+  const financesHooks = useAdminFinancesHooks(
+    selectedUserId,
+    selectedUserMonthStartDay
   );
 
   return (

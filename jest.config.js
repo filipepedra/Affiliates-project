@@ -5,6 +5,9 @@ module.exports = {
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
   },
+  transform: {
+    "^.+\\.(t|j)sx?$": "ts-jest",
+  },
   transformIgnorePatterns: [
     "node_modules/(?!(query-string)/)",
   ],
