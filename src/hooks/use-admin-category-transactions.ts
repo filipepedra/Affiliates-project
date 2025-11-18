@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { getAdminCategoryTransactions } from "@/lib/api";
 import { useAdminUnifiedTransactions } from "./use-admin-unified-transactions";
 import { createCategoryTransactionsHook } from "./unified-transactions-shared";
@@ -6,8 +7,8 @@ import {
   normalizeCategoryTransaction,
 } from "./use-category-transactions";
 
-export const useAdminCategoryTransactions =
-  createCategoryTransactionsHook<CategoryTransaction>({
+function createAdminCategoryTransactionsHook(monthStartDay: number) {
+  return createCategoryTransactionsHook<CategoryTransaction>({
     useAggregatedHook: useAdminUnifiedTransactions,
     buildQueryKey: ({ creditDebitType, categoryName, userId }) => [
       "admin",
@@ -31,4 +32,27 @@ export const useAdminCategoryTransactions =
       return response.transactions.map(normalizeCategoryTransaction);
     },
     getTransactionDate: transaction => transaction.transactionDateTime,
+    getMonthStartDay: () => monthStartDay,
   });
+}
+
+export function useAdminCategoryTransactions(
+  type: "expenses" | "income",
+  monthIndex: number,
+  categoryName: string | null,
+  userId?: string,
+  monthStartDay?: number
+) {
+  const normalizedMonthStartDay = monthStartDay ?? 1;
+  const useCategoryTransactions = useMemo(
+    () => createAdminCategoryTransactionsHook(normalizedMonthStartDay),
+    [normalizedMonthStartDay]
+  );
+
+  return useCategoryTransactions(
+    type,
+    monthIndex,
+    categoryName,
+    userId
+  );
+}
