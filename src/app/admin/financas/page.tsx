@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Layout } from "@/components/layout";
 import {
   FinancesView,
@@ -21,7 +21,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function AdminFinancasPage() {
   const { users, isLoading, error } = useAdminUsers();
   const [selectedUserId, setSelectedUserId] = useState<string | undefined>();
-  const selectedUser = users.find(user => user.id === selectedUserId);
+  const selectedUser = useMemo(
+    () => users.find(user => user.id === selectedUserId),
+    [users, selectedUserId]
+  );
   const selectedUserMonthStartDay = selectedUser?.monthStartDay;
 
   const financesHooks = useAdminFinancesHooks(
