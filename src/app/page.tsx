@@ -3,6 +3,7 @@
 import { Layout } from "@/components/layout";
 import { WelcomeBanner } from "@/components/welcome-banner";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
+import { ConsentReauthorizationBanner } from "@/components/consent-reauth-banner";
 import { withAuth } from "@/hoc/withAuth";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,6 +19,7 @@ import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-tran
 import { useToast } from "@/hooks/use-toast";
 import { syncUnifiedTransactions } from "@/lib/api";
 import { useCategorizationStatus } from "@/hooks/use-categorization-status";
+import { SerializedConsent } from "@/lib/serializers";
 import { AccessLevel, ConsentStatus } from "@prisma/client";
 
 function DashboardPage() {
@@ -42,6 +44,34 @@ function DashboardPage() {
     () => consents.filter(c => c.status === ConsentStatus.AUTHORISED),
     [consents]
   );
+  const rejectedConsents = useMemo(() => {
+    const grouped = new Map<string, SerializedConsent[]>();
+
+    consents.forEach(consent => {
+      const key =
+        consent.organization.name?.trim() ||
+        consent.brandId ||
+        consent.clientId ||
+        consent.id;
+      const group = grouped.get(key) ?? [];
+      group.push(consent);
+      grouped.set(key, group);
+    });
+
+    const rejectedOnly: SerializedConsent[] = [];
+
+    grouped.forEach(group => {
+      if (
+        group.length > 0 &&
+        group.every(c => c.status === ConsentStatus.REJECTED)
+      ) {
+        rejectedOnly.push(...group);
+      }
+    });
+
+    return rejectedOnly;
+  }, [consents]);
+  const bannerConsents = rejectedConsents;
   const { syncAccountsAsync, isSyncingAccounts, isLoadingAccounts } =
     useAccounts();
   const { syncCreditCardsAsync, creditCards } = useCreditCards();
@@ -501,6 +531,9 @@ function DashboardPage() {
               />
             </div>
           </div>
+        )}
+        {bannerConsents?.length > 0 && (
+          <ConsentReauthorizationBanner consents={bannerConsents} />
         )}
         <div className="flex-1">
           <BankAccountsOverview />
