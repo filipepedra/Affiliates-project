@@ -45,6 +45,12 @@ const ADMIN_ROUTES: AdminRoute[] = [
     description: "Visualize dados financeiros de qualquer usuário",
     icon: "📊",
   },
+  {
+    path: "/admin/analytics",
+    title: "Análises de Gastos",
+    description: "Gasto total, categorias e variações automáticas",
+    icon: "📈",
+  },
   // Adicione novas rotas admin aqui conforme necessário
   // Exemplo:
   // {
