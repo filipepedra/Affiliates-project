@@ -13,6 +13,7 @@ import queryString from "query-string";
 import { Links } from "@/open-finance/api";
 import { SyncSummary, UnifiedTransactionsSyncSummary } from "./cron-sync";
 import { UnifiedTransactionsView } from "./unified-transactions";
+import { AdminBannerUserRecord } from "@/lib/admin/banner-users";
 
 export const api = axios.create({
   baseURL: "/api",
@@ -62,6 +63,23 @@ export const getAdminUsers = async (params?: {
 
   const response = await api.get<AdminUsersResponse>(
     buildAdminEndpoint("/admin/users", query)
+  );
+
+  return response.data.data;
+};
+
+interface AdminBannerUsersResponse {
+  success: boolean;
+  data: AdminBannerUserRecord[];
+  count: number;
+}
+
+export const getAdminBannerUsers = async (params?: { limit?: number }) => {
+  const response = await api.get<AdminBannerUsersResponse>(
+    buildAdminEndpoint(
+      "/admin/banner-users",
+      buildQueryString({ limit: params?.limit })
+    )
   );
 
   return response.data.data;
