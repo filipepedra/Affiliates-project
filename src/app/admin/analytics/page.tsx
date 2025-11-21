@@ -25,6 +25,10 @@ import {
   useAdminInvestments,
   type AdminInvestmentMonthlyData,
 } from "@/hooks/use-admin-investments";
+import {
+  useAdminEntryBreakdown,
+  type AdminEntryTransaction,
+} from "@/hooks/use-admin-entry-breakdown";
 
 interface CategoryAnalyticsRow {
   name: string;
@@ -48,14 +52,10 @@ export default function AdminAnalyticsPage() {
     isFetching: isSummaryFetching,
   } = useAdminUnifiedTransactions("expenses", selectedUserId);
 
-  const {
-    data: incomeSummary,
-    isLoading: isIncomeLoading,
-    isFetching: isIncomeFetching,
-  } = useAdminUnifiedTransactions("income", selectedUserId);
-
   const { data: investmentData = [], isLoading: isInvestmentsLoading } =
     useAdminInvestments(selectedUserId);
+  const { data: entryBreakdown, isLoading: isEntriesLoading } =
+    useAdminEntryBreakdown(selectedUserId);
 
   const categoryAnalytics = useMemo(
     () => buildCategoryAnalytics(expenseSummary),
@@ -63,8 +63,7 @@ export default function AdminAnalyticsPage() {
   );
 
   const totalExpenses = useMemo(
-    () =>
-      categoryAnalytics.reduce((sum, category) => sum + category.total, 0),
+    () => categoryAnalytics.reduce((sum, category) => sum + category.total, 0),
     [categoryAnalytics]
   );
 
@@ -74,9 +73,7 @@ export default function AdminAnalyticsPage() {
         category =>
           category.historicalAverage > 0 || category.currentMonthValue > 0
       )
-      .sort(
-        (a, b) => Math.abs(b.absoluteChange) - Math.abs(a.absoluteChange)
-      )
+      .sort((a, b) => Math.abs(b.absoluteChange) - Math.abs(a.absoluteChange))
       .slice(0, 6);
   }, [categoryAnalytics]);
 
@@ -85,8 +82,7 @@ export default function AdminAnalyticsPage() {
       .filter(category => category.percentageChange !== null)
       .sort(
         (a, b) =>
-          Math.abs((b.percentageChange ?? 0)) -
-          Math.abs((a.percentageChange ?? 0))
+          Math.abs(b.percentageChange ?? 0) - Math.abs(a.percentageChange ?? 0)
       )
       .slice(0, 6);
   }, [categoryAnalytics]);
@@ -100,17 +96,30 @@ export default function AdminAnalyticsPage() {
   }, [categoryAnalytics]);
 
   const expenseLastMonth = expenseSummary?.monthlyTotals.at(-1)?.total || 0;
-  const incomeLastMonth = incomeSummary?.monthlyTotals.at(-1)?.total || 0;
+  const regularEntriesTotal =
+    entryBreakdown?.regularTransactions.reduce(
+      (sum, tx) => sum + tx.amount,
+      0
+    ) || 0;
+  const salaryEntriesTotal =
+    entryBreakdown?.salaryTransactions.reduce(
+      (sum, tx) => sum + tx.amount,
+      0
+    ) || 0;
+  const adjustedIncomeLastMonth = regularEntriesTotal + salaryEntriesTotal;
+  const salaryBase = salaryEntriesTotal;
 
   const isLoadingAny =
     isSummaryLoading ||
     isSummaryFetching ||
-    isIncomeLoading ||
-    isIncomeFetching ||
-    isInvestmentsLoading;
+    isInvestmentsLoading ||
+    isEntriesLoading;
 
   return (
-    <Layout showTellerButton={false}>
+    <Layout
+      showTellerButton={false}
+      contentClassName="w-full md:w-full max-w-[1400px] mx-auto"
+    >
       <div className="space-y-6">
         <div className="space-y-2">
           <h1 className="text-3xl font-semibold tracking-tight">
@@ -127,8 +136,7 @@ export default function AdminAnalyticsPage() {
             <CardTitle>Selecione o usuário analisado</CardTitle>
             <CardDescription>
               Todos os dados abaixo são calculados em cima das transações
-              consolidadas de despesas (crédito & débito) disponíveis para o
-              usuário escolhido.
+              consolidadas disponíveis para o usuário escolhido.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -185,8 +193,8 @@ export default function AdminAnalyticsPage() {
                   />
                   <SummaryCard
                     label="Entradas - último mês"
-                    value={formatCurrency(incomeLastMonth)}
-                    helper="Somatório das entradas do mês mais recente"
+                    value={formatCurrency(adjustedIncomeLastMonth)}
+                    helper="Créditos do período (com salários same-holder)"
                   />
                   <SummaryCard
                     label="Categorias com alta variação"
@@ -199,6 +207,7 @@ export default function AdminAnalyticsPage() {
                   categories={[...categoryAnalytics].sort(
                     (a, b) => b.total - a.total
                   )}
+                  salaryBase={salaryBase}
                 />
 
                 <CategoryMonthlyTable
@@ -212,7 +221,7 @@ export default function AdminAnalyticsPage() {
                 <div className="grid gap-4 lg:grid-cols-2">
                   <VariationTable
                     title="Maiores variações absolutas"
-                    description="Diferença do mês mais recente em relação à média histórica"
+                    description="Diferença do último mês vs. média"
                     variations={topVariations}
                   />
                   <VariationTable
@@ -222,6 +231,14 @@ export default function AdminAnalyticsPage() {
                     showPercentageOnly
                   />
                 </div>
+
+                <EntryTransactionsSection
+                  periodLabel={entryBreakdown?.period.label}
+                  regularTransactions={
+                    entryBreakdown?.regularTransactions || []
+                  }
+                  salaryTransactions={entryBreakdown?.salaryTransactions || []}
+                />
 
                 <InvestmentsTable data={investmentData} />
               </>
@@ -321,10 +338,13 @@ function SummaryCard({
     </Card>
   );
 }
+
 function CategoryDistributionTable({
   categories,
+  salaryBase,
 }: {
   categories: CategoryAnalyticsRow[];
+  salaryBase: number;
 }) {
   if (!categories.length) {
     return null;
@@ -334,7 +354,9 @@ function CategoryDistributionTable({
     <Card>
       <CardHeader>
         <CardTitle>Gasto por categoria</CardTitle>
-        <CardDescription>Totais acumulados e participação no período</CardDescription>
+        <CardDescription>
+          Totais acumulados, % sobre gastos e % sobre salário do último mês
+        </CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -342,8 +364,9 @@ function CategoryDistributionTable({
             <tr className="text-left text-muted-foreground">
               <th className="px-4 py-2 font-medium">Categoria</th>
               <th className="px-4 py-2 text-right font-medium">Total</th>
+              <th className="px-4 py-2 text-right font-medium">% gastos</th>
               <th className="px-4 py-2 text-right font-medium">
-                Participação
+                % salário (último mês)
               </th>
             </tr>
           </thead>
@@ -359,6 +382,11 @@ function CategoryDistributionTable({
                 </td>
                 <td className="px-4 py-2 text-right text-muted-foreground">
                   {category.participation.toFixed(1)}%
+                </td>
+                <td className="px-4 py-2 text-right text-muted-foreground">
+                  {salaryBase > 0
+                    ? `${((category.currentMonthValue / salaryBase) * 100).toFixed(1)}%`
+                    : "—"}
                 </td>
               </tr>
             ))}
@@ -384,7 +412,9 @@ function CategoryMonthlyTable({
     <Card>
       <CardHeader>
         <CardTitle>Média mensal por categoria</CardTitle>
-        <CardDescription>Comparativo dos últimos 6 ciclos monitorados</CardDescription>
+        <CardDescription>
+          Comparativo dos últimos 6 ciclos monitorados
+        </CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -392,7 +422,10 @@ function CategoryMonthlyTable({
             <tr className="text-left text-muted-foreground">
               <th className="px-4 py-2 font-medium">Categoria</th>
               {months.map(month => (
-                <th key={month.key} className="px-4 py-2 text-right font-medium">
+                <th
+                  key={month.key}
+                  className="px-4 py-2 text-right font-medium"
+                >
                   {month.label}
                 </th>
               ))}
@@ -407,7 +440,10 @@ function CategoryMonthlyTable({
               >
                 <td className="px-4 py-2 font-medium">{row.name}</td>
                 {months.map((_, index) => (
-                  <td key={`${row.name}-${index}`} className="px-4 py-2 text-right">
+                  <td
+                    key={`${row.name}-${index}`}
+                    className="px-4 py-2 text-right"
+                  >
                     {formatCurrency(row.monthlyValues[index] || 0)}
                   </td>
                 ))}
@@ -462,9 +498,7 @@ function VariationTable({
                   </th>
                 </>
               ) : null}
-              <th className="px-4 py-2 text-right font-medium">
-                Diferença %
-              </th>
+              <th className="px-4 py-2 text-right font-medium">Diferença %</th>
             </tr>
           </thead>
           <tbody>
@@ -501,11 +535,7 @@ function VariationTable({
   );
 }
 
-function InvestmentsTable({
-  data,
-}: {
-  data: AdminInvestmentMonthlyData[];
-}) {
+function InvestmentsTable({ data }: { data: AdminInvestmentMonthlyData[] }) {
   if (!data.length) {
     return null;
   }
@@ -524,7 +554,10 @@ function InvestmentsTable({
             <tr className="text-left text-muted-foreground">
               <th className="px-4 py-2 font-medium">&nbsp;</th>
               {data.map(item => (
-                <th key={item.month} className="px-4 py-2 text-right font-medium">
+                <th
+                  key={item.month}
+                  className="px-4 py-2 text-right font-medium"
+                >
                   {item.label}
                 </th>
               ))}
@@ -534,7 +567,10 @@ function InvestmentsTable({
             <tr className="border-t border-border/50">
               <td className="px-4 py-2 font-medium">Investido</td>
               {data.map(item => (
-                <td key={`${item.month}-invested`} className="px-4 py-2 text-right">
+                <td
+                  key={`${item.month}-invested`}
+                  className="px-4 py-2 text-right"
+                >
                   {formatCurrency(item.invested)}
                 </td>
               ))}
@@ -542,7 +578,10 @@ function InvestmentsTable({
             <tr className="border-t border-border/50">
               <td className="px-4 py-2 font-medium">Resgatado</td>
               {data.map(item => (
-                <td key={`${item.month}-rescued`} className="px-4 py-2 text-right">
+                <td
+                  key={`${item.month}-rescued`}
+                  className="px-4 py-2 text-right"
+                >
                   {formatCurrency(item.rescued)}
                 </td>
               ))}
@@ -550,7 +589,10 @@ function InvestmentsTable({
             <tr className="border-t border-border/50">
               <td className="px-4 py-2 font-medium">Total</td>
               {data.map(item => (
-                <td key={`${item.month}-net`} className="px-4 py-2 text-right font-medium">
+                <td
+                  key={`${item.month}-net`}
+                  className="px-4 py-2 text-right font-medium"
+                >
                   {formatCurrency(item.net)}
                 </td>
               ))}
@@ -559,6 +601,99 @@ function InvestmentsTable({
         </table>
       </CardContent>
     </Card>
+  );
+}
+
+function EntryTransactionsSection({
+  periodLabel,
+  regularTransactions,
+  salaryTransactions,
+}: {
+  periodLabel?: string;
+  regularTransactions: AdminEntryTransaction[];
+  salaryTransactions: AdminEntryTransaction[];
+}) {
+  if (!regularTransactions.length && !salaryTransactions.length) {
+    return null;
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Entradas consideradas</CardTitle>
+        <CardDescription>
+          Transações utilizadas no cálculo do último período
+          {periodLabel ? ` (${periodLabel})` : ""}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <EntryTable
+          title="Créditos gerais"
+          emptyMessage="Nenhum crédito encontrado no período"
+          transactions={regularTransactions}
+        />
+        <EntryTable
+          title="Salários (same holder)"
+          emptyMessage="Nenhum salário encontrado no período"
+          transactions={salaryTransactions}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function EntryTable({
+  title,
+  transactions,
+  emptyMessage,
+}: {
+  title: string;
+  transactions: AdminEntryTransaction[];
+  emptyMessage: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-medium">{title}</div>
+      {transactions.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{emptyMessage}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-muted-foreground">
+                <th className="px-4 py-2">Data</th>
+                <th className="px-4 py-2">Descrição</th>
+                <th className="px-4 py-2">Categoria</th>
+                <th className="px-4 py-2 text-right">Valor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {transactions.map(tx => (
+                <tr
+                  key={tx.id}
+                  className="border-t border-border/50 transition hover:bg-muted/40"
+                >
+                  <td className="px-4 py-2">
+                    {new Date(tx.transactionDateTime).toLocaleDateString(
+                      "pt-BR"
+                    )}
+                  </td>
+                  <td className="px-4 py-2 font-medium">
+                    {tx.transactionName || "Transação"}
+                  </td>
+                  <td className="px-4 py-2 text-muted-foreground">
+                    {tx.category ?? "—"}
+                  </td>
+                  <td className="px-4 py-2 text-right font-medium">
+                    {formatCurrency(tx.amount)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 

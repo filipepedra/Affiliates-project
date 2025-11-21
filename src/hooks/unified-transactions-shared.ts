@@ -127,7 +127,7 @@ interface CategoryTransactionsFactoryParams<TTransaction> {
     userId?: string;
   }) => boolean;
   getTransactionDate: (transaction: TTransaction) => Date | string | null;
-  getMonthStartDay?: () => number; // Function to get monthStartDay (defaults to 1)
+  getMonthStartDay?: () => number;
 }
 
 export function createCategoryTransactionsHook<TTransaction>({
@@ -190,8 +190,6 @@ export function createCategoryTransactionsHook<TTransaction>({
       monthIndex
     );
 
-    // Use custom periods if getMonthStartDay is provided, otherwise fall back to calendar months
-    // getMonthStartDay is a function that can use hooks, so we call it here inside the hook
     const monthStartDay = getMonthStartDay ? getMonthStartDay() : 1;
     const periods = getCustomMonthPeriods(6, monthStartDay);
     const period = periods[monthIndex];
@@ -328,9 +326,6 @@ export function filterTransactionsByMonth<T>(
   });
 }
 
-/**
- * Filter transactions by a custom month period (start and end dates)
- */
 export function filterTransactionsByCustomPeriod<T>(
   transactions: T[] | undefined,
   periodStart: Date,

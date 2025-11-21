@@ -49,19 +49,19 @@ export async function GET(request: NextRequest) {
 
     transactions.forEach(tx => {
       const txDate = new Date(tx.transactionDateTime);
-      const periodIndex = periods.findIndex(
+      const index = periods.findIndex(
         period => txDate >= period.start && txDate <= period.end
       );
 
-      if (periodIndex === -1) {
+      if (index === -1) {
         return;
       }
 
       const value = Math.abs(tx.amount);
       if (tx.creditDebitType === "DEBITO") {
-        periodTotals[periodIndex].invested += value;
+        periodTotals[index].invested += value;
       } else {
-        periodTotals[periodIndex].rescued += value;
+        periodTotals[index].rescued += value;
       }
     });
 
