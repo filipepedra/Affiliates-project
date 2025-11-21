@@ -108,6 +108,31 @@ export default function AdminAnalyticsPage() {
     ) || 0;
   const adjustedIncomeLastMonth = regularEntriesTotal + salaryEntriesTotal;
   const salaryBase = salaryEntriesTotal;
+  const investmentLastMonthNet = investmentData.at(-1)?.net || 0;
+
+  const categoryMonthlySnapshot = useMemo(() => {
+    const latestMonth = expenseSummary?.categoriesByMonth.at(-1);
+    if (!latestMonth) {
+      return [];
+    }
+
+    return latestMonth.categories
+      .map(category => {
+        const amount = category.value;
+        const expensesPercent =
+          expenseLastMonth > 0 ? (amount / expenseLastMonth) * 100 : 0;
+        const salaryPercent =
+          salaryBase > 0 ? (amount / salaryBase) * 100 : 0;
+
+        return {
+          name: category.name,
+          amount,
+          expensesPercent,
+          salaryPercent,
+        };
+      })
+      .sort((a, b) => b.amount - a.amount);
+  }, [expenseSummary, expenseLastMonth, salaryBase]);
 
   const isLoadingAny =
     isSummaryLoading ||
@@ -182,11 +207,6 @@ export default function AdminAnalyticsPage() {
               <>
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                   <SummaryCard
-                    label="Gasto total (6 meses)"
-                    value={formatCurrency(totalExpenses)}
-                    helper={`${categoryAnalytics.length} categorias monitoradas`}
-                  />
-                  <SummaryCard
                     label="Despesas - último mês"
                     value={formatCurrency(expenseLastMonth)}
                     helper="Somatório das despesas do mês mais recente"
@@ -197,17 +217,19 @@ export default function AdminAnalyticsPage() {
                     helper="Créditos do período (com salários same-holder)"
                   />
                   <SummaryCard
+                    label="Investimentos - último mês"
+                    value={formatCurrency(investmentLastMonthNet)}
+                    helper="Investido menos resgatado no período"
+                  />
+                  <SummaryCard
                     label="Categorias com alta variação"
                     value={topVariations.length}
                     helper="Top 6 categorias com maior desvio da média"
                   />
                 </div>
 
-                <CategoryDistributionTable
-                  categories={[...categoryAnalytics].sort(
-                    (a, b) => b.total - a.total
-                  )}
-                  salaryBase={salaryBase}
+                <CategoryMonthlyDistributionTable
+                  categories={categoryMonthlySnapshot}
                 />
 
                 <CategoryMonthlyTable
@@ -339,12 +361,17 @@ function SummaryCard({
   );
 }
 
-function CategoryDistributionTable({
+type CategoryMonthlySnapshot = {
+  name: string;
+  amount: number;
+  expensesPercent: number;
+  salaryPercent: number;
+};
+
+function CategoryMonthlyDistributionTable({
   categories,
-  salaryBase,
 }: {
-  categories: CategoryAnalyticsRow[];
-  salaryBase: number;
+  categories: CategoryMonthlySnapshot[];
 }) {
   if (!categories.length) {
     return null;
@@ -363,7 +390,7 @@ function CategoryDistributionTable({
           <thead>
             <tr className="text-left text-muted-foreground">
               <th className="px-4 py-2 font-medium">Categoria</th>
-              <th className="px-4 py-2 text-right font-medium">Total</th>
+              <th className="px-4 py-2 text-right font-medium">Total (mês)</th>
               <th className="px-4 py-2 text-right font-medium">% gastos</th>
               <th className="px-4 py-2 text-right font-medium">
                 % salário (último mês)
@@ -378,14 +405,14 @@ function CategoryDistributionTable({
               >
                 <td className="px-4 py-2 font-medium">{category.name}</td>
                 <td className="px-4 py-2 text-right">
-                  {formatCurrency(category.total)}
+                  {formatCurrency(category.amount)}
                 </td>
                 <td className="px-4 py-2 text-right text-muted-foreground">
-                  {category.participation.toFixed(1)}%
+                  {category.expensesPercent.toFixed(1)}%
                 </td>
                 <td className="px-4 py-2 text-right text-muted-foreground">
-                  {salaryBase > 0
-                    ? `${((category.currentMonthValue / salaryBase) * 100).toFixed(1)}%`
+                  {category.salaryPercent > 0
+                    ? `${category.salaryPercent.toFixed(1)}%`
                     : "—"}
                 </td>
               </tr>

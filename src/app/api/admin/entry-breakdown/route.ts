@@ -4,6 +4,13 @@ import { requireAdmin, resolveTargetUser } from "@/lib/admin/utils";
 import { prisma } from "@/lib/prisma";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
+const SALARY_CATEGORIES = [
+  "Salário e Renda",
+  "Salário",
+  "Salario e Renda",
+  "Salario",
+];
+
 export async function GET(request: NextRequest) {
   const adminResult = await requireAdmin();
   if ("error" in adminResult) {
@@ -54,18 +61,22 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    const salaryCategoryFilters = SALARY_CATEGORIES.map(name => ({
+      category: { equals: name, mode: "insensitive" as const },
+    }));
+
     const salaryTransactions = await prisma.unifiedTransactions.findMany({
       where: {
         userId: targetResult.user.id,
         creditDebitType: "CREDITO",
         sameHolder: true,
-        category: null,
         isInvestment: false,
         isBillPayment: false,
         transactionDateTime: {
           gte: rangeStart,
           lte: rangeEnd,
         },
+        OR: salaryCategoryFilters,
       },
       orderBy: { transactionDateTime: "desc" },
       select: {
