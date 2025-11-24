@@ -28,7 +28,7 @@
     "db:populate-partie-cnpj-cpf": "tsx scripts/populate-partie-cnpj-cpf.ts",
     "db:delete-user-data": "tsx scripts/delete-user-data.ts",
     "db:backfill-same-holder": "tsx scripts/backfill-same-holder.ts",
-    "consents:health-check": "tsx scripts/check-consents/check-consents-health.ts",
+    "consents:revoke-unhealthy": "tsx scripts/check-consents/revoke-unhealthy-consents.ts",
     "sync:consents": "tsx scripts/sync-consents/sync-user-consents.ts",
     "sync:user": "tsx scripts/sync-user-data.ts",
     "clear:tokens": "tsx scripts/clear-consent-tokens.ts"

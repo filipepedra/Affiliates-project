@@ -14,7 +14,7 @@ interface SyncConsentsResponse {
   failedToUpdateCount: number;
 }
 
-async function syncConsents(
+export async function syncConsents(
   cpf: string,
   userId: string
 ): Promise<SyncConsentsResponse> {
@@ -230,4 +230,6 @@ async function main() {
   }
 }
 
-main();
+if (import.meta.main) {
+  main();
+}
