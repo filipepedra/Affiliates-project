@@ -418,8 +418,7 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
 
     const message = `🎉 Sync completed in ${duration}ms.
       ${successCount}/${accountsToSync.length} accounts synced successfully (${errorCount} failed).
-      ${creditCardsSuccessCount}/${creditCardsToSync.length} credit cards synced successfully (${creditCardsErrorCount} failed).
-      ${totalTransactions.creditCardsTransactions} credit cards transactions and ${totalTransactions.accountsTransactions} accounts transactions.`;
+      ${creditCardsSuccessCount}/${creditCardsToSync.length} credit cards synced successfully (${creditCardsErrorCount} failed).`;
 
     const usersWithNewTransactions = Array.from(
       new Set(
@@ -454,7 +453,19 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
       usersWithNewTransactions,
     };
 
-    console.log(message);
+    const summaryLines = message
+      .split("\n")
+      .map(line => line.trim())
+      .filter(line => line.length > 0);
+    const totalsLabel = `📊 Novas transações sincronizadas: contas=${totalTransactions.accountsTransactions}, cartões=${totalTransactions.creditCardsTransactions}`;
+    const contentLines = [...summaryLines, totalsLabel];
+    const contentWidth = Math.max(60, ...contentLines.map(line => line.length));
+    const horizontalBorder = "─".repeat(contentWidth + 2);
+    console.log(`┌${horizontalBorder}┐`);
+    contentLines.forEach(line => {
+      console.log(`│ ${line.padEnd(contentWidth)} │`);
+    });
+    console.log(`└${horizontalBorder}┘`);
 
     return summary;
   } catch (error) {
@@ -483,19 +494,19 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
 
 /**
  * Synchronizes unified transactions for multiple users using parallel batch processing.
- * 
+ *
  * Performance: Processes users in batches to balance speed and database load.
  * - BATCH_SIZE: 3 users processed simultaneously
  * - Each user uses ~4 database connections
  * - Total: 3 × 4 = 12 connections (pool size: 20, margin: 8)
- * 
- * Error Handling: Uses Promise.allSettled to ensure one user's failure 
+ *
+ * Error Handling: Uses Promise.allSettled to ensure one user's failure
  * doesn't block others. Failed syncs are logged but don't throw.
- * 
+ *
  * Categorization: Always checks for uncategorized transactions (both new and existing)
  * and enqueues categorization jobs. This ensures that old uncategorized transactions
  * are also processed when sync-all is triggered.
- * 
+ *
  * @param userIds - Array of user IDs to sync transactions for
  * @returns Summary with counts of processed users, transactions, and queued categorizations
  */
@@ -538,8 +549,9 @@ export async function syncUnifiedTransactionsForUsers(
     );
 
     const batchResults = await Promise.allSettled(
-      batch.map(async (userId) => {
-        const result = await syncNewUnifiedTransactionsWithoutCategories(userId);
+      batch.map(async userId => {
+        const result =
+          await syncNewUnifiedTransactionsWithoutCategories(userId);
         const transactionsCount = result.totalProcessed ?? 0;
 
         return { userId, success: true, transactionsCount };
@@ -572,10 +584,10 @@ export async function syncUnifiedTransactionsForUsers(
 
     // Log batch completion summary
     const succeeded = batchResults.filter(
-      (result) => result.status === "fulfilled"
+      result => result.status === "fulfilled"
     ).length;
     const failed = batchResults.filter(
-      (result) => result.status === "rejected"
+      result => result.status === "rejected"
     ).length;
 
     console.log(
@@ -629,14 +641,14 @@ export async function syncUnifiedTransactionsForUsers(
 
   // Criar mapas para acesso rápido
   const uncategorizedMap = new Map(
-    uncategorizedCounts.map((item) => [item.userId, item._count._all])
+    uncategorizedCounts.map(item => [item.userId, item._count._all])
   );
   const categorizedMap = new Map(
-    categorizedCounts.map((item) => [item.userId, item._count._all])
+    categorizedCounts.map(item => [item.userId, item._count._all])
   );
 
   // Enfileirar jobs em paralelo usando Promise.allSettled
-  const enqueuePromises = uniqueUserIds.map(async (userId) => {
+  const enqueuePromises = uniqueUserIds.map(async userId => {
     try {
       const uncategorizedCount = uncategorizedMap.get(userId) || 0;
       const categorizedCountForUser = categorizedMap.get(userId) || 0;
@@ -657,7 +669,9 @@ export async function syncUnifiedTransactionsForUsers(
         } catch (inngestError) {
           console.error(
             `❌ Error enqueuing categorization job for user ${userId}:`,
-            inngestError instanceof Error ? inngestError.message : "Unknown error"
+            inngestError instanceof Error
+              ? inngestError.message
+              : "Unknown error"
           );
           return {
             success: false,
@@ -698,7 +712,7 @@ export async function syncUnifiedTransactionsForUsers(
   const results = await Promise.allSettled(enqueuePromises);
 
   // Agregar contadores de forma segura após todas as promises resolverem
-  results.forEach((result) => {
+  results.forEach(result => {
     if (result.status === "fulfilled") {
       const value = result.value;
       summary.categorizedCount += value.categorizedCountForUser;
