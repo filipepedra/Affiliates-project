@@ -1,5 +1,9 @@
 import { prisma } from "./prisma";
-import { accountsApi, creditCardsApi } from "@/open-finance/api";
+import {
+  accountsApi,
+  creditCardsApi,
+  type CreditCardTransaction,
+} from "@/open-finance/api";
 import {
   ConsentStatus,
   CreditCardTransactionCreditDebitType,
@@ -277,6 +281,45 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
             `✅ Successfully synced ${creditCardBillsData.length} bills for credit card ${creditCard.creditCardAccountId} (${creditCard.userName})`
           );
 
+          const mapToDbTransaction = (t: CreditCardTransaction) => ({
+            transactionId: t.transactionId,
+            identificationNumber: t.identificationNumber,
+            transactionName: t.transactionName,
+            // Only add billId if it exists in the database
+            billId:
+              creditCardBillsData.find(bill => bill.billId === t.billId) ||
+              creditCard.billIds.includes(t.billId)
+                ? t.billId
+                : null,
+            // Always add billIdPlaceholder (even if not in database yet, so we can save transaction)
+            billIdPlaceholder: t.billId || null,
+            creditDebitType:
+              t.creditDebitType as CreditCardTransactionCreditDebitType,
+            transactionType:
+              t.transactionType as CreditCardTransactionTransactionType,
+            transactionalAdditionalInfo: t.transactionalAdditionalInfo || null,
+            paymentType: t.paymentType as CreditCardTransactionPaymentType,
+            feeType: t.feeType as CreditCardTransactionFeeType,
+            feeTypeAdditionalInfo: t.feeTypeAdditionalInfo || null,
+            otherCreditsType:
+              t.otherCreditsType as CreditCardTransactionOtherCreditsType,
+            otherCreditsAdditionalInfo: t.otherCreditsAdditionalInfo || null,
+            chargeIdentificator: t.chargeIdentificator || null,
+            chargeNumber: t.chargeNumber,
+            brazilianAmount: parseFloat(t.brazilianAmount.amount),
+            brazilianAmountCurrency: t.brazilianAmount.currency,
+            amount: parseFloat(t.amount.amount),
+            currency: t.amount.currency,
+            transactionDateTime: t.transactionDateTime,
+            // NOTE: The billPostDate is a date without time, so we need to set it to 00:00:00
+            billPostDate: t.billPostDate
+              ? new Date(`${t.billPostDate}T00:00:00`)
+              : null,
+            payeeMCC: t.payeeMCC || null,
+            creditCardAccountId: creditCard.creditCardAccountId,
+            userId: creditCard.userId,
+          });
+
           // Sync transactions
           const creditCardTransactionsData =
             await creditCardsApi.getCurrentTransactions(
@@ -294,50 +337,62 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
               );
             });
 
-          if (creditCardTransactionsAfterLastUpdate.length > 0) {
-            // Convert Open Finance format to our format
-            const openFinanceCreditCardTransactions =
-              creditCardTransactionsAfterLastUpdate.map(t => ({
-                transactionId: t.transactionId,
-                identificationNumber: t.identificationNumber,
-                transactionName: t.transactionName,
-                // Only add billId if it exists in the database
-                billId:
-                  creditCardBillsData.find(bill => bill.billId === t.billId) ||
-                  creditCard.billIds.includes(t.billId)
-                    ? t.billId
-                    : null,
-                // Always add billIdPlaceholder (even if not in database yet, so we can save transaction)
-                billIdPlaceholder: t.billId || null,
-                creditDebitType:
-                  t.creditDebitType as CreditCardTransactionCreditDebitType,
-                transactionType:
-                  t.transactionType as CreditCardTransactionTransactionType,
-                transactionalAdditionalInfo:
-                  t.transactionalAdditionalInfo || null,
-                paymentType: t.paymentType as CreditCardTransactionPaymentType,
-                feeType: t.feeType as CreditCardTransactionFeeType,
-                feeTypeAdditionalInfo: t.feeTypeAdditionalInfo || null,
-                otherCreditsType:
-                  t.otherCreditsType as CreditCardTransactionOtherCreditsType,
-                otherCreditsAdditionalInfo:
-                  t.otherCreditsAdditionalInfo || null,
-                chargeIdentificator: t.chargeIdentificator || null,
-                chargeNumber: t.chargeNumber,
-                brazilianAmount: parseFloat(t.brazilianAmount.amount),
-                brazilianAmountCurrency: t.brazilianAmount.currency,
-                amount: parseFloat(t.amount.amount),
-                currency: t.amount.currency,
-                transactionDateTime: t.transactionDateTime,
-                // NOTE: The billPostDate is a date without time, so we need to set it to 00:00:00
-                billPostDate: t.billPostDate
-                  ? new Date(`${t.billPostDate}T00:00:00`)
-                  : null,
-                payeeMCC: t.payeeMCC || null,
-                creditCardAccountId: creditCard.creditCardAccountId,
-                userId: creditCard.userId,
-              }));
+          let openFinanceCreditCardTransactions =
+            creditCardTransactionsAfterLastUpdate.map(mapToDbTransaction);
 
+          // Fallback: some issuers don't populate transactions-current. If none found, fetch by bill
+          if (openFinanceCreditCardTransactions.length === 0) {
+            const billIdsFromApi = creditCardBillsData.map(bill => bill.billId);
+            const billIdsToFetch =
+              billIdsFromApi.length > 0 ? billIdsFromApi : creditCard.billIds;
+
+            if (billIdsToFetch.length > 0) {
+              console.log(
+                `ℹ️ No transactions in transactions-current for credit card ${creditCard.creditCardAccountId}. ` +
+                  `Falling back to ${billIdsToFetch.length} bill(s).`
+              );
+
+              const billTransactions = (
+                await Promise.all(
+                  billIdsToFetch.map(async billId => {
+                    const transactions =
+                      await creditCardsApi.getBillTransactions(
+                        creditCard.consentId,
+                        creditCard.creditCardAccountId,
+                        billId
+                      );
+                    return transactions;
+                  })
+                )
+              ).flat();
+
+              const billTransactionsAfterLastUpdate = billTransactions.filter(
+                t => {
+                  if (!creditCard.lastTransactionUpdate) return true;
+                  return isAfter(
+                    new Date(t.transactionDateTime),
+                    creditCard.lastTransactionUpdate
+                  );
+                }
+              );
+
+              const uniqueTransactionsMap = new Map<
+                string,
+                CreditCardTransaction
+              >();
+              billTransactionsAfterLastUpdate.forEach(t => {
+                if (!uniqueTransactionsMap.has(t.transactionId)) {
+                  uniqueTransactionsMap.set(t.transactionId, t);
+                }
+              });
+
+              openFinanceCreditCardTransactions = Array.from(
+                uniqueTransactionsMap.values()
+              ).map(mapToDbTransaction);
+            }
+          }
+
+          if (openFinanceCreditCardTransactions.length > 0) {
             // Use Prisma's createMany to insert new transactions in bulk, skipping duplicates by transactionId
             await prisma.creditCardTransaction.createMany({
               data: openFinanceCreditCardTransactions,
