@@ -24,6 +24,7 @@ import {
   Consent as ApiConsent,
   accountsApi,
   creditCardsApi,
+  revokeConsent,
   Transaction as ApiAccountTransaction,
   CreditCardTransaction as ApiCreditCardTransaction,
 } from "@/open-finance/api";
@@ -114,9 +115,18 @@ async function handlePotentiallyUnhealthyConsent(
   console.log(
     `  ⚠️ Consentimento ${label} (${consent.consentId}) está com fluxo de refresh token inválido durante ${context}.`
   );
-  console.log(
-    `     Não será enviada nova requisição para o terceiro (serviços já estão rejeitados); marcando como REJECTED localmente.`
-  );
+
+  try {
+    await revokeConsent(consent.consentId);
+    console.log(
+      `    📨 Consentimento ${label} revogado na API do Open Finance.`
+    );
+  } catch (revokeError) {
+    console.error(
+      `    ❌ Falha ao revogar consentimento ${consent.consentId} via API:`,
+      revokeError
+    );
+  }
 
   try {
     await prisma.consent.update({
@@ -126,7 +136,7 @@ async function handlePotentiallyUnhealthyConsent(
         statusUpdateDateTime: new Date(),
       },
     });
-    console.log(`    🗄️ Consentimento atualizado para REJECTED localmente`);
+    console.log(`    🗄️ Consentimento atualizado para REJECTED no banco de dados`);
   } catch (updateError) {
     console.error(
       `    ❌ Não foi possível atualizar status do consentimento ${consent.consentId}:`,
