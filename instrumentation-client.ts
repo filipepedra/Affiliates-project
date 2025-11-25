@@ -4,23 +4,15 @@
 
 import * as Sentry from "@sentry/nextjs";
 
+const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN;
+const enabled = process.env.NODE_ENV === "production" && !!dsn;
+
 Sentry.init({
-  dsn: "https://1fbd048dcbe95aef8bbd337251e2e43b@o4509045660581888.ingest.us.sentry.io/4509045661958144",
-
-  // Add optional integrations for additional features
+  dsn,
+  enabled,
   integrations: [Sentry.replayIntegration()],
-
-  // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 1,
-
-  // Define how likely Replay events are sampled.
-  // This sets the sample rate to be 10%. You may want this to be 100% while
-  // in development and sample at a lower rate in production
-  replaysSessionSampleRate: 0.1,
-
-  // Define how likely Replay events are sampled when an error occurs.
-  replaysOnErrorSampleRate: 1.0,
-
-  // Setting this option to true will print useful information to the console while you're setting up Sentry.
+  tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE || 1),
+  replaysSessionSampleRate: Number(process.env.SENTRY_REPLAYS_SESSION_SAMPLE_RATE || 0.1),
+  replaysOnErrorSampleRate: Number(process.env.SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE || 1),
   debug: false,
 });

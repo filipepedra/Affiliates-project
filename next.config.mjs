@@ -79,8 +79,8 @@ const serwistConfig = {
 };
 
 const sentryConfig = {
-  org: "teller-ye",
-  project: "javascript-nextjs",
+  org: process.env.SENTRY_ORG || "teller-ye",
+  project: process.env.SENTRY_PROJECT || "javascript-nextjs",
   authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: !process.env.CI,
   widenClientFileUpload: true,

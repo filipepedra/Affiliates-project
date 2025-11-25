@@ -5,12 +5,12 @@
 
 import * as Sentry from "@sentry/nextjs";
 
+const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN;
+const enabled = process.env.NODE_ENV === "production" && !!dsn;
+
 Sentry.init({
-  dsn: "https://1fbd048dcbe95aef8bbd337251e2e43b@o4509045660581888.ingest.us.sentry.io/4509045661958144",
-
-  // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 1,
-
-  // Setting this option to true will print useful information to the console while you're setting up Sentry.
+  dsn,
+  enabled,
+  tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE || 1),
   debug: false,
 });
