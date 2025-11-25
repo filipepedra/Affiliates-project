@@ -158,9 +158,47 @@ export async function getConsentList(cpf: string) {
 }
 
 export async function revokeConsent(consentId: string) {
+  // The Smart Keys API is inconsistent across providers. Some expect:
+  // - POST /consents/{id}/revoke with a client-credentials token
+  // - DELETE /consents/{id} with the same token
+  // We'll try POST first, then DELETE as a fallback, both with the basic token.
+  const token = await tokenManager.getToken();
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const endpoints = [
+    {
+      method: "post" as const,
+      url: `${getConsentBaseURL()}/api/smart-keys/data-reception/v1/consents/${consentId}/revoke`,
+    },
+    {
+      method: "delete" as const,
+      url: `${getConsentBaseURL()}/api/smart-keys/data-reception/v1/consents/${consentId}`,
+    },
+  ];
+
+  let lastError: unknown;
+  for (const endpoint of endpoints) {
+    try {
+      await axios.request({
+        method: endpoint.method,
+        url: endpoint.url,
+        headers,
+      });
+      return;
+    } catch (error) {
+      lastError = error;
+      // Try next variant
+    }
+  }
+
+  logOpenFinanceError("revokeConsent", lastError);
+  throw lastError;
+}
+
+export async function getConsentDetails(consentId: string): Promise<Consent> {
   try {
     const token = await tokenManager.getToken();
-    await axios.delete(
+    const { data } = await axios.get<Consent>(
       `${getConsentBaseURL()}/api/smart-keys/data-reception/v1/consents/${consentId}`,
       {
         headers: {
@@ -168,8 +206,9 @@ export async function revokeConsent(consentId: string) {
         },
       }
     );
+    return data;
   } catch (error) {
-    logOpenFinanceError("revokeConsent", error);
+    logOpenFinanceError("getConsentDetails", error);
     throw error;
   }
 }
