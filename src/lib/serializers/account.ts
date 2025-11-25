@@ -22,6 +22,7 @@ export const AccountSchema = z
       organizationLogo: z.string().nullable(),
     }),
     lastTransactionUpdate: z.date().nullable(),
+    lastTransactionSync: z.date().nullable(),
   })
   .transform(account => ({
     // accountId is the external ID
@@ -51,6 +52,7 @@ export const AccountSchema = z
       logo: account.consent.organizationLogo,
     },
     lastTransactionUpdate: account.lastTransactionUpdate,
+    lastTransactionSync: account.lastTransactionSync,
   }));
 
 export type SerializedAccount = z.infer<typeof AccountSchema>;

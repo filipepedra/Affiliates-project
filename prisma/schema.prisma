@@ -31,6 +31,7 @@ model Account {
   userId                              String
   consentId                           String
   lastTransactionUpdate               DateTime?
+  lastTransactionSync                 DateTime?
   consent                             Consent       @relation(fields: [consentId], references: [consentId])
   user                                User          @relation(fields: [userId], references: [id])
   transactions                         Transaction[]
@@ -77,6 +78,7 @@ model CreditCard {
   creditCardNetwork     String
   networkAdditionalInfo String?
   lastTransactionUpdate DateTime?
+  lastTransactionSync   DateTime?
   userId                String
   consentId             String
   consent               Consent                 @relation(fields: [consentId], references: [consentId])

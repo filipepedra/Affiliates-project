@@ -151,6 +151,7 @@ type SyncedAccount = {
   accountId: string;
   consentId: string;
   lastTransactionUpdate: Date | null;
+  lastTransactionSync: Date | null;
   userId: string;
 };
 
@@ -158,6 +159,7 @@ type SyncedCreditCard = {
   creditCardAccountId: string;
   consentId: string;
   lastTransactionUpdate: Date | null;
+  lastTransactionSync: Date | null;
   userId: string;
   billIds: string[];
 };
@@ -365,6 +367,7 @@ async function syncAccounts(
             accountId: account.accountId,
             consentId: account.consentId,
             lastTransactionUpdate: account.lastTransactionUpdate,
+            lastTransactionSync: account.lastTransactionSync,
             userId: account.userId,
           });
           totalSynced++;
@@ -444,6 +447,19 @@ async function syncAccountTransactions(
         hasMore = !!nextLink;
       }
 
+      const transactionIds = allTransactions.map(t => t.transactionId);
+      let newTransactionsCount = 0;
+      if (transactionIds.length > 0) {
+        const existing = await prisma.transaction.findMany({
+          where: { transactionId: { in: transactionIds } },
+          select: { transactionId: true },
+        });
+        const existingIds = new Set(existing.map(e => e.transactionId));
+        newTransactionsCount = transactionIds.filter(
+          id => !existingIds.has(id)
+        ).length;
+      }
+
       // Save transactions to database
       for (const apiTransaction of allTransactions) {
         try {
@@ -489,7 +505,12 @@ async function syncAccountTransactions(
       // Update last transaction sync time
       await prisma.account.update({
         where: { accountId: account.accountId },
-        data: { lastTransactionUpdate: new Date() },
+        data: {
+          lastTransactionSync: new Date(),
+          ...(newTransactionsCount > 0
+            ? { lastTransactionUpdate: new Date() }
+            : {}),
+        },
       });
     } catch (error) {
       console.error(
@@ -617,6 +638,7 @@ async function syncCreditCards(
             creditCardAccountId: creditCard.creditCardAccountId,
             consentId: creditCard.consentId,
             lastTransactionUpdate: creditCard.lastTransactionUpdate,
+            lastTransactionSync: creditCard.lastTransactionSync,
             userId: creditCard.userId,
             billIds: existingBills.map(bill => bill.billId),
           });
@@ -778,6 +800,19 @@ async function syncCreditCardTransactions(
         hasMore = !!nextLink;
       }
 
+      const transactionIds = allTransactions.map(t => t.transactionId);
+      let newTransactionsCount = 0;
+      if (transactionIds.length > 0) {
+        const existing = await prisma.creditCardTransaction.findMany({
+          where: { transactionId: { in: transactionIds } },
+          select: { transactionId: true },
+        });
+        const existingIds = new Set(existing.map(e => e.transactionId));
+        newTransactionsCount = transactionIds.filter(
+          id => !existingIds.has(id)
+        ).length;
+      }
+
       // Save transactions to database
       for (const apiTransaction of allTransactions) {
         try {
@@ -841,7 +876,12 @@ async function syncCreditCardTransactions(
       // Update last transaction sync time
       await prisma.creditCard.update({
         where: { creditCardAccountId: creditCard.creditCardAccountId },
-        data: { lastTransactionUpdate: new Date() },
+        data: {
+          lastTransactionSync: new Date(),
+          ...(newTransactionsCount > 0
+            ? { lastTransactionUpdate: new Date() }
+            : {}),
+        },
       });
     } catch (error) {
       console.error(

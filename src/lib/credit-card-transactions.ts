@@ -118,7 +118,20 @@ export async function updateCreditCardTransactions({
 
   // Update transactions in database
   let updatedTransactions;
+  let newTransactionsCount = 0;
   try {
+    const transactionIds = apiTransactions.map(t => t.transactionId);
+    if (transactionIds.length > 0) {
+      const existing = await prisma.creditCardTransaction.findMany({
+        where: { transactionId: { in: transactionIds } },
+        select: { transactionId: true },
+      });
+      const existingIds = new Set(existing.map(e => e.transactionId));
+      newTransactionsCount = transactionIds.filter(
+        id => !existingIds.has(id)
+      ).length;
+    }
+
     console.log("🔄 Updating credit card transactions in database...");
     updatedTransactions = await Promise.all(
       apiTransactions.map(async apiTransaction => {
@@ -203,17 +216,22 @@ export async function updateCreditCardTransactions({
 
   // Update credit card's lastTransactionUpdate
   try {
-    console.log("🔄 Updating credit card's lastTransactionUpdate...");
+    console.log("🔄 Updating credit card's lastTransactionSync/Update...");
     await prisma.creditCard.update({
       where: { creditCardAccountId: creditCard.creditCardAccountId },
       data: {
-        lastTransactionUpdate: new Date(),
+        lastTransactionSync: new Date(),
+        ...(newTransactionsCount > 0
+          ? { lastTransactionUpdate: new Date() }
+          : {}),
       },
     });
-    console.log("✅ Successfully updated lastTransactionUpdate");
+    console.log(
+      `✅ Successfully updated lastTransactionSync (and lastTransactionUpdate=${newTransactionsCount > 0})`
+    );
   } catch (error) {
     console.error(
-      "❌ Error updating credit card's lastTransactionUpdate:",
+      "❌ Error updating credit card's lastTransactionSync/Update:",
       error
     );
     return new NextResponse("Database error", { status: 500 });

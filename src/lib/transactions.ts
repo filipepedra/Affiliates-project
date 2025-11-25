@@ -103,7 +103,20 @@ export async function updateTransactions({
 
   // Update transactions in database
   let updatedTransactions;
+  let newTransactionsCount = 0;
   try {
+    const transactionIds = transactions.map(t => t.transactionId);
+    if (transactionIds.length > 0) {
+      const existing = await prisma.transaction.findMany({
+        where: { transactionId: { in: transactionIds } },
+        select: { transactionId: true },
+      });
+      const existingIds = new Set(existing.map(e => e.transactionId));
+      newTransactionsCount = transactionIds.filter(
+        id => !existingIds.has(id)
+      ).length;
+    }
+
     console.log("🔄 Updating transactions in database...");
     updatedTransactions = await Promise.all(
       transactions.map(async transaction => {
@@ -150,16 +163,24 @@ export async function updateTransactions({
 
   // Update account's lastTransactionUpdate
   try {
-    console.log("🔄 Updating account's lastTransactionUpdate...");
+    console.log("🔄 Updating account's lastTransactionSync/Update...");
     await prisma.account.update({
       where: { accountId },
       data: {
-        lastTransactionUpdate: new Date(),
+        lastTransactionSync: new Date(),
+        ...(newTransactionsCount > 0
+          ? { lastTransactionUpdate: new Date() }
+          : {}),
       },
     });
-    console.log("✅ Successfully updated lastTransactionUpdate");
+    console.log(
+      `✅ Successfully updated lastTransactionSync (and lastTransactionUpdate=${newTransactionsCount > 0})`
+    );
   } catch (error) {
-    console.error("❌ Error updating account's lastTransactionUpdate:", error);
+    console.error(
+      "❌ Error updating account's lastTransactionSync/Update:",
+      error
+    );
     return new NextResponse("Database error", { status: 500 });
   }
 
