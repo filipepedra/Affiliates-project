@@ -14,6 +14,7 @@ import {
   SerializedCreditCardTransaction,
 } from "@/lib/serializers/credit-card-transaction";
 import { logOpenFinanceError } from "@/open-finance/helper";
+import { getLatestTransactionTimestampMs, shouldAdvanceCursor } from "@/lib/sync-cursor";
 
 // Sync credit card bill transactions from the Open Finance API to the database
 export async function POST(
@@ -123,6 +124,10 @@ export async function POST(
     );
   }
 
+  const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
+    apiTransactions
+  );
+
   // Process each transaction
   let results;
   let newTransactionsCount = 0;
@@ -226,17 +231,22 @@ export async function POST(
     console.log(
       `[${uniqueId}] 🔄 Updating credit card's lastTransactionSync/Update...`
     );
+    const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
+      latestTransactionDateTimeMs,
+      creditCard.lastTransactionUpdate
+    );
+
     await prisma.creditCard.update({
       where: { creditCardAccountId: creditCard.creditCardAccountId },
       data: {
         lastTransactionSync: new Date(),
-        ...(newTransactionsCount > 0
-          ? { lastTransactionUpdate: new Date() }
+        ...(shouldAdvanceLastTransactionUpdate
+          ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
           : {}),
       },
     });
     console.log(
-      `[${uniqueId}] ✅ Successfully updated lastTransactionSync (and lastTransactionUpdate=${newTransactionsCount > 0})`
+      `[${uniqueId}] ✅ Successfully updated lastTransactionSync (and lastTransactionUpdate=${shouldAdvanceLastTransactionUpdate})`
     );
   } catch (error) {
     console.error(
