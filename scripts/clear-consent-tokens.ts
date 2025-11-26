@@ -8,14 +8,28 @@
 
 import "./load-env";
 import { openFinanceTokenManager } from "@/open-finance/openFinanceTokenManager";
+import { requireConfirmation } from "./utils/confirm-action";
 
 async function main() {
   const consentId = process.argv[2];
+  const dryRun = process.argv.includes("--dry-run");
+  const assumeYes = process.argv.includes("--yes");
 
   if (!consentId) {
-    console.error("❌ Usage: npm run clear:tokens <consent-id>");
+    console.error("❌ Usage: npm run clear:tokens <consent-id> [--dry-run] [--yes]");
     console.error("Example: npm run clear:tokens CQl3Wp6iHUk_A0U5CVWKbJwrdvcYPUX_kKIhf8F9Czc");
     process.exit(1);
+  }
+
+  await requireConfirmation(
+    `Confirm token cleanup for consent ${consentId}?`,
+    { assumeYes }
+  );
+
+  if (dryRun) {
+    console.log("[dry-run] O script foi executado em modo de simulação.");
+    console.log(`  ℹ️  Tokens para o consent ${consentId} seriam limpos.`);
+    return;
   }
 
   console.log(`\n🔄 Limpando tokens para consent: ${consentId}\n`);
@@ -30,6 +44,7 @@ async function main() {
     await manager.forceRefresh();
 
     console.log("✅ Tokens limpos com sucesso!");
+    console.log(`📝 Audit: tokens cleared for consent ${consentId}`);
     console.log("\n💡 Próxima sincronização irá gerar novos tokens.\n");
   } catch (error) {
     console.error("❌ Erro ao limpar tokens:");

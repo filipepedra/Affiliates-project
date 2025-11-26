@@ -4,15 +4,18 @@ import "./load-env";
 import { prisma } from "@/lib/prisma";
 import { revokeConsent } from "@/open-finance/api";
 import { ConsentStatus } from "@prisma/client";
+import { requireConfirmation } from "./utils/confirm-action";
 
 const usage = () => {
-  console.error("❌ Usage: npm run revoke-specific-consent -- <consentId>");
+  console.error("❌ Usage: npm run revoke-specific-consent -- <consentId> [--dry-run] [--yes]");
   console.error("Example: npm run revoke-specific-consent -- some-consent-id");
 };
 
 async function main(): Promise<void> {
   const consentId = process.argv[2];
   const forceFlag = process.argv.includes("--force");
+  const dryRun = process.argv.includes("--dry-run");
+  const assumeYes = process.argv.includes("--yes");
 
   if (!consentId) {
     usage();
@@ -28,6 +31,31 @@ async function main(): Promise<void> {
   if (!consent) {
     console.error(`❌ Consentimento não encontrado: ${consentId}`);
     process.exit(1);
+  }
+
+  await requireConfirmation(
+    `Confirm revocation of consent ${consent.consentId} for ${
+      consent.user?.email ?? "(sem email)"
+    }?`,
+    { assumeYes }
+  );
+
+  if (dryRun) {
+    const candidates = [
+      { id: consent.consentId, source: "consentId" },
+      consent.consentIdUrn && consent.consentIdUrn !== consent.consentId
+        ? { id: consent.consentIdUrn, source: "consentIdUrn" }
+        : null,
+    ]
+      .filter(Boolean)
+      .map(candidate => `${candidate?.source}:${candidate?.id}`)
+      .join(", ");
+
+    console.log("[dry-run] O script foi executado em modo de simulação.");
+    console.log(
+      `  ℹ️  Consent ${consent.consentId} (${consent.user?.email ?? "sem email"}) seria revogado via: ${candidates}`
+    );
+    process.exit(0);
   }
 
   const label = consent.organizationName || consent.clientId || consent.consentId;
@@ -86,6 +114,9 @@ async function main(): Promise<void> {
       },
     });
     console.log(`🗄️ Status atualizado para REJECTED no banco de dados`);
+    console.log(
+      `📝 Audit: consent ${consentId} marked REJECTED (revokedWith=${revokedWith ?? "none"})`
+    );
   } catch (error) {
     console.error("❌ Falha ao atualizar o status do consentimento:", error);
     process.exit(1);
