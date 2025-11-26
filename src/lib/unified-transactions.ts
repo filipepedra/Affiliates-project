@@ -204,9 +204,12 @@ export async function fetchUnifiedTransactions({
 
   const baseWhere: Prisma.UnifiedTransactionsWhereInput = {
     userId,
-    sameHolder: false,
     isBillPayment: false,
     isInvestment: false,
+    OR: [
+      { sameHolder: false },
+      { category: { not: null } },
+    ],
   };
 
   if (effectiveView === "transactions") {
