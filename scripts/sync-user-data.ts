@@ -31,6 +31,7 @@ import {
 import { isAfter, subMonths, format } from "date-fns";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
+import { getLatestTransactionTimestampMs, shouldAdvanceCursor } from "@/lib/sync-cursor";
 import { inngest } from "@/inngest/client";
 import {
   Consent as PrismaConsent,
@@ -447,6 +448,10 @@ async function syncAccountTransactions(
         hasMore = !!nextLink;
       }
 
+      const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
+        allTransactions
+      );
+
       const transactionIds = allTransactions.map(t => t.transactionId);
       let newTransactionsCount = 0;
       if (transactionIds.length > 0) {
@@ -502,13 +507,18 @@ async function syncAccountTransactions(
         }
       }
 
+      const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
+        latestTransactionDateTimeMs,
+        account.lastTransactionUpdate
+      );
+
       // Update last transaction sync time
       await prisma.account.update({
         where: { accountId: account.accountId },
         data: {
           lastTransactionSync: new Date(),
-          ...(newTransactionsCount > 0
-            ? { lastTransactionUpdate: new Date() }
+          ...(newTransactionsCount > 0 && shouldAdvanceLastTransactionUpdate
+            ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
             : {}),
         },
       });
@@ -800,6 +810,10 @@ async function syncCreditCardTransactions(
         hasMore = !!nextLink;
       }
 
+      const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
+        allTransactions
+      );
+
       const transactionIds = allTransactions.map(t => t.transactionId);
       let newTransactionsCount = 0;
       if (transactionIds.length > 0) {
@@ -873,13 +887,18 @@ async function syncCreditCardTransactions(
         }
       }
 
+      const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
+        latestTransactionDateTimeMs,
+        creditCard.lastTransactionUpdate
+      );
+
       // Update last transaction sync time
       await prisma.creditCard.update({
         where: { creditCardAccountId: creditCard.creditCardAccountId },
         data: {
           lastTransactionSync: new Date(),
-          ...(newTransactionsCount > 0
-            ? { lastTransactionUpdate: new Date() }
+          ...(newTransactionsCount > 0 && shouldAdvanceLastTransactionUpdate
+            ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
             : {}),
         },
       });
