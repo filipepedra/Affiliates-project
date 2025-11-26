@@ -18,6 +18,10 @@ import { openFinanceTokenManager } from "@/open-finance/openFinanceTokenManager"
 import { syncNewUnifiedTransactionsWithoutCategories } from "./sync-new-unified-transactions";
 import { inngest } from "@/inngest/client";
 import * as Sentry from "@sentry/nextjs";
+import {
+  getLatestTransactionTimestampMs,
+  shouldAdvanceCursor,
+} from "@/lib/sync-cursor";
 
 export interface SyncResult {
   userId: string;
@@ -181,6 +185,10 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
             }
           );
 
+          const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
+            transactionsData.data
+          );
+
           const openFinanceTransactions = transactionsAfterLastUpdate.map(
             t => ({
               transactionId: t.transactionId,
@@ -206,14 +214,20 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
           let insertedTransactions = 0;
 
           if (openFinanceTransactions.length > 0) {
-            // Use Prisma's createMany to insert new transactions in bulk, skipping duplicates by transactionId
             const insertResult = await prisma.transaction.createMany({
               data: openFinanceTransactions,
               skipDuplicates: true,
             });
             insertedTransactions = insertResult.count;
+          }
+
+          if (insertedTransactions > 0) {
             console.log(
-              `✅ Successfully synced ${openFinanceTransactions.length} transactions for account ${account.accountId} (${account.userName})`
+              `✅ Successfully synced ${insertedTransactions} transactions for account ${account.accountId} (${account.userName})`
+            );
+          } else if (openFinanceTransactions.length > 0) {
+            console.log(
+              `⚠️ ${openFinanceTransactions.length} transactions already synced for account ${account.accountId} (${account.userName})`
             );
           } else {
             console.log(
@@ -222,12 +236,17 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
           }
 
           const now = new Date();
+          const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
+            latestTransactionDateTimeMs,
+            account.lastTransactionUpdate
+          );
+
           await prisma.account.update({
             where: { accountId: account.accountId },
             data: {
               lastTransactionSync: now,
-              ...(insertedTransactions > 0
-                ? { lastTransactionUpdate: now }
+              ...(shouldAdvanceLastTransactionUpdate
+                ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
                 : {}),
             },
           });
@@ -237,7 +256,7 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
             userName: account.userName,
             accountId: account.accountId,
             success: true,
-            transactionCount: openFinanceTransactions.length,
+            transactionCount: insertedTransactions,
           };
         } catch (error) {
           const axiosError = error as AxiosError;
@@ -344,6 +363,12 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
           let openFinanceCreditCardTransactions =
             creditCardTransactionsAfterLastUpdate.map(mapToDbTransaction);
 
+          const currentTransactionsMaxMs = getLatestTransactionTimestampMs(
+            creditCardTransactionsData.data
+          );
+
+          let billTransactionsForCursor: CreditCardTransaction[] = [];
+
           // Fallback: some issuers don't populate transactions-current. If none found, fetch by bill
           if (openFinanceCreditCardTransactions.length === 0) {
             const billIdsFromApi = creditCardBillsData.map(bill => bill.billId);
@@ -393,8 +418,19 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
               openFinanceCreditCardTransactions = Array.from(
                 uniqueTransactionsMap.values()
               ).map(mapToDbTransaction);
+
+              billTransactionsForCursor = billTransactions;
             }
           }
+
+          const billTransactionsMaxMs = getLatestTransactionTimestampMs(
+            billTransactionsForCursor
+          );
+
+          const latestTransactionDateTimeMs = Math.max(
+            currentTransactionsMaxMs,
+            billTransactionsMaxMs
+          );
 
           let insertedTransactions = 0;
 
@@ -405,8 +441,15 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
               skipDuplicates: true,
             });
             insertedTransactions = insertResult.count;
+          }
+
+          if (insertedTransactions > 0) {
             console.log(
-              `✅ Successfully synced ${openFinanceCreditCardTransactions.length} transactions for credit card ${creditCard.creditCardAccountId} (${creditCard.userName})`
+              `✅ Successfully synced ${insertedTransactions} transactions for credit card ${creditCard.creditCardAccountId} (${creditCard.userName})`
+            );
+          } else if (openFinanceCreditCardTransactions.length > 0) {
+            console.log(
+              `⚠️ ${openFinanceCreditCardTransactions.length} transactions already synced for credit card ${creditCard.creditCardAccountId} (${creditCard.userName})`
             );
           } else {
             console.log(
@@ -415,12 +458,19 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
           }
 
           const now = new Date();
+          const lastTransactionUpdateMs =
+            creditCard.lastTransactionUpdate?.getTime() ?? 0;
+          const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
+            latestTransactionDateTimeMs,
+            creditCard.lastTransactionUpdate
+          );
+
           await prisma.creditCard.update({
             where: { creditCardAccountId: creditCard.creditCardAccountId },
             data: {
               lastTransactionSync: now,
-              ...(insertedTransactions > 0
-                ? { lastTransactionUpdate: now }
+              ...(shouldAdvanceLastTransactionUpdate
+                ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
                 : {}),
             },
           });
@@ -430,7 +480,7 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
             userName: creditCard.userName,
             creditCardId: creditCard.creditCardAccountId,
             success: true,
-            transactionCount: openFinanceCreditCardTransactions.length,
+            transactionCount: insertedTransactions,
           };
         } catch (error) {
           const axiosError = error as AxiosError;
