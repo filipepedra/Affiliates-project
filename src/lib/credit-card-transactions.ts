@@ -10,6 +10,7 @@ import {
   CreditCardTransactionPaymentType,
   CreditCardTransactionTransactionType,
 } from "@prisma/client";
+import { getLatestTransactionTimestampMs, shouldAdvanceCursor } from "@/lib/sync-cursor";
 
 type UpdateCreditCardTransactionsParams = {
   accountId: string;
@@ -116,6 +117,10 @@ export async function updateCreditCardTransactions({
     });
   }
 
+  const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
+    apiTransactions
+  );
+
   // Update transactions in database
   let updatedTransactions;
   let newTransactionsCount = 0;
@@ -217,17 +222,22 @@ export async function updateCreditCardTransactions({
   // Update credit card's lastTransactionUpdate
   try {
     console.log("🔄 Updating credit card's lastTransactionSync/Update...");
+    const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
+      latestTransactionDateTimeMs,
+      creditCard.lastTransactionUpdate
+    );
+
     await prisma.creditCard.update({
       where: { creditCardAccountId: creditCard.creditCardAccountId },
       data: {
         lastTransactionSync: new Date(),
-        ...(newTransactionsCount > 0
-          ? { lastTransactionUpdate: new Date() }
+        ...(shouldAdvanceLastTransactionUpdate
+          ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
           : {}),
       },
     });
     console.log(
-      `✅ Successfully updated lastTransactionSync (and lastTransactionUpdate=${newTransactionsCount > 0})`
+      `✅ Successfully updated lastTransactionSync (and lastTransactionUpdate=${shouldAdvanceLastTransactionUpdate})`
     );
   } catch (error) {
     console.error(
