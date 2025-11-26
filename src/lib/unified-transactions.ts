@@ -206,7 +206,10 @@ export async function fetchUnifiedTransactions({
     userId,
     isBillPayment: false,
     isInvestment: false,
-    NOT: [{ sameHolder: true, category: null }],
+    OR: [
+      { sameHolder: false },
+      { category: { not: null } },
+    ],
   };
 
   if (effectiveView === "transactions") {
