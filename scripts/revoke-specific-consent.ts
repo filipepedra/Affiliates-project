@@ -6,8 +6,8 @@ import { revokeConsent } from "@/open-finance/api";
 import { ConsentStatus } from "@prisma/client";
 
 const usage = () => {
-  console.error("❌ Usage: npm run revoke-especific-consent -- <consentId>");
-  console.error("Example: npm run revoke-especific-consent -- some-consent-id");
+  console.error("❌ Usage: npm run revoke-specific-consent -- <consentId>");
+  console.error("Example: npm run revoke-specific-consent -- some-consent-id");
 };
 
 async function main(): Promise<void> {

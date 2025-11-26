@@ -29,7 +29,7 @@
     "db:delete-user-data": "tsx scripts/delete-user-data.ts",
     "db:backfill-same-holder": "tsx scripts/backfill-same-holder.ts",
     "consents:revoke-unhealthy": "tsx scripts/check-consents/revoke-unhealthy-consents.ts",
-    "revoke-especific-consent": "tsx scripts/revoke-especific-consent.ts",
+    "revoke-specific-consent": "tsx scripts/revoke-specific-consent.ts",
     "get-consent-details": "tsx scripts/get-consent-details.ts",
     "sync:consents": "tsx scripts/sync-consents/sync-user-consents.ts",
     "sync:user": "tsx scripts/sync-user-data.ts",
