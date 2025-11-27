@@ -162,6 +162,10 @@ function mapUnifiedTransactionToSerialized(
   );
   const originalAmount = transaction.amount;
   const originalCurrency = transaction.currency || "BRL";
+  const currency =
+    transaction.brazilianAmount !== null && transaction.brazilianAmount !== undefined
+      ? "BRL"
+      : originalCurrency;
 
   return {
     id: transaction.id,
@@ -170,7 +174,7 @@ function mapUnifiedTransactionToSerialized(
     type: transaction.transactionType || transaction.sourceType,
     paymentType: transaction.paymentType || "",
     amount: convertedAmount,
-    currency: originalCurrency,
+    currency,
     brazilianAmount: transaction.brazilianAmount ?? transaction.amount,
     originalAmount,
     originalCurrency,

@@ -18,5 +18,6 @@ describe("serializeTransaction", () => {
     expect(transaction.brazilianAmount).toBe(50);
     expect(transaction.originalAmount).toBe(10);
     expect(transaction.originalCurrency).toBe("USD");
+    expect(transaction.currency).toBe("BRL");
   });
 });
