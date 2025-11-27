@@ -31,9 +31,9 @@ export const TransactionSchema = z
   .transform(transaction => {
     const originalCurrency = transaction.currency || "BRL";
     const baseAmount = transaction.amount || 0;
-    const hasConverted = transaction.brazilianAmount !== undefined;
+    const hasConverted = typeof transaction.brazilianAmount === "number";
     const convertedAmount = hasConverted
-      ? transaction.brazilianAmount!
+      ? transaction.brazilianAmount
       : baseAmount;
     const resolvedCurrency = hasConverted ? "BRL" : originalCurrency;
 
@@ -45,9 +45,9 @@ export const TransactionSchema = z
       paymentType: transaction.completedAuthorisedPaymentType,
       amount: convertedAmount,
       currency: resolvedCurrency,
-      brazilianAmount: convertedAmount,
-      originalAmount: baseAmount,
-      originalCurrency,
+      brazilianAmount: hasConverted ? convertedAmount : undefined,
+      originalAmount: hasConverted ? baseAmount : undefined,
+      originalCurrency: hasConverted ? originalCurrency : undefined,
       creditDebitType: transaction.creditDebitType,
       dateTime: transaction.transactionDateTime,
       counterparty: transaction.partieCnpjCpf
