@@ -141,140 +141,139 @@ export default function AdminAnalyticsPage() {
     isEntriesLoading;
 
   return (
-    <Layout
-      showTellerButton={false}
-      contentClassName="w-full md:w-full max-w-[1400px] mx-auto"
-    >
-      <div className="space-y-6">
-        <div className="space-y-2">
-          <h1 className="text-3xl font-semibold tracking-tight">
-            Análises Financeiras (Admin)
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Gere métricas automáticas por usuário para entender gastos, médias
-            por categoria e variações relevantes dos últimos 6 meses.
-          </p>
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Selecione o usuário analisado</CardTitle>
-            <CardDescription>
-              Todos os dados abaixo são calculados em cima das transações
-              consolidadas disponíveis para o usuário escolhido.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {isLoading ? (
-              <Skeleton className="h-9 w-full" />
-            ) : error ? (
-              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                Não foi possível carregar a lista de usuários.
-              </div>
-            ) : (
-              <Select
-                value={selectedUserId}
-                onValueChange={setSelectedUserId}
-                disabled={users.length === 0}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione um usuário" />
-                </SelectTrigger>
-                <SelectContent>
-                  {users.map(user => (
-                    <SelectItem key={user.id} value={user.id}>
-                      {user.email}
-                      {user.name ? ` — ${user.name}` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </CardContent>
-        </Card>
-
-        {selectedUserId ? (
-          <div className="space-y-6">
-            {isLoadingAny ? (
-              <AnalyticsSkeleton />
-            ) : categoryAnalytics.length === 0 ? (
-              <Card>
-                <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                  Nenhuma despesa encontrada para o período analisado.
-                </CardContent>
-              </Card>
-            ) : (
-              <>
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                  <SummaryCard
-                    label="Despesas - último mês"
-                    value={formatCurrency(expenseLastMonth)}
-                    helper="Somatório das despesas do mês mais recente"
-                  />
-                  <SummaryCard
-                    label="Entradas - último mês"
-                    value={formatCurrency(adjustedIncomeLastMonth)}
-                    helper="Créditos do período (com salários same-holder)"
-                  />
-                  <SummaryCard
-                    label="Investimentos - último mês"
-                    value={formatCurrency(investmentLastMonthNet)}
-                    helper="Investido menos resgatado no período"
-                  />
-                  <SummaryCard
-                    label="Categorias com alta variação"
-                    value={topVariations.length}
-                    helper="Top 6 categorias com maior desvio da média"
-                  />
-                </div>
-
-                <CategoryMonthlyDistributionTable
-                  categories={categoryMonthlySnapshot}
-                />
-
-                <CategoryMonthlyTable
-                  months={expenseMonths.map(month => ({
-                    key: month.month,
-                    label: month.label,
-                  }))}
-                  rows={categoryMonthlyRows}
-                />
-
-                <div className="grid gap-4 lg:grid-cols-2">
-                  <VariationTable
-                    title="Maiores variações absolutas"
-                    description="Diferença do último mês vs. média"
-                    variations={topVariations}
-                  />
-                  <VariationTable
-                    title="Maiores variações percentuais"
-                    description="Percentual do último mês vs. média"
-                    variations={topPercentageVariations}
-                    showPercentageOnly
-                  />
-                </div>
-
-                <EntryTransactionsSection
-                  periodLabel={entryBreakdown?.period.label}
-                  regularTransactions={
-                    entryBreakdown?.regularTransactions || []
-                  }
-                  salaryTransactions={entryBreakdown?.salaryTransactions || []}
-                />
-
-                <InvestmentsTable data={investmentData} />
-              </>
-            )}
+    <div className="md:[&_main>div]:!w-full md:[&_main>div]:max-w-[1400px] md:[&_main>div]:mx-auto">
+      <Layout showTellerButton={false}>
+        <div className="space-y-6">
+          <div className="space-y-2">
+            <h1 className="text-3xl font-semibold tracking-tight">
+              Análises Financeiras (Admin)
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Gere métricas automáticas por usuário para entender gastos, médias
+              por categoria e variações relevantes dos últimos 6 meses.
+            </p>
           </div>
-        ) : (
+
           <Card>
-            <CardContent className="py-10 text-center text-sm text-muted-foreground">
-              Escolha um usuário para visualizar as análises automáticas.
+            <CardHeader>
+              <CardTitle>Selecione o usuário analisado</CardTitle>
+              <CardDescription>
+                Todos os dados abaixo são calculados em cima das transações
+                consolidadas disponíveis para o usuário escolhido.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {isLoading ? (
+                <Skeleton className="h-9 w-full" />
+              ) : error ? (
+                <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  Não foi possível carregar a lista de usuários.
+                </div>
+              ) : (
+                <Select
+                  value={selectedUserId}
+                  onValueChange={setSelectedUserId}
+                  disabled={users.length === 0}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione um usuário" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {users.map(user => (
+                      <SelectItem key={user.id} value={user.id}>
+                        {user.email}
+                        {user.name ? ` — ${user.name}` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </CardContent>
           </Card>
-        )}
-      </div>
-    </Layout>
+
+          {selectedUserId ? (
+            <div className="space-y-6">
+              {isLoadingAny ? (
+                <AnalyticsSkeleton />
+              ) : categoryAnalytics.length === 0 ? (
+                <Card>
+                  <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                    Nenhuma despesa encontrada para o período analisado.
+                  </CardContent>
+                </Card>
+              ) : (
+                <>
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    <SummaryCard
+                      label="Despesas - último mês"
+                      value={formatCurrency(expenseLastMonth)}
+                      helper="Somatório das despesas do mês mais recente"
+                    />
+                    <SummaryCard
+                      label="Entradas - último mês"
+                      value={formatCurrency(adjustedIncomeLastMonth)}
+                      helper="Créditos do período (com salários same-holder)"
+                    />
+                    <SummaryCard
+                      label="Investimentos - último mês"
+                      value={formatCurrency(investmentLastMonthNet)}
+                      helper="Investido menos resgatado no período"
+                    />
+                    <SummaryCard
+                      label="Categorias com alta variação"
+                      value={topVariations.length}
+                      helper="Top 6 categorias com maior desvio da média"
+                    />
+                  </div>
+
+                  <CategoryMonthlyDistributionTable
+                    categories={categoryMonthlySnapshot}
+                  />
+
+                  <CategoryMonthlyTable
+                    months={expenseMonths.map(month => ({
+                      key: month.month,
+                      label: month.label,
+                    }))}
+                    rows={categoryMonthlyRows}
+                  />
+
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <VariationTable
+                      title="Maiores variações absolutas"
+                      description="Diferença do último mês vs. média"
+                      variations={topVariations}
+                    />
+                    <VariationTable
+                      title="Maiores variações percentuais"
+                      description="Percentual do último mês vs. média"
+                      variations={topPercentageVariations}
+                      showPercentageOnly
+                    />
+                  </div>
+
+                  <EntryTransactionsSection
+                    periodLabel={entryBreakdown?.period.label}
+                    regularTransactions={
+                      entryBreakdown?.regularTransactions || []
+                    }
+                    salaryTransactions={entryBreakdown?.salaryTransactions || []}
+                  />
+
+                  <InvestmentsTable data={investmentData} />
+                </>
+              )}
+            </div>
+          ) : (
+            <Card>
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                Escolha um usuário para visualizar as análises automáticas.
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </Layout>
+    </div>
   );
 }
 
