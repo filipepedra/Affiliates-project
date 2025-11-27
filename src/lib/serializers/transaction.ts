@@ -21,38 +21,50 @@ export const TransactionSchema = z
     id: z.string().optional(),
     amount: z.number().optional(),
     currency: z.string().optional(),
+    brazilianAmount: z.number().optional(),
+    originalAmount: z.number().optional(),
+    originalCurrency: z.string().optional(),
     accountId: z.string().optional(),
     createdAt: z.date().optional(),
     updatedAt: z.date().optional(),
   })
-  .transform(transaction => ({
-    id: transaction.transactionId,
-    accountId: transaction.accountId,
-    name: transaction.transactionName,
-    type: transaction.type,
-    paymentType: transaction.completedAuthorisedPaymentType,
-    amount: transaction.amount || 0,
-    currency: transaction.currency || "BRL",
-    creditDebitType: transaction.creditDebitType,
-    dateTime: transaction.transactionDateTime,
-    counterparty: transaction.partieCnpjCpf
-      ? {
-          document: {
-            type:
-              transaction.partiePersonType === "PESSOA_NATURAL"
-                ? "CPF"
-                : "CNPJ",
-            number: transaction.partieCnpjCpf,
-          },
-          account: {
-            bankCode: transaction.partieCompeCode,
-            branchCode: transaction.partieBranchCode,
-            number: transaction.partieNumber,
-            checkDigit: transaction.partieCheckDigit,
-          },
-        }
-      : undefined,
-  }));
+  .transform(transaction => {
+    const resolvedCurrency = transaction.currency || "BRL";
+    const baseAmount = transaction.amount || 0;
+    const convertedAmount = transaction.brazilianAmount ?? baseAmount;
+
+    return {
+      id: transaction.transactionId,
+      accountId: transaction.accountId,
+      name: transaction.transactionName,
+      type: transaction.type,
+      paymentType: transaction.completedAuthorisedPaymentType,
+      amount: convertedAmount,
+      currency: resolvedCurrency,
+      brazilianAmount: convertedAmount,
+      originalAmount: baseAmount,
+      originalCurrency: resolvedCurrency,
+      creditDebitType: transaction.creditDebitType,
+      dateTime: transaction.transactionDateTime,
+      counterparty: transaction.partieCnpjCpf
+        ? {
+            document: {
+              type:
+                transaction.partiePersonType === "PESSOA_NATURAL"
+                  ? "CPF"
+                  : "CNPJ",
+              number: transaction.partieCnpjCpf,
+            },
+            account: {
+              bankCode: transaction.partieCompeCode,
+              branchCode: transaction.partieBranchCode,
+              number: transaction.partieNumber,
+              checkDigit: transaction.partieCheckDigit,
+            },
+          }
+        : undefined,
+    };
+  });
 
 export type SerializedTransaction = z.infer<typeof TransactionSchema>;
 

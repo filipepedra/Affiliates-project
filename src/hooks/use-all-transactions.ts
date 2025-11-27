@@ -33,40 +33,25 @@ export function useAllTransactions() {
   // Helper function to normalize credit card transaction to bank transaction structure
   const normalizeCreditCardTransaction = (
     transaction: SerializedCreditCardTransaction
-  ): SerializedTransaction => ({
-    id: transaction.id,
-    // Credit cards use creditCardId as accountId
-    accountId: transaction.creditCardAccountId,
-    name: transaction.transactionName,
-    type: transaction.transactionType,
-    paymentType: transaction.paymentType || "CREDIT_CARD",
-    amount: transaction.amount.amount,
-    currency: transaction.amount.currency,
-    creditDebitType: transaction.creditDebitType,
-    dateTime: transaction.transactionDateTime,
-    counterparty: undefined, // Credit cards don't have counterparty info
-  });
-
-  // Helper function to ensure amount is always a number
-  const normalizeAmount = (
-    amount: number | { amount: number } | undefined
-  ): number => {
-    if (typeof amount === "number") {
-      return amount;
-    }
-    if (amount && typeof amount === "object" && "amount" in amount) {
-      return amount.amount;
-    }
-    return 0;
+  ): SerializedTransaction => {
+    const converted = transaction.brazilianAmount?.amount ?? transaction.amount.amount;
+    return {
+      id: transaction.id,
+      // Credit cards use creditCardId as accountId
+      accountId: transaction.creditCardAccountId,
+      name: transaction.transactionName,
+      type: transaction.transactionType,
+      paymentType: transaction.paymentType || "CREDIT_CARD",
+      amount: converted,
+      currency: "BRL",
+      brazilianAmount: converted,
+      originalAmount: transaction.amount.amount,
+      originalCurrency: transaction.amount.currency,
+      creditDebitType: transaction.creditDebitType,
+      dateTime: transaction.transactionDateTime,
+      counterparty: undefined, // Credit cards don't have counterparty info
+    };
   };
-
-  // Helper function to normalize transaction amount
-  const normalizeTransaction = (
-    transaction: SerializedTransaction
-  ): SerializedTransaction => ({
-    ...transaction,
-    amount: normalizeAmount(transaction.amount),
-  });
 
   // Combine and process the results
   const result = useMemo(() => {
@@ -94,7 +79,6 @@ export function useAllTransactions() {
 
     const transactions = accountTransactionsData
       .flatMap(data => data.transactions)
-      .map(normalizeTransaction)
       .sort((a, b) => compareDesc(a.dateTime, b.dateTime));
 
     const creditCardTransactions = creditCardTransactionsData
@@ -109,7 +93,7 @@ export function useAllTransactions() {
     })[] = [
       ...transactions.map(t => ({ ...t, type: "bank" as const })),
       ...creditCardTransactions.map(t => ({
-        ...normalizeTransaction(normalizeCreditCardTransaction(t)),
+        ...normalizeCreditCardTransaction(t),
         type: "credit-card" as const,
       })),
     ].sort((a, b) => compareDesc(a.dateTime, b.dateTime));
