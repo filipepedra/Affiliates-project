@@ -2,7 +2,7 @@ import { getAdminUnifiedTransactionsSummary } from "@/lib/api";
 import {
   createUnifiedTransactionsHooks,
   EMPTY_UNIFIED_TRANSACTIONS_SUMMARY,
-  type UnifiedTransactionData,
+  UnifiedTransactionData,
 } from "./unified-transactions-shared";
 
 const {

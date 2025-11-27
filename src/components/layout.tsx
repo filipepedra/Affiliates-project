@@ -8,21 +8,16 @@ import { SplashScreen } from "@/components/splash-screen";
 import { NetworkStatus } from "@/components/network-status";
 import { Suspense } from "react";
 import { UserNav } from "@/components/user-nav";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { TellerButton } from "@/components/teller-button";
 import { Toaster } from "@/components/ui/sonner";
-import { cn } from "@/lib/utils";
 
 interface LayoutProps {
   children: React.ReactNode;
   showTellerButton?: boolean;
-  contentClassName?: string;
 }
 
-export function Layout({
-  children,
-  showTellerButton = true,
-  contentClassName,
-}: LayoutProps) {
+export function Layout({ children, showTellerButton = true }: LayoutProps) {
   return (
     <div className="flex min-h-screen flex-col">
       <SplashScreen />
@@ -46,12 +41,7 @@ export function Layout({
             </div>
           }
         >
-          <div
-            className={cn(
-              "flex-1 flex flex-col w-full md:w-1/2 md:mx-auto",
-              contentClassName
-            )}
-          >
+          <div className="flex-1 flex flex-col w-full md:w-1/2 md:mx-auto">
             {children}
           </div>
         </Suspense>
