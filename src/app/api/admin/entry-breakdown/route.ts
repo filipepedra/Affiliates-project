@@ -3,13 +3,7 @@ import { subMonths, addMilliseconds } from "date-fns";
 import { requireAdmin, resolveTargetUser } from "@/lib/admin/utils";
 import { prisma } from "@/lib/prisma";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
-
-const SALARY_CATEGORIES = [
-  "Salário e Renda",
-  "Salário",
-  "Salario e Renda",
-  "Salario",
-];
+import { SALARY_CATEGORIES } from "@/lib/constants/income-categories";
 
 export async function GET(request: NextRequest) {
   const adminResult = await requireAdmin();
