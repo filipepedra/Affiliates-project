@@ -13,12 +13,8 @@ export function useAdminInvestments(userId?: string) {
     queryKey: ["admin", "investments", userId ?? ""],
     enabled: !!userId,
     queryFn: async () => {
-      if (!userId) {
-        return [];
-      }
-
       const response = await fetch(
-        `/api/admin/investments?userId=${encodeURIComponent(userId)}`
+        `/api/admin/investments?userId=${encodeURIComponent(userId!)}`
       );
 
       if (!response.ok) {

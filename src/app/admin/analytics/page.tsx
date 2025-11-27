@@ -54,17 +54,16 @@ export default function AdminAnalyticsPage() {
 
   const { data: investmentData = [], isLoading: isInvestmentsLoading } =
     useAdminInvestments(selectedUserId);
-  const { data: entryBreakdown, isLoading: isEntriesLoading } =
+  const {
+    data: entryBreakdown,
+    isLoading: isEntriesLoading,
+    error: entryError,
+  } =
     useAdminEntryBreakdown(selectedUserId);
 
   const categoryAnalytics = useMemo(
     () => buildCategoryAnalytics(expenseSummary),
     [expenseSummary]
-  );
-
-  const totalExpenses = useMemo(
-    () => categoryAnalytics.reduce((sum, category) => sum + category.total, 0),
-    [categoryAnalytics]
   );
 
   const topVariations = useMemo(() => {
@@ -107,7 +106,6 @@ export default function AdminAnalyticsPage() {
       0
     ) || 0;
   const adjustedIncomeLastMonth = regularEntriesTotal + salaryEntriesTotal;
-  const salaryBase = salaryEntriesTotal;
   const investmentLastMonthNet = investmentData.at(-1)?.net || 0;
 
   const categoryMonthlySnapshot = useMemo(() => {
@@ -122,7 +120,7 @@ export default function AdminAnalyticsPage() {
         const expensesPercent =
           expenseLastMonth > 0 ? (amount / expenseLastMonth) * 100 : 0;
         const salaryPercent =
-          salaryBase > 0 ? (amount / salaryBase) * 100 : 0;
+          salaryEntriesTotal > 0 ? (amount / salaryEntriesTotal) * 100 : 0;
 
         return {
           name: category.name,
@@ -132,7 +130,7 @@ export default function AdminAnalyticsPage() {
         };
       })
       .sort((a, b) => b.amount - a.amount);
-  }, [expenseSummary, expenseLastMonth, salaryBase]);
+  }, [expenseSummary, expenseLastMonth, salaryEntriesTotal]);
 
   const isLoadingAny =
     isSummaryLoading ||
@@ -193,14 +191,20 @@ export default function AdminAnalyticsPage() {
 
           {selectedUserId ? (
             <div className="space-y-6">
-              {isLoadingAny ? (
-                <AnalyticsSkeleton />
-              ) : categoryAnalytics.length === 0 ? (
-                <Card>
-                  <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                    Nenhuma despesa encontrada para o período analisado.
-                  </CardContent>
-                </Card>
+            {isLoadingAny ? (
+              <AnalyticsSkeleton />
+            ) : entryError ? (
+              <Card>
+                <CardContent className="py-10 text-center text-sm text-destructive">
+                  Não foi possível carregar as entradas deste usuário.
+                </CardContent>
+              </Card>
+            ) : categoryAnalytics.length === 0 ? (
+              <Card>
+                <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                  Nenhuma despesa encontrada para o período analisado.
+                </CardContent>
+              </Card>
               ) : (
                 <>
                   <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

@@ -23,12 +23,8 @@ export function useAdminEntryBreakdown(userId?: string) {
     queryKey: ["admin", "entry-breakdown", userId ?? ""],
     enabled: !!userId,
     queryFn: async () => {
-      if (!userId) {
-        throw new Error("Usuário não informado");
-      }
-
       const response = await fetch(
-        `/api/admin/entry-breakdown?userId=${encodeURIComponent(userId)}`
+        `/api/admin/entry-breakdown?userId=${encodeURIComponent(userId!)}`
       );
 
       if (!response.ok) {
