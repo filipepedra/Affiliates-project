@@ -48,6 +48,7 @@ export async function GET() {
           userClerkId: user.clerkId,
           consentId: consent.consentId,
           lastTransactionUpdate: account.lastTransactionUpdate,
+          lastTransactionSync: account.lastTransactionSync,
         }))
       )
     );
@@ -60,6 +61,7 @@ export async function GET() {
           userClerkId: user.clerkId,
           consentId: consent.consentId,
           lastTransactionUpdate: creditCard.lastTransactionUpdate,
+          lastTransactionSync: creditCard.lastTransactionSync,
         }))
       )
     );

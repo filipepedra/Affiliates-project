@@ -24,7 +24,7 @@ Common commands
 - Prisma push (sync schema to DB): npm run db:push
 - Prisma migrate reset (local only): npm run db:reset
 - Deploy migrations: npm run db:deploy
-- Consents health check: npm run consents:health-check <email>
+- Consents health check: npm run consents:revoke-unhealthy <email>
 - Sync user consents: npm run sync:consents <email>
 
 Environment

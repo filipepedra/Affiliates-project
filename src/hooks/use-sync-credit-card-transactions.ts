@@ -91,14 +91,14 @@ export function useSyncCreditCardTransactions() {
         queryKey: ["credit-card-transactions", accountId],
       });
 
-      // Update the credit card's lastTransactionUpdate field
+      // Optimistically update the credit card's lastTransactionSync field
       queryClient.setQueryData(
         ["credit-cards"],
         (oldData: SerializedCreditCard[] | undefined) => {
           if (!oldData) return oldData;
           return oldData.map(creditCard =>
             creditCard.id === accountId
-              ? { ...creditCard, lastTransactionUpdate: new Date() }
+              ? { ...creditCard, lastTransactionSync: new Date() }
               : creditCard
           );
         }
@@ -136,14 +136,14 @@ export function useSyncCreditCardTransactions() {
         queryKey: ["credit-card-transactions", accountId],
       });
 
-      // Update the credit card's lastTransactionUpdate field
+      // Optimistically update the credit card's lastTransactionSync field
       queryClient.setQueryData(
         ["credit-cards"],
         (oldData: SerializedCreditCard[] | undefined) => {
           if (!oldData) return oldData;
           return oldData.map(creditCard =>
             creditCard.id === accountId
-              ? { ...creditCard, lastTransactionUpdate: new Date() }
+              ? { ...creditCard, lastTransactionSync: new Date() }
               : creditCard
           );
         }
@@ -181,14 +181,14 @@ export function useSyncCreditCardTransactions() {
         queryKey: ["credit-card-transactions", accountId],
       });
 
-      // Update the credit card's lastTransactionUpdate field
+      // Optimistically update the credit card's lastTransactionSync field
       queryClient.setQueryData(
         ["credit-cards"],
         (oldData: SerializedCreditCard[] | undefined) => {
           if (!oldData) return oldData;
           return oldData.map(creditCard =>
             creditCard.id === accountId
-              ? { ...creditCard, lastTransactionUpdate: new Date() }
+              ? { ...creditCard, lastTransactionSync: new Date() }
               : creditCard
           );
         }
@@ -230,8 +230,8 @@ export function useSyncCreditCardTransactions() {
         }
       }
 
-      const daysSinceLastUpdate = creditCard.lastTransactionUpdate
-        ? differenceInDays(new Date(), creditCard.lastTransactionUpdate)
+      const daysSinceLastUpdate = creditCard.lastTransactionSync
+        ? differenceInDays(new Date(), creditCard.lastTransactionSync)
         : Infinity;
 
       // Update last sync time for this credit card

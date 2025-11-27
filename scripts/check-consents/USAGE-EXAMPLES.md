@@ -1,4 +1,6 @@
-# Usage Examples - Check Consents Health
+# Usage Examples - Revoke Unhealthy Consents
+
+> This script now runs the same synchronization logic as `npm run sync:consents` for the user’s CPF before validating token health, so the checks use the latest consent state.
 
 > **Location**: `scripts/check-consents/`
 
@@ -8,10 +10,10 @@
 
 ```bash
 # Using npm script (recommended)
-npm run consents:health-check user@example.com
+npm run consents:revoke-unhealthy user@example.com
 
 # Or direct execution
-npx ts-node scripts/check-consents-health.ts user@example.com
+npx ts-node scripts/check-consents/revoke-unhealthy-consents.ts user@example.com
 ```
 
 This will:
@@ -24,9 +26,9 @@ This will:
 ### Multiple users (sequential)
 
 ```bash
-npm run consents:health-check user1@example.com
-npm run consents:health-check user2@example.com
-npm run consents:health-check user3@example.com
+npm run consents:revoke-unhealthy user1@example.com
+npm run consents:revoke-unhealthy user2@example.com
+npm run consents:revoke-unhealthy user3@example.com
 ```
 
 ## Typical Scenarios
@@ -94,7 +96,7 @@ Unhealthy Consents:
 ### Scenario 3: User not found
 
 ```bash
-$ npx ts-node scripts/check-consents-health.ts nonexistent@example.com
+$ npx ts-node scripts/check-consents/revoke-unhealthy-consents.ts nonexistent@example.com
 
 ╔════════════════════════════════════════════════════════════════╗
 ║           CONSENT HEALTH CHECK SCRIPT                          ║
@@ -128,7 +130,7 @@ EMAILS=$(npm run db:query "SELECT DISTINCT email FROM User WHERE email IS NOT NU
 
 for email in $EMAILS; do
   echo "Checking consent health for: $email"
-  npm run consents:health-check "$email"
+  npm run consents:revoke-unhealthy "$email"
   echo "---"
 done
 ```
@@ -156,8 +158,8 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           NEXT_PUBLIC_CELCOIN_API_URL: ${{ secrets.NEXT_PUBLIC_CELCOIN_API_URL }}
         run: |
-          npm run consents:health-check "user1@example.com"
-          npm run consents:health-check "user2@example.com"
+          npm run consents:revoke-unhealthy "user1@example.com"
+          npm run consents:revoke-unhealthy "user2@example.com"
 ```
 
 ## Troubleshooting

@@ -34,7 +34,8 @@ Next.js (App Router) + React 18 TypeScript app for Open Finance aggregation (acc
 - `npm run db:reset` - Reset database (local only - destructive)
 
 **Scripts:**
-- `npm run consents:health-check <email>` - Check consent health for user
+- `npm run sync:user <user-id-or-email>` - Full user data sync (consents, accounts, cards, transactions, unified)
+- `npm run consents:revoke-unhealthy <email>` - Check consent health for user
 - `npm run sync:consents <email>` - Sync user consents
 - `npm run mcc:categorize` - Categorize MCC codes
 - `npm run db:status` - Check database status
@@ -48,10 +49,14 @@ Copy `.env.sample` to `.env` and configure:
 - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` - Clerk auth (client-safe)
 - `CLERK_SECRET_KEY` - Clerk auth (server-only)
 
-**Open Finance (SERVER-ONLY - no NEXT_PUBLIC_ prefix):**
+**Open Finance (server-only credentials - no `NEXT_PUBLIC_` prefix):**
 - `CELCOIN_RP_CLIENT_ID` - OAuth client ID
 - `CELCOIN_RP_CLIENT_SECRET` - OAuth secret
-- `ONBOARD_API_URL` - Onboard endpoint
+
+**Open Finance (public URLs - `NEXT_PUBLIC_` prefix is OK because only endpoints are exposed):**
+- `NEXT_PUBLIC_CELCOIN_API_URL` - Celcoin base API URL for helper scripts and client-side monitoring (no sensitive tokens)
+- `NEXT_PUBLIC_CELCOIN_API_URL_CONSENT` - Consent base URL used for consent flows and docs
+- `ONBOARD_API_URL` - Onboard endpoint (server only; keep without `NEXT_PUBLIC_` if not needed in the browser)
 
 **Optional:**
 - `GOOGLE_API_KEY` - For LLM-based categorization

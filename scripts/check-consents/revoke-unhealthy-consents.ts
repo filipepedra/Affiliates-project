@@ -1,11 +1,9 @@
+import "dotenv/config";
 import { prisma } from "@/lib/prisma";
 import { revokeConsent } from "@/open-finance/api";
 import { openFinanceTokenManager } from "@/open-finance/openFinanceTokenManager";
 import { ConsentStatus } from "@prisma/client";
-import * as dotenv from "dotenv";
-
-// Load environment variables
-dotenv.config();
+import { syncConsents } from "../sync-consents/sync-user-consents";
 
 interface ConsentHealthResult {
   consentId: string;
@@ -98,8 +96,8 @@ async function main() {
   const email = process.argv[2];
 
   if (!email) {
-    console.error("❌ Usage: npm run consents:health-check <email>");
-    console.error("Example: npm run consents:health-check user@example.com");
+    console.error("❌ Usage: npm run consents:revoke-unhealthy <email>");
+    console.error("Example: npm run consents:revoke-unhealthy user@example.com");
     process.exit(1);
   }
 
@@ -118,18 +116,6 @@ async function main() {
     console.log(`🔍 Looking for user with email: ${email}`);
     const user = await prisma.user.findUnique({
       where: { email },
-      include: {
-        consents: {
-          where: {
-            status: {
-              in: [
-                ConsentStatus.AUTHORISED,
-                ConsentStatus.AWAITING_AUTHORIZATION,
-              ],
-            },
-          },
-        },
-      },
     });
 
     if (!user) {
@@ -138,9 +124,44 @@ async function main() {
     }
 
     console.log(`✅ Found user: ${user.name} (${user.email})`);
-    console.log(`   Total consents to check: ${user.consents.length}\n`);
 
-    if (user.consents.length === 0) {
+    const cpf = user.cpf?.replace(/\D/g, "") || "";
+    const cpfsToSync = cpf ? [cpf] : [];
+    if (cpfsToSync.length === 0) {
+      console.log("⚠️  No CPF registered; skipping consent sync.\n");
+    } else {
+      console.log("\n🔁 Syncing consents before health check...\n");
+      for (const cpfToSync of cpfsToSync) {
+        try {
+          console.log(`  📡 Syncing consents for CPF: ${cpfToSync}`);
+          const response = await syncConsents(cpfToSync, user.id);
+          console.log(
+            `    ✅ Synced ${response.updatedCount} consent(s) for ${cpfToSync}`
+          );
+          if (response.failedToUpdateCount > 0) {
+            console.log(
+              `    ⚠️  Failed to update: ${response.failedToUpdateCount}`
+            );
+          }
+        } catch (error) {
+          const errorMessage =
+            error instanceof Error ? error.message : String(error);
+          console.log(`    ❌ Sync failed: ${errorMessage}`);
+        }
+      }
+      console.log("");
+    }
+
+    const consentsToCheck = await prisma.consent.findMany({
+      where: {
+        userId: user.id,
+        status: ConsentStatus.AUTHORISED,
+      },
+    });
+
+    console.log(`   Total consents to check: ${consentsToCheck.length}\n`);
+
+    if (consentsToCheck.length === 0) {
       console.log("ℹ️  No active consents found for this user.\n");
       process.exit(0);
     }
@@ -149,7 +170,7 @@ async function main() {
     console.log("🔬 Starting consent validation...\n");
     const results: ConsentHealthResult[] = [];
 
-    for (const consent of user.consents) {
+    for (const consent of consentsToCheck) {
       const result = await validateConsentHealth(
         consent.consentId,
         consent.organizationName || "Unknown Bank"

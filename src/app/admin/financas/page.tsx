@@ -37,7 +37,7 @@ export default function AdminFinancasPage() {
       <div className="space-y-6">
         <div className="space-y-2">
           <h1 className="text-3xl font-semibold tracking-tight">
-            Dashboard Financeiro (Admin)
+            📊 Dashboard admin
           </h1>
           <p className="text-sm text-muted-foreground">
             Selecione um usuário para visualizar o painel financeiro com os

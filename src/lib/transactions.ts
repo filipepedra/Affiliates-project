@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { serializeTransaction } from "@/lib/serializers";
 import { Links, Transaction } from "@/open-finance/api";
+import { getLatestTransactionTimestampMs, shouldAdvanceCursor } from "@/lib/sync-cursor";
 
 type UpdateTransactionsParams = {
   accountId: string;
@@ -101,9 +102,26 @@ export async function updateTransactions({
     });
   }
 
+  const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
+    transactions
+  );
+
   // Update transactions in database
   let updatedTransactions;
+  let newTransactionsCount = 0;
   try {
+    const transactionIds = transactions.map(t => t.transactionId);
+    if (transactionIds.length > 0) {
+      const existing = await prisma.transaction.findMany({
+        where: { transactionId: { in: transactionIds } },
+        select: { transactionId: true },
+      });
+      const existingIds = new Set(existing.map(e => e.transactionId));
+      newTransactionsCount = transactionIds.filter(
+        id => !existingIds.has(id)
+      ).length;
+    }
+
     console.log("🔄 Updating transactions in database...");
     updatedTransactions = await Promise.all(
       transactions.map(async transaction => {
@@ -150,16 +168,29 @@ export async function updateTransactions({
 
   // Update account's lastTransactionUpdate
   try {
-    console.log("🔄 Updating account's lastTransactionUpdate...");
+    console.log("🔄 Updating account's lastTransactionSync/Update...");
+    const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
+      latestTransactionDateTimeMs,
+      account.lastTransactionUpdate
+    );
+
     await prisma.account.update({
       where: { accountId },
       data: {
-        lastTransactionUpdate: new Date(),
+        lastTransactionSync: new Date(),
+        ...(shouldAdvanceLastTransactionUpdate
+          ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
+          : {}),
       },
     });
-    console.log("✅ Successfully updated lastTransactionUpdate");
+    console.log(
+      `✅ Successfully updated lastTransactionSync (and lastTransactionUpdate=${shouldAdvanceLastTransactionUpdate})`
+    );
   } catch (error) {
-    console.error("❌ Error updating account's lastTransactionUpdate:", error);
+    console.error(
+      "❌ Error updating account's lastTransactionSync/Update:",
+      error
+    );
     return new NextResponse("Database error", { status: 500 });
   }
 
