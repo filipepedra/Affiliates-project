@@ -34,7 +34,10 @@ export function useAllTransactions() {
   const normalizeCreditCardTransaction = (
     transaction: SerializedCreditCardTransaction
   ): SerializedTransaction => {
-    const converted = transaction.brazilianAmount?.amount ?? transaction.amount.amount;
+    const converted =
+      typeof transaction.brazilianAmount?.amount === "number"
+        ? transaction.brazilianAmount.amount
+        : transaction.amount.amount;
     return {
       id: transaction.id,
       // Credit cards use creditCardId as accountId

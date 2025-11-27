@@ -246,7 +246,6 @@ export async function fetchUnifiedTransactions({
         transactionName: true,
         amount: true,
         brazilianAmount: true,
-        brazilianAmount: true,
         transactionDateTime: true,
         category: true,
         creditDebitType: true,
