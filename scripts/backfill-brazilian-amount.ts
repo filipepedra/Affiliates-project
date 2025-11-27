@@ -3,13 +3,26 @@ import { prisma } from "@/lib/prisma";
 async function main() {
   console.log("🔄 Iniciando backfill de brazilianAmount em UnifiedTransactions...");
   const batchSize = 500;
-  let lastCreatedAt: Date | undefined;
+  let lastCursor: { createdAt: Date; transactionId: string } | undefined;
   let totalUpdated = 0;
 
   while (true) {
     const transactions = await prisma.creditCardTransaction.findMany({
-      where: lastCreatedAt ? { createdAt: { gt: lastCreatedAt } } : undefined,
-      orderBy: { createdAt: "asc" },
+      where: lastCursor
+        ? {
+            OR: [
+              { createdAt: { gt: lastCursor.createdAt } },
+              {
+                createdAt: lastCursor.createdAt,
+                transactionId: { gt: lastCursor.transactionId },
+              },
+            ],
+          }
+        : undefined,
+      orderBy: [
+        { createdAt: "asc" },
+        { transactionId: "asc" },
+      ],
       take: batchSize,
       select: {
         transactionId: true,
@@ -34,7 +47,10 @@ async function main() {
       totalUpdated += updated.count;
     }
 
-    lastCreatedAt = transactions[transactions.length - 1].createdAt || undefined;
+    const last = transactions[transactions.length - 1];
+    lastCursor = last
+      ? { createdAt: last.createdAt, transactionId: last.transactionId }
+      : undefined;
   }
 
   console.log(
