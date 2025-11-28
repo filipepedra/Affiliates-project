@@ -31,6 +31,7 @@ Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE.md`, en
 - Keep each spec focused, give descriptive names (`credit-card-transaction-categorization.test.ts`), and rerun `npm run test` before merging.
 
 ## Commit & Pull Request Guidelines
+- Never run commits without explicit permission from the user in the current session. Always confirm with the user before executing `git commit`, even if the command was approved earlier.
 - Commits follow short action phrases—past history shows verbs like `sync`, `add`, `update`, `remove` (e.g., `sync user data script`). Match that tone and keep the subject line to ~50 chars.
 - Pull requests should include a clear summary, linked issue or Jira reference when applicable, and a short testing list (commands run locally).
 - Attach screenshots or recordings only when UI changes require validation; mention backend migrations or script runs in the description so reviewers can reproduce.
@@ -38,3 +39,8 @@ Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE.md`, en
 ## Architecture & Documentation Signals
 - Reference `docs/README.md`, `docs/CATEGORIZATION_ARCHITECTURE.md`, and `docs/refactor-transaction-plan.md` for the Open Finance categorization system and refactors.
 - Keep new architecture notes in `docs/` and update the README there when introducing new subsystems.
+
+# MCPs
+
+## Neon MCP
+- Quando usar ferramentas MCP (Neon), o projeto/branch que deve ser referenciado é `teller-open-banking/main`. Use esse identificador para conexões, comandos e descrições de ambiente relacionados às operações Neon.
