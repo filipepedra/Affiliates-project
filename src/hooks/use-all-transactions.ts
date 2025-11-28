@@ -6,6 +6,7 @@ import { compareDesc } from "date-fns";
 import { useMemo } from "react";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { SerializedCreditCardTransaction } from "@/lib/serializers/credit-card-transaction";
+import { DEFAULT_CURRENCY } from "@/lib/constants/currency";
 
 export function useAllTransactions() {
   const { accounts } = useAccounts();
@@ -34,10 +35,19 @@ export function useAllTransactions() {
   const normalizeCreditCardTransaction = (
     transaction: SerializedCreditCardTransaction
   ): SerializedTransaction => {
-    const converted =
-      typeof transaction.brazilianAmount?.amount === "number"
-        ? transaction.brazilianAmount.amount
-        : transaction.amount.amount;
+    const converted = (() => {
+      try {
+        return typeof transaction.brazilianAmount?.amount === "number"
+          ? transaction.brazilianAmount.amount
+          : transaction.amount.amount;
+      } catch (error) {
+        console.error("Failed to normalize credit card transaction", {
+          transactionId: transaction.id,
+          error,
+        });
+        return 0;
+      }
+    })();
     return {
       id: transaction.id,
       // Credit cards use creditCardId as accountId
@@ -46,7 +56,7 @@ export function useAllTransactions() {
       type: transaction.transactionType,
       paymentType: transaction.paymentType || "CREDIT_CARD",
       amount: converted,
-      currency: "BRL",
+      currency: DEFAULT_CURRENCY,
       brazilianAmount: converted,
       originalAmount: transaction.amount.amount,
       originalCurrency: transaction.amount.currency,

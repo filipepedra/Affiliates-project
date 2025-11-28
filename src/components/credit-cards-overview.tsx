@@ -17,6 +17,7 @@ import {
 import { useCreditCardTransactions } from "@/hooks/use-credit-card-transactions";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import type { SerializedCreditCard } from "@/lib/serializers/credit-card";
+import { DEFAULT_CURRENCY } from "@/lib/constants/currency";
 import { isAfter, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useState, useEffect } from "react";
@@ -91,7 +92,7 @@ export function CreditCardsOverview({
     type: transaction.transactionType,
     paymentType: transaction.paymentType || "A_VISTA",
     amount: transaction.brazilianAmount?.amount ?? transaction.amount.amount,
-    currency: "BRL",
+    currency: DEFAULT_CURRENCY,
     brazilianAmount: transaction.brazilianAmount?.amount ?? transaction.amount.amount,
     originalAmount: transaction.amount.amount,
     originalCurrency: transaction.amount.currency,
