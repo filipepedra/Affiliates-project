@@ -43,4 +43,4 @@ Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE.md`, en
 # MCPs
 
 ## Neon MCP
-- Quando usar ferramentas MCP (Neon), o projeto/branch que deve ser referenciado é `teller-open-banking/main`. Use esse identificador para conexões, comandos e descrições de ambiente relacionados às operações Neon.
+- When using MCP tools (Neon), the project/branch to be referenced is `teller-open-banking/main`. Use this identifier for connections, commands, and environment descriptions related to Neon operations.
