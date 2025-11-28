@@ -1,0 +1,116 @@
+import { prisma } from "@/lib/prisma";
+
+async function main() {
+  console.log("🔄 Iniciando backfill de brazilianAmount em UnifiedTransactions...");
+  const batchSize = 500;
+  let lastCursor: { createdAt: Date; transactionId: string } | undefined;
+  let lastAccountCursor: { createdAt: Date; transactionId: string } | undefined;
+  let totalUpdated = 0;
+  let totalAccountUpdated = 0;
+
+  while (true) {
+    const transactions = await prisma.creditCardTransaction.findMany({
+      where: lastCursor
+        ? {
+            OR: [
+              { createdAt: { gt: lastCursor.createdAt } },
+              {
+                createdAt: lastCursor.createdAt,
+                transactionId: { gt: lastCursor.transactionId },
+              },
+            ],
+          }
+        : undefined,
+      orderBy: [
+        { createdAt: "asc" },
+        { transactionId: "asc" },
+      ],
+      take: batchSize,
+      select: {
+        transactionId: true,
+        brazilianAmount: true,
+        createdAt: true,
+      },
+    });
+
+    if (transactions.length === 0) {
+      break;
+    }
+
+    for (const tx of transactions) {
+      const updated = await prisma.unifiedTransactions.updateMany({
+        where: { transactionId: tx.transactionId },
+        data: {
+          brazilianAmount: tx.brazilianAmount,
+          amountAbs: Math.abs(tx.brazilianAmount ?? 0),
+        },
+      });
+
+      totalUpdated += updated.count;
+    }
+
+    const last = transactions[transactions.length - 1];
+    lastCursor = last
+      ? { createdAt: last.createdAt, transactionId: last.transactionId }
+      : undefined;
+  }
+
+  // Backfill account transactions (already in BRL)
+  while (true) {
+    const accountTransactions = await prisma.transaction.findMany({
+      where: lastAccountCursor
+        ? {
+            OR: [
+              { createdAt: { gt: lastAccountCursor.createdAt } },
+              {
+                createdAt: lastAccountCursor.createdAt,
+                transactionId: { gt: lastAccountCursor.transactionId },
+              },
+            ],
+          }
+        : undefined,
+      orderBy: [
+        { createdAt: "asc" },
+        { transactionId: "asc" },
+      ],
+      take: batchSize,
+      select: {
+        transactionId: true,
+        amount: true,
+        createdAt: true,
+      },
+    });
+
+    if (accountTransactions.length === 0) {
+      break;
+    }
+
+    for (const tx of accountTransactions) {
+      const updated = await prisma.unifiedTransactions.updateMany({
+        where: { transactionId: tx.transactionId },
+        data: {
+          brazilianAmount: tx.amount,
+          amountAbs: Math.abs(tx.amount ?? 0),
+        },
+      });
+
+      totalAccountUpdated += updated.count;
+    }
+
+    const last = accountTransactions[accountTransactions.length - 1];
+    lastAccountCursor = last
+      ? { createdAt: last.createdAt, transactionId: last.transactionId }
+      : undefined;
+  }
+
+  console.log(
+    `✅ Backfill concluído. Cartão: ${totalUpdated} linhas, Conta: ${totalAccountUpdated} linhas atualizadas com brazilianAmount.`
+  );
+}
+
+main()
+  .catch(error => {
+    console.error("❌ Erro durante o backfill:", error);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

@@ -6,6 +6,7 @@ import { format, isSameDay, isValid, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { CategoryTransaction } from "@/hooks/use-category-transactions";
+import { formatCurrency } from "@/lib/utils";
 
 interface TransactionItemProps {
   transaction: CategoryTransaction;
@@ -28,10 +29,7 @@ function getTransactionDate(value: CategoryTransaction["transactionDateTime"]) {
 function TransactionItem({ transaction }: TransactionItemProps) {
   const date = getTransactionDate(transaction.transactionDateTime);
 
-  const formattedAmount = new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(transaction.amount);
+  const formattedAmount = formatCurrency(transaction.amount);
 
   return (
     <div className="flex items-center justify-between py-4 border-b border-gray-100 hover:bg-gray-50 transition-colors">

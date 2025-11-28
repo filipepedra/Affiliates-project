@@ -3,6 +3,7 @@
 import { useVirtualizer, VirtualItem } from "@tanstack/react-virtual";
 import { useRef, useMemo } from "react";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
+import { formatCurrency } from "@/lib/utils";
 import { format, isSameDay } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -13,10 +14,17 @@ interface TransactionItemProps {
 
 function TransactionItem({ transaction }: TransactionItemProps) {
   const date = transaction.dateTime;
-  const formattedAmount = new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: transaction.currency,
-  }).format(transaction.amount);
+  const formattedAmount = formatCurrency(transaction.amount);
+  const showOriginalValue =
+    transaction.originalCurrency &&
+    transaction.originalCurrency !== "BRL" &&
+    typeof transaction.originalAmount === "number";
+  const formattedOriginalAmount = showOriginalValue
+    ? new Intl.NumberFormat("pt-BR", {
+        style: "currency",
+        currency: transaction.originalCurrency,
+      }).format(transaction.originalAmount!)
+    : null;
 
   const formatPaymentType = (paymentType: string): string => {
     return paymentType
@@ -53,15 +61,20 @@ function TransactionItem({ transaction }: TransactionItemProps) {
           </p>
         </div>
       </div>
-      <div
-        className={`text-right ${
-          transaction.creditDebitType === "DEBITO"
-            ? "text-red-500"
-            : "text-green-500"
-        }`}
-      >
-        <p className="font-medium">{formattedAmount}</p>
-      </div>
+        <div
+          className={`text-right ${
+            transaction.creditDebitType === "DEBITO"
+              ? "text-red-500"
+              : "text-green-500"
+          }`}
+        >
+          <p className="font-medium">{formattedAmount}</p>
+          {showOriginalValue && (
+            <p className="text-xs text-muted-foreground">
+              Orig: {formattedOriginalAmount}
+            </p>
+          )}
+        </div>
     </div>
   );
 }
