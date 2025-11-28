@@ -251,6 +251,7 @@ model UnifiedTransactions {
   sourceType          String
   transactionId       String
   transactionName     String
+  brazilianAmount     Float?
   amount              Float
   currency            String   @default("BRL")
   transactionDate     DateTime
