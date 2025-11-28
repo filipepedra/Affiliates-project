@@ -42,5 +42,7 @@ Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE.md`, en
 
 # MCPs
 
+This section documents Model Context Protocol (MCP) integrations and their usage patterns within the project.
+
 ## Neon MCP
 - When using MCP tools (Neon), the project/branch to be referenced is `teller-open-banking/main`. Use this identifier for connections, commands, and environment descriptions related to Neon operations.
