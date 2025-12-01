@@ -4,16 +4,16 @@ import { useVirtualizer, VirtualItem } from "@tanstack/react-virtual";
 import { useRef, useMemo } from "react";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { formatCurrency } from "@/lib/utils";
-import { format, isSameDay } from "date-fns";
-import { ptBR } from "date-fns/locale";
+import { isSameDay } from "date-fns";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { formatBrazilDate } from "@/lib/date-utils";
 
 interface TransactionItemProps {
   transaction: SerializedTransaction;
 }
 
 function TransactionItem({ transaction }: TransactionItemProps) {
-  const date = transaction.dateTime;
+  const date = new Date(transaction.dateTime);
   const formattedAmount = formatCurrency(transaction.amount);
   const showOriginalValue =
     transaction.originalCurrency &&
@@ -52,7 +52,7 @@ function TransactionItem({ transaction }: TransactionItemProps) {
         <div>
           <p className="font-medium text-gray-900">{transaction.name}</p>
           <p className="text-sm text-gray-500">
-            {format(date, "HH:mm", { locale: ptBR, timeZone: "UTC" })}
+            {formatBrazilDate(date, "HH:mm")}
             {transaction.paymentType && (
               <span className="ml-1">
                 • {formatPaymentType(transaction.paymentType)}
@@ -91,10 +91,10 @@ function DateDivider({ date }: DateDividerProps) {
   return (
     <div className="sticky top-0 z-10 bg-white border-b border-gray-200 py-2">
       <h3 className="text-sm font-medium text-gray-500">
-        {format(date, `EEEE, d 'de' MMMM${showYear ? " 'de' yyyy" : ""}`, {
-          locale: ptBR,
-          timeZone: "UTC",
-        })}
+        {formatBrazilDate(
+          date,
+          `EEEE, d 'de' MMMM${showYear ? " 'de' yyyy" : ""}`
+        )}
       </h3>
     </div>
   );
