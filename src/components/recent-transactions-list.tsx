@@ -4,9 +4,8 @@ import { useVirtualizer, VirtualItem } from "@tanstack/react-virtual";
 import { useRef, useMemo } from "react";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { formatCurrency } from "@/lib/utils";
-import { toZonedTime } from "date-fns-tz";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { formatBrazilDate, BRAZIL_TIME_ZONE } from "@/lib/date-utils";
+import { formatBrazilDate } from "@/lib/date-utils";
 
 interface TransactionItemProps {
   transaction: SerializedTransaction;
@@ -121,7 +120,7 @@ export function RecentTransactionsList({
     let lastDateString: string | null = null;
 
     transactions.forEach(transaction => {
-      const date = toZonedTime(transaction.dateTime, BRAZIL_TIME_ZONE);
+      const date = new Date(transaction.dateTime);
       const dateKey = formatBrazilDate(date, "yyyy-MM-dd");
 
       if (dateKey !== lastDateString) {
