@@ -1,6 +1,14 @@
-import { format, getWeek, startOfDay, endOfDay, subMonths, addMonths, startOfMonth } from "date-fns";
+import {
+  format,
+  getWeek,
+  startOfDay,
+  endOfDay,
+  subMonths,
+  addMonths,
+  startOfMonth,
+} from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { fromZonedTime, toZonedTime } from "date-fns-tz";
+import { fromZonedTime, getTimezoneOffset, toZonedTime } from "date-fns-tz";
 
 export const formatDate = (date: Date): string => {
   return format(date, "yyyy-MM-dd");
@@ -33,6 +41,16 @@ export const formatDateForDisplay = (date: Date): string => {
  * @param monthStartDay Dia de início do mês (1-28)
  * @returns Data de início do período
  */
+function createBrazilMidnightFromParts(
+  year: number,
+  month: number,
+  day: number
+): Date {
+  const local = startOfDay(new Date(year, month, day));
+  const offset = getTimezoneOffset(BRAZIL_TIMEZONE, local);
+  return new Date(local.getTime() - offset);
+}
+
 function getPeriodStartForMonth(
   referenceDate: Date,
   monthStartDay: number
@@ -46,12 +64,16 @@ function getPeriodStartForMonth(
 
   if (monthStartDay <= 14) {
     // Período começa no mês de referência
-    return startOfDay(new Date(referenceYear, referenceMonth, monthStartDay));
+    return createBrazilMidnightFromParts(
+      referenceYear,
+      referenceMonth,
+      monthStartDay
+    );
   } else {
     // Período começa no mês anterior
     const prevMonth = referenceMonth === 0 ? 11 : referenceMonth - 1;
     const prevYear = referenceMonth === 0 ? referenceYear - 1 : referenceYear;
-    return startOfDay(new Date(prevYear, prevMonth, monthStartDay));
+    return createBrazilMidnightFromParts(prevYear, prevMonth, monthStartDay);
   }
 }
 
@@ -164,6 +186,9 @@ export function getCustomMonthPeriods(
   months: number,
   monthStartDay: number
 ): Array<{ start: Date; end: Date; label: string; key: string }> {
+  if (monthStartDay < 1 || monthStartDay > 28) {
+    throw new Error("monthStartDay must be between 1 and 28");
+  }
   const { day, brazilStartOfDay, brazilTodayUtc } = getBrazilianDayInfo();
   const anchorReference = getAnchorReferenceDate(
     brazilStartOfDay,

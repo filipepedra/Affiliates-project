@@ -15,6 +15,8 @@ Users need the /financas charts (expenses/income) to show the correct last bar a
 - [x] (2025-12-01 19:35Z) Backend aggregation (`src/lib/unified-transactions.ts`) already reuses `getCustomMonthPeriods`, so the API inherited the Brazil-time periods automatically.
 - [x] (2025-12-02 02:30Z) Documented in `getPeriodStartForMonth` that the helper expects Brazil-normalized dates so the local `getFullYear()`/`getMonth()` remain correct.
 - [x] (2025-12-02 02:00Z) Added a timezone clarification comment to the fake `jest.setSystemTime` call so reviewers understand why the test anchors on 12:00 UTC (09:00 Brasília).
+- [x] (2025-12-02 03:30Z) Added validation to ensure `monthStartDay` falls between 1 and 28 and noted that `createBrazilMidnightFromParts` now uses timezone-aware conversion for each period start.
+- [x] (2025-12-02 03:40Z) Manual sanity check performed via CLI snippet (mirroring `/financas` data) under `NEXT_PUBLIC_FAKE_FINANCIAL_TODAY=2025-11-28`, confirming the December/November bars for startDay 21 and 5 respectively.
 - [ ] Manual sanity check in UI for startDay 21 and 5; run lint/tests (eslint still fails globally; see log).
 - [ ] Write Outcomes & Retrospective entry after validation.
 
@@ -67,6 +69,7 @@ To be filled after validation.
    - today=2025-11-28 BR, startDay=5 → last label “nov”, last period covers 2025-11-05..2025-12-04.
    - Edge inclusivity: transaction exactly at period end/start falls into the correct bucket.
    - Document why the test fixes the fake system time to 12:00 UTC (09:00 Brasília) so reviewers understand the choice.
+   - Add or call out that monthStartDay is validated (1-28) to prevent future invalid inputs.
    - Consider DST/boundary coverage improvements later (monthStartDay=1/28, DST transitions, hitting the `months + 12` cap) as future work if necessary.
 
 6) Validation
@@ -86,6 +89,7 @@ To be filled after validation.
 
 Feature is acceptable when:
 - Unit tests described above pass and demonstrate correct period generation for startDay 21 and 5.
+- Manual sanity check via CLI (or running `NEXT_PUBLIC_FAKE_FINANCIAL_TODAY=2025-11-28 npm run dev`) confirms the December/November bars for startDay 21 and 5 respectively.
 - /financas shows six bars; with startDay=21 and date 2025-11-28 (BR TZ), the last bar label is “dez” and its totals include transactions dated 2025-11-21..2025-12-20; with startDay=5, last bar label is “nov” and covers 2025-11-05..2025-12-04.
 - Aggregated monthly totals from the API align with the same boundaries (no drift between backend and UI).
 
