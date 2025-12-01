@@ -139,8 +139,9 @@ function getBrazilianDayInfo() {
 }
 
 function toBrazilMidnight(date: Date): Date {
-  const zoned = startOfDay(date);
-  return fromZonedTime(zoned, BRAZIL_TIMEZONE);
+  const brazilTime = toZonedTime(date, BRAZIL_TIMEZONE);
+  const brazilStartOfDay = startOfDay(brazilTime);
+  return fromZonedTime(brazilStartOfDay, BRAZIL_TIMEZONE);
 }
 
 function getAnchorReferenceDate(
@@ -186,6 +187,9 @@ export function getCustomMonthPeriods(
     }
 
     i += 1;
+    // We sometimes need to walk past the requested `months` to find `months` valid periods
+    // (especially when the current date falls before the custom start day), so the +12 acts
+    // as a safety net to stop the loop if something goes wrong instead of looping forever.
     if (i > months + 12) {
       break;
     }

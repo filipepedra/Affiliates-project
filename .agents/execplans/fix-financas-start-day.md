@@ -13,6 +13,7 @@ Users need the /financas charts (expenses/income) to show the correct last bar a
 - [x] (2025-12-01 19:04Z) Redesigned `getCustomMonthPeriods` to anchor in America/Sao_Paulo, compute Brazil-local instants, and apply the `today.day >= startDay` rule for the end month.
 - [x] (2025-12-01 19:22Z) Added dedicated unit tests covering startDay=21 and startDay=5 on 2025-11-28 and confirmed them with `npm run test -- src/lib/transactions/__tests__/date-utils.test.ts`.
 - [x] (2025-12-01 19:35Z) Backend aggregation (`src/lib/unified-transactions.ts`) already reuses `getCustomMonthPeriods`, so the API inherited the Brazil-time periods automatically.
+- [x] (2025-12-02 02:00Z) Added a timezone clarification comment to the fake `jest.setSystemTime` call so reviewers understand why the test anchors on 12:00 UTC (09:00 Brasília).
 - [ ] Manual sanity check in UI for startDay 21 and 5; run lint/tests (eslint still fails globally; see log).
 - [ ] Write Outcomes & Retrospective entry after validation.
 
@@ -50,7 +51,7 @@ To be filled after validation.
    - Sets anchorMonth = current month if today.day < startDay; else anchor = current month + 1.
    - Generates 6 periods counting backwards from anchor, each period spanning startDay of month M to startDay-1 of month M+1, inclusive.
    - Produces stable keys/labels (label should be the month name of the anchor month for that period) and returns start/end Date objects suitable for comparisons.
-   Use date-fns-tz (utcToZonedTime, zonedTimeToUtc) to avoid DST pitfalls.
+   Use date-fns-tz (`toZonedTime`/`fromZonedTime`) to avoid DST pitfalls.
 
 3) Update helper implementation
    Modify getCustomMonthPeriods (and related helpers if needed) in src/lib/transactions/date-utils.ts to use the new anchor logic and TZ handling. Keep API shape the same for callers. Ensure boundaries include the last second of the period end.
@@ -63,6 +64,8 @@ To be filled after validation.
    - today=2025-11-28 BR, startDay=21 → periods end with label “dez”, last period covers 2025-11-21..2025-12-20.
    - today=2025-11-28 BR, startDay=5 → last label “nov”, last period covers 2025-11-05..2025-12-04.
    - Edge inclusivity: transaction exactly at period end/start falls into the correct bucket.
+   - Document why the test fixes the fake system time to 12:00 UTC (09:00 Brasília) so reviewers understand the choice.
+   - Consider DST/boundary coverage improvements later (monthStartDay=1/28, DST transitions, hitting the `months + 12` cap) as future work if necessary.
 
 6) Validation
    - Run unit tests and lint.
@@ -70,7 +73,7 @@ To be filled after validation.
 
 ## Concrete Steps
 
-(Commands assume working dir /Users/thomasmachado/Github/worktrees/fix-start-day.) Update this section as work proceeds.
+(Commands assume you run them from the project root.) Update this section as work proceeds.
 - After edits, run npm run lint.
 - Run relevant tests (to be added) with npm run test -- date-utils or full npm run test depending on scope.
 - For manual check: npm run dev and visit http://localhost:3000/financas using a user with configured startDay.

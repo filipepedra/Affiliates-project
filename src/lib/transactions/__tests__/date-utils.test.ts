@@ -3,6 +3,7 @@ import { getCustomMonthPeriods } from "../date-utils";
 describe("getCustomMonthPeriods", () => {
   beforeAll(() => {
     jest.useFakeTimers();
+    // 12:00 UTC = 09:00 Brasília time (GMT-3), so the fake "today" is the expected local date.
     jest.setSystemTime(new Date("2025-11-28T12:00:00.000Z"));
   });
 
