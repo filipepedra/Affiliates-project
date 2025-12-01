@@ -1,6 +1,6 @@
 import { UseQueryResult, useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, subMonths } from "date-fns";
-import { getCustomMonthPeriods, getFakeFinancialToday } from "@/lib/transactions/date-utils";
+import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
 export interface UnifiedTransactionData {
   monthlyTotals: Array<{ month: string; total: number; label: string }>;
@@ -193,10 +193,7 @@ export function createCategoryTransactionsHook<TTransaction>({
     // Use custom periods if getMonthStartDay is provided, otherwise fall back to calendar months
     // getMonthStartDay is a function that can use hooks, so we call it here inside the hook
     const monthStartDay = getMonthStartDay ? getMonthStartDay() : 1;
-    const fakeToday = getFakeFinancialToday();
-    const periods = getCustomMonthPeriods(6, monthStartDay, {
-      referenceDate: fakeToday,
-    });
+    const periods = getCustomMonthPeriods(6, monthStartDay);
     const period = periods[monthIndex];
 
     const transactionsForMonth = period

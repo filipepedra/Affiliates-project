@@ -2,10 +2,7 @@ import { format, subMonths } from "date-fns";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
-import {
-  getCustomMonthPeriods,
-  getFakeFinancialToday,
-} from "./transactions/date-utils";
+import { getCustomMonthPeriods } from "./transactions/date-utils";
 
 type PrismaTransactionSelection = Pick<
   Prisma.UnifiedTransactionsSelect,
@@ -284,10 +281,7 @@ export async function fetchUnifiedTransactions({
   const monthStartDay = user?.monthStartDay || 1;
 
   // Criar períodos customizados (6 meses)
-  const fakeToday = getFakeFinancialToday();
-  const periods = getCustomMonthPeriods(6, monthStartDay, {
-    referenceDate: fakeToday,
-  });
+  const periods = getCustomMonthPeriods(6, monthStartDay);
   
   // Calcular data mínima para filtrar transações (6 meses atrás do primeiro período)
   const sixMonthsAgo = periods[0]?.start || subMonths(new Date(), 5);

@@ -127,34 +127,8 @@ export function isInCustomMonth(
  */
 const BRAZIL_TIMEZONE = "America/Sao_Paulo";
 
-interface CustomMonthPeriodsOptions {
-  referenceDate?: Date;
-}
-
-function parseFakeFinancialToday(): Date | undefined {
-  const envValue =
-    process.env.NEXT_PUBLIC_FAKE_FINANCIAL_TODAY ??
-    process.env.FAKE_FINANCIAL_TODAY;
-
-  if (!envValue) {
-    return undefined;
-  }
-
-  const parsed = new Date(envValue);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return undefined;
-  }
-
-  return parsed;
-}
-
-export function getFakeFinancialToday(): Date | undefined {
-  return parseFakeFinancialToday();
-}
-
-function getBrazilianDayInfo(referenceDate?: Date) {
-  const nowUtc = referenceDate ?? new Date();
+function getBrazilianDayInfo() {
+  const nowUtc = new Date();
   const nowInBrazil = toZonedTime(nowUtc, BRAZIL_TIMEZONE);
   const brazilStartOfDay = startOfDay(nowInBrazil);
   return {
@@ -183,12 +157,9 @@ function getAnchorReferenceDate(
 
 export function getCustomMonthPeriods(
   months: number,
-  monthStartDay: number,
-  options?: CustomMonthPeriodsOptions
+  monthStartDay: number
 ): Array<{ start: Date; end: Date; label: string; key: string }> {
-  const { day, brazilStartOfDay, brazilTodayUtc } = getBrazilianDayInfo(
-    options?.referenceDate
-  );
+  const { day, brazilStartOfDay, brazilTodayUtc } = getBrazilianDayInfo();
   const anchorReference = getAnchorReferenceDate(
     brazilStartOfDay,
     day,
