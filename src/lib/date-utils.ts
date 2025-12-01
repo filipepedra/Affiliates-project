@@ -7,12 +7,10 @@ export const BRAZIL_TIME_ZONE = "America/Sao_Paulo";
 export function formatBrazilDate(
   date: Date | number,
   pattern: string,
-  options?: FormatOptions
+  options?: Omit<FormatOptions, "locale">
 ): string {
-  const { locale, ...rest } = options ?? {};
-
   return formatInTimeZone(date, BRAZIL_TIME_ZONE, pattern, {
-    ...rest,
-    locale: locale ?? ptBR,
+    ...options,
+    locale: ptBR,
   });
 }

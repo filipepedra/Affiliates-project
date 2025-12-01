@@ -5,8 +5,9 @@ import { useRef, useMemo } from "react";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { formatCurrency } from "@/lib/utils";
 import { isSameDay } from "date-fns";
+import { utcToZonedTime } from "date-fns-tz";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { formatBrazilDate } from "@/lib/date-utils";
+import { formatBrazilDate, BRAZIL_TIME_ZONE } from "@/lib/date-utils";
 
 interface TransactionItemProps {
   transaction: SerializedTransaction;
@@ -84,7 +85,7 @@ interface DateDividerProps {
 }
 
 function DateDivider({ date }: DateDividerProps) {
-  const currentYear = new Date().getFullYear();
+  const currentYear = utcToZonedTime(new Date(), BRAZIL_TIME_ZONE).getFullYear();
   const transactionYear = date.getFullYear();
   const showYear = transactionYear !== currentYear;
 
@@ -121,7 +122,7 @@ export function RecentTransactionsList({
     let currentDate: Date | null = null;
 
     transactions.forEach(transaction => {
-      const date = new Date(transaction.dateTime);
+      const date = utcToZonedTime(transaction.dateTime, BRAZIL_TIME_ZONE);
 
       if (!currentDate || !isSameDay(date, currentDate)) {
         currentDate = date;
