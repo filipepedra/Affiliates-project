@@ -13,6 +13,8 @@ Users need the /financas charts (expenses/income) to show the correct last bar a
 - [x] (2025-12-01 19:04Z) Redesigned `getCustomMonthPeriods` to anchor in America/Sao_Paulo, compute Brazil-local instants, and apply the `today.day >= startDay` rule for the end month.
 - [x] (2025-12-01 19:22Z) Added dedicated unit tests covering startDay=21 and startDay=5 on 2025-11-28 and confirmed them with `npm run test -- src/lib/transactions/__tests__/date-utils.test.ts`.
 - [x] (2025-12-01 19:35Z) Backend aggregation (`src/lib/unified-transactions.ts`) already reuses `getCustomMonthPeriods`, so the API inherited the Brazil-time periods automatically.
+- [x] (2025-12-02 00:48Z) Introduced `getFakeFinancialToday()` plus optional `referenceDate` plumbing so developers can override the reference day via `NEXT_PUBLIC_FAKE_FINANCIAL_TODAY` / `FAKE_FINANCIAL_TODAY` during tests.
+- [x] (2025-12-02 00:58Z) Extended the unit tests to assert that providing an explicit reference date still produces the expected “dezembro” last bar.
 - [ ] Manual sanity check in UI for startDay 21 and 5; run lint/tests (eslint still fails globally; see log).
 - [ ] Write Outcomes & Retrospective entry after validation.
 
@@ -32,7 +34,7 @@ To be filled after validation.
 
 ## Context and Orientation
 
-- Custom month helpers live in `src/lib/transactions/date-utils.ts`, notably `getCustomMonthPeriods`, `getCustomMonthStart/End/Key` and `getPeriodStartForMonth`. They currently anchor on `startOfDay(new Date())` and derive consecutive calendar periods ignoring time zones.
+- Custom month helpers live in `src/lib/transactions/date-utils.ts`, notably `getCustomMonthPeriods`, `getCustomMonthStart/End/Key` and `getPeriodStartForMonth`. They now anchor on `America/Sao_Paulo`, expose `getFakeFinancialToday()` to centralize `NEXT_PUBLIC_FAKE_FINANCIAL_TODAY` / `FAKE_FINANCIAL_TODAY` parsing, and accept an optional `referenceDate` for dev overrides.
 - `/financas` uses `src/components/finances/FinancesView.tsx`, which calls `getCustomMonthPeriods(6, monthStartDay)` (with `monthStartDay` from `useCurrentUser`) to build monthly chart data and pass the periods to `allTransactions` aggregation logic inside the component.
 - The category hook (`src/hooks/unified-transactions-shared.ts` → `useCategoryTransactions`) also calls `getCustomMonthPeriods(6, monthStartDay)` after invoking its optional `getMonthStartDay` helper, so both chart selection and detail panels rely on that same helper.
 - Backend aggregation in `src/lib/unified-transactions.ts` similarly calls `getCustomMonthPeriods(6, monthStartDay)` (with `monthStartDay` fetched from Prisma) before bucketing transactions for `monthlyTotals` and `categoriesByMonth`. It uses the first period to compute `sixMonthsAgo` and only streams transactions that land in those windows.
@@ -46,11 +48,11 @@ To be filled after validation.
 
 2) Redesign helper
    Define a single TZ-aware function (America/Sao_Paulo) that:
-   - Computes today in Brazil TZ.
+   - Computes today in Brazil TZ (or an injected reference date for dev overrides).
    - Sets anchorMonth = current month if today.day < startDay; else anchor = current month + 1.
    - Generates 6 periods counting backwards from anchor, each period spanning startDay of month M to startDay-1 of month M+1, inclusive.
    - Produces stable keys/labels (label should be the month name of the anchor month for that period) and returns start/end Date objects suitable for comparisons.
-   Use date-fns-tz (utcToZonedTime, zonedTimeToUtc) to avoid DST pitfalls.
+   Use date-fns-tz (`toZonedTime`/`fromZonedTime`) to avoid DST pitfalls, and expose `getFakeFinancialToday` so dev tooling can feed `NEXT_PUBLIC_FAKE_FINANCIAL_TODAY` or `FAKE_FINANCIAL_TODAY` into the helper when needed.
 
 3) Update helper implementation
    Modify getCustomMonthPeriods (and related helpers if needed) in src/lib/transactions/date-utils.ts to use the new anchor logic and TZ handling. Keep API shape the same for callers. Ensure boundaries include the last second of the period end.
@@ -68,12 +70,9 @@ To be filled after validation.
    - Run unit tests and lint.
    - Manual check: start dev server, mock user with monthStartDay=21 and inspect /financas shows last bar “dez”; change to 5 and last bar “nov”. Totals should reflect the correct window (spot-check by adding a transaction on boundary dates).
 
-## Concrete Steps
-
-(Commands assume working dir /Users/thomasmachado/Github/worktrees/fix-start-day.) Update this section as work proceeds.
-- After edits, run npm run lint.
-- Run relevant tests (to be added) with npm run test -- date-utils or full npm run test depending on scope.
-- For manual check: npm run dev and visit http://localhost:3000/financas using a user with configured startDay.
+- After edits, run `npm run lint` (note: still fails globally because of existing issues unrelated to this change).
+- Run relevant tests: `npm run test -- src/lib/transactions/__tests__/date-utils.test.ts`.
+- For manual check: set `NEXT_PUBLIC_FAKE_FINANCIAL_TODAY=2025-11-28` before `npm run dev`, then visit http://localhost:3000/financas to see the overridden last bar.
 - `npm run lint` was attempted but still fails globally because numerous unrelated ESLint issues already exist; collect the output in the final report.
 - `npm run test -- src/lib/transactions/__tests__/date-utils.test.ts` now passes after the helper and tests were updated.
 
@@ -83,6 +82,7 @@ Feature is acceptable when:
 - Unit tests described above pass and demonstrate correct period generation for startDay 21 and 5.
 - /financas shows six bars; with startDay=21 and date 2025-11-28 (BR TZ), the last bar label is “dez” and its totals include transactions dated 2025-11-21..2025-12-20; with startDay=5, last bar label is “nov” and covers 2025-11-05..2025-12-04.
 - Aggregated monthly totals from the API align with the same boundaries (no drift between backend and UI).
+- When running locally with `NEXT_PUBLIC_FAKE_FINANCIAL_TODAY=2025-11-28`, `/financas` should continue to show the correct December/November final bars and the API response should include transactions from the matching custom period.
 
 ## Idempotence and Recovery
 
@@ -99,4 +99,4 @@ Capture short snippets of test output and any boundary-case logs here as work pr
 - Backend aggregator fetchUnifiedTransactions in src/lib/unified-transactions.ts must consume the same helper and perform comparisons with TZ-normalized datetimes.
 
 ---
-Revision note (2025-12-01 15:00Z): Rewrote plan to comply with .agents/PLANS.md, adding required sections and detailed, self-contained instructions.
+Revision note (2025-12-02 01:15Z): Added optional reference-date plumbing plus `NEXT_PUBLIC_FAKE_FINANCIAL_TODAY`/`FAKE_FINANCIAL_TODAY` overrides and documented the new tests/manual steps in the plan.

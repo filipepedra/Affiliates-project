@@ -32,7 +32,10 @@ import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
+import {
+  getCustomMonthPeriods,
+  getFakeFinancialToday,
+} from "@/lib/transactions/date-utils";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
@@ -104,6 +107,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const { allTransactions } = useAllTransactionsHook();
   const { user } = useCurrentUser();
   const monthStartDay = user?.monthStartDay || 1;
+  const fakeFinancialToday = getFakeFinancialToday();
 
   const [currentView, setCurrentView] = useState<
     "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
@@ -191,7 +195,9 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     : null;
 
   const monthlyResults = useMemo(() => {
-    const periods = getCustomMonthPeriods(6, monthStartDay);
+    const periods = getCustomMonthPeriods(6, monthStartDay, {
+      referenceDate: fakeFinancialToday,
+    });
     const result = periods.map(period => ({
       date: period.start,
       label: period.label,

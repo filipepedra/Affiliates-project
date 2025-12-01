@@ -28,4 +28,14 @@ describe("getCustomMonthPeriods", () => {
     expect(recent.start.toISOString()).toBe("2025-11-05T03:00:00.000Z");
     expect(recent.end.toISOString()).toBe("2025-12-05T02:59:59.999Z");
   });
+
+  it("allows an explicit reference date to determine the last bar", () => {
+    const referenceDate = new Date("2025-11-28T12:00:00-03:00");
+    const periods = getCustomMonthPeriods(6, 21, {
+      referenceDate,
+    });
+    const recent = periods[periods.length - 1];
+
+    expect(recent.label).toBe("dezembro");
+  });
 });
