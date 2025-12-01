@@ -1,5 +1,14 @@
-import { format, getWeek, startOfDay, endOfDay, subMonths, addMonths } from "date-fns";
+import {
+  format,
+  getWeek,
+  startOfDay,
+  endOfDay,
+  subMonths,
+  addMonths,
+  startOfMonth,
+} from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { fromZonedTime, getTimezoneOffset, toZonedTime } from "date-fns-tz";
 
 export const formatDate = (date: Date): string => {
   return format(date, "yyyy-MM-dd");
@@ -32,21 +41,39 @@ export const formatDateForDisplay = (date: Date): string => {
  * @param monthStartDay Dia de início do mês (1-28)
  * @returns Data de início do período
  */
+function createBrazilMidnightFromParts(
+  year: number,
+  month: number,
+  day: number
+): Date {
+  const local = startOfDay(new Date(year, month, day));
+  const offset = getTimezoneOffset(BRAZIL_TIMEZONE, local);
+  return new Date(local.getTime() - offset);
+}
+
 function getPeriodStartForMonth(
   referenceDate: Date,
   monthStartDay: number
 ): Date {
+  // referenceDate is expected to already represent the Brazil-local day (we call this
+  // method from `getCustomMonthPeriods` after normalizing `referenceDate` to the
+  // America/Sao_Paulo timezone), so using `getFullYear()`/`getMonth()` here remains
+  // consistent with Brasília dates.
   const referenceYear = referenceDate.getFullYear();
   const referenceMonth = referenceDate.getMonth();
 
   if (monthStartDay <= 14) {
     // Período começa no mês de referência
-    return startOfDay(new Date(referenceYear, referenceMonth, monthStartDay));
+    return createBrazilMidnightFromParts(
+      referenceYear,
+      referenceMonth,
+      monthStartDay
+    );
   } else {
     // Período começa no mês anterior
     const prevMonth = referenceMonth === 0 ? 11 : referenceMonth - 1;
     const prevYear = referenceMonth === 0 ? referenceYear - 1 : referenceYear;
-    return startOfDay(new Date(prevYear, prevMonth, monthStartDay));
+    return createBrazilMidnightFromParts(prevYear, prevMonth, monthStartDay);
   }
 }
 
@@ -124,39 +151,74 @@ export function isInCustomMonth(
  * - Apenas períodos que já começaram são incluídos (start <= today)
  * - Sempre retorna exatamente `months` períodos válidos, buscando mais para trás se necessário
  */
+const BRAZIL_TIMEZONE = "America/Sao_Paulo";
+
+function getBrazilianDayInfo() {
+  const nowUtc = new Date();
+  const nowInBrazil = toZonedTime(nowUtc, BRAZIL_TIMEZONE);
+  const brazilStartOfDay = startOfDay(nowInBrazil);
+  return {
+    day: nowInBrazil.getDate(),
+    brazilStartOfDay,
+    brazilTodayUtc: fromZonedTime(brazilStartOfDay, BRAZIL_TIMEZONE),
+  };
+}
+
+function toBrazilMidnight(date: Date): Date {
+  const brazilTime = toZonedTime(date, BRAZIL_TIMEZONE);
+  const brazilStartOfDay = startOfDay(brazilTime);
+  return fromZonedTime(brazilStartOfDay, BRAZIL_TIMEZONE);
+}
+
+function getAnchorReferenceDate(
+  todayReference: Date,
+  dayOfMonth: number,
+  monthStartDay: number
+) {
+  const shouldUseNextMonth = dayOfMonth >= monthStartDay;
+  const candidate = shouldUseNextMonth
+    ? addMonths(todayReference, 1)
+    : todayReference;
+  return startOfMonth(candidate);
+}
+
 export function getCustomMonthPeriods(
   months: number,
   monthStartDay: number
 ): Array<{ start: Date; end: Date; label: string; key: string }> {
-  const today = startOfDay(new Date());
+  if (monthStartDay < 1 || monthStartDay > 28) {
+    throw new Error("monthStartDay must be between 1 and 28");
+  }
+  const { day, brazilStartOfDay, brazilTodayUtc } = getBrazilianDayInfo();
+  const anchorReference = getAnchorReferenceDate(
+    brazilStartOfDay,
+    day,
+    monthStartDay
+  );
+
   const periods: Array<{ start: Date; end: Date; label: string; key: string }> = [];
-  
-  // Buscar períodos começando do mês atual e indo para trás
-  // Continuar até termos `months` períodos válidos
+
   let i = 0;
   while (periods.length < months) {
-    const referenceDate = subMonths(today, i);
-    
-    // Calcular início do período baseado na regra de negócio
+    const referenceDate = subMonths(anchorReference, i);
     const start = getPeriodStartForMonth(referenceDate, monthStartDay);
-    
-    // Só incluir períodos que já começaram
-    if (start <= today) {
-      // Calcular fim do período (um mês depois do início)
-      const nextStart = addMonths(start, 1);
-      const end = endOfDay(new Date(nextStart.getTime() - 1));
-      
-      // Label sempre é o nome do mês de referência, não o mês onde começa
+    const nextStartReference = addMonths(referenceDate, 1);
+    const nextStart = getPeriodStartForMonth(nextStartReference, monthStartDay);
+
+    const startBrazil = toBrazilMidnight(start);
+    const nextStartBrazil = toBrazilMidnight(nextStart);
+    const end = new Date(nextStartBrazil.getTime() - 1);
+
+    if (startBrazil.getTime() <= brazilTodayUtc.getTime()) {
       const monthName = format(referenceDate, "MMMM", { locale: ptBR });
       const key = format(referenceDate, "yyyy-MM");
-      
-      periods.push({ start, end, label: monthName, key });
+      periods.push({ start: startBrazil, end, label: monthName, key });
     }
-    
-    i++;
-    
-    // Limite de segurança para evitar loop infinito
-    // O limite é baseado no parâmetro `months` para acomodar valores maiores
+
+    i += 1;
+    // We sometimes need to walk past the requested `months` to find `months` valid periods
+    // (especially when the current date falls before the custom start day), so the +12 acts
+    // as a safety net to stop the loop if something goes wrong instead of looping forever.
     if (i > months + 12) {
       break;
     }
