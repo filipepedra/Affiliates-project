@@ -37,6 +37,10 @@ function getPeriodStartForMonth(
   referenceDate: Date,
   monthStartDay: number
 ): Date {
+  // referenceDate is expected to already represent the Brazil-local day (we call this
+  // method from `getCustomMonthPeriods` after normalizing `referenceDate` to the
+  // America/Sao_Paulo timezone), so using `getFullYear()`/`getMonth()` here remains
+  // consistent with Brasília dates.
   const referenceYear = referenceDate.getFullYear();
   const referenceMonth = referenceDate.getMonth();
 

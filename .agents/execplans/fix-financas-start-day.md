@@ -13,6 +13,7 @@ Users need the /financas charts (expenses/income) to show the correct last bar a
 - [x] (2025-12-01 19:04Z) Redesigned `getCustomMonthPeriods` to anchor in America/Sao_Paulo, compute Brazil-local instants, and apply the `today.day >= startDay` rule for the end month.
 - [x] (2025-12-01 19:22Z) Added dedicated unit tests covering startDay=21 and startDay=5 on 2025-11-28 and confirmed them with `npm run test -- src/lib/transactions/__tests__/date-utils.test.ts`.
 - [x] (2025-12-01 19:35Z) Backend aggregation (`src/lib/unified-transactions.ts`) already reuses `getCustomMonthPeriods`, so the API inherited the Brazil-time periods automatically.
+- [x] (2025-12-02 02:30Z) Documented in `getPeriodStartForMonth` that the helper expects Brazil-normalized dates so the local `getFullYear()`/`getMonth()` remain correct.
 - [x] (2025-12-02 02:00Z) Added a timezone clarification comment to the fake `jest.setSystemTime` call so reviewers understand why the test anchors on 12:00 UTC (09:00 Brasília).
 - [ ] Manual sanity check in UI for startDay 21 and 5; run lint/tests (eslint still fails globally; see log).
 - [ ] Write Outcomes & Retrospective entry after validation.
@@ -26,6 +27,7 @@ Users need the /financas charts (expenses/income) to show the correct last bar a
 ## Decision Log
 
 - Decision: Use `date-fns-tz@3.2.0` and its `toZonedTime`/`fromZonedTime` helpers when computing Brazil-local dates and period boundaries, rather than the removed `utcToZonedTime`/`zonedTimeToUtc`. Rationale: the new API directly converts between UTC instants and specific IANA timezones and it’s the only export available in the library version we added as a dependency. Date/Author: 2025-12-01 (Codex).
+- Decision: Documented that `getPeriodStartForMonth` is called with Brazil-local reference dates (after `toBrazilMidnight`/`getAnchorReferenceDate`), which keeps the helper consistent without duplicating timezone handling. Rationale: clarifies the invariant reviewers questioned. Date/Author: 2025-12-02 (Codex).
 
 ## Outcomes & Retrospective
 
