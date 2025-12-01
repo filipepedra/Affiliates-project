@@ -1,77 +1,101 @@
-# Backend Sync Orchestration (Inngest) – ExecPlan
+# Backend Sync Orchestration via Inngest
 
-## Objetivo
-Migrar o fluxo de sincronização/categorização da home para o backend, unificando cron, script `sync-user` e sincronização manual em um único pipeline via Inngest. O front apenas dispara e consulta status.
+This ExecPlan is a living document and must follow `.agents/PLANS.md`. Keep `Progress`, `Surprises & Discoveries`, `Decision Log`, and `Outcomes & Retrospective` updated as work proceeds.
 
-## Escopo
-- Criar pipeline única `syncUserPipeline` (orquestração) em `src/open-finance/syncUserPipeline.ts` usando helpers por etapa.
-- Tabela `sync_jobs` (Prisma) para status/dedupe/auditoria dos jobs.
-- Endpoints: `POST /api/open-finance/sync` (start) e `GET /api/open-finance/sync/:jobId` (status).
-- Evento Inngest `open-finance/sync.requested` chamando a pipeline; updates de progresso em `sync_jobs`.
-- Ajustar cron e script `sync-user` para enfileirar o mesmo evento (default); flag opcional inline só para debug.
-- Home passa a usar start + polling; remove orquestração client-side.
+## Purpose / Big Picture
+After implementing this plan, a user’s transaction sync and categorization will run entirely in the backend through a single Inngest-driven pipeline. The frontend will only start a sync and poll status; cron and the `sync-user` script will reuse the same pipeline. Observable behavior: starting a sync returns a `jobId`; polling shows progress; transactions are unified and categorized without client orchestration.
 
-## Regras de modo
-- `mode`: `auto|full|incremental`.
-  - Front/manual: `auto` (default) → pipeline decide full na primeira sync (sem lastSync), incremental depois.
-  - Cron: `incremental`.
-  - Script `sync-user`: `full` (backfill manual).
+## Progress
+- [ ] (pending) Create Prisma schema/table `sync_jobs` with indices and migrate.
+- [ ] (pending) Implement `src/open-finance/syncUserPipeline.ts` (orchestrator + helpers) with mode auto/full/incremental and progress updates.
+- [ ] (pending) Add Inngest function `open-finance/sync.requested` wired to the pipeline with per-user concurrency and retries.
+- [ ] (pending) Add API routes `POST /api/open-finance/sync` and `GET /api/open-finance/sync/:jobId` using sync_jobs and Inngest enqueue.
+- [ ] (pending) Adapt cron (every 2 days) and `scripts/sync-user` to enqueue the same event; add `--inline` debug flag.
+- [ ] (pending) Update home page logic to start sync, poll status, drive existing progress bar via status API, keep admin-dev skip.
+- [ ] (pending) Add Sentry breadcrumbs/tags (jobId, userId, step, mode, trigger) and error capture in pipeline and routes.
+- [ ] (pending) Tests: unit for pipeline decisions/progress, integration for routes + mock Inngest; run linters/tests.
+- [ ] (pending) Outcomes & retrospective updated after implementation.
 
-## Concurrency e limites
-- Inngest concurrency por `userId` para sync (`key: sync-{userId}`) → evita duplicidade.
-- Categorização já possui função e concurrency próprias; manter chave por `userId` (`category-{userId}`) para não travar usuários diferentes.
-- Chunk de categorização existente (50) mantido; só enfileirar se houver novas transações.
+## Surprises & Discoveries
+- None yet. Update with evidence when discovered.
 
-## Status API (conceito)
-- `status`: pending|running|success|error|canceled
-- `step`: consents|accounts|account-transactions|credit-cards|bills|card-transactions|unified|categorization-enqueued
-- `progressPct`: 0–100 (mapping fixo por etapa; ajuste fino com contadores se disponível)
-- `meta`: { newTransactions, accountsSynced, creditCardsSynced, categorizedQueued }
-- `error`: message (se houver)
+## Decision Log
+- Decision: Use a single orchestrator `syncUserPipeline` in `src/open-finance` with helpers in the same module; Inngest event `open-finance/sync.requested` calls it.  
+  Rationale: keeps one code path for cron, script, and manual sync.  
+  Date/Author: 2025-12-01 / assistant.
+- Decision: Dedupe by userId—if a job is pending/running, POST returns 200 with existing jobId; new job only when last is success/error/canceled.  
+  Rationale: avoids duplicate work and conflicting writes.  
+  Date/Author: 2025-12-01 / assistant.
+- Decision: Modes—front/manual `auto` (full on first sync, incremental later), cron `incremental`, script `sync-user` default `full`, optional `--inline` for debug.  
+  Rationale: minimizes load while keeping backfill available.  
+  Date/Author: 2025-12-01 / assistant.
+- Decision: Inngest required; if unavailable, start endpoint returns 503 (no inline fallback).  
+  Rationale: avoids inconsistent paths and keeps retries/observability consistent.  
+  Date/Author: 2025-12-01 / assistant.
+- Decision: Progress mapping reuses current home-stage percentages; status includes step labels and meta counts.  
+  Rationale: preserves UX of existing progress bar.  
+  Date/Author: 2025-12-01 / assistant.
+- Decision: Concurrency—per-user key for sync; categorization keeps its own per-user key; global limit ~5; cron enqueues users in batches (e.g., 20/min).  
+  Rationale: control load and stay within Inngest Hobby limits (~27–33k exec/month with 100 users @4 tx/day).  
+  Date/Author: 2025-12-01 / assistant.
+- Decision: Sentry—error capture plus breadcrumbs/tags (`jobId`, `userId`, `step`, `mode`, `trigger`); redact sensitive IDs in messages.  
+  Rationale: debuggability with minimal PII exposure.  
+  Date/Author: 2025-12-01 / assistant.
+- Decision: Skip admin in dev remains front-only; backend accepts but front won’t call.  
+  Rationale: keep DX without complicating API.  
+  Date/Author: 2025-12-01 / assistant.
 
-## Prisma: sync_jobs (conceito)
-- id (uuid), userId, status, step, progressPct, mode, trigger (manual|cron|script), dedupeKey (userId+mode), message, error, meta (json), startedAt, finishedAt, createdAt, updatedAt.
-- Índices: (userId), (status), (createdAt). `meta` apenas agregados, nada sensível.
+## Outcomes & Retrospective
+- Pending completion.
 
-## Etapas do pipeline (alto nível)
-1) Lock/dedupe job (status pending→running).
-2) Sync consents.
-3) Sync accounts.
-4) Sync account transactions (full ou incremental por conta).
-5) Sync credit cards.
-6) Sync bills.
-7) Sync credit-card transactions (full/incremental).
-8) Sync unifiedTransactions + detect novas.
-9) Se novas transações: enfileirar `transaction/categorize.requested` com `userId`.
-10) status success/error + `finishedAt`.
+## Context and Orientation
+- Current home page (`src/app/page.tsx`) orchestrates syncing and categorization client-side via hooks like `useSyncTransactions`, `useSyncCreditCardTransactions`, and `syncUnifiedTransactions` API calls, showing a progress bar. This must move server-side.
+- Backend pieces: `src/lib/cron-sync.ts` handles daily-like sync for multiple users; `src/inngest/functions/categorize-transactions.ts` processes categorization in chunks via Inngest; `src/lib/api.ts` exposes client-side axios wrappers.
+- New storage: Prisma model `sync_jobs` will track job status, step, progressPct, mode, trigger, meta counts, error, timestamps; indices on `userId`, `status`, `createdAt`.
+- Inngest is already configured (`src/inngest/client.ts`); new function `open-finance/sync.requested` will run the pipeline with per-user concurrency.
+- Cron runs every 2 days (existing cadence) and will enqueue events instead of bespoke logic.
+- Script `scripts/sync-user` exists; will enqueue event by default, with `--inline` to run pipeline directly for debug.
 
-### Dedupe
-- Se já existir job `pending|running` para o mesmo `userId`, o POST retorna 200 com `jobId` existente (não cria outro). Novo job só se último estiver `success|error|canceled`.
+## Plan of Work
+Describe edits in order:
+1. Add Prisma model `sync_jobs` with fields described in Context; run migration. Ensure idempotent re-run.
+2. Implement `src/open-finance/syncUserPipeline.ts`: orchestrate steps (consents, accounts, account tx, cards, bills, card tx, unified, enqueue categorization). Handle mode auto/full/incremental per account/card using last sync/update; update `sync_jobs` per step with progressPct and meta counts; Sentry breadcrumbs/errors; dedupe/lock.
+3. Add Inngest function `open-finance/sync.requested` that receives `jobId`, `userId`, `mode`, `trigger`; calls pipeline; per-user concurrency; retries with backoff; marks job success/error/finishedAt.
+4. Create API routes `src/app/api/open-finance/sync/route.ts` (POST) to dedupe/create job, enqueue event, return jobId with 201 or 200; handles Inngest unavailability with 503. Add `src/app/api/open-finance/sync/[jobId]/route.ts` (GET) returning status/step/progress/meta/error from `sync_jobs`.
+5. Update cron job to enqueue events for authorized users in batches (e.g., 20 users/min) with mode incremental, respecting concurrency limit.
+6. Update `scripts/sync-user` to enqueue event by default (mode full), printing jobId; add `--inline` flag to call pipeline directly for debug.
+7. Refactor home page: replace client orchestration with call to POST start sync (unless admin dev skip), store jobId, poll status via GET, drive existing progress bar and toasts using returned step/progress/meta; remove redundant effects/hooks accordingly.
+8. Add Sentry instrumentation in routes and pipeline per Decision Log.
+9. Tests: unit (pipeline mode decisions, progress mapping, dedupe), integration (API start/status with mocked Inngest enqueue), adjust existing tests if needed. Run `npm run lint` and `npm run test`.
 
-## Integrações existentes a reutilizar
-- `lib/cron-sync.ts` (extrair lógica para helpers usados pelo pipeline e pelo cron).
-- `lib/sync-new-unified-transactions` e evento de categorização Inngest já em uso.
-- Utils de cursor em `lib/sync-cursor`.
-- Sentry: capturar exceções e adicionar breadcrumbs/contexts com `jobId`, `userId`, `step`, `mode`, `trigger` na pipeline e nas rotas.
+## Concrete Steps
+- Workdir: `/Users/thomasmachado/Github/worktrees/backend-sync`.
+- Commands to run during implementation (execute when relevant steps are done):
+    npm run lint
+    npm run test
+- Prisma migration command (when model added):
+    npx prisma migrate dev --name sync_jobs
+- No commands have been executed yet for this plan.
 
-## UX home
-- Hook `useSyncStatus` para polling do `jobId`; start no mount se usuário sem sync recente.
-- Progress bar usa `progressPct` + `step`; toasts em success/error.
-- Remover efeitos encadeados atuais da home.
-- Manter skip para ADMIN em dev apenas no front (não bloquear no endpoint).
+## Validation and Acceptance
+- Start dev server (`npm run dev`), log in as a regular user, trigger sync from home; expect POST to return jobId, polling endpoint shows progressing steps; upon completion, unified transactions appear and categorization enqueued/completed; progress bar reflects server status.
+- Cron: after a scheduled run, `sync_jobs` entries for users appear with status success; no duplicate running jobs per user.
+- Script: `npm run sync:user -- --user <id>` returns a jobId; `--inline` prints step progress and completes inline.
+- Tests: `npm run test` passes; new tests cover pipeline decisions and API behavior; `npm run lint` passes.
+- Errors surface in Sentry with tags (jobId, userId, step, mode, trigger) on failures.
 
-## Testes
-- Unit: pipeline decide modo e chama helpers na ordem certa; mapeamento de status/progress; dedupe.
-- Integration: rota POST cria job + envia evento; GET retorna status; pipeline atualiza job (mock Inngest client).
+## Idempotence and Recovery
+- Re-running start during an active job returns the existing jobId; no duplicate work.
+- Prisma migration is additive; safe to rerun in dev (reset if needed) but caution on prod.
+- If Inngest is unavailable, start returns 503; retry later. Failed jobs marked error can be retried with a new start request.
 
-## Riscos / mitigação
-- Limite Inngest Hobby (50k exec/mês): com ~4 tx/dia e 100 usuários ≈ 27–33k exec/mês (ok). Monitorar retries/chunks.
-- Backlog grande: limitar concurrency global; enfileirar categorização só se novas transações.
-- Tempo de step: manter chunk pequeno, retries com backoff; observabilidade via sync_jobs.
+## Artifacts and Notes
+- None yet. Add brief transcripts (HTTP start/status, test output) after execution.
 
-## Decisões adicionais
-- HTTP start: 201 quando cria novo job; 200 quando reutiliza job ativo; 400 para requisição inválida; 503 se Inngest indisponível; 500 para erro interno.
-- Inngest indisponível: não há caminho inline; retornar 503 com mensagem clara.
-- Script `sync-user`: padrão enfileirar (full); flag `--inline` opcional para debug imprime progresso local.
-- Cron: mantém frequência a cada 2 dias; enfileirar em batches (ex.: 20 usuários/min) com concurrency global do sync limitada (ex.: 5) e chave por `userId`.
-- Cancel/timeouts: sem cancel por enquanto; timeouts viram `error` e são reportados ao Sentry.
+## Interfaces and Dependencies
+- API: POST `/api/open-finance/sync` → `{ jobId, status }`; GET `/api/open-finance/sync/:jobId` → `{ status, step, progressPct, meta, error }`.
+- Inngest: event/function `open-finance/sync.requested`; concurrency key `sync-{userId}`; categorization already uses `transaction/categorize.requested` per user.
+- Prisma model `sync_jobs`: fields id uuid, userId string, status enum, step string, progressPct int, mode enum, trigger enum, dedupeKey string, message string?, error string?, meta Json, startedAt/finishedAt/createdAt/updatedAt DateTime; indices on userId, status, createdAt.
+
+---
+Revision note (2025-12-01): Reformatted into PLANS.md-compliant ExecPlan, adding living-document sections and decisions.
