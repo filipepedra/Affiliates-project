@@ -4,7 +4,6 @@ import { useVirtualizer, VirtualItem } from "@tanstack/react-virtual";
 import { useRef, useMemo } from "react";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { formatCurrency } from "@/lib/utils";
-import { isSameDay } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { formatBrazilDate, BRAZIL_TIME_ZONE } from "@/lib/date-utils";
@@ -85,8 +84,8 @@ interface DateDividerProps {
 }
 
 function DateDivider({ date }: DateDividerProps) {
-  const currentYear = toZonedTime(new Date(), BRAZIL_TIME_ZONE).getFullYear();
-  const transactionYear = date.getFullYear();
+  const currentYear = Number(formatBrazilDate(new Date(), "yyyy"));
+  const transactionYear = Number(formatBrazilDate(date, "yyyy"));
   const showYear = transactionYear !== currentYear;
 
   return (
@@ -119,13 +118,14 @@ export function RecentTransactionsList({
   // Group transactions by date and create virtual items
   const groupedItems = useMemo(() => {
     const items: GroupedTransaction[] = [];
-    let currentDate: Date | null = null;
+    let lastDateString: string | null = null;
 
     transactions.forEach(transaction => {
       const date = toZonedTime(transaction.dateTime, BRAZIL_TIME_ZONE);
+      const dateKey = formatBrazilDate(date, "yyyy-MM-dd");
 
-      if (!currentDate || !isSameDay(date, currentDate)) {
-        currentDate = date;
+      if (dateKey !== lastDateString) {
+        lastDateString = dateKey;
         items.push({ type: "divider", date });
       }
 

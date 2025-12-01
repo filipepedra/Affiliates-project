@@ -45,7 +45,7 @@ Currently both the virtualized RecentTransactionsList (`src/components/recent-tr
 
 ## Concrete Steps
 
-1. Working directory: `/Users/thomasmachado/Github/worktrees/timezone-fix`.
+1. Working directory: `<your-local-path>/timezone-fix`.
 2. Run `rg -n "timeZone: \"UTC\"" src/components/recent-transactions{,-list}.tsx` to pinpoint the `format`/`toLocaleDateString` calls that hardcode UTC (this confirmed the only occurrences were inside the virtualized list and the table date column).
 3. Install the timezone helper dependency while avoiding the corrupted default cache: `npm install date-fns-tz --cache /tmp/npm-cache` (this succeeds even though the default `$HOME/.npm` cache is not writable).
 4. Create `src/lib/date-utils.ts` with `formatBrazilDate` that wraps `formatInTimeZone` and enforces the `America/Sao_Paulo` zone with the `pt-BR` locale, then import it from both components.
