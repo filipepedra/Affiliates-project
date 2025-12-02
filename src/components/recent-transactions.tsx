@@ -25,6 +25,7 @@ import {
 import { ArrowDownUp, Search } from "lucide-react";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { formatCurrency } from "@/lib/utils";
+import { formatBrazilDate } from "@/lib/date-utils";
 
 // Custom column definitions for our table
 const columns: ColumnDef<SerializedTransaction>[] = [
@@ -43,7 +44,7 @@ const columns: ColumnDef<SerializedTransaction>[] = [
     },
     cell: ({ row }) => {
       const date = new Date(row.getValue("dateTime"));
-      return <div>{date.toLocaleDateString("pt-BR", { timeZone: "UTC" })}</div>;
+      return <div>{formatBrazilDate(date, "P")}</div>;
     },
   },
   {
