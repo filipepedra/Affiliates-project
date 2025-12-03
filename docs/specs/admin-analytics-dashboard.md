@@ -15,4 +15,3 @@
 - [x] Reaproveitar `useAdminUnifiedTransactions("expenses")` para carregar os dados agregados das categorias.
 - [x] Calcular métricas derivadas no front (totais, médias, variações) e exibir em cards + tabelas.
 - [x] Disponibilizar a nova rota `/admin/analytics` na listagem de ferramentas admin.
-- [ ] Evoluções futuras: permitir filtros por período customizado e exportação dos dados em CSV.
