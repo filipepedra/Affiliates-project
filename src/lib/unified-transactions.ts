@@ -15,6 +15,7 @@ type PrismaTransactionSelection = Pick<
   | "currency"
   | "brazilianAmount"
   | "creditDebitType"
+  | "transactionDate"
   | "transactionDateTime"
   | "accountId"
 >;
@@ -180,7 +181,7 @@ function mapUnifiedTransactionToSerialized(
     originalCurrency,
     creditDebitType:
       transaction.creditDebitType as SerializedTransaction["creditDebitType"],
-    dateTime: transaction.transactionDateTime,
+    dateTime: transaction.transactionDate,
     counterparty: undefined,
   };
 }
@@ -239,13 +240,14 @@ export async function fetchUnifiedTransactions({
 
     const transactions = await prisma.unifiedTransactions.findMany({
       where: baseWhere,
-      orderBy: { transactionDateTime: "desc" },
+      orderBy: { transactionDate: "desc" },
       take: safeLimit,
       select: {
         id: true,
         transactionName: true,
         amount: true,
         brazilianAmount: true,
+        transactionDate: true,
         transactionDateTime: true,
         category: true,
         creditDebitType: true,
@@ -289,7 +291,7 @@ export async function fetchUnifiedTransactions({
   const whereClause: Prisma.UnifiedTransactionsWhereInput = {
     ...baseWhere,
     creditDebitType,
-    transactionDateTime: {
+    transactionDate: {
       gte: sixMonthsAgo,
     },
   };
@@ -306,6 +308,7 @@ export async function fetchUnifiedTransactions({
         transactionName: true,
         amount: true,
         brazilianAmount: true,
+        transactionDate: true,
         transactionDateTime: true,
         category: true,
         creditDebitType: true,
@@ -315,7 +318,7 @@ export async function fetchUnifiedTransactions({
         currency: true,
         accountId: true,
       },
-      orderBy: { transactionDateTime: "desc" },
+      orderBy: { transactionDate: "desc" },
     });
 
     return {
@@ -334,7 +337,7 @@ export async function fetchUnifiedTransactions({
     select: {
       amount: true,
       brazilianAmount: true,
-      transactionDateTime: true,
+      transactionDate: true,
       category: true,
     },
   });
@@ -351,7 +354,7 @@ export async function fetchUnifiedTransactions({
 
   // Agrupar transações pelos períodos
   transactions.forEach(transaction => {
-    const txDate = new Date(transaction.transactionDateTime);
+    const txDate = new Date(transaction.transactionDate);
     
     // Encontrar o período correto
     const period = periods.find(p => txDate >= p.start && txDate <= p.end);

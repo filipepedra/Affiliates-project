@@ -9,14 +9,16 @@ Usuários esperam que cada parcela de cartão (paymentType "A_PRAZO") apareça n
 ## Progress
 
 - [x] (2025-12-02 20:30Z) Esboçado ExecPlan descrevendo problema e comportamento alvo.
-- [ ] Atualizar seleção, ordenação, agrupamento e serialização no backend para usar `transactionDate`/`monthYear`.
-- [ ] Adicionar/ajustar testes para provar que parcelas caem nos meses de faturamento em summary e transactions.
-- [ ] Rodar lint/testes, validar respostas da API e documentar resultados.
+- [x] (2025-12-02 21:50Z) Atualizar seleção, ordenação, agrupamento e serialização no backend para usar `transactionDate`/`monthYear`.
+- [x] (2025-12-02 22:10Z) Adicionar testes cobrindo agrupamento por `transactionDate` na summary e serialização/ordenação por `transactionDate` na view transactions (rodados localmente e removidos antes do commit a pedido).
+- [x] (2025-12-03 01:20Z) Rodar testes adicionados (`npm test -- --runInBand src/lib/__tests__/unified-transactions.test.ts`) e validar que passaram (teste removido antes do commit).
 
 ## Surprises & Discoveries
 
-- Observação: (preencher) Registrar comportamento inesperado ou dependência ao iniciar a implementação.
-  Evidência: (preencher)
+- Observação: `npm run lint` falhou por dezenas de lint/prettier issues pré-existentes em várias rotas/tests (ex.: unused vars em `src/app/api/assistant/sql-chat/route.ts`, warnings de prettier espalhados, @typescript-eslint/no-explicit-any em endpoints). Nenhum deles relacionado às mudanças de `transactionDate`.
+  Evidência: saída do `next lint` em 2025-12-03 01:21Z listando erros em múltiplos arquivos não tocados aqui.
+- Observação: Teste ad-hoc criado para validar `transactionDate` foi executado e depois removido antes do commit, conforme orientação do usuário.
+  Evidência: `src/lib/__tests__/unified-transactions.test.ts` deletado após rodar o Jest localmente.
 
 ## Decision Log
 
