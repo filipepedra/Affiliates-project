@@ -37,7 +37,7 @@ Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE.md`, en
 - Attach screenshots or recordings only when UI changes require validation; mention backend migrations or script runs in the description so reviewers can reproduce.
 
 ## Architecture & Documentation Signals
-- Reference `docs/README.md`, `docs/CATEGORIZATION_ARCHITECTURE.md`, and `docs/refactor-transaction-plan.md` for the Open Finance categorization system and refactors.
+- Reference `docs/README.md`, `docs/categorization-architecture.md`, and `docs/refactor-transaction-plan.md` for the Open Finance categorization system and refactors.
 - Keep new architecture notes in `docs/` and update the README there when introducing new subsystems.
 
 # MCPs
