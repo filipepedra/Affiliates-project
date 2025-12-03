@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { subMonths, addMilliseconds } from "date-fns";
+import * as Sentry from "@sentry/nextjs";
 import { requireAdmin, resolveTargetUser } from "@/lib/admin/utils";
 import { prisma } from "@/lib/prisma";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
     const period = periods.at(-1);
 
     const fallbackStart = subMonths(new Date(), 1);
-    const fallbackEnd = addMilliseconds(new Date(), 0);
+    const fallbackEnd = new Date();
 
     const rangeStart = period?.start ?? fallbackStart;
     const rangeEnd = period?.end ?? fallbackEnd;
@@ -105,7 +106,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("Erro ao buscar entradas (admin):", error);
+    Sentry.captureException(error, {
+      tags: { route: "admin-entry-breakdown" },
+    });
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }

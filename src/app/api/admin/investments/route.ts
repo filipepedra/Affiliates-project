@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { subMonths } from "date-fns";
+import * as Sentry from "@sentry/nextjs";
 import { requireAdmin, resolveTargetUser } from "@/lib/admin/utils";
 import { prisma } from "@/lib/prisma";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
@@ -78,7 +79,9 @@ export async function GET(request: NextRequest) {
       data,
     });
   } catch (error) {
-    console.error("Erro ao buscar investimentos (admin):", error);
+    Sentry.captureException(error, {
+      tags: { route: "admin-investments" },
+    });
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }
