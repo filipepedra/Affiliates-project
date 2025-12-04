@@ -9,9 +9,3 @@ network_access = true
 command = "npx"
 args = ["chrome-devtools-mcp@latest"]
 enabled = true
-
-[mcp_servers.context7]
-command = "npx"
-args = ["-y", "@upstash/context7-mcp", "--api-key", "ctx7sk-c1d7a8c4-398d-477c-8771-df825222af30"]
-startup_timeout_sec = 20.0
-enabled = true
