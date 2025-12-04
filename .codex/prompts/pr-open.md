@@ -25,6 +25,12 @@ Generate a complete summary of **all changes introduced in the current branch**,
 
 The agent **must**:
 
+0. Validate repository state (before any git operations):
+   - Confirm the branch exists locally
+   - Ensure the user is in the correct repository
+   - Verify a remote is configured
+   - Check for and resolve any merge conflicts
+
 1. Ensure commits are available on the remote:
    - Run `git push` to push the current branch and all commits to the remote.
    - If the remote branch does not exist, create it with:  
