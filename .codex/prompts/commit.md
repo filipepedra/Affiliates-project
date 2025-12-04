@@ -6,48 +6,39 @@ Generate a commit message summarizing and committing the current git changes.
 
 The agent must automatically:
 
-0. Determine which changes to consider:
-   - If there are **staged files**, consider **only staged changes**
-     Run: `git diff --staged`
-   - If there are **no staged files**, consider **ALL types of changes**, including:
-     - Modified (`M`)
-     - Added (`A`)
-     - Renamed (`R`)
-     - Copied (`C`)
-     - Untracked (`??`)
-     Use: `git status --porcelain` to detect all file types, and `git diff` / `git diff --cached` as needed to read content.
+0. Prepare staging before commit:
+   - If the user **already has staged files**, do nothing.
+   - If there are **no staged files**, stage all changes automatically:  
+     Run: `git add -A`
 
-1. Detect all relevant changes using the rules above.
-   - Identify what files were modified and the nature of each change.
+1. Detect all relevant changes:
+   - Use `git diff --staged` to read all staged changes and determine what changed and the nature of each modification.
 
-2. Create a commit message that follows the **Conventional Commits** specification:
-     - Types: `feat`, `fix`, `refactor`, `perf`, `chore`, `docs`, `test`, `ci`,
-       `build`, `style`
-     - Optional scope: `(module-name)`
-     - Format: `type(scope?): message`
-     - Include an optional body only when necessary (explain *what* changed and *why*)
-     - Use an optional footer for references (e.g., issue IDs)
-     - Avoid:
-       - Vague messages ("updates", "fix stuff")
-       - Redundancy
-       - Overly long or noisy wording
+2. Create a commit message following the **Conventional Commits** specification:
+   - Types: `feat`, `fix`, `refactor`, `perf`, `chore`, `docs`, `test`, `ci`, `build`, `style`
+   - Optional scope: `(module-name)`
+   - Format: `type(scope?): message`
+   - Use a body only when needed (explain *what* and *why*)
+   - Avoid vague or redundant wording.
 
-3. The agent must display the generated commit message to the user and ask:
-   **"Do you want to modify the commit message?"**
+3. Confirm the commit message with the user:
+   Present the generated commit message and ask:  
+     **"Do you want to modify the commit message?"**
 
-4. If the user says **no**:
-   - Stage all relevant changes (`git add .`)
-   - Create the commit with the generated message
-   - Push the commit to the remote of the current branch
+   **If the user says _no_:**  
+     - Commit using the generated message
 
-5. If the user says **yes**:
-   - Request that the user provide the updated commit message
-   - Once the user provides it:
-     - Stage all relevant changes (`git add .`)
+   **If the user says _yes_:**  
+     - Ask the user for the updated commit message  
      - Commit using the user-provided message
-     - Push the commit to the remote of the current branch
+
+4. After the commit is created, ask explicitly:  
+   **"Do you want to push this commit now?"**  
+   - Push **only if the user explicitly agrees** (`git push`)
 
 **Output:**  
-- First: Generate and show the commit message.  
+- First: Prepare staging (stage all changes if none are staged).  
+- Then: Generate and show the commit message.  
 - Then: Ask if the user wants to modify it.  
-- Only proceed with commit/push after receiving the user's confirmation.
+- Commit only after confirmation.  
+- Push only after explicit approval.
