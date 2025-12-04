@@ -1,7 +1,7 @@
 # ExecPlans
 
 When writing complex features or significant refactors, use an ExecPlan (as described in `.agents/PLANS.md`) from design to implementation.  
-Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE.md`, ensuring future agents can easily locate and follow all plans.
+Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE-plan.md` (for example, `payments-refactor-plan.md`), ensuring future agents can easily locate and follow all plans.
 
 # Repository Guidelines
 
@@ -37,7 +37,7 @@ Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE.md`, en
 - Attach screenshots or recordings only when UI changes require validation; mention backend migrations or script runs in the description so reviewers can reproduce.
 
 ## Architecture & Documentation Signals
-- Reference `docs/README.md`, `docs/CATEGORIZATION_ARCHITECTURE.md`, and `docs/refactor-transaction-plan.md` for the Open Finance categorization system and refactors.
+- Reference `docs/README.md`, `docs/categorization-architecture.md`, and `docs/refactor-transaction-plan.md` for the Open Finance categorization system and refactors.
 - Keep new architecture notes in `docs/` and update the README there when introducing new subsystems.
 
 # MCPs
