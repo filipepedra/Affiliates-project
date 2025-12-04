@@ -1,6 +1,11 @@
 import { PrismaClient } from "@prisma/client";
 import { creditCardTransactionCategorization } from "./credit-card-transaction-categorization";
 import { accountTransactionCategorization } from "./account-transaction-categorization";
+import {
+  buildCategoryKey,
+  getPartieCnpjCpfKeyValue,
+  normalizePartieCnpjCpf,
+} from "./cache-key";
 
 const prisma = new PrismaClient();
 
@@ -68,14 +73,18 @@ let stats = {
 export async function getCachedCategory(
   transactionName: string,
   sourceType: string,
-  creditDebitType: string
+  creditDebitType: string,
+  partieCnpjCpf?: string | null
 ): Promise<string | null> {
+  const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(partieCnpjCpf);
+
   const cached = await prisma.transactionCategory.findUnique({
     where: {
-      transactionName_sourceType_creditDebitType: {
+      transactionName_sourceType_creditDebitType_partieCnpjCpf: {
         transactionName,
         sourceType,
         creditDebitType,
+        partieCnpjCpf: partieCnpjCpfKey,
       },
     },
   });
@@ -94,18 +103,28 @@ export async function saveCategoryToCache(
   transactionName: string,
   sourceType: string,
   creditDebitType: string,
-  category: string
+  category: string,
+  partieCnpjCpf?: string | null
 ) {
+  const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(partieCnpjCpf);
+
   await prisma.transactionCategory.upsert({
     where: {
-      transactionName_sourceType_creditDebitType: {
+      transactionName_sourceType_creditDebitType_partieCnpjCpf: {
         transactionName,
         sourceType,
         creditDebitType,
+        partieCnpjCpf: partieCnpjCpfKey,
       },
     },
     update: { category },
-    create: { transactionName, sourceType, creditDebitType, category },
+    create: {
+      transactionName,
+      sourceType,
+      creditDebitType,
+      category,
+      partieCnpjCpf: partieCnpjCpfKey,
+    },
   });
 }
 
@@ -138,7 +157,12 @@ export async function categorizeTransaction(
   }
 
   // Regra 2: Verificar cache primeiro
-  const cacheKey = `${tx.transactionName}|${tx.sourceType}|${tx.creditDebitType}`;
+  const cacheKey = buildCategoryKey(
+    tx.transactionName,
+    tx.sourceType,
+    tx.creditDebitType,
+    tx.partieCnpjCpf
+  );
   let cachedCategory: string | null = null;
 
   if (cacheMap) {
@@ -152,7 +176,8 @@ export async function categorizeTransaction(
     cachedCategory = await getCachedCategory(
       tx.transactionName,
       tx.sourceType,
-      tx.creditDebitType
+      tx.creditDebitType,
+      tx.partieCnpjCpf
     );
   }
 
@@ -261,6 +286,7 @@ export async function categorizeTransactionsBatch(
       transactionName: tx.transactionName,
       sourceType: tx.sourceType,
       creditDebitType: tx.creditDebitType,
+      partieCnpjCpf: getPartieCnpjCpfKeyValue(tx.partieCnpjCpf),
     }));
 
   // Buscar todas as categorias do cache em uma única query
@@ -273,6 +299,7 @@ export async function categorizeTransactionsBatch(
               transactionName: key.transactionName,
               sourceType: key.sourceType,
               creditDebitType: key.creditDebitType,
+              partieCnpjCpf: key.partieCnpjCpf,
             })),
           },
         })
@@ -281,7 +308,12 @@ export async function categorizeTransactionsBatch(
   // Criar Map para lookup O(1): key format = "transactionName|sourceType|creditDebitType"
   const cacheMap = new Map<string, string>(
     cachedCategories.map(c => [
-      `${c.transactionName}|${c.sourceType}|${c.creditDebitType}`,
+      buildCategoryKey(
+        c.transactionName,
+        c.sourceType,
+        c.creditDebitType,
+        normalizePartieCnpjCpf(c.partieCnpjCpf)
+      ),
       c.category,
     ])
   );
@@ -296,6 +328,7 @@ export async function categorizeTransactionsBatch(
     sourceType: string;
     creditDebitType: string;
     category: string;
+    partieCnpjCpf: string;
   }> = [];
   // ========================================================================================
 
@@ -330,16 +363,23 @@ export async function categorizeTransactionsBatch(
       const chunkResults = await Promise.all(
         chunk.map(async tx => {
           const category = await categorizeTransaction(tx, verbose, cacheMap);
-          
+          const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(tx.partieCnpjCpf);
+
           // Se categoria foi encontrada e não está no cache, adicionar para salvar em batch
           if (category) {
-            const cacheKey = `${tx.transactionName}|${tx.sourceType}|${tx.creditDebitType}`;
+            const cacheKey = buildCategoryKey(
+              tx.transactionName,
+              tx.sourceType,
+              tx.creditDebitType,
+              tx.partieCnpjCpf
+            );
             if (!cacheMap.has(cacheKey)) {
               newCacheEntries.push({
                 transactionName: tx.transactionName,
                 sourceType: tx.sourceType,
                 creditDebitType: tx.creditDebitType,
                 category: category,
+                partieCnpjCpf: partieCnpjCpfKey,
               });
               // Adicionar ao cacheMap para evitar duplicatas
               cacheMap.set(cacheKey, category);

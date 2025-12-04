@@ -239,11 +239,13 @@ model TransactionCategory {
   updatedAt       DateTime @updatedAt
   creditDebitType String
   sourceType      String
+  partieCnpjCpf   String   @default("")
 
-  @@unique([transactionName, sourceType, creditDebitType])
+  @@unique([transactionName, sourceType, creditDebitType, partieCnpjCpf])
   @@index([creditDebitType])
   @@index([sourceType])
   @@index([transactionName])
+  @@index([partieCnpjCpf])
 }
 
 model UnifiedTransactions {

@@ -30,6 +30,7 @@
     "db:delete-user-data": "tsx scripts/delete-user-data.ts",
     "db:backfill-same-holder": "tsx scripts/backfill-same-holder.ts",
     "consents:revoke-unhealthy": "tsx scripts/check-consents/revoke-unhealthy-consents.ts",
+    "rebuild:transaction-category": "tsx scripts/rebuild-transaction-category.ts",
     "revoke-specific-consent": "tsx scripts/revoke-specific-consent.ts",
     "get-consent-details": "tsx scripts/get-consent-details.ts",
     "sync:consents": "tsx scripts/sync-consents/sync-user-consents.ts",
