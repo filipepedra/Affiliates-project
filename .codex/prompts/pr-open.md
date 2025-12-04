@@ -15,24 +15,29 @@ Generate a complete summary of **all changes introduced in the current branch**,
   - Clearly explain the impact on the system
   - Highlight breaking changes, migrations, and API adjustments
 
-- Before creating the PR, the agent must validate:
-  - The branch exists
-  - The user is on the correct repository
-  - There are no unresolved merge conflicts
+- Before pushing or creating the PR, the agent must validate:
+  - The branch exists locally
+  - The user is inside the correct repository
   - The repository has a configured remote
+  - There are no unresolved merge conflicts
 
 ## 2. Implementation Instructions
 
 The agent **must**:
 
-1. Run:
-   - \`git fetch --all\`
-   - Auto-detect the base branch (prefer \`main\`, fallback \`master\`)
-   - Compare changes with:  
-     \`git log <base-branch>..HEAD --oneline\`  
-     \`git diff --name-status <base-branch>..HEAD\`
+1. Ensure commits are available on the remote:
+   - Run `git push` to push the current branch and all commits to the remote.
+   - If the remote branch does not exist, create it with:  
+     `git push -u origin <current-branch>`
 
-2. Generate a **structured summary** containing:
+2. Run:
+   - `git fetch --all`
+   - Auto-detect the base branch (prefer `main`, fallback `master`)
+   - Compare changes with:  
+     `git log <base-branch>..HEAD --oneline`  
+     `git diff --name-status <base-branch>..HEAD`
+
+3. Generate a **structured summary** containing:
    - ## 🛰️ Overview
    - ## 📝 Summary of Changes
    - ## 🛠️ Technical Details
@@ -40,25 +45,25 @@ The agent **must**:
    - ## ⚠️ Potential Risks
    - ## 🔍 Testing Recommendations
 
-3. Create a GitHub Pull Request using the REST API or GitHub CLI:
-   - title: \`$TITLE\`
+4. Create a GitHub Pull Request using the REST API or GitHub CLI:
+   - title: `$TITLE`
    - body: generated summary
    - base: detected base branch
    - head: current branch
 
-4. If a Pull Request already exists for this branch:
+5. If a Pull Request already exists for this branch:
    - Update the existing PR body instead of creating a new one
 
 ## 3. Output Format
 
 The agent must return:
 
-- The final Pull Request body
-- The link to the created/updated PR
-- The detected base branch
-- The list of commits included in the analysis
+- The final Pull Request body  
+- The link to the created/updated PR  
+- The detected base branch  
+- The list of commits included in the analysis  
 
 ## 4. Safety
 
-- **Never** include secrets, tokens, or sensitive environment variables in the PR
-- **Never** overwrite existing PRs without validation
+- **Never** include secrets, tokens, or sensitive environment variables in the PR  
+- **Never** overwrite existing PRs without validation  
