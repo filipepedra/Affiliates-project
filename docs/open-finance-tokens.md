@@ -29,7 +29,7 @@ const { authorizationUrl, id: consentId } = await createConsentDirectly(
   permissions
 );
 
-// Redirect the user to authorize at the bankedirect(authorizationUrl);
+// Redirect the user to authorize at the bankredirect(authorizationUrl);
 
 // After authorization (bank callback), use consentId to fetch data
 const accounts = await accountsApi.getAllAccounts(consentId);
