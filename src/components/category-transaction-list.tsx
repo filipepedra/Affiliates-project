@@ -12,22 +12,20 @@ interface TransactionItemProps {
   transaction: CategoryTransaction;
 }
 
-function getTransactionDate(value: CategoryTransaction["transactionDateTime"]) {
-  if (!value) {
-    return null;
-  }
+function getTransactionDate(transaction: CategoryTransaction) {
+  const value = transaction.dateTime ?? transaction.transactionDateTime;
+  if (!value) return null;
 
   if (value instanceof Date) {
     return isValid(value) ? value : null;
   }
 
   const parsedDate = parseISO(value);
-
   return isValid(parsedDate) ? parsedDate : null;
 }
 
 function TransactionItem({ transaction }: TransactionItemProps) {
-  const date = getTransactionDate(transaction.transactionDateTime);
+  const date = getTransactionDate(transaction);
 
   const formattedAmount = formatCurrency(transaction.amount);
 
@@ -109,7 +107,7 @@ export function CategoryTransactionList({
     let lastDate: Date | null = null;
 
     transactions.forEach(transaction => {
-      const date = getTransactionDate(transaction.transactionDateTime);
+      const date = getTransactionDate(transaction);
 
       // Add date divider if it's a new day
       if (date && (!lastDate || !isSameDay(date, lastDate))) {

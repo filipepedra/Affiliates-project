@@ -61,7 +61,7 @@ export function useAllTransactions() {
       originalAmount: transaction.amount.amount,
       originalCurrency: transaction.amount.currency,
       creditDebitType: transaction.creditDebitType,
-      dateTime: transaction.transactionDateTime,
+      dateTime: transaction.billPostDate ?? transaction.transactionDateTime,
       counterparty: undefined, // Credit cards don't have counterparty info
     };
   };
@@ -97,7 +97,10 @@ export function useAllTransactions() {
     const creditCardTransactions = creditCardTransactionsData
       .flatMap(data => data.transactions)
       .sort((a, b) =>
-        compareDesc(a.transactionDateTime, b.transactionDateTime)
+        compareDesc(
+          a.billPostDate ?? a.transactionDateTime,
+          b.billPostDate ?? b.transactionDateTime
+        )
       );
 
     // Merge all transactions and sort by date, normalizing credit card transactions

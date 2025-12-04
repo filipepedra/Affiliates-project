@@ -13,6 +13,7 @@ Usuários esperam que cada parcela de cartão (paymentType "A_PRAZO") apareça n
 - [x] (2025-12-02 22:10Z) Adicionar testes cobrindo agrupamento por `transactionDate` na summary e serialização/ordenação por `transactionDate` na view transactions (rodados localmente e removidos antes do commit a pedido).
 - [x] (2025-12-03 01:20Z) Rodar testes adicionados (`npm test -- --runInBand src/lib/__tests__/unified-transactions.test.ts`) e validar que passaram (teste removido antes do commit).
 - [x] (2025-12-03 14:40Z) Ajustar filtro do resumo para limitar `transactionDate` até o fim do último período (`lte`), evitando que faturas futuras entrem no `totalTransactions` sem serem agregadas.
+- [x] (2025-12-04 14:10Z) Alinhar consumo na UI/hooks para usar a data normalizada (billing) e não `transactionDateTime`; adicionar testes para `getTransactionDate` e resumo com limites; rodar `npm run test -- unified-transactions-summary unified-transactions/unified-transactions.test.ts`.
 
 ## Surprises & Discoveries
 
@@ -29,6 +30,9 @@ Usuários esperam que cada parcela de cartão (paymentType "A_PRAZO") apareça n
   Data/Autor: 2025-12-02 (Codex)
 - Decisão: Adicionar limite superior no filtro de `transactionDate` usando o fim do último período retornado por `getCustomMonthPeriods` para manter `totalTransactions` consistente com os agregados e evitar faturas futuras fora dos buckets.
   Data/Autor: 2025-12-03 (Codex)
+- Decisão: Remover consumo de `transactionDateTime` nas UIs (listas de categoria, agregados de todas as transações, carrossel de cartões, chat/assistente) e preferir o campo normalizado de faturamento (`transactionDate`/`dateTime`), mantendo `transactionDateTime` apenas como metadado legível.
+  Racional: Evita exibir parcelas no mês de compra e resolve a inconsistência apontada na revisão.
+  Data/Autor: 2025-12-04 (Codex)
 
 ## Outcomes & Retrospective
 
