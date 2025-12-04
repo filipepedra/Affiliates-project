@@ -33,6 +33,8 @@ Usuários esperam que cada parcela de cartão (paymentType "A_PRAZO") apareça n
 - Decisão: Remover consumo de `transactionDateTime` nas UIs (listas de categoria, agregados de todas as transações, carrossel de cartões, chat/assistente) e preferir o campo normalizado de faturamento (`transactionDate`/`dateTime`), mantendo `transactionDateTime` apenas como metadado legível.
   Racional: Evita exibir parcelas no mês de compra e resolve a inconsistência apontada na revisão.
   Data/Autor: 2025-12-04 (Codex)
+- Decisão: Manter `@babel/types` como devDependency porque Jest/ts-jest dependem dos tipos de AST do Babel em testes que simulam transformações; remover o pacote já gerou falta de tipos em execuções locais.
+  Data/Autor: 2025-12-04 (Codex)
 
 ## Outcomes & Retrospective
 
