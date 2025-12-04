@@ -284,15 +284,16 @@ export async function fetchUnifiedTransactions({
 
   // Criar períodos customizados (6 meses)
   const periods = getCustomMonthPeriods(6, monthStartDay);
-  
-  // Calcular data mínima para filtrar transações (6 meses atrás do primeiro período)
-  const sixMonthsAgo = periods[0]?.start || subMonths(new Date(), 5);
+  // Definir limites de data alinhados aos períodos agregados
+  const firstPeriodStart = periods[0]?.start || subMonths(new Date(), 5);
+  const lastPeriodEnd = periods.at(-1)?.end || new Date();
 
   const whereClause: Prisma.UnifiedTransactionsWhereInput = {
     ...baseWhere,
     creditDebitType,
     transactionDate: {
-      gte: sixMonthsAgo,
+      gte: firstPeriodStart,
+      lte: lastPeriodEnd,
     },
   };
 

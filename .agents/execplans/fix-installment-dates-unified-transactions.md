@@ -12,6 +12,7 @@ Usuários esperam que cada parcela de cartão (paymentType "A_PRAZO") apareça n
 - [x] (2025-12-02 21:50Z) Atualizar seleção, ordenação, agrupamento e serialização no backend para usar `transactionDate`/`monthYear`.
 - [x] (2025-12-02 22:10Z) Adicionar testes cobrindo agrupamento por `transactionDate` na summary e serialização/ordenação por `transactionDate` na view transactions (rodados localmente e removidos antes do commit a pedido).
 - [x] (2025-12-03 01:20Z) Rodar testes adicionados (`npm test -- --runInBand src/lib/__tests__/unified-transactions.test.ts`) e validar que passaram (teste removido antes do commit).
+- [x] (2025-12-03 14:40Z) Ajustar filtro do resumo para limitar `transactionDate` até o fim do último período (`lte`), evitando que faturas futuras entrem no `totalTransactions` sem serem agregadas.
 
 ## Surprises & Discoveries
 
@@ -19,12 +20,15 @@ Usuários esperam que cada parcela de cartão (paymentType "A_PRAZO") apareça n
   Evidência: saída do `next lint` em 2025-12-03 01:21Z listando erros em múltiplos arquivos não tocados aqui.
 - Observação: Teste ad-hoc criado para validar `transactionDate` foi executado e depois removido antes do commit, conforme orientação do usuário.
   Evidência: `src/lib/__tests__/unified-transactions.test.ts` deletado após rodar o Jest localmente.
+- Observação: Ao rodar `npm run test` em 2025-12-03 14:40Z, três suítes falharam por configuração de Jest (JSX não transpilado em `use-bank-connection.test.tsx` e ESM `query-string/decode-uri-component`), não por regressão da alteração de datas. Demais testes passaram.
 
 ## Decision Log
 
 - Decisão: Ancorar todos os filtros/ordenações/agrupamentos da API unified-transactions em `transactionDate`/`monthYear`, e serializar `dateTime` a partir de `transactionDate` para que clientes consumam dados no mês de faturamento. Manter `transactionDateTime` apenas para auditoria/metadados.
   Racional: `transactionDate` já está normalizado com `billPostDate` para parcelas; reutilizá-lo ponta a ponta corrige o mês sem mudar a UI.
   Data/Autor: 2025-12-02 (Codex)
+- Decisão: Adicionar limite superior no filtro de `transactionDate` usando o fim do último período retornado por `getCustomMonthPeriods` para manter `totalTransactions` consistente com os agregados e evitar faturas futuras fora dos buckets.
+  Data/Autor: 2025-12-03 (Codex)
 
 ## Outcomes & Retrospective
 
