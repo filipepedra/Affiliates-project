@@ -14,8 +14,10 @@ export function normalizePartieCnpjCpf(value?: string | null): string | null {
 }
 
 /**
- * Cria a chave de cache/lookup. Usa 4 partes quando o partieCnpjCpf é válido;
- * caso contrário volta para a chave de 3 partes.
+ * Cria a chave de cache/lookup.
+ * - Usa 4 partes quando o partieCnpjCpf é válido (CPF/CNPJ não vazio e não all-zeros).
+ * - Regride para 3 partes quando o partieCnpjCpf é inválido ou ausente, mantendo retrocompatibilidade
+ *   com chaves antigas em produção e permitindo coexistência de ambos os formatos.
  */
 export function buildCategoryKey(
   transactionName: string,
