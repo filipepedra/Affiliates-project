@@ -15,6 +15,7 @@ describe("cache key helpers", () => {
 
     it("returns null for invalid zeros sequence", () => {
       expect(normalizePartieCnpjCpf("00000000000")).toBeNull();
+      expect(normalizePartieCnpjCpf("00000000000000")).toBeNull();
     });
 
     it("trims and returns valid values", () => {
@@ -65,6 +66,7 @@ describe("cache key helpers", () => {
     it("returns placeholder for invalid values", () => {
       expect(getPartieCnpjCpfKeyValue(null)).toBe("");
       expect(getPartieCnpjCpfKeyValue("00000000000")).toBe("");
+      expect(getPartieCnpjCpfKeyValue("00000000000000")).toBe("");
       expect(getPartieCnpjCpfKeyValue("")).toBe("");
     });
 

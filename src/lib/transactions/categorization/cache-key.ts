@@ -1,4 +1,4 @@
-export const INVALID_PARTIE_CNPJ_CPF = "00000000000";
+export const INVALID_PARTIE_CNPJ_CPF_PATTERNS = ["00000000000", "00000000000000"];
 export const EMPTY_PARTIE_CNPJ_CPF = "";
 
 /**
@@ -8,7 +8,7 @@ export function normalizePartieCnpjCpf(value?: string | null): string | null {
   const cleaned = value?.trim();
 
   if (!cleaned) return null;
-  if (cleaned === INVALID_PARTIE_CNPJ_CPF) return null;
+  if (INVALID_PARTIE_CNPJ_CPF_PATTERNS.includes(cleaned)) return null;
 
   return cleaned;
 }

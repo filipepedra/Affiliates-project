@@ -5,7 +5,7 @@ ALTER TABLE "TransactionCategory"
 -- Replace previous unique index (3-column) with 4-column version that includes partieCnpjCpf
 DROP INDEX IF EXISTS "TransactionCategory_transactionName_sourceType_creditDebitTyp_key";
 DROP INDEX IF EXISTS "TransactionCategory_transactionName_sourceType_creditDebitT_key";
-CREATE UNIQUE INDEX "TransactionCategory_transactionName_sourceType_creditDebitType_partieCnpjCpf_key"
+CREATE UNIQUE INDEX "TransactionCategory_unique_txn_source_credit_partie_key"
   ON "TransactionCategory" ("transactionName", "sourceType", "creditDebitType", "partieCnpjCpf");
 
 -- Helpful lookup index for partieCnpjCpf
