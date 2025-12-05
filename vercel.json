@@ -1,5 +1,5 @@
 {
-  "buildCommand": "prisma generate && prisma db push && next build",
+  "buildCommand": "npm run vercel-build",
   "installCommand": "npm install",
   "functions": {
     "src/app/api/cron/sync-transactions-manual/route.ts": {

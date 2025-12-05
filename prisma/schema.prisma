@@ -239,11 +239,13 @@ model TransactionCategory {
   updatedAt       DateTime @updatedAt
   creditDebitType String
   sourceType      String
+  partieCnpjCpf   String   @default("")
 
-  @@unique([transactionName, sourceType, creditDebitType])
+  @@unique([transactionName, sourceType, creditDebitType, partieCnpjCpf])
   @@index([creditDebitType])
   @@index([sourceType])
   @@index([transactionName])
+  @@index([partieCnpjCpf])
 }
 
 model UnifiedTransactions {
@@ -288,6 +290,28 @@ model UnifiedTransactions {
   @@index([sameHolder])
   @@index([userId, monthYear])
   @@index([userId, transactionDate])
+}
+
+model SyncJob {
+  id          String         @id
+  userId      String
+  status      SyncJobStatus
+  step        String?
+  progressPct Int            @default(0)
+  mode        SyncMode       @default(AUTO)
+  trigger     SyncTrigger    @default(MANUAL)
+  dedupeKey   String         @unique
+  message     String?
+  error       String?
+  meta        Json?          @default("{}")
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
 }
 
 model User {
@@ -381,4 +405,24 @@ enum TransactionCreditDebitType {
 enum TransactionPersonType {
   PESSOA_NATURAL
   PESSOA_JURIDICA
+}
+
+enum SyncJobStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  ERROR
+  CANCELED
+}
+
+enum SyncMode {
+  AUTO
+  FULL
+  INCREMENTAL
+}
+
+enum SyncTrigger {
+  MANUAL
+  CRON
+  SCRIPT
 }
