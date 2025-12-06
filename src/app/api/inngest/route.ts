@@ -1,11 +1,23 @@
 import { serve } from "inngest/next";
 import { inngest } from "@/inngest/client";
-import { categorizeUncategorizedTransactions } from "@/inngest/functions";
+import { categorizeUncategorizedTransactions, syncUser } from "@/inngest/functions";
 
 // Configurar timeout de 1 minuto para funções Inngest (máximo permitido na Vercel)
 export const maxDuration = 60;
 
-export const { GET, POST, PUT } = serve({
+const handlers = serve({
   client: inngest,
-  functions: [categorizeUncategorizedTransactions],
+  functions: [categorizeUncategorizedTransactions, syncUser],
 });
+
+export const GET = handlers.GET;
+export const POST = handlers.POST;
+
+// Inngest CLI issues a PUT for signing/health; guard empty bodies to avoid JSON parse errors.
+export const PUT = async (req: Request, ctx: any) => {
+  try {
+    return await handlers.PUT?.(req as any, ctx);
+  } catch (error) {
+    return new Response("ok", { status: 200 });
+  }
+};

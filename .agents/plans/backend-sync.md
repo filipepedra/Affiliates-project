@@ -6,13 +6,17 @@ This ExecPlan is a living document and must follow `.agents/PLANS.md`. Keep `Pro
 After implementing this plan, a user’s transaction sync and categorization will run entirely in the backend through a single Inngest-driven pipeline. The frontend will only start a sync and poll status; cron and the `sync-user` script will reuse the same pipeline. Observable behavior: starting a sync returns a `jobId`; polling shows progress; transactions are unified and categorized without client orchestration.
 
 ## Progress
-- [ ] (pending) Create Prisma schema/table `sync_jobs` with indices and migrate.
-- [ ] (pending) Implement `src/open-finance/syncUserPipeline.ts` (orchestrator + helpers) with mode auto/full/incremental and progress updates.
-- [ ] (pending) Add Inngest function `open-finance/sync.requested` wired to the pipeline with per-user concurrency and retries.
-- [ ] (pending) Add API routes `POST /api/open-finance/sync` and `GET /api/open-finance/sync/:jobId` using sync_jobs and Inngest enqueue.
-- [ ] (pending) Adapt cron (every 2 days) and `scripts/sync-user` to enqueue the same event; add `--inline` debug flag.
-- [ ] (pending) Update home page logic to start sync, poll status, drive existing progress bar via status API, keep admin-dev skip.
-- [ ] (pending) Add Sentry breadcrumbs/tags (jobId, userId, step, mode, trigger) and error capture in pipeline and routes.
+- [x] (2025-12-01T18:57Z) Create Prisma schema/table `sync_jobs` with indices and migrate. (Schema added; migration applied `20251201185735_sync_jobs`.)
+- [x] (2025-12-01T15:30Z) Implement `src/open-finance/syncUserPipeline.ts` (orchestrator + helpers) with mode auto/full/incremental and progress updates. (Orchestrator scaffolded with step tracking, progress, Sentry, enqueue categorize; core sync steps currently placeholders.)
+- [x] (2025-12-01T15:35Z) Add Inngest function `open-finance/sync.requested` wired to the pipeline with per-user concurrency and retries.
+- [x] (2025-12-01T15:45Z) Add API routes `POST /api/open-finance/sync` and `GET /api/open-finance/sync/:jobId` using sync_jobs and Inngest enqueue.
+- [x] (2025-12-01T19:30Z) Implement real sync steps via `src/open-finance/sync-steps.ts` and wire into `syncUserPipeline` (consents, accounts, txs, cards, bills, card txs, unified + categorize enqueue).
+- [x] (2025-12-01T19:45Z) Cron now enfileira jobs (enqueue mode) in batches with mode incremental.
+- [x] (2025-12-01T20:00Z) Script `sync-user` enfileira evento por padrão; `--inline` roda pipeline direto.
+- [x] (2025-12-01T20:20Z) Home page refatorada para start/polling de sync via novo endpoint; progress bar consome status do job.
+- [x] (2025-12-01T20:25Z) Adapt cron (every 2 days) and `scripts/sync-user` to enqueue the same event; add `--inline` debug flag.
+- [x] (2025-12-01T20:25Z) Update home page logic to start sync, poll status, drive existing progress bar via status API, keep admin-dev skip.
+- [x] (2025-12-01T20:25Z) Add Sentry breadcrumbs/tags (jobId, userId, step, mode, trigger) and error capture in pipeline and routes. (Added navigation hook in instrumentation-client, guarded Inngest PUT handler to avoid parse errors.)
 - [ ] (pending) Tests: unit for pipeline decisions/progress, integration for routes + mock Inngest; run linters/tests.
 - [ ] (pending) Outcomes & retrospective updated after implementation.
 
@@ -75,7 +79,8 @@ Describe edits in order:
     npm run test
 - Prisma migration command (when model added):
     npx prisma migrate dev --name sync_jobs
-- No commands have been executed yet for this plan.
+- Executed: npx prisma generate (2025-12-01T15:50Z).
+- Executed: npx prisma migrate dev --name sync_jobs (2025-12-01T18:57Z).
 
 ## Validation and Acceptance
 - Start dev server (`npm run dev`), log in as a regular user, trigger sync from home; expect POST to return jobId, polling endpoint shows progressing steps; upon completion, unified transactions appear and categorization enqueued/completed; progress bar reflects server status.
