@@ -46,6 +46,12 @@ const ADMIN_ROUTES: AdminRoute[] = [
     icon: "📊",
   },
   {
+    path: "/admin/banner-users",
+    title: "Monitorar consentimentos",
+    description: "Veja quais usuários estão com consentimentos com problema",
+    icon: "🚩",
+  },
+  {
     path: "/admin/analytics",
     title: "Análises de Gastos",
     description: "Gasto total, categorias e variações automáticas",
