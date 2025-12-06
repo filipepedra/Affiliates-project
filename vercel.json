@@ -1,6 +1,6 @@
 {
-  "buildCommand": "npm run vercel-build",
   "installCommand": "npm install",
+  "buildCommand": "npm run vercel-build",
   "functions": {
     "src/app/api/cron/sync-transactions-manual/route.ts": {
       "maxDuration": 60
