@@ -8,8 +8,10 @@ export interface CategoryTransaction {
   id: string;
   transactionName: string;
   amount: number;
+  // Data de competência (billPostDate para parcelas ou transactionDateTime para demais)
   dateTime: Date | string | null;
-  transactionDateTime: Date | string | null;
+  // Timestamp bruto da compra/autorização; só vem quando a rota fornece esse campo
+  transactionDateTime?: Date | string | null;
   category: string | null;
   creditDebitType: string;
 }
@@ -24,13 +26,15 @@ export function normalizeCategoryTransaction(
   const rawDateTime = (record.dateTime ??
     record.transactionDate ??
     record.transactionDateTime) as Date | string | undefined;
+  const rawTransactionDateTime = record
+    .transactionDateTime as Date | string | undefined;
 
   return {
     id: String(record.id ?? ""),
     transactionName: rawName && rawName.length > 0 ? rawName : "Transação",
     amount: Number(record.amount ?? 0),
     dateTime: rawDateTime ?? null,
-    transactionDateTime: rawDateTime ?? null,
+    transactionDateTime: rawTransactionDateTime ?? null,
     category:
       typeof record.category === "string" || record.category === null
         ? (record.category as string | null)
