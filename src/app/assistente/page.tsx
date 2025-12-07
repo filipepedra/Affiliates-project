@@ -165,8 +165,7 @@ function AssistantPage() {
                               {llmData.creditCardTransactions.map(
                                 (tx, index) => {
                                   const rawDate =
-                                    (tx as any).transactionDate ??
-                                    tx.transactionDateTime;
+                                    tx.transactionDate ?? tx.transactionDateTime;
                                   const date = rawDate
                                     ? new Date(rawDate as Date).toLocaleDateString("pt-BR", {
                                         timeZone: "UTC",
