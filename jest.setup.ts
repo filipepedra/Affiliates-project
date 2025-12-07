@@ -8,28 +8,40 @@ jest.mock('next/server', () => {
   class NextRequest {
     url: string;
     method: string;
-    headers: any;
+    headers: Headers;
     nextUrl: URL;
-    private _body: any;
-    constructor(url: string, init?: RequestInit & { body?: any }) {
+    private _body: unknown;
+    constructor(url: string, init?: RequestInit & { body?: unknown }) {
       this.url = url;
       this.method = init?.method || 'GET';
-      this.headers = init?.headers || {};
+      this.headers = new Headers(init?.headers);
       this.nextUrl = new URL(url);
-      this._body = (init as any)?.body ?? null;
+      this._body = init?.body ?? null;
     }
     async json() {
       return this._body;
     }
   }
 
-  const NextResponse = {
-    json: (body: any, init?: { status?: number; headers?: Record<string, string> }) => ({
-      status: init?.status ?? 200,
-      headers: init?.headers || {},
-      json: async () => body,
-    }),
-  } as const;
+  class NextResponse {
+    status: number;
+    headers: Record<string, string>;
+    private _body: unknown;
+
+    constructor(body?: unknown, init?: { status?: number; headers?: Record<string, string> }) {
+      this._body = body;
+      this.status = init?.status ?? 200;
+      this.headers = init?.headers || {};
+    }
+
+    static json(body: unknown, init?: { status?: number; headers?: Record<string, string> }) {
+      return new NextResponse(body, init);
+    }
+
+    async json() {
+      return this._body;
+    }
+  }
 
   return { NextRequest, NextResponse };
 });
