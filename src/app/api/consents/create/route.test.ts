@@ -25,11 +25,11 @@ describe('POST /api/consents/create', () => {
 
     const request = new NextRequest('http://localhost/api/consents/create', {
       method: 'POST',
-      body: JSON.stringify({
+      body: {
         cpf: '12345678900',
         brandId: 'brand-123',
         permissions: ['ACCOUNTS_READ', 'TRANSACTIONS_READ'],
-      }),
+      },
     });
 
     const response = await POST(request);
@@ -48,10 +48,10 @@ describe('POST /api/consents/create', () => {
   it('returns a 400 error if required fields are missing', async () => {
     const requestMissingCpf = new NextRequest('http://localhost/api/consents/create', {
       method: 'POST',
-      body: JSON.stringify({
+      body: {
         brandId: 'brand-123',
         permissions: ['ACCOUNTS_READ'],
-      }),
+      },
     });
 
     let response = await POST(requestMissingCpf);
@@ -63,10 +63,10 @@ describe('POST /api/consents/create', () => {
 
     const requestMissingBrandId = new NextRequest('http://localhost/api/consents/create', {
       method: 'POST',
-      body: JSON.stringify({
+      body: {
         cpf: '12345678900',
         permissions: ['ACCOUNTS_READ'],
-      }),
+      },
     });
 
     response = await POST(requestMissingBrandId);
@@ -78,11 +78,11 @@ describe('POST /api/consents/create', () => {
 
     const requestMissingPermissions = new NextRequest('http://localhost/api/consents/create', {
       method: 'POST',
-      body: JSON.stringify({
+      body: {
         cpf: '12345678900',
         brandId: 'brand-123',
         permissions: [],
-      }),
+      },
     });
 
     response = await POST(requestMissingPermissions);
@@ -100,11 +100,11 @@ describe('POST /api/consents/create', () => {
 
     const request = new NextRequest('http://localhost/api/consents/create', {
       method: 'POST',
-      body: JSON.stringify({
+      body: {
         cpf: '12345678900',
         brandId: 'brand-123',
         permissions: ['ACCOUNTS_READ'],
-      }),
+      },
     });
 
     const response = await POST(request);

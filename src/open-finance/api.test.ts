@@ -105,7 +105,7 @@ describe("Open Finance API", () => {
     describe("getAllAccounts", () => {
       it("should fetch all accounts successfully", async () => {
         const mockAccounts = [mockAccount];
-        mockedAxios.get.mockResolvedValueOnce({ data: mockAccounts });
+        mockedAxios.get.mockResolvedValueOnce({ data: { data: mockAccounts } });
 
         const result = await accountsApi.getAllAccounts(mockConsentId);
 
@@ -124,7 +124,7 @@ describe("Open Finance API", () => {
           subtype: "PERSONAL",
           currency: "BRL",
         };
-        mockedAxios.get.mockResolvedValueOnce({ data: mockAccountDetails });
+        mockedAxios.get.mockResolvedValueOnce({ data: { data: mockAccountDetails } });
 
         const result = await accountsApi.getAccountById(
           mockConsentId,
@@ -147,7 +147,7 @@ describe("Open Finance API", () => {
           automaticallyInvestedAmount: { amount: "0.00", currency: "BRL" },
           updateDateTime: "2024-03-20T00:00:00Z",
         };
-        mockedAxios.get.mockResolvedValueOnce({ data: mockBalance });
+        mockedAxios.get.mockResolvedValueOnce({ data: { data: mockBalance } });
 
         const result = await accountsApi.getBalance(
           mockConsentId,
@@ -181,14 +181,14 @@ describe("Open Finance API", () => {
             partieCheckDigit: "6",
           },
         ];
-        mockedAxios.get.mockResolvedValueOnce({ data: mockTransactions });
+        mockedAxios.get.mockResolvedValueOnce({ data: { data: mockTransactions, links: {} } });
 
         const result = await accountsApi.getTransactions(
           mockConsentId,
           mockAccountId
         );
 
-        expect(result).toEqual(mockTransactions);
+        expect(result.data).toEqual(mockTransactions);
         expect(mockedAxios.get).toHaveBeenCalledWith(
           expect.stringContaining(`/accounts/${mockAccountId}/transactions`),
           expect.any(Object)
