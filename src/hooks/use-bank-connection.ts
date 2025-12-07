@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import axios from "axios";
+import { redirectToOpenFinance } from "./bank-connection-redirect";
 
 type CreateConsentResponse = {
   authorizationUrl: string;
@@ -51,7 +52,7 @@ export function useBankConnection() {
       ),
     onSuccess: (data: { authorizationUrl: string }) => {
       if (data.authorizationUrl) {
-        window.location.href = data.authorizationUrl;
+        redirectToOpenFinance(data.authorizationUrl);
       }
     },
     onError: () => {

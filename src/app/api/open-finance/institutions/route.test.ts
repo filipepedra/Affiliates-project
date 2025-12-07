@@ -38,11 +38,7 @@ describe('GET /api/open-finance/institutions', () => {
     ];
     (getAvailableInstitutions as jest.Mock).mockResolvedValue(mockInstitutions);
 
-    const request = new NextRequest('http://localhost/api/open-finance/institutions', {
-      method: 'GET',
-    });
-
-    const response = await GET(request);
+    const response = await GET();
     const data = await response.json();
 
     expect(response.status).toBe(200);
@@ -55,11 +51,7 @@ describe('GET /api/open-finance/institutions', () => {
     delete process.env.CELCOIN_RP_CLIENT_ID;
     delete process.env.CELCOIN_RP_CLIENT_SECRET;
 
-    const request = new NextRequest('http://localhost/api/open-finance/institutions', {
-      method: 'GET',
-    });
-
-    const response = await GET(request);
+    const response = await GET();
     const data = await response.json();
 
     expect(response.status).toBe(500);
@@ -72,11 +64,7 @@ describe('GET /api/open-finance/institutions', () => {
     // Clear the ONBOARD_API_URL which is required
     delete process.env.ONBOARD_API_URL;
 
-    const request = new NextRequest('http://localhost/api/open-finance/institutions', {
-      method: 'GET',
-    });
-
-    const response = await GET(request);
+    const response = await GET();
     const data = await response.json();
 
     expect(response.status).toBe(500);
@@ -89,11 +77,7 @@ describe('GET /api/open-finance/institutions', () => {
     const mockError = new Error('API connection failed');
     (getAvailableInstitutions as jest.Mock).mockRejectedValue(mockError);
 
-    const request = new NextRequest('http://localhost/api/open-finance/institutions', {
-      method: 'GET',
-    });
-
-    const response = await GET(request);
+    const response = await GET();
     const data = await response.json();
 
     expect(response.status).toBe(500);
