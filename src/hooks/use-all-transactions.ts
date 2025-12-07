@@ -6,6 +6,7 @@ import { compareDesc } from "date-fns";
 import { useMemo } from "react";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { SerializedCreditCardTransaction } from "@/lib/serializers/credit-card-transaction";
+import { DEFAULT_CURRENCY } from "@/lib/constants/currency";
 
 export function useAllTransactions() {
   const { accounts } = useAccounts();
@@ -33,40 +34,37 @@ export function useAllTransactions() {
   // Helper function to normalize credit card transaction to bank transaction structure
   const normalizeCreditCardTransaction = (
     transaction: SerializedCreditCardTransaction
-  ): SerializedTransaction => ({
-    id: transaction.id,
-    // Credit cards use creditCardId as accountId
-    accountId: transaction.creditCardAccountId,
-    name: transaction.transactionName,
-    type: transaction.transactionType,
-    paymentType: transaction.paymentType || "CREDIT_CARD",
-    amount: transaction.amount.amount,
-    currency: transaction.amount.currency,
-    creditDebitType: transaction.creditDebitType,
-    dateTime: transaction.transactionDateTime,
-    counterparty: undefined, // Credit cards don't have counterparty info
-  });
-
-  // Helper function to ensure amount is always a number
-  const normalizeAmount = (
-    amount: number | { amount: number } | undefined
-  ): number => {
-    if (typeof amount === "number") {
-      return amount;
-    }
-    if (amount && typeof amount === "object" && "amount" in amount) {
-      return amount.amount;
-    }
-    return 0;
+  ): SerializedTransaction => {
+    const converted = (() => {
+      try {
+        return typeof transaction.brazilianAmount?.amount === "number"
+          ? transaction.brazilianAmount.amount
+          : transaction.amount.amount;
+      } catch (error) {
+        console.error("Failed to normalize credit card transaction", {
+          transactionId: transaction.id,
+          error,
+        });
+        return 0;
+      }
+    })();
+    return {
+      id: transaction.id,
+      // Credit cards use creditCardId as accountId
+      accountId: transaction.creditCardAccountId,
+      name: transaction.transactionName,
+      type: transaction.transactionType,
+      paymentType: transaction.paymentType || "CREDIT_CARD",
+      amount: converted,
+      currency: DEFAULT_CURRENCY,
+      brazilianAmount: converted,
+      originalAmount: transaction.amount.amount,
+      originalCurrency: transaction.amount.currency,
+      creditDebitType: transaction.creditDebitType,
+      dateTime: transaction.transactionDateTime,
+      counterparty: undefined, // Credit cards don't have counterparty info
+    };
   };
-
-  // Helper function to normalize transaction amount
-  const normalizeTransaction = (
-    transaction: SerializedTransaction
-  ): SerializedTransaction => ({
-    ...transaction,
-    amount: normalizeAmount(transaction.amount),
-  });
 
   // Combine and process the results
   const result = useMemo(() => {
@@ -94,7 +92,6 @@ export function useAllTransactions() {
 
     const transactions = accountTransactionsData
       .flatMap(data => data.transactions)
-      .map(normalizeTransaction)
       .sort((a, b) => compareDesc(a.dateTime, b.dateTime));
 
     const creditCardTransactions = creditCardTransactionsData
@@ -109,7 +106,7 @@ export function useAllTransactions() {
     })[] = [
       ...transactions.map(t => ({ ...t, type: "bank" as const })),
       ...creditCardTransactions.map(t => ({
-        ...normalizeTransaction(normalizeCreditCardTransaction(t)),
+        ...normalizeCreditCardTransaction(t),
         type: "credit-card" as const,
       })),
     ].sort((a, b) => compareDesc(a.dateTime, b.dateTime));

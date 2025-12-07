@@ -1,0 +1,34 @@
+# Open Finance transaction endpoints
+
+This document inventories every transaction endpoint we use, explains the allowed date windows, and reminds the monthly operational limits defined by Open Finance Brasil (bucket by CPF/CNPJ + institution + product). Focus: **accounts** and **credit cards** as used by `cron-sync`, `sync:user`, and public APIs.
+
+## Transaction access endpoints
+The endpoints below follow the official Open Finance v2.3.x specification. Limits match the Brazilian network’s operational table and provider docs (e.g., Belvo). See: [Belvo limits](https://developers.belvo.com/products/aggregation_brazil/aggregation-brazil-data-retrieval-limits), [Open Finance Brasil docs](https://openfinancebrasil.atlassian.net/wiki/spaces/OF/pages/387514804), and [Operational limits reference](https://openfinancebrasil.atlassian.net/wiki/spaces/OF/pages/17924220/Limites+operacionais).
+
+| Endpoint | Product | Date window | Monthly limit | Notes |
+| --- | --- | --- | --- | --- |
+| `/accounts/v2/accounts/{accountId}/transactions` | Account | Up to 365 days of history | 8 calls/month | Used by `sync:user`; returns `bookingDate`/`transactionDateTime`; consumes the historical bucket. |
+| `/accounts/v2/accounts/{accountId}/transactions-current` | Account | Last ~6 days (short window) | 240 calls/month | High-frequency endpoint used by cron for recent days; only “current” entries. |
+| `/credit-cards-accounts/v2/accounts/{creditCardAccountId}/transactions` | Card | Up to 365 days of history | 8 calls/month | Used by `sync:user` with `fromTransactionDate`/`toTransactionDate`; spends one historical slot. |
+| `/credit-cards-accounts/v2/accounts/{creditCardAccountId}/transactions-current` | Card | Last ~6 days (short window) | 240 calls/month | First choice for cron; short window avoids burning historical bucket. |
+| `/credit-cards-accounts/v2/accounts/{creditCardAccountId}/bills/{billId}/transactions` | Card (bill) | That bill cycle (~30–40 days) | 30 calls/month | Cron fallback when `transactions-current` is empty; uses the historical bucket (30 calls/month). |
+
+## Usage buckets (Open Finance Brasil)
+- **Short window** (≈ up to 6 days): `transactions-current`; up to **240 calls/month** per CPF/CNPJ.
+- **Historical** (>6 days up to 365 days): `/transactions` and `/bills/{billId}/transactions`; up to **30 calls/month**, so `sync:user` runs sparingly.
+
+## How these endpoints are used internally
+1. `sync:user` uses only historical endpoints (`/accounts/.../transactions` and `/credit-cards-accounts/.../transactions`) with ranges up to 12 months, consuming one of the 30 monthly slots per CPF/CNPJ. After saving `creditCardTransaction`, it transforms into `UnifiedTransactions`; `billPostDate` may set a future `transactionDate` for installments.
+2. Cron first tries `/transactions-current` (240/month). If empty, it fetches `/bills/{billId}/transactions`, which consumes the historical bucket. All results flow through `transformCreditCardTransaction`, which prefers `billPostDate` for `A_PRAZO` purchases.
+3. Limits are enforced per CPF/CNPJ + product + institution. Hitting the limit cap blocks the corresponding endpoint until the first day of the next month. Re-running `sync:user` on the same CPF before that burns another slot, so we run it cautiously.
+
+## Quick notes
+- Limits are counted per CPF/CNPJ + institution + product; hitting them blocks until the next month.
+- “Recent” windows (≤6 days) use the high-frequency bucket (240/month); anything larger uses the historical bucket (30/month).
+- `sync:user` relies on historical endpoints (30-slot or 8-slot bucket). Cron tries `transactions-current` first, then falls back to bills, returning to the historical bucket.
+
+## Quick recommendations
+- Prefer `/transactions-current` for frequent sync (cron) and reserve `/transactions`/`bills/{billId}/transactions` for full resyncs or when recent data is missing—saves monthly quota.
+- Document for data teams that `billPostDate` can be months ahead; if they need purchase date, they must adjust `getTransactionDate`. The quota impact is the same because the data already came from the API.
+
+*Official links checked in November 2025; consult Open Finance Brasil for future updates.*

@@ -180,11 +180,14 @@ export function transformAccountTransaction(tx: any): UnifiedTransaction {
   // Para transações de conta, usar o partiePersonType do Open Finance
   const partiePersonType = tx.partiePersonType || null;
 
+  const convertedAmount = tx.brazilianAmount ?? tx.amount;
+
   return {
     sourceType: "account",
     transactionId: tx.transactionId,
     transactionName: tx.transactionName,
     amount: tx.amount,
+    brazilianAmount: convertedAmount,
     currency: tx.currency || "BRL",
     transactionDate,
     transactionDateTime: tx.transactionDateTime,
@@ -205,7 +208,7 @@ export function transformAccountTransaction(tx: any): UnifiedTransaction {
     partieCnpjCpf: tx.partieCnpjCpf || null,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
-    amountAbs: Math.abs(tx.amount),
+    amountAbs: Math.abs(convertedAmount),
     isBillPayment: false, // Será calculado posteriormente
     isInvestment: false, // Será calculado posteriormente
   };
@@ -234,11 +237,14 @@ export function transformCreditCardTransaction(tx: any): UnifiedTransaction {
   // Transações de cartão são sempre para pessoa jurídica (estabelecimentos comerciais)
   const partiePersonType = "PESSOA_JURIDICA";
 
+  const convertedAmount = tx.brazilianAmount ?? tx.amount;
+
   return {
     sourceType: "credit_card",
     transactionId: tx.transactionId,
     transactionName: tx.transactionName,
     amount: tx.amount,
+    brazilianAmount: convertedAmount,
     currency: tx.currency || "BRL",
     transactionDate,
     transactionDateTime: tx.transactionDateTime,
@@ -258,7 +264,7 @@ export function transformCreditCardTransaction(tx: any): UnifiedTransaction {
     partiePersonType,
     monthYear: format(transactionDate, "yyyy-MM"),
     dayOfWeek: getDay(transactionDate) + 1, // 1-7 (domingo = 1)
-    amountAbs: Math.abs(tx.amount),
+    amountAbs: Math.abs(convertedAmount),
     isBillPayment: false, // Será calculado posteriormente
     isInvestment: false, // Será calculado posteriormente
   };

@@ -1,6 +1,6 @@
 {
-  "buildCommand": "prisma generate && prisma db push && next build",
   "installCommand": "npm install",
+  "buildCommand": "npm run vercel-build",
   "functions": {
     "src/app/api/cron/sync-transactions-manual/route.ts": {
       "maxDuration": 60
@@ -12,7 +12,7 @@
   "crons": [
     {
       "path": "/api/cron/sync-transactions",
-      "schedule": "0 3 * * 0,3"
+      "schedule": "0 2 */2 * *"
     }
   ]
 }

@@ -24,6 +24,8 @@ import {
 } from "@/components/ui/table";
 import { ArrowDownUp, Search } from "lucide-react";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
+import { formatCurrency } from "@/lib/utils";
+import { formatBrazilDate } from "@/lib/date-utils";
 
 // Custom column definitions for our table
 const columns: ColumnDef<SerializedTransaction>[] = [
@@ -42,7 +44,7 @@ const columns: ColumnDef<SerializedTransaction>[] = [
     },
     cell: ({ row }) => {
       const date = new Date(row.getValue("dateTime"));
-      return <div>{date.toLocaleDateString("pt-BR", { timeZone: "UTC" })}</div>;
+      return <div>{formatBrazilDate(date, "P")}</div>;
     },
   },
   {
@@ -103,10 +105,17 @@ const columns: ColumnDef<SerializedTransaction>[] = [
     },
     cell: ({ row }) => {
       const amount = Number.parseFloat(row.getValue("amount"));
-      const formatted = new Intl.NumberFormat("pt-BR", {
-        style: "currency",
-        currency: row.original.currency,
-      }).format(amount);
+      const formatted = formatCurrency(amount);
+      const showOriginalValue =
+        row.original.originalCurrency &&
+        row.original.originalCurrency !== "BRL" &&
+        typeof row.original.originalAmount === "number";
+      const formattedOriginalAmount = showOriginalValue
+        ? new Intl.NumberFormat("pt-BR", {
+            style: "currency",
+            currency: row.original.originalCurrency,
+          }).format(row.original.originalAmount!)
+        : null;
 
       return (
         <div
@@ -117,6 +126,11 @@ const columns: ColumnDef<SerializedTransaction>[] = [
           }`}
         >
           {formatted}
+          {formattedOriginalAmount && (
+            <div className="text-xs text-muted-foreground">
+              {formattedOriginalAmount}
+            </div>
+          )}
         </div>
       );
     },

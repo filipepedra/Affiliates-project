@@ -9,6 +9,7 @@ export interface UnifiedTransaction {
   transactionName: string;
   amount: number;
   currency: string;
+  brazilianAmount?: number | null;
   transactionDate: Date;
   transactionDateTime: Date;
   creditDebitType: "CREDITO" | "DEBITO";

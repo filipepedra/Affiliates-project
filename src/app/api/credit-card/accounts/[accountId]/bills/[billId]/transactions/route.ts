@@ -14,6 +14,7 @@ import {
   SerializedCreditCardTransaction,
 } from "@/lib/serializers/credit-card-transaction";
 import { logOpenFinanceError } from "@/open-finance/helper";
+import { getLatestTransactionTimestampMs, shouldAdvanceCursor } from "@/lib/sync-cursor";
 
 // Sync credit card bill transactions from the Open Finance API to the database
 export async function POST(
@@ -123,9 +124,26 @@ export async function POST(
     );
   }
 
+  const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
+    apiTransactions
+  );
+
   // Process each transaction
   let results;
+  let newTransactionsCount = 0;
   try {
+    const transactionIds = apiTransactions.map(t => t.transactionId);
+    if (transactionIds.length > 0) {
+      const existing = await prisma.creditCardTransaction.findMany({
+        where: { transactionId: { in: transactionIds } },
+        select: { transactionId: true },
+      });
+      const existingIds = new Set(existing.map(e => e.transactionId));
+      newTransactionsCount = transactionIds.filter(
+        id => !existingIds.has(id)
+      ).length;
+    }
+
     results = await Promise.all(
       apiTransactions.map(async apiTransaction => {
         try {
@@ -208,21 +226,31 @@ export async function POST(
     });
   }
 
-  // Update credit card's lastTransactionUpdate
+  // Update credit card's lastTransactionSync/Update
   try {
     console.log(
-      `[${uniqueId}] 🔄 Updating credit card's lastTransactionUpdate...`
+      `[${uniqueId}] 🔄 Updating credit card's lastTransactionSync/Update...`
     );
+    const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
+      latestTransactionDateTimeMs,
+      creditCard.lastTransactionUpdate
+    );
+
     await prisma.creditCard.update({
       where: { creditCardAccountId: creditCard.creditCardAccountId },
       data: {
-        lastTransactionUpdate: new Date(),
+        lastTransactionSync: new Date(),
+        ...(shouldAdvanceLastTransactionUpdate
+          ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
+          : {}),
       },
     });
-    console.log(`[${uniqueId}] ✅ Successfully updated lastTransactionUpdate`);
+    console.log(
+      `[${uniqueId}] ✅ Successfully updated lastTransactionSync (and lastTransactionUpdate=${shouldAdvanceLastTransactionUpdate})`
+    );
   } catch (error) {
     console.error(
-      `[${uniqueId}] ❌ Error updating credit card's lastTransactionUpdate:`,
+      `[${uniqueId}] ❌ Error updating credit card's lastTransactionSync/Update:`,
       error
     );
     return new NextResponse("Database error", { status: 500 });

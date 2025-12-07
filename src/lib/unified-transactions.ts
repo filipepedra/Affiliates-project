@@ -13,6 +13,7 @@ type PrismaTransactionSelection = Pick<
   | "paymentType"
   | "amount"
   | "currency"
+  | "brazilianAmount"
   | "creditDebitType"
   | "transactionDateTime"
   | "accountId"
@@ -156,14 +157,27 @@ function mapUnifiedTransactionToSerialized(
     select: PrismaTransactionSelection;
   }>
 ): SerializedTransaction {
+  const convertedAmount = Math.abs(
+    transaction.brazilianAmount ?? transaction.amount
+  );
+  const originalAmount = transaction.amount;
+  const originalCurrency = transaction.currency || "BRL";
+  const currency =
+    transaction.brazilianAmount !== null && transaction.brazilianAmount !== undefined
+      ? "BRL"
+      : originalCurrency;
+
   return {
     id: transaction.id,
     accountId: transaction.accountId ?? undefined,
     name: transaction.transactionName,
     type: transaction.transactionType || transaction.sourceType,
     paymentType: transaction.paymentType || "",
-    amount: Math.abs(transaction.amount),
-    currency: transaction.currency || "BRL",
+    amount: convertedAmount,
+    currency,
+    brazilianAmount: transaction.brazilianAmount ?? transaction.amount,
+    originalAmount,
+    originalCurrency,
     creditDebitType:
       transaction.creditDebitType as SerializedTransaction["creditDebitType"],
     dateTime: transaction.transactionDateTime,
@@ -204,9 +218,12 @@ export async function fetchUnifiedTransactions({
 
   const baseWhere: Prisma.UnifiedTransactionsWhereInput = {
     userId,
-    sameHolder: false,
     isBillPayment: false,
     isInvestment: false,
+    OR: [
+      { sameHolder: false },
+      { category: { not: null } },
+    ],
   };
 
   if (effectiveView === "transactions") {
@@ -228,6 +245,7 @@ export async function fetchUnifiedTransactions({
         id: true,
         transactionName: true,
         amount: true,
+        brazilianAmount: true,
         transactionDateTime: true,
         category: true,
         creditDebitType: true,
@@ -287,6 +305,7 @@ export async function fetchUnifiedTransactions({
         id: true,
         transactionName: true,
         amount: true,
+        brazilianAmount: true,
         transactionDateTime: true,
         category: true,
         creditDebitType: true,
@@ -314,6 +333,7 @@ export async function fetchUnifiedTransactions({
     where: whereClause,
     select: {
       amount: true,
+      brazilianAmount: true,
       transactionDateTime: true,
       category: true,
     },
@@ -337,7 +357,9 @@ export async function fetchUnifiedTransactions({
     const period = periods.find(p => txDate >= p.start && txDate <= p.end);
     
     if (period) {
-      const amount = Math.abs(transaction.amount);
+    const amount = Math.abs(
+      transaction.brazilianAmount ?? transaction.amount
+    );
       const txnCategory = transaction.category || "Sem categoria";
       
       monthlyTotals[period.key] += amount;

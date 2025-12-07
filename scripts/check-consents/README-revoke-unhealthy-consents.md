@@ -1,8 +1,8 @@
-# Consent Health Check Script
+# Revoke Unhealthy Consents Script
 
 ## Overview
 
-The `scripts/check-consents/check-consents-health.ts` script validates the health of all consent connections for a specific user. It tests whether each consent's token can be refreshed with the Open Finance API, and automatically revokes any unhealthy consents.
+`scripts/check-consents/revoke-unhealthy-consents.ts` first synchronizes the user’s consent list with the Open Finance HOLDER (same as `sync:consents`) and then validates each active consent’s token. Any consent whose token can’t refresh is automatically revoked.
 
 ## Purpose
 
@@ -15,34 +15,35 @@ The `scripts/check-consents/check-consents-health.ts` script validates the healt
 ### Option 1: Using npm script (Recommended)
 
 ```bash
-npm run consents:health-check <email>
+npm run consents:revoke-unhealthy <email>
 ```
 
 ### Option 2: Direct execution
 
 ```bash
-npx ts-node scripts/check-consents-health.ts <email>
+npx tsx scripts/check-consents/revoke-unhealthy-consents.ts <email>
 ```
 
 ### Examples
 
 ```bash
 # Using npm script
-npm run consents:health-check user@example.com
+npm run consents:revoke-unhealthy user@example.com
 
 # Direct execution
-npx ts-node scripts/check-consents-health.ts user@example.com
+npx tsx scripts/check-consents/revoke-unhealthy-consents.ts user@example.com
 ```
 
 ## What the Script Does
 
-1. **Finds the user** by email address
-2. **Lists all active consents** (AUTHORISED or AWAITING_AUTHORIZATION)
-3. **Tests each consent** by attempting to refresh its access token
-4. **Identifies unhealthy consents** that fail token refresh
-5. **Automatically revokes** any unhealthy consents via Open Finance API
-6. **Updates database** - marks revoked consents with status `REJECTED`
-7. **Displays summary** with counts and details
+1. **Syncs consents** for the user’s CPF (matches `sync:consents`) to ensure the local consent records are up to date  
+2. **Finds the user** by email address  
+3. **Lists all active consents** with status `AUTHORISED` only  
+4. **Tests each consent** by attempting to refresh its access token  
+5. **Identifies unhealthy consents** that fail token refresh  
+6. **Automatically revokes** any unhealthy consents via Open Finance API  
+7. **Updates database** - marks revoked consents with status `REJECTED`  
+8. **Displays summary** with counts and details
 
 ## Output Format
 
@@ -113,7 +114,7 @@ When a consent is successfully revoked, the script updates:
 
 ## Notes
 
-- The script only processes consents with status `AUTHORISED` or `AWAITING_AUTHORIZATION`
+- The script only processes consents with status `AUTHORISED`
 - Already rejected consents are skipped
 - Revocation is automatic for unhealthy consents
 - All errors are logged to console for troubleshooting
@@ -123,7 +124,7 @@ When a consent is successfully revoked, the script updates:
 ```
 scripts/
 └── check-consents/
-    ├── check-consents-health.ts    # Main script
-    ├── README-check-consents-health.md  # This documentation
+    ├── revoke-unhealthy-consents.ts    # Main script
+    ├── README-revoke-unhealthy-consents.md  # This documentation
     └── USAGE-EXAMPLES.md           # Usage examples and scenarios
 ```

@@ -89,16 +89,16 @@ function EscolherBancoPage() {
 
       await syncConsentsAsync(user.cpfNumbers);
 
-      // Verificar se já existe consentimento AUTORIZADO para este banco
-      const hasExistingConsent = approvedConsents?.some(
-        consent => consent.brandId === selectedBank.value
-      );
-
-      if (hasExistingConsent) {
-        toast.error("Você já tem conexão com o banco escolhido");
-        setIsProcessing(false);
-        return;
-      }
+      // TODO: revert after testes — bloqueio de consentimento duplicado desativado temporariamente
+      // const hasExistingConsent = approvedConsents?.some(
+      //   consent => consent.brandId === selectedBank.value
+      // );
+      //
+      // if (hasExistingConsent) {
+      //   toast.error("Você já tem conexão com o banco escolhido");
+      //   setIsProcessing(false);
+      //   return;
+      // }
 
       // Redirecionar para a página de detalhes
       router.push("/nova-conexao/detalhes");

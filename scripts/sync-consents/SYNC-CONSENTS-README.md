@@ -101,7 +101,7 @@ Use this script when:
 npm run sync:consents user@example.com
 
 # 2. Then check health
-npm run consents:health-check user@example.com
+npm run consents:revoke-unhealthy user@example.com
 
 # 3. If all healthy, transactions will sync on next cron run
 # Or manually trigger with dashboard
@@ -162,6 +162,6 @@ scripts/
 
 ## Related Scripts
 
-- `npm run consents:health-check` - Validate consent health and revoke unhealthy ones
+- `npm run consents:revoke-unhealthy` - Validate consent health and revoke unhealthy ones
 - `npm run sync:consents` - This script - sync consent statuses
 - `npm run db:delete-user-data` - Delete all user data (including consents)

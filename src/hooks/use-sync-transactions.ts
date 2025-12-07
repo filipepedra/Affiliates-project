@@ -85,14 +85,14 @@ export function useSyncTransactions() {
     onSuccess: (_data, accountId: string) => {
       queryClient.invalidateQueries({ queryKey: ["transactions", accountId] });
 
-      // Update the account's lastTransactionUpdate field
+      // Optimistically update the account's lastTransactionSync field
       queryClient.setQueryData(
         ["accounts"],
         (oldData: SerializedAccount[] | undefined) => {
           if (!oldData) return oldData;
           return oldData.map(account =>
             account.id === accountId
-              ? { ...account, lastTransactionUpdate: new Date() }
+              ? { ...account, lastTransactionSync: new Date() }
               : account
           );
         }
@@ -127,14 +127,14 @@ export function useSyncTransactions() {
     onSuccess: (_data, accountId: string) => {
       queryClient.invalidateQueries({ queryKey: ["transactions", accountId] });
 
-      // Update the account's lastTransactionUpdate field
+      // Optimistically update the account's lastTransactionSync field
       queryClient.setQueryData(
         ["accounts"],
         (oldData: SerializedAccount[] | undefined) => {
           if (!oldData) return oldData;
           return oldData.map(account =>
             account.id === accountId
-              ? { ...account, lastTransactionUpdate: new Date() }
+              ? { ...account, lastTransactionSync: new Date() }
               : account
           );
         }
@@ -169,14 +169,14 @@ export function useSyncTransactions() {
     onSuccess: (_data, accountId: string) => {
       queryClient.invalidateQueries({ queryKey: ["transactions", accountId] });
 
-      // Update the account's lastTransactionUpdate field
+      // Optimistically update the account's lastTransactionSync field
       queryClient.setQueryData(
         ["accounts"],
         (oldData: SerializedAccount[] | undefined) => {
           if (!oldData) return oldData;
           return oldData.map(account =>
             account.id === accountId
-              ? { ...account, lastTransactionUpdate: new Date() }
+              ? { ...account, lastTransactionSync: new Date() }
               : account
           );
         }
@@ -215,8 +215,8 @@ export function useSyncTransactions() {
         }
       }
 
-      const daysSinceLastUpdate = account.lastTransactionUpdate
-        ? differenceInDays(new Date(), account.lastTransactionUpdate)
+      const daysSinceLastUpdate = account.lastTransactionSync
+        ? differenceInDays(new Date(), account.lastTransactionSync)
         : Infinity;
 
       // Update last sync time for this account

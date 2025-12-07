@@ -1,0 +1,11 @@
+[features]
+web_search_request = true
+rmcp_client = true
+
+[sandbox_workspace_write]
+network_access = true
+
+[mcp_servers.chrome-devtools]
+command = "npx"
+args = ["chrome-devtools-mcp@latest"]
+enabled = true

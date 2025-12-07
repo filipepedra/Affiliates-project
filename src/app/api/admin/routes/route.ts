@@ -41,7 +41,7 @@ const ADMIN_ROUTES: AdminRoute[] = [
   },
   {
     path: "/admin/financas",
-    title: "Dashboard Financeiro",
+    title: "Dashboard admin",
     description: "Visualize dados financeiros de qualquer usuário",
     icon: "📊",
   },
