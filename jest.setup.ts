@@ -1,7 +1,12 @@
+import 'whatwg-fetch';
 import '@testing-library/jest-dom';
 import { URL } from 'url';
 
-global.URL = URL as any;
+declare global {
+  var URL: typeof import('url').URL;
+}
+
+global.URL = URL;
 
 // Manual mock for next/server so API route tests run em Node/Jest
 jest.mock('next/server', () => {
@@ -12,6 +17,7 @@ jest.mock('next/server', () => {
     nextUrl: URL;
     private _body: unknown;
     constructor(url: string, init?: RequestInit & { body?: unknown }) {
+      // Simplify the request body for tests; real Next.js streams it.
       this.url = url;
       this.method = init?.method || 'GET';
       this.headers = new Headers(init?.headers);

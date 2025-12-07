@@ -25,6 +25,7 @@ describe('POST /api/consents/create', () => {
 
     const request = new NextRequest('http://localhost/api/consents/create', {
       method: 'POST',
+      // bodies are passed as parsed objects here because the Jest mock exposes json() directly
       body: {
         cpf: '12345678900',
         brandId: 'brand-123',

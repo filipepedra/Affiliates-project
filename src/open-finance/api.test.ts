@@ -189,6 +189,7 @@ describe("Open Finance API", () => {
         );
 
         expect(result.data).toEqual(mockTransactions);
+        expect(result.links).toEqual({});
         expect(mockedAxios.get).toHaveBeenCalledWith(
           expect.stringContaining(`/accounts/${mockAccountId}/transactions`),
           expect.any(Object)
