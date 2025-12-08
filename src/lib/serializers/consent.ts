@@ -21,6 +21,10 @@ export const ConsentSchema = z
     consentTermUnit: z.string().nullable(),
   })
   .transform(consent => ({
+    // Preserve canonical identifiers for downstream services (backend sync uses consentId)
+    consentId: consent.consentId,
+    consentIdUrn: consent.consentIdUrn,
+    // Backwards-compatible aliases used by frontend
     id: consent.consentId,
     urn: consent.consentIdUrn,
     status: consent.status,

@@ -24,6 +24,8 @@ After implementing this plan, a user’s transaction sync and categorization wil
 
 ## Surprises & Discoveries
 - P2002 em `SyncJob.dedupeKey` após torná-lo único; chamadas de sync repetidas/concurrentes criavam novo row em vez de reutilizar. Corrigido reaproveitando/atualizando o job existente e tratando corrida de criação.
+- Consents com scopes só de cartão ou só de conta estavam sendo usados para todos os endpoints, resultando em `PERMISSOES_INVALIDAS` nos chamados de contas/cartões. Falta de filtro por permissões mínimas no pipeline.
+- serializeConsent removia `consentId`, retornando apenas `id/urn`; pipeline lia `consent.consentId` e passava `undefined` ao token manager, gerando tokens `consent:undefined` e `PERMISSOES_INVALIDAS`.
 
 ## Decision Log
 - Decision: Use a single orchestrator `syncUserPipeline` in `src/open-finance` with helpers in the same module; Inngest event `open-finance/sync.requested` calls it.  
@@ -55,6 +57,12 @@ After implementing this plan, a user’s transaction sync and categorization wil
   Date/Author: 2025-12-08 / assistant.
 - Decision: Deduplicação agora baseada em `dedupeKey` único; se já existe job retornamos ou reaproveitamos a mesma linha (resetando status/step/progress) e tratamos corrida P2002 retornando o job existente.  
   Rationale: respeitar constraint única e permitir re-disparos sem falha.  
+  Date/Author: 2025-12-08 / assistant.
+- Decision: Filtrar consents por permissões mínimas antes de usar nas etapas de contas (`ACCOUNTS_*`) e cartões (`CREDIT_CARDS_ACCOUNTS_*`) para evitar chamadas com escopos inválidos.  
+  Rationale: remover erros `PERMISSOES_INVALIDAS` quando o usuário tem consents separados por produto.  
+  Date/Author: 2025-12-08 / assistant.
+- Decision: Incluir `consentId`/`consentIdUrn` no `serializeConsent` para manter compatibilidade com pipeline/backend que espera `consent.consentId`.  
+  Rationale: evitar tokens com `consent:undefined` e erros de permissão.  
   Date/Author: 2025-12-08 / assistant.
 
 ## Outcomes & Retrospective

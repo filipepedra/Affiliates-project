@@ -39,6 +39,24 @@ export type SyncedCreditCard = {
   billIds: string[];
 };
 
+const ACCOUNT_PERMISSIONS_REQUIRED = [
+  "ACCOUNTS_READ",
+  "ACCOUNTS_BALANCES_READ",
+  "ACCOUNTS_TRANSACTIONS_READ",
+] as const;
+
+const CREDIT_CARD_PERMISSIONS_REQUIRED = [
+  "CREDIT_CARDS_ACCOUNTS_READ",
+  "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
+  "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
+  "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
+] as const;
+
+function hasRequiredPermissions(consent: ApiConsent, required: readonly string[]) {
+  const consentPerms = consent.permissions ?? [];
+  return required.every(permission => consentPerms.includes(permission));
+}
+
 async function handlePotentiallyUnhealthyConsent(
   consent: { consentId: string; status: ConsentStatus | null },
   error: unknown,
@@ -130,7 +148,11 @@ export async function syncAccountsForUser(approvedConsents: ApiConsent[], userId
   let totalFailed = 0;
   const allAccounts: SyncedAccount[] = [];
 
-  for (const consent of approvedConsents) {
+  const accountConsents = approvedConsents.filter(consent =>
+    hasRequiredPermissions(consent, ACCOUNT_PERMISSIONS_REQUIRED)
+  );
+
+  for (const consent of accountConsents) {
     try {
       const apiAccounts = await accountsApi.getAllAccounts(consent.consentId);
 
@@ -321,7 +343,11 @@ export async function syncCreditCardsForUser(approvedConsents: ApiConsent[], use
   let totalFailed = 0;
   const creditCards: SyncedCreditCard[] = [];
 
-  for (const consent of approvedConsents) {
+  const creditCardConsents = approvedConsents.filter(consent =>
+    hasRequiredPermissions(consent, CREDIT_CARD_PERMISSIONS_REQUIRED)
+  );
+
+  for (const consent of creditCardConsents) {
     try {
       const apiCreditCards = await creditCardsApi.getAllCreditCards(consent.consentId);
 
