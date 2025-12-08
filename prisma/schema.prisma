@@ -300,7 +300,7 @@ model SyncJob {
   progressPct Int            @default(0)
   mode        SyncMode       @default(AUTO)
   trigger     SyncTrigger    @default(MANUAL)
-  dedupeKey   String
+  dedupeKey   String         @unique
   message     String?
   error       String?
   meta        Json?          @default("{}")
@@ -312,7 +312,6 @@ model SyncJob {
   @@index([userId])
   @@index([status])
   @@index([createdAt])
-  @@index([dedupeKey])
 }
 
 model User {
