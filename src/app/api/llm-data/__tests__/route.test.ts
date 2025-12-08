@@ -105,7 +105,7 @@ describe("/api/llm-data", () => {
     ]);
   });
 
-  it("consulta o banco ordenando por transactionDate desc, com tie-break em transactionDateTime", async () => {
+  it("consulta o banco ordenando por transactionDate desc, com tie-break em chargeNumber", async () => {
     mockAuth.mockResolvedValue({ userId: "user-1" });
     mockUserFind.mockResolvedValue({ id: "user-1" });
 
@@ -117,7 +117,7 @@ describe("/api/llm-data", () => {
     const args = mockUnifiedFind.mock.calls[0][0];
     expect(args.orderBy).toEqual([
       { transactionDate: "desc" },
-      { transactionDateTime: "desc" },
+      { chargeNumber: "asc" },
     ]);
   });
 });

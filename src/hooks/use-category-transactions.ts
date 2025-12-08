@@ -23,9 +23,7 @@ export function normalizeCategoryTransaction(
 
   const rawName = (record.transactionName ?? record.name) as string | undefined;
 
-  const rawDateTime = (record.dateTime ??
-    record.transactionDate ??
-    record.transactionDateTime) as Date | string | undefined;
+  const rawDateTime = record.dateTime as Date | string | undefined;
   const rawTransactionDateTime = record
     .transactionDateTime as Date | string | undefined;
 
