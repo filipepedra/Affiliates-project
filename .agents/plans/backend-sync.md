@@ -17,11 +17,13 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - [x] (2025-12-01T20:25Z) Adapt cron (every 2 days) and `scripts/sync-user` to enqueue the same event; add `--inline` debug flag.
 - [x] (2025-12-01T20:25Z) Update home page logic to start sync, poll status, drive existing progress bar via status API, keep admin-dev skip.
 - [x] (2025-12-01T20:25Z) Add Sentry breadcrumbs/tags (jobId, userId, step, mode, trigger) and error capture in pipeline and routes. (Added navigation hook in instrumentation-client, guarded Inngest PUT handler to avoid parse errors.)
+- [x] (2025-12-08T19:05Z) Prisma/schema/migrations alinhados com prod; `SyncJob.dedupeKey` marcado como `@unique`, migration extra removida, Prisma Client regenerado, `prisma migrate status` ok.
+- [x] (2025-12-08T19:20Z) POST `/api/open-finance/sync` agora gera `id` (randomUUID) e reaproveita/atualiza `SyncJob` por `dedupeKey`, evitando P2002 em chamadas concorrentes/repetidas.
 - [ ] (pending) Tests: unit for pipeline decisions/progress, integration for routes + mock Inngest; run linters/tests.
 - [ ] (pending) Outcomes & retrospective updated after implementation.
 
 ## Surprises & Discoveries
-- None yet. Update with evidence when discovered.
+- P2002 em `SyncJob.dedupeKey` após torná-lo único; chamadas de sync repetidas/concurrentes criavam novo row em vez de reutilizar. Corrigido reaproveitando/atualizando o job existente e tratando corrida de criação.
 
 ## Decision Log
 - Decision: Use a single orchestrator `syncUserPipeline` in `src/open-finance` with helpers in the same module; Inngest event `open-finance/sync.requested` calls it.  
@@ -48,6 +50,12 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - Decision: Skip admin in dev remains front-only; backend accepts but front won’t call.  
   Rationale: keep DX without complicating API.  
   Date/Author: 2025-12-01 / assistant.
+- Decision: `SyncJob` creation passa a setar `id` via `randomUUID` na rota de start (schema não define default).  
+  Rationale: evitar ValidationError de id ausente.  
+  Date/Author: 2025-12-08 / assistant.
+- Decision: Deduplicação agora baseada em `dedupeKey` único; se já existe job retornamos ou reaproveitamos a mesma linha (resetando status/step/progress) e tratamos corrida P2002 retornando o job existente.  
+  Rationale: respeitar constraint única e permitir re-disparos sem falha.  
+  Date/Author: 2025-12-08 / assistant.
 
 ## Outcomes & Retrospective
 - Pending completion.

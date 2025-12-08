@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
 import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
+import { randomUUID } from "node:crypto";
 
 const startSchema = z.object({
   mode: z.nativeEnum(SyncMode).optional(),
@@ -37,30 +38,54 @@ export async function POST(request: Request) {
     );
   }
 
-  const existing = await prisma.syncJob.findFirst({
-    where: {
-      userId: dbUser.id,
-      status: { in: [SyncJobStatus.PENDING, SyncJobStatus.RUNNING] },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const dedupeKey = `${dbUser.id}:${mode}`;
+  const existing = await prisma.syncJob.findUnique({ where: { dedupeKey } });
 
-  if (existing) {
+  if (existing && [SyncJobStatus.PENDING, SyncJobStatus.RUNNING].includes(existing.status)) {
     return NextResponse.json({ jobId: existing.id, status: existing.status }, { status: 200 });
   }
 
-  const dedupeKey = `${dbUser.id}:${mode}`;
+  let job;
 
-  const job = await prisma.syncJob.create({
-    data: {
-      userId: dbUser.id,
-      status: SyncJobStatus.PENDING,
-      mode,
-      trigger: SyncTrigger.MANUAL,
-      dedupeKey,
-      message: "Queued",
-    },
-  });
+  try {
+    // If a previous job exists, reuse the same row to satisfy the unique constraint on dedupeKey.
+    job = existing
+      ? await prisma.syncJob.update({
+          where: { dedupeKey },
+          data: {
+            status: SyncJobStatus.PENDING,
+            step: null,
+            progressPct: 0,
+            mode,
+            trigger: SyncTrigger.MANUAL,
+            message: "Queued",
+            error: null,
+            meta: {},
+            startedAt: null,
+            finishedAt: null,
+          },
+        })
+      : await prisma.syncJob.create({
+          data: {
+            id: randomUUID(),
+            userId: dbUser.id,
+            status: SyncJobStatus.PENDING,
+            mode,
+            trigger: SyncTrigger.MANUAL,
+            dedupeKey,
+            message: "Queued",
+          },
+        });
+  } catch (error) {
+    // Handle race where another request created the deduped job between our check and create.
+    if (error && typeof error === "object" && (error as { code?: string }).code === "P2002") {
+      const fallback = await prisma.syncJob.findUnique({ where: { dedupeKey } });
+      if (fallback) {
+        return NextResponse.json({ jobId: fallback.id, status: fallback.status }, { status: 200 });
+      }
+    }
+    throw error;
+  }
 
   try {
     await inngest.send({
