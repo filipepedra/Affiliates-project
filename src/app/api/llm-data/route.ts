@@ -50,7 +50,7 @@ export async function GET() {
           lte: filterDateEnd,
         },
       },
-      orderBy: { transactionDateTime: "desc" },
+      orderBy: [{ transactionDate: "desc" }, { transactionDateTime: "desc" }],
     });
 
     // Map to payload compatible with existing UI expectations

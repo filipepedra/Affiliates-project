@@ -13,7 +13,7 @@ interface TransactionItemProps {
 }
 
 function getTransactionDate(transaction: CategoryTransaction) {
-  const value = transaction.dateTime ?? transaction.transactionDateTime;
+  const value = transaction.dateTime;
   if (!value) return null;
 
   if (value instanceof Date) {

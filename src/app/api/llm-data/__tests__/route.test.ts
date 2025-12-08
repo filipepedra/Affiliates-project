@@ -104,4 +104,20 @@ describe("/api/llm-data", () => {
       { mcc: "5411", total: 100, count: 1 },
     ]);
   });
+
+  it("consulta o banco ordenando por transactionDate desc, com tie-break em transactionDateTime", async () => {
+    mockAuth.mockResolvedValue({ userId: "user-1" });
+    mockUserFind.mockResolvedValue({ id: "user-1" });
+
+    mockUnifiedFind.mockResolvedValue([]);
+
+    await GET();
+
+    expect(mockUnifiedFind).toHaveBeenCalledTimes(1);
+    const args = mockUnifiedFind.mock.calls[0][0];
+    expect(args.orderBy).toEqual([
+      { transactionDate: "desc" },
+      { transactionDateTime: "desc" },
+    ]);
+  });
 });
