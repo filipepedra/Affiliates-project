@@ -481,7 +481,7 @@ export async function syncCreditCardTransactions(
           ? new URLSearchParams({ fromBookingDate, toBookingDate })
           : undefined;
 
-        const response = await creditCardsApi.getTransactions(
+        const response = await creditCardsApi.getAllTransactions(
           card.consentId,
           card.creditCardAccountId,
           searchParams,
