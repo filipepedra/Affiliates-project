@@ -31,7 +31,12 @@ export function normalizeCategoryTransaction(
     id: String(record.id ?? ""),
     transactionName: rawName && rawName.length > 0 ? rawName : "Transação",
     amount: Number(record.amount ?? 0),
-    dateTime: rawDateTime ?? new Date().toISOString(),
+    dateTime: rawDateTime ?? (() => {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn("normalizeCategoryTransaction: dateTime ausente no payload");
+      }
+      throw new Error("Missing dateTime in transaction payload");
+    })(),
     transactionDateTime: rawTransactionDateTime ?? null,
     category:
       typeof record.category === "string" || record.category === null

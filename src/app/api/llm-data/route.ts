@@ -50,11 +50,8 @@ export async function GET() {
           lte: filterDateEnd,
         },
       },
-      // Ordena por competência; usa chargeNumber como desempate para parcelas (adiantamento pode igualar datas)
-      orderBy: [
-        { transactionDate: "desc" },
-        { chargeNumber: "asc" },
-      ],
+      // Ordena por competência; sem desempate adicional neste contexto
+      orderBy: [{ transactionDate: "desc" }],
     });
 
     // Map to payload compatible with existing UI expectations
