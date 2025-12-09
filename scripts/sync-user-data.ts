@@ -13,18 +13,20 @@ import { prisma } from "@/lib/prisma";
 import { SyncMode, SyncTrigger } from "@prisma/client";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
 
-function parseArgs() {
-  const args = process.argv.slice(2);
+type ExitFn = (code: number) => never;
+
+function parseArgs(args: string[]) {
   const userArg = args[0];
   return { userArg };
 }
 
-async function main() {
-  const { userArg } = parseArgs();
+export async function run(args = process.argv.slice(2), exitFn: ExitFn = process.exit) {
+  const { userArg } = parseArgs(args);
 
   if (!userArg) {
     console.error("Usage: npm run sync:user <user-id-or-email>");
-    process.exit(1);
+    exitFn(1);
+    return;
   }
 
   const user = await prisma.user.findFirst({
@@ -35,7 +37,8 @@ async function main() {
 
   if (!user) {
     console.error("User not found");
-    process.exit(1);
+    exitFn(1);
+    return;
   }
 
   console.log(`👤 Syncing user ${user.name || user.email || user.id}`);
@@ -56,7 +59,9 @@ async function main() {
   console.log("ℹ️  Poll status via GET /api/open-finance/sync/:jobId if needed.");
 }
 
-main().catch(err => {
-  console.error("❌ Sync failed:", err);
-  process.exit(1);
-});
+if (require.main === module) {
+  run().catch(err => {
+    console.error("❌ Sync failed:", err);
+    process.exit(1);
+  });
+}
