@@ -1,4 +1,4 @@
-import { performDailyTransactionSync } from "../cron-sync";
+import { enqueueDailyOpenFinanceSync } from "../cron-sync";
 import { SyncMode, SyncTrigger } from "@prisma/client";
 
 jest.mock("@/open-finance/enqueue-sync-job", () => ({
@@ -23,7 +23,7 @@ const Sentry = jest.requireMock("@sentry/nextjs");
 let logSpy: jest.SpyInstance;
 let errorSpy: jest.SpyInstance;
 
-describe("performDailyTransactionSync", () => {
+describe("enqueueDailyOpenFinanceSync", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
@@ -44,7 +44,7 @@ describe("performDailyTransactionSync", () => {
       .mockResolvedValueOnce({ jobId: "job-1", status: "PENDING", enqueued: true })
       .mockResolvedValueOnce({ jobId: "job-2", status: "PENDING", enqueued: false });
 
-    const summary = await performDailyTransactionSync();
+    const summary = await enqueueDailyOpenFinanceSync();
 
     expect(enqueueSyncJob).toHaveBeenNthCalledWith(1, {
       userId: "u1",
@@ -67,7 +67,7 @@ describe("performDailyTransactionSync", () => {
     prisma.user.findMany.mockResolvedValue([{ id: "u1", name: "User 1" }]);
     enqueueSyncJob.mockRejectedValue(new Error("boom"));
 
-    const summary = await performDailyTransactionSync();
+    const summary = await enqueueDailyOpenFinanceSync();
 
     expect(summary.status).toBe("completed");
     expect(summary.results).toEqual([
@@ -79,7 +79,7 @@ describe("performDailyTransactionSync", () => {
   it("returns status error when fetching users fails", async () => {
     prisma.user.findMany.mockRejectedValue(new Error("db down"));
 
-    const summary = await performDailyTransactionSync();
+    const summary = await enqueueDailyOpenFinanceSync();
 
     expect(summary.status).toBe("error");
     expect(Sentry.captureException).toHaveBeenCalled();

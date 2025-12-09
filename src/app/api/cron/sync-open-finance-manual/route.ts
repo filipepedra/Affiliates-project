@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import {
-  performDailyTransactionSync,
+  enqueueDailyOpenFinanceSync,
   syncUnifiedTransactionsForUsers,
 } from "@/lib/cron-sync";
 import { prisma } from "@/lib/prisma";
@@ -39,7 +39,7 @@ export async function POST() {
   );
 
   try {
-    const summary = await performDailyTransactionSync();
+    const summary = await enqueueDailyOpenFinanceSync();
 
     let unifiedTransactions;
 

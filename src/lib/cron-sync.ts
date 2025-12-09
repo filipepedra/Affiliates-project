@@ -18,8 +18,13 @@ export interface SyncSummary {
   usersWithNewTransactions: string[];
 }
 
-export async function performDailyTransactionSync(): Promise<SyncSummary> {
-  console.log("🔄 Starting daily transaction sync job (enqueue mode)...");
+const logTags =
+  "action=enqueue trigger=cron mode=INCREMENTAL scope=open_finance";
+
+export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
+  console.log(
+    `🔄 ${logTags} starting daily Open Finance sync enqueue job...`
+  );
   const startTime = Date.now();
   const syncResults: SyncResult[] = [];
 
@@ -36,7 +41,7 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
     });
 
     console.log(
-      `📊 Found ${usersWithActiveConsents.length} users with active consents (enqueueing jobs)`
+      `📊 ${logTags} users=${usersWithActiveConsents.length} active consents found; enqueueing jobs`
     );
 
     // Batch enqueue to avoid spikes
@@ -58,11 +63,9 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
               success: true,
             });
 
-            if (!result.enqueued) {
-              console.log(
-                `⏩ Sync job ${result.jobId} already ${result.status.toLowerCase()} for user ${user.id}`
-              );
-            }
+            console.log(
+              `✅ ${logTags} user=${user.id} enqueued=${result.enqueued} job=${result.jobId} status=${result.status}`
+            );
           } catch (error) {
             syncResults.push({
               userId: user.id,
@@ -70,7 +73,13 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
               success: false,
               error: error instanceof Error ? error.message : "enqueue failed",
             });
-            Sentry.captureException(error, { extra: { userId: user.id } });
+            Sentry.captureException(error, {
+              extra: { userId: user.id, tags: logTags },
+            });
+            console.error(
+              `❌ ${logTags} user=${user.id} enqueue failed:`,
+              error
+            );
           }
         })
       );
@@ -84,7 +93,7 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
       usersWithNewTransactions: [],
     };
   } catch (error) {
-    console.error("❌ Error during daily transaction sync (enqueue):", error);
+    console.error(`❌ ${logTags} fatal error while enqueueing daily job:`, error);
     Sentry.captureException(error);
     return {
       status: "error",

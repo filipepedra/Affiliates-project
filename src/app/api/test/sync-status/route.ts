@@ -96,8 +96,8 @@ export async function GET() {
       },
       environment: hasEnvConfig,
       endpoints: {
-        cronSync: "/api/cron/sync-transactions",
-        manualSync: "/api/cron/sync-transactions-manual",
+        cronSync: "/api/cron/sync-open-finance",
+        manualSync: "/api/cron/sync-open-finance-manual",
         statusCheck: "/api/test/sync-status",
       },
       nextScheduledRun: "Daily at 2:00 AM UTC",

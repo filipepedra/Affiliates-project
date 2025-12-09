@@ -239,7 +239,7 @@ export interface SyncAllAccountsResponse extends SyncSummary {
 // Sync all accounts
 export const syncAllAccounts = async () => {
   const response = await api.post<SyncAllAccountsResponse>(
-    "/cron/sync-transactions-manual"
+    "/cron/sync-open-finance-manual"
   );
   return response.data;
 };

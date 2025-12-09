@@ -25,6 +25,7 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - [x] (2025-12-09T15:10Z) Removed the `--inline` mode from the `sync-user` script, keeping only Inngest enqueue.
 - [x] (2025-12-09T15:40Z) Renamed trigger `MANUAL` to `CLIENT` to clarify jobs started from the client UI.
 - [x] (2025-12-09T17:05Z) Unificar os três entrypoints (rota, cron, script) via helper de enqueue que cria/reusa `syncJob` antes de publicar o evento Inngest, com trigger correto.
+- [x] (2025-12-09T18:45Z) Renomear função de cron para `enqueueDailyOpenFinanceSync`, ajustar rotas para `/sync-open-finance`, enriquecer logs com tags de contexto e atualizar testes/imports conforme novo nome.
 
 ## Surprises & Discoveries
 - P2002 em `SyncJob.dedupeKey` após torná-lo único; chamadas de sync repetidas/concurrentes criavam novo row em vez de reutilizar. Corrigido reaproveitando/atualizando o job existente e tratando corrida de criação.
@@ -82,6 +83,9 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - Decision: Introduzir helper único de enqueue (`enqueueSyncJob`) que cria ou reaproveita `syncJob` (dedupeKey = `userId:mode`), reseta status/step/progress/error/meta, seta trigger conforme origem (CLIENT/CRON/SCRIPT) e só então publica o evento Inngest para todos os entrypoints (rota, cron, script).  
   Rationale: impedir falha no pipeline por ausência do registro, garantir polling/deduplicação consistente em todas as origens e alinhar observabilidade.  
   Date/Author: 2025-12-09 / assistant.
+- Decision: Renomear a rotina de cron para `enqueueDailyOpenFinanceSync`, alinhar rotas para `/api/cron/sync-open-finance` e enriquecer logs com tags (`action=enqueue`, `trigger=cron`, `mode=incremental`, `scope=open_finance`), atualizando imports/testes para o novo nome.  
+  Rationale: refletir que o cron apenas enfileira (não processa inline), deixar claro o escopo amplo Open Finance e melhorar filtragem em observabilidade sem caminhos semânticos divergentes.  
+  Date/Author: 2025-12-09 / assistant.
 
 ## Outcomes & Retrospective
 - Pending completion.
@@ -107,6 +111,7 @@ Describe edits in order:
 8. Add Sentry instrumentation in routes and pipeline per Decision Log.
 9. Remover hooks diretos de sync (`use-sync-transactions`, `use-sync-credit-card-transactions`, stubs admin e wiring em `FinancesView`) para que apenas o pipeline seja usado no frontend.
 10. Tests: unit (pipeline mode decisions, progress mapping, dedupe), integration (API start/status with mocked Inngest enqueue), adjust existing tests if needed. Run `npm run lint` and `npm run test`.
+11. Renomear `performDailyTransactionSync` para `enqueueDailyOpenFinanceSync`, trocar rotas de cron para `/sync-open-finance`, enriquecer logs com tags de contexto e ajustar imports/testes para refletir o novo nome e escopo.
 
 ## Concrete Steps
 - Workdir: `/Users/thomasmachado/Github/worktrees/backend-sync`.
@@ -140,3 +145,4 @@ Describe edits in order:
 
 ---
 Revision note (2025-12-01): Reformatted into PLANS.md-compliant ExecPlan, adding living-document sections and decisions.
+Revision note (2025-12-09): Registrada decisão e passo para renomear o cron para `enqueueDailyOpenFinanceSync`, alterar rotas para `/sync-open-finance`, enriquecer logs com tags de contexto e alinhar imports/testes ao novo nome/escopo.

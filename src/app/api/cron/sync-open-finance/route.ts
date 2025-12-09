@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  performDailyTransactionSync,
+  enqueueDailyOpenFinanceSync,
   syncUnifiedTransactionsForUsers,
   type UnifiedTransactionsSyncSummary,
 } from "@/lib/cron-sync";
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   };
 
   try {
-    const summary = await performDailyTransactionSync();
+    const summary = await enqueueDailyOpenFinanceSync();
 
     if (summary.status === "error") {
       return NextResponse.json(
