@@ -87,7 +87,7 @@ export async function syncUserPipeline({
   jobId,
   userId,
   mode = SyncMode.AUTO,
-  trigger = SyncTrigger.MANUAL,
+  trigger = SyncTrigger.CLIENT,
 }: SyncUserPipelineInput) {
   Sentry.setTag("sync.jobId", jobId);
   Sentry.setTag("sync.userId", userId);

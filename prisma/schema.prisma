@@ -299,7 +299,7 @@ model SyncJob {
   step        String?
   progressPct Int            @default(0)
   mode        SyncMode       @default(AUTO)
-  trigger     SyncTrigger    @default(MANUAL)
+  trigger     SyncTrigger    @default(CLIENT)
   dedupeKey   String         @unique
   message     String?
   error       String?
@@ -422,7 +422,7 @@ enum SyncMode {
 }
 
 enum SyncTrigger {
-  MANUAL
+  CLIENT
   CRON
   SCRIPT
 }

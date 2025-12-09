@@ -57,7 +57,7 @@ export async function POST(request: Request) {
             step: null,
             progressPct: 0,
             mode,
-            trigger: SyncTrigger.MANUAL,
+            trigger: SyncTrigger.CLIENT,
             message: "Queued",
             error: null,
             meta: {},
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
             userId: dbUser.id,
             status: SyncJobStatus.PENDING,
             mode,
-            trigger: SyncTrigger.MANUAL,
+            trigger: SyncTrigger.CLIENT,
             dedupeKey,
             message: "Queued",
           },
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
         jobId: job.id,
         userId: dbUser.id,
         mode,
-        trigger: SyncTrigger.MANUAL,
+        trigger: SyncTrigger.CLIENT,
       },
     });
   } catch (error) {

@@ -23,6 +23,7 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - [ ] (pending) Outcomes & retrospective updated after implementation.
 - [x] (2025-12-09T00:00Z) Remover hooks de sync direto da UI (`use-sync-transactions`, `use-sync-credit-card-transactions`, stubs em modo admin) e seus usos, consolidando 100% do fluxo no pipeline Inngest.
 - [x] (2025-12-09T15:10Z) Removed the `--inline` mode from the `sync-user` script, keeping only Inngest enqueue.
+- [x] (2025-12-09T15:40Z) Renamed trigger `MANUAL` to `CLIENT` to clarify jobs started from the client UI.
 
 ## Surprises & Discoveries
 - P2002 em `SyncJob.dedupeKey` após torná-lo único; chamadas de sync repetidas/concurrentes criavam novo row em vez de reutilizar. Corrigido reaproveitando/atualizando o job existente e tratando corrida de criação.
@@ -31,13 +32,13 @@ After implementing this plan, a user’s transaction sync and categorization wil
 
 ## Decision Log
 - Decision: Use a single orchestrator `syncUserPipeline` in `src/open-finance` with helpers in the same module; Inngest event `open-finance/sync.requested` calls it.  
-  Rationale: keeps one code path for cron, script, and manual sync.  
+  Rationale: keeps one code path for cron, script, and client-triggered sync.  
   Date/Author: 2025-12-01 / assistant.
 - Decision: Dedupe by userId—if a job is pending/running, POST returns 200 with existing jobId; new job only when last is success/error/canceled.  
   Rationale: avoids duplicate work and conflicting writes.  
   Date/Author: 2025-12-01 / assistant.
-- Decision: Modes—front/manual `auto` (full on first sync, incremental later), cron `incremental`, script `sync-user` default `full`.  
-  Rationale: minimizes load while keeping backfill available and removes inline path to keep a single execution surface.  
+- Decision: Modes—front/client `auto` (full on first sync, incremental later), cron `incremental`, script `sync-user` default `full`.  
+  Rationale: minimizes load while keeping backfill available and keeps a single execution surface.  
   Date/Author: 2025-12-01 / assistant.
 - Decision: Inngest required; if unavailable, start endpoint returns 503 (no inline fallback).  
   Rationale: avoids inconsistent paths and keeps retries/observability consistent.  
@@ -71,6 +72,9 @@ After implementing this plan, a user’s transaction sync and categorization wil
   Date/Author: 2025-12-09 / assistant.
 - Decision: Remove the `--inline` mode from `scripts/sync-user` to simplify and keep a single execution path (Inngest) with consistent retries/observability.  
   Rationale: avoid logic bifurcation and behavioral differences between inline and worker.  
+  Date/Author: 2025-12-09 / assistant.
+- Decision: Rename trigger `MANUAL` to `CLIENT` to clarify when a job was started from the client UI (vs cron or script).  
+  Rationale: clearer observability and tagging for job origin.  
   Date/Author: 2025-12-09 / assistant.
 
 ## Outcomes & Retrospective

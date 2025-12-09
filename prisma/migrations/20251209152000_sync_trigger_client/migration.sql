@@ -1,2 +1,5 @@
--- Add CLIENT as a new enum value. Follow-up migration will update defaults and remove MANUAL.
-ALTER TYPE "SyncTrigger" ADD VALUE IF NOT EXISTS 'CLIENT';
+-- Rename SyncTrigger value from MANUAL to CLIENT and update default.
+
+ALTER TYPE "SyncTrigger" RENAME VALUE 'MANUAL' TO 'CLIENT';
+
+ALTER TABLE "SyncJob" ALTER COLUMN "trigger" SET DEFAULT 'CLIENT';

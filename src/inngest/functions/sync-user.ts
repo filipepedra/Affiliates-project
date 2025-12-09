@@ -31,13 +31,13 @@ export const syncUser = inngest.createFunction(
     Sentry.setTag("sync.jobId", jobId);
     Sentry.setTag("sync.userId", userId);
     Sentry.setTag("sync.mode", mode ?? SyncMode.AUTO);
-    Sentry.setTag("sync.trigger", trigger ?? SyncTrigger.MANUAL);
+    Sentry.setTag("sync.trigger", trigger ?? SyncTrigger.CLIENT);
 
     await syncUserPipeline({
       jobId,
       userId,
       mode: mode ?? SyncMode.AUTO,
-      trigger: trigger ?? SyncTrigger.MANUAL,
+      trigger: trigger ?? SyncTrigger.CLIENT,
     });
 
     return { ok: true };
