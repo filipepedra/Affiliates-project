@@ -1,8 +1,7 @@
 import { prisma } from "./prisma";
 import { ConsentStatus, SyncMode, SyncTrigger } from "@prisma/client";
-import { inngest } from "@/inngest/client";
 import * as Sentry from "@sentry/nextjs";
-import { randomUUID } from "node:crypto";
+import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
 
 export interface SyncResult {
   userId: string;
@@ -47,17 +46,23 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
       await Promise.all(
         batch.map(async user => {
           try {
-            const jobId = randomUUID();
-            await inngest.send({
-              name: "open-finance/sync.requested",
-              data: {
-                jobId,
-                userId: user.id,
-                mode: SyncMode.INCREMENTAL,
-                trigger: SyncTrigger.CRON,
-              },
+            const result = await enqueueSyncJob({
+              userId: user.id,
+              mode: SyncMode.INCREMENTAL,
+              trigger: SyncTrigger.CRON,
             });
-            syncResults.push({ userId: user.id, userName: user.name, success: true });
+
+            syncResults.push({
+              userId: user.id,
+              userName: user.name,
+              success: true,
+            });
+
+            if (!result.enqueued) {
+              console.log(
+                `⏩ Sync job ${result.jobId} already ${result.status.toLowerCase()} for user ${user.id}`
+              );
+            }
           } catch (error) {
             syncResults.push({
               userId: user.id,

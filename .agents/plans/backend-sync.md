@@ -19,16 +19,19 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - [x] (2025-12-01T20:25Z) Add Sentry breadcrumbs/tags (jobId, userId, step, mode, trigger) and error capture in pipeline and routes. (Added navigation hook in instrumentation-client, guarded Inngest PUT handler to avoid parse errors.)
 - [x] (2025-12-08T19:05Z) Prisma/schema/migrations alinhados com prod; `SyncJob.dedupeKey` marcado como `@unique`, migration extra removida, Prisma Client regenerado, `prisma migrate status` ok.
 - [x] (2025-12-08T19:20Z) POST `/api/open-finance/sync` agora gera `id` (randomUUID) e reaproveita/atualiza `SyncJob` por `dedupeKey`, evitando P2002 em chamadas concorrentes/repetidas.
-- [ ] (pending) Tests: unit for pipeline decisions/progress, integration for routes + mock Inngest; run linters/tests.
+- [ ] (2025-12-09T17:30Z) Tests: adicionados unitários para `enqueueSyncJob` (dedupe, P2002, erro de enqueue) e integração do `performDailyTransactionSync` com helper mockado; suite completa ainda falha por issues pré-existentes (ESM `decode-uri-component` via `query-string` em api/consents e `use-bank-connection` JSX parsing). Lint/tests gerais pendentes.
 - [ ] (pending) Outcomes & retrospective updated after implementation.
 - [x] (2025-12-09T00:00Z) Remover hooks de sync direto da UI (`use-sync-transactions`, `use-sync-credit-card-transactions`, stubs em modo admin) e seus usos, consolidando 100% do fluxo no pipeline Inngest.
 - [x] (2025-12-09T15:10Z) Removed the `--inline` mode from the `sync-user` script, keeping only Inngest enqueue.
 - [x] (2025-12-09T15:40Z) Renamed trigger `MANUAL` to `CLIENT` to clarify jobs started from the client UI.
+- [x] (2025-12-09T17:05Z) Unificar os três entrypoints (rota, cron, script) via helper de enqueue que cria/reusa `syncJob` antes de publicar o evento Inngest, com trigger correto.
 
 ## Surprises & Discoveries
 - P2002 em `SyncJob.dedupeKey` após torná-lo único; chamadas de sync repetidas/concurrentes criavam novo row em vez de reutilizar. Corrigido reaproveitando/atualizando o job existente e tratando corrida de criação.
 - Consents com scopes só de cartão ou só de conta estavam sendo usados para todos os endpoints, resultando em `PERMISSOES_INVALIDAS` nos chamados de contas/cartões. Falta de filtro por permissões mínimas no pipeline.
 - serializeConsent removia `consentId`, retornando apenas `id/urn`; pipeline lia `consent.consentId` e passava `undefined` ao token manager, gerando tokens `consent:undefined` e `PERMISSOES_INVALIDAS`.
+- Cron diário e script CLI enfileiravam eventos sem criar `syncJob`; o pipeline falhava no `prisma.syncJob.update` inicial e o polling não encontrava status para esses jobs. (Descoberto ao revisar dedupe/trigger por entrada.)
+- Suite de testes completa falha por problemas anteriores: `query-string`/`decode-uri-component` não transpilado em testes de API (`api.test.ts`, `/consents/create`) e parsing JSX em `use-bank-connection.test.tsx`. Novos testes do helper/cron passam isoladamente.
 
 ## Decision Log
 - Decision: Use a single orchestrator `syncUserPipeline` in `src/open-finance` with helpers in the same module; Inngest event `open-finance/sync.requested` calls it.  
@@ -76,6 +79,9 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - Decision: Rename trigger `MANUAL` to `CLIENT` to clarify when a job was started from the client UI (vs cron or script).  
   Rationale: clearer observability and tagging for job origin.  
   Date/Author: 2025-12-09 / assistant.
+- Decision: Introduzir helper único de enqueue (`enqueueSyncJob`) que cria ou reaproveita `syncJob` (dedupeKey = `userId:mode`), reseta status/step/progress/error/meta, seta trigger conforme origem (CLIENT/CRON/SCRIPT) e só então publica o evento Inngest para todos os entrypoints (rota, cron, script).  
+  Rationale: impedir falha no pipeline por ausência do registro, garantir polling/deduplicação consistente em todas as origens e alinhar observabilidade.  
+  Date/Author: 2025-12-09 / assistant.
 
 ## Outcomes & Retrospective
 - Pending completion.
@@ -93,9 +99,10 @@ Describe edits in order:
 1. Add Prisma model `sync_jobs` with fields described in Context; run migration. Ensure idempotent re-run.
 2. Implement `src/open-finance/syncUserPipeline.ts`: orchestrate steps (consents, accounts, account tx, cards, bills, card tx, unified, enqueue categorization). Handle mode auto/full/incremental per account/card using last sync/update; update `sync_jobs` per step with progressPct and meta counts; Sentry breadcrumbs/errors; dedupe/lock.
 3. Add Inngest function `open-finance/sync.requested` that receives `jobId`, `userId`, `mode`, `trigger`; calls pipeline; per-user concurrency; retries with backoff; marks job success/error/finishedAt.
-4. Create API routes `src/app/api/open-finance/sync/route.ts` (POST) to dedupe/create job, enqueue event, return jobId with 201 or 200; handles Inngest unavailability with 503. Add `src/app/api/open-finance/sync/[jobId]/route.ts` (GET) returning status/step/progress/meta/error from `sync_jobs`.
-5. Update cron job to enqueue events for authorized users in batches (e.g., 20 users/min) with mode incremental, respecting concurrency limit.
-6. Update `scripts/sync-user` to enqueue event by default (mode full), printing jobId (no inline mode).
+4. Extrair helper reutilizável `enqueueSyncJob({ userId, mode, trigger })` (provavelmente em `src/lib/open-finance/enqueue-sync-job.ts` ou similar) que calcula dedupeKey, cria ou reaproveita `syncJob` resetando status/step/progress/error/meta, seta trigger/mode, trata P2002, e em seguida publica o evento Inngest com `{ jobId, userId, mode, trigger }`.
+5. Usar o helper na rota `src/app/api/open-finance/sync/route.ts` no lugar da lógica inline atual.
+6. Usar o helper no cron `src/lib/cron-sync.ts` antes de enviar eventos, preservando modo incremental e limites/batches.
+7. Usar o helper no script CLI `scripts/sync-user-data.ts`, mantendo apenas o modo enqueue e tags corretas de trigger.
 7. Refactor home page: replace client orchestration with call to POST start sync (unless admin dev skip), store jobId, poll status via GET, drive existing progress bar and toasts using returned step/progress/meta; remove redundant effects/hooks accordingly.
 8. Add Sentry instrumentation in routes and pipeline per Decision Log.
 9. Remover hooks diretos de sync (`use-sync-transactions`, `use-sync-credit-card-transactions`, stubs admin e wiring em `FinancesView`) para que apenas o pipeline seja usado no frontend.
