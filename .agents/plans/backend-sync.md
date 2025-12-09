@@ -21,6 +21,7 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - [x] (2025-12-08T19:20Z) POST `/api/open-finance/sync` agora gera `id` (randomUUID) e reaproveita/atualiza `SyncJob` por `dedupeKey`, evitando P2002 em chamadas concorrentes/repetidas.
 - [ ] (pending) Tests: unit for pipeline decisions/progress, integration for routes + mock Inngest; run linters/tests.
 - [ ] (pending) Outcomes & retrospective updated after implementation.
+- [x] (2025-12-09T00:00Z) Remover hooks de sync direto da UI (`use-sync-transactions`, `use-sync-credit-card-transactions`, stubs em modo admin) e seus usos, consolidando 100% do fluxo no pipeline Inngest.
 
 ## Surprises & Discoveries
 - P2002 em `SyncJob.dedupeKey` após torná-lo único; chamadas de sync repetidas/concurrentes criavam novo row em vez de reutilizar. Corrigido reaproveitando/atualizando o job existente e tratando corrida de criação.
@@ -64,6 +65,9 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - Decision: Incluir `consentId`/`consentIdUrn` no `serializeConsent` para manter compatibilidade com pipeline/backend que espera `consent.consentId`.  
   Rationale: evitar tokens com `consent:undefined` e erros de permissão.  
   Date/Author: 2025-12-08 / assistant.
+- Decision: Eliminar caminhos de sincronização direta via hooks (`use-sync-transactions`, `use-sync-credit-card-transactions`) e deixar apenas o pipeline Inngest acionado pelo `useSyncJob`/cron/script.  
+  Rationale: reduzir código morto, evitar divergência de lógica e garantir um único path de sync observável.  
+  Date/Author: 2025-12-09 / assistant.
 
 ## Outcomes & Retrospective
 - Pending completion.
@@ -86,7 +90,8 @@ Describe edits in order:
 6. Update `scripts/sync-user` to enqueue event by default (mode full), printing jobId; add `--inline` flag to call pipeline directly for debug.
 7. Refactor home page: replace client orchestration with call to POST start sync (unless admin dev skip), store jobId, poll status via GET, drive existing progress bar and toasts using returned step/progress/meta; remove redundant effects/hooks accordingly.
 8. Add Sentry instrumentation in routes and pipeline per Decision Log.
-9. Tests: unit (pipeline mode decisions, progress mapping, dedupe), integration (API start/status with mocked Inngest enqueue), adjust existing tests if needed. Run `npm run lint` and `npm run test`.
+9. Remover hooks diretos de sync (`use-sync-transactions`, `use-sync-credit-card-transactions`, stubs admin e wiring em `FinancesView`) para que apenas o pipeline seja usado no frontend.
+10. Tests: unit (pipeline mode decisions, progress mapping, dedupe), integration (API start/status with mocked Inngest enqueue), adjust existing tests if needed. Run `npm run lint` and `npm run test`.
 
 ## Concrete Steps
 - Workdir: `/Users/thomasmachado/Github/worktrees/backend-sync`.

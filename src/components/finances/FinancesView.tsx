@@ -8,7 +8,6 @@ import {
   getCategoryColors,
   getCategoryIcon,
 } from "@/components/category-list";
-import { Progress } from "@/components/ui/progress";
 import {
   Drawer,
   DrawerClose,
@@ -24,8 +23,6 @@ import {
 } from "@/hooks/use-unified-transactions";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useCreditCards } from "@/hooks/use-credit-cards";
-import { useSyncCreditCardTransactions } from "@/hooks/use-sync-credit-card-transactions";
-import { useSyncTransactions } from "@/hooks/use-sync-transactions";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
 import { useCategoryTransactions } from "@/hooks/use-category-transactions";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
@@ -50,10 +47,6 @@ import {
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
-type UseSyncTransactionsHook = () => ReturnType<typeof useSyncTransactions>;
-type UseSyncCreditCardTransactionsHook = () => ReturnType<
-  typeof useSyncCreditCardTransactions
->;
 type UseAllTransactionsHook = () => ReturnType<typeof useAllTransactions>;
 type UseUnifiedTransactionsHook = (
   type: Parameters<typeof useUnifiedTransactions>[0]
@@ -77,8 +70,6 @@ type ChartDataItem = {
 export interface FinancesViewHooks {
   useAccounts: UseAccountsHook;
   useCreditCards: UseCreditCardsHook;
-  useSyncTransactions: UseSyncTransactionsHook;
-  useSyncCreditCardTransactions: UseSyncCreditCardTransactionsHook;
   useAllTransactions: UseAllTransactionsHook;
   useUnifiedTransactions: UseUnifiedTransactionsHook;
   useUnifiedTransactionsForMonth: UseUnifiedTransactionsForMonthHook;
@@ -88,8 +79,6 @@ export interface FinancesViewHooks {
 const defaultHooks: FinancesViewHooks = {
   useAccounts,
   useCreditCards,
-  useSyncTransactions,
-  useSyncCreditCardTransactions,
   useAllTransactions,
   useUnifiedTransactions,
   useUnifiedTransactionsForMonth,
@@ -104,8 +93,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const {
     useAccounts: useAccountsHook,
     useCreditCards: useCreditCardsHook,
-    useSyncTransactions: useSyncTransactionsHook,
-    useSyncCreditCardTransactions: useSyncCreditCardTransactionsHook,
     useAllTransactions: useAllTransactionsHook,
     useUnifiedTransactions: useUnifiedTransactionsHook,
     useUnifiedTransactionsForMonth: useUnifiedTransactionsForMonthHook,
@@ -117,10 +104,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
   const { accounts } = useAccountsHook();
   const { creditCards, isLoadingCreditCards } = useCreditCardsHook();
-  const { isSyncingTransactions, completedTransactions } =
-    useSyncTransactionsHook();
-  const { isSyncingCreditCardTransactions, completedCreditCardTransactions } =
-    useSyncCreditCardTransactionsHook();
   const { allTransactions } = useAllTransactionsHook();
   const { user } = useCurrentUser();
   const monthStartDay = user?.monthStartDay || 1;
@@ -352,12 +335,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     );
   }, [selectedIncomeCategories]);
 
-  const totalSyncs = (accounts?.length ?? 0) + (creditCards?.length ?? 0);
-  const completedSyncs =
-    completedTransactions.size + completedCreditCardTransactions.size;
-  const progress =
-    totalSyncs > 0 ? (completedSyncs / totalSyncs || 0.1) * 100 : 0;
-
   const handleViewChange = (
     view: "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
   ) => {
@@ -549,10 +526,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
               <X className="h-6 w-6 text-black" />
             </button>
           </div>
-        )}
-
-        {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
-          <Progress value={progress} className="w-full" />
         )}
 
         {currentView === "financas" ? (

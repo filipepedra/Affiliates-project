@@ -88,22 +88,6 @@ export function useAdminFinancesHooks(
           selectedUserId,
           selectedUserMonthStartDay
         ),
-      useSyncTransactions: () => ({
-        syncTransactions: async () => undefined,
-        sync1YearTransactions: async () => undefined,
-        isSyncingTransactions: false,
-        syncingTransactions: new Set<string>(),
-        completedTransactions: new Set<string>(),
-        resetSyncingTransactions: () => {},
-      }),
-      useSyncCreditCardTransactions: () => ({
-        syncCreditCardTransactions: async () => undefined,
-        sync1YearCreditCardTransactions: async () => undefined,
-        isSyncingCreditCardTransactions: false,
-        syncingCreditCardTransactions: new Set<string>(),
-        completedCreditCardTransactions: new Set<string>(),
-        resetSyncingCreditCardTransactions: () => {},
-      }),
     }),
     [selectedUserId, selectedUserMonthStartDay]
   );
