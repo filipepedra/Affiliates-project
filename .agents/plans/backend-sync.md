@@ -22,6 +22,7 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - [ ] (pending) Tests: unit for pipeline decisions/progress, integration for routes + mock Inngest; run linters/tests.
 - [ ] (pending) Outcomes & retrospective updated after implementation.
 - [x] (2025-12-09T00:00Z) Remover hooks de sync direto da UI (`use-sync-transactions`, `use-sync-credit-card-transactions`, stubs em modo admin) e seus usos, consolidando 100% do fluxo no pipeline Inngest.
+- [x] (2025-12-09T15:10Z) Removed the `--inline` mode from the `sync-user` script, keeping only Inngest enqueue.
 
 ## Surprises & Discoveries
 - P2002 em `SyncJob.dedupeKey` após torná-lo único; chamadas de sync repetidas/concurrentes criavam novo row em vez de reutilizar. Corrigido reaproveitando/atualizando o job existente e tratando corrida de criação.
@@ -35,8 +36,8 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - Decision: Dedupe by userId—if a job is pending/running, POST returns 200 with existing jobId; new job only when last is success/error/canceled.  
   Rationale: avoids duplicate work and conflicting writes.  
   Date/Author: 2025-12-01 / assistant.
-- Decision: Modes—front/manual `auto` (full on first sync, incremental later), cron `incremental`, script `sync-user` default `full`, optional `--inline` for debug.  
-  Rationale: minimizes load while keeping backfill available.  
+- Decision: Modes—front/manual `auto` (full on first sync, incremental later), cron `incremental`, script `sync-user` default `full`.  
+  Rationale: minimizes load while keeping backfill available and removes inline path to keep a single execution surface.  
   Date/Author: 2025-12-01 / assistant.
 - Decision: Inngest required; if unavailable, start endpoint returns 503 (no inline fallback).  
   Rationale: avoids inconsistent paths and keeps retries/observability consistent.  
@@ -68,6 +69,9 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - Decision: Eliminar caminhos de sincronização direta via hooks (`use-sync-transactions`, `use-sync-credit-card-transactions`) e deixar apenas o pipeline Inngest acionado pelo `useSyncJob`/cron/script.  
   Rationale: reduzir código morto, evitar divergência de lógica e garantir um único path de sync observável.  
   Date/Author: 2025-12-09 / assistant.
+- Decision: Remove the `--inline` mode from `scripts/sync-user` to simplify and keep a single execution path (Inngest) with consistent retries/observability.  
+  Rationale: avoid logic bifurcation and behavioral differences between inline and worker.  
+  Date/Author: 2025-12-09 / assistant.
 
 ## Outcomes & Retrospective
 - Pending completion.
@@ -78,7 +82,7 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - New storage: Prisma model `sync_jobs` will track job status, step, progressPct, mode, trigger, meta counts, error, timestamps; indices on `userId`, `status`, `createdAt`.
 - Inngest is already configured (`src/inngest/client.ts`); new function `open-finance/sync.requested` will run the pipeline with per-user concurrency.
 - Cron runs every 2 days (existing cadence) and will enqueue events instead of bespoke logic.
-- Script `scripts/sync-user` exists; will enqueue event by default, with `--inline` to run pipeline directly for debug.
+- Script `scripts/sync-user` exists; enqueues by default (no inline mode).
 
 ## Plan of Work
 Describe edits in order:
@@ -87,7 +91,7 @@ Describe edits in order:
 3. Add Inngest function `open-finance/sync.requested` that receives `jobId`, `userId`, `mode`, `trigger`; calls pipeline; per-user concurrency; retries with backoff; marks job success/error/finishedAt.
 4. Create API routes `src/app/api/open-finance/sync/route.ts` (POST) to dedupe/create job, enqueue event, return jobId with 201 or 200; handles Inngest unavailability with 503. Add `src/app/api/open-finance/sync/[jobId]/route.ts` (GET) returning status/step/progress/meta/error from `sync_jobs`.
 5. Update cron job to enqueue events for authorized users in batches (e.g., 20 users/min) with mode incremental, respecting concurrency limit.
-6. Update `scripts/sync-user` to enqueue event by default (mode full), printing jobId; add `--inline` flag to call pipeline directly for debug.
+6. Update `scripts/sync-user` to enqueue event by default (mode full), printing jobId (no inline mode).
 7. Refactor home page: replace client orchestration with call to POST start sync (unless admin dev skip), store jobId, poll status via GET, drive existing progress bar and toasts using returned step/progress/meta; remove redundant effects/hooks accordingly.
 8. Add Sentry instrumentation in routes and pipeline per Decision Log.
 9. Remover hooks diretos de sync (`use-sync-transactions`, `use-sync-credit-card-transactions`, stubs admin e wiring em `FinancesView`) para que apenas o pipeline seja usado no frontend.
@@ -106,7 +110,7 @@ Describe edits in order:
 ## Validation and Acceptance
 - Start dev server (`npm run dev`), log in as a regular user, trigger sync from home; expect POST to return jobId, polling endpoint shows progressing steps; upon completion, unified transactions appear and categorization enqueued/completed; progress bar reflects server status.
 - Cron: after a scheduled run, `sync_jobs` entries for users appear with status success; no duplicate running jobs per user.
-- Script: `npm run sync:user -- --user <id>` returns a jobId; `--inline` prints step progress and completes inline.
+- Script: `npm run sync:user -- --user <id>` returns a jobId; there is no inline execution.
 - Tests: `npm run test` passes; new tests cover pipeline decisions and API behavior; `npm run lint` passes.
 - Errors surface in Sentry with tags (jobId, userId, step, mode, trigger) on failures.
 
