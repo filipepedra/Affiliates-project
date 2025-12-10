@@ -9,7 +9,7 @@ import {
 } from "@/open-finance/api";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import { serializeConsent } from "@/lib/serializers";
-import { isAfter, subMonths, format } from "date-fns";
+import { isAfter, subMonths, subDays, format } from "date-fns";
 import {
   ConsentStatus,
   TransactionPersonType,
@@ -51,6 +51,16 @@ const CREDIT_CARD_PERMISSIONS_REQUIRED = [
   "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
   "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
 ] as const;
+
+function startOfUtcDay(date: Date) {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+function isFresh(lastSync: Date | null, freshnessDays: number) {
+  if (!lastSync) return false;
+  const threshold = subDays(startOfUtcDay(new Date()), freshnessDays);
+  return startOfUtcDay(new Date(lastSync)) > threshold;
+}
 
 function hasRequiredPermissions(consent: ApiConsent, required: readonly string[]) {
   const consentPerms = consent.permissions ?? [];
@@ -236,43 +246,71 @@ export async function syncAccountsForUser(approvedConsents: ApiConsent[], userId
 
 export async function syncAccountTransactions(
   accounts: SyncedAccount[],
-  mode: SyncMode
+  opts: { freshnessDays?: number } = {}
 ) {
   let totalSynced = 0;
   let totalFailed = 0;
+  const freshnessDays = opts.freshnessDays ?? 6;
+  const modes: Record<string, "incremental" | "full" | "fallback_full"> = {};
+  let observedMode: SyncMode | null = null;
 
   for (const account of accounts) {
     try {
-      const full = mode === SyncMode.FULL || !account.lastTransactionUpdate;
-      const fromDate = full
-        ? subMonths(new Date(), 12)
-        : account.lastTransactionUpdate || subMonths(new Date(), 12);
-      const toDate = new Date();
-      const fromBookingDate = format(fromDate, "yyyy-MM-dd");
-      const toBookingDate = format(toDate, "yyyy-MM-dd");
-
+      const fresh = isFresh(account.lastTransactionSync, freshnessDays);
       let allTransactions: ApiAccountTransaction[] = [];
-      let nextLink: string | undefined = undefined;
-      let hasMore = true;
+      let modeUsed: "incremental" | "full" | "fallback_full" = fresh
+        ? "incremental"
+        : "full";
 
-      while (hasMore) {
-        const searchParams = !nextLink
-          ? new URLSearchParams({ fromBookingDate, toBookingDate })
-          : undefined;
-
-        const response = await accountsApi.getTransactions(
-          account.consentId,
-          account.accountId,
-          searchParams,
-          nextLink
-        );
-
-        allTransactions = allTransactions.concat(response.data);
-        nextLink = response.links?.next;
-        hasMore = !!nextLink;
+      if (fresh) {
+        try {
+          const response = await accountsApi.getTransactionsCurrent(
+            account.consentId,
+            account.accountId
+          );
+          allTransactions = response.data ?? [];
+        } catch (error) {
+          console.warn(
+            `transactions-current failed for account ${account.accountId}, falling back to full`,
+            error
+          );
+          modeUsed = "fallback_full";
+        }
       }
 
-      const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(allTransactions);
+      if (!fresh || modeUsed === "fallback_full") {
+        const fromDate =
+          account.lastTransactionUpdate || subMonths(new Date(), 12);
+        const toDate = new Date();
+        const fromBookingDate = format(fromDate, "yyyy-MM-dd");
+        const toBookingDate = format(toDate, "yyyy-MM-dd");
+
+        let nextLink: string | undefined = undefined;
+        let hasMore = true;
+
+        while (hasMore) {
+          const searchParams = !nextLink
+            ? new URLSearchParams({ fromBookingDate, toBookingDate })
+            : undefined;
+
+          const response = await accountsApi.getTransactions(
+            account.consentId,
+            account.accountId,
+            searchParams,
+            nextLink
+          );
+
+          allTransactions = allTransactions.concat(response.data);
+          nextLink = response.links?.next;
+          hasMore = !!nextLink;
+        }
+        if (modeUsed === "incremental") {
+          modeUsed = "full";
+        }
+      }
+
+      const latestTransactionDateTimeMs =
+        getLatestTransactionTimestampMs(allTransactions);
       const transactionIds = allTransactions.map(t => t.transactionId);
       let newTransactionsCount = 0;
       if (transactionIds.length > 0) {
@@ -324,18 +362,28 @@ export async function syncAccountTransactions(
         where: { accountId: account.accountId },
         data: {
           lastTransactionSync: new Date(),
-          ...(newTransactionsCount > 0 && shouldAdvanceLastTransactionUpdate
+          ...(newTransactionsCount > 0 && shouldAdvanceLastTransactionUpdate && latestTransactionDateTimeMs
             ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
             : {}),
         },
       });
+
+      modes[account.accountId] = modeUsed;
+      if (!observedMode || modeUsed.includes("full")) {
+        observedMode = modeUsed.includes("full") ? SyncMode.FULL : SyncMode.INCREMENTAL;
+      }
     } catch (error) {
       console.error(`Error syncing transactions for account ${account.accountId}:`, error);
       totalFailed++;
     }
   }
 
-  return { synced: totalSynced, failed: totalFailed };
+  return {
+    synced: totalSynced,
+    failed: totalFailed,
+    modes,
+    observedMode: observedMode ?? SyncMode.INCREMENTAL,
+  };
 }
 
 export async function syncCreditCardsForUser(approvedConsents: ApiConsent[], userId: string) {
@@ -455,45 +503,110 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
   return { synced, failed };
 }
 
+async function fetchBillTransactions(card: SyncedCreditCard) {
+  const billTransactions: ApiCreditCardTransaction[] = [];
+  for (const billId of card.billIds) {
+    try {
+      const txs = await creditCardsApi.getBillTransactions(
+        card.consentId,
+        card.creditCardAccountId,
+        billId
+      );
+      billTransactions.push(...txs);
+    } catch (error) {
+      console.warn(
+        `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
+        error
+      );
+    }
+  }
+  return billTransactions;
+}
+
 export async function syncCreditCardTransactions(
   creditCards: SyncedCreditCard[],
-  mode: SyncMode
+  opts: { freshnessDays?: number } = {}
 ) {
   let synced = 0;
   let failed = 0;
+  const freshnessDays = opts.freshnessDays ?? 6;
+  const modes: Record<string, string> = {};
+  const fallbacks: Record<string, string> = {};
+  let observedMode: SyncMode | null = null;
 
   for (const card of creditCards) {
     try {
-      const full = mode === SyncMode.FULL || !card.lastTransactionUpdate;
-      const fromDate = full
-        ? subMonths(new Date(), 12)
-        : card.lastTransactionUpdate || subMonths(new Date(), 12);
-      const toDate = new Date();
-      const fromBookingDate = format(fromDate, "yyyy-MM-dd");
-      const toBookingDate = format(toDate, "yyyy-MM-dd");
-
+      const fresh = isFresh(card.lastTransactionSync, freshnessDays);
       let allTransactions: ApiCreditCardTransaction[] = [];
-      let nextLink: string | undefined = undefined;
-      let hasMore = true;
+      let modeUsed: string = fresh ? "incremental" : "full";
 
-      while (hasMore) {
-        const searchParams = !nextLink
-          ? new URLSearchParams({ fromBookingDate, toBookingDate })
-          : undefined;
-
-        const response = await creditCardsApi.getAllTransactions(
-          card.consentId,
-          card.creditCardAccountId,
-          searchParams,
-          nextLink
-        );
-
-        allTransactions = allTransactions.concat(response.data);
-        nextLink = response.links?.next;
-        hasMore = !!nextLink;
+      if (fresh) {
+        try {
+          const response = await creditCardsApi.getCurrentTransactions(
+            card.consentId,
+            card.creditCardAccountId
+          );
+          allTransactions = response.data ?? [];
+          if (allTransactions.length === 0 && card.billIds.length > 0) {
+            const billTransactions = await fetchBillTransactions(card);
+            if (billTransactions.length > 0) {
+              allTransactions = billTransactions;
+              modeUsed = "incremental_bills";
+              fallbacks[card.creditCardAccountId] = "current_empty_bills_fallback";
+            }
+          }
+        } catch (error) {
+          fallbacks[card.creditCardAccountId] = "current_error";
+          console.warn(
+            `transactions-current failed for card ${card.creditCardAccountId}, trying bills/full`,
+            error
+          );
+        }
       }
 
-      const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(allTransactions);
+      if (!fresh || allTransactions.length === 0 || fallbacks[card.creditCardAccountId] === "current_error") {
+        // Try bills first when coming from incremental path
+        if (fresh && allTransactions.length === 0 && card.billIds.length > 0) {
+          const billTransactions = await fetchBillTransactions(card);
+          if (billTransactions.length > 0) {
+            allTransactions = billTransactions;
+            modeUsed = "incremental_bills";
+            fallbacks[card.creditCardAccountId] = "current_error_bills_fallback";
+          }
+        }
+
+        if (allTransactions.length === 0) {
+          modeUsed = fresh ? "fallback_full" : "full";
+          const fromDate =
+            card.lastTransactionUpdate || subMonths(new Date(), 12);
+          const toDate = new Date();
+          const fromBookingDate = format(fromDate, "yyyy-MM-dd");
+          const toBookingDate = format(toDate, "yyyy-MM-dd");
+
+          let nextLink: string | undefined = undefined;
+          let hasMore = true;
+
+          while (hasMore) {
+            const searchParams = !nextLink
+              ? new URLSearchParams({ fromBookingDate, toBookingDate })
+              : undefined;
+
+            const response = await creditCardsApi.getAllTransactions(
+              card.consentId,
+              card.creditCardAccountId,
+              searchParams,
+              nextLink
+            );
+
+            allTransactions = allTransactions.concat(response.data);
+            nextLink = response.links?.next;
+            hasMore = !!nextLink;
+          }
+        }
+      }
+
+      const latestTransactionDateTimeMs =
+        getLatestTransactionTimestampMs(allTransactions);
       const transactionIds = allTransactions.map(t => t.transactionId);
       let newTransactionsCount = 0;
       if (transactionIds.length > 0) {
@@ -506,13 +619,26 @@ export async function syncCreditCardTransactions(
       }
 
       for (const apiTransaction of allTransactions) {
+        if (!apiTransaction.amount || apiTransaction.amount.amount === undefined) {
+          console.warn(
+            `Skipping credit card transaction ${apiTransaction.transactionId} for card ${card.creditCardAccountId}: missing amount`
+          );
+          continue;
+        }
+
         const data = {
           creditCardAccountId: card.creditCardAccountId,
           brandName: apiTransaction.brandName,
           companyCnpj: apiTransaction.companyCnpj,
+          identificationNumber: apiTransaction.identificationNumber,
           transactionName: apiTransaction.transactionName,
-          amount: parseFloat(apiTransaction.transactionAmount.amount),
-          currency: apiTransaction.transactionAmount.currency,
+          amount: parseFloat(apiTransaction.amount.amount),
+          currency: apiTransaction.amount.currency,
+          brazilianAmount: parseFloat(
+            apiTransaction.brazilianAmount?.amount ?? apiTransaction.amount.amount
+          ),
+          brazilianAmountCurrency:
+            apiTransaction.brazilianAmount?.currency ?? apiTransaction.amount.currency,
           transactionDateTime: new Date(apiTransaction.transactionDateTime),
           creditDebitType: apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
           billId: apiTransaction.billId ?? null,
@@ -544,11 +670,16 @@ export async function syncCreditCardTransactions(
         where: { creditCardAccountId: card.creditCardAccountId },
         data: {
           lastTransactionSync: new Date(),
-          ...(newTransactionsCount > 0 && shouldAdvanceLastTransactionUpdate
+          ...(newTransactionsCount > 0 && shouldAdvanceLastTransactionUpdate && latestTransactionDateTimeMs
             ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
             : {}),
         },
       });
+
+      modes[card.creditCardAccountId] = modeUsed;
+      if (!observedMode || modeUsed.includes("full")) {
+        observedMode = modeUsed.includes("full") ? SyncMode.FULL : SyncMode.INCREMENTAL;
+      }
     } catch (error) {
       console.error(
         `Error syncing credit card transactions for account ${card.creditCardAccountId}:`,
@@ -558,5 +689,5 @@ export async function syncCreditCardTransactions(
     }
   }
 
-  return { synced, failed };
+  return { synced, failed, modes, fallbacks, observedMode: observedMode ?? SyncMode.INCREMENTAL };
 }

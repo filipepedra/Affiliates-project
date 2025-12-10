@@ -1,28 +1,15 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { SyncMode, SyncTrigger } from "@prisma/client";
+import { SyncTrigger } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
 
-const startSchema = z.object({
-  mode: z.nativeEnum(SyncMode).optional(),
-});
-
-export async function POST(request: Request) {
+export async function POST(_request: Request) {
   const session = await auth();
   if (!session?.userId) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
-
-  const body = await request.json().catch(() => ({}));
-  const parsed = startSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid body" }, { status: 400 });
-  }
-
-  const mode = parsed.data.mode ?? SyncMode.AUTO;
 
   const dbUser = await prisma.user.findUnique({ where: { clerkId: session.userId } });
   if (!dbUser) {
@@ -40,7 +27,6 @@ export async function POST(request: Request) {
   try {
     const result = await enqueueSyncJob({
       userId: dbUser.id,
-      mode,
       trigger: SyncTrigger.CLIENT,
     });
 

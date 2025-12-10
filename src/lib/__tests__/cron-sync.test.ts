@@ -1,5 +1,5 @@
 import { enqueueDailyOpenFinanceSync } from "../cron-sync";
-import { SyncMode, SyncTrigger } from "@prisma/client";
+import { SyncTrigger } from "@prisma/client";
 
 jest.mock("@/open-finance/enqueue-sync-job", () => ({
   enqueueSyncJob: jest.fn(),
@@ -35,7 +35,7 @@ describe("enqueueDailyOpenFinanceSync", () => {
     errorSpy.mockRestore();
   });
 
-  it("enqueues one job per user with trigger CRON and mode INCREMENTAL", async () => {
+  it("enqueues one job per user with trigger CRON", async () => {
     prisma.user.findMany.mockResolvedValue([
       { id: "u1", name: "User 1" },
       { id: "u2", name: "User 2" },
@@ -48,12 +48,10 @@ describe("enqueueDailyOpenFinanceSync", () => {
 
     expect(enqueueSyncJob).toHaveBeenNthCalledWith(1, {
       userId: "u1",
-      mode: SyncMode.INCREMENTAL,
       trigger: SyncTrigger.CRON,
     });
     expect(enqueueSyncJob).toHaveBeenNthCalledWith(2, {
       userId: "u2",
-      mode: SyncMode.INCREMENTAL,
       trigger: SyncTrigger.CRON,
     });
     expect(summary.status).toBe("completed");

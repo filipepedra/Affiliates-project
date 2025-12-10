@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { ConsentStatus, SyncMode, SyncTrigger } from "@prisma/client";
+import { ConsentStatus, SyncTrigger } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
 
@@ -18,8 +18,7 @@ export interface SyncSummary {
   usersWithNewTransactions: string[];
 }
 
-const logTags =
-  "action=enqueue trigger=cron mode=INCREMENTAL scope=open_finance";
+const logTags = "action=enqueue trigger=cron scope=open_finance";
 
 export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
   console.log(
@@ -53,7 +52,6 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
           try {
             const result = await enqueueSyncJob({
               userId: user.id,
-              mode: SyncMode.INCREMENTAL,
               trigger: SyncTrigger.CRON,
             });
 

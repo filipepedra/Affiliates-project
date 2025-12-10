@@ -1,5 +1,5 @@
 import { run } from "../sync-user-data";
-import { SyncMode, SyncTrigger } from "@prisma/client";
+import { SyncTrigger } from "@prisma/client";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -30,7 +30,7 @@ describe("scripts/sync-user-data", () => {
     errorSpy.mockRestore();
   });
 
-  it("calls enqueueSyncJob with SCRIPT/FULL and logs reuse message", async () => {
+  it("calls enqueueSyncJob with trigger SCRIPT and logs reuse message", async () => {
     prisma.user.findFirst.mockResolvedValue({ id: "u1", name: "User 1" });
     enqueueSyncJob.mockResolvedValue({ jobId: "job-1", status: "RUNNING", enqueued: false });
 
@@ -38,7 +38,6 @@ describe("scripts/sync-user-data", () => {
 
     expect(enqueueSyncJob).toHaveBeenCalledWith({
       userId: "u1",
-      mode: SyncMode.FULL,
       trigger: SyncTrigger.SCRIPT,
     });
     expect(logSpy).toHaveBeenCalledWith(

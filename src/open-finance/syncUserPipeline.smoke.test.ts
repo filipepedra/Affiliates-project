@@ -1,5 +1,5 @@
 import { syncUserPipeline } from "./syncUserPipeline";
-import { SyncMode, SyncTrigger, SyncJobStatus } from "@prisma/client";
+import { SyncTrigger, SyncJobStatus } from "@prisma/client";
 
 jest.mock("@/lib/prisma", () => {
   const syncJob = { update: jest.fn() };
@@ -41,7 +41,6 @@ describe("syncUserPipeline (smoke)", () => {
       syncUserPipeline({
         jobId: "job-1",
         userId: "user-1",
-        mode: SyncMode.AUTO,
         trigger: SyncTrigger.CRON,
       })
     ).resolves.not.toThrow();

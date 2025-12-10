@@ -6,7 +6,6 @@ import { randomUUID } from "node:crypto";
 
 export type EnqueueSyncJobParams = {
   userId: string;
-  mode: SyncMode;
   trigger: SyncTrigger;
 };
 
@@ -18,33 +17,31 @@ export type EnqueueSyncJobResult = {
 
 const pendingLikeStatuses = [SyncJobStatus.PENDING, SyncJobStatus.RUNNING];
 
-function logOutcome(outcome: "reuse" | "enqueue", data: { userId: string; mode: SyncMode; trigger: SyncTrigger; jobId: string; status: SyncJobStatus }) {
+function logOutcome(outcome: "reuse" | "enqueue", data: { userId: string; trigger: SyncTrigger; jobId: string; status: SyncJobStatus }) {
   const message =
     outcome === "reuse"
-      ? `↪️  Reusing existing sync job ${data.jobId} (${data.status}) for user ${data.userId} [${data.trigger}/${data.mode}]`
-      : `🚀 Enqueued sync job ${data.jobId} for user ${data.userId} [${data.trigger}/${data.mode}]`;
+      ? `↪️  Reusing existing sync job ${data.jobId} (${data.status}) for user ${data.userId} [${data.trigger}]`
+      : `🚀 Enqueued sync job ${data.jobId} for user ${data.userId} [${data.trigger}]`;
 
   console.log(message);
   Sentry.addBreadcrumb({
     category: "sync.enqueue",
     level: "info",
     message,
-    data: { outcome, jobId: data.jobId, userId: data.userId, mode: data.mode, trigger: data.trigger, status: data.status },
+    data: { outcome, jobId: data.jobId, userId: data.userId, trigger: data.trigger, status: data.status },
   });
 }
 
 export async function enqueueSyncJob({
   userId,
-  mode,
   trigger,
 }: EnqueueSyncJobParams): Promise<EnqueueSyncJobResult> {
-  const dedupeKey = `${userId}:${mode}`;
+  const dedupeKey = `${userId}:sync`;
 
   const existing = await prisma.syncJob.findUnique({ where: { dedupeKey } });
   if (existing && pendingLikeStatuses.includes(existing.status)) {
     logOutcome("reuse", {
       userId,
-      mode,
       trigger,
       jobId: existing.id,
       status: existing.status,
@@ -62,7 +59,7 @@ export async function enqueueSyncJob({
             status: SyncJobStatus.PENDING,
             step: null,
             progressPct: 0,
-            mode,
+            mode: SyncMode.AUTO,
             trigger,
             message: "Queued",
             error: null,
@@ -76,7 +73,7 @@ export async function enqueueSyncJob({
             id: randomUUID(),
             userId,
             status: SyncJobStatus.PENDING,
-            mode,
+            mode: SyncMode.AUTO,
             trigger,
             dedupeKey,
             message: "Queued",
@@ -89,7 +86,6 @@ export async function enqueueSyncJob({
         if (pendingLikeStatuses.includes(fallback.status)) {
           logOutcome("reuse", {
             userId,
-            mode,
             trigger,
             jobId: fallback.id,
             status: fallback.status,
@@ -102,7 +98,7 @@ export async function enqueueSyncJob({
             status: SyncJobStatus.PENDING,
             step: null,
             progressPct: 0,
-            mode,
+            mode: SyncMode.AUTO,
             trigger,
             message: "Queued",
             error: null,
@@ -121,18 +117,17 @@ export async function enqueueSyncJob({
   try {
     await inngest.send({
       name: "open-finance/sync.requested",
-      data: { jobId: job.id, userId, mode, trigger },
+      data: { jobId: job.id, userId, trigger },
     });
     logOutcome("enqueue", {
       userId,
-      mode,
       trigger,
       jobId: job.id,
       status: SyncJobStatus.PENDING,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to enqueue";
-    Sentry.captureException(error, { extra: { jobId: job.id, userId, trigger, mode } });
+    Sentry.captureException(error, { extra: { jobId: job.id, userId, trigger } });
     await prisma.syncJob.update({
       where: { id: job.id },
       data: {

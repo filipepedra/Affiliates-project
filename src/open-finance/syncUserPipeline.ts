@@ -38,7 +38,6 @@ const STEP_PROGRESS: Record<SyncStep, number> = {
 export interface SyncUserPipelineInput {
   jobId: string;
   userId: string;
-  mode?: SyncMode;
   trigger?: SyncTrigger;
 }
 
@@ -53,6 +52,7 @@ async function updateJob(
     meta: Record<string, unknown>;
     startedAt: Date | null;
     finishedAt: Date | null;
+    mode: SyncMode;
   }>
 ) {
   await prisma.syncJob.update({
@@ -86,12 +86,10 @@ async function withStep(jobId: string, step: SyncStep, fn: () => Promise<void>) 
 export async function syncUserPipeline({
   jobId,
   userId,
-  mode = SyncMode.AUTO,
   trigger = SyncTrigger.CLIENT,
 }: SyncUserPipelineInput) {
   Sentry.setTag("sync.jobId", jobId);
   Sentry.setTag("sync.userId", userId);
-  Sentry.setTag("sync.mode", mode);
   Sentry.setTag("sync.trigger", trigger);
 
   await updateJob(jobId, {
@@ -103,6 +101,7 @@ export async function syncUserPipeline({
   let approvedConsents: any[] = [];
   let accounts: SyncedAccount[] = [];
   let creditCards: SyncedCreditCard[] = [];
+  let observedMode: SyncMode | null = null;
 
   await withStep(jobId, "consents", async () => {
     const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -136,11 +135,18 @@ export async function syncUserPipeline({
   });
 
   await withStep(jobId, "account-transactions", async () => {
-    const effMode = mode === SyncMode.AUTO ? SyncMode.INCREMENTAL : mode;
-    const txResult = await syncAccountTransactions(accounts, effMode);
+    const txResult = await syncAccountTransactions(accounts);
+    observedMode = txResult.observedMode;
+    if (observedMode) {
+      await updateJob(jobId, { mode: observedMode });
+      Sentry.setTag("sync.mode", observedMode);
+    }
     await updateJob(jobId, {
       message: `Account transactions synced: ${txResult.synced}`,
-      meta: { accountTransactionsSynced: txResult.synced },
+      meta: {
+        accountTransactionsSynced: txResult.synced,
+        accountTransactionModes: txResult.modes,
+      },
     });
   });
 
@@ -162,11 +168,22 @@ export async function syncUserPipeline({
   });
 
   await withStep(jobId, "card-transactions", async () => {
-    const effMode = mode === SyncMode.AUTO ? SyncMode.INCREMENTAL : mode;
-    const txResult = await syncCreditCardTransactions(creditCards, effMode);
+    const txResult = await syncCreditCardTransactions(creditCards);
+    observedMode =
+      observedMode === SyncMode.FULL || txResult.observedMode === SyncMode.FULL
+        ? SyncMode.FULL
+        : observedMode ?? txResult.observedMode;
+    if (observedMode) {
+      await updateJob(jobId, { mode: observedMode });
+      Sentry.setTag("sync.mode", observedMode);
+    }
     await updateJob(jobId, {
       message: `Card transactions synced: ${txResult.synced}`,
-      meta: { creditCardTransactionsSynced: txResult.synced },
+      meta: {
+        creditCardTransactionsSynced: txResult.synced,
+        creditCardTransactionModes: txResult.modes,
+        creditCardFallbacks: txResult.fallbacks,
+      },
     });
   });
 

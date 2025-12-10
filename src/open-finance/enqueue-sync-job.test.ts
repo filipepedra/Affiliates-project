@@ -1,5 +1,5 @@
 import { enqueueSyncJob } from "./enqueue-sync-job";
-import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
+import { SyncJobStatus, SyncTrigger } from "@prisma/client";
 
 jest.mock("@/lib/prisma", () => {
   const syncJob = {
@@ -25,7 +25,6 @@ jest.mock("@sentry/nextjs", () => ({
 const Sentry = jest.requireMock("@sentry/nextjs");
 
 const userId = "user-1";
-const mode = SyncMode.FULL;
 const trigger = SyncTrigger.SCRIPT;
 
 describe("enqueueSyncJob", () => {
@@ -38,12 +37,12 @@ describe("enqueueSyncJob", () => {
     prisma.syncJob.create.mockResolvedValue({ id: "job-new", status: SyncJobStatus.PENDING });
     inngest.send.mockResolvedValue(undefined);
 
-    const result = await enqueueSyncJob({ userId, mode, trigger });
+    const result = await enqueueSyncJob({ userId, trigger });
 
     expect(prisma.syncJob.create).toHaveBeenCalled();
     expect(inngest.send).toHaveBeenCalledWith({
       name: "open-finance/sync.requested",
-      data: { jobId: "job-new", userId, mode, trigger },
+      data: { jobId: "job-new", userId, trigger },
     });
     expect(result).toEqual({ jobId: "job-new", status: SyncJobStatus.PENDING, enqueued: true });
     expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
@@ -57,7 +56,7 @@ describe("enqueueSyncJob", () => {
       status: SyncJobStatus.PENDING,
     });
 
-    const result = await enqueueSyncJob({ userId, mode, trigger });
+    const result = await enqueueSyncJob({ userId, trigger });
 
     expect(inngest.send).not.toHaveBeenCalled();
     expect(result).toEqual({ jobId: "job-existing", status: SyncJobStatus.PENDING, enqueued: false });
@@ -73,7 +72,7 @@ describe("enqueueSyncJob", () => {
     });
     prisma.syncJob.create.mockRejectedValue({ code: "P2002" });
 
-    const result = await enqueueSyncJob({ userId, mode, trigger });
+    const result = await enqueueSyncJob({ userId, trigger });
 
     expect(inngest.send).not.toHaveBeenCalled();
     expect(result).toEqual({ jobId: "job-pending", status: SyncJobStatus.RUNNING, enqueued: false });
@@ -87,11 +86,11 @@ describe("enqueueSyncJob", () => {
     prisma.syncJob.update.mockResolvedValue({ id: "job-old", status: SyncJobStatus.PENDING });
     inngest.send.mockResolvedValue(undefined);
 
-    const result = await enqueueSyncJob({ userId, mode, trigger });
+    const result = await enqueueSyncJob({ userId, trigger });
 
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { dedupeKey: `${userId}:${mode}` },
+        where: { dedupeKey: `${userId}:sync` },
         data: expect.objectContaining({ status: SyncJobStatus.PENDING, trigger }),
       })
     );
@@ -105,7 +104,7 @@ describe("enqueueSyncJob", () => {
     inngest.send.mockRejectedValue(new Error("network down"));
     prisma.syncJob.update.mockResolvedValue({ id: "job-fail", status: SyncJobStatus.ERROR });
 
-    await expect(enqueueSyncJob({ userId, mode, trigger })).rejects.toThrow("network down");
+    await expect(enqueueSyncJob({ userId, trigger })).rejects.toThrow("network down");
 
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({

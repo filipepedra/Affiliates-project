@@ -10,7 +10,7 @@
 import "./load-env";
 
 import { prisma } from "@/lib/prisma";
-import { SyncMode, SyncTrigger } from "@prisma/client";
+import { SyncTrigger } from "@prisma/client";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
 
 type ExitFn = (code: number) => never;
@@ -45,7 +45,6 @@ export async function run(args = process.argv.slice(2), exitFn: ExitFn = process
 
   const { jobId, enqueued, status } = await enqueueSyncJob({
     userId: user.id,
-    mode: SyncMode.FULL,
     trigger: SyncTrigger.SCRIPT,
   });
 

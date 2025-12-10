@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { SyncMode, SyncTrigger } from "@prisma/client";
+import { SyncTrigger } from "@prisma/client";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -52,7 +52,6 @@ describe("POST /api/open-finance/sync", () => {
 
     expect(enqueueSyncJob).toHaveBeenCalledWith({
       userId: "user-1",
-      mode: SyncMode.AUTO,
       trigger: SyncTrigger.CLIENT,
     });
     expect(response.status).toBe(201);
@@ -62,12 +61,11 @@ describe("POST /api/open-finance/sync", () => {
   it("returns 200 when helper reuses pending job", async () => {
     enqueueSyncJob.mockResolvedValue({ jobId: "job-2", status: "RUNNING", enqueued: false });
 
-    const response = await POST(makeRequest({ mode: SyncMode.INCREMENTAL }));
+    const response = await POST(makeRequest());
     const data = await response.json();
 
     expect(enqueueSyncJob).toHaveBeenCalledWith({
       userId: "user-1",
-      mode: SyncMode.INCREMENTAL,
       trigger: SyncTrigger.CLIENT,
     });
     expect(response.status).toBe(200);
