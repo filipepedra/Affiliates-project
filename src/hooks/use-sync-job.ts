@@ -5,10 +5,12 @@ type SyncStatus = "PENDING" | "RUNNING" | "SUCCESS" | "ERROR" | "CANCELED";
 
 type SyncStep =
   | "consents"
-  | "accounts"
+  | "accounts-details"
+  | "accounts-balance"
   | "account-transactions"
-  | "credit-cards"
+  | "credit-cards-details"
   | "bills"
+  | "credit-cards-limits"
   | "card-transactions"
   | "unified"
   | "categorization-enqueued"

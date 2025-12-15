@@ -3,7 +3,7 @@
 This ExecPlan is a living document and must follow `.agents/PLANS.md`. Keep `Progress`, `Surprises & Discoveries`, `Decision Log`, and `Outcomes & Retrospective` updated as work proceeds.
 
 ## Purpose / Big Picture
-After implementing this plan, a user’s transaction sync and categorization will run entirely in the backend through a single Inngest-driven pipeline. The frontend will only start a sync and poll status; cron and the `sync-user` script will reuse the same pipeline. Observable behavior: starting a sync returns a `jobId`; polling shows progress; transactions are unified and categorized without client orchestration.
+After implementing this plan, a user’s transaction sync and categorization will run entirely in the backend through a single Inngest-driven pipeline. The frontend will only start a sync and poll status; cron and the `sync-user` script will reuse the same pipeline. Observable behavior: starting a sync returns a `jobId`; polling shows progress; transactions are unified and categorized without client orchestration. The pipeline will be more granular and fault‑tolerant: accounts/card listing or detail failures (e.g., API quota 423) will not block balances, bills, limits, or transaction sync for entities already known in the database.
 
 ## Progress
 - [x] (2025-12-01T18:57Z) Create Prisma schema/table `sync_jobs` with indices and migrate. (Schema added; migration applied `20251201185735_sync_jobs`.)
@@ -27,6 +27,7 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - [x] (2025-12-09T17:05Z) Unificar os três entrypoints (rota, cron, script) via helper de enqueue que cria/reusa `syncJob` antes de publicar o evento Inngest, com trigger correto.
 - [x] (2025-12-09T18:45Z) Renomear função de cron para `enqueueDailyOpenFinanceSync`, ajustar rotas para `/sync-open-finance`, enriquecer logs com tags de contexto e atualizar testes/imports conforme novo nome.
 - [x] (2025-12-10T16:30Z) Remover `mode` como input do evento/rota/cron/script; decisão incremental vs full passa para os estágios `account-transactions` e `card-transactions` com base em `lastTransactionSync` (<6 dias usa endpoint *-current; fallback em vazio/erro; ≥6 dias ou nulo usa full). Coluna `mode` vira observabilidade do modo efetivo; dedupeKey deixa de depender de mode; atualizar testes/observabilidade.
+- [x] (2025-12-11T00:00Z) Refactor pipeline into granular, best‑effort stages with DB fallback: `accounts-details`, `accounts-balance`, `account-transactions`, `credit-cards-details`, `bills`, `credit-cards-limits`, `card-transactions`. Later stages still run if earlier ones fail, using persisted DB entities when needed.
 
 ## Surprises & Discoveries
 - P2002 em `SyncJob.dedupeKey` após torná-lo único; chamadas de sync repetidas/concurrentes criavam novo row em vez de reutilizar. Corrigido reaproveitando/atualizando o job existente e tratando corrida de criação.
@@ -117,11 +118,23 @@ After implementing this plan, a user’s transaction sync and categorization wil
 - Cron runs every 2 days (existing cadence) and will enqueue events instead of bespoke logic.
 - Script `scripts/sync-user` exists; enqueues by default (no inline mode).
 - A partir daqui, o pipeline não receberá `mode` como input; cada estágio decide incremental/full usando o `lastTransactionSync` persistido por conta/cartão, e `sync_jobs.mode` será usado apenas para registrar o modo efetivamente escolhido.
+- Stages will be more granular: split account registration/details from balances and from transactions, and split credit card registration/details from bills, limits, and transactions. When a listing/details stage fails (quota/transient error), subsequent stages fall back to accounts/credit cards already stored in the user’s database.
 
 ## Plan of Work
 Describe edits in order:
 1. Add Prisma model `sync_jobs` with fields described in Context; run migration. Ensure idempotent re-run.
-2. Implement `src/open-finance/syncUserPipeline.ts`: orchestrate steps (consents, accounts, account tx, cards, bills, card tx, unified, enqueue categorization). Cada etapa decide incremental vs full usando `lastTransactionSync` (<6 dias → endpoint *-current; fallback em vazio/erro para full/bills; ≥6 dias/null → full). Atualizar `sync_jobs` por passo com progressPct, meta counts e registrar modo efetivo na coluna `mode`. Sentry breadcrumbs/errors; dedupe/lock.
+2. Implement `src/open-finance/syncUserPipeline.ts` with granular, best‑effort stages:
+   - `consents`
+   - `accounts-details` (list accounts, fetch details, upsert without depending on balances)
+   - `accounts-balance` (fetch balances; if the list is empty/partial, use DB fallback)
+   - `account-transactions` (transactions-current or full; if the list is empty/partial, use DB fallback)
+   - `credit-cards-details` (list credit cards, fetch details, upsert without depending on bills/limits)
+   - `bills` (fetch bills; use DB fallback when needed)
+   - `credit-cards-limits` (fetch limits; use DB fallback when needed)
+   - `card-transactions` (transactions-current or full; bills fallback when current fails/returns empty; if the list is empty/partial, use DB fallback)
+   - `unified`
+   - `categorization-enqueued`
+   Each stage should catch and record its own failure in `sync_jobs` without aborting subsequent stages, except for clearly fatal guards (e.g., missing CPF). Modes incremental/full remain decided per-stage by `lastTransactionSync` as per Decision Log. Update `sync_jobs` per stage with progressPct, meta counts, and observed mode. Add Sentry tags/breadcrumbs including which source was used (API vs DB fallback).
 3. Add Inngest function `open-finance/sync.requested` que recebe `jobId`, `userId`, `trigger` (sem `mode`), chama pipeline, per-user concurrency, retries com backoff, marca job success/error/finishedAt e grava modo observado.
 4. Extrair helper reutilizável `enqueueSyncJob({ userId, trigger })` (provavelmente em `src/lib/open-finance/enqueue-sync-job.ts` ou similar) que calcula dedupeKey (`userId:sync`), cria ou reaproveita `syncJob` resetando status/step/progress/error/meta, seta trigger, trata P2002, e em seguida publica o evento Inngest com `{ jobId, userId, trigger }`.
 5. Usar o helper na rota `src/app/api/open-finance/sync/route.ts` no lugar da lógica inline atual (remover parâmetro `mode` do payload/validação).
@@ -130,7 +143,12 @@ Describe edits in order:
 7. Refactor home page: replace client orchestration with call to POST start sync (unless admin dev skip), store jobId, poll status via GET, drive existing progress bar and toasts using returned step/progress/meta; remove redundant effects/hooks accordingly.
 8. Add Sentry instrumentation in routes and pipeline per Decision Log, registrando endpoint escolhido por conta/cartão e fallback usado.
 9. Remover hooks diretos de sync (`use-sync-transactions`, `use-sync-credit-card-transactions`, stubs admin e wiring em `FinancesView`) para que apenas o pipeline seja usado no frontend.
-10. Tests: unit (decisão incremental vs full por `lastTransactionSync`, fallback em vazio/erro, dedupe sem `mode`), integration (API start/status sem `mode` com mocked Inngest enqueue), adjust existing tests if needed. Run `npm run lint` and `npm run test`.
+10. Tests: update and add unit tests for:
+    - DB fallback when account/credit-card listing fails,
+    - granular steps and their meta/progress,
+    - incremental vs full decisions via `lastTransactionSync` and existing fallbacks,
+    - the new `credit-cards-limits` stage.
+    Ajustar testes existentes para novos nomes/fluxo. Rodar `npm run lint` e `npm run test` (suite geral pode ter falhas pré‑existentes; garantir que testes locais relevantes passam).
 11. Renomear `performDailyTransactionSync` para `enqueueDailyOpenFinanceSync`, trocar rotas de cron para `/sync-open-finance`, enriquecer logs com tags de contexto e ajustar imports/testes para refletir o novo nome e escopo.
 
 ## Concrete Steps
@@ -145,7 +163,7 @@ Describe edits in order:
 
 ## Validation and Acceptance
 - Start dev server (`npm run dev`), log in as a regular user, trigger sync from home; expect POST to return jobId, polling endpoint shows progressing steps; upon completion, unified transactions appear and categorization enqueued/completed; progress bar reflects server status.
-- Cron: after a scheduled run, `sync_jobs` entries for users appear with status success; no duplicate running jobs per user.
+- Cron: after a scheduled run, `sync_jobs` entries for users appear with status success; no duplicate running jobs per user. If API listing is rate‑limited, later steps still progress using DB fallback, and job meta indicates fallback source.
 - Script: `npm run sync:user -- --user <id>` returns a jobId; there is no inline execution e não aceita `mode`.
 - Tests: `npm run test` passes; new tests cover pipeline decisions and API behavior; `npm run lint` passes.
 - Errors surface in Sentry with tags (jobId, userId, step, mode, trigger) on failures.
@@ -167,3 +185,4 @@ Describe edits in order:
 Revision note (2025-12-01): Reformatted into PLANS.md-compliant ExecPlan, adding living-document sections and decisions.
 Revision note (2025-12-09): Registrada decisão e passo para renomear o cron para `enqueueDailyOpenFinanceSync`, alterar rotas para `/sync-open-finance`, enriquecer logs com tags de contexto e alinhar imports/testes ao novo nome/escopo.
 Revision note (2025-12-10): Atualizado para remover `mode` como entrada, mover decisão incremental/full para estágios com critério de 6 dias e fallback em erro/vazio, manter coluna `mode` apenas como observabilidade, ajustar dedupeKey e planejar alterações em eventos/entrypoints/testes.
+Revision note (2025-12-11): Approved and recorded refactor to a more granular, fault‑tolerant pipeline with DB fallback and the new `credit-cards-limits` stage.

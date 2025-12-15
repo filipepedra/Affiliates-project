@@ -5,10 +5,12 @@ import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
 import {
   syncConsentsForUser,
-  syncAccountsForUser,
+  syncAccountDetailsForUser,
+  syncAccountBalances,
   syncAccountTransactions,
-  syncCreditCardsForUser,
+  syncCreditCardDetailsForUser,
   syncCreditCardBills,
+  syncCreditCardLimits,
   syncCreditCardTransactions,
   SyncedAccount,
   SyncedCreditCard,
@@ -16,20 +18,24 @@ import {
 
 export type SyncStep =
   | "consents"
-  | "accounts"
+  | "accounts-details"
+  | "accounts-balance"
   | "account-transactions"
-  | "credit-cards"
+  | "credit-cards-details"
   | "bills"
+  | "credit-cards-limits"
   | "card-transactions"
   | "unified"
   | "categorization-enqueued";
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
   consents: 10,
-  accounts: 25,
+  "accounts-details": 20,
+  "accounts-balance": 30,
   "account-transactions": 45,
-  "credit-cards": 55,
+  "credit-cards-details": 55,
   bills: 60,
+  "credit-cards-limits": 65,
   "card-transactions": 75,
   unified: 90,
   "categorization-enqueued": 100,
@@ -55,13 +61,36 @@ async function updateJob(
     mode: SyncMode;
   }>
 ) {
-  await prisma.syncJob.update({
-    where: { id: jobId },
-    data,
-  });
+  if (data.meta) {
+    const current = await prisma.syncJob.findUnique({
+      where: { id: jobId },
+      select: { meta: true },
+    });
+    const currentMeta = (current?.meta as Record<string, unknown> | null) ?? {};
+    const nextMeta = { ...currentMeta, ...data.meta };
+    if (
+      currentMeta.stepErrors &&
+      typeof currentMeta.stepErrors === "object" &&
+      data.meta.stepErrors &&
+      typeof data.meta.stepErrors === "object"
+    ) {
+      nextMeta.stepErrors = {
+        ...(currentMeta.stepErrors as Record<string, unknown>),
+        ...(data.meta.stepErrors as Record<string, unknown>),
+      };
+    }
+    data.meta = nextMeta;
+  }
+
+  await prisma.syncJob.update({ where: { id: jobId }, data });
 }
 
-async function withStep(jobId: string, step: SyncStep, fn: () => Promise<void>) {
+async function withStep(
+  jobId: string,
+  step: SyncStep,
+  fn: () => Promise<void>,
+  opts: { fatal?: boolean } = {}
+) {
   await updateJob(jobId, {
     step,
     progressPct: STEP_PROGRESS[step],
@@ -75,11 +104,24 @@ async function withStep(jobId: string, step: SyncStep, fn: () => Promise<void>) 
       extra: { jobId, step },
     });
     await updateJob(jobId, {
-      status: SyncJobStatus.ERROR,
-      error: message,
-      finishedAt: new Date(),
+      message: `Step ${step} failed: ${message}`,
+      meta: {
+        stepErrors: {
+          [step]: message,
+        },
+      },
+      ...(opts.fatal
+        ? {
+            status: SyncJobStatus.ERROR,
+            error: message,
+            finishedAt: new Date(),
+          }
+        : {}),
     });
-    throw error;
+
+    if (opts.fatal) {
+      throw error;
+    }
   }
 }
 
@@ -102,11 +144,13 @@ export async function syncUserPipeline({
   let accounts: SyncedAccount[] = [];
   let creditCards: SyncedCreditCard[] = [];
   let observedMode: SyncMode | null = null;
+  let fatalStop = false;
 
   await withStep(jobId, "consents", async () => {
     const user = await prisma.user.findUnique({ where: { id: userId } });
     const cpfNumbers = user?.cpfNumbers ?? user?.cpf?.replace(/\D/g, "");
     if (!cpfNumbers) {
+      fatalStop = true;
       await updateJob(jobId, {
         status: SyncJobStatus.ERROR,
         error: "Usuário sem CPF cadastrado para sincronizar",
@@ -125,17 +169,61 @@ export async function syncUserPipeline({
     });
   });
 
-  await withStep(jobId, "accounts", async () => {
-    const accountsResult = await syncAccountsForUser(approvedConsents, userId);
+  if (fatalStop) return;
+
+  let accountsForWork: SyncedAccount[] = [];
+  try {
+    const dbAccounts = await prisma.account.findMany({
+      where: { userId },
+      select: {
+        accountId: true,
+        consentId: true,
+        lastTransactionUpdate: true,
+        lastTransactionSync: true,
+        userId: true,
+      },
+    });
+    accountsForWork = dbAccounts as unknown as SyncedAccount[];
+  } catch {
+    accountsForWork = [];
+  }
+
+  await withStep(jobId, "accounts-details", async () => {
+    const accountsResult = await syncAccountDetailsForUser(approvedConsents, userId);
     accounts = accountsResult.accounts;
+
+    const merged = new Map<string, SyncedAccount>();
+    for (const dbAccount of accountsForWork) {
+      merged.set(dbAccount.accountId, dbAccount);
+    }
+    for (const apiAccount of accounts) {
+      merged.set(apiAccount.accountId, apiAccount);
+    }
+    accountsForWork = Array.from(merged.values());
+
     await updateJob(jobId, {
       message: `Accounts synced: ${accountsResult.synced}`,
-      meta: { accountsSynced: accountsResult.synced },
+      meta: {
+        accountsSynced: accountsResult.synced,
+        accountsSource: accounts.length > 0 ? "api" : "db_fallback",
+        accountsTotalForWork: accountsForWork.length,
+      },
+    });
+  });
+
+  await withStep(jobId, "accounts-balance", async () => {
+    const balancesResult = await syncAccountBalances(accountsForWork);
+    await updateJob(jobId, {
+      message: `Balances synced: ${balancesResult.synced}`,
+      meta: {
+        accountBalancesSynced: balancesResult.synced,
+        accountBalancesFailed: balancesResult.failed,
+      },
     });
   });
 
   await withStep(jobId, "account-transactions", async () => {
-    const txResult = await syncAccountTransactions(accounts);
+    const txResult = await syncAccountTransactions(accountsForWork);
     observedMode = txResult.observedMode;
     if (observedMode) {
       await updateJob(jobId, { mode: observedMode });
@@ -150,25 +238,70 @@ export async function syncUserPipeline({
     });
   });
 
-  await withStep(jobId, "credit-cards", async () => {
-    const cardsResult = await syncCreditCardsForUser(approvedConsents, userId);
+  let creditCardsForWork: SyncedCreditCard[] = [];
+  try {
+    const dbCards = await prisma.creditCard.findMany({
+      where: { userId },
+      select: {
+        creditCardAccountId: true,
+        consentId: true,
+        lastTransactionUpdate: true,
+        lastTransactionSync: true,
+        userId: true,
+      },
+    });
+    creditCardsForWork = dbCards.map(card => ({
+      ...(card as any),
+      billIds: [],
+    }));
+  } catch {
+    creditCardsForWork = [];
+  }
+
+  await withStep(jobId, "credit-cards-details", async () => {
+    const cardsResult = await syncCreditCardDetailsForUser(approvedConsents, userId);
     creditCards = cardsResult.creditCards;
+
+    const merged = new Map<string, SyncedCreditCard>();
+    for (const dbCard of creditCardsForWork) {
+      merged.set(dbCard.creditCardAccountId, dbCard);
+    }
+    for (const apiCard of creditCards) {
+      merged.set(apiCard.creditCardAccountId, apiCard);
+    }
+    creditCardsForWork = Array.from(merged.values());
+
     await updateJob(jobId, {
       message: `Credit cards synced: ${cardsResult.synced}`,
-      meta: { creditCardsSynced: cardsResult.synced },
+      meta: {
+        creditCardsSynced: cardsResult.synced,
+        creditCardsSource: creditCards.length > 0 ? "api" : "db_fallback",
+        creditCardsTotalForWork: creditCardsForWork.length,
+      },
     });
   });
 
   await withStep(jobId, "bills", async () => {
-    const billsResult = await syncCreditCardBills(creditCards);
+    const billsResult = await syncCreditCardBills(creditCardsForWork);
     await updateJob(jobId, {
       message: `Bills synced: ${billsResult.synced}`,
       meta: { billsSynced: billsResult.synced },
     });
   });
 
+  await withStep(jobId, "credit-cards-limits", async () => {
+    const limitsResult = await syncCreditCardLimits(creditCardsForWork, approvedConsents);
+    await updateJob(jobId, {
+      message: `Limits synced: ${limitsResult.synced}`,
+      meta: {
+        creditCardLimitsSynced: limitsResult.synced,
+        creditCardLimitsFailed: limitsResult.failed,
+      },
+    });
+  });
+
   await withStep(jobId, "card-transactions", async () => {
-    const txResult = await syncCreditCardTransactions(creditCards);
+    const txResult = await syncCreditCardTransactions(creditCardsForWork);
     observedMode =
       observedMode === SyncMode.FULL || txResult.observedMode === SyncMode.FULL
         ? SyncMode.FULL
@@ -202,6 +335,7 @@ export async function syncUserPipeline({
     status: SyncJobStatus.SUCCESS,
     progressPct: 100,
     message: "Sync completed",
+    error: null,
     finishedAt: new Date(),
   });
 }

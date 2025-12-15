@@ -52,6 +52,11 @@ const CREDIT_CARD_PERMISSIONS_REQUIRED = [
   "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
 ] as const;
 
+const CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED = [
+  "CREDIT_CARDS_ACCOUNTS_READ",
+  "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",
+] as const;
+
 function startOfUtcDay(date: Date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
@@ -153,7 +158,10 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
   return { synced, failed: apiConsents.length - synced, consents: results.filter(Boolean) };
 }
 
-export async function syncAccountsForUser(approvedConsents: ApiConsent[], userId: string) {
+export async function syncAccountDetailsForUser(
+  approvedConsents: ApiConsent[],
+  userId: string
+) {
   let totalSynced = 0;
   let totalFailed = 0;
   const allAccounts: SyncedAccount[] = [];
@@ -168,26 +176,15 @@ export async function syncAccountsForUser(approvedConsents: ApiConsent[], userId
 
       for (const apiAccount of apiAccounts) {
         try {
-          const [accountDetails, balance] = await Promise.all([
-            accountsApi
-              .getAccountById(consent.consentId, apiAccount.accountId)
-              .catch(error => {
-                logOpenFinanceError(
-                  `Error fetching account details for ID: ${apiAccount.accountId}`,
-                  error
-                );
-                return null;
-              }),
-            accountsApi
-              .getBalance(consent.consentId, apiAccount.accountId)
-              .catch(error => {
-                logOpenFinanceError(
-                  `Error fetching balance for ID: ${apiAccount.accountId}`,
-                  error
-                );
-                return null;
-              }),
-          ]);
+          const accountDetails = await accountsApi
+            .getAccountById(consent.consentId, apiAccount.accountId)
+            .catch(error => {
+              logOpenFinanceError(
+                `Error fetching account details for ID: ${apiAccount.accountId}`,
+                error
+              );
+              return null;
+            });
 
           const data = {
             brandName: apiAccount.brandName,
@@ -199,16 +196,6 @@ export async function syncAccountsForUser(approvedConsents: ApiConsent[], userId
             branchCode: apiAccount.branchCode,
             subtype: accountDetails?.subtype ?? null,
             currency: accountDetails?.currency ?? "BRL",
-            availableAmount: parseFloat(balance?.availableAmount?.amount ?? "0"),
-            availableAmountCurrency: balance?.availableAmount?.currency ?? "BRL",
-            blockedAmount: parseFloat(balance?.blockedAmount?.amount ?? "0"),
-            blockedAmountCurrency: balance?.blockedAmount?.currency ?? "BRL",
-            automaticallyInvestedAmount: parseFloat(
-              balance?.automaticallyInvestedAmount?.amount ?? "0"
-            ),
-            automaticallyInvestedAmountCurrency:
-              balance?.automaticallyInvestedAmount?.currency ?? "BRL",
-            balanceUpdateDateTime: balance?.updateDateTime ? new Date(balance.updateDateTime) : null,
           };
 
           const account = await prisma.account.upsert({
@@ -218,6 +205,13 @@ export async function syncAccountsForUser(approvedConsents: ApiConsent[], userId
               consentId: consent.consentId,
               userId,
               ...data,
+              availableAmount: 0,
+              availableAmountCurrency: "BRL",
+              blockedAmount: 0,
+              blockedAmountCurrency: "BRL",
+              automaticallyInvestedAmount: 0,
+              automaticallyInvestedAmountCurrency: "BRL",
+              balanceUpdateDateTime: null,
             },
             update: data,
           });
@@ -242,6 +236,45 @@ export async function syncAccountsForUser(approvedConsents: ApiConsent[], userId
   }
 
   return { synced: totalSynced, failed: totalFailed, accounts: allAccounts };
+}
+
+export async function syncAccountBalances(accounts: SyncedAccount[]) {
+  let synced = 0;
+  let failed = 0;
+
+  for (const account of accounts) {
+    try {
+      const balance = await accountsApi.getBalance(account.consentId, account.accountId);
+
+      await prisma.account.update({
+        where: { accountId: account.accountId },
+        data: {
+          availableAmount: parseFloat(balance?.availableAmount?.amount ?? "0"),
+          availableAmountCurrency: balance?.availableAmount?.currency ?? "BRL",
+          blockedAmount: parseFloat(balance?.blockedAmount?.amount ?? "0"),
+          blockedAmountCurrency: balance?.blockedAmount?.currency ?? "BRL",
+          automaticallyInvestedAmount: parseFloat(
+            balance?.automaticallyInvestedAmount?.amount ?? "0"
+          ),
+          automaticallyInvestedAmountCurrency:
+            balance?.automaticallyInvestedAmount?.currency ?? "BRL",
+          balanceUpdateDateTime: balance?.updateDateTime
+            ? new Date(balance.updateDateTime)
+            : null,
+        },
+      });
+
+      synced++;
+    } catch (error) {
+      logOpenFinanceError(
+        `Error fetching/updating balance for ID: ${account.accountId}`,
+        error
+      );
+      failed++;
+    }
+  }
+
+  return { synced, failed };
 }
 
 export async function syncAccountTransactions(
@@ -386,7 +419,10 @@ export async function syncAccountTransactions(
   };
 }
 
-export async function syncCreditCardsForUser(approvedConsents: ApiConsent[], userId: string) {
+export async function syncCreditCardDetailsForUser(
+  approvedConsents: ApiConsent[],
+  userId: string
+) {
   let totalSynced = 0;
   let totalFailed = 0;
   const creditCards: SyncedCreditCard[] = [];
@@ -401,10 +437,15 @@ export async function syncCreditCardsForUser(approvedConsents: ApiConsent[], use
 
       for (const apiCard of apiCreditCards) {
         try {
-          const details = await creditCardsApi.getCreditCardById(
-            consent.consentId,
-            apiCard.creditCardAccountId
-          );
+          await creditCardsApi
+            .getCreditCardById(consent.consentId, apiCard.creditCardAccountId)
+            .catch(error => {
+              logOpenFinanceError(
+                `Error fetching credit card details for ID: ${apiCard.creditCardAccountId}`,
+                error
+              );
+              return null;
+            });
 
           const card = await prisma.creditCard.upsert({
             where: { creditCardAccountId: apiCard.creditCardAccountId },
@@ -433,14 +474,13 @@ export async function syncCreditCardsForUser(approvedConsents: ApiConsent[], use
             },
           });
 
-          const bills = details?.bills || [];
           creditCards.push({
             creditCardAccountId: card.creditCardAccountId,
             consentId: card.consentId,
             lastTransactionUpdate: card.lastTransactionUpdate,
             lastTransactionSync: card.lastTransactionSync,
             userId: card.userId,
-            billIds: bills.map(b => b.billId),
+            billIds: [],
           });
           totalSynced++;
         } catch (error) {
@@ -503,6 +543,79 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
   return { synced, failed };
 }
 
+export async function syncCreditCardLimits(
+  creditCards: SyncedCreditCard[],
+  approvedConsents: ApiConsent[] = []
+) {
+  let synced = 0;
+  let failed = 0;
+
+  const limitsConsents = approvedConsents.filter(consent =>
+    hasRequiredPermissions(consent, CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED)
+  );
+  const allowedConsentIds = new Set(limitsConsents.map(c => c.consentId));
+
+  for (const card of creditCards) {
+    if (allowedConsentIds.size > 0 && !allowedConsentIds.has(card.consentId)) {
+      continue;
+    }
+
+    try {
+      const apiLimits = await creditCardsApi.getLimits(card.consentId, card.creditCardAccountId);
+
+      for (const apiLimit of apiLimits) {
+        try {
+          const data = {
+            creditLineLimitType: apiLimit.creditLineLimitType,
+            consolidationType: apiLimit.consolidationType,
+            identificationNumber: apiLimit.identificationNumber,
+            lineName: apiLimit.lineName,
+            lineNameAdditionalInfo: apiLimit.lineNameAdditionalInfo,
+            isLimitFlexible: apiLimit.isLimitFlexible,
+            limitAmount: parseFloat(apiLimit.limitAmount.amount),
+            limitAmountCurrency: apiLimit.limitAmount.currency,
+            limitAmountReason: apiLimit.limitAmount.limitAmountReason,
+            usedAmount: parseFloat(apiLimit.usedAmount.amount),
+            usedAmountCurrency: apiLimit.usedAmount.currency,
+            availableAmount: parseFloat(apiLimit.availableAmount.amount),
+            availableAmountCurrency: apiLimit.availableAmount.currency,
+            customizedLimitAmount: apiLimit.customizedLimitAmount
+              ? parseFloat(apiLimit.customizedLimitAmount.amount)
+              : undefined,
+            customizedLimitAmountCurrency:
+              apiLimit.customizedLimitAmount?.currency || undefined,
+          };
+
+          await prisma.creditCardLimits.upsert({
+            where: { identificationNumber: apiLimit.identificationNumber },
+            create: {
+              creditCardAccountId: card.creditCardAccountId,
+              ...data,
+            },
+            update: data,
+          });
+
+          synced++;
+        } catch (error) {
+          console.error(
+            `Error saving limit ${apiLimit.identificationNumber} for card ${card.creditCardAccountId}:`,
+            error
+          );
+          failed++;
+        }
+      }
+    } catch (error) {
+      logOpenFinanceError(
+        `Error fetching limits for card ${card.creditCardAccountId}`,
+        error
+      );
+      failed++;
+    }
+  }
+
+  return { synced, failed };
+}
+
 async function fetchBillTransactions(card: SyncedCreditCard) {
   const billTransactions: ApiCreditCardTransaction[] = [];
   for (const billId of card.billIds) {
@@ -536,6 +649,14 @@ export async function syncCreditCardTransactions(
 
   for (const card of creditCards) {
     try {
+      if (card.billIds.length === 0) {
+        const dbBills = await prisma.creditCardBill.findMany({
+          where: { creditCardAccountId: card.creditCardAccountId },
+          select: { billId: true },
+        });
+        card.billIds = dbBills.map(b => b.billId);
+      }
+
       const fresh = isFresh(card.lastTransactionSync, freshnessDays);
       let allTransactions: ApiCreditCardTransaction[] = [];
       let modeUsed: string = fresh ? "incremental" : "full";

@@ -2,18 +2,22 @@ import { syncUserPipeline } from "./syncUserPipeline";
 import { SyncTrigger, SyncJobStatus } from "@prisma/client";
 
 jest.mock("@/lib/prisma", () => {
-  const syncJob = { update: jest.fn() };
+  const syncJob = { update: jest.fn(), findUnique: jest.fn() };
   const user = { findUnique: jest.fn() };
-  return { prisma: { syncJob, user } };
+  const account = { findMany: jest.fn() };
+  const creditCard = { findMany: jest.fn() };
+  return { prisma: { syncJob, user, account, creditCard } };
 });
 const { prisma } = jest.requireMock("@/lib/prisma");
 
 jest.mock("@/open-finance/sync-steps", () => ({
   syncConsentsForUser: jest.fn().mockResolvedValue({ consents: [{ status: "AUTHORISED" }], synced: 1 }),
-  syncAccountsForUser: jest.fn().mockResolvedValue({ accounts: [], synced: 0 }),
+  syncAccountDetailsForUser: jest.fn().mockResolvedValue({ accounts: [], synced: 0 }),
+  syncAccountBalances: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
   syncAccountTransactions: jest.fn().mockResolvedValue({ synced: 0 }),
-  syncCreditCardsForUser: jest.fn().mockResolvedValue({ creditCards: [], synced: 0 }),
+  syncCreditCardDetailsForUser: jest.fn().mockResolvedValue({ creditCards: [], synced: 0 }),
   syncCreditCardBills: jest.fn().mockResolvedValue({ synced: 0 }),
+  syncCreditCardLimits: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
   syncCreditCardTransactions: jest.fn().mockResolvedValue({ synced: 0 }),
 }));
 
@@ -29,11 +33,14 @@ describe("syncUserPipeline (smoke)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.syncJob.update.mockResolvedValue({});
+    prisma.syncJob.findUnique.mockResolvedValue({ meta: {} });
     prisma.user.findUnique.mockResolvedValue({
       id: "user-1",
       cpf: "123.456.789-00",
       cpfNumbers: null,
     });
+    prisma.account.findMany.mockResolvedValue([]);
+    prisma.creditCard.findMany.mockResolvedValue([]);
   });
 
   it("updates job to RUNNING when syncJob exists and completes successfully", async () => {

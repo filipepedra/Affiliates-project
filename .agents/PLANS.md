@@ -21,6 +21,7 @@ NON-NEGOTIABLE REQUIREMENTS:
 - Every plan must enable a complete novice to implement the feature end-to-end without prior knowledge of this repo.
 - Every plan must produce a demonstrably working behavior, not merely code changes to "meet a definition".
 - Every plan must define every term of art in plain language or do not use it.
+* Every plan must be written entirely in English, regardless of the user's input language. All explanations, instructions, decisions, logs, and narrative content must use clear, plain English.
 
 Purpose and intent come first. Begin by explaining, in a few sentences, why the work matters from a user's perspective: what someone can do after this change that they could not do before, and how to see it working. Then guide the reader through the exact steps to achieve that outcome, including what to edit, what to run, and what they should observe.
 
@@ -181,3 +182,4 @@ In crates/foo/planner.rs, define:
 If you follow the guidance above, a single, stateless agent -- or a human novice -- can read your plan from top to bottom and produce a working, observable result. That is the bar: SELF-CONTAINED, SELF-SUFFICIENT, NOVICE-GUIDING, OUTCOME-FOCUSED.
 
 When you revise a plan, you must ensure your changes are comprehensively reflected across all sections, including the living document sections, and you must write a note at the bottom of the plan describing the change and the reason why. Plans must describe not just the what but the why for almost everything.
+
