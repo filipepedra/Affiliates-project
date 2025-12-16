@@ -39,10 +39,10 @@
 - Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE-plan.md` (for example, `payments-refactor-plan.md`), ensuring future agents can easily locate and follow all plans.
 
 ## Generating frontend code
-- Never edit the root component in /component folder, quando precisar alterar um componente altere na instância dele na tela. Só edite o componente raiz caso o desenvolvedor pedir
-- Always use shadcn/UI components, só use componentes de outras bibliotecas caso o desenvolvedor pedir
-- Sempre use as classes do tailwind para criar os estilos no HTML
-- Respeite o os design tokens colocados na raiz do shadcn
+- Do not edit shared “base/root” components in `src/components`. If a UI change is needed, update the **instance** of the component on the specific page/screen. Only modify the base component if the developer explicitly asks.
+- Use **shadcn/ui** components by default. Only use components from other libraries if the developer explicitly asks.
+- Style using **Tailwind classes** directly in JSX/TSX (avoid ad-hoc CSS outside the project’s conventions).
+- Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
 
 # Documentation
 ## How to document
@@ -63,10 +63,3 @@ docs/
     ├── open-finance-tokens.md                 # Token model (system vs consent), flows, and where it lives in code
     └── dcr-dcm-notes.md                       # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
 ```
-
-- `docs/README.md`: start here; canonical index and “what lives where”.
-- `docs/categorization/categorization-architecture.md`: how the categorization system is structured (client/server boundaries, modules, and data flow).
-- `docs/categorization/mcc-categorization.md`: how MCC codes are categorized (batch script, admin review UI, API endpoints, and usage helpers).
-- `docs/open-finance/open-finance-transactions.md`: Open Finance transaction endpoints we call, allowed date windows, monthly limits, and how cron vs `sync:user` should use them.
-- `docs/open-finance/open-finance-tokens.md`: which token to use when (system vs consent), everyday flows, caching/refresh behavior, and code entry points.
-- `docs/open-finance/dcr-dcm-notes.md`: operational notes on DCR/DCM, how Celcoin revalidates clients, and what `ERRO_FLUXO_DCM` means for recovery.
