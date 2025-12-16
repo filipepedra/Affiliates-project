@@ -1,23 +1,26 @@
-# .codex directory
+# INTRO
+`.codex` folder contains Codex configuration files. 
 
-This folder contains Codex-specific configuration, safety policies, and prompt templates used by the assistants in this repo. Each file is intended to be read by agents at runtime—keep them concise and up to date.
+## How to configure Codex on your computer
+1. Copy these files exactly as they are into the user’s `~/codex` directory (keeping the same folder structure and filenames).
+2. Update the directory paths in `config.toml`.
 
 ## Root files
-- `config.toml`: Top-level Codex configuration (agent defaults, feature flags, and environment hooks).
-
-## Policy
-- `policy/git-safe.codexpolicy`: Command-allowlist and prompt rules for git usage. Protects against destructive actions while allowing common read/switch commands.
+- `config.toml`: top-level Codex configuration (agent defaults, feature flags and MCPs).
+- `prompts/`: folder with Teller custom slash commands.
 
 ## Prompts
-- `prompts/ask-mode.md`: Prompt for the agent to ask the user clarifying questions.
-- `prompts/plan-mode.md`: Prompt for creating a plan collaboratively with the agent.
-- `prompts/pr-open.md`: Prompt for opening a pull request using the current branch.
-- `prompts/pr-comment-review.md`: Guide for reviewing PR comments in order and responding in a structured way.
-- `prompts/commit.md`: Prompt for drafting a commit message, making the commit, and, if the user agrees, pushing it.
-- `prompts/generate-tests.md`: Instructions for generating or updating automated tests.
-- `prompts/security-check.md`: Security-focused review checklist for changes.
+- `prompts/ask-mode.md`: Ask a question and get a complete answer.
+- `prompts/spec-mode.md`: Create a spec.
+- `prompts/plan-mode.md`: Create an exec plan.
+- `prompts/plan-context.md`: Set the active plan context.
+- `prompts/mermaid-diagram.md`: Generate a Mermaid diagram using Mermaid MCP.
+- `prompts/pr-open.md`: Open a pull request with changes summary.
+- `prompts/pr-comment-review.md`: Analyze PR review comments and suggest fixes.
+- `prompts/commit.md`: Commit changes.
+- `prompts/generate-tests.md`: Generate tests for all modified files in the branch.
+- `prompts/generate-docs.md`: Generate documentation in Markdown.
+- `prompts/security-check.md`: Codebase security check.
 
 ## Maintenance tips
-- Update policies first when adjusting allowed commands; keep destructive actions gated behind prompts.
-- When adding new prompts, name them by task and keep the scope narrow to avoid overlap.
 - Revisit this README whenever files are added or repurposed so future agents can find the right entry point quickly.
