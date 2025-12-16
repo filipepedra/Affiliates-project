@@ -1,15 +1,10 @@
-# ExecPlans
-
-When writing complex features or significant refactors, use an ExecPlan (as described in `.agents/PLANS.md`) from design to implementation.  
-Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE-plan.md` (for example, `payments-refactor-plan.md`), ensuring future agents can easily locate and follow all plans.
-
 # Repository Guidelines
 
 ## Project Structure & Module Organization
 - `src/app` houses the Next.js route tree, server components, and layout files; keep any new pages or API helpers under the appropriate segment.
 - `src/components`, `src/hooks`, `src/contexts`, `src/lib`, and `src/open-finance` contain reusable UI, state management, utility helpers, and the Open Finance integrations respectively; mirror those folders when adding related logic.
 - `src/ingest`, `src/instrumentation.ts`, and `middleware.ts` coordinate background jobs, instrumentation, and request guards; keep long-running utilities in `scripts/` so they can be invoked with `tsx` commands.
-- Assets like Prisma schemas live under `prisma/`, while living documentation stays in `docs/` (e.g., the categorization architecture and transaction refactor plans).
+- Assets like Prisma schemas live under `prisma/`, while living documentation stays in `docs/` (see `docs/categorization/` and `docs/open-finance/`).
 
 ## Build, Test, and Development Commands
 - `npm install` to bootstrap dependencies and `npm run dev` to launch `next dev` on `localhost:3000`.
@@ -36,13 +31,42 @@ Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE-plan.md
 - Pull requests should include a clear summary, linked issue or Jira reference when applicable, and a short testing list (commands run locally).
 - Attach screenshots or recordings only when UI changes require validation; mention backend migrations or script runs in the description so reviewers can reproduce.
 
-## Architecture & Documentation Signals
-- Reference `docs/README.md`, `docs/categorization-architecture.md`, and `docs/refactor-transaction-plan.md` for the Open Finance categorization system and refactors.
-- Keep new architecture notes in `docs/` and update the README there when introducing new subsystems.
+## Using MCPs
+- When using Neon MCP, the project/branch to be referenced is `teller-open-banking/main`. Use this identifier for connections, commands, and environment descriptions related to Neon operations.
 
-# MCPs
+## ExecPlans
+- When writing complex features or significant refactors, use an ExecPlan (as described in `.agents/PLANS.md`) from design to implementation.  
+- Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE-plan.md` (for example, `payments-refactor-plan.md`), ensuring future agents can easily locate and follow all plans.
 
-This section documents Model Context Protocol (MCP) integrations and their usage patterns within the project.
+## Generating frontend code
+- Never edit the root component in /component folder, quando precisar alterar um componente altere na instância dele na tela. Só edite o componente raiz caso o desenvolvedor pedir
+- Always use shadcn/UI components, só use componentes de outras bibliotecas caso o desenvolvedor pedir
+- Sempre use as classes do tailwind para criar os estilos no HTML
+- Respeite o os design tokens colocados na raiz do shadcn
 
-## Neon MCP
-- When using MCP tools (Neon), the project/branch to be referenced is `teller-open-banking/main`. Use this identifier for connections, commands, and environment descriptions related to Neon operations.
+# Documentation
+## How to document
+- Documentation entrypoint: `docs/README.md`.
+- Keep new architecture notes in `docs/` under the appropriate subfolder
+- Update `docs/README.md` when introducing new subsystems.
+- Update this file (`AGENTS.md`) when creating new documentation.
+
+## Documentation map
+```
+docs/
+├── README.md                                  # Documentation entrypoint (index + how to navigate)
+├── categorization/
+│   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)
+│   └── mcc-categorization.md                  # MCC categorization system (scripts, UI review, APIs, usage)
+└── open-finance/
+    ├── open-finance-transactions.md           # Transaction endpoints, date windows, quotas, and internal usage
+    ├── open-finance-tokens.md                 # Token model (system vs consent), flows, and where it lives in code
+    └── dcr-dcm-notes.md                       # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
+```
+
+- `docs/README.md`: start here; canonical index and “what lives where”.
+- `docs/categorization/categorization-architecture.md`: how the categorization system is structured (client/server boundaries, modules, and data flow).
+- `docs/categorization/mcc-categorization.md`: how MCC codes are categorized (batch script, admin review UI, API endpoints, and usage helpers).
+- `docs/open-finance/open-finance-transactions.md`: Open Finance transaction endpoints we call, allowed date windows, monthly limits, and how cron vs `sync:user` should use them.
+- `docs/open-finance/open-finance-tokens.md`: which token to use when (system vs consent), everyday flows, caching/refresh behavior, and code entry points.
+- `docs/open-finance/dcr-dcm-notes.md`: operational notes on DCR/DCM, how Celcoin revalidates clients, and what `ERRO_FLUXO_DCM` means for recovery.
