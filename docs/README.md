@@ -20,7 +20,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 
 ### Architecture & Refactoring
 
-- [`refactor-transaction.md`](../.agents/execplans/refactor-transaction.md) - Complete plan and results of transaction categorization refactoring
+- [`refactor-transaction.md`](../.agents/plans/refactor-transaction.md) - Complete plan and results of transaction categorization refactoring
 - [`categorization-architecture.md`](./categorization/categorization-architecture.md) - Detailed architecture documentation for the categorization system
 
 ### Project Structure
@@ -123,4 +123,4 @@ When working with the categorization system:
 For questions about the categorization system or architecture, refer to:
 
 - [`categorization-architecture.md`](./categorization/categorization-architecture.md)
-- [`refactor-transaction.md`](../.agents/execplans/refactor-transaction.md)
+- [`refactor-transaction.md`](../.agents/plans/refactor-transaction.md)

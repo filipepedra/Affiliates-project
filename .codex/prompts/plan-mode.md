@@ -11,7 +11,7 @@ Here is the description of the feature: **$DESCRIPTION**
 ## 1. Plan Requirements
 
 Your plan must follow **all** guidelines in `.agents/PLANS.md` with no exceptions.  
-When the plan is generated, it must be saved **exactly** as `.agents/execplans/$FEATURE.md`, containing **only** the plan content.
+When the plan is generated, it must be saved **exactly** as `.agents/plans/$FEATURE.md`, containing **only** the plan content.
 
 ## 2. Information-Gathering Phase
 
@@ -37,7 +37,7 @@ Only proceed to generate the plan file after I clearly confirm that I want you t
 
 ## 4. Generation Phase
 
-After my confirmation, generate the plan file and save it **exactly** as `.agents/execplans/$FEATURE.md`, including **only** the content of the plan and nothing else.
+After my confirmation, generate the plan file and save it **exactly** as `.agents/plans/$FEATURE.md`, including **only** the content of the plan and nothing else.
 
 ## 5. Execution Phase
 
