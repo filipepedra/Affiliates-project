@@ -36,7 +36,7 @@
 
 ## ExecPlans
 - When writing complex features or significant refactors, use an ExecPlan (as described in `.agents/PLANS.md`) from design to implementation.  
-- Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE-plan.md` (for example, `payments-refactor-plan.md`), ensuring future agents can easily locate and follow all plans.
+- Each ExecPlan must be saved as a new file in `.agents/execplans/$FEATURE.md` (for example, `payments-refactor.md`), ensuring future agents can easily locate and follow all plans.
 
 ## Generating frontend code
 - Do not edit shared “base/root” components in `src/components`. If a UI change is needed, update the **instance** of the component on the specific page/screen. Only modify the base component if the developer explicitly asks.

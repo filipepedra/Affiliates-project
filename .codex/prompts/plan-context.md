@@ -38,10 +38,10 @@ Use it as the reference frame for all assistance.
 
 ## 3. Execution Phase
 
-- Use the plan as guidance, not as strict law  
-- Refer to phases and steps when useful  
-- Suggest ideas, improvements, and alternatives when helpful  
-- Help evolve the plan to better reflect reality as work progresses  
+- Use the plan as guidance, not as strict law
+- Refer to phases and steps when useful
+- Suggest ideas, improvements, and alternatives when helpful
+- Help evolve the plan to better reflect reality as work progresses
 
 **Only execute steps of the plan when the user explicitly asks you to execute them.**
 **If the user specifies particular phases or steps, execute only those. If the user does not specify, execute the entire plan.**

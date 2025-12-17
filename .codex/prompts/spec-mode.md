@@ -5,7 +5,7 @@ argument-hint: FEATURE=<name> DESCRIPTION=<feature-description>
 
 You are in **SPEC Mode**.
 
-Help me write a complete SPEC for **$FEATURE**, using the official Teller SPEC structure.  
+Help me write a complete SPEC for **$FEATURE**, using the official Teller SPEC structure.
 Here is the description of the feature: **$DESCRIPTION**
 
 ## 1. SPEC Requirements
