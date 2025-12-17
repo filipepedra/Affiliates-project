@@ -1,33 +1,33 @@
 # DCR & DCM Notes
 
-## O que são DCR e DCM
-- **DCR (Dynamic Client Registration)** é o processo que registra dinamicamente o client (`dc-*`) do nosso consentimento junto ao emissor (ex: Itaú). Ele gera `client_id`, `client_secret` e mantém o cadastro do aplicativo que vai usar esses dados.
-- **DCM (Dynamic Client Management)** é a etapa de manter aquele client: toda vez que pedimos um token (via Celcoin), eles fazem um `PUT /register/{dc-id}` para revalidar o client existente. Se o emissor revoga ou expira o `dc-*`, essa atualização falha com `ERRO_FLUXO_DCM`.
-- **Observação**: o `dc-*` (client DCR) não é armazenado no nosso banco; ele vive dentro da Celcoin, que o associa a cada `consentId` no momento do onboarding.
+## What are DCR and DCM?
+- **DCR (Dynamic Client Registration)** is the process that dynamically registers the client (`dc-*`) for our consent with the issuer (e.g., Itaú). It generates `client_id`, `client_secret`, and maintains the application registration that will use those credentials.
+- **DCM (Dynamic Client Management)** is the step that keeps that client up to date: every time we request a token (via Celcoin), they perform a `PUT /register/{dc-id}` to revalidate the existing client. If the issuer revokes or expires the `dc-*`, this update fails with `ERRO_FLUXO_DCM`.
+- **Note**: the `dc-*` (DCR client) is not stored in our database; it lives inside Celcoin, which associates it with each `consentId` during onboarding.
 
-## Fluxo entre Teller, Celcoin e o banco
-- 1. `teller` chama `openFinanceTokenManager` (src/open-finance/api.ts) com o `consentId` e essa classe dispara `requestOpenFinanceToken` (src/open-finance/helper.ts). O payload é `client_id`, `client_secret` e `scope=consent:<consentId>` para `${NEXT_PUBLIC_CELCOIN_API_URL}/api/open-keys/token`.
-- 2. Celcoin identifica o consentimento e o `dc-*` registrado para ele, executa o `PUT /register/{dc-id}` no emissor para revalidar o client e exige `scope=consent:<consentId>` para corresponder ao recurso.
-- 3. Com o `dc-*` validado, Celcoin troca o client por um `access_token` e responde ao `teller`.
-- 4. Teller usa esse token para chamar os endpoints expostos por Celcoin (`accounts`, `credit-cards-accounts`, etc.), e essas requisições são encaminhadas ao banco com o DCR atualizado.
-- 5. O erro `ERRO_FLUXO_DCM` surge quando o banco rejeita o `PUT /register/{dc-id}` e, portanto, não permite que o token seja emitido; só recriando o DCR/consentimento é possível continuar.
+## Flow between Teller, Celcoin, and the issuer
+1. `teller` calls `openFinanceTokenManager` (`src/open-finance/api.ts`) with the `consentId`, and that class triggers `requestOpenFinanceToken` (`src/open-finance/helper.ts`). The payload includes `client_id`, `client_secret`, and `scope=consent:<consentId>` sent to `${NEXT_PUBLIC_CELCOIN_API_URL}/api/open-keys/token`.
+2. Celcoin identifies the consent and its registered `dc-*`, then performs `PUT /register/{dc-id}` at the issuer to revalidate the client and enforces `scope=consent:<consentId>` to match the resource scope.
+3. With the `dc-*` validated, Celcoin exchanges the client credentials for an `access_token` and returns it to `teller`.
+4. Teller uses that token to call Celcoin-exposed endpoints (`accounts`, `credit-cards-accounts`, etc.), and those requests are forwarded to the issuer using the updated DCR.
+5. `ERRO_FLUXO_DCM` happens when the issuer rejects `PUT /register/{dc-id}` and therefore prevents the token from being issued; recovery requires recreating the DCR/consent.
 
-## Relação com o fluxo de consentimentos
-- Cada consentimento (`consentId`) vincula o usuário a permissões/recursos e ao client DCR que foi criado no momento do onboarding. O token é sempre solicitado como `scope=consent:<consentId>`, logo a Celcoin usa o DCR associado ao consentimento para emitir `access_token`.
-- Se o DCR é revogado, mesmo que o token seja emitido o `GET /accounts` ou `.../credit-cards-accounts` vai falhar com `ERRO_FLUXO_DCM` porque o emissor rejeita o client.
-- Criar um consentimento novo faz com que a Celcoin rode novamente todo o DCR e receba um `dc-*` válido de novo, eliminando o erro até o banco revogar novamente.
+## How this relates to the consent flow
+- Each consent (`consentId`) binds the user to permissions/resources and to the DCR client created during onboarding. The token is always requested as `scope=consent:<consentId>`, so Celcoin uses the DCR associated with that consent to issue the `access_token`.
+- If the DCR is revoked, even if a token is issued, calls like `GET /accounts` or `.../credit-cards-accounts` will fail with `ERRO_FLUXO_DCM` because the issuer rejects the client.
+- Creating a new consent makes Celcoin run the DCR flow again and obtain a fresh valid `dc-*`, resolving the error until the issuer revokes it again.
 
-## Como evitar depender do usuário criar um novo consentimento
-- **Nota**: esse workflow precisa rodar no lado da Celcoin, pois apenas eles controlam o `PUT /register/{dc-id}`/`POST /register` junto ao emissor; nós só recebemos o token resultante.
-1. Detectar `ERRO_FLUXO_DCM` e automaticamente recriar o DCR: ao falhar o `PUT`, chamar o Celcoin para apagar o `dc-*` e executar um novo `POST /register`, atualizando o consentimento.
-2. Manter monitoramento dos DCRs no backend da Celcoin, identificando quais consentimentos precisam de regeneração antes do usuário sincronizar.
-3. Quando possível, implementar o fluxo direto com o Open Finance sem Celcoin — aí armazenamos o `dc-*` no nosso banco e controlamos o ciclo do DCR/consentId.
+## How to avoid relying on the user creating a new consent
+- **Note**: this workflow must run on Celcoin’s side, because only they control `PUT /register/{dc-id}` / `POST /register` against the issuer; we only receive the resulting token.
+1. Detect `ERRO_FLUXO_DCM` and automatically recreate the DCR: if `PUT` fails, call Celcoin to delete the `dc-*` and run a new `POST /register`, updating the consent.
+2. Monitor DCRs in Celcoin’s backend to identify which consents need regeneration before the user syncs.
+3. When feasible, implement a direct Open Finance integration without Celcoin—then we can store `dc-*` in our database and control the DCR/consentId lifecycle ourselves.
 
-## Papel do nosso código
-- `openFinanceTokenManager` (src/open-finance/openFinanceTokenManager.ts) organiza a emissão e atualização do token chamando `requestOpenFinanceToken` (src/open-finance/helper.ts). Essa chamada envia `client_id`, `client_secret` e `scope=consent:<consentId>` para o Celcoin.
-- O backend não vê o `PUT /register/{dc-id}` porque ele ocorre no lado da Celcoin durante `requestOpenFinanceToken`.
-- Para cada `consentId` usamos uma instância do token manager; o `consentScope` é o próprio `consentId`.
+## What our code does
+- `openFinanceTokenManager` (`src/open-finance/openFinanceTokenManager.ts`) orchestrates token issuance/refresh by calling `requestOpenFinanceToken` (`src/open-finance/helper.ts`). That request sends `client_id`, `client_secret`, and `scope=consent:<consentId>` to Celcoin.
+- Our backend does not see `PUT /register/{dc-id}` because it happens on Celcoin’s side during `requestOpenFinanceToken`.
+- We use one token-manager instance per `consentId`; `consentScope` is the `consentId` itself.
 
-## Fallbacks e limitações atuais
-- A modificação feita recentemente (fallback para `/transactions-current`) só atua depois que o token e o DCR estão válidos; ela não resolve o `ERRO_FLUXO_DCM` porque esse erro acontece antes de buscarmos contas/cartões.
-- Até que o DCR seja recriado, a única recuperação garantida é revogar o consentimento e executar o fluxo de onboarding novamente.
+## Current fallbacks and limitations
+- The recent change (fallback to `/transactions-current`) only helps after the token and DCR are valid; it does not fix `ERRO_FLUXO_DCM` because that failure happens before we can fetch accounts/cards.
+- Until the DCR is recreated, the only guaranteed recovery is to revoke the consent and run onboarding again.
