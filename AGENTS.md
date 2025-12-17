@@ -34,9 +34,9 @@
 ## Using MCPs
 - When using Neon MCP, the project/branch to be referenced is `teller-open-banking/main`. Use this identifier for connections, commands, and environment descriptions related to Neon operations.
 
-## ExecPlans
-- When writing complex features or significant refactors, use an ExecPlan (as described in `.agents/PLANS.md`) from design to implementation.  
-- Each ExecPlan must be saved as a new file in `.agents/plans/$FEATURE.md` (for example, `payments-refactor.md`), ensuring future agents can easily locate and follow all plans.
+## Plans
+- When writing complex features or significant refactors, write an execution plan (as described in `.agents/PLANS.md`) from design to implementation.
+- Each plan must be saved as a new file in `.agents/plans/$FEATURE.md` (for example, `payments-refactor.md`), ensuring future agents can easily locate and follow all plans.
 
 ## Generating frontend code
 - Do not edit shared “base/root” components in `src/components`. If a UI change is needed, update the **instance** of the component on the specific page/screen. Only modify the base component if the developer explicitly asks.
