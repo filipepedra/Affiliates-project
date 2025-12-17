@@ -39,9 +39,12 @@ The agent **must**:
 2. Run:
    - `git fetch --all`
    - Auto-detect the base branch (prefer `main`, fallback `master`)
+   - Use the *remote-tracking* base branch for comparisons (`origin/<base>`) so comparisons are up-to-date after fetch
    - Compare changes with:  
-     `git log <base-branch>..HEAD --oneline`  
-     `git diff --name-status <base-branch>..HEAD`
+     - Commits unique to the head branch:  
+       `git log origin/<base-branch>..HEAD --oneline`
+     - File changes as shown by a GitHub PR (merge-base comparison):  
+       `git diff --name-status origin/<base-branch>...HEAD`
 
 3. Generate a **structured summary** containing:
    - ## 🛰️ Overview
