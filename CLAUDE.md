@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Next.js (App Router) + React 18 TypeScript app for Open Finance aggregation (accounts, credit cards, transactions, consents) with Prisma/PostgreSQL, Clerk auth, background processing via Inngest, and AI-powered transaction categorization. The core concept: Open Finance API is the source of truth, but rate limits require caching all data in our own database for backup display and customization.
 
-For detailed Open Finance transaction endpoint limits and usage patterns, see `docs/open-finance-transactions.md`.
+For detailed Open Finance transaction endpoint limits and usage patterns, see `docs/open-finance/open-finance-transactions.md`.
 
 ## Common Commands
 
@@ -88,7 +88,8 @@ Copy `.env.sample` to `.env` and configure:
 - Page routes: `financas/`, `cartoes/`, `categorias/`, etc.
 
 **`src/open-finance/`** - Open Finance Integration (SERVER-ONLY)
-- `api.ts` - HTTP client, types, all external API requests
+- `api.ts` - HTTP client, types, and external API requests (most entry points)
+- `helper.ts` - Token request helper and shared error logging
 - `tokenManager.ts` - Token lifecycle management
 - `openFinanceTokenManager.ts` - Extended token manager
 - `tokenHealthMonitor.ts` - Token health monitoring
@@ -168,7 +169,7 @@ Client Component → Hook (React Query) → API Wrapper (src/lib/api.ts) → Rou
 
 ## Testing
 
-- **Framework:** Jest with ts-jest (testEnvironment=node)
+- **Framework:** Jest with ts-jest (default `testEnvironment: "jsdom"`; see `jest.config.js`)
 - **Path Alias:** `@/*` maps to `src/*` (configured in tsconfig and jest.config.js)
 - **Test Location:** Tests live near code (e.g., `src/open-finance/*.test.ts`)
 - **Running Tests:** See commands above
@@ -181,7 +182,7 @@ Client Component → Hook (React Query) → API Wrapper (src/lib/api.ts) → Rou
 - Bundle analyzer (enable with `ANALYZE=true npm run build`)
 - Image optimization disabled (`unoptimized: true`)
 - API rewrites for token endpoint and PostHog proxy
-- TypeScript/ESLint errors ignored during builds for CI
+- TypeScript/ESLint errors ignored during builds (see `ignoreBuildErrors` / `ignoreDuringBuilds`)
 
 **`tsconfig.json`:**
 - `strict: true`
@@ -204,7 +205,7 @@ Client Component → Hook (React Query) → API Wrapper (src/lib/api.ts) → Rou
 - Gate flag-dependent code on validated values
 
 **Open Finance Integration:**
-- All external API types and requests in `src/open-finance/api.ts`
+- All external API types and requests live under `src/open-finance/*` (primarily `api.ts` and `helper.ts`)
 - Token management in `tokenManager.ts` and `openFinanceTokenManager.ts`
 - Clients request institutions via `GET /api/open-finance/institutions`
 - Consent creation via `POST /api/consents/create`
