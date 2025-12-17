@@ -1,5 +1,9 @@
 # DCR & DCM Notes
 
+## Overview
+
+This note explains why `ERRO_FLUXO_DCM` happens in our Celcoin-based Open Finance flow, what DCR/DCM mean in practice, and what the realistic recovery options are (given that Celcoin owns the issuer-side registration calls).
+
 ## What are DCR and DCM?
 - **DCR (Dynamic Client Registration)** is the process that dynamically registers the client (`dc-*`) for our consent with the issuer (e.g., Itaú). It generates `client_id`, `client_secret`, and maintains the application registration that will use those credentials.
 - **DCM (Dynamic Client Management)** is the step that keeps that client up to date: every time we request a token (via Celcoin), they perform a `PUT /register/{dc-id}` to revalidate the existing client. If the issuer revokes or expires the `dc-*`, this update fails with `ERRO_FLUXO_DCM`.

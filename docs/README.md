@@ -1,6 +1,6 @@
 # Open Bank v0 - Documentation
 
-## Project Overview
+## Overview
 
 A banking service built on top of Open Finance APIs to centralize user financial data including balances, transactions, credit cards, investments, and enable actions like payments.
 

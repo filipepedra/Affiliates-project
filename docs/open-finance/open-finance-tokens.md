@@ -1,5 +1,9 @@
 # Open Finance – Tokens (quick guide)
 
+## Overview
+
+This guide explains the two token types used by the project (system vs consent), when each one applies, and where they live in the code so you can diagnose auth/quota issues quickly.
+
 The project uses two types of tokens. The most important thing is knowing WHEN to use each one.
 
 ## Two tokens, two purposes

@@ -1,10 +1,8 @@
 # Sistema de Categorização MCC
 
-Este documento explica como usar o sistema de categorização de códigos MCC (Merchant Category Code) no Teller.
+## Overview
 
-## 📋 Visão Geral
-
-O sistema categoriza automaticamente códigos MCC em 17 categorias pré-definidas usando IA (Gemini) e permite revisão manual das categorizações.
+This document covers the end-to-end MCC categorization workflow: how to generate mappings with the script, review/edit them in the admin UI, and consume categories via hooks/helpers and API endpoints.
 
 ### Categorias Disponíveis
 
