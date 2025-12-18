@@ -51,7 +51,8 @@ export async function GET(request: NextRequest) {
         userId: targetUserId,
       },
       orderBy: {
-        transactionDateTime: "desc",
+        // Usar data financeira para manter parcelas no mês correto
+        transactionDate: "desc",
       },
       take: limit,
     });
@@ -63,6 +64,8 @@ export async function GET(request: NextRequest) {
       const txWithNewFields = tx as any; // Type assertion para campos novos
       return {
         id: tx.id,
+        // transactionDate já incorpora billPostDate para A_PRAZO
+        transactionDate: tx.transactionDate?.toISOString(),
         transactionDateTime: tx.transactionDateTime.toISOString(),
         transactionName: tx.transactionName,
         payeeMCC: tx.payeeMcc,

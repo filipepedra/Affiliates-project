@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import { serializeCreditCardTransaction } from "@/lib/serializers/credit-card-transaction";
 import {
   getLastCompleteMonthStart,
   getLastCompleteMonthEnd,
@@ -41,36 +40,48 @@ export async function GET() {
       timeZone: "UTC",
     });
 
-    // Fetch credit card transactions from database filtered by date range
-    const transactions = await prisma.creditCardTransaction.findMany({
+    // Fetch unified credit card transactions from database filtered by date range
+    const transactions = await prisma.unifiedTransactions.findMany({
       where: {
-        creditCard: {
-          userId: dbUser.id,
-        },
-        transactionDateTime: {
+        userId: dbUser.id,
+        sourceType: "credit_card",
+        transactionDate: {
           gte: filterDateStart,
           lte: filterDateEnd,
         },
       },
-      orderBy: { transactionDateTime: "desc" },
-      include: {
-        creditCard: {
-          include: {
-            consent: {
-              select: {
-                organizationLogo: true,
-                organizationName: true,
-              },
-            },
-          },
-        },
-      },
+      // Ordena por competência; sem desempate adicional neste contexto
+      orderBy: [{ transactionDate: "desc" }],
     });
 
-    // Serialize transactions
-    const serializedTransactions = transactions.map(
-      serializeCreditCardTransaction
-    );
+    // Map to payload compatible with existing UI expectations
+    const serializedTransactions = transactions.map(tx => ({
+      id: tx.transactionId,
+      transactionId: tx.transactionId,
+      transactionName: tx.transactionName,
+      creditDebitType: tx.creditDebitType,
+      transactionType: tx.transactionType,
+      paymentType: tx.paymentType,
+      feeType: tx.feeType,
+      otherCreditsType: tx.otherCreditsType,
+      chargeIdentificator: tx.chargeIdentificator,
+      chargeNumber: tx.chargeNumber,
+      amount: {
+        amount: tx.amount,
+        currency: tx.currency ?? "BRL",
+      },
+      brazilianAmount: {
+        amount: tx.brazilianAmount ?? tx.amount,
+        currency: "BRL",
+      },
+      transactionDate: tx.transactionDate,
+      transactionDateTime: tx.transactionDateTime,
+      payeeMCC: tx.payeeMcc,
+      organization: {
+        name: tx.bankName,
+        logo: null,
+      },
+    }));
 
     console.log(
       `[LLM-DATA] Found ${serializedTransactions.length} transactions for user ${dbUser.id}`

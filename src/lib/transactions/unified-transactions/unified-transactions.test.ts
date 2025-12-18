@@ -2,6 +2,7 @@ import {
   isSameHolder,
   normalizeCpfForComparison,
   normalizeDocument,
+  getTransactionDate,
 } from "./unified-transactions";
 
 describe("normalizeDocument", () => {
@@ -251,5 +252,24 @@ describe("isSameHolder", () => {
       ).toBe(true);
     });
   });
-});
 
+  describe("getTransactionDate", () => {
+    const transactionDateTime = new Date("2025-02-05T12:00:00Z");
+    const billPostDate = new Date("2025-03-10T00:00:00Z");
+
+    it("uses billPostDate for A_PRAZO installments when available", () => {
+      const result = getTransactionDate(transactionDateTime, billPostDate, "A_PRAZO");
+      expect(result).toEqual(billPostDate);
+    });
+
+    it("falls back to transactionDateTime when billPostDate is missing for A_PRAZO", () => {
+      const result = getTransactionDate(transactionDateTime, null, "A_PRAZO");
+      expect(result).toEqual(transactionDateTime);
+    });
+
+    it("uses transactionDateTime for non-installment transactions even if billPostDate exists", () => {
+      const result = getTransactionDate(transactionDateTime, billPostDate, "A_VISTA");
+      expect(result).toEqual(transactionDateTime);
+    });
+  });
+});

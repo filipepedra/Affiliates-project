@@ -1,8 +1,25 @@
 import { useState, useEffect } from "react";
-import { SerializedCreditCardTransaction } from "@/lib/serializers/credit-card-transaction";
+interface LLMTransaction {
+  id: string;
+  transactionId: string;
+  transactionName: string;
+  creditDebitType: "CREDITO" | "DEBITO";
+  transactionType: string | null;
+  paymentType?: string | null;
+  feeType?: string | null;
+  otherCreditsType?: string | null;
+  chargeIdentificator?: number | null;
+  chargeNumber?: number | null;
+  amount: { amount: number; currency: string };
+  brazilianAmount: { amount: number; currency: string };
+  transactionDate: string;
+  transactionDateTime: string;
+  payeeMCC?: number | null;
+  organization: { name: string | null; logo: string | null };
+}
 
 interface LLMData {
-  creditCardTransactions: SerializedCreditCardTransaction[];
+  creditCardTransactions: LLMTransaction[];
   totalSpent: number;
   totalCredits: number;
   topMCCs: Array<{

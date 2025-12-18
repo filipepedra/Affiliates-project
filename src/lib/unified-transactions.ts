@@ -15,6 +15,7 @@ type PrismaTransactionSelection = Pick<
   | "currency"
   | "brazilianAmount"
   | "creditDebitType"
+  | "transactionDate"
   | "transactionDateTime"
   | "accountId"
 >;
@@ -180,7 +181,7 @@ function mapUnifiedTransactionToSerialized(
     originalCurrency,
     creditDebitType:
       transaction.creditDebitType as SerializedTransaction["creditDebitType"],
-    dateTime: transaction.transactionDateTime,
+    dateTime: transaction.transactionDate,
     counterparty: undefined,
   };
 }
@@ -239,13 +240,14 @@ export async function fetchUnifiedTransactions({
 
     const transactions = await prisma.unifiedTransactions.findMany({
       where: baseWhere,
-      orderBy: { transactionDateTime: "desc" },
+      orderBy: { transactionDate: "desc" },
       take: safeLimit,
       select: {
         id: true,
         transactionName: true,
         amount: true,
         brazilianAmount: true,
+        transactionDate: true,
         transactionDateTime: true,
         category: true,
         creditDebitType: true,
@@ -282,15 +284,16 @@ export async function fetchUnifiedTransactions({
 
   // Criar períodos customizados (6 meses)
   const periods = getCustomMonthPeriods(6, monthStartDay);
-  
-  // Calcular data mínima para filtrar transações (6 meses atrás do primeiro período)
-  const sixMonthsAgo = periods[0]?.start || subMonths(new Date(), 5);
+  // Definir limites de data alinhados aos períodos agregados
+  const firstPeriodStart = periods[0]?.start || subMonths(new Date(), 5);
+  const lastPeriodEnd = periods.at(-1)?.end || new Date();
 
   const whereClause: Prisma.UnifiedTransactionsWhereInput = {
     ...baseWhere,
     creditDebitType,
-    transactionDateTime: {
-      gte: sixMonthsAgo,
+    transactionDate: {
+      gte: firstPeriodStart,
+      lte: lastPeriodEnd,
     },
   };
 
@@ -306,6 +309,7 @@ export async function fetchUnifiedTransactions({
         transactionName: true,
         amount: true,
         brazilianAmount: true,
+        transactionDate: true,
         transactionDateTime: true,
         category: true,
         creditDebitType: true,
@@ -315,7 +319,7 @@ export async function fetchUnifiedTransactions({
         currency: true,
         accountId: true,
       },
-      orderBy: { transactionDateTime: "desc" },
+      orderBy: { transactionDate: "desc" },
     });
 
     return {
@@ -334,7 +338,7 @@ export async function fetchUnifiedTransactions({
     select: {
       amount: true,
       brazilianAmount: true,
-      transactionDateTime: true,
+      transactionDate: true,
       category: true,
     },
   });
@@ -351,7 +355,7 @@ export async function fetchUnifiedTransactions({
 
   // Agrupar transações pelos períodos
   transactions.forEach(transaction => {
-    const txDate = new Date(transaction.transactionDateTime);
+    const txDate = new Date(transaction.transactionDate);
     
     // Encontrar o período correto
     const period = periods.find(p => txDate >= p.start && txDate <= p.end);
