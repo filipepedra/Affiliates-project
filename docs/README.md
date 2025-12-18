@@ -1,6 +1,6 @@
 # Open Bank v0 - Documentation
 
-## Project Overview
+## Overview
 
 A banking service built on top of Open Finance APIs to centralize user financial data including balances, transactions, credit cards, investments, and enable actions like payments.
 
@@ -20,8 +20,8 @@ A banking service built on top of Open Finance APIs to centralize user financial
 
 ### Architecture & Refactoring
 
-- [`refactor-transaction-plan.md`](./refactor-transaction-plan.md) - Complete plan and results of transaction categorization refactoring
-- [`categorization-architecture.md`](./categorization-architecture.md) - Detailed architecture documentation for the categorization system
+- [`refactor-transaction.md`](../.agents/plans/refactor-transaction.md) - Complete plan and results of transaction categorization refactoring
+- [`categorization-architecture.md`](./categorization/categorization-architecture.md) - Detailed architecture documentation for the categorization system
 
 ### Project Structure
 
@@ -113,7 +113,7 @@ const classifier = await accountClassifier(identifier.summary, creditDebitType);
 
 When working with the categorization system:
 
-1. Follow the architecture documented in `categorization-architecture.md`
+1. Follow the architecture documented in `categorization/categorization-architecture.md`
 2. Maintain the separation between client and server-side code
 3. Use the universal `callLLM()` function for LLM interactions
 4. Keep categorization logic in the appropriate module files
@@ -122,5 +122,5 @@ When working with the categorization system:
 
 For questions about the categorization system or architecture, refer to:
 
-- [`categorization-architecture.md`](./categorization-architecture.md)
-- [`refactor-transaction-plan.md`](./refactor-transaction-plan.md)
+- [`categorization-architecture.md`](./categorization/categorization-architecture.md)
+- [`refactor-transaction.md`](../.agents/plans/refactor-transaction.md)

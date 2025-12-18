@@ -1,5 +1,9 @@
 # Open Finance transaction endpoints
 
+## Overview
+
+This document enumerates the Open Finance transaction endpoints we call (accounts and credit cards), the allowed date windows, and the monthly quota buckets. It’s the reference for designing sync strategies (cron vs full resync) without burning the historical quota.
+
 This document inventories every transaction endpoint we use, explains the allowed date windows, and reminds the monthly operational limits defined by Open Finance Brasil (bucket by CPF/CNPJ + institution + product). Focus: **accounts** and **credit cards** as used by `cron-sync`, `sync:user`, and public APIs.
 
 ## Transaction access endpoints
