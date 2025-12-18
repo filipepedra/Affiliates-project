@@ -72,6 +72,3 @@ enabled = true
 command = "npx"
 args = ["@browsermcp/mcp@latest"]
 enabled = false
-
-[notice]
-"hide_gpt-5.1-codex-max_migration_prompt" = true

@@ -48,6 +48,6 @@ Only after my explicit confirmation may you generate the SPEC file.
 
 After confirmation, generate the SPEC and save it **exactly** as:
 
-`.agents/specs/$FEATURE-spec.md`
+`.agents/specs/$FEATURE.md`
 
 The output must contain **only** the SPEC content (no comments, no explanations, no headers from this shortcut).
