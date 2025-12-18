@@ -1,18 +1,18 @@
 model = "gpt-5.2"
 model_reasoning_effort = "medium"
 
-# Set this to the folder that contains your main repo
-[projects."/Users/thomasmachado/Github/open-bank-v0"]
+# IMPORTANT: set this to the folder that contains your main repo
+[projects."/Users/<YOUR_USER>/<YOUR_REPO_PATH>/open-bank-v0"]
 trust_level = "trusted"
 
-# Set this to your local Codex config directory
-[projects."/Users/thomasmachado/.codex"]
+# IMPORTANT: set this to your local Codex config directory
+[projects."/Users/<YOUR_USER>/.codex"]
 trust_level = "trusted"
 
 # IMPORTANT: set writable_roots to your local absolute repo path (no ~ or $HOME expansion)
 [sandbox_workspace_write]
 network_access = true
-writable_roots = ["/Users/thomasmachado/Github/open-bank-v0/.git"]
+writable_roots = ["/Users/<YOUR_USER>/<YOUR_REPO_PATH>/open-bank-v0/.git"]
 
 [features]
 web_search_request = true
@@ -26,9 +26,10 @@ command = "npx"
 args = ["chrome-devtools-mcp@latest"]
 enabled = false
 
+# IMPORTANT: insert your API key
 [mcp_servers.context7]
 command = "npx"
-args = ["-y", "@upstash/context7-mcp", "--api-key", "ctx7sk-c1d7a8c4-398d-477c-8771-df825222af30"]
+args = ["-y", "@upstash/context7-mcp", "--api-key", "<YOUR_API_KEY>"]
 enabled = false
 startup_timeout_sec = 20.0
 
