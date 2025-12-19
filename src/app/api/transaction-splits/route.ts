@@ -1,0 +1,235 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-helpers";
+import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
+import {
+  assertEligibleUnifiedTransaction,
+  calculateShareAmounts,
+  calculateShareBpsFromWeights,
+  toCents,
+  TransactionSplitEligibilityError,
+} from "@/lib/transaction-splits";
+
+export async function GET(request: NextRequest) {
+  const authResult = await requireUser();
+  if ("error" in authResult) {
+    return authResult.error;
+  }
+
+  const { user } = authResult;
+  const { searchParams } = new URL(request.url);
+  const groupId = searchParams.get("groupId") ?? undefined;
+
+  const splits = await prisma.transactionSplit.findMany({
+    where: {
+      voidedAt: null,
+      ...(groupId ? { groupId } : {}),
+      group: {
+        members: {
+          some: { userId: user.id, status: "ACTIVE" },
+        },
+      },
+    },
+    include: {
+      group: { select: { id: true, name: true, icon: true } },
+      participants: {
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+        },
+      },
+      unifiedTransaction: {
+        select: {
+          id: true,
+          transactionName: true,
+          amount: true,
+          brazilianAmount: true,
+          currency: true,
+          transactionDateTime: true,
+          creditDebitType: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return NextResponse.json({ success: true, data: splits });
+}
+
+export async function POST(request: Request) {
+  const authResult = await requireUser();
+  if ("error" in authResult) {
+    return authResult.error;
+  }
+
+  const { user } = authResult;
+
+  const body = await request.json();
+  const parsed = createTransactionSplitSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { success: false, error: parsed.error.errors[0]?.message },
+      { status: 400 }
+    );
+  }
+
+  const { unifiedTransactionId, groupId, participants, useDefaultWeights } =
+    parsed.data;
+
+  const [transaction, membership, group, existingSplit] = await Promise.all([
+    prisma.unifiedTransactions.findFirst({
+      where: { id: unifiedTransactionId, userId: user.id },
+    }),
+    prisma.groupMember.findFirst({
+      where: { groupId, userId: user.id, status: "ACTIVE" },
+      select: { role: true },
+    }),
+    prisma.group.findFirst({
+      where: { id: groupId, deletedAt: null },
+      select: { id: true },
+    }),
+    prisma.transactionSplit.findUnique({
+      where: { unifiedTransactionId },
+      select: { id: true },
+    }),
+  ]);
+
+  if (existingSplit) {
+    return NextResponse.json(
+      { success: false, error: "Split já existe para essa transação" },
+      { status: 409 }
+    );
+  }
+
+  if (!transaction) {
+    return NextResponse.json(
+      { success: false, error: "Transação não encontrada" },
+      { status: 404 }
+    );
+  }
+
+  if (!group) {
+    return NextResponse.json(
+      { success: false, error: "Grupo não encontrado" },
+      { status: 404 }
+    );
+  }
+
+  if (!membership) {
+    return NextResponse.json(
+      { success: false, error: "Sem permissão" },
+      { status: 403 }
+    );
+  }
+
+  try {
+    assertEligibleUnifiedTransaction({
+      creditDebitType: transaction.creditDebitType,
+      isInstallment: transaction.isInstallment,
+      isBillPayment: transaction.isBillPayment,
+      isInvestment: transaction.isInvestment,
+    });
+  } catch (error) {
+    if (error instanceof TransactionSplitEligibilityError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 400 }
+      );
+    }
+    throw error;
+  }
+
+  const activeMembersCount = await prisma.groupMember.count({
+    where: { groupId, status: "ACTIVE" },
+  });
+
+  if (activeMembersCount < 2) {
+    return NextResponse.json(
+      { success: false, error: "Grupo precisa de pelo menos 2 membros ativos" },
+      { status: 400 }
+    );
+  }
+
+  const participantIds = participants.map(participant => participant.userId);
+  const groupMembers = await prisma.groupMember.findMany({
+    where: {
+      groupId,
+      userId: { in: participantIds },
+      status: "ACTIVE",
+    },
+    select: { userId: true, defaultWeight: true },
+  });
+
+  if (groupMembers.length !== participants.length) {
+    return NextResponse.json(
+      { success: false, error: "Participantes inválidos" },
+      { status: 400 }
+    );
+  }
+
+  let shareBps: number[];
+  if (useDefaultWeights) {
+    const weights = participants.map(participant => {
+      const member = groupMembers.find(
+        item => item.userId === participant.userId
+      );
+      return member?.defaultWeight ?? 1;
+    });
+    shareBps = calculateShareBpsFromWeights(weights);
+  } else {
+    shareBps = participants.map(participant => participant.shareBps ?? 0);
+    const total = shareBps.reduce((sum, value) => sum + value, 0);
+    if (total !== 10000) {
+      return NextResponse.json(
+        { success: false, error: "A soma de shareBps deve ser 10000" },
+        { status: 400 }
+      );
+    }
+  }
+
+  const amountToUse = transaction.brazilianAmount ?? transaction.amount;
+  const totalCents = toCents(amountToUse);
+  const shareAmounts = calculateShareAmounts(totalCents, shareBps);
+
+  const createdSplit = await prisma.$transaction(async tx => {
+    const split = await tx.transactionSplit.create({
+      data: {
+        unifiedTransactionId,
+        groupId,
+        createdByUserId: user.id,
+        participants: {
+          create: participants.map((participant, index) => ({
+            userId: participant.userId,
+            shareBps: shareBps[index],
+            shareAmountCents: shareAmounts[index],
+          })),
+        },
+      },
+      include: {
+        group: { select: { id: true, name: true, icon: true } },
+        participants: {
+          include: {
+            user: { select: { id: true, name: true, email: true } },
+          },
+        },
+        unifiedTransaction: {
+          select: {
+            id: true,
+            transactionName: true,
+            amount: true,
+            brazilianAmount: true,
+            currency: true,
+            transactionDateTime: true,
+            creditDebitType: true,
+          },
+        },
+      },
+    });
+
+    return split;
+  });
+
+  return NextResponse.json(
+    { success: true, data: createdSplit },
+    { status: 201 }
+  );
+}

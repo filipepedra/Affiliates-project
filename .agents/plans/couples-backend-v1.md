@@ -10,12 +10,24 @@ After this change, a user can create expense-sharing groups, invite members by e
 
 ## Progress
 
-- [ ] (2025-12-19 00:00Z) Draft plan created; no implementation has started.
+- [x] (2025-12-19 00:00Z) Draft plan created; no implementation has started.
+- [ ] (2025-12-19 00:20Z) Milestone 1 partially completed (completed: schema models/enums/relations; remaining: create migration after resolving local DB drift).
+- [x] (2025-12-19 00:40Z) Milestone 2 completed: validation schemas and split helper utilities added.
+- [x] (2025-12-19 01:05Z) Milestone 3 completed: group + invitation APIs.
+- [x] (2025-12-19 01:10Z) Milestone 4 completed: transaction split APIs.
+- [ ] (2025-12-19 01:20Z) Milestone 5 partially completed (completed: added tests; remaining: green test run due to pre-existing failing llm-data test).
+- [x] (2025-12-19 01:25Z) Milestone 6 completed: documentation added and maps updated.
 
 ## Surprises & Discoveries
 
 - Observation: None yet.
   Evidence: N/A.
+
+- Observation: `prisma migrate dev` failed due to local DB drift and a missing migration directory (`20251209152000_sync_trigger_client`).
+  Evidence: `npx prisma migrate dev --name add-expense-splitting` reported a missing migration and asked to reset the DB.
+
+- Observation: `npm run test` failed on `src/app/api/llm-data/__tests__/route.test.ts` with a date string vs Date mismatch (pre-existing suite).
+  Evidence: `Expected: \"2025-01-15T00:00:00.000Z\"; Received: 2025-01-15T00:00:00.000Z`.
 
 ## Decision Log
 
@@ -389,3 +401,5 @@ Key interfaces and functions to define (names are prescriptive to ease consisten
 ## Change Log
 
 When this plan is updated during implementation, append a note here describing what changed and why.
+
+2025-12-19: Plan location updated to `.agents/plans/couples-backend-v1.md` at user request; `.agents/execplans` copy is no longer the source of truth.

@@ -279,6 +279,7 @@ model UnifiedTransactions {
   isBillPayment       Boolean  @default(false)
   isInvestment        Boolean  @default(false)
   category            String?
+  transactionSplit    TransactionSplit? @relation("UnifiedTransactionSplit")
 
   @@index([amount])
   @@index([category])
@@ -290,6 +291,90 @@ model UnifiedTransactions {
   @@index([sameHolder])
   @@index([userId, monthYear])
   @@index([userId, transactionDate])
+}
+
+model Group {
+  id              String             @id @default(cuid())
+  name            String
+  icon            String
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  deletedAt       DateTime?
+  createdByUserId String
+  createdBy       User               @relation("GroupCreatedBy", fields: [createdByUserId], references: [id])
+  members         GroupMember[]
+  invitations     GroupInvitation[]
+  splits          TransactionSplit[]
+
+  @@index([createdByUserId])
+  @@index([deletedAt])
+}
+
+model GroupMember {
+  id            String            @id @default(cuid())
+  groupId       String
+  userId        String
+  role          GroupRole         @default(MEMBER)
+  status        GroupMemberStatus @default(INVITED)
+  defaultWeight Int               @default(1)
+  joinedAt      DateTime?
+  leftAt        DateTime?
+  group         Group             @relation(fields: [groupId], references: [id])
+  user          User              @relation(fields: [userId], references: [id])
+
+  @@unique([groupId, userId])
+  @@index([groupId, leftAt])
+  @@index([userId])
+}
+
+model GroupInvitation {
+  id              String                @id @default(cuid())
+  groupId         String
+  email           String
+  token           String                @unique
+  status          GroupInvitationStatus @default(PENDING)
+  invitedByUserId String
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  expiresAt       DateTime?
+  group           Group                 @relation(fields: [groupId], references: [id])
+  invitedBy       User                  @relation("GroupInvitationInvitedBy", fields: [invitedByUserId], references: [id])
+
+  @@index([email])
+  @@index([status])
+  @@index([groupId])
+}
+
+model TransactionSplit {
+  id                   String                     @id @default(cuid())
+  unifiedTransactionId String                     @unique
+  groupId              String
+  createdByUserId      String
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+  voidedAt             DateTime?
+  group                Group                      @relation(fields: [groupId], references: [id])
+  createdBy            User                       @relation("TransactionSplitCreatedBy", fields: [createdByUserId], references: [id])
+  participants         TransactionSplitParticipant[]
+  unifiedTransaction   UnifiedTransactions        @relation("UnifiedTransactionSplit", fields: [unifiedTransactionId], references: [id])
+
+  @@index([groupId])
+  @@index([createdByUserId])
+  @@index([voidedAt])
+}
+
+model TransactionSplitParticipant {
+  id                 String           @id @default(cuid())
+  transactionSplitId String
+  userId             String
+  shareBps           Int
+  shareAmountCents   Int
+  createdAt          DateTime         @default(now())
+  transactionSplit   TransactionSplit @relation(fields: [transactionSplitId], references: [id])
+  user               User             @relation(fields: [userId], references: [id])
+
+  @@unique([transactionSplitId, userId])
+  @@index([userId])
 }
 
 model SyncJob {
@@ -329,11 +414,34 @@ model User {
   creditCards           CreditCard[]
   creditCardTransactions CreditCardTransaction[]
   transactions          Transaction[]
+  groupsCreated         Group[]                 @relation("GroupCreatedBy")
+  groupMemberships      GroupMember[]
+  groupInvitationsSent  GroupInvitation[]       @relation("GroupInvitationInvitedBy")
+  transactionSplitsCreated TransactionSplit[]   @relation("TransactionSplitCreatedBy")
+  transactionSplitParticipants TransactionSplitParticipant[]
 }
 
 enum AccessLevel {
   USER
   ADMIN
+}
+
+enum GroupRole {
+  OWNER
+  MEMBER
+}
+
+enum GroupMemberStatus {
+  INVITED
+  ACTIVE
+  LEFT
+}
+
+enum GroupInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
 }
 
 enum ConsentStatus {

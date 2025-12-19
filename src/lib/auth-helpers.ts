@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
+import { prisma } from "@/lib/prisma";
+
+export async function requireUser() {
+  try {
+    const session = await auth();
+    if (!session?.userId) {
+      return {
+        error: new NextResponse("Unauthorized", { status: 401 }),
+      } as const;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { clerkId: session.userId },
+      select: { id: true, email: true, name: true },
+    });
+
+    if (!user) {
+      return {
+        error: new NextResponse("User not found", { status: 404 }),
+      } as const;
+    }
+
+    return { user } as const;
+  } catch (error) {
+    console.error("Error verifying session", error);
+    return {
+      error: new NextResponse("Authentication error", { status: 401 }),
+    } as const;
+  }
+}

@@ -1,0 +1,249 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-helpers";
+import {
+  inviteMemberSchema,
+  removeMemberSchema,
+} from "@/lib/validations/transaction-splits";
+import { randomUUID } from "crypto";
+
+type RouteContext = { params: { groupId: string } };
+
+async function getMembership(userId: string, groupId: string) {
+  return prisma.groupMember.findFirst({
+    where: { userId, groupId, status: "ACTIVE" },
+    select: { role: true },
+  });
+}
+
+export async function GET(_request: Request, { params }: RouteContext) {
+  const authResult = await requireUser();
+  if ("error" in authResult) {
+    return authResult.error;
+  }
+
+  const { user } = authResult;
+  const { groupId } = params;
+
+  const membership = await getMembership(user.id, groupId);
+  if (!membership) {
+    return NextResponse.json(
+      { success: false, error: "Sem permissão" },
+      { status: 403 }
+    );
+  }
+
+  const group = await prisma.group.findFirst({
+    where: { id: groupId, deletedAt: null },
+    select: {
+      id: true,
+      members: {
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+        },
+      },
+      invitations: {
+        where: { status: "PENDING" },
+        select: {
+          id: true,
+          email: true,
+          status: true,
+          createdAt: true,
+          expiresAt: true,
+        },
+      },
+    },
+  });
+
+  if (!group) {
+    return NextResponse.json(
+      { success: false, error: "Grupo não encontrado" },
+      { status: 404 }
+    );
+  }
+
+  return NextResponse.json({
+    success: true,
+    data: {
+      members: group.members,
+      invitations: group.invitations,
+    },
+  });
+}
+
+export async function POST(request: Request, { params }: RouteContext) {
+  const authResult = await requireUser();
+  if ("error" in authResult) {
+    return authResult.error;
+  }
+
+  const { user } = authResult;
+  const { groupId } = params;
+
+  const membership = await getMembership(user.id, groupId);
+  if (!membership || membership.role !== "OWNER") {
+    return NextResponse.json(
+      { success: false, error: "Sem permissão" },
+      { status: 403 }
+    );
+  }
+
+  const body = await request.json();
+  const parsed = inviteMemberSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { success: false, error: parsed.error.errors[0]?.message },
+      { status: 400 }
+    );
+  }
+
+  const { email } = parsed.data;
+
+  const group = await prisma.group.findFirst({
+    where: { id: groupId, deletedAt: null },
+    select: { id: true },
+  });
+
+  if (!group) {
+    return NextResponse.json(
+      { success: false, error: "Grupo não encontrado" },
+      { status: 404 }
+    );
+  }
+
+  const existingInvite = await prisma.groupInvitation.findFirst({
+    where: {
+      groupId,
+      email: { equals: email, mode: "insensitive" },
+      status: "PENDING",
+    },
+  });
+
+  if (existingInvite) {
+    return NextResponse.json({ success: true, data: existingInvite });
+  }
+
+  const invitedUser = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: "insensitive" } },
+    select: { id: true },
+  });
+
+  if (invitedUser) {
+    const activeMember = await prisma.groupMember.findFirst({
+      where: { groupId, userId: invitedUser.id, status: "ACTIVE" },
+      select: { id: true },
+    });
+
+    if (activeMember) {
+      return NextResponse.json(
+        { success: false, error: "Usuário já faz parte do grupo" },
+        { status: 409 }
+      );
+    }
+  }
+
+  const invitation = await prisma.$transaction(async tx => {
+    const createdInvite = await tx.groupInvitation.create({
+      data: {
+        groupId,
+        email,
+        token: randomUUID(),
+        invitedByUserId: user.id,
+      },
+    });
+
+    if (invitedUser) {
+      await tx.groupMember.upsert({
+        where: {
+          groupId_userId: {
+            groupId,
+            userId: invitedUser.id,
+          },
+        },
+        create: {
+          groupId,
+          userId: invitedUser.id,
+          role: "MEMBER",
+          status: "INVITED",
+        },
+        update: {
+          status: "INVITED",
+          leftAt: null,
+        },
+      });
+    }
+
+    return createdInvite;
+  });
+
+  return NextResponse.json({ success: true, data: invitation }, { status: 201 });
+}
+
+export async function DELETE(request: Request, { params }: RouteContext) {
+  const authResult = await requireUser();
+  if ("error" in authResult) {
+    return authResult.error;
+  }
+
+  const { user } = authResult;
+  const { groupId } = params;
+
+  const membership = await getMembership(user.id, groupId);
+  if (!membership) {
+    return NextResponse.json(
+      { success: false, error: "Sem permissão" },
+      { status: 403 }
+    );
+  }
+
+  const body = await request.json();
+  const parsed = removeMemberSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { success: false, error: parsed.error.errors[0]?.message },
+      { status: 400 }
+    );
+  }
+
+  const { userId } = parsed.data;
+  const isSelf = userId === user.id;
+
+  if (!isSelf && membership.role !== "OWNER") {
+    return NextResponse.json(
+      { success: false, error: "Sem permissão" },
+      { status: 403 }
+    );
+  }
+
+  const targetMember = await prisma.groupMember.findFirst({
+    where: { groupId, userId, status: "ACTIVE" },
+    select: { id: true, role: true },
+  });
+
+  if (!targetMember) {
+    return NextResponse.json(
+      { success: false, error: "Membro não encontrado" },
+      { status: 404 }
+    );
+  }
+
+  if (targetMember.role === "OWNER") {
+    const ownerCount = await prisma.groupMember.count({
+      where: { groupId, role: "OWNER", status: "ACTIVE" },
+    });
+
+    if (ownerCount <= 1) {
+      return NextResponse.json(
+        { success: false, error: "O grupo precisa de um owner ativo" },
+        { status: 400 }
+      );
+    }
+  }
+
+  const updated = await prisma.groupMember.update({
+    where: { id: targetMember.id },
+    data: { status: "LEFT", leftAt: new Date() },
+  });
+
+  return NextResponse.json({ success: true, data: updated });
+}
