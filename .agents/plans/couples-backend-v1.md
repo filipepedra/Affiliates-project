@@ -1,6 +1,6 @@
 # Implement expense splitting backend (groups + transaction splits)
 
-This ExecPlan is a living document. The sections `Progress`, `Surprises & Discoveries`, `Decision Log`, and `Outcomes & Retrospective` must be kept up to date as work proceeds.
+This Plan is a living document. The sections `Progress`, `Surprises & Discoveries`, `Decision Log`, and `Outcomes & Retrospective` must be kept up to date as work proceeds.
 
 PLANS.md is located at `.agents/PLANS.md` from the repository root and this document must be maintained in accordance with it.
 
