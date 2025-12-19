@@ -11,11 +11,11 @@ After this change, a user can create expense-sharing groups, invite members by e
 ## Progress
 
 - [x] (2025-12-19 00:00Z) Draft plan created; no implementation has started.
-- [ ] (2025-12-19 00:20Z) Milestone 1 partially completed (completed: schema models/enums/relations; remaining: create migration after resolving local DB drift).
+- [x] (2025-12-19 02:00Z) Milestone 1 completed: migrations added and applied after resolving local DB drift.
 - [x] (2025-12-19 00:40Z) Milestone 2 completed: validation schemas and split helper utilities added.
 - [x] (2025-12-19 01:05Z) Milestone 3 completed: group + invitation APIs.
 - [x] (2025-12-19 01:10Z) Milestone 4 completed: transaction split APIs.
-- [ ] (2025-12-19 01:20Z) Milestone 5 partially completed (completed: added tests; remaining: green test run due to pre-existing failing llm-data test).
+- [x] (2025-12-19 01:35Z) Milestone 5 completed: tests updated and `npm run test` passes.
 - [x] (2025-12-19 01:25Z) Milestone 6 completed: documentation added and maps updated.
 
 ## Surprises & Discoveries
@@ -29,10 +29,17 @@ After this change, a user can create expense-sharing groups, invite members by e
 - Observation: `npm run test` failed on `src/app/api/llm-data/__tests__/route.test.ts` with a date string vs Date mismatch (pre-existing suite).
   Evidence: `Expected: \"2025-01-15T00:00:00.000Z\"; Received: 2025-01-15T00:00:00.000Z`.
 
+- Observation: Drift required a local `prisma migrate reset` and recreating the missing sync trigger migrations before `add-expense-splitting` could apply.
+  Evidence: `prisma migrate reset --force` succeeded and `20251219203808_add_expense_splitting` was created/applied.
+
 ## Decision Log
 
 - Decision: Use `defaultWeight` on group members and store `shareBps` plus `shareAmountCents` snapshots in split participants.
   Rationale: Default weights make subset renormalization easy, while snapshots preserve historical splits if group defaults change later.
+  Date/Author: 2025-12-19 / Codex.
+
+- Decision: Keep `MANUAL` in the `SyncTrigger` enum for production safety while adding `CLIENT` and switching the default to `CLIENT`.
+  Rationale: Production currently uses `MANUAL` as the enum default; removing it would require an enum rebuild. Keeping it reduces risk while we transition usage.
   Date/Author: 2025-12-19 / Codex.
 
 - Decision: Use `GroupInvitation` with email + token and accept by token.
@@ -57,7 +64,7 @@ After this change, a user can create expense-sharing groups, invite members by e
 
 ## Outcomes & Retrospective
 
-- Not started yet. This section will be updated as milestones complete.
+- All backend functionality for expense splitting is implemented with tests and documentation; migrations are now in sync locally. The remaining work is to keep the plan updated as future changes occur and to integrate UI.
 
 ## Context and Orientation
 
