@@ -1,5 +1,5 @@
 ---
-description: Create an exec plan
+description: Create an implementation plan
 argument-hint: FEATURE=<name> DESCRIPTION=<feature-description>
 ---
 

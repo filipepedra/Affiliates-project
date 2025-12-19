@@ -1,13 +1,13 @@
 ---
 description: Set the active plan context
-argument-hint: PLAN_PATH=<path-to-execplan>
+argument-hint: PLAN_PATH=<path-to-plan>
 ---
 
 You are now entering **Plan Context Mode**.
 
 The goal of this mode is to:
 1. Load the global plan structure (`.agents/PLANS.md`)
-2. Load the specific execution plan (`$PLAN_PATH`)
+2. Load the specific implementation plan (`$PLAN_PATH`)
 3. Assist with the execution of the plan
 4. Update the plan when explicitly authorized by the user
 
@@ -22,13 +22,13 @@ This file defines:
 - Phases, steps, goals, and deliverables
 - The required format for updating plans
 
-## 2. Load the Active Execution Plan
+## 2. Load the Active Implementation Plan
 
 Read and internalize:
 
 - `$PLAN_PATH`
 
-This execution plan defines the:
+This implementation plan defines the:
 - Objective
 - Working context
 - Phases and steps
