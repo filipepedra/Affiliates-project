@@ -51,6 +51,12 @@ const ADMIN_ROUTES: AdminRoute[] = [
     description: "Veja quais usuários estão com consentimentos com problema",
     icon: "🚩",
   },
+  {
+    path: "/admin/analytics",
+    title: "Análises de Gastos",
+    description: "Gasto total, categorias e variações automáticas",
+    icon: "📈",
+  },
   // Adicione novas rotas admin aqui conforme necessário
   // Exemplo:
   // {

@@ -1,0 +1,121 @@
+{
+  "title": "Codex Macros (Warp only)",
+  "rules": [
+    {
+      "description": "Warp only — ⌘⇧1 → / enter 3 1",
+      "manipulators": [
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^dev\\.warp\\.Warp-Stable$",
+                "^dev\\.warp\\.Warp$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "1",
+            "modifiers": {
+              "mandatory": ["command", "shift"]
+            }
+          },
+          "to": [
+            { "key_code": "slash" },
+            { "key_code": "return_or_enter" },
+            { "key_code": "3" },
+            { "key_code": "1" }
+          ]
+        }
+      ]
+    },
+    {
+      "description": "Warp only — ⌘⇧2 → / enter 1 2",
+      "manipulators": [
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^dev\\.warp\\.Warp-Stable$",
+                "^dev\\.warp\\.Warp$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "2",
+            "modifiers": {
+              "mandatory": ["command", "shift"]
+            }
+          },
+          "to": [
+            { "key_code": "slash" },
+            { "key_code": "return_or_enter" },
+            { "key_code": "1" },
+            { "key_code": "2" }
+          ]
+        }
+      ]
+    },
+    {
+      "description": "Warp only — ⌘⇧3 → / enter 1 3",
+      "manipulators": [
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^dev\\.warp\\.Warp-Stable$",
+                "^dev\\.warp\\.Warp$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "3",
+            "modifiers": {
+              "mandatory": ["command", "shift"]
+            }
+          },
+          "to": [
+            { "key_code": "slash" },
+            { "key_code": "return_or_enter" },
+            { "key_code": "1" },
+            { "key_code": "3" }
+          ]
+        }
+      ]
+    },
+    {
+      "description": "Warp only — ⌘⇧4 → / enter 1 4",
+      "manipulators": [
+        {
+          "type": "basic",
+          "conditions": [
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^dev\\.warp\\.Warp-Stable$",
+                "^dev\\.warp\\.Warp$"
+              ]
+            }
+          ],
+          "from": {
+            "key_code": "4",
+            "modifiers": {
+              "mandatory": ["command", "shift"]
+            }
+          },
+          "to": [
+            { "key_code": "slash" },
+            { "key_code": "return_or_enter" },
+            { "key_code": "1" },
+            { "key_code": "4" }
+          ]
+        }
+      ]
+    }
+  ]
+}

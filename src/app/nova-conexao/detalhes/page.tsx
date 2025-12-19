@@ -57,16 +57,16 @@ function DadosPage() {
       // Sincronizar consentimentos antes do check
       await syncConsentsAsync(user.cpfNumbers);
 
-      // TODO: revert after testes — bloqueio de consentimento duplicado desativado temporariamente
-      // const hasExistingConsent = approvedConsents?.some(
-      //   consent => consent.brandId === selectedBank.value
-      // );
-      //
-      // if (hasExistingConsent) {
-      //   toast.error("Você já tem conexão com o banco escolhido");
-      //   setIsProcessing(false);
-      //   return;
-      // }
+      // Verificar se já existe consentimento AUTORIZADO para este banco
+      const hasExistingConsent = approvedConsents?.some(
+        consent => consent.brandId === selectedBank.value
+      );
+
+      if (hasExistingConsent) {
+        toast.error("Você já tem conexão com o banco escolhido");
+        setIsProcessing(false);
+        return;
+      }
 
       // Definir permissões padrão baseadas na documentação da API
       const permissions = [

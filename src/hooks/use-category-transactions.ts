@@ -8,7 +8,10 @@ export interface CategoryTransaction {
   id: string;
   transactionName: string;
   amount: number;
-  transactionDateTime: Date | string | null;
+  // Data de competência (billPostDate para parcelas ou transactionDate para demais)
+  dateTime: Date | string;
+  // Timestamp bruto da compra/autorização; só vem quando a rota fornece esse campo
+  transactionDateTime?: Date | string | null;
   category: string | null;
   creditDebitType: string;
 }
@@ -20,16 +23,21 @@ export function normalizeCategoryTransaction(
 
   const rawName = (record.transactionName ?? record.name) as string | undefined;
 
-  const rawDate = (record.transactionDateTime ?? record.dateTime) as
-    | Date
-    | string
-    | undefined;
+  const rawDateTime = record.dateTime as Date | string | undefined;
+  const rawTransactionDateTime = record
+    .transactionDateTime as Date | string | undefined;
 
   return {
     id: String(record.id ?? ""),
     transactionName: rawName && rawName.length > 0 ? rawName : "Transação",
     amount: Number(record.amount ?? 0),
-    transactionDateTime: rawDate ?? null,
+    dateTime: rawDateTime ?? (() => {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn("normalizeCategoryTransaction: dateTime ausente no payload");
+      }
+      throw new Error("Missing dateTime in transaction payload");
+    })(),
+    transactionDateTime: rawTransactionDateTime ?? null,
     category:
       typeof record.category === "string" || record.category === null
         ? (record.category as string | null)
@@ -65,7 +73,7 @@ const categoryTransactionsHookFactory = createCategoryTransactionsHook<CategoryT
 
     return response.data.data.transactions.map(normalizeCategoryTransaction);
   },
-  getTransactionDate: transaction => transaction.transactionDateTime,
+  getTransactionDate: transaction => transaction.dateTime,
 });
 
 // Export a wrapper that adds getMonthStartDay
@@ -97,7 +105,7 @@ export function useCategoryTransactions(
 
           return response.data.data.transactions.map(normalizeCategoryTransaction);
         },
-        getTransactionDate: transaction => transaction.transactionDateTime,
+        getTransactionDate: transaction => transaction.dateTime,
         getMonthStartDay: () => user?.monthStartDay || 1,
       }),
     [user?.monthStartDay]

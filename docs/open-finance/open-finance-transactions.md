@@ -1,5 +1,9 @@
 # Open Finance transaction endpoints
 
+## Overview
+
+This document enumerates the Open Finance transaction endpoints we call (accounts and credit cards), the allowed date windows, and the monthly quota buckets. It’s the reference for designing sync strategies (cron vs full resync) without burning the historical quota.
+
 This document inventories every transaction endpoint we use, explains the allowed date windows, and reminds the monthly operational limits defined by Open Finance Brasil (bucket by CPF/CNPJ + institution + product). Focus: **accounts** and **credit cards** as used by `cron-sync`, `sync:user`, and public APIs.
 
 ## Transaction access endpoints
@@ -30,5 +34,11 @@ The endpoints below follow the official Open Finance v2.3.x specification. Limit
 ## Quick recommendations
 - Prefer `/transactions-current` for frequent sync (cron) and reserve `/transactions`/`bills/{billId}/transactions` for full resyncs or when recent data is missing—saves monthly quota.
 - Document for data teams that `billPostDate` can be months ahead; if they need purchase date, they must adjust `getTransactionDate`. The quota impact is the same because the data already came from the API.
+
+## Date fields (app contract)
+- `transactionDateTime`: always the purchase/authorization timestamp coming from the provider.
+- `billPostDate`: only for credit-card installments; when present it is the financial date (month of the bill).
+- `transactionDate` (stored in `UnifiedTransactions`): normalized date used by the backend—equals `billPostDate` for installments and `transactionDateTime` otherwise.
+- `dateTime` in serialized responses: today we surface `transactionDate` for unified transactions so UI/analytics get the financial date; bank-only serializers still emit the purchase date. If we ever need both views, add a second explicit field (`purchaseDateTime`/`billingDate`) instead of overloading `dateTime`.
 
 *Official links checked in November 2025; consult Open Finance Brasil for future updates.*

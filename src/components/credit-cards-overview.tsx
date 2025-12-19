@@ -97,7 +97,7 @@ export function CreditCardsOverview({
     originalAmount: transaction.amount.amount,
     originalCurrency: transaction.amount.currency,
     creditDebitType: transaction.creditDebitType,
-    dateTime: transaction.transactionDateTime,
+    dateTime: transaction.billPostDate ?? transaction.transactionDateTime,
     counterparty: undefined, // Credit card transactions don't have counterparty
   }));
 

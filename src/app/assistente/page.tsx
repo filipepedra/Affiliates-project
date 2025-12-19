@@ -164,11 +164,13 @@ function AssistantPage() {
                             <div className="max-h-60 overflow-y-auto space-y-2">
                               {llmData.creditCardTransactions.map(
                                 (tx, index) => {
-                                  const date = new Date(
-                                    tx.transactionDateTime as Date
-                                  ).toLocaleDateString("pt-BR", {
-                                    timeZone: "UTC",
-                                  });
+                                  const rawDate =
+                                    tx.transactionDate ?? tx.transactionDateTime;
+                                  const date = rawDate
+                                    ? new Date(rawDate as Date).toLocaleDateString("pt-BR", {
+                                        timeZone: "UTC",
+                                      })
+                                    : "—";
                                   const amount = (
                                     tx.amount.amount as number
                                   ).toLocaleString("pt-BR", {
