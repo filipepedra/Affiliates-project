@@ -20,6 +20,7 @@
     "prisma:validate": "prisma validate",
     "logdev": "script dev-session.log npm run dev",
     "db:dump-restore-local": "tsx scripts/neon-dump-restore.ts",
+    "db:dump-restore-local-data-only": "tsx scripts/neon-dump-restore-data-only.ts",
     "db:sync-unified": "tsx scripts/sync-unified-transactions.ts",
     "db:log-unified-transactions": "tsx scripts/log-unified-transactions.ts",
     "db:status": "tsx scripts/db-utils.ts status",

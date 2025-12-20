@@ -117,7 +117,7 @@
 
 ## Using MCPs
 
-- When using Neon MCP, the project/branch to be referenced is `teller-open-banking/main`. Use this identifier for connections, commands, and environment descriptions related to Neon operations.
+- When using Neon MCP, the project ID is bold-meadow-81105506, the project is teller-open-banking, and the production database/branch is main. Use this information for connections, commands, and environment descriptions related to Neon operations.
 
 ## Plans
 
