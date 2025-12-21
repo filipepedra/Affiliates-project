@@ -62,6 +62,70 @@ As telas a implementar são:
 
 Os layouts devem ser o mais fiéis possível ao Figma. As referências de design são os nós fornecidos pelo usuário (home menu, lista de grupos, lista de gastos, drawer e estado de sucesso). Use o shadcn MCP se precisar de exemplos de composição dos componentes.
 
+## Figma
+
+Esta seção descreve as telas com as referências diretas do Figma para que o layout seja reproduzido com fidelidade usando componentes shadcn. Cada URL aponta para o nó exato do protótipo.
+
+- Tela 1 (Home, menu do avatar): adicionar o item “Dividir gastos” no menu. Referência: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-128&m=dev
+
+- Tela 2 (/grupos): lista de grupos do usuário.
+Empty state: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=2749-12466&m=dev
+Exemplo com grupo “casal” listado: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-521&m=dev
+
+- Tela 3 (/grupos/[groupId]/gastos): lista de gastos divididos do grupo.
+Empty state: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-95&m=dev
+Exemplo com gastos: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-6&m=dev e https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-133&m=dev
+
+Drawer de seleção de gastos (Adicionar gastos):
+https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-230&m=dev
+https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-325&m=dev
+https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-422&m=dev
+
+Drawer de sucesso (após dividir): https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3055-770&m=dev
+
+## Diagram
+
+O diagrama abaixo resume o fluxo da feature. Ele deve ser usado apenas como guia visual do plano.
+
+```
+    flowchart LR
+        A["Home: menu do avatar"] -->|"Dividir gastos"| B["/grupos"]
+        B --> C["/grupos/{groupId}/gastos"]
+        C --> D["Drawer: selecionar transações"]
+        D -->|GET| E["/api/unified-transactions<br/>view=transactions&type=DEBITO&days=30&eligibleOnly=1"]
+        C -->|GET| F["/api/transaction-splits?groupId=..."]
+        D -->|POST| G["/api/transaction-splits<br/>split: 50-50"]
+        C -->|DELETE| H["/api/transaction-splits/{splitId}<br/>(desfazer)"]
+        B -->|GET| I["/api/groups"]
+```
+
+## Analytics
+
+Esta seção define o que será instrumentado em analytics e onde a lógica ficará. Todos os eventos devem evitar PII e não podem incluir nomes, emails, ids sensíveis ou dados detalhados de transações. Use apenas contagens e flags de estado. Os nomes dos eventos e das propriedades devem ficar centralizados em um arquivo de constantes (por exemplo, src/lib/analytics/expense-splitting-events.ts) para evitar strings ad-hoc.
+
+### Posthog
+
+O PostHog já está configurado via provider e deve permanecer desabilitado em desenvolvimento/localhost. A instrumentação planejada é client-side, usando o hook do PostHog (posthog-js/react) dentro das páginas e componentes específicos do fluxo de divisão. Eventos sugeridos:
+
+- PostHog Event: expense_splitting_drawer_opened
+  Properties: { group_member_count: number, has_existing_splits: boolean }
+
+- PostHog Event: expense_splitting_create_started
+  Properties: { selected_count: number }
+
+- PostHog Event: expense_splitting_create_success
+  Properties: { selected_count: number }
+
+- PostHog Event: expense_splitting_create_failed
+  Properties: { selected_count: number, error_kind: "validation" | "conflict" | "unknown" }
+
+- PostHog Event: expense_splitting_void_confirmed
+  Properties: { had_confirmation: true }
+
+### Sentry
+
+O Sentry já está configurado para Next.js no repositório (sentry.*.config.ts). Não criar novos boundaries globais. Para este fluxo, apenas capturar erros inesperados durante ações críticas (carregar transações elegíveis, criar split, desfazer split) usando captureException com contexto mínimo. O contexto deve incluir somente a ação (por exemplo, "create_split"), o status HTTP quando existir, e a quantidade de itens selecionados. Não anexar ids de transação, nomes, emails, ou payloads completos. Erros previstos (como validação 400) devem continuar sendo apresentados ao usuário via toast sem captura adicional, exceto se ocorrerem de forma inesperada (status 500 ou erro não classificado).
+
 ## Plan of Work
 
 Primeiro, ajustar o backend de /api/unified-transactions para aceitar dois novos parâmetros de query no modo view=transactions: days (inteiro positivo) e eligibleOnly (booleano). O parâmetro days aplicará um filtro de data (transactionDate >= hoje - days) e eligibleOnly aplicará filtros de elegibilidade (DEBITO, não parcelado, não pagamento de fatura, não investimento). Se eligibleOnly estiver presente sem type=DEBITO, retornar 400 com mensagem clara. Esse ajuste deve acontecer em src/lib/unified-transactions.ts (parse e fetch) e em src/app/api/unified-transactions/route.ts (passagem dos novos parâmetros). Atualizar ou adicionar testes unitários para garantir a validação de query.
@@ -204,3 +268,5 @@ UI:
 Analytics:
 - Centralizar nomes de eventos e propriedades em um arquivo dedicado e reutilizar na UI.
 - Evitar enviar emails, ids sensíveis, ou dados detalhados de transações. Use contagens e flags.
+
+Plan Change Note: Adicionadas as seções "Figma", "Diagram" e "Analytics" com detalhes solicitados pelo usuário para ampliar a fidelidade visual, documentar o fluxo e explicitar instrumentação de PostHog/Sentry. 2025-12-21 / Codex.
