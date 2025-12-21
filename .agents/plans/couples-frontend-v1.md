@@ -269,4 +269,5 @@ Analytics:
 - Centralize event names and properties in a dedicated file and reuse in the UI.
 - Avoid sending emails, sensitive ids, or detailed transaction data. Use counts and flags.
 
-Plan Change Note: Translated the plan to English and reformatted the diagram block to remove nested code fences per PLANS.md. 2025-12-21 / Codex.
+Plan Change Note: Added the “Figma”, “Diagram”, and “Analytics” sections with user-requested details to improve visual fidelity, document the flow, and explicitly outline PostHog/Sentry instrumentation. 2025-12-21 / Codex
+Plan Change Note: Translated the plan to English 2025-12-21 / Codex.
