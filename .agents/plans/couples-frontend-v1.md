@@ -1,111 +1,111 @@
-# Implementar couples-frontend-v1 (divisão de gastos para casais)
+# Implement couples-frontend-v1 (expense splitting for couples)
 
-Este plano é um documento vivo. As seções "Progress", "Surprises & Discoveries", "Decision Log" e "Outcomes & Retrospective" devem ser mantidas atualizadas conforme o trabalho avança. O arquivo de referência das regras é .agents/PLANS.md e este plano precisa permanecer em conformidade com ele.
+This plan is a living document. The sections "Progress", "Surprises & Discoveries", "Decision Log", and "Outcomes & Retrospective" must be kept up to date as work proceeds. The rules reference is .agents/PLANS.md and this plan must remain compliant with it.
 
 ## Purpose / Big Picture
 
-Depois deste trabalho, o usuário conseguirá iniciar a funcionalidade de divisão de gastos para casais a partir da home, ver seus grupos, abrir um grupo específico e marcar transações dos últimos 30 dias para dividir 50/50 com o parceiro. O usuário verá listas fiéis ao Figma, poderá adicionar gastos em um drawer (painel deslizante) com seleção múltipla, e conseguirá desfazer divisões feitas. O resultado será verificável navegando em http://localhost:3000/, abrindo o menu do avatar para acessar “Dividir gastos”, listando grupos em /grupos e vendo os splits em /grupos/[groupId]/gastos com o drawer funcionando e os eventos analytics emitidos.
+After this work, a user can start the couples expense splitting flow from the home menu, see their groups, open a specific group, and mark eligible transactions from the last 30 days to split 50/50 with their partner. The user will see screens that closely match Figma, can add expenses through a drawer (a sliding panel) with multi-selection, and can undo splits. The result is verifiable by visiting http://localhost:3000/, opening the avatar menu to access "Dividir gastos", listing groups at /grupos, and viewing splits at /grupos/[groupId]/gastos with a working drawer and analytics events emitted.
 
 ## Progress
 
-- [x] (2025-12-21 18:00Z) Plano inicial criado e salvo em .agents/plans/couples-frontend-v1.md.
-- [ ] (2025-12-21 18:00Z) Ajustar backend de /api/unified-transactions para suportar filtros de 30 dias e elegibilidade.
-- [ ] (2025-12-21 18:00Z) Criar wrappers de API e hooks React Query para grupos, splits e transações elegíveis.
-- [ ] (2025-12-21 18:00Z) Implementar telas /grupos e /grupos/[groupId]/gastos conforme Figma.
-- [ ] (2025-12-21 18:00Z) Adicionar item “Dividir gastos” no menu do avatar na home.
-- [ ] (2025-12-21 18:00Z) Integrar analytics (Segment + PostHog) com eventos centralizados.
-- [ ] (2025-12-21 18:00Z) Validar manualmente o fluxo ponta a ponta e rodar testes recomendados.
+- [x] (2025-12-21 18:00Z) Initial plan created and saved at .agents/plans/couples-frontend-v1.md.
+- [ ] (2025-12-21 18:00Z) Update /api/unified-transactions backend to support 30-day and eligibility filters.
+- [ ] (2025-12-21 18:00Z) Create API wrappers and React Query hooks for groups, splits, and eligible transactions.
+- [ ] (2025-12-21 18:00Z) Implement /grupos and /grupos/[groupId]/gastos screens following Figma.
+- [ ] (2025-12-21 18:00Z) Add the "Dividir gastos" item to the avatar menu on home.
+- [ ] (2025-12-21 18:00Z) Integrate analytics (Segment + PostHog) with centralized event names.
+- [ ] (2025-12-21 18:00Z) Manually validate the end-to-end flow and run recommended tests.
 
 ## Surprises & Discoveries
 
-Nenhuma descoberta registrada ainda.
+No surprises recorded yet.
 
 ## Decision Log
 
-- Decision: Usar janela móvel de 30 dias (rolling) para o filtro de transações elegíveis.
-  Rationale: Segue o pedido do MVP e evita depender de monthStartDay.
+- Decision: Use a rolling 30-day window for eligible transactions.
+  Rationale: Matches the MVP request and avoids coupling to monthStartDay.
   Date/Author: 2025-12-21 / Codex.
 
-- Decision: Exigir type=DEBITO quando eligibleOnly=1; retornar 400 caso contrário.
-  Rationale: Mantém contrato explícito do endpoint e evita comportamento implícito confuso.
+- Decision: Require type=DEBITO when eligibleOnly=1; return 400 otherwise.
+  Rationale: Keeps the endpoint contract explicit and avoids confusing implicit behavior.
   Date/Author: 2025-12-21 / Codex.
 
-- Decision: MVP assume grupos com exatamente 2 membros ativos (casal); não tratar grupos maiores.
-  Rationale: Simplifica o fluxo 50/50 e elimina UI extra.
+- Decision: MVP assumes exactly 2 active members per group (couple); do not handle larger groups.
+  Rationale: Simplifies the 50/50 flow and avoids extra UI.
   Date/Author: 2025-12-21 / Codex.
 
-- Decision: Divisão múltipla para na primeira falha e mostra erro via toast mantendo a seleção.
-  Rationale: Evita estados parciais inesperados e mantém o usuário no controle.
+- Decision: Multi-split stops at the first failure and shows a toast while keeping selection.
+  Rationale: Avoids partial unexpected states and keeps the user in control.
   Date/Author: 2025-12-21 / Codex.
 
-- Decision: Drawer de sucesso permanece aberto no estado de sucesso; usuário fecha clicando fora.
-  Rationale: Alinha ao comportamento do Figma e evita CTAs adicionais.
+- Decision: Success drawer remains open in success state; user closes by clicking outside.
+  Rationale: Matches the Figma behavior and avoids extra CTAs.
   Date/Author: 2025-12-21 / Codex.
 
-- Decision: Mapear ícones de grupos via Lucide com fallback para Users.
-  Rationale: Permite consistência visual com o Figma sem depender de emojis arbitrários.
+- Decision: Map group icons to Lucide with Users fallback.
+  Rationale: Keeps visual consistency with Figma without relying on arbitrary emojis.
   Date/Author: 2025-12-21 / Codex.
 
 ## Outcomes & Retrospective
 
-Sem resultados ainda. Esta seção será preenchida ao final de marcos relevantes ou da entrega completa.
+No outcomes yet. This section will be filled after relevant milestones or at full completion.
 
 ## Context and Orientation
 
-Este repositório é um app Next.js (App Router) com React 18, TypeScript e Prisma. O fluxo de dados padrão é Client Component → hook React Query em src/hooks → wrapper em src/lib/api.ts → route handler em src/app/api → serializer em src/lib/serializers. A funcionalidade de divisão de despesas já existe no backend e está documentada em docs/expense-splitting.md. Os endpoints relevantes são /api/groups, /api/groups/{groupId} e /api/transaction-splits.
+This repository is a Next.js (App Router) app with React 18, TypeScript, and Prisma. The standard data flow is Client Component -> React Query hook in src/hooks -> wrapper in src/lib/api.ts -> route handler in src/app/api -> serializer in src/lib/serializers. The expense splitting backend already exists and is documented in docs/expense-splitting.md. The relevant endpoints are /api/groups, /api/groups/{groupId}, and /api/transaction-splits.
 
-“Unified transactions” são transações unificadas que vivem no banco e são servidas por src/app/api/unified-transactions/route.ts e pela lógica de src/lib/unified-transactions.ts. “Drawer” é o componente de painel deslizante do shadcn/ui (src/components/ui/drawer.tsx). Os componentes shadcn existentes ficam em src/components/ui e devem ser usados sem alterar os componentes base compartilhados. O menu de avatar da home fica em src/components/user-nav.tsx.
+"Unified transactions" are unified banking transactions stored in the database and served by src/app/api/unified-transactions/route.ts and the logic in src/lib/unified-transactions.ts. A "drawer" is the shadcn/ui sliding panel component (src/components/ui/drawer.tsx). Existing shadcn components live in src/components/ui and must be used without editing shared base components. The home avatar menu lives in src/components/user-nav.tsx.
 
-As telas a implementar são:
-- /grupos (lista de grupos do usuário com empty state conforme Figma).
-- /grupos/[groupId]/gastos (lista de splits do grupo e drawer de seleção de transações elegíveis com estado de sucesso).
+The screens to implement are:
+- /grupos (list of the user's groups with Figma empty state).
+- /grupos/[groupId]/gastos (list of group splits and a drawer for selecting eligible transactions, with a success state).
 
-Os layouts devem ser o mais fiéis possível ao Figma. As referências de design são os nós fornecidos pelo usuário (home menu, lista de grupos, lista de gastos, drawer e estado de sucesso). Use o shadcn MCP se precisar de exemplos de composição dos componentes.
+Layouts must be as close to the Figma references as possible. The design references are the nodes provided by the user (home menu, group list, split list, drawer, success state). Use the shadcn MCP if you need component composition guidance.
 
 ## Figma
 
-Esta seção descreve as telas com as referências diretas do Figma para que o layout seja reproduzido com fidelidade usando componentes shadcn. Cada URL aponta para o nó exato do protótipo.
+This section describes the screens with direct Figma references so the layout can be reproduced faithfully using shadcn components. Each URL points to the exact node in the prototype.
 
-- Tela 1 (Home, menu do avatar): adicionar o item “Dividir gastos” no menu. Referência: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-128&m=dev
+- Screen 1 (Home, avatar menu): add the "Dividir gastos" item to the menu. Reference: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-128&m=dev
 
-- Tela 2 (/grupos): lista de grupos do usuário.
-Empty state: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=2749-12466&m=dev
-Exemplo com grupo “casal” listado: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-521&m=dev
+- Screen 2 (/grupos): list of user groups.
+  Empty state: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=2749-12466&m=dev
+  Example with "casal" group listed: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-521&m=dev
 
-- Tela 3 (/grupos/[groupId]/gastos): lista de gastos divididos do grupo.
-Empty state: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-95&m=dev
-Exemplo com gastos: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-6&m=dev e https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-133&m=dev
+- Screen 3 (/grupos/[groupId]/gastos): list of shared expenses for the group.
+  Empty state: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-95&m=dev
+  Example with expenses: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-6&m=dev and https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-133&m=dev
 
-Drawer de seleção de gastos (Adicionar gastos):
+Drawer for selecting expenses (Add expenses):
 https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-230&m=dev
 https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-325&m=dev
 https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-422&m=dev
 
-Drawer de sucesso (após dividir): https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3055-770&m=dev
+Success drawer (after splitting): https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3055-770&m=dev
 
 ## Diagram
 
-O diagrama abaixo resume o fluxo da feature. Ele deve ser usado apenas como guia visual do plano.
+The diagram below summarizes the feature flow. Use it only as a visual guide for the plan.
 
 ```
     flowchart LR
-        A["Home: menu do avatar"] -->|"Dividir gastos"| B["/grupos"]
-        B --> C["/grupos/{groupId}/gastos"]
-        C --> D["Drawer: selecionar transações"]
-        D -->|GET| E["/api/unified-transactions<br/>view=transactions&type=DEBITO&days=30&eligibleOnly=1"]
-        C -->|GET| F["/api/transaction-splits?groupId=..."]
-        D -->|POST| G["/api/transaction-splits<br/>split: 50-50"]
-        C -->|DELETE| H["/api/transaction-splits/{splitId}<br/>(desfazer)"]
-        B -->|GET| I["/api/groups"]
+        A[Home: avatar menu] -->|"Dividir gastos"| B[/grupos]
+        B --> C[/grupos/{groupId}/gastos]
+        C --> D[Drawer: select transactions]
+        D -->|GET| E[/api/unified-transactions view=transactions&type=DEBITO&days=30&eligibleOnly=1]
+        C -->|GET| F[/api/transaction-splits?groupId=...]
+        D -->|POST| G[/api/transaction-splits split: 50-50]
+        C -->|DELETE| H[/api/transaction-splits/{splitId} (undo)]
+        B -->|GET| I[/api/groups]
 ```
 
 ## Analytics
 
-Esta seção define o que será instrumentado em analytics e onde a lógica ficará. Todos os eventos devem evitar PII e não podem incluir nomes, emails, ids sensíveis ou dados detalhados de transações. Use apenas contagens e flags de estado. Os nomes dos eventos e das propriedades devem ficar centralizados em um arquivo de constantes (por exemplo, src/lib/analytics/expense-splitting-events.ts) para evitar strings ad-hoc.
+This section defines what will be instrumented and where the logic will live. All events must avoid PII and must not include names, emails, sensitive ids, or detailed transaction data. Use only counts and state flags. Event names and properties must be centralized in a constants file (for example, src/lib/analytics/expense-splitting-events.ts) to avoid ad-hoc strings.
 
-### Posthog
+### PostHog
 
-O PostHog já está configurado via provider e deve permanecer desabilitado em desenvolvimento/localhost. A instrumentação planejada é client-side, usando o hook do PostHog (posthog-js/react) dentro das páginas e componentes específicos do fluxo de divisão. Eventos sugeridos:
+PostHog is already configured via provider and must remain disabled in development/localhost. The instrumentation here is client-side, using the PostHog hook (posthog-js/react) inside the specific pages and components in this flow. Suggested events:
 
 - PostHog Event: expense_splitting_drawer_opened
   Properties: { group_member_count: number, has_existing_splits: boolean }
@@ -124,134 +124,134 @@ O PostHog já está configurado via provider e deve permanecer desabilitado em d
 
 ### Sentry
 
-O Sentry já está configurado para Next.js no repositório (sentry.*.config.ts). Não criar novos boundaries globais. Para este fluxo, apenas capturar erros inesperados durante ações críticas (carregar transações elegíveis, criar split, desfazer split) usando captureException com contexto mínimo. O contexto deve incluir somente a ação (por exemplo, "create_split"), o status HTTP quando existir, e a quantidade de itens selecionados. Não anexar ids de transação, nomes, emails, ou payloads completos. Erros previstos (como validação 400) devem continuar sendo apresentados ao usuário via toast sem captura adicional, exceto se ocorrerem de forma inesperada (status 500 ou erro não classificado).
+Sentry is already configured for Next.js in this repo (sentry.*.config.ts). Do not add new global boundaries. For this flow, only capture unexpected errors during critical actions (loading eligible transactions, creating a split, undoing a split) using captureException with minimal context. The context must include only the action (for example, "create_split"), the HTTP status when available, and the selected count. Do not attach transaction ids, names, emails, or full payloads. Expected errors (such as validation 400s) should be shown to the user via toast without additional capture, unless they happen unexpectedly (status 500 or unclassified error).
 
 ## Plan of Work
 
-Primeiro, ajustar o backend de /api/unified-transactions para aceitar dois novos parâmetros de query no modo view=transactions: days (inteiro positivo) e eligibleOnly (booleano). O parâmetro days aplicará um filtro de data (transactionDate >= hoje - days) e eligibleOnly aplicará filtros de elegibilidade (DEBITO, não parcelado, não pagamento de fatura, não investimento). Se eligibleOnly estiver presente sem type=DEBITO, retornar 400 com mensagem clara. Esse ajuste deve acontecer em src/lib/unified-transactions.ts (parse e fetch) e em src/app/api/unified-transactions/route.ts (passagem dos novos parâmetros). Atualizar ou adicionar testes unitários para garantir a validação de query.
+First, update the /api/unified-transactions backend to accept two new query parameters in view=transactions mode: days (positive integer) and eligibleOnly (boolean). The days parameter applies a date filter (transactionDate >= today - days) and eligibleOnly applies eligibility filters (DEBITO, not installment, not bill payment, not investment). If eligibleOnly is present without type=DEBITO, return 400 with a clear error message. This change should be implemented in src/lib/unified-transactions.ts (parse and fetch) and src/app/api/unified-transactions/route.ts (pass-through). Update or add unit tests to ensure query validation.
 
-Em seguida, criar wrappers em src/lib/api.ts e hooks em src/hooks para: listar grupos, carregar detalhes do grupo, listar splits por grupo, criar split e deletar split, além de buscar transações elegíveis para o drawer. Esses hooks devem usar React Query e seguir o padrão dos hooks existentes, incluindo invalidação de cache após mutações.
+Next, create wrappers in src/lib/api.ts and hooks in src/hooks to list groups, load group details, list splits by group, create a split, delete a split, and fetch eligible transactions for the drawer. These hooks should use React Query and follow the pattern of existing hooks, including cache invalidation after mutations.
 
-Depois, implementar a UI em duas páginas novas: src/app/grupos/page.tsx e src/app/grupos/[groupId]/gastos/page.tsx. Ambas serão Client Components porque usarão hooks. A página /grupos deve renderizar o empty state do Figma quando não houver grupos. A página /grupos/[groupId]/gastos deve mostrar o cabeçalho com informações do grupo, lista de splits do grupo e botão “Adicionar gastos” que abre o drawer. O drawer deve listar transações elegíveis dos últimos 30 dias, com seleção múltipla via checkbox, sem “Selecionar tudo”. O botão “Dividir selecionados” ficará desabilitado quando não houver seleção. Quando o usuário confirmar, o app deve criar splits em sequência e parar na primeira falha, mostrando toast de erro e mantendo seleção. Quando todas as divisões forem bem sucedidas, trocar o conteúdo do drawer para o estado de sucesso do Figma; o usuário poderá fechar clicando fora. Ao desfazer um split, abrir um AlertDialog de confirmação e chamar DELETE /api/transaction-splits/{splitId} com invalidação de cache.
+Then, implement the UI in two new pages: src/app/grupos/page.tsx and src/app/grupos/[groupId]/gastos/page.tsx. Both should be Client Components because they use hooks. The /grupos page must render the Figma empty state when there are no groups. The /grupos/[groupId]/gastos page should show a header with group info, a list of splits, and an "Adicionar gastos" button that opens the drawer. The drawer must list eligible transactions from the last 30 days with checkbox multi-select and no "Select all". The "Dividir selecionados" button is disabled until there is a selection. When the user confirms, the app must create splits sequentially and stop on the first failure, showing an error toast and keeping selection. When all splits succeed, replace the drawer content with the Figma success state; the user can close by clicking outside. When undoing a split, open an AlertDialog confirmation and call DELETE /api/transaction-splits/{splitId} with cache invalidation.
 
-Por fim, adicionar o item “Dividir gastos” no menu de avatar em src/components/user-nav.tsx apontando para /grupos. Integrar analytics (Segment e PostHog) com eventos centralizados em um arquivo de constantes, garantindo que não haja PII sensível. Validar o fluxo manualmente e rodar os comandos de lint, typecheck e testes pertinentes.
+Finally, add the "Dividir gastos" item to the avatar menu in src/components/user-nav.tsx pointing to /grupos. Integrate analytics (Segment and PostHog) with centralized event constants, ensuring no sensitive PII is sent. Manually validate the flow and run lint, typecheck, and relevant tests.
 
 ## Concrete Steps
 
-Trabalhar no diretório /Users/thomasmachado/Github/worktrees/couples-v1.
+Work in /Users/thomasmachado/Github/worktrees/couples-v1.
 
-1) Atualizar o backend do endpoint /api/unified-transactions para suportar days e eligibleOnly.
-   - Editar src/lib/unified-transactions.ts para:
-     - Expandir UnifiedTransactionsQueryParams e parseUnifiedTransactionsQuery para aceitar days (inteiro positivo) e eligibleOnly (booleano).
-     - Aplicar filtro por data e elegibilidade apenas quando view=transactions.
-     - Retornar erro 400 quando eligibleOnly=1 sem type=DEBITO.
-   - Editar src/app/api/unified-transactions/route.ts para repassar os novos parâmetros.
-   - Adicionar testes unitários em src/lib/__tests__/unified-transactions-query.test.ts (ou em arquivo existente apropriado) cobrindo:
-     - eligibleOnly sem type gera erro.
-     - days inválido gera erro.
-     - view=transactions com days/eligibleOnly válido produz filtro.
+1) Update the /api/unified-transactions backend to support days and eligibleOnly.
+   - Edit src/lib/unified-transactions.ts to:
+     - Extend UnifiedTransactionsQueryParams and parseUnifiedTransactionsQuery to accept days (positive integer) and eligibleOnly (boolean).
+     - Apply date and eligibility filters only when view=transactions.
+     - Return 400 when eligibleOnly=1 without type=DEBITO.
+   - Edit src/app/api/unified-transactions/route.ts to pass the new parameters through.
+   - Add unit tests in src/lib/__tests__/unified-transactions-query.test.ts (or another appropriate file) covering:
+     - eligibleOnly without type returns error.
+     - invalid days returns error.
+     - view=transactions with valid days/eligibleOnly applies filters.
 
-2) Adicionar wrappers de API e hooks.
-   - Em src/lib/api.ts, criar funções: getGroups, getGroup, getTransactionSplits, createTransactionSplit, deleteTransactionSplit, getEligibleUnifiedTransactions.
-   - Em src/hooks, criar:
+2) Add API wrappers and hooks.
+   - In src/lib/api.ts, add functions: getGroups, getGroup, getTransactionSplits, createTransactionSplit, deleteTransactionSplit, getEligibleUnifiedTransactions.
+   - In src/hooks, add:
      - useGroups
      - useGroup
      - useTransactionSplits
      - useCreateTransactionSplit
      - useDeleteTransactionSplit
      - useEligibleUnifiedTransactions
-   - Garantir invalidação de cache via React Query após create/delete.
+   - Ensure cache invalidation via React Query after create/delete.
 
-3) Mapear ícones de grupos.
-   - Criar src/lib/expense-splitting/group-icons.ts com um mapa de string → ícone Lucide e fallback Users.
-   - Proposta de mapa curto: home, heart, users, baby, pet, travel, food, shopping, car, plane.
+3) Map group icons.
+   - Create src/lib/expense-splitting/group-icons.ts with a string -> Lucide icon map and Users fallback.
+   - Proposed short map: home, heart, users, baby, pet, travel, food, shopping, car, plane.
 
-4) Implementar /grupos.
-   - Criar src/app/grupos/page.tsx.
-   - Renderizar lista de grupos e empty state conforme Figma.
-   - Cada grupo deve linkar para /grupos/[groupId]/gastos.
+4) Implement /grupos.
+   - Create src/app/grupos/page.tsx.
+   - Render group list and Figma empty state.
+   - Each group links to /grupos/[groupId]/gastos.
 
-5) Implementar /grupos/[groupId]/gastos.
-   - Criar src/app/grupos/[groupId]/gastos/page.tsx.
-   - Buscar dados do grupo para exibir nome e membros.
-   - Buscar splits e renderizar cards/linhas conforme Figma, incluindo ação “Desfazer” com AlertDialog.
-   - Implementar o Drawer de “Adicionar gastos” com lista de transações elegíveis (últimos 30 dias), seleção múltipla e botão “Dividir selecionados”.
-   - No sucesso, mostrar estado de sucesso do drawer conforme Figma, sem CTA; fechamento por clique fora.
+5) Implement /grupos/[groupId]/gastos.
+   - Create src/app/grupos/[groupId]/gastos/page.tsx.
+   - Fetch group data to display name and members.
+   - Fetch splits and render cards/rows per Figma, including an Undo action with AlertDialog.
+   - Implement the "Adicionar gastos" drawer with eligible transactions (last 30 days), checkbox multi-select, and "Dividir selecionados".
+   - On success, show the success drawer state per Figma, no CTA; close by clicking outside.
 
-6) Integrar menu da home.
-   - Editar src/components/user-nav.tsx para adicionar item “Dividir gastos”.
+6) Integrate home menu.
+   - Edit src/components/user-nav.tsx to add the "Dividir gastos" item.
 
 7) Analytics.
-   - Criar arquivo de constantes (ex.: src/lib/analytics/expense-splitting-events.ts) com nomes de eventos e propriedades.
-   - Eventos mínimos sugeridos: abrir drawer, confirmar divisão (sucesso/falha), desfazer split.
-   - Usar trackEvent para Segment e usePostHog para PostHog; evitar PII.
+   - Create a constants file (example: src/lib/analytics/expense-splitting-events.ts) with event names and properties.
+   - Minimum events: open drawer, confirm split (success/failure), undo split.
+   - Use trackEvent for Segment and usePostHog for PostHog; avoid PII.
 
-8) Verificação manual e testes.
-   - Rodar typecheck e lint.
-   - Subir o app e validar fluxo na UI.
+8) Manual verification and tests.
+   - Run typecheck and lint.
+   - Start the app and validate the UI flow.
 
 ## Validation and Acceptance
 
-Iniciar o servidor e validar comportamento end-to-end.
+Start the server and validate the end-to-end behavior.
 
-- Rodar:
+- Run:
 
     npm run dev
 
-- Acesse http://localhost:3000/ e abra o menu do avatar. Esperado: item “Dividir gastos” aparece e navega para /grupos.
-- Em /grupos:
-  - Se não houver grupos: aparece empty state do Figma.
-  - Se houver grupos: lista com ícone, nome e CTA para abrir o grupo.
-- Em /grupos/[groupId]/gastos:
-  - Lista de splits é exibida, com ação “Desfazer” pedindo confirmação e removendo o split após confirmar.
-  - Botão “Adicionar gastos” abre drawer com transações elegíveis dos últimos 30 dias.
-  - Selecionar múltiplas transações e clicar “Dividir selecionados” cria splits 50/50; em sucesso, drawer mostra estado de sucesso conforme Figma.
-  - Se ocorrer a primeira falha, o processo para, exibe toast de erro e mantém a seleção.
+- Visit http://localhost:3000/ and open the avatar menu. Expected: "Dividir gastos" appears and navigates to /grupos.
+- In /grupos:
+  - If there are no groups: the Figma empty state appears.
+  - If there are groups: list with icon, name, and CTA to open the group.
+- In /grupos/[groupId]/gastos:
+  - The split list appears with an Undo action that asks for confirmation and removes the split after confirming.
+  - The "Adicionar gastos" button opens the drawer with eligible transactions from the last 30 days.
+  - Selecting multiple transactions and clicking "Dividir selecionados" creates 50/50 splits; on success, the drawer shows the Figma success state.
+  - If the first failure occurs, the process stops, an error toast is shown, and selection is preserved.
 
-Testes e qualidade:
+Tests and quality:
 
-- Rodar:
+- Run:
 
     npx tsc --noEmit
 
-  Esperado: sem erros de TypeScript.
+  Expected: no TypeScript errors.
 
-- Rodar:
+- Run:
 
     npm run lint
 
-  Esperado: sem erros de lint.
+  Expected: no lint errors.
 
-- Rodar testes unitários relacionados (se adicionados):
+- Run relevant unit tests (if added):
 
     npm run test
 
-  Esperado: todos os testes passam; o novo teste de query deve falhar antes da mudança e passar depois.
+  Expected: all tests pass; the new query test should fail before the change and pass after.
 
 ## Idempotence and Recovery
 
-As alterações são aditivas e seguras para reaplicação. Se algum passo falhar, reabra o arquivo específico e reaplique a edição. Para reverter localmente, remova os novos arquivos criados e reverta as alterações nos arquivos existentes com `git checkout -- <arquivo>` apenas se solicitado pelo usuário. Evite qualquer comando destrutivo automático.
+Changes are additive and safe to reapply. If a step fails, reopen the specific file and reapply the edit. To revert locally, remove newly created files and revert edits in existing files with `git checkout -- <file>` only if requested by the user. Avoid any destructive commands.
 
 ## Artifacts and Notes
 
-Exemplo de chamada esperada (apenas para validação manual):
+Expected manual validation call:
 
   GET /api/unified-transactions?view=transactions&type=DEBITO&days=30&eligibleOnly=1
 
-Exemplo de resposta esperada (estrutura):
+Expected response shape:
 
   { success: true, data: { transactions: [ ... ], totalTransactions: N }, view: "transactions" }
 
 ## Interfaces and Dependencies
 
 Backend:
-- Em src/lib/unified-transactions.ts, manter e estender:
-  - parseUnifiedTransactionsQuery(searchParams): deve aceitar days (number) e eligibleOnly (boolean).
-  - fetchUnifiedTransactions({ userId, creditDebitType, category, view, limit, days, eligibleOnly }): deve aplicar filtros quando view=transactions.
-- Em src/app/api/unified-transactions/route.ts, repassar days e eligibleOnly para fetchUnifiedTransactions e retornar erro 400 quando a validação falhar.
+- In src/lib/unified-transactions.ts, maintain and extend:
+  - parseUnifiedTransactionsQuery(searchParams): must accept days (number) and eligibleOnly (boolean).
+  - fetchUnifiedTransactions({ userId, creditDebitType, category, view, limit, days, eligibleOnly }): must apply filters when view=transactions.
+- In src/app/api/unified-transactions/route.ts, pass days and eligibleOnly to fetchUnifiedTransactions and return 400 when validation fails.
 
 Frontend:
-- Em src/lib/api.ts, expor funções:
+- In src/lib/api.ts, expose functions:
   - getGroups(): Promise<Group[]>
   - getGroup(groupId: string): Promise<Group>
   - getTransactionSplits(groupId: string): Promise<TransactionSplit[]>
@@ -259,14 +259,14 @@ Frontend:
   - deleteTransactionSplit(splitId: string): Promise<void>
   - getEligibleUnifiedTransactions(days = 30): Promise<SerializedTransaction[]>
 
-- Em src/hooks, expor hooks que encapsulam React Query e invalidação de cache.
+- In src/hooks, expose hooks that wrap React Query and cache invalidation.
 
 UI:
-- Usar componentes shadcn existentes em src/components/ui: Button, Card, Drawer, Checkbox, Separator, AlertDialog, Skeleton, Badge.
-- Não alterar componentes base em src/components; criar componentes específicos em novas pastas se necessário.
+- Use existing shadcn components in src/components/ui: Button, Card, Drawer, Checkbox, Separator, AlertDialog, Skeleton, Badge.
+- Do not edit base components in src/components; create feature-specific components in new folders if needed.
 
 Analytics:
-- Centralizar nomes de eventos e propriedades em um arquivo dedicado e reutilizar na UI.
-- Evitar enviar emails, ids sensíveis, ou dados detalhados de transações. Use contagens e flags.
+- Centralize event names and properties in a dedicated file and reuse in the UI.
+- Avoid sending emails, sensitive ids, or detailed transaction data. Use counts and flags.
 
-Plan Change Note: Adicionadas as seções "Figma", "Diagram" e "Analytics" com detalhes solicitados pelo usuário para ampliar a fidelidade visual, documentar o fluxo e explicitar instrumentação de PostHog/Sentry. 2025-12-21 / Codex.
+Plan Change Note: Translated the plan to English and reformatted the diagram block to remove nested code fences per PLANS.md. 2025-12-21 / Codex.
