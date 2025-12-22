@@ -4,12 +4,13 @@ import Link from "next/link";
 import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 import { useGroups } from "@/hooks/use-groups";
-import { Card, CardContent } from "@/components/ui/card";
-import { ChevronRight, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
 import { EmptyState } from "@/components/empty-state";
 import { TitleHeader } from "@/components/title-header";
+import { BoxButton } from "@/components/box-button";
+import { Card, CardContent } from "@/components/ui/card";
 
 function GroupsPage() {
   const { groups, isLoading } = useGroups();
@@ -53,24 +54,13 @@ function GroupsPage() {
             const memberCount = group.members?.length ?? 0;
             return (
               <Link key={group.id} href={`/grupos/${group.id}/gastos`}>
-                <Card className="transition hover:shadow-md">
-                  <CardContent className="flex items-center gap-4 py-6">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-                      <Icon className="h-6 w-6 text-muted-foreground" />
-                    </div>
-                  <div className="flex-1">
-                    <p className="text-base font-semibold">{group.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {memberCount}{" "}
-                      {memberCount === 1 ? "membro" : "membros"}
-                    </p>
-                  </div>
-                  <ChevronRight
-                    className="h-7 w-7 text-black"
-                    aria-label="Ver gastos"
-                  />
-                </CardContent>
-              </Card>
+                <BoxButton
+                  icon={<Icon className="h-6 w-6 text-muted-foreground" />}
+                  titleText={group.name}
+                  secondaryText={`${memberCount} ${
+                    memberCount === 1 ? "membro" : "membros"
+                  }`}
+                />
             </Link>
           );
         })}

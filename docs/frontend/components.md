@@ -49,3 +49,28 @@ import { TitleHeader } from "@/components/title-header";
   backButtonFunction={() => router.push("/grupos")}
 />;
 ```
+
+## BoxButton
+
+**Name**: `BoxButton`
+
+**Import**: `@/components/box-button`
+
+**Parameters**
+
+- `icon` (ReactNode): Icon element shown on the left.
+- `titleText` (string): Primary label text.
+- `secondaryText` (string, optional): Supporting text below the title.
+
+**Usage**
+
+```tsx
+import { BoxButton } from "@/components/box-button";
+import { Home } from "lucide-react";
+
+<BoxButton
+  icon={<Home className="h-6 w-6 text-muted-foreground" />}
+  titleText="Casal"
+  secondaryText="2 membros"
+/>;
+```
