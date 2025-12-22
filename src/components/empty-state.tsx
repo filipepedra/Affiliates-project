@@ -5,7 +5,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 
 type EmptyStateProps = {
-  iconName: React.ReactNode;
+  icon: React.ReactNode;
   titleText: string;
   bodyText: string;
   ctaText?: string;
@@ -13,7 +13,7 @@ type EmptyStateProps = {
 };
 
 export function EmptyState({
-  iconName,
+  icon,
   titleText,
   bodyText,
   ctaText,
@@ -24,7 +24,7 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
       <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <span className="text-2xl">{iconName}</span>
+        <span className="text-2xl">{icon}</span>
       </div>
       <h2 className="text-lg font-semibold">{titleText}</h2>
       <p className="mt-2 max-w-sm text-sm text-muted-foreground">{bodyText}</p>

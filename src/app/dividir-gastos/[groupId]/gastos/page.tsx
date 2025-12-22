@@ -263,7 +263,7 @@ function GroupExpensesPage() {
 
       {!isLoadingSplits && splits.length === 0 && (
         <EmptyState
-          iconName={<Receipt className="h-6 w-6 text-muted-foreground" />}
+          icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
           titleText="Nenhum gasto dividido"
           bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
           ctaText="Adicionar gastos"
@@ -351,7 +351,7 @@ function GroupExpensesPage() {
           {drawerStep === "success" ? (
             <div className="px-6 py-12">
               <EmptyState
-                iconName={<CheckCircle className="h-6 w-6 text-primary" aria-hidden />}
+                icon={<CheckCircle className="h-6 w-6 text-primary" aria-hidden />}
                 titleText="Gastos divididos"
                 bodyText="As transações selecionadas foram divididas com sucesso no grupo."
               />
@@ -380,7 +380,7 @@ function GroupExpensesPage() {
                 )}
                 {!isLoadingEligible && eligibleTransactions.length === 0 && (
                   <EmptyState
-                    iconName={
+                    icon={
                       <Receipt className="h-6 w-6 text-muted-foreground" />
                     }
                     titleText="Nenhuma transação elegível"

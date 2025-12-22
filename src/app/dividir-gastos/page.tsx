@@ -41,7 +41,7 @@ function GroupsPage() {
 
       {!isLoading && groups.length === 0 && (
         <EmptyState
-          iconName={<Users className="h-6 w-6 text-muted-foreground" />}
+          icon={<Users className="h-6 w-6 text-muted-foreground" />}
           titleText="Nenhum grupo por aqui"
           bodyText="Assim que um grupo for criado, ele aparecerá aqui para você dividir gastos com seu par."
         />

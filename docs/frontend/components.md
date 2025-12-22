@@ -8,7 +8,7 @@
 
 **Parameters**
 
-- `iconName` (ReactNode): Icon or emoji shown inside the circle.
+- `icon` (ReactNode): Icon or emoji shown inside the circle.
 - `titleText` (string): Title text for the empty state.
 - `bodyText` (string): Supporting description text.
 - `ctaText` (string, optional): Call-to-action label.
@@ -20,7 +20,7 @@
 import { EmptyState } from "@/components/empty-state";
 
 <EmptyState
-  iconName="🧾"
+  icon="{<Receipt className="h-6 w-6 text-muted-foreground" />"
   titleText="Nenhum gasto dividido"
   bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
   ctaText="Adicionar gastos"
