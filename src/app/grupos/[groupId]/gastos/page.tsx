@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import { usePostHog } from "posthog-js/react";
 import { Layout } from "@/components/layout";
@@ -14,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft } from "lucide-react";
+import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { useGroup } from "@/hooks/use-group";
 import { useTransactionSplits } from "@/hooks/use-transaction-splits";
@@ -51,6 +50,7 @@ function classifyErrorKind(message: string): ErrorKind {
 
 function GroupExpensesPage() {
   const params = useParams();
+  const router = useRouter();
   const groupId = Array.isArray(params?.groupId)
     ? params.groupId[0]
     : params?.groupId;
@@ -223,22 +223,10 @@ function GroupExpensesPage() {
     <Layout>
       <div className="flex items-center justify-between pb-6">
         <div>
-          <div className="mt-2 flex items-center gap-3">
-            <Link
-              href="/grupos"
-              className="group inline-flex h-8 w-8 items-center justify-center rounded-full border border-muted-foreground/40 bg-white shadow-sm transition hover:border-muted-foreground/80"
-              aria-label="Voltar para grupos"
-            >
-              <ArrowLeft
-                size={24}
-                className="text-black transition group-hover:text-primary"
-                aria-hidden
-              />
-            </Link>
-            <h1 className="text-2xl font-semibold">
-              {group?.name || "Gastos do grupo"}
-            </h1>
-          </div>
+          <TitleHeader
+            titleText={group?.name || "Gastos do grupo"}
+            backButtonFunction={() => router.push("/grupos")}
+          />
           <div className="mt-2 flex flex-wrap gap-2">
             {activeMembers.map(member => (
               <Badge key={member.id} variant="secondary">

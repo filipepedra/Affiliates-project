@@ -27,3 +27,25 @@ import { EmptyState } from "@/components/empty-state";
   ctaFunction={() => setDrawerOpen(true)}
 />;
 ```
+
+## TitleHeader
+
+**Name**: `TitleHeader`
+
+**Import**: `@/components/title-header`
+
+**Parameters**
+
+- `titleText` (string): Title text for the header.
+- `backButtonFunction` (() => void, optional): Handler for the back button; when omitted, the button is hidden.
+
+**Usage**
+
+```tsx
+import { TitleHeader } from "@/components/title-header";
+
+<TitleHeader
+  titleText="Casal"
+  backButtonFunction={() => router.push("/grupos")}
+/>;
+```
