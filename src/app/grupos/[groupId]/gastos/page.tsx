@@ -15,6 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from "@/components/ui/badge";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
+import { CheckCircle, Receipt } from "lucide-react";
 import { useGroup } from "@/hooks/use-group";
 import { useTransactionSplits } from "@/hooks/use-transaction-splits";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
@@ -262,7 +263,7 @@ function GroupExpensesPage() {
 
       {!isLoadingSplits && splits.length === 0 && (
         <EmptyState
-          iconName="🧾"
+          iconName={<Receipt className="h-6 w-6 text-muted-foreground" />}
           titleText="Nenhum gasto dividido"
           bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
           ctaText="Adicionar gastos"
@@ -348,14 +349,12 @@ function GroupExpensesPage() {
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
         <DrawerContent className="max-h-[90vh]">
           {drawerStep === "success" ? (
-            <div className="px-6 py-12 text-center">
-              <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary">
-                <span className="text-2xl">✅</span>
-              </div>
-              <h2 className="text-xl font-semibold">Gastos divididos</h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                As transações selecionadas foram divididas com sucesso no grupo.
-              </p>
+            <div className="px-6 py-12">
+              <EmptyState
+                iconName={<CheckCircle className="h-6 w-6 text-primary" aria-hidden />}
+                titleText="Gastos divididos"
+                bodyText="As transações selecionadas foram divididas com sucesso no grupo."
+              />
             </div>
           ) : (
             <>
@@ -380,9 +379,13 @@ function GroupExpensesPage() {
                   </div>
                 )}
                 {!isLoadingEligible && eligibleTransactions.length === 0 && (
-                  <div className="rounded-lg p-6 text-center text-sm text-muted-foreground">
-                    Nenhuma transação elegível nos últimos 30 dias.
-                  </div>
+                  <EmptyState
+                    iconName={
+                      <Receipt className="h-6 w-6 text-muted-foreground" />
+                    }
+                    titleText="Nenhuma transação elegível"
+                    bodyText="Selecione gastos dos últimos 30 dias para dividir 50/50."
+                  />
                 )}
                 {!isLoadingEligible && eligibleTransactions.length > 0 && (
                   <div className="space-y-3">

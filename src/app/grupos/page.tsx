@@ -5,10 +5,11 @@ import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 import { useGroups } from "@/hooks/use-groups";
 import { Card, CardContent } from "@/components/ui/card";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Users } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
 import { EmptyState } from "@/components/empty-state";
+import { TitleHeader } from "@/components/title-header";
 
 function GroupsPage() {
   const { groups, isLoading } = useGroups();
@@ -17,7 +18,7 @@ function GroupsPage() {
     <Layout>
       <div className="flex items-center justify-between pb-6">
         <div>
-          <h1 className="text-2xl font-semibold">Grupos</h1>
+          <TitleHeader titleText="Grupos" />
         </div>
       </div>
 
@@ -39,7 +40,7 @@ function GroupsPage() {
 
       {!isLoading && groups.length === 0 && (
         <EmptyState
-          iconName="👥"
+          iconName={<Users className="h-6 w-6 text-muted-foreground" />}
           titleText="Nenhum grupo por aqui"
           bodyText="Assim que um grupo for criado, ele aparecerá aqui para você dividir gastos com seu par."
         />
