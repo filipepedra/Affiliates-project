@@ -1,0 +1,54 @@
+export type GroupMemberUser = {
+  id: string;
+  name: string | null;
+  email: string | null;
+};
+
+export type GroupMember = {
+  id: string;
+  userId: string;
+  groupId: string;
+  role: "OWNER" | "MEMBER";
+  status: "INVITED" | "ACTIVE" | "LEFT";
+  defaultWeight: number;
+  joinedAt: string | Date | null;
+  leftAt: string | Date | null;
+  user: GroupMemberUser;
+};
+
+export type Group = {
+  id: string;
+  name: string;
+  icon: string | null;
+  createdByUserId: string;
+  createdAt: string | Date;
+  members: GroupMember[];
+};
+
+export type TransactionSplitParticipant = {
+  id: string;
+  userId: string;
+  shareBps: number;
+  shareAmountCents: number;
+  user: GroupMemberUser;
+};
+
+export type TransactionSplit = {
+  id: string;
+  groupId: string;
+  unifiedTransactionId: string;
+  createdByUserId: string;
+  createdAt: string | Date;
+  voidedAt: string | Date | null;
+  group: { id: string; name: string; icon: string | null };
+  participants: TransactionSplitParticipant[];
+  unifiedTransaction: {
+    id: string;
+    transactionName: string;
+    amount: number;
+    brazilianAmount: number | null;
+    currency: string | null;
+    transactionDateTime: string | Date;
+    creditDebitType: string;
+  };
+};

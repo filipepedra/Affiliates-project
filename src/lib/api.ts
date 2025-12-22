@@ -14,6 +14,7 @@ import { Links } from "@/open-finance/api";
 import { SyncSummary, UnifiedTransactionsSyncSummary } from "./cron-sync";
 import { UnifiedTransactionsView } from "./unified-transactions";
 import { AdminBannerUserRecord } from "@/lib/admin/banner-users";
+import { Group, TransactionSplit } from "@/lib/expense-splitting/types";
 
 export const api = axios.create({
   baseURL: "/api",
@@ -568,6 +569,104 @@ export interface SyncUnifiedTransactionsResponse {
   };
   error?: string;
 }
+
+interface GroupsResponse {
+  success: boolean;
+  data: Group[];
+  error?: string;
+}
+
+interface GroupResponse {
+  success: boolean;
+  data: Group;
+  error?: string;
+}
+
+interface TransactionSplitsResponse {
+  success: boolean;
+  data: TransactionSplit[];
+  error?: string;
+}
+
+interface TransactionSplitResponse {
+  success: boolean;
+  data: TransactionSplit;
+  error?: string;
+}
+
+interface EligibleTransactionsResponse {
+  success: boolean;
+  data: {
+    transactions: SerializedTransaction[];
+    totalTransactions: number;
+  };
+  error?: string;
+}
+
+export const getGroups = async (): Promise<Group[]> => {
+  const response = await api.get<GroupsResponse>("/groups");
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao buscar grupos");
+  }
+  return response.data.data;
+};
+
+export const getGroup = async (groupId: string): Promise<Group> => {
+  const response = await api.get<GroupResponse>(`/groups/${groupId}`);
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao buscar grupo");
+  }
+  return response.data.data;
+};
+
+export const getTransactionSplits = async (
+  groupId: string
+): Promise<TransactionSplit[]> => {
+  const response = await api.get<TransactionSplitsResponse>(
+    `/transaction-splits?groupId=${groupId}`
+  );
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao buscar divisões");
+  }
+  return response.data.data;
+};
+
+export const createTransactionSplit = async (payload: {
+  unifiedTransactionId: string;
+  groupId: string;
+  participants: { userId: string; shareBps: number }[];
+}): Promise<TransactionSplit> => {
+  const response = await api.post<TransactionSplitResponse>(
+    "/transaction-splits",
+    payload
+  );
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao criar divisão");
+  }
+  return response.data.data;
+};
+
+export const deleteTransactionSplit = async (splitId: string) => {
+  const response = await api.delete<TransactionSplitResponse>(
+    `/transaction-splits/${splitId}`
+  );
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao desfazer divisão");
+  }
+  return response.data.data;
+};
+
+export const getEligibleUnifiedTransactions = async (
+  days: number = 30
+): Promise<SerializedTransaction[]> => {
+  const response = await api.get<EligibleTransactionsResponse>(
+    `/unified-transactions?view=transactions&type=DEBITO&days=${days}&eligibleOnly=1&limit=500`
+  );
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao buscar transações");
+  }
+  return response.data.data.transactions;
+};
 
 // Sync unified transactions for the current user
 export const syncUnifiedTransactions =

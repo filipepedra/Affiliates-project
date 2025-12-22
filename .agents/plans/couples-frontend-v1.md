@@ -9,12 +9,12 @@ After this work, a user can start the couples expense splitting flow from the ho
 ## Progress
 
 - [x] (2025-12-21 18:00Z) Initial plan created and saved at .agents/plans/couples-frontend-v1.md.
-- [ ] (2025-12-21 18:00Z) Update /api/unified-transactions backend to support 30-day and eligibility filters.
-- [ ] (2025-12-21 18:00Z) Create API wrappers and React Query hooks for groups, splits, and eligible transactions.
-- [ ] (2025-12-21 18:00Z) Implement /grupos and /grupos/[groupId]/gastos screens following Figma.
-- [ ] (2025-12-21 18:00Z) Add the "Dividir gastos" item to the avatar menu on home.
-- [ ] (2025-12-21 18:00Z) Integrate analytics (Segment + PostHog) with centralized event names.
-- [ ] (2025-12-21 18:00Z) Manually validate the end-to-end flow and run recommended tests.
+- [x] (2025-12-21 19:10Z) Update /api/unified-transactions backend to support 30-day and eligibility filters.
+- [x] (2025-12-21 19:10Z) Create API wrappers and React Query hooks for groups, splits, and eligible transactions.
+- [x] (2025-12-21 19:10Z) Implement /grupos and /grupos/[groupId]/gastos screens following Figma.
+- [x] (2025-12-21 19:10Z) Add the "Dividir gastos" item to the avatar menu on home.
+- [x] (2025-12-21 19:10Z) Integrate analytics (Segment + PostHog) with centralized event names.
+- [ ] (2025-12-21 19:10Z) Manually validate the end-to-end flow and run recommended tests.
 
 ## Surprises & Discoveries
 
@@ -271,3 +271,4 @@ Analytics:
 
 Plan Change Note: Added the “Figma”, “Diagram”, and “Analytics” sections with user-requested details to improve visual fidelity, document the flow, and explicitly outline PostHog/Sentry instrumentation. 2025-12-21 / Codex
 Plan Change Note: Translated the plan to English 2025-12-21 / Codex.
+Plan Change Note: Updated progress checklist to reflect completed implementation steps. 2025-12-21 / Codex.
