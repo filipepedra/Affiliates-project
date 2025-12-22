@@ -24,7 +24,7 @@ import {
   Unplug,
   Headphones,
   Calendar,
-  Users,
+  SquareDivide,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { MonthStartSettings } from "@/components/month-start-settings";
@@ -133,7 +133,7 @@ export function UserNav() {
             onClick={handleExpenseSplitting}
             className="cursor-pointer py-3"
           >
-            <Users className="mr-2 h-4 w-4" />
+            <SquareDivide className="mr-2 h-4 w-4" />
             <span>Dividir gastos</span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
