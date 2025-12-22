@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
+import { EmptyState } from "@/components/empty-state";
 
 function GroupsPage() {
   const { groups, isLoading } = useGroups();
@@ -37,18 +38,11 @@ function GroupsPage() {
       )}
 
       {!isLoading && groups.length === 0 && (
-        <div>
-          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-            <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
-              <span className="text-2xl">👥</span>
-            </div>
-            <h2 className="text-lg font-semibold">Nenhum grupo por aqui</h2>
-            <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-              Assim que um grupo for criado, ele aparecerá aqui para você dividir
-              gastos com seu par.
-            </p>
-          </div>
-        </div>
+        <EmptyState
+          iconName="👥"
+          titleText="Nenhum grupo por aqui"
+          bodyText="Assim que um grupo for criado, ele aparecerá aqui para você dividir gastos com seu par."
+        />
       )}
 
       {!isLoading && groups.length > 0 && (

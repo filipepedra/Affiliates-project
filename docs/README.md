@@ -24,6 +24,10 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`categorization-architecture.md`](./categorization/categorization-architecture.md) - Detailed architecture documentation for the categorization system
 - [`expense-splitting.md`](./expense-splitting.md) - Backend design for expense splitting with groups and transaction splits
 
+### Frontend
+
+- [`frontend/components.md`](./frontend/components.md) - Shared frontend components (e.g., EmptyState)
+
 ### Project Structure
 
 ```

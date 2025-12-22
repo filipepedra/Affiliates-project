@@ -146,6 +146,8 @@
 docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
 ├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
+├── frontend/
+│   └── components.md                           # Frontend component docs (EmptyState, etc.)
 ├── categorization/
 │   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)
 │   └── mcc-categorization.md                  # MCC categorization system (scripts, UI review, APIs, usage)

@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
 import { useGroup } from "@/hooks/use-group";
 import { useTransactionSplits } from "@/hooks/use-transaction-splits";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
@@ -272,26 +273,13 @@ function GroupExpensesPage() {
       )}
 
       {!isLoadingSplits && splits.length === 0 && (
-        <div>
-          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-            <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
-              <span className="text-2xl">🧾</span>
-            </div>
-            <h2 className="text-lg font-semibold">Nenhum gasto dividido</h2>
-            <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-              Adicione gastos do casal para começar a acompanhar as divisões
-              feitas nos últimos 30 dias.
-            </p>
-            <div className="mt-4 flex justify-center">
-              <Button
-                onClick={() => setDrawerOpen(true)}
-                disabled={!hasCoupleMembers}
-              >
-                Adicionar gastos
-              </Button>
-            </div>
-          </div>
-        </div>
+        <EmptyState
+          iconName="🧾"
+          titleText="Nenhum gasto dividido"
+          bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
+          ctaText="Adicionar gastos"
+          ctaFunction={() => setDrawerOpen(true)}
+        />
       )}
 
       {!isLoadingSplits && splits.length > 0 && (
