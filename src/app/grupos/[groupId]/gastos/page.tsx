@@ -235,18 +235,15 @@ function GroupExpensesPage() {
             ))}
           </div>
         </div>
-        <Button onClick={() => setDrawerOpen(true)} disabled={!hasCoupleMembers}>
-          Adicionar gastos
-        </Button>
       </div>
 
       {!hasCoupleMembers && !isLoadingGroup && (
-        <Card className="border-dashed mb-6">
-          <CardContent className="py-6 text-sm text-muted-foreground">
+        <div className="mb-6">
+          <div className="px-6 py-6 text-sm text-muted-foreground">
             Para dividir 50/50, este grupo precisa ter exatamente 2 membros
             ativos.
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
       {(isLoadingGroup || isLoadingSplits) && (
@@ -264,8 +261,8 @@ function GroupExpensesPage() {
       )}
 
       {!isLoadingSplits && splits.length === 0 && (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+        <div>
+          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
             <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
               <span className="text-2xl">🧾</span>
             </div>
@@ -274,8 +271,16 @@ function GroupExpensesPage() {
               Adicione gastos do casal para começar a acompanhar as divisões
               feitas nos últimos 30 dias.
             </p>
-          </CardContent>
-        </Card>
+            <div className="mt-4 flex justify-center">
+              <Button
+                onClick={() => setDrawerOpen(true)}
+                disabled={!hasCoupleMembers}
+              >
+                Adicionar gastos
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
 
       {!isLoadingSplits && splits.length > 0 && (
@@ -388,7 +393,7 @@ function GroupExpensesPage() {
                   </div>
                 )}
                 {!isLoadingEligible && eligibleTransactions.length === 0 && (
-                  <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                  <div className="rounded-lg p-6 text-center text-sm text-muted-foreground">
                     Nenhuma transação elegível nos últimos 30 dias.
                   </div>
                 )}

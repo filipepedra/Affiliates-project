@@ -39,8 +39,8 @@ function GroupsPage() {
       )}
 
       {!isLoading && groups.length === 0 && (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+        <div>
+          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
             <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
               <span className="text-2xl">👥</span>
             </div>
@@ -49,8 +49,8 @@ function GroupsPage() {
               Assim que um grupo for criado, ele aparecerá aqui para você dividir
               gastos com seu par.
             </p>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
       {!isLoading && groups.length > 0 && (
