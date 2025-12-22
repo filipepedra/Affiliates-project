@@ -61,7 +61,7 @@ export function UserNav() {
   };
 
   const handleExpenseSplitting = () => {
-    router.push("/grupos");
+    router.push("/dividir-gastos");
   };
 
   return (

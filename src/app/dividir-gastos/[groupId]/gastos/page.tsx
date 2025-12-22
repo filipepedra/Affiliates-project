@@ -226,7 +226,7 @@ function GroupExpensesPage() {
         <div>
           <TitleHeader
             titleText={group?.name || "Gastos do grupo"}
-            backButtonFunction={() => router.push("/grupos")}
+            backButtonFunction={() => router.push("/dividir-gastos")}
           />
           <div className="mt-2 flex flex-wrap gap-2">
             {activeMembers.map(member => (

@@ -19,7 +19,7 @@ function GroupsPage() {
     <Layout>
       <div className="flex items-center justify-between pb-6">
         <div>
-          <TitleHeader titleText="Grupos" />
+          <TitleHeader titleText="Dividir gastos" />
         </div>
       </div>
 
@@ -53,7 +53,7 @@ function GroupsPage() {
             const Icon = getGroupIcon(group.icon);
             const memberCount = group.members?.length ?? 0;
             return (
-              <Link key={group.id} href={`/grupos/${group.id}/gastos`}>
+              <Link key={group.id} href={`/dividir-gastos/${group.id}/gastos`}>
                 <BoxButton
                   icon={<Icon className="h-6 w-6 text-muted-foreground" />}
                   titleText={group.name}
