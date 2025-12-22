@@ -5,6 +5,7 @@ import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 import { useGroups } from "@/hooks/use-groups";
 import { Card, CardContent } from "@/components/ui/card";
+import { ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
 
@@ -16,9 +17,6 @@ function GroupsPage() {
       <div className="flex items-center justify-between pb-6">
         <div>
           <h1 className="text-2xl font-semibold">Grupos</h1>
-          <p className="text-sm text-muted-foreground">
-            Veja os grupos em que você participa
-          </p>
         </div>
       </div>
 
@@ -72,9 +70,10 @@ function GroupsPage() {
                       {memberCount === 1 ? "membro" : "membros"}
                     </p>
                   </div>
-                  <span className="text-sm font-medium text-primary">
-                    Ver gastos
-                  </span>
+                  <ChevronRight
+                    className="h-7 w-7 text-black"
+                    aria-label="Ver gastos"
+                  />
                 </CardContent>
               </Card>
             </Link>
