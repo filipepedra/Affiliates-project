@@ -14,11 +14,14 @@ After this work, a user can start the couples expense splitting flow from the ho
 - [x] (2025-12-21 19:10Z) Implement /grupos and /grupos/[groupId]/gastos screens following Figma.
 - [x] (2025-12-21 19:10Z) Add the "Dividir gastos" item to the avatar menu on home.
 - [x] (2025-12-21 19:10Z) Integrate analytics (Segment + PostHog) with centralized event names.
-- [ ] (2025-12-21 19:10Z) Manually validate the end-to-end flow and run recommended tests.
+- [x] (2025-12-21 19:35Z) Manually validate the end-to-end flow (via chrome-devtools MCP). Tests not run yet.
 
 ## Surprises & Discoveries
 
 No surprises recorded yet.
+ 
+- Observation: Attempting to split a transaction already split in another group returns 409 and surfaces the “Não foi possível dividir” toast; selection stays intact.
+  Evidence: Network request POST /api/transaction-splits failed with 409 during MCP testing.
 
 ## Decision Log
 
@@ -272,3 +275,4 @@ Analytics:
 Plan Change Note: Added the “Figma”, “Diagram”, and “Analytics” sections with user-requested details to improve visual fidelity, document the flow, and explicitly outline PostHog/Sentry instrumentation. 2025-12-21 / Codex
 Plan Change Note: Translated the plan to English 2025-12-21 / Codex.
 Plan Change Note: Updated progress checklist to reflect completed implementation steps. 2025-12-21 / Codex.
+Plan Change Note: Recorded MCP manual validation completion and noted the 409 conflict behavior in Surprises. 2025-12-21 / Codex.
