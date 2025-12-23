@@ -74,3 +74,24 @@ import { Home } from "lucide-react";
   secondaryText="2 membros"
 />;
 ```
+
+## Layout
+
+**Name**: `Layout`
+
+**Import**: `@/components/layout`
+
+**Parameters**
+
+- `children` (ReactNode): Page content rendered inside the main layout container.
+- `showTellerButton` (boolean, optional): Controls whether the floating `TellerButton` is rendered (defaults to `true`).
+
+**Usage**
+
+```tsx
+import { Layout } from "@/components/layout";
+
+<Layout showTellerButton={false}>
+  <p>Conteúdo principal da tela.</p>
+</Layout>
+```
