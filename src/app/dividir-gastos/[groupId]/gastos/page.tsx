@@ -17,6 +17,7 @@ import { badgeVariants } from "@/components/ui/badge";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { CheckCircle, Receipt } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
 import { useTransactionSplits } from "@/hooks/use-transaction-splits";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
@@ -69,6 +70,7 @@ function GroupExpensesPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerStep, setDrawerStep] = useState<"list" | "success">("list");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const prefersReducedMotion = useReducedMotion();
 
   const activeMembers = useMemo(
     () => group?.members?.filter(member => member.status === "ACTIVE") ?? [],
@@ -222,6 +224,28 @@ function GroupExpensesPage() {
       });
     }
   };
+
+  const contentTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : { type: "spring", duration: 0.35, bounce: 0.15 };
+  const exitTransition = prefersReducedMotion ? { duration: 0 } : { duration: 0.2 };
+  const successIcon = (
+    <motion.div
+      initial={{
+        opacity: 0,
+        scale: prefersReducedMotion ? 1 : 0.9,
+      }}
+      animate={{
+        opacity: 1,
+        scale: 1,
+        transition: prefersReducedMotion
+          ? { duration: 0 }
+          : { type: "spring", stiffness: 260, damping: 18, delay: 0.1 },
+      }}
+    >
+      <CheckCircle className="h-6 w-6" aria-hidden />
+    </motion.div>
+  );
 
   return (
     <Layout>
@@ -398,101 +422,131 @@ function GroupExpensesPage() {
 
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
         <DrawerContent className="max-h-[90vh] overflow-hidden after:hidden px-6 [&>div:first-child]:shrink-0">
-          {drawerStep === "success" ? (
-          <div className="pt-6 pb-8">
-              <EmptyState
-                icon={<CheckCircle className="h-6 w-6" aria-hidden />}
-                titleText="Gastos adicionados"
-                bodyText="Adicione mais gastos quando quiser."
-              />
-            </div>
-          ) : (
-            <div className="flex max-h-[90vh] flex-col">
-              <div className="flex-1 overflow-y-auto pb-24">
-                <DrawerHeader className="px-0 pt-10 pb-8 text-center">
-                  <DrawerTitle className="text-center">Adicionar gastos</DrawerTitle>
-                </DrawerHeader>
-                <div className="pb-4">
-                  {isLoadingEligible && (
-                    <div className="space-y-3">
-                      {Array.from({ length: 4 }).map((_, index) => (
-                        <div
-                          key={`eligible-skeleton-${index}`}
-                          className="flex items-center gap-3"
-                        >
-                          <Skeleton className="h-4 w-4 rounded" />
-                          <Skeleton className="h-4 w-48" />
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {!isLoadingEligible && eligibleTransactions.length === 0 && (
-                    <EmptyState
-                      icon={
-                        <Receipt className="h-6 w-6 text-muted-foreground" />
-                      }
-                      titleText="Nenhuma transação elegível"
-                      bodyText="Selecione gastos dos últimos 30 dias para dividir 50/50."
-                    />
-                  )}
-                  {!isLoadingEligible && eligibleTransactions.length > 0 && (
-                    <div className="space-y-3">
-                      {eligibleTransactions.map(transaction => {
-                        const date = new Date(transaction.dateTime);
-                        const amount = formatCurrency(transaction.amount);
-                        const isSelected = selectedIds.has(transaction.id);
-                        return (
+          <AnimatePresence mode="wait" initial={false}>
+            {drawerStep === "success" ? (
+              <motion.div
+                key="drawer-success"
+                className="pt-6 pb-8"
+                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 12 }}
+                animate={{ opacity: 1, y: 0, transition: contentTransition }}
+                exit={{
+                  opacity: 0,
+                  y: prefersReducedMotion ? 0 : -12,
+                  transition: exitTransition,
+                }}
+              >
+                <EmptyState
+                  icon={successIcon}
+                  titleText="Gastos adicionados"
+                  bodyText="Adicione mais gastos quando quiser."
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="drawer-list"
+                className="flex max-h-[90vh] flex-col"
+                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 12 }}
+                animate={{ opacity: 1, y: 0, transition: contentTransition }}
+                exit={{
+                  opacity: 0,
+                  y: prefersReducedMotion ? 0 : -12,
+                  transition: exitTransition,
+                }}
+              >
+                <div className="flex-1 overflow-y-auto pb-24">
+                  <DrawerHeader className="px-0 pt-10 pb-8 text-center">
+                    <DrawerTitle className="text-center">
+                      Adicionar gastos
+                    </DrawerTitle>
+                  </DrawerHeader>
+                  <div className="pb-4">
+                    {isLoadingEligible && (
+                      <div className="space-y-3">
+                        {Array.from({ length: 4 }).map((_, index) => (
                           <div
-                            key={transaction.id}
-                            role="button"
-                            tabIndex={0}
-                            className="flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-left transition hover:bg-muted/40"
-                            onClick={() => toggleSelection(transaction.id)}
-                            onKeyDown={event => {
-                              if (event.key === "Enter" || event.key === " ") {
-                                event.preventDefault();
-                                toggleSelection(transaction.id);
-                              }
-                            }}
+                            key={`eligible-skeleton-${index}`}
+                            className="flex items-center gap-3"
                           >
-                            <Checkbox
-                              checked={isSelected}
-                              onCheckedChange={() =>
-                                toggleSelection(transaction.id)
-                              }
-                              onClick={event => event.stopPropagation()}
-                            />
-                            <div className="flex-1">
-                              <p className="text-sm font-medium">
-                                {transaction.name}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
-                              </p>
-                            </div>
-                            <span className="text-sm font-semibold">
-                              {amount}
-                            </span>
+                            <Skeleton className="h-4 w-4 rounded" />
+                            <Skeleton className="h-4 w-48" />
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                        ))}
+                      </div>
+                    )}
+                    {!isLoadingEligible && eligibleTransactions.length === 0 && (
+                      <EmptyState
+                        icon={
+                          <Receipt className="h-6 w-6 text-muted-foreground" />
+                        }
+                        titleText="Nenhuma transação elegível"
+                        bodyText="Selecione gastos dos últimos 30 dias para dividir 50/50."
+                      />
+                    )}
+                    {!isLoadingEligible && eligibleTransactions.length > 0 && (
+                      <div className="space-y-3">
+                        {eligibleTransactions.map(transaction => {
+                          const date = new Date(transaction.dateTime);
+                          const amount = formatCurrency(transaction.amount);
+                          const isSelected = selectedIds.has(transaction.id);
+                          return (
+                            <div
+                              key={transaction.id}
+                              role="button"
+                              tabIndex={0}
+                              className="flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-left transition hover:bg-muted/40"
+                              onClick={() => toggleSelection(transaction.id)}
+                              onKeyDown={event => {
+                                if (
+                                  event.key === "Enter" ||
+                                  event.key === " "
+                                ) {
+                                  event.preventDefault();
+                                  toggleSelection(transaction.id);
+                                }
+                              }}
+                            >
+                              <Checkbox
+                                checked={isSelected}
+                                onCheckedChange={() =>
+                                  toggleSelection(transaction.id)
+                                }
+                                onClick={event => event.stopPropagation()}
+                              />
+                              <div className="flex-1">
+                                <p className="text-sm font-medium">
+                                  {transaction.name}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  {formatBrazilDate(
+                                    date,
+                                    "dd 'de' MMM, HH:mm"
+                                  )}
+                                </p>
+                              </div>
+                              <span className="text-sm font-semibold">
+                                {amount}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">
-                <Button
-                  className="w-full"
-                  onClick={handleSplitSelected}
-                  disabled={
-                    isCreating || selectedIds.size === 0 || !hasCoupleMembers
-                  }
-                >
-                {isCreating ? "Dividindo..." : "Adicionar selecionados"}
-                </Button>
-              </div>
-            </div>
-          )}
+                <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">
+                  <Button
+                    className="w-full"
+                    onClick={handleSplitSelected}
+                    disabled={
+                      isCreating || selectedIds.size === 0 || !hasCoupleMembers
+                    }
+                  >
+                    {isCreating ? "Dividindo..." : "Adicionar selecionados"}
+                  </Button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </DrawerContent>
       </Drawer>
     </Layout>
