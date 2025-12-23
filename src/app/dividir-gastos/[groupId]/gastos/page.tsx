@@ -225,38 +225,43 @@ function GroupExpensesPage() {
 
   return (
     <Layout>
-      <div className="flex items-center justify-between pb-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-6">
         <TitleHeader
           titleText={group?.name || "Gastos do grupo"}
           backButtonFunction={() => router.push("/dividir-gastos")}
         />
-            <HoverCard>
-              <HoverCardTrigger asChild>
-                <button
-                  type="button"
-                  className={cn(
-                    badgeVariants({ variant: "secondary" }),
-                    "mt-2 cursor-pointer text-muted-foreground"
-                  )}
-                >
-                  {memberLabel}
-                </button>
-          </HoverCardTrigger>
+        <div className="flex items-center gap-3">
+          <Button type="button" onClick={() => setDrawerOpen(true)}>
+            Adicionar gastos
+          </Button>
+          <HoverCard>
+            <HoverCardTrigger asChild>
+              <button
+                type="button"
+                className={cn(
+                  badgeVariants({ variant: "secondary" }),
+                  "mt-2 cursor-pointer text-muted-foreground"
+                )}
+              >
+                {memberLabel}
+              </button>
+            </HoverCardTrigger>
             <HoverCardContent className="w-56">
               <p className="text-sm font-semibold">Membros</p>
               <div className="mt-2 space-y-1 text-sm">
-              {activeMembers.length > 0 ? (
-                activeMembers.map(member => (
-                  <p key={member.id}>
-                    {member.user?.name || member.user?.email || "Membro"}
-                  </p>
-                ))
-              ) : (
-                <p className="text-muted-foreground">Nenhum membro ativo</p>
-              )}
-            </div>
-          </HoverCardContent>
-        </HoverCard>
+                {activeMembers.length > 0 ? (
+                  activeMembers.map(member => (
+                    <p key={member.id}>
+                      {member.user?.name || member.user?.email || "Membro"}
+                    </p>
+                  ))
+                ) : (
+                  <p className="text-muted-foreground">Nenhum membro ativo</p>
+                )}
+              </div>
+            </HoverCardContent>
+          </HoverCard>
+        </div>
       </div>
 
       {!hasCoupleMembers && !isLoadingGroup && (
@@ -372,9 +377,9 @@ function GroupExpensesPage() {
           {drawerStep === "success" ? (
             <div className="px-6 py-12">
               <EmptyState
-                icon={<CheckCircle className="h-6 w-6 text-primary" aria-hidden />}
-                titleText="Gastos divididos"
-                bodyText="As transações selecionadas foram divididas com sucesso no grupo."
+                icon={<CheckCircle className="h-6 w-6" aria-hidden />}
+                titleText="Gastos adicionados"
+                bodyText="Adicione mais gastos quando quiser."
               />
             </div>
           ) : (
