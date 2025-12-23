@@ -227,23 +227,38 @@ function GroupExpensesPage() {
 
   const contentTransition = prefersReducedMotion
     ? { duration: 0 }
-    : { type: "spring", duration: 0.35, bounce: 0.15 };
-  const exitTransition = prefersReducedMotion ? { duration: 0 } : { duration: 0.2 };
+    : { type: "spring", duration: 0.45, bounce: 0.25 };
+  const exitTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : { duration: 0.25 };
   const successIcon = (
     <motion.div
+      className="relative"
       initial={{
         opacity: 0,
-        scale: prefersReducedMotion ? 1 : 0.9,
+        scale: prefersReducedMotion ? 1 : 0.85,
       }}
       animate={{
         opacity: 1,
-        scale: 1,
+        scale: prefersReducedMotion ? 1 : [0.85, 1.08, 1],
         transition: prefersReducedMotion
           ? { duration: 0 }
-          : { type: "spring", stiffness: 260, damping: 18, delay: 0.1 },
+          : { type: "spring", stiffness: 260, damping: 16, delay: 0.05 },
       }}
     >
-      <CheckCircle className="h-6 w-6" aria-hidden />
+      {!prefersReducedMotion && (
+        <motion.span
+          aria-hidden
+          className="pointer-events-none absolute -inset-2 rounded-full bg-emerald-500/15"
+          initial={{ opacity: 0, scale: 0.7 }}
+          animate={{
+            opacity: [0, 0.5, 0],
+            scale: [0.7, 1.15, 1.25],
+            transition: { duration: 0.6, ease: "easeOut" },
+          }}
+        />
+      )}
+      <CheckCircle className="relative h-6 w-6 text-emerald-600" aria-hidden />
     </motion.div>
   );
 
@@ -426,12 +441,12 @@ function GroupExpensesPage() {
             {drawerStep === "success" ? (
               <motion.div
                 key="drawer-success"
-                className="pt-6 pb-8"
-                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 12 }}
+                className="relative pt-6 pb-8"
+                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
                 animate={{ opacity: 1, y: 0, transition: contentTransition }}
                 exit={{
                   opacity: 0,
-                  y: prefersReducedMotion ? 0 : -12,
+                  y: prefersReducedMotion ? 0 : -16,
                   transition: exitTransition,
                 }}
               >
@@ -445,11 +460,11 @@ function GroupExpensesPage() {
               <motion.div
                 key="drawer-list"
                 className="flex max-h-[90vh] flex-col"
-                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 12 }}
+                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
                 animate={{ opacity: 1, y: 0, transition: contentTransition }}
                 exit={{
                   opacity: 0,
-                  y: prefersReducedMotion ? 0 : -12,
+                  y: prefersReducedMotion ? 0 : -16,
                   transition: exitTransition,
                 }}
               >
