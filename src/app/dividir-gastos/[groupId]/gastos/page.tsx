@@ -381,7 +381,7 @@ function GroupExpensesPage() {
             <div className="flex max-h-[90vh] flex-col">
               <div className="flex-1 overflow-y-auto pb-24">
                 <DrawerHeader className="px-0 pt-10 pb-8 text-center">
-                  <DrawerTitle>Adicionar gastos</DrawerTitle>
+                  <DrawerTitle className="text-center">Adicionar gastos</DrawerTitle>
                 </DrawerHeader>
                 <div className="pb-4">
                   {isLoadingEligible && (
@@ -451,7 +451,7 @@ function GroupExpensesPage() {
                   )}
                 </div>
               </div>
-              <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4">
+              <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">
                 <Button
                   className="w-full"
                   onClick={handleSplitSelected}
