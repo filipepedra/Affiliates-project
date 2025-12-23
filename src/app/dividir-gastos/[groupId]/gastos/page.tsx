@@ -368,7 +368,7 @@ function GroupExpensesPage() {
       )}
 
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <DrawerContent className="max-h-[90vh] overflow-y-auto">
+        <DrawerContent className="max-h-[90vh] overflow-y-auto after:hidden">
           {drawerStep === "success" ? (
             <div className="px-6 py-12">
               <EmptyState
