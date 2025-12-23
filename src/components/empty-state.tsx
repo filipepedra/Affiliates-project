@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 
 type EmptyStateProps = {
   icon: React.ReactNode;
@@ -10,6 +10,7 @@ type EmptyStateProps = {
   bodyText: string;
   ctaText?: string;
   ctaFunction?: () => void;
+  ctaButtonProps?: Omit<ButtonProps, "onClick">;
 };
 
 export function EmptyState({
@@ -18,6 +19,7 @@ export function EmptyState({
   bodyText,
   ctaText,
   ctaFunction,
+  ctaButtonProps,
 }: EmptyStateProps) {
   const showCta = Boolean(ctaText) && Boolean(ctaFunction);
 
@@ -30,7 +32,9 @@ export function EmptyState({
       <p className="mt-2 max-w-sm text-sm text-muted-foreground">{bodyText}</p>
       {showCta && (
         <div className="mt-4 flex justify-center">
-          <Button onClick={ctaFunction}>{ctaText}</Button>
+          <Button onClick={ctaFunction} {...ctaButtonProps}>
+            {ctaText}
+          </Button>
         </div>
       )}
     </div>

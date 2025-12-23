@@ -231,9 +231,6 @@ function GroupExpensesPage() {
           backButtonFunction={() => router.push("/dividir-gastos")}
         />
         <div className="flex items-center gap-3">
-          <Button type="button" onClick={() => setDrawerOpen(true)}>
-            Adicionar gastos
-          </Button>
           <HoverCard>
             <HoverCardTrigger asChild>
               <button
@@ -274,17 +271,30 @@ function GroupExpensesPage() {
       )}
 
       {(isLoadingGroup || isLoadingSplits) && (
-        <div className="grid gap-4">
-          {Array.from({ length: 3 }).map((_, index) => (
-            <Card key={`split-skeleton-${index}`}>
-              <CardContent className="space-y-3 py-6">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-3 w-32" />
-                <Skeleton className="h-3 w-24" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <>
+          <div className="flex justify-center pb-4">
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-primary"
+              onClick={() => setDrawerOpen(true)}
+              disabled={!hasCoupleMembers}
+            >
+              + Adicionar gastos
+            </Button>
+          </div>
+          <div className="grid gap-4">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <Card key={`split-skeleton-${index}`}>
+                <CardContent className="space-y-3 py-6">
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-3 w-32" />
+                  <Skeleton className="h-3 w-24" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </>
       )}
 
       {!isLoadingSplits && splits.length === 0 && (
@@ -292,90 +302,104 @@ function GroupExpensesPage() {
           icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
           titleText="Nenhum gasto dividido"
           bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
-          ctaText="Adicionar gastos"
+          ctaText="+ Adicionar gastos"
           ctaFunction={() => setDrawerOpen(true)}
+          ctaButtonProps={{ variant: "ghost", className: "text-primary" }}
         />
       )}
 
       {!isLoadingSplits && splits.length > 0 && (
-        <div className="grid gap-4">
-          {splits.map(split => {
-            const amount =
-              split.unifiedTransaction.brazilianAmount ??
-              split.unifiedTransaction.amount;
-            const date = new Date(split.unifiedTransaction.transactionDateTime);
-            return (
-              <Card key={split.id}>
-                <CardContent className="py-6 space-y-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="text-base font-semibold">
-                        {split.unifiedTransaction.transactionName}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-base font-semibold">
-                        {formatCurrency(amount)}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        Total dividido
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-3">
-                    {split.participants.map(participant => (
-                      <div
-                        key={participant.id}
-                        className="rounded-lg border px-3 py-2 text-sm"
-                      >
-                        <p className="font-medium">
-                          {participant.user?.name ||
-                            participant.user?.email ||
-                            "Membro"}
+        <>
+          <div className="flex justify-center pb-4">
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-primary"
+              onClick={() => setDrawerOpen(true)}
+              disabled={!hasCoupleMembers}
+            >
+              + Adicionar gastos
+            </Button>
+          </div>
+          <div className="grid gap-4">
+            {splits.map(split => {
+              const amount =
+                split.unifiedTransaction.brazilianAmount ??
+                split.unifiedTransaction.amount;
+              const date = new Date(split.unifiedTransaction.transactionDateTime);
+              return (
+                <Card key={split.id}>
+                  <CardContent className="py-6 space-y-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-base font-semibold">
+                          {split.unifiedTransaction.transactionName}
                         </p>
-                        <p className="text-muted-foreground">
-                          {formatCurrency(participant.shareAmountCents / 100)}
+                        <p className="text-sm text-muted-foreground">
+                          {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
                         </p>
                       </div>
-                    ))}
-                  </div>
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button variant="ghost" disabled={isDeleting}>
-                        Desfazer
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Desfazer divisão?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Essa ação remove a divisão deste gasto para o grupo.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                        <AlertDialogAction
-                          onClick={() => handleUndoSplit(split.id)}
+                      <div className="text-right">
+                        <p className="text-base font-semibold">
+                          {formatCurrency(amount)}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          Total dividido
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-3">
+                      {split.participants.map(participant => (
+                        <div
+                          key={participant.id}
+                          className="rounded-lg border px-3 py-2 text-sm"
                         >
+                          <p className="font-medium">
+                            {participant.user?.name ||
+                              participant.user?.email ||
+                              "Membro"}
+                          </p>
+                          <p className="text-muted-foreground">
+                            {formatCurrency(participant.shareAmountCents / 100)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="ghost" disabled={isDeleting}>
                           Desfazer
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Desfazer divisão?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Essa ação remove a divisão deste gasto para o grupo.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => handleUndoSplit(split.id)}
+                          >
+                            Desfazer
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </>
       )}
 
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
         <DrawerContent className="max-h-[90vh] overflow-hidden after:hidden px-6 [&>div:first-child]:shrink-0">
           {drawerStep === "success" ? (
-            <div className="px-6 py-12">
+          <div className="pt-6 pb-8">
               <EmptyState
                 icon={<CheckCircle className="h-6 w-6" aria-hidden />}
                 titleText="Gastos adicionados"
@@ -464,7 +488,7 @@ function GroupExpensesPage() {
                     isCreating || selectedIds.size === 0 || !hasCoupleMembers
                   }
                 >
-                  {isCreating ? "Dividindo..." : "Dividir selecionados"}
+                {isCreating ? "Dividindo..." : "Adicionar selecionados"}
                 </Button>
               </div>
             </div>
