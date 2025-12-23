@@ -11,7 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { badgeVariants } from "@/components/ui/badge";
 import { TitleHeader } from "@/components/title-header";
@@ -70,6 +70,7 @@ function GroupExpensesPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerStep, setDrawerStep] = useState<"list" | "success">("list");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [pendingSplitId, setPendingSplitId] = useState<string | null>(null);
   const prefersReducedMotion = useReducedMotion();
 
   const activeMembers = useMemo(
@@ -225,6 +226,14 @@ function GroupExpensesPage() {
     }
   };
 
+  const handleConfirmRemoveSplit = async () => {
+    if (!pendingSplitId) {
+      return;
+    }
+    await handleUndoSplit(pendingSplitId);
+    setPendingSplitId(null);
+  };
+
   const contentTransition = prefersReducedMotion
     ? { duration: 0 }
     : { type: "spring", duration: 0.45, bounce: 0.25 };
@@ -311,7 +320,7 @@ function GroupExpensesPage() {
 
       {(isLoadingGroup || isLoadingSplits) && (
         <>
-          <div className="flex justify-center pb-4">
+          <div className="flex justify-center py-8">
             <Button
               type="button"
               variant="ghost"
@@ -349,7 +358,7 @@ function GroupExpensesPage() {
 
       {!isLoadingSplits && splits.length > 0 && (
         <>
-          <div className="flex justify-center pb-4">
+          <div className="flex justify-center py-8">
             <Button
               type="button"
               variant="ghost"
@@ -368,70 +377,79 @@ function GroupExpensesPage() {
               const date = new Date(split.unifiedTransaction.transactionDateTime);
               return (
                 <Card key={split.id}>
-                  <CardContent className="py-6 space-y-4">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-base font-semibold">
-                          {split.unifiedTransaction.transactionName}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-base font-semibold">
-                          {formatCurrency(amount)}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          Total dividido
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-3">
-                      {split.participants.map(participant => (
-                        <div
-                          key={participant.id}
-                          className="rounded-lg border px-3 py-2 text-sm"
-                        >
-                          <p className="font-medium">
-                            {participant.user?.name ||
-                              participant.user?.email ||
-                              "Membro"}
+                  <button
+                    type="button"
+                    className="w-full text-left"
+                    onClick={() => setPendingSplitId(split.id)}
+                    disabled={isDeleting}
+                  >
+                    <CardContent className="space-y-4 py-6">
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <p className="text-base font-semibold">
+                            {split.unifiedTransaction.transactionName}
                           </p>
-                          <p className="text-muted-foreground">
-                            {formatCurrency(participant.shareAmountCents / 100)}
+                          <p className="text-sm text-muted-foreground">
+                            {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
                           </p>
                         </div>
-                      ))}
-                    </div>
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button variant="ghost" disabled={isDeleting}>
-                          Desfazer
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Desfazer divisão?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Essa ação remove a divisão deste gasto para o grupo.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                          <AlertDialogAction
-                            onClick={() => handleUndoSplit(split.id)}
+                        <div className="text-right">
+                          <p className="text-base font-semibold">
+                            {formatCurrency(amount)}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            Total dividido
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-3">
+                        {split.participants.map(participant => (
+                          <div
+                            key={participant.id}
+                            className="rounded-lg border px-3 py-2 text-sm"
                           >
-                            Desfazer
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  </CardContent>
+                            <p className="font-medium">
+                              {participant.user?.name ||
+                                participant.user?.email ||
+                                "Membro"}
+                            </p>
+                            <p className="text-muted-foreground">
+                              {formatCurrency(
+                                participant.shareAmountCents / 100
+                              )}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </button>
                 </Card>
               );
             })}
           </div>
+          <AlertDialog
+            open={pendingSplitId !== null}
+            onOpenChange={open => {
+              if (!open) {
+                setPendingSplitId(null);
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remover gasto</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Tem certeza que deseja remover este gasto?
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction onClick={handleConfirmRemoveSplit}>
+                  Remover
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </>
       )}
 
