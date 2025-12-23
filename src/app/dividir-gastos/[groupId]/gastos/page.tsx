@@ -368,7 +368,7 @@ function GroupExpensesPage() {
       )}
 
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
-      <DrawerContent className="max-h-[90vh] overflow-y-auto after:hidden [&>div:first-child]:shrink-0">
+        <DrawerContent className="max-h-[90vh] overflow-hidden after:hidden px-6 [&>div:first-child]:shrink-0">
           {drawerStep === "success" ? (
             <div className="px-6 py-12">
               <EmptyState
@@ -378,78 +378,80 @@ function GroupExpensesPage() {
               />
             </div>
           ) : (
-            <>
-              <DrawerHeader className="py-8 pt-8 text-center">
-                <DrawerTitle>Adicionar gastos</DrawerTitle>
-              </DrawerHeader>
-              <div className="pb-4">
-                {isLoadingEligible && (
-                  <div className="space-y-3">
-                    {Array.from({ length: 4 }).map((_, index) => (
-                      <div
-                        key={`eligible-skeleton-${index}`}
-                        className="flex items-center gap-3"
-                      >
-                        <Skeleton className="h-4 w-4 rounded" />
-                        <Skeleton className="h-4 w-48" />
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {!isLoadingEligible && eligibleTransactions.length === 0 && (
-                  <EmptyState
-                    icon={
-                      <Receipt className="h-6 w-6 text-muted-foreground" />
-                    }
-                    titleText="Nenhuma transação elegível"
-                    bodyText="Selecione gastos dos últimos 30 dias para dividir 50/50."
-                  />
-                )}
-                {!isLoadingEligible && eligibleTransactions.length > 0 && (
-                  <div className="space-y-3">
-                    {eligibleTransactions.map(transaction => {
-                      const date = new Date(transaction.dateTime);
-                      const amount = formatCurrency(transaction.amount);
-                      const isSelected = selectedIds.has(transaction.id);
-                      return (
+            <div className="flex max-h-[90vh] flex-col">
+              <div className="flex-1 overflow-y-auto pb-24">
+                <DrawerHeader className="px-0 pt-10 pb-8 text-center">
+                  <DrawerTitle>Adicionar gastos</DrawerTitle>
+                </DrawerHeader>
+                <div className="pb-4">
+                  {isLoadingEligible && (
+                    <div className="space-y-3">
+                      {Array.from({ length: 4 }).map((_, index) => (
                         <div
-                          key={transaction.id}
-                          role="button"
-                          tabIndex={0}
-                          className="flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-left transition hover:bg-muted/40"
-                          onClick={() => toggleSelection(transaction.id)}
-                          onKeyDown={event => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              toggleSelection(transaction.id);
-                            }
-                          }}
+                          key={`eligible-skeleton-${index}`}
+                          className="flex items-center gap-3"
                         >
-                          <Checkbox
-                            checked={isSelected}
-                            onCheckedChange={() =>
-                              toggleSelection(transaction.id)
-                            }
-                            onClick={event => event.stopPropagation()}
-                          />
-                          <div className="flex-1">
-                            <p className="text-sm font-medium">
-                              {transaction.name}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
-                            </p>
-                          </div>
-                          <span className="text-sm font-semibold">
-                            {amount}
-                          </span>
+                          <Skeleton className="h-4 w-4 rounded" />
+                          <Skeleton className="h-4 w-48" />
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  )}
+                  {!isLoadingEligible && eligibleTransactions.length === 0 && (
+                    <EmptyState
+                      icon={
+                        <Receipt className="h-6 w-6 text-muted-foreground" />
+                      }
+                      titleText="Nenhuma transação elegível"
+                      bodyText="Selecione gastos dos últimos 30 dias para dividir 50/50."
+                    />
+                  )}
+                  {!isLoadingEligible && eligibleTransactions.length > 0 && (
+                    <div className="space-y-3">
+                      {eligibleTransactions.map(transaction => {
+                        const date = new Date(transaction.dateTime);
+                        const amount = formatCurrency(transaction.amount);
+                        const isSelected = selectedIds.has(transaction.id);
+                        return (
+                          <div
+                            key={transaction.id}
+                            role="button"
+                            tabIndex={0}
+                            className="flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-left transition hover:bg-muted/40"
+                            onClick={() => toggleSelection(transaction.id)}
+                            onKeyDown={event => {
+                              if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                toggleSelection(transaction.id);
+                              }
+                            }}
+                          >
+                            <Checkbox
+                              checked={isSelected}
+                              onCheckedChange={() =>
+                                toggleSelection(transaction.id)
+                              }
+                              onClick={event => event.stopPropagation()}
+                            />
+                            <div className="flex-1">
+                              <p className="text-sm font-medium">
+                                {transaction.name}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
+                              </p>
+                            </div>
+                            <span className="text-sm font-semibold">
+                              {amount}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="pb-8">
+              <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4">
                 <Button
                   className="w-full"
                   onClick={handleSplitSelected}
@@ -460,7 +462,7 @@ function GroupExpensesPage() {
                   {isCreating ? "Dividindo..." : "Dividir selecionados"}
                 </Button>
               </div>
-            </>
+            </div>
           )}
         </DrawerContent>
       </Drawer>
