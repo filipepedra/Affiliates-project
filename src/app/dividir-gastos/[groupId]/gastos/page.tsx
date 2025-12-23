@@ -368,7 +368,7 @@ function GroupExpensesPage() {
       )}
 
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <DrawerContent className="max-h-[90vh] overflow-y-auto after:hidden">
+      <DrawerContent className="max-h-[90vh] overflow-y-auto after:hidden [&>div:first-child]:shrink-0">
           {drawerStep === "success" ? (
             <div className="px-6 py-12">
               <EmptyState
@@ -379,7 +379,7 @@ function GroupExpensesPage() {
             </div>
           ) : (
             <>
-              <DrawerHeader className="py-8 pt-8">
+              <DrawerHeader className="py-8 pt-8 text-center">
                 <DrawerTitle>Adicionar gastos</DrawerTitle>
               </DrawerHeader>
               <div className="pb-4">
