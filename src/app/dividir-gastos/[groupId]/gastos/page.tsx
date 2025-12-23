@@ -12,7 +12,8 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } f
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { badgeVariants } from "@/components/ui/badge";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { CheckCircle, Receipt } from "lucide-react";
@@ -21,7 +22,7 @@ import { useTransactionSplits } from "@/hooks/use-transaction-splits";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
 import { useCreateTransactionSplit } from "@/hooks/use-create-transaction-split";
 import { useDeleteTransactionSplit } from "@/hooks/use-delete-transaction-split";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { formatBrazilDate } from "@/lib/date-utils";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -73,6 +74,8 @@ function GroupExpensesPage() {
     () => group?.members?.filter(member => member.status === "ACTIVE") ?? [],
     [group]
   );
+  const memberCount = activeMembers.length;
+  const memberLabel = memberCount === 1 ? "1 membro" : `${memberCount} membros`;
   const hasCoupleMembers = activeMembers.length === 2;
 
   const splitTransactionIds = useMemo(
@@ -223,19 +226,37 @@ function GroupExpensesPage() {
   return (
     <Layout>
       <div className="flex items-center justify-between pb-6">
-        <div>
-          <TitleHeader
-            titleText={group?.name || "Gastos do grupo"}
-            backButtonFunction={() => router.push("/dividir-gastos")}
-          />
-          <div className="mt-2 flex flex-wrap gap-2">
-            {activeMembers.map(member => (
-              <Badge key={member.id} variant="secondary">
-                {member.user?.name || member.user?.email || "Membro"}
-              </Badge>
-            ))}
-          </div>
-        </div>
+        <TitleHeader
+          titleText={group?.name || "Gastos do grupo"}
+          backButtonFunction={() => router.push("/dividir-gastos")}
+        />
+            <HoverCard>
+              <HoverCardTrigger asChild>
+                <button
+                  type="button"
+                  className={cn(
+                    badgeVariants({ variant: "secondary" }),
+                    "mt-2 cursor-pointer text-muted-foreground"
+                  )}
+                >
+                  {memberLabel}
+                </button>
+          </HoverCardTrigger>
+            <HoverCardContent className="w-56">
+              <p className="text-sm font-semibold">Membros</p>
+              <div className="mt-2 space-y-1 text-sm">
+              {activeMembers.length > 0 ? (
+                activeMembers.map(member => (
+                  <p key={member.id}>
+                    {member.user?.name || member.user?.email || "Membro"}
+                  </p>
+                ))
+              ) : (
+                <p className="text-muted-foreground">Nenhum membro ativo</p>
+              )}
+            </div>
+          </HoverCardContent>
+        </HoverCard>
       </div>
 
       {!hasCoupleMembers && !isLoadingGroup && (
