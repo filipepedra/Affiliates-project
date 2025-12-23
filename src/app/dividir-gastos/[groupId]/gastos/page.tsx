@@ -71,6 +71,8 @@ function GroupExpensesPage() {
   const [drawerStep, setDrawerStep] = useState<"list" | "success">("list");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingSplitId, setPendingSplitId] = useState<string | null>(null);
+  const [showEmptyState, setShowEmptyState] = useState(false);
+  const [hasRenderedSplits, setHasRenderedSplits] = useState(false);
   const prefersReducedMotion = useReducedMotion();
 
   const activeMembers = useMemo(
@@ -110,6 +112,18 @@ function GroupExpensesPage() {
       setDrawerStep("list");
     }
   }, [drawerOpen]);
+
+  useEffect(() => {
+    if (isLoadingSplits) {
+      return;
+    }
+    if (splits.length > 0) {
+      setHasRenderedSplits(true);
+      setShowEmptyState(false);
+    } else if (!hasRenderedSplits || prefersReducedMotion) {
+      setShowEmptyState(true);
+    }
+  }, [splits.length, isLoadingSplits, prefersReducedMotion, hasRenderedSplits]);
 
   const toggleSelection = (transactionId: string) => {
     setSelectedIds(prev => {
@@ -240,6 +254,12 @@ function GroupExpensesPage() {
   const exitTransition = prefersReducedMotion
     ? { duration: 0 }
     : { duration: 0.25 };
+  const listItemTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : { type: "spring", stiffness: 520, damping: 42 };
+  const listItemExitTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : { duration: 0.22, ease: "easeInOut" };
   const successIcon = (
     <motion.div
       className="relative"
@@ -345,111 +365,180 @@ function GroupExpensesPage() {
         </>
       )}
 
-      {!isLoadingSplits && splits.length === 0 && (
-        <EmptyState
-          icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
-          titleText="Nenhum gasto dividido"
-          bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
-          ctaText="+ Adicionar gastos"
-          ctaFunction={() => setDrawerOpen(true)}
-          ctaButtonProps={{ variant: "ghost", className: "text-primary" }}
-        />
-      )}
-
-      {!isLoadingSplits && splits.length > 0 && (
+      {!isLoadingSplits && (
         <>
-          <div className="flex justify-center py-8">
-            <Button
-              type="button"
-              variant="ghost"
-              className="text-primary"
-              onClick={() => setDrawerOpen(true)}
-              disabled={!hasCoupleMembers}
-            >
-              + Adicionar gastos
-            </Button>
-          </div>
+          {splits.length > 0 && (
+            <div className="flex justify-center py-8">
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-primary"
+                onClick={() => setDrawerOpen(true)}
+                disabled={!hasCoupleMembers}
+              >
+                + Adicionar gastos
+              </Button>
+            </div>
+          )}
           <div className="grid gap-4">
-            {splits.map(split => {
-              const amount =
-                split.unifiedTransaction.brazilianAmount ??
-                split.unifiedTransaction.amount;
-              const date = new Date(split.unifiedTransaction.transactionDateTime);
-              return (
-                <Card key={split.id}>
-                  <button
-                    type="button"
-                    className="w-full text-left"
-                    onClick={() => setPendingSplitId(split.id)}
-                    disabled={isDeleting}
+            <AnimatePresence
+              initial={false}
+              onExitComplete={() => {
+                if (splits.length === 0 && !prefersReducedMotion) {
+                  setShowEmptyState(true);
+                }
+              }}
+            >
+              {splits.map(split => {
+                const amount =
+                  split.unifiedTransaction.brazilianAmount ??
+                  split.unifiedTransaction.amount;
+                const date = new Date(
+                  split.unifiedTransaction.transactionDateTime
+                );
+                const isLastItem = splits.length === 1;
+                return (
+                  <motion.div
+                    key={split.id}
+                    layout
+                    initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 8 }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      transition: listItemTransition,
+                    }}
+                    exit={
+                      isLastItem
+                        ? {
+                            opacity: 0,
+                            y: prefersReducedMotion ? 0 : 6,
+                            scale: prefersReducedMotion ? 1 : 0.985,
+                            transition: prefersReducedMotion
+                              ? { duration: 0 }
+                              : { duration: 0.3, ease: "easeOut" },
+                          }
+                        : {
+                            opacity: 0,
+                            x: prefersReducedMotion ? 0 : 24,
+                            height: 0,
+                            marginTop: 0,
+                            marginBottom: 0,
+                            transition: listItemExitTransition,
+                          }
+                    }
+                    style={{ overflow: "hidden" }}
                   >
-                    <CardContent className="space-y-4 py-6">
-                      <div className="flex items-start justify-between gap-4">
-                        <div>
-                          <p className="text-base font-semibold">
-                            {split.unifiedTransaction.transactionName}
-                          </p>
-                          <p className="text-sm text-muted-foreground">
-                            {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-base font-semibold">
-                            {formatCurrency(amount)}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="rounded-lg border">
-                        {split.participants.map((participant, index) => (
-                          <div
-                            key={participant.id}
-                            className={cn(
-                              "flex items-center justify-between gap-4 px-3 py-2 text-sm",
-                              index > 0 && "border-t"
-                            )}
-                          >
-                            <p className="font-medium">
-                              {participant.user?.name ||
-                                participant.user?.email ||
-                                "Membro"}
-                            </p>
-                            <p className="text-muted-foreground">
-                              {formatCurrency(
-                                participant.shareAmountCents / 100
-                              )}
-                            </p>
+                    <Card>
+                      <button
+                        type="button"
+                        className="w-full text-left"
+                        onClick={() => setPendingSplitId(split.id)}
+                        disabled={isDeleting}
+                      >
+                        <CardContent className="space-y-4 py-6">
+                          <div className="flex items-start justify-between gap-4">
+                            <div>
+                              <p className="text-base font-semibold">
+                                {split.unifiedTransaction.transactionName}
+                              </p>
+                              <p className="text-sm text-muted-foreground">
+                                {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-base font-semibold">
+                                {formatCurrency(amount)}
+                              </p>
+                            </div>
                           </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </button>
-                </Card>
-              );
-            })}
+                          <div className="rounded-lg border">
+                            {split.participants.map((participant, index) => (
+                              <div
+                                key={participant.id}
+                                className={cn(
+                                  "flex items-center justify-between gap-4 px-3 py-2 text-sm",
+                                  index > 0 && "border-t"
+                                )}
+                              >
+                                <p className="font-medium">
+                                  {participant.user?.name ||
+                                    participant.user?.email ||
+                                    "Membro"}
+                                </p>
+                                <p className="text-muted-foreground">
+                                  {formatCurrency(
+                                    participant.shareAmountCents / 100
+                                  )}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </button>
+                    </Card>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
           </div>
-          <AlertDialog
-            open={pendingSplitId !== null}
-            onOpenChange={open => {
-              if (!open) {
-                setPendingSplitId(null);
-              }
-            }}
-          >
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Remover gasto</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Tem certeza que deseja remover este gasto?
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                <AlertDialogAction onClick={handleConfirmRemoveSplit}>
-                  Remover
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <AnimatePresence initial={false} mode="wait">
+            {showEmptyState && splits.length === 0 && (
+              <motion.div
+                key="splits-empty"
+                className="pt-6"
+                initial={{
+                  opacity: 0,
+                  y: prefersReducedMotion ? 0 : 6,
+                }}
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                  transition: prefersReducedMotion
+                    ? { duration: 0 }
+                    : { duration: 0.3, ease: "easeOut" },
+                }}
+                exit={{
+                  opacity: 0,
+                  y: prefersReducedMotion ? 0 : -12,
+                  transition: exitTransition,
+                }}
+              >
+                <EmptyState
+                  icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
+                  titleText="Nenhum gasto dividido"
+                  bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
+                  ctaText="+ Adicionar gastos"
+                  ctaFunction={() => setDrawerOpen(true)}
+                  ctaButtonProps={{ variant: "ghost", className: "text-primary" }}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {splits.length > 0 && (
+            <AlertDialog
+              open={pendingSplitId !== null}
+              onOpenChange={open => {
+                if (!open) {
+                  setPendingSplitId(null);
+                }
+              }}
+            >
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Remover gasto</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Tem certeza que deseja remover este gasto?
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleConfirmRemoveSplit}>
+                    Remover
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
         </>
       )}
 
