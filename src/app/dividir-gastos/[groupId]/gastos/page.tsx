@@ -61,7 +61,8 @@ function GroupExpensesPage() {
   const { toast } = useToast();
 
   const { group, isLoading: isLoadingGroup } = useGroup(groupId);
-  const { splits, isLoading: isLoadingSplits } = useTransactionSplits(groupId);
+  const { splits: groupSplits, isLoading: isLoadingGroupSplits } =
+    useTransactionSplits(groupId);
   const { transactions, isLoading: isLoadingEligible } =
     useEligibleUnifiedTransactions(30);
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
@@ -84,27 +85,28 @@ function GroupExpensesPage() {
   const hasCoupleMembers = activeMembers.length === 2;
 
   const splitTransactionIds = useMemo(
-    () => new Set(splits.map(split => split.unifiedTransactionId)),
-    [splits]
+    () => new Set(groupSplits.map(split => split.unifiedTransactionId)),
+    [groupSplits]
   );
 
   const eligibleTransactions = useMemo(
     () => transactions.filter(tx => !splitTransactionIds.has(tx.id)),
     [transactions, splitTransactionIds]
   );
-
   useEffect(() => {
     if (drawerOpen) {
       trackEvent(EXPENSE_SPLITTING_EVENTS.drawerOpened, {
         [EXPENSE_SPLITTING_PROPERTIES.groupMemberCount]: activeMembers.length,
-        [EXPENSE_SPLITTING_PROPERTIES.hasExistingSplits]: splits.length > 0,
+        [EXPENSE_SPLITTING_PROPERTIES.hasExistingSplits]:
+          groupSplits.length > 0,
       });
       posthog?.capture(EXPENSE_SPLITTING_EVENTS.drawerOpened, {
         [EXPENSE_SPLITTING_PROPERTIES.groupMemberCount]: activeMembers.length,
-        [EXPENSE_SPLITTING_PROPERTIES.hasExistingSplits]: splits.length > 0,
+        [EXPENSE_SPLITTING_PROPERTIES.hasExistingSplits]:
+          groupSplits.length > 0,
       });
     }
-  }, [drawerOpen, activeMembers.length, splits.length, posthog]);
+  }, [drawerOpen, activeMembers.length, groupSplits.length, posthog]);
 
   useEffect(() => {
     if (!drawerOpen) {
@@ -114,16 +116,21 @@ function GroupExpensesPage() {
   }, [drawerOpen]);
 
   useEffect(() => {
-    if (isLoadingSplits) {
+    if (isLoadingGroupSplits) {
       return;
     }
-    if (splits.length > 0) {
+    if (groupSplits.length > 0) {
       setHasRenderedSplits(true);
       setShowEmptyState(false);
     } else if (!hasRenderedSplits || prefersReducedMotion) {
       setShowEmptyState(true);
     }
-  }, [splits.length, isLoadingSplits, prefersReducedMotion, hasRenderedSplits]);
+  }, [
+    groupSplits.length,
+    isLoadingGroupSplits,
+    prefersReducedMotion,
+    hasRenderedSplits,
+  ]);
 
   const toggleSelection = (transactionId: string) => {
     setSelectedIds(prev => {
@@ -338,7 +345,7 @@ function GroupExpensesPage() {
         </div>
       )}
 
-      {(isLoadingGroup || isLoadingSplits) && (
+      {(isLoadingGroup || isLoadingGroupSplits) && (
         <>
           <div className="flex justify-center py-8">
             <Button
@@ -365,9 +372,9 @@ function GroupExpensesPage() {
         </>
       )}
 
-      {!isLoadingSplits && (
+      {!isLoadingGroupSplits && (
         <>
-          {splits.length > 0 && (
+          {groupSplits.length > 0 && (
             <div className="flex justify-center py-8">
               <Button
                 type="button"
@@ -384,19 +391,19 @@ function GroupExpensesPage() {
             <AnimatePresence
               initial={false}
               onExitComplete={() => {
-                if (splits.length === 0 && !prefersReducedMotion) {
+                if (groupSplits.length === 0 && !prefersReducedMotion) {
                   setShowEmptyState(true);
                 }
               }}
             >
-              {splits.map(split => {
+              {groupSplits.map(split => {
                 const amount =
                   split.unifiedTransaction.brazilianAmount ??
                   split.unifiedTransaction.amount;
                 const date = new Date(
                   split.unifiedTransaction.transactionDateTime
                 );
-                const isLastItem = splits.length === 1;
+                const isLastItem = groupSplits.length === 1;
                 return (
                   <motion.div
                     key={split.id}
@@ -482,7 +489,7 @@ function GroupExpensesPage() {
             </AnimatePresence>
           </div>
           <AnimatePresence initial={false} mode="wait">
-            {showEmptyState && splits.length === 0 && (
+            {showEmptyState && groupSplits.length === 0 && (
               <motion.div
                 key="splits-empty"
                 className="pt-6"
@@ -514,7 +521,7 @@ function GroupExpensesPage() {
               </motion.div>
             )}
           </AnimatePresence>
-          {splits.length > 0 && (
+          {groupSplits.length > 0 && (
             <AlertDialog
               open={pendingSplitId !== null}
               onOpenChange={open => {

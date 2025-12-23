@@ -279,7 +279,7 @@ model UnifiedTransactions {
   isBillPayment       Boolean  @default(false)
   isInvestment        Boolean  @default(false)
   category            String?
-  transactionSplit    TransactionSplit? @relation("UnifiedTransactionSplit")
+  transactionSplits   TransactionSplit[] @relation("UnifiedTransactionSplit")
 
   @@index([amount])
   @@index([category])
@@ -347,7 +347,7 @@ model GroupInvitation {
 
 model TransactionSplit {
   id                   String                     @id @default(cuid())
-  unifiedTransactionId String                     @unique
+  unifiedTransactionId String
   groupId              String
   createdByUserId      String
   createdAt            DateTime                   @default(now())

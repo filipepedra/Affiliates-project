@@ -87,8 +87,8 @@ export async function POST(request: Request) {
       where: { id: groupId, deletedAt: null },
       select: { id: true },
     }),
-    prisma.transactionSplit.findUnique({
-      where: { unifiedTransactionId },
+    prisma.transactionSplit.findFirst({
+      where: { unifiedTransactionId, voidedAt: null },
       select: { id: true },
     }),
   ]);

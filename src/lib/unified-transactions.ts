@@ -316,6 +316,9 @@ export async function fetchUnifiedTransactions({
       baseWhere.isBillPayment = false;
       baseWhere.isInvestment = false;
       baseWhere.creditDebitType = "DEBITO";
+      baseWhere.NOT = {
+        transactionSplits: { some: { voidedAt: null } },
+      };
     }
 
     if (days) {
