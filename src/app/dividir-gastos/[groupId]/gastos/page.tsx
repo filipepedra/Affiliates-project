@@ -397,16 +397,16 @@ function GroupExpensesPage() {
                           <p className="text-base font-semibold">
                             {formatCurrency(amount)}
                           </p>
-                          <p className="text-sm text-muted-foreground">
-                            Total dividido
-                          </p>
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-3">
-                        {split.participants.map(participant => (
+                      <div className="rounded-lg border">
+                        {split.participants.map((participant, index) => (
                           <div
                             key={participant.id}
-                            className="rounded-lg border px-3 py-2 text-sm"
+                            className={cn(
+                              "flex items-center justify-between gap-4 px-3 py-2 text-sm",
+                              index > 0 && "border-t"
+                            )}
                           >
                             <p className="font-medium">
                               {participant.user?.name ||
