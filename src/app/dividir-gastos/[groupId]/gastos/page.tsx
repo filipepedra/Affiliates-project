@@ -368,7 +368,7 @@ function GroupExpensesPage() {
       )}
 
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <DrawerContent className="max-h-[90vh]">
+        <DrawerContent className="max-h-[90vh] overflow-y-auto">
           {drawerStep === "success" ? (
             <div className="px-6 py-12">
               <EmptyState
@@ -379,13 +379,10 @@ function GroupExpensesPage() {
             </div>
           ) : (
             <>
-              <DrawerHeader className="pt-8">
+              <DrawerHeader className="py-8 pt-8">
                 <DrawerTitle>Adicionar gastos</DrawerTitle>
-                <DrawerDescription>
-                  Selecione os gastos dos últimos 30 dias para dividir 50/50.
-                </DrawerDescription>
               </DrawerHeader>
-              <div className="px-6 pb-4">
+              <div className="pb-4">
                 {isLoadingEligible && (
                   <div className="space-y-3">
                     {Array.from({ length: 4 }).map((_, index) => (
@@ -452,7 +449,7 @@ function GroupExpensesPage() {
                   </div>
                 )}
               </div>
-              <div className="px-6 pb-8">
+              <div className="pb-8">
                 <Button
                   className="w-full"
                   onClick={handleSplitSelected}
