@@ -607,8 +607,8 @@ function GroupExpensesPage() {
                         icon={
                           <Receipt className="h-6 w-6 text-muted-foreground" />
                         }
-                        titleText="Nenhuma transação elegível"
-                        bodyText="Selecione gastos dos últimos 30 dias para dividir 50/50."
+                        titleText="Sem transações"
+                        bodyText="Você não tem nenhuma transação elegível para divisão"
                       />
                     )}
                     {!isLoadingEligible && eligibleTransactions.length > 0 && (
