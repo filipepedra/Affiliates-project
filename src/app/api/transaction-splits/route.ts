@@ -21,6 +21,10 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const groupId = searchParams.get("groupId") ?? undefined;
 
+  // Pagination parameters
+  const limit = Math.min(parseInt(searchParams.get("limit") ?? "20", 10), 100);
+  const cursor = searchParams.get("cursor") ?? undefined;
+
   const splits = await prisma.transactionSplit.findMany({
     where: {
       voidedAt: null,
@@ -51,9 +55,24 @@ export async function GET(request: NextRequest) {
       },
     },
     orderBy: { createdAt: "desc" },
+    take: limit + 1, // Fetch one extra to determine if there are more results
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });
 
-  return NextResponse.json({ success: true, data: splits });
+  // Check if there are more results
+  const hasMore = splits.length > limit;
+  const data = hasMore ? splits.slice(0, limit) : splits;
+  const nextCursor = hasMore ? data[data.length - 1]?.id : null;
+
+  return NextResponse.json({
+    success: true,
+    data,
+    pagination: {
+      nextCursor,
+      hasMore,
+      limit,
+    }
+  });
 }
 
 export async function POST(request: Request) {

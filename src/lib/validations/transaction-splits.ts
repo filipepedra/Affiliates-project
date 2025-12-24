@@ -2,15 +2,38 @@ import { z } from "zod";
 
 const nonEmptyString = z.string().trim().min(1);
 
+// Validation for group names: max length, no HTML tags
+const groupNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Nome é obrigatório")
+  .max(100, "Nome deve ter no máximo 100 caracteres")
+  .refine(
+    value => !/<[^>]*>/g.test(value),
+    "Nome não pode conter tags HTML"
+  );
+
+// Validation for group icons: max length, basic emoji/text validation
+// Icons are typically single emoji or short strings
+const groupIconSchema = z
+  .string()
+  .trim()
+  .min(1, "Ícone é obrigatório")
+  .max(10, "Ícone deve ter no máximo 10 caracteres")
+  .refine(
+    value => !/<[^>]*>/g.test(value),
+    "Ícone não pode conter tags HTML"
+  );
+
 export const createGroupSchema = z.object({
-  name: nonEmptyString,
-  icon: nonEmptyString,
+  name: groupNameSchema,
+  icon: groupIconSchema,
 });
 
 export const updateGroupSchema = z
   .object({
-    name: nonEmptyString.optional(),
-    icon: nonEmptyString.optional(),
+    name: groupNameSchema.optional(),
+    icon: groupIconSchema.optional(),
   })
   .refine(data => data.name || data.icon, {
     message: "Informe nome ou ícone",

@@ -291,6 +291,7 @@ model UnifiedTransactions {
   @@index([sameHolder])
   @@index([userId, monthYear])
   @@index([userId, transactionDate])
+  @@index([userId, creditDebitType, transactionDate])
 }
 
 model Group {

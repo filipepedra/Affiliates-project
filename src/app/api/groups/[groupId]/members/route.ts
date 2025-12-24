@@ -120,7 +120,9 @@ export async function POST(request: Request, { params }: RouteContext) {
   });
 
   if (existingInvite) {
-    return NextResponse.json({ success: true, data: existingInvite });
+    // Don't return token for existing invites (security: prevent token exposure)
+    const { token: _token, ...inviteWithoutToken } = existingInvite;
+    return NextResponse.json({ success: true, data: inviteWithoutToken });
   }
 
   const pendingInviteCount = await prisma.groupInvitation.count({
@@ -156,6 +158,10 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
   }
 
+  // Set expiration to 30 days from now
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 30);
+
   const invitation = await prisma.$transaction(async tx => {
     const createdInvite = await tx.groupInvitation.create({
       data: {
@@ -163,6 +169,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         email,
         token: randomUUID(),
         invitedByUserId: user.id,
+        expiresAt,
       },
     });
 
@@ -190,7 +197,17 @@ export async function POST(request: Request, { params }: RouteContext) {
     return createdInvite;
   });
 
-  return NextResponse.json({ success: true, data: invitation }, { status: 201 });
+  // Return token only once on creation with cache-control headers
+  // Token is not returned in GET requests or for existing invitations
+  return NextResponse.json(
+    { success: true, data: invitation },
+    {
+      status: 201,
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+      },
+    }
+  );
 }
 
 export async function DELETE(request: Request, { params }: RouteContext) {
