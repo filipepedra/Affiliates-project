@@ -123,6 +123,20 @@ export async function POST(request: Request, { params }: RouteContext) {
     return NextResponse.json({ success: true, data: existingInvite });
   }
 
+  const pendingInviteCount = await prisma.groupInvitation.count({
+    where: { groupId, status: "PENDING" },
+  });
+
+  if (pendingInviteCount >= 100) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Limite de convites pendentes atingido para esse grupo",
+      },
+      { status: 429 }
+    );
+  }
+
   const invitedUser = await prisma.user.findFirst({
     where: { email: { equals: email, mode: "insensitive" } },
     select: { id: true },

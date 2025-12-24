@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
@@ -190,43 +191,57 @@ export async function POST(request: Request) {
   const totalCents = toCents(amountToUse);
   const shareAmounts = calculateShareAmounts(totalCents, shareBps);
 
-  const createdSplit = await prisma.$transaction(async tx => {
-    const split = await tx.transactionSplit.create({
-      data: {
-        unifiedTransactionId,
-        groupId,
-        createdByUserId: user.id,
-        participants: {
-          create: participants.map((participant, index) => ({
-            userId: participant.userId,
-            shareBps: shareBps[index],
-            shareAmountCents: shareAmounts[index],
-          })),
-        },
-      },
-      include: {
-        group: { select: { id: true, name: true, icon: true } },
-        participants: {
-          include: {
-            user: { select: { id: true, name: true, email: true } },
+  let createdSplit;
+  try {
+    createdSplit = await prisma.$transaction(async tx => {
+      const split = await tx.transactionSplit.create({
+        data: {
+          unifiedTransactionId,
+          groupId,
+          createdByUserId: user.id,
+          participants: {
+            create: participants.map((participant, index) => ({
+              userId: participant.userId,
+              shareBps: shareBps[index],
+              shareAmountCents: shareAmounts[index],
+            })),
           },
         },
-        unifiedTransaction: {
-          select: {
-            id: true,
-            transactionName: true,
-            amount: true,
-            brazilianAmount: true,
-            currency: true,
-            transactionDateTime: true,
-            creditDebitType: true,
+        include: {
+          group: { select: { id: true, name: true, icon: true } },
+          participants: {
+            include: {
+              user: { select: { id: true, name: true, email: true } },
+            },
+          },
+          unifiedTransaction: {
+            select: {
+              id: true,
+              transactionName: true,
+              amount: true,
+              brazilianAmount: true,
+              currency: true,
+              transactionDateTime: true,
+              creditDebitType: true,
+            },
           },
         },
-      },
-    });
+      });
 
-    return split;
-  });
+      return split;
+    });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Split já existe para essa transação" },
+        { status: 409 }
+      );
+    }
+    throw error;
+  }
 
   return NextResponse.json(
     { success: true, data: createdSplit },
