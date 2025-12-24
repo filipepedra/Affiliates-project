@@ -141,7 +141,7 @@ Finally, add the "Dividir gastos" item to the avatar menu in src/components/user
 
 ## Concrete Steps
 
-Work in /Users/thomasmachado/Github/worktrees/couples-v1.
+Work in `<repo_root>/couples-v1`.
 
 1) Update the /api/unified-transactions backend to support days and eligibleOnly.
    - Edit src/lib/unified-transactions.ts to:

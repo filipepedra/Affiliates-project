@@ -20,7 +20,7 @@
 import { EmptyState } from "@/components/empty-state";
 
 <EmptyState
-  icon="{<Receipt className="h-6 w-6 text-muted-foreground" />"
+  icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
   titleText="Nenhum gasto dividido"
   bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
   ctaText="Adicionar gastos"

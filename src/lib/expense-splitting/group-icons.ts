@@ -8,6 +8,7 @@ import {
   Utensils,
   Users,
   Baby,
+  Luggage,
 } from "lucide-react";
 
 const iconMap = {
@@ -16,7 +17,7 @@ const iconMap = {
   users: Users,
   baby: Baby,
   pet: PawPrint,
-  travel: Plane,
+  travel: Luggage,
   food: Utensils,
   shopping: ShoppingCart,
   car: Car,

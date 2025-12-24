@@ -82,7 +82,7 @@ Terminology used in this plan:
 
 ## Plan of Work
 
-This work will be delivered in milestones so each step is verifiable and safe. The steps assume the working directory is the repo root `/Users/thomasmachado/Github/worktrees/couples-v1`.
+This work will be delivered in milestones so each step is verifiable and safe. The steps assume the working directory is the repo root `<repo_root>/couples-v1`.
 
 ### Milestone 1: Data model + migrations
 
@@ -301,7 +301,7 @@ Acceptance for Milestone 6:
 
 ## Concrete Steps
 
-Run these commands from the repo root `/Users/thomasmachado/Github/worktrees/couples-v1` as you implement.
+Run these commands from the repo root `<repo_root>/couples-v1` as you implement.
 
 1) Inspect schema and generate Prisma client:
 
