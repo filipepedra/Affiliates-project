@@ -1,3 +1,10 @@
+/**
+ * Total basis points representing 100%.
+ * 1 basis point (bps) = 0.01% = 1/10000
+ * Used for precise percentage calculations in transaction splits.
+ */
+export const TOTAL_BASIS_POINTS = 10000;
+
 export class TransactionSplitEligibilityError extends Error {
   constructor(message: string) {
     super(message);
@@ -23,9 +30,9 @@ export function calculateShareBpsFromWeights(weights: number[]): number[] {
   }
 
   const shareBps = normalized.map(weight =>
-    Math.floor((weight / totalWeight) * 10000)
+    Math.floor((weight / totalWeight) * TOTAL_BASIS_POINTS)
   );
-  const remainder = 10000 - shareBps.reduce((sum, value) => sum + value, 0);
+  const remainder = TOTAL_BASIS_POINTS - shareBps.reduce((sum, value) => sum + value, 0);
   shareBps[shareBps.length - 1] += remainder;
   return shareBps;
 }
@@ -43,7 +50,7 @@ export function calculateShareAmounts(
   }
 
   const amounts = shareBps.map(bps =>
-    Math.floor((totalCents * bps) / 10000)
+    Math.floor((totalCents * bps) / TOTAL_BASIS_POINTS)
   );
   const remainder = totalCents - amounts.reduce((sum, value) => sum + value, 0);
   amounts[amounts.length - 1] += remainder;

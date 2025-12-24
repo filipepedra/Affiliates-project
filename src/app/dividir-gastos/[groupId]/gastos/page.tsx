@@ -51,6 +51,27 @@ function classifyErrorKind(message: string): ErrorKind {
   return "unknown";
 }
 
+/**
+ * Simple hash function for creating non-PII identifiers
+ */
+async function hashString(str: string): Promise<string> {
+  if (typeof crypto !== "undefined" && crypto.subtle) {
+    const encoder = new TextEncoder();
+    const data = encoder.encode(str);
+    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map(b => b.toString(16).padStart(2, "0")).join("").substring(0, 16);
+  }
+  // Fallback simple hash for environments without crypto.subtle
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = ((hash << 5) - hash) + char;
+    hash = hash & hash;
+  }
+  return Math.abs(hash).toString(16);
+}
+
 function GroupExpensesPage() {
   const params = useParams();
   const router = useRouter();
@@ -194,9 +215,20 @@ function GroupExpensesPage() {
         });
 
         if (errorKind === "unknown") {
-          Sentry.captureException(error, {
-            tags: { action: "create_split" },
-            extra: { selected_count: selected.length },
+          // Add non-PII context for debugging
+          hashString(groupId).then(hashedGroupId => {
+            Sentry.captureException(error, {
+              tags: {
+                action: "create_split",
+                group_id_hash: hashedGroupId,
+              },
+              extra: {
+                selected_count: selected.length,
+                total_eligible_transactions: eligibleTransactions.length,
+                existing_splits_count: groupSplits.length,
+                group_member_count: activeMembers.length,
+              },
+            });
           });
         }
 
@@ -235,8 +267,18 @@ function GroupExpensesPage() {
         error instanceof Error ? error.message : "Erro desconhecido";
       const errorKind = classifyErrorKind(message);
       if (errorKind === "unknown") {
-        Sentry.captureException(error, {
-          tags: { action: "void_split" },
+        // Add non-PII context for debugging
+        hashString(groupId).then(hashedGroupId => {
+          Sentry.captureException(error, {
+            tags: {
+              action: "void_split",
+              group_id_hash: hashedGroupId,
+            },
+            extra: {
+              existing_splits_count: groupSplits.length,
+              group_member_count: activeMembers.length,
+            },
+          });
         });
       }
       toast({

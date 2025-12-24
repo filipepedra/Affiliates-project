@@ -9,6 +9,7 @@ import {
   calculateShareBpsFromWeights,
   toCents,
   TransactionSplitEligibilityError,
+  TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
 
 export async function GET(request: NextRequest) {
@@ -198,9 +199,9 @@ export async function POST(request: Request) {
   } else {
     shareBps = participants.map(participant => participant.shareBps ?? 0);
     const total = shareBps.reduce((sum, value) => sum + value, 0);
-    if (total !== 10000) {
+    if (total !== TOTAL_BASIS_POINTS) {
       return NextResponse.json(
-        { success: false, error: "A soma de shareBps deve ser 10000" },
+        { success: false, error: `A soma de shareBps deve ser ${TOTAL_BASIS_POINTS}` },
         { status: 400 }
       );
     }

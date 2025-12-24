@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TOTAL_BASIS_POINTS } from "@/lib/transaction-splits";
 
 const nonEmptyString = z.string().trim().min(1);
 
@@ -53,7 +54,7 @@ export const removeMemberSchema = z.object({
 
 export const transactionSplitParticipantSchema = z.object({
   userId: nonEmptyString,
-  shareBps: z.number().int().min(1).max(10000).optional(),
+  shareBps: z.number().int().min(1).max(TOTAL_BASIS_POINTS).optional(),
 });
 
 export const createTransactionSplitSchema = z
@@ -106,10 +107,10 @@ export const createTransactionSplitSchema = z
       0
     );
 
-    if (total !== 10000) {
+    if (total !== TOTAL_BASIS_POINTS) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "A soma de shareBps deve ser 10000",
+        message: `A soma de shareBps deve ser ${TOTAL_BASIS_POINTS}`,
         path: ["participants"],
       });
     }

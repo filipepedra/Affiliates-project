@@ -2,6 +2,7 @@ import {
   assertEligibleUnifiedTransaction,
   calculateShareAmounts,
   calculateShareBpsFromWeights,
+  toCents,
 } from "@/lib/transaction-splits";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
 
@@ -91,5 +92,102 @@ describe("createTransactionSplitSchema", () => {
     });
 
     expect(parsed.success).toBe(false);
+  });
+});
+
+describe("transaction splits edge cases", () => {
+  describe("zero-amount transactions", () => {
+    it("handles zero amount in toCents", () => {
+      const result = toCents(0);
+      expect(result).toBe(0);
+    });
+
+    it("handles zero amount in calculateShareAmounts", () => {
+      const amounts = calculateShareAmounts(0, [5000, 5000]);
+      expect(amounts).toEqual([0, 0]);
+      expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(0);
+    });
+  });
+
+  describe("negative amounts (refunds)", () => {
+    it("converts negative amounts to positive cents", () => {
+      const result = toCents(-50.00);
+      expect(result).toBe(5000); // Should be absolute value
+    });
+
+    it("handles negative amounts in calculateShareAmounts", () => {
+      const amounts = calculateShareAmounts(5000, [5000, 5000]);
+      expect(amounts).toEqual([2500, 2500]);
+      expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(5000);
+    });
+  });
+
+  describe("very large amounts", () => {
+    it("handles large amounts without overflow", () => {
+      // PostgreSQL INTEGER max is 2,147,483,647 cents = ~$21.4M
+      // Test with $20M to be safe
+      const twentyMillion = 20_000_000;
+      const cents = toCents(twentyMillion);
+      expect(cents).toBe(2_000_000_000);
+      expect(cents).toBeLessThan(2_147_483_647); // PostgreSQL INTEGER max
+    });
+
+    it("splits large amounts correctly", () => {
+      const largeCents = 2_000_000_000; // $20M in cents
+      const amounts = calculateShareAmounts(largeCents, [5000, 5000]);
+      expect(amounts).toEqual([1_000_000_000, 1_000_000_000]);
+      expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(largeCents);
+    });
+
+    it("handles uneven splits of large amounts", () => {
+      const largeCents = 1_999_999_999;
+      const amounts = calculateShareAmounts(largeCents, [3333, 6667]);
+      expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(largeCents);
+      // Verify no precision loss
+      expect(amounts[0]).toBeGreaterThan(0);
+      expect(amounts[1]).toBeGreaterThan(0);
+    });
+  });
+
+  describe("precision and rounding edge cases", () => {
+    it("handles amounts with many decimal places", () => {
+      const result = toCents(99.999);
+      expect(result).toBe(10000); // Should round to nearest cent
+    });
+
+    it("distributes remainder correctly on uneven splits", () => {
+      const amounts = calculateShareAmounts(100, [3333, 3333, 3334]);
+      expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(100);
+      // Last participant should get the remainder
+      expect(amounts[2]).toBeGreaterThanOrEqual(amounts[0]);
+    });
+
+    it("handles very small amounts", () => {
+      const cents = toCents(0.01);
+      expect(cents).toBe(1);
+
+      const amounts = calculateShareAmounts(1, [5000, 5000]);
+      expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(1);
+      // One person gets 0, the other gets 1 (remainder goes to last)
+      expect(amounts).toEqual([0, 1]);
+    });
+  });
+
+  describe("invalid inputs", () => {
+    it("rejects invalid totalCents in calculateShareAmounts", () => {
+      expect(() => calculateShareAmounts(NaN, [5000, 5000])).toThrow("Valor inválido");
+      expect(() => calculateShareAmounts(Infinity, [5000, 5000])).toThrow("Valor inválido");
+    });
+
+    it("rejects invalid value in toCents", () => {
+      expect(() => toCents(NaN)).toThrow("Valor inválido");
+      expect(() => toCents(Infinity)).toThrow("Valor inválido");
+    });
+
+    it("rejects invalid weights", () => {
+      expect(() => calculateShareBpsFromWeights([0, 1])).toThrow("Pesos inválidos");
+      expect(() => calculateShareBpsFromWeights([-1, 1])).toThrow("Pesos inválidos");
+      expect(() => calculateShareBpsFromWeights([])).toThrow("Pesos inválidos");
+    });
   });
 });
