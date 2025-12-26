@@ -12,6 +12,9 @@ import {
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
 
+const SPLIT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const SPLIT_RATE_LIMIT_MAX = 20;
+
 export async function GET(request: NextRequest) {
   const authResult = await requireUser();
   if ("error" in authResult) {
@@ -96,17 +99,19 @@ export async function POST(request: Request) {
   const { unifiedTransactionId, groupId, participants, useDefaultWeights } =
     parsed.data;
 
-  const [transaction, membership, group, existingSplit] = await Promise.all([
+  const [transaction, group, existingSplit] = await Promise.all([
     prisma.unifiedTransactions.findFirst({
       where: { id: unifiedTransactionId, userId: user.id },
     }),
-    prisma.groupMember.findFirst({
-      where: { groupId, userId: user.id, status: "ACTIVE" },
-      select: { role: true },
-    }),
     prisma.group.findFirst({
       where: { id: groupId, deletedAt: null },
-      select: { id: true },
+      select: {
+        id: true,
+        members: {
+          where: { userId: user.id, status: "ACTIVE" },
+          select: { role: true },
+        },
+      },
     }),
     prisma.transactionSplit.findFirst({
       where: { unifiedTransactionId, voidedAt: null },
@@ -129,16 +134,45 @@ export async function POST(request: Request) {
   }
 
   if (!group) {
+    console.warn("Transaction split create: group not found or deleted", {
+      groupId,
+      userId: user.id,
+    });
     return NextResponse.json(
       { success: false, error: "Grupo não encontrado" },
       { status: 404 }
     );
   }
 
-  if (!membership) {
+  if (group.members.length === 0) {
+    console.warn("Transaction split create: user not active in group", {
+      groupId,
+      userId: user.id,
+    });
     return NextResponse.json(
       { success: false, error: "Sem permissão" },
       { status: 403 }
+    );
+  }
+
+  const rateLimitWindowStart = new Date(
+    Date.now() - SPLIT_RATE_LIMIT_WINDOW_MS
+  );
+  const recentSplitCount = await prisma.transactionSplit.count({
+    where: {
+      createdByUserId: user.id,
+      createdAt: { gte: rateLimitWindowStart },
+      voidedAt: null,
+    },
+  });
+
+  if (recentSplitCount >= SPLIT_RATE_LIMIT_MAX) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Limite de divisões atingido. Tente novamente em alguns minutos",
+      },
+      { status: 429 }
     );
   }
 

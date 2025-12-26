@@ -17,7 +17,7 @@ export async function GET(
   try {
     const session = await auth();
     if (!session?.userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
 
     const { accountId } = context.params;
@@ -29,7 +29,7 @@ export async function GET(
     });
 
     if (!dbUser) {
-      return new NextResponse("User not found", { status: 404 });
+      return new NextResponse("Usuário não encontrado", { status: 404 });
     }
 
     // Get transactions from database

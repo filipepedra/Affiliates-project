@@ -5,7 +5,9 @@ import {
   inviteMemberSchema,
   removeMemberSchema,
 } from "@/lib/validations/transaction-splits";
-import { randomUUID } from "crypto";
+import { randomBytes } from "crypto";
+
+const MAX_PENDING_INVITATIONS_PER_GROUP = 100;
 
 type RouteContext = { params: { groupId: string } };
 
@@ -121,7 +123,8 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   if (existingInvite) {
     // Don't return token for existing invites (security: prevent token exposure)
-    const { token: _token, ...inviteWithoutToken } = existingInvite;
+    const { token, ...inviteWithoutToken } = existingInvite;
+    void token;
     return NextResponse.json({ success: true, data: inviteWithoutToken });
   }
 
@@ -129,7 +132,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     where: { groupId, status: "PENDING" },
   });
 
-  if (pendingInviteCount >= 100) {
+  if (pendingInviteCount >= MAX_PENDING_INVITATIONS_PER_GROUP) {
     return NextResponse.json(
       {
         success: false,
@@ -158,16 +161,16 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
   }
 
-  // Set expiration to 30 days from now
+  // Set expiration to 7 days from now
   const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + 30);
+  expiresAt.setDate(expiresAt.getDate() + 7);
 
   const invitation = await prisma.$transaction(async tx => {
     const createdInvite = await tx.groupInvitation.create({
       data: {
         groupId,
         email,
-        token: randomUUID(),
+        token: randomBytes(32).toString("base64url"),
         invitedByUserId: user.id,
         expiresAt,
       },
@@ -204,7 +207,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     {
       status: 201,
       headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+        "Cache-Control": "no-store, no-cache, must-revalidate, private",
       },
     }
   );

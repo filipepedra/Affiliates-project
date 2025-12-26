@@ -12,6 +12,13 @@ export class TransactionSplitEligibilityError extends Error {
   }
 }
 
+/**
+ * Converts weights to basis-point shares (TOTAL_BASIS_POINTS total).
+ * Rounding: floors each share and assigns the remainder to the last participant.
+ * Remainder: last participant receives any leftover bps to keep the sum exact.
+ * Edge cases: throws on empty, non-finite, zero, or negative weights.
+ * Example: weights [1, 2] -> shares [3333, 6667].
+ */
 export function calculateShareBpsFromWeights(weights: number[]): number[] {
   if (!weights.length) {
     throw new Error("Pesos inválidos");
@@ -37,6 +44,13 @@ export function calculateShareBpsFromWeights(weights: number[]): number[] {
   return shareBps;
 }
 
+/**
+ * Splits a total amount in cents across basis-point shares.
+ * Rounding: floors each split and assigns leftover cents to the last participant.
+ * Remainder: last participant receives any leftover cents to match totalCents.
+ * Edge cases: totalCents must be finite and >= 0; shareBps must be non-empty.
+ * Example: totalCents 100 with shareBps [3333, 3333, 3334] -> [33, 33, 34].
+ */
 export function calculateShareAmounts(
   totalCents: number,
   shareBps: number[]

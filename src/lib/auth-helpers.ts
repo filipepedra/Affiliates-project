@@ -7,7 +7,7 @@ export async function requireUser() {
     const session = await auth();
     if (!session?.userId) {
       return {
-        error: new NextResponse("Unauthorized", { status: 401 }),
+        error: new NextResponse("Não autorizado", { status: 401 }),
       } as const;
     }
 
@@ -18,7 +18,7 @@ export async function requireUser() {
 
     if (!user) {
       return {
-        error: new NextResponse("User not found", { status: 404 }),
+        error: new NextResponse("Usuário não encontrado", { status: 404 }),
       } as const;
     }
 
@@ -26,7 +26,7 @@ export async function requireUser() {
   } catch (error) {
     console.error("Error verifying session", error);
     return {
-      error: new NextResponse("Authentication error", { status: 401 }),
+      error: new NextResponse("Erro de autenticação", { status: 401 }),
     } as const;
   }
 }

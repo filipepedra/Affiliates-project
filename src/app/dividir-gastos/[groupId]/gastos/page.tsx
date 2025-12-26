@@ -183,6 +183,17 @@ function GroupExpensesPage() {
       return;
     }
 
+    Sentry.addBreadcrumb({
+      category: "expense_splitting",
+      message: "Split creation started",
+      level: "info",
+      data: {
+        selected_count: selected.length,
+        group_member_count: activeMembers.length,
+        existing_splits_count: groupSplits.length,
+      },
+    });
+
     trackEvent(EXPENSE_SPLITTING_EVENTS.createStarted, {
       [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
     });
@@ -190,8 +201,18 @@ function GroupExpensesPage() {
       [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
     });
 
-    for (const unifiedTransactionId of selected) {
+    for (const [index, unifiedTransactionId] of selected.entries()) {
       try {
+        Sentry.addBreadcrumb({
+          category: "expense_splitting",
+          message: "Creating split for selected transaction",
+          level: "info",
+          data: {
+            selected_count: selected.length,
+            remaining_count: selected.length - index,
+          },
+        });
+
         await createSplit({
           unifiedTransactionId,
           groupId,
@@ -216,6 +237,15 @@ function GroupExpensesPage() {
 
         if (errorKind === "unknown") {
           // Add non-PII context for debugging
+          Sentry.addBreadcrumb({
+            category: "expense_splitting",
+            message: "Split creation failed with unknown error",
+            level: "error",
+            data: {
+              selected_count: selected.length,
+              existing_splits_count: groupSplits.length,
+            },
+          });
           hashString(groupId).then(hashedGroupId => {
             Sentry.captureException(error, {
               tags: {
@@ -254,6 +284,15 @@ function GroupExpensesPage() {
 
   const handleUndoSplit = async (splitId: string) => {
     try {
+      Sentry.addBreadcrumb({
+        category: "expense_splitting",
+        message: "Split void requested",
+        level: "info",
+        data: {
+          existing_splits_count: groupSplits.length,
+          group_member_count: activeMembers.length,
+        },
+      });
       trackEvent(EXPENSE_SPLITTING_EVENTS.voidConfirmed, {
         [EXPENSE_SPLITTING_PROPERTIES.hadConfirmation]: true,
       });
@@ -262,10 +301,35 @@ function GroupExpensesPage() {
       });
 
       await deleteSplit(splitId);
+
+      trackEvent(EXPENSE_SPLITTING_EVENTS.voidSuccess, {
+        [EXPENSE_SPLITTING_PROPERTIES.hadConfirmation]: true,
+      });
+      posthog?.capture(EXPENSE_SPLITTING_EVENTS.voidSuccess, {
+        [EXPENSE_SPLITTING_PROPERTIES.hadConfirmation]: true,
+      });
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Erro desconhecido";
       const errorKind = classifyErrorKind(message);
+
+      Sentry.addBreadcrumb({
+        category: "expense_splitting",
+        message: "Split void failed",
+        level: "error",
+        data: {
+          error_kind: errorKind,
+          existing_splits_count: groupSplits.length,
+        },
+      });
+
+      trackEvent(EXPENSE_SPLITTING_EVENTS.voidFailed, {
+        [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
+      });
+      posthog?.capture(EXPENSE_SPLITTING_EVENTS.voidFailed, {
+        [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
+      });
+
       if (errorKind === "unknown") {
         // Add non-PII context for debugging
         hashString(groupId).then(hashedGroupId => {
@@ -629,6 +693,9 @@ function GroupExpensesPage() {
                     <DrawerTitle className="text-center">
                       Adicionar gastos
                     </DrawerTitle>
+                    <DrawerDescription className="text-center">
+                      Selecione as transações para dividir no grupo.
+                    </DrawerDescription>
                   </DrawerHeader>
                   <div className="pb-4">
                     {isLoadingEligible && (

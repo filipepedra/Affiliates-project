@@ -13,11 +13,11 @@ export async function DELETE(
   try {
     session = await auth();
     if (!session?.userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
   } catch (error) {
     console.error("Error authenticating user:", error);
-    return new NextResponse("Authentication error", { status: 401 });
+    return new NextResponse("Erro de autenticação", { status: 401 });
   }
 
   // Get user from database
@@ -28,7 +28,7 @@ export async function DELETE(
     });
 
     if (!dbUser) {
-      return new NextResponse("User not found", { status: 404 });
+      return new NextResponse("Usuário não encontrado", { status: 404 });
     }
   } catch (error) {
     console.error("Error fetching user from database:", error);

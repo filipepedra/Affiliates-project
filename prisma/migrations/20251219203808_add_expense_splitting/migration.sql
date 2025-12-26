@@ -149,5 +149,12 @@ ALTER TABLE "TransactionSplitParticipant" ADD CONSTRAINT "TransactionSplitPartic
 -- AddForeignKey
 ALTER TABLE "TransactionSplitParticipant" ADD CONSTRAINT "TransactionSplitParticipant_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- RenameIndex
-ALTER INDEX "TransactionCategory_unique_txn_source_credit_partie_key" RENAME TO "TransactionCategory_transactionName_sourceType_creditDebitT_key";
+-- RenameIndex (guarded to avoid errors if the old name no longer exists)
+DO $$
+BEGIN
+  IF to_regclass('public."TransactionCategory_unique_txn_source_credit_partie_key"') IS NOT NULL
+     AND to_regclass('public."TransactionCategory_transactionName_sourceType_creditDebitT_key"') IS NULL THEN
+    ALTER INDEX "TransactionCategory_unique_txn_source_credit_partie_key"
+      RENAME TO "TransactionCategory_transactionName_sourceType_creditDebitT_key";
+  END IF;
+END $$;

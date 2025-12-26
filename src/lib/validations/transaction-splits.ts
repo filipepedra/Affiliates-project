@@ -2,6 +2,18 @@ import { z } from "zod";
 import { TOTAL_BASIS_POINTS } from "@/lib/transaction-splits";
 
 const nonEmptyString = z.string().trim().min(1);
+const allowedGroupIcons = new Set([
+  "home",
+  "heart",
+  "users",
+  "baby",
+  "pet",
+  "travel",
+  "food",
+  "shopping",
+  "car",
+  "plane",
+]);
 
 // Validation for group names: max length, no HTML tags
 const groupNameSchema = z
@@ -9,10 +21,7 @@ const groupNameSchema = z
   .trim()
   .min(1, "Nome é obrigatório")
   .max(100, "Nome deve ter no máximo 100 caracteres")
-  .refine(
-    value => !/<[^>]*>/g.test(value),
-    "Nome não pode conter tags HTML"
-  );
+  .refine(value => !/<[^>]*>/g.test(value), "Nome não pode conter tags HTML");
 
 // Validation for group icons: max length, basic emoji/text validation
 // Icons are typically single emoji or short strings
@@ -21,9 +30,10 @@ const groupIconSchema = z
   .trim()
   .min(1, "Ícone é obrigatório")
   .max(10, "Ícone deve ter no máximo 10 caracteres")
+  .refine(value => !/<[^>]*>/g.test(value), "Ícone não pode conter tags HTML")
   .refine(
-    value => !/<[^>]*>/g.test(value),
-    "Ícone não pode conter tags HTML"
+    value => allowedGroupIcons.has(value.toLowerCase()),
+    "Ícone inválido"
   );
 
 export const createGroupSchema = z.object({

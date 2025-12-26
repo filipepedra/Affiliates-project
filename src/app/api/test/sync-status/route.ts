@@ -9,11 +9,11 @@ export async function GET() {
   try {
     session = await auth();
     if (!session?.userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
   } catch (error) {
     console.error("Error authenticating user:", error);
-    return new NextResponse("Authentication error", { status: 401 });
+    return new NextResponse("Erro de autenticação", { status: 401 });
   }
 
   try {

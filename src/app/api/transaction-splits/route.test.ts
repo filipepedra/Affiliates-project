@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { POST } from "./route";
+import { GET, POST } from "./route";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 
@@ -161,5 +161,45 @@ describe("POST /api/transaction-splits", () => {
 
     expect(dbSplit).not.toBeNull();
     expect(dbSplit?.participants).toHaveLength(2);
+
+    await prisma.transactionSplit.update({
+      where: { id: payload.data.id },
+      data: { voidedAt: new Date() },
+    });
+  });
+
+  it("filters out voided splits in GET", async () => {
+    const requestCreate = new Request("http://localhost/api/transaction-splits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        unifiedTransactionId: seedContext.transactionId,
+        groupId: seedContext.groupId,
+        useDefaultWeights: true,
+        participants: [
+          { userId: seedContext.userId },
+          { userId: seedContext.participantUserId },
+        ],
+      }),
+    });
+
+    const createResponse = await POST(requestCreate);
+    const createPayload = await createResponse.json();
+    expect(createResponse.status).toBe(201);
+
+    await prisma.transactionSplit.update({
+      where: { id: createPayload.data.id },
+      data: { voidedAt: new Date() },
+    });
+
+    const request = new Request(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}`
+    );
+    const response = await GET(request as Request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data).toHaveLength(0);
   });
 });

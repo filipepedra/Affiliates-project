@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   try {
     const user = await currentUser();
     if (!user) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
 
     const body = await request.json();
