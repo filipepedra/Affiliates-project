@@ -26,11 +26,11 @@ function logSummary(
   skippedMissingCategory: number,
   durationMs: number
 ) {
-  console.log("\n✅ Rebuild finalizado");
-  console.log(`   Processadas: ${processed}`);
-  console.log(`   Inseridas:   ${inserted}`);
-  console.log(`   Sem categoria (puladas): ${skippedMissingCategory}`);
-  console.log(`   Tempo:       ${(durationMs / 1000).toFixed(1)}s`);
+  console.log("\n✅ Rebuild completed");
+  console.log(`   Processed:   ${processed}`);
+  console.log(`   Inserted:    ${inserted}`);
+  console.log(`   No category (skipped): ${skippedMissingCategory}`);
+  console.log(`   Time:        ${(durationMs / 1000).toFixed(1)}s`);
 }
 
 async function rebuildTransactionCategory() {
@@ -107,7 +107,7 @@ async function rebuildTransactionCategory() {
 
 rebuildTransactionCategory()
   .catch(error => {
-    console.error("❌ Erro ao reconstruir TransactionCategory", error);
+    console.error("❌ Error rebuilding TransactionCategory", error);
     process.exitCode = 1;
   })
   .finally(async () => {

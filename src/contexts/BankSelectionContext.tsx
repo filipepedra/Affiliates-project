@@ -36,7 +36,7 @@ export function BankSelectionProvider({ children }: { children: ReactNode }) {
       try {
         setSelectedBank(JSON.parse(savedBank));
       } catch (error) {
-        console.error("Erro ao carregar banco selecionado:", error);
+        console.error("Error loading selected bank:", error);
         localStorage.removeItem("selectedBank");
       }
     }

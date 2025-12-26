@@ -8,12 +8,12 @@ const prisma = new PrismaClient();
  * Script para logar e analisar dados da tabela UnifiedTransactions
  */
 async function logUnifiedTransactions() {
-  console.log("📊 Analisando dados da tabela UnifiedTransactions...\n");
+  console.log("📊 Analyzing UnifiedTransactions table data...\n");
 
   try {
     // 1. Contar total de transações
     const totalCount = await prisma.unifiedTransactions.count();
-    console.log(`📊 Total de transações: ${totalCount}`);
+    console.log(`📊 Total transactions: ${totalCount}`);
 
     // 2. Contar por tipo de fonte
     const bySource = await prisma.unifiedTransactions.groupBy({
@@ -22,17 +22,17 @@ async function logUnifiedTransactions() {
     });
     console.log("\n📈 Por tipo de fonte:");
     bySource.forEach(stat => {
-      console.log(`  ${stat.sourceType}: ${stat._count.id} transações`);
+      console.log(`  ${stat.sourceType}: ${stat._count.id} transactions`);
     });
 
     // 3. Contar parcelamentos
     const installmentCount = await prisma.unifiedTransactions.count({
       where: { isInstallment: true },
     });
-    console.log(`\n💳 Transações parceladas: ${installmentCount}`);
+    console.log(`\n💳 Installment transactions: ${installmentCount}`);
 
     // 4. Exemplos de transações parceladas
-    console.log("\n🔍 Exemplos de transações parceladas:");
+    console.log("\n🔍 Installment transaction examples:");
     const installmentExamples = await prisma.unifiedTransactions.findMany({
       where: { isInstallment: true },
       take: 5,
@@ -52,7 +52,7 @@ async function logUnifiedTransactions() {
     });
 
     // 5. Gastos por mês (últimos 6 meses)
-    console.log("\n📅 Gastos por mês (últimos 6 meses):");
+    console.log("\n📅 Spend by month (last 6 months):");
     const monthlySpending = await prisma.unifiedTransactions.groupBy({
       by: ["monthYear"],
       where: {
@@ -97,7 +97,7 @@ async function logUnifiedTransactions() {
     });
 
     // 7. Análise de parcelamentos por mês
-    console.log("\n💳 Análise de parcelamentos por mês:");
+    console.log("\n💳 Installments analysis by month:");
     const installmentByMonth = await prisma.unifiedTransactions.groupBy({
       by: ["monthYear"],
       where: {
@@ -119,7 +119,7 @@ async function logUnifiedTransactions() {
     });
 
     // 8. Teste de query complexa: gastos por dia da semana
-    console.log("\n📊 Gastos por dia da semana:");
+    console.log("\n📊 Spend by day of the week:");
     const spendingByDay = await prisma.unifiedTransactions.groupBy({
       by: ["dayOfWeek"],
       where: {
@@ -146,12 +146,12 @@ async function logUnifiedTransactions() {
       const total = day._sum.amount || 0;
       const count = day._count.id;
       const dayName = dayNames[day.dayOfWeek - 1];
-      console.log(`  ${dayName}: R$ ${total.toFixed(2)} (${count} transações)`);
+      console.log(`  ${dayName}: R$ ${total.toFixed(2)} (${count} transactions)`);
     });
 
-    console.log("\n✅ Análise concluída com sucesso!");
+    console.log("\n✅ Analysis completed successfully!");
   } catch (error) {
-    console.error("❌ Erro na análise:", error);
+    console.error("❌ Error during analysis:", error);
     throw error;
   } finally {
     await prisma.$disconnect();
@@ -162,11 +162,11 @@ async function logUnifiedTransactions() {
 if (require.main === module) {
   logUnifiedTransactions()
     .then(() => {
-      console.log("🎉 Análise finalizada!");
+      console.log("🎉 Analysis finished!");
       process.exit(0);
     })
     .catch(error => {
-      console.error("💥 Erro fatal:", error);
+      console.error("💥 Fatal error:", error);
       process.exit(1);
     });
 }

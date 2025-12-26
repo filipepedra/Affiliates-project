@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
       count: simplifiedTransactions.length,
     });
   } catch (error) {
-    console.error("❌ Erro ao buscar transações recentes:", error);
+    console.error("❌ Error fetching recent transactions:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }

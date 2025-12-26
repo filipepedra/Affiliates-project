@@ -25,7 +25,7 @@ export function useCategorizationStatus(enabled: boolean) {
           setIsPolling(false);
         }
       } catch (error) {
-        console.error("Erro ao verificar status de categorização:", error);
+        console.error("Error checking categorization status:", error);
       }
     };
 

@@ -10,7 +10,7 @@ const prisma = new PrismaClient();
 
 async function deleteTransactionCategory() {
   try {
-    console.log("🗑️ Deletando cache de categorização...");
+console.log("🗑️ Deleting categorization cache...");
 
     const result = await prisma.transactionCategory.deleteMany({});
 
@@ -21,7 +21,7 @@ async function deleteTransactionCategory() {
       "💡 Na próxima execução do categorizador, ele recategorizará todas as transações"
     );
   } catch (error) {
-    console.error("❌ Erro ao deletar registros:", error);
+    console.error("❌ Error deleting records:", error);
     process.exit(1);
   } finally {
     await prisma.$disconnect();

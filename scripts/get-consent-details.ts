@@ -18,9 +18,9 @@ async function main() {
   }
 
   try {
-    console.log("🔄 Consultando consentimento no Open Finance API");
+    console.log("🔄 Fetching consent from Open Finance API");
     const consent = await getConsentDetails(consentId);
-    console.log(`✅ Consentimento encontrado (status=${consent.status}):`);
+    console.log(`✅ Consent found (status=${consent.status}):`);
     console.log(JSON.stringify(consent, null, 2));
   } catch (error) {
     logOpenFinanceError("getConsentDetails script", error);

@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    console.error("❌ Erro ao buscar transações unificadas:", error);
+    console.error("❌ Error fetching unified transactions:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }

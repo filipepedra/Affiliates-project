@@ -230,7 +230,7 @@ Use essas informações para fornecer análises personalizadas, identificar padr
 
     const response = await langchainModelCreative.invoke(fullPrompt);
 
-    console.log("✅ Chatbot via LangChain respondeu com sucesso");
+    console.log("✅ Chatbot via LangChain responded successfully");
 
     return Response.json({
       success: true,
@@ -240,7 +240,7 @@ Use essas informações para fornecer análises personalizadas, identificar padr
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error("❌ Erro no chatbot:", error);
+    console.error("❌ Error in chatbot:", error);
     return Response.json(
       {
         success: false,

@@ -59,6 +59,7 @@
 - Transactions: when changing transaction logic, consider impacts on unified-transactions builders and related Inngest functions.
 - Analytics: never hardcode keys; centralize feature-flag and analytics property names in enums/constants (UPPER_SNAKE_CASE).
 - Formatting: Prettier is the source of truth; avoid manual formatting beyond Prettier settings.
+- Error language policy: user-facing UI errors must be in Portuguese; logs/error reporting must be in English.
 
 ## Monitoring, Analytics & PWA
 

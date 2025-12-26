@@ -68,7 +68,7 @@ async function deleteAllUserData(
   confirmDeletion: boolean = false
 ) {
   try {
-    console.log("🔍 Buscando usuário...");
+    console.log("🔍 Fetching user...");
 
     // Buscar usuário por ID ou email
     const user = await prisma.user.findFirst({
@@ -107,40 +107,38 @@ async function deleteAllUserData(
     });
 
     if (!user) {
-      console.log("❌ Usuário não encontrado");
+      console.log("❌ User not found");
       return;
     }
 
     console.log(
-      `👤 Usuário encontrado: ${user.name || user.email} (CPF: ${user.cpf})`
+      `👤 User found: ${user.name || user.email} (CPF: ${user.cpf})`
     );
-    console.log(`📊 Estatísticas dos dados do usuário:`);
-    console.log(`  - Consentimentos: ${user.consents.length}`);
-    console.log(`  - Contas: ${user.accounts.length}`);
-    console.log(`  - Cartões de crédito: ${user.creditCards.length}`);
-    console.log(`  - Transações de conta: ${user.transactions.length}`);
-    console.log(
-      `  - Transações de cartão: ${user.creditCardTransactions.length}`
-    );
+    console.log("📊 User data stats:");
+    console.log(`  - Consents: ${user.consents.length}`);
+    console.log(`  - Accounts: ${user.accounts.length}`);
+    console.log(`  - Credit cards: ${user.creditCards.length}`);
+    console.log(`  - Account transactions: ${user.transactions.length}`);
+    console.log(`  - Card transactions: ${user.creditCardTransactions.length}`);
 
     // Contar transações unificadas
     const unifiedTransactionsCount = await prisma.unifiedTransactions.count({
       where: { userId: user.id },
     });
-    console.log(`  - Transações unificadas: ${unifiedTransactionsCount}`);
+    console.log(`  - Unified transactions: ${unifiedTransactionsCount}`);
 
     // Modo preview - apenas mostrar aviso de segurança
     if (!confirmDeletion) {
       console.log(
-        "\n⚠️  ATENÇÃO: Esta operação irá deletar TODOS os dados do usuário permanentemente!"
+        "\n⚠️  WARNING: This operation will permanently delete ALL user data!"
       );
-      console.log("   Incluindo:");
-      console.log("   - Dados do banco de dados local");
-      console.log("   - Consentimentos na API Open Finance");
+      console.log("   Including:");
+      console.log("   - Local database data");
+      console.log("   - Consents in the Open Finance API");
       console.log(
-        "\n   O CPF e usuário serão mantidos no Clerk e poderá fazer login novamente."
+        "\n   The CPF and user will be kept in Clerk and can log in again."
       );
-      console.log("   Para confirmar, execute o script com --confirm=true");
+      console.log("   To confirm, run the script with --confirm=true");
       console.log(
         "   Exemplo: tsx scripts/delete-user-data.ts user@example.com --confirm=true"
       );
@@ -148,21 +146,21 @@ async function deleteAllUserData(
     }
 
     // Confirmação dupla - pedir confirmação final no terminal
-    console.log("\n🚨 CONFIRMAÇÃO FINAL REQUERIDA 🚨");
+    console.log("\n🚨 FINAL CONFIRMATION REQUIRED 🚨");
     console.log("=====================================");
-    console.log(`Você está prestes a deletar PERMANENTEMENTE:`);
-    console.log(`- Usuário: ${user.name || user.email}`);
-    console.log(`- CPF: ${user.cpf} (será mantido)`);
+    console.log("You are about to PERMANENTLY delete:");
+    console.log(`- User: ${user.name || user.email}`);
+    console.log(`- CPF: ${user.cpf} (will be kept)`);
     console.log(`- ID: ${user.id}`);
     console.log(`- Clerk ID: ${user.clerkId}`);
     console.log("=====================================");
-    console.log(`Dados que serão deletados:`);
-    console.log(`- ${user.consents.length} consentimentos`);
-    console.log(`- ${user.accounts.length} contas`);
-    console.log(`- ${user.creditCards.length} cartões de crédito`);
-    console.log(`- ${user.transactions.length} transações de conta`);
-    console.log(`- ${user.creditCardTransactions.length} transações de cartão`);
-    console.log(`- ${unifiedTransactionsCount} transações unificadas`);
+    console.log("Data that will be deleted:");
+    console.log(`- ${user.consents.length} consents`);
+    console.log(`- ${user.accounts.length} accounts`);
+    console.log(`- ${user.creditCards.length} credit cards`);
+    console.log(`- ${user.transactions.length} account transactions`);
+    console.log(`- ${user.creditCardTransactions.length} card transactions`);
+    console.log(`- ${unifiedTransactionsCount} unified transactions`);
     console.log("=====================================");
 
     const rl = readline.createInterface({
@@ -171,30 +169,28 @@ async function deleteAllUserData(
     });
 
     const answer = await new Promise<string>(resolve => {
-      rl.question('\n🚨 Digite "DELETE" para confirmar a deleção: ', resolve);
+      rl.question('\n🚨 Type "DELETE" to confirm deletion: ', resolve);
     });
 
     rl.close();
 
     if (answer !== "DELETE") {
-      console.log("❌ Operação cancelada. Nenhum dado foi deletado.");
+      console.log("❌ Operation cancelled. No data was deleted.");
       return;
     }
 
-    console.log("\n🔄 Iniciando processo de exclusão...");
+    console.log("\n🔄 Starting deletion process...");
 
     // 1. Revogar todos os consentimentos ativos na API Open Finance
-    console.log("🔐 Revogando consentimentos na API Open Finance...");
+    console.log("🔐 Revoking consents in the Open Finance API...");
     for (const consent of user.consents) {
       if (consent.status === "AUTHORISED") {
         try {
           await revokeConsent(consent.consentId);
-          console.log(
-            `  ✅ Consentimento ${consent.consentId} revogado na API`
-          );
+          console.log(`  ✅ Consent ${consent.consentId} revoked in the API`);
         } catch (error: unknown) {
           console.log(
-            `  ⚠️  Erro ao revogar consentimento ${consent.consentId}:`,
+            `  ⚠️  Error revoking consent ${consent.consentId}:`,
             error instanceof Error ? error.message : String(error)
           );
         }
@@ -202,21 +198,17 @@ async function deleteAllUserData(
     }
 
     // 1.1 Limpar cache de tokens específicos após revogação
-    console.log(
-      "🧹 Limpando cache de tokens específicos de cada consentimento..."
-    );
+    console.log("🧹 Clearing specific token cache for each consent...");
 
     // Limpar cache dos tokens específicos para cada consentimento revogado
     for (const consent of user.consents) {
       if (consent.status === "AUTHORISED") {
         try {
           openFinanceTokenManager.cleanup(consent.consentId);
-          console.log(
-            `  ✅ Cache do token específico ${consent.consentId} limpo`
-          );
+          console.log(`  ✅ Specific token cache ${consent.consentId} cleared`);
         } catch (error: unknown) {
           console.log(
-            `  ⚠️  Erro ao limpar cache do token ${consent.consentId}:`,
+            `  ⚠️  Error clearing token cache ${consent.consentId}:`,
             error instanceof Error ? error.message : String(error)
           );
         }
@@ -224,39 +216,39 @@ async function deleteAllUserData(
     }
 
     // 2. Deletar dados em ordem correta (respeitando foreign keys)
-    console.log("🗑️ Deletando dados do banco...");
+    console.log("🗑️ Deleting database data...");
 
     // 2.1 Deletar transações unificadas
-    console.log("  📊 Deletando transações unificadas...");
+    console.log("  📊 Deleting unified transactions...");
     const deletedUnifiedTransactions =
       await prisma.unifiedTransactions.deleteMany({
         where: { userId: user.id },
       });
     console.log(
-      `    ✅ ${deletedUnifiedTransactions.count} transações unificadas deletadas`
+      `    ✅ ${deletedUnifiedTransactions.count} unified transactions deleted`
     );
 
     // 2.2 Deletar transações de cartão de crédito
-    console.log("  💳 Deletando transações de cartão de crédito...");
+    console.log("  💳 Deleting credit card transactions...");
     const deletedCreditCardTransactions =
       await prisma.creditCardTransaction.deleteMany({
         where: { userId: user.id },
       });
     console.log(
-      `    ✅ ${deletedCreditCardTransactions.count} transações de cartão deletadas`
+      `    ✅ ${deletedCreditCardTransactions.count} card transactions deleted`
     );
 
     // 2.3 Deletar transações de conta
-    console.log("  🏦 Deletando transações de conta...");
+    console.log("  🏦 Deleting account transactions...");
     const deletedAccountTransactions = await prisma.transaction.deleteMany({
       where: { userId: user.id },
     });
     console.log(
-      `    ✅ ${deletedAccountTransactions.count} transações de conta deletadas`
+      `    ✅ ${deletedAccountTransactions.count} account transactions deleted`
     );
 
     // 2.4 Deletar faturas e dados relacionados de cartão
-    console.log("  📄 Deletando faturas de cartão...");
+    console.log("  📄 Deleting card bills...");
     for (const creditCard of user.creditCards) {
       // Deletar finance charges
       await prisma.creditCardBillFinanceCharge.deleteMany({
@@ -299,36 +291,36 @@ async function deleteAllUserData(
     }
 
     // 2.5 Deletar cartões de crédito
-    console.log("  💳 Deletando cartões de crédito...");
+    console.log("  💳 Deleting credit cards...");
     const deletedCreditCards = await prisma.creditCard.deleteMany({
       where: { userId: user.id },
     });
     console.log(
-      `    ✅ ${deletedCreditCards.count} cartões de crédito deletados`
+      `    ✅ ${deletedCreditCards.count} credit cards deleted`
     );
 
     // 2.6 Deletar TODAS as transações das contas primeiro
-    console.log("  🏦 Deletando transações das contas...");
+    console.log("  🏦 Deleting account transactions...");
     for (const account of user.accounts) {
       const deletedTransactions = await prisma.transaction.deleteMany({
         where: { accountId: account.accountId },
       });
       if (deletedTransactions.count > 0) {
         console.log(
-          `    ✅ ${deletedTransactions.count} transações deletadas da conta ${account.accountId}`
+          `    ✅ ${deletedTransactions.count} transactions deleted for account ${account.accountId}`
         );
       }
     }
 
     // 2.7 Deletar contas
-    console.log("  🏦 Deletando contas...");
+    console.log("  🏦 Deleting accounts...");
     const deletedAccounts = await prisma.account.deleteMany({
       where: { userId: user.id },
     });
-    console.log(`    ✅ ${deletedAccounts.count} contas deletadas`);
+    console.log(`    ✅ ${deletedAccounts.count} accounts deleted`);
 
     // 2.8 Deletar resources
-    console.log("  📋 Deletando resources...");
+    console.log("  📋 Deleting resources...");
     for (const consent of user.consents) {
       await prisma.resource.deleteMany({
         where: { consentId: consent.consentId },
@@ -336,38 +328,36 @@ async function deleteAllUserData(
     }
 
     // 2.9 Deletar consentimentos
-    console.log("  🔐 Deletando consentimentos...");
+    console.log("  🔐 Deleting consents...");
     const deletedConsents = await prisma.consent.deleteMany({
       where: { userId: user.id },
     });
-    console.log(`    ✅ ${deletedConsents.count} consentimentos deletados`);
+    console.log(`    ✅ ${deletedConsents.count} consents deleted`);
 
     // 3. Manter usuário no Clerk e CPF cadastrado
-    console.log("🔐 Mantendo usuário e CPF no sistema...");
-    console.log(`  ✅ Usuário ${user.email} mantido no Clerk`);
-    console.log(`  ✅ CPF ${user.cpf} mantido no banco de dados`);
-    console.log(
-      `  💡 O usuário poderá fazer login novamente e reconectar bancos`
-    );
+    console.log("🔐 Keeping user and CPF in the system...");
+    console.log(`  ✅ User ${user.email} kept in Clerk`);
+    console.log(`  ✅ CPF ${user.cpf} kept in the database`);
+    console.log("  💡 The user can log in again and reconnect banks");
 
-    console.log("\n✅ Processo de exclusão concluído!");
-    console.log("📋 Resumo da exclusão:");
-    console.log(`  - Usuário: ${user.name || user.email}`);
-    console.log(`  - Consentimentos revogados: ${user.consents.length}`);
-    console.log(`  - Cache de tokens específicos limpo: ✅`);
-    console.log(`  - Dados deletados do banco local: ✅`);
-    console.log(`  - CPF mantido: ✅`);
+    console.log("\n✅ Deletion process completed!");
+    console.log("📋 Deletion summary:");
+    console.log(`  - User: ${user.name || user.email}`);
+    console.log(`  - Consents revoked: ${user.consents.length}`);
+    console.log("  - Specific token cache cleared: ✅");
+    console.log("  - Local database data deleted: ✅");
+    console.log("  - CPF kept: ✅");
     console.log(
-      `  - Usuário mantido no Clerk: ✅ (pode fazer login novamente)`
+      "  - User kept in Clerk: ✅ (can log in again)"
     );
     console.log(
-      "\n🎉 Deleção completa! Usuário pode fazer login e reconectar bancos."
+      "\n🎉 Deletion complete! User can log in and reconnect banks."
     );
     console.log(
-      "💡 Cache de tokens específicos foi limpo para evitar erros 401 na próxima conexão."
+      "💡 Specific token cache was cleared to prevent 401 errors on the next connection."
     );
   } catch (error) {
-    console.error("❌ Erro durante a exclusão:", error);
+    console.error("❌ Error during deletion:", error);
     throw error;
   } finally {
     await prisma.$disconnect();
@@ -377,7 +367,7 @@ async function deleteAllUserData(
 // Função para listar usuários (útil para debug)
 async function listUsers() {
   try {
-    console.log("📋 Listando usuários...");
+    console.log("📋 Listing users...");
 
     const users = await prisma.user.findMany({
       select: {
@@ -392,19 +382,21 @@ async function listUsers() {
       take: 10,
     });
 
-    console.log(`\n👥 Últimos 10 usuários:`);
+    console.log("\n👥 Last 10 users:");
     users.forEach((user, index) => {
-      console.log(`  ${index + 1}. ${user.name || "Sem nome"} (${user.email})`);
+      console.log(
+        `  ${index + 1}. ${user.name || "No name"} (${user.email})`
+      );
       console.log(`     ID: ${user.id}`);
       console.log(`     CPF: ${user.cpf}`);
       console.log(`     Clerk ID: ${user.clerkId}`);
       console.log(
-        `     Criado em: ${user.createdAt.toLocaleDateString("pt-BR")}`
+        `     Created at: ${user.createdAt.toLocaleDateString("en-US")}`
       );
       console.log("");
     });
 
-    console.log("💡 Para deletar dados de um usuário, use:");
+    console.log("💡 To delete a user's data, use:");
     console.log(
       "   npm run db:delete-user-data <email|id|clerkId> -- --confirm=true"
     );
@@ -413,7 +405,7 @@ async function listUsers() {
       "   tsx scripts/delete-user-data.ts <email|id|clerkId> --confirm=true"
     );
   } catch (error) {
-    console.error("❌ Erro ao listar usuários:", error);
+    console.error("❌ Error listing users:", error);
   } finally {
     await prisma.$disconnect();
   }
@@ -440,11 +432,11 @@ async function main() {
 if (require.main === module) {
   main()
     .then(() => {
-      console.log("🎉 Script finalizado!");
+      console.log("🎉 Script finished!");
       process.exit(0);
     })
     .catch(error => {
-      console.error("💥 Erro fatal:", error);
+      console.error("💥 Fatal error:", error);
       process.exit(1);
     });
 }

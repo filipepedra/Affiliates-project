@@ -102,7 +102,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         updated += batch.reduce((acc, [, ids]) => acc + ids.length, 0);
       }
 
-      console.log(`✅ ${updated} transações categorizadas neste chunk`);
+      console.log(`✅ ${updated} transactions categorized in this chunk`);
 
       // Log transações que não foram categorizadas para diagnóstico
       if (uncategorizedInChunk.length > 0) {
@@ -150,7 +150,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
     };
 
     if (!result.hasMore) {
-      console.log(`🎉 Categorização completa para usuário ${userId}!`);
+      console.log(`🎉 Categorization completed for user ${userId}!`);
     } else if (result.categorized > 0) {
       // Categorizamos algo, resetar contador e continuar normalmente
       console.log(

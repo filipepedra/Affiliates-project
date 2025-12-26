@@ -9,7 +9,7 @@ const prisma = new PrismaClient();
 
 async function checkPartieCnpjCpf() {
   try {
-    console.log("🔍 Verificando campo partieCnpjCpf no UnifiedTransactions...\n");
+console.log("🔍 Checking partieCnpjCpf field in UnifiedTransactions...\n");
 
     // Verificar se o campo existe no schema
     const sample = await prisma.unifiedTransactions.findFirst({
@@ -30,7 +30,7 @@ async function checkPartieCnpjCpf() {
       console.log("\nExemplo de registro:");
       console.log(JSON.stringify(sample, null, 2));
     } else {
-      console.log("⚠️ Nenhum registro com partieCnpjCpf encontrado");
+      console.log("⚠️ No records with partieCnpjCpf found");
     }
 
     // Estatísticas
@@ -48,13 +48,13 @@ async function checkPartieCnpjCpf() {
       }),
     ]);
 
-    console.log("\n📊 Estatísticas:");
-    console.log(`   Total de transações: ${total}`);
+console.log("\n📊 Stats:");
+console.log(`   Total transactions: ${total}`);
     console.log(`   Com partieCnpjCpf: ${comCnpj}`);
     console.log(`   Sem partieCnpjCpf: ${semCnpj}`);
 
     // Verificar campos do model
-    console.log("\n📋 Campos disponíveis no Prisma Client:");
+console.log("\n📋 Available fields in Prisma Client:");
     const allFields = await prisma.unifiedTransactions.findFirst({
       select: {
         id: true,
@@ -65,11 +65,13 @@ async function checkPartieCnpjCpf() {
     });
     console.log("   Campos testados:", Object.keys(allFields || {}).join(", "));
   } catch (error) {
-    console.error("❌ Erro:", error);
+    console.error("❌ Error:", error);
     if (error instanceof Error) {
-      console.error("   Mensagem:", error.message);
+      console.error("   Message:", error.message);
       if (error.message.includes("partieCnpjCpf")) {
-        console.error("\n⚠️ O campo partieCnpjCpf não está disponível no Prisma Client!");
+        console.error(
+          "\n⚠️ The partieCnpjCpf field is not available in the Prisma Client!"
+        );
       }
     }
   } finally {
@@ -78,4 +80,3 @@ async function checkPartieCnpjCpf() {
 }
 
 checkPartieCnpjCpf();
-

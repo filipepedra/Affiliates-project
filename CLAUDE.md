@@ -225,6 +225,10 @@ Client Component → Hook (React Query) → API Wrapper (src/lib/api.ts) → Rou
 - UI accesses data via hooks in `src/hooks` (not raw fetches)
 - Serializers shape DB data for client consumption
 
+**Error Messaging:**
+- User-facing UI errors must be in Portuguese
+- Logs/error reporting must be in English
+
 ## Monitoring & Analytics
 
 - **Sentry:** Error tracking configured in `next.config.mjs`

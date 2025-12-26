@@ -16,11 +16,11 @@ const prisma = new PrismaClient();
  * Função principal para sincronizar transações unificadas
  */
 export async function syncUnifiedTransactions() {
-  console.log("🔄 Iniciando sincronização de transações unificadas...");
+console.log("🔄 Starting unified transaction sync...");
 
   try {
     // 1. Buscar todas as transações de conta
-    console.log("📥 Buscando transações de conta...");
+    console.log("📥 Fetching account transactions...");
     const accountTransactions = await prisma.transaction.findMany({
       include: {
         account: {
@@ -42,7 +42,7 @@ export async function syncUnifiedTransactions() {
     });
 
     // 2. Buscar todas as transações de cartão de crédito
-    console.log("💳 Buscando transações de cartão de crédito...");
+    console.log("💳 Fetching credit card transactions...");
     const creditCardTransactions = await prisma.creditCardTransaction.findMany({
       include: {
         creditCard: {
@@ -119,7 +119,7 @@ export async function syncUnifiedTransactions() {
     await prisma.unifiedTransactions.deleteMany({});
 
     // 8. Inserir dados unificados
-    console.log("💾 Inserindo transações unificadas...");
+    console.log("💾 Inserting unified transactions...");
 
     // Inserir em lotes para evitar problemas de memória
     const batchSize = 1000;
@@ -162,18 +162,18 @@ export async function syncUnifiedTransactions() {
       SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "isInvestment" = false
     `) as [{ count: bigint }];
 
-    console.log("📈 Estatísticas:");
+    console.log("📈 Stats:");
     stats.forEach(stat => {
-      console.log(`  ${stat.sourceType}: ${stat._count.id} transações`);
+      console.log(`  ${stat.sourceType}: ${stat._count.id} transactions`);
     });
 
     console.log("💳 Pagamentos de fatura:");
-    console.log(`  Sim: ${Number(billPaymentCount[0].count)} transações`);
-    console.log(`  Não: ${Number(nonBillPaymentCount[0].count)} transações`);
+    console.log(`  Yes: ${Number(billPaymentCount[0].count)} transactions`);
+    console.log(`  No: ${Number(nonBillPaymentCount[0].count)} transactions`);
 
     console.log("💰 Investimentos:");
-    console.log(`  Sim: ${Number(investmentCount[0].count)} transações`);
-    console.log(`  Não: ${Number(nonInvestmentCount[0].count)} transações`);
+    console.log(`  Yes: ${Number(investmentCount[0].count)} transactions`);
+    console.log(`  No: ${Number(nonInvestmentCount[0].count)} transactions`);
 
     // Estatísticas de sameHolder usando query direta
     const sameHolderCount = (await prisma.$queryRaw`
@@ -183,9 +183,9 @@ export async function syncUnifiedTransactions() {
       SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "sameHolder" = false
     `) as [{ count: bigint }];
 
-    console.log("👥 Transações sameHolder:");
-    console.log(`  Sim: ${Number(sameHolderCount[0].count)} transações`);
-    console.log(`  Não: ${Number(notSameHolderCount[0].count)} transações`);
+    console.log("👥 sameHolder transactions:");
+    console.log(`  Yes: ${Number(sameHolderCount[0].count)} transactions`);
+    console.log(`  No: ${Number(notSameHolderCount[0].count)} transactions`);
 
     // Estatísticas de categorização usando query direta
     const categorizedCount = (await prisma.$queryRaw`
@@ -195,7 +195,7 @@ export async function syncUnifiedTransactions() {
       SELECT COUNT(*) as count FROM "UnifiedTransactions" WHERE "category" IS NULL
     `) as [{ count: bigint }];
 
-    console.log("🏷️ Categorização:");
+    console.log("🏷️ Categorization:");
     console.log(
       `  Categorizadas: ${Number(categorizedCount[0].count)} transações`
     );
@@ -203,7 +203,7 @@ export async function syncUnifiedTransactions() {
       `  Não categorizadas: ${Number(notCategorizedCount[0].count)} transações`
     );
   } catch (error) {
-    console.error("❌ Erro na sincronização:", error);
+    console.error("❌ Error during sync:", error);
     throw error;
   } finally {
     await prisma.$disconnect();

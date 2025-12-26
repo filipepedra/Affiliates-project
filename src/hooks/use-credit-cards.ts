@@ -79,7 +79,7 @@ export function useCreditCards(enabled = true) {
       );
     },
     onError: (error: Error) => {
-      console.error("Erro ao sincronizar cartões de crédito", error);
+      console.error("Error syncing credit cards", error);
     },
   });
 

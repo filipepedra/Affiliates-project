@@ -10,7 +10,9 @@ const prisma = new PrismaClient();
 
 async function populatePartieCnpjCpf() {
   try {
-    console.log("🔄 Populando campo partieCnpjCpf em transações existentes...");
+    console.log(
+      "🔄 Populating partieCnpjCpf field in existing transactions..."
+    );
 
     const result = await prisma.$executeRaw`
       UPDATE "UnifiedTransactions" ut
@@ -21,9 +23,9 @@ async function populatePartieCnpjCpf() {
         AND ut."partieCnpjCpf" IS NULL;
     `;
 
-    console.log(`✅ Campo partieCnpjCpf populado em ${result} transações`);
+    console.log(`✅ partieCnpjCpf field populated in ${result} transactions`);
   } catch (error) {
-    console.error("❌ Erro ao popular campo:", error);
+    console.error("❌ Error populating field:", error);
     process.exit(1);
   } finally {
     await prisma.$disconnect();
@@ -31,4 +33,3 @@ async function populatePartieCnpjCpf() {
 }
 
 populatePartieCnpjCpf();
-

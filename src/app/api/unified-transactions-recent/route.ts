@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
       take: limit,
     });
 
-    console.log(`✅ Encontradas ${transactions.length} transações unificadas`);
+    console.log(`✅ Found ${transactions.length} unified transactions`);
 
     // Transformar para o formato esperado pelo frontend
     const formattedTransactions = transactions.map(tx => {
@@ -98,7 +98,7 @@ export async function GET(request: NextRequest) {
       message: `Carregadas ${transactions.length} transações unificadas`,
     });
   } catch (error) {
-    console.error("❌ Erro ao buscar transações unificadas:", error);
+    console.error("❌ Error fetching unified transactions:", error);
     return NextResponse.json(
       {
         success: false,

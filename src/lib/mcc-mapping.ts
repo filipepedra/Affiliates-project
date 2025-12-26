@@ -57,10 +57,10 @@ const loadMCCMappings = async (): Promise<Record<string, MCCMapping>> => {
       }
     }
 
-    console.warn("Arquivo de mapeamentos MCC não encontrado");
+    console.warn("MCC mappings file not found");
     return {};
   } catch (error) {
-    console.error("Erro ao carregar mapeamentos MCC:", error);
+    console.error("Error loading MCC mappings:", error);
     return {};
   }
 };

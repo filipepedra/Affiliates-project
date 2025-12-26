@@ -85,7 +85,7 @@ export async function POST(request: Request) {
       userId: dbUser.id,
     });
 
-    console.log("✅ SQL Assistant respondeu com sucesso");
+    console.log("✅ SQL Assistant responded successfully");
 
     return NextResponse.json({
       success: true,
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error("❌ Erro no SQL Assistant:", error);
+    console.error("❌ Error in SQL Assistant:", error);
     return NextResponse.json(
       {
         success: false,

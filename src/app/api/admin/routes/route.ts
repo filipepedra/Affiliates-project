@@ -110,7 +110,7 @@ export async function GET() {
       count: ADMIN_ROUTES.length,
     });
   } catch (error) {
-    console.error("Erro ao carregar rotas admin:", error);
+    console.error("Error loading admin routes:", error);
     return NextResponse.json(
       { error: "Erro ao carregar rotas admin" },
       { status: 500 }

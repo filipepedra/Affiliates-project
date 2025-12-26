@@ -226,21 +226,24 @@ export default function TesteCategorizadorPage() {
         setProcessedCount(i + 1);
         setTransactions([...updatedTransactions]);
 
-        console.log(`✅ Transação ${i + 1} processada com sucesso`);
+        console.log(`✅ Transaction ${i + 1} processed successfully`);
 
         // Delay entre requisições para não sobrecarregar a API
         if (i < updatedTransactions.length - 1) {
           await new Promise(resolve => setTimeout(resolve, 1000));
         }
       } catch (error) {
-        console.error(`❌ Erro no processamento da transação ${i + 1}:`, error);
+        console.error(
+          `❌ Error processing transaction ${i + 1}:`,
+          error
+        );
         transaction.isProcessing = false;
         setTransactions([...updatedTransactions]);
       }
     }
 
     setIsProcessing(false);
-    console.log("🎉 Processamento de todas as transações concluído!");
+    console.log("🎉 Finished processing all transactions!");
   };
 
   const formatDate = (dateString: string) => {
@@ -253,7 +256,7 @@ export default function TesteCategorizadorPage() {
 
       // Verifica se a data é válida
       if (isNaN(date.getTime())) {
-        console.warn("Data inválida:", dateString);
+        console.warn("Invalid date:", dateString);
         return "Data inválida";
       }
 
@@ -264,7 +267,7 @@ export default function TesteCategorizadorPage() {
         timeZone: "UTC", // Forçar UTC para evitar problemas de fuso
       });
     } catch (error) {
-      console.error("Erro ao formatar data:", error);
+      console.error("Error formatting date:", error);
       return "Erro na data";
     }
   };

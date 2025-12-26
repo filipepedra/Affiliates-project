@@ -103,7 +103,7 @@ function EscolherBancoPage() {
       // Redirecionar para a página de detalhes
       router.push("/nova-conexao/detalhes");
     } catch (error) {
-      console.error("Erro ao sincronizar consentimentos:", error);
+      console.error("Error syncing consents:", error);
       toast.error("Erro ao sincronizar consentimentos. Tente novamente.");
       setIsProcessing(false);
     }

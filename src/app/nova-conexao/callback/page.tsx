@@ -26,7 +26,7 @@ function CallbackPage() {
           // Sincronizar com o CPF disponível
           await syncConsentsAsync(user.cpfNumbers);
         } catch (error) {
-          console.error("Erro ao sincronizar consentimentos:", error);
+          console.error("Error syncing consents:", error);
           // Continuar mesmo se houver erro na sincronização
         }
       }

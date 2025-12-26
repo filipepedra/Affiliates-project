@@ -35,7 +35,7 @@ export async function GET() {
       uncategorizedCount,
     });
   } catch (error) {
-    console.error("Erro ao verificar status:", error);
+    console.error("Error checking status:", error);
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }

@@ -94,7 +94,7 @@ TRANSAÇÃO:
 - Tipo: ${creditDebitType}`;
 
     console.log(
-      "🧠 CreditCardDebitIdentifier: Analisando transação (nome, MCC, horário, valor)..."
+      "🧠 CreditCardDebitIdentifier: Analyzing transaction (name, MCC, time, amount)..."
     );
 
     const response = await callLLM(reasoningPrompt);
@@ -104,20 +104,20 @@ TRANSAÇÃO:
 
       const parsed = JSON.parse(cleanResponse);
       console.log(
-        "✅ CreditCardDebitIdentifier reasoning parseado com sucesso:",
+        "✅ CreditCardDebitIdentifier reasoning parsed successfully:",
         parsed
       );
       return parsed;
     } catch (parseError) {
       console.error(
-        "❌ Erro no parse do JSON do CreditCardDebitIdentifier:",
+        "❌ Error parsing CreditCardDebitIdentifier JSON:",
         parseError
       );
-      console.error("Resposta que falhou no parse:", response);
+      console.error("Response that failed to parse:", response);
       return undefined;
     }
   } catch (error) {
-    console.error("❌ Erro na requisição do CreditCardDebitIdentifier:", error);
+    console.error("❌ Error requesting CreditCardDebitIdentifier:", error);
     return undefined;
   }
 }
@@ -363,7 +363,7 @@ export async function creditCardDebitClassifier(
       classifierName = "creditCardDebitClassifierGeneric";
     }
 
-    console.log(`🏷️ ${classifierName}: Classificando transação...`);
+    console.log(`🏷️ ${classifierName}: Classifying transaction...`);
 
     const response = await callLLM(prompt);
 
@@ -371,15 +371,15 @@ export async function creditCardDebitClassifier(
       const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
 
       const parsed = JSON.parse(cleanResponse);
-      console.log("✅ Classificação parseada com sucesso:", parsed);
+      console.log("✅ Classification parsed successfully:", parsed);
       return parsed;
     } catch (parseError) {
-      console.error("❌ Erro no parse do JSON da classificação:", parseError);
-      console.error("Resposta que falhou no parse:", response);
+      console.error("❌ Error parsing classification JSON:", parseError);
+      console.error("Response that failed to parse:", response);
       return undefined;
     }
   } catch (error) {
-    console.error("❌ Erro na classificação de débito do cartão:", error);
+    console.error("❌ Error classifying card debit:", error);
     return undefined;
   }
 }
@@ -435,7 +435,7 @@ export async function creditCardCreditClassifier(
       ],
     };
   } catch (error) {
-    console.error("❌ Erro na classificação de crédito do cartão:", error);
+    console.error("❌ Error classifying card credit:", error);
     return {
       categoryName: "Outros",
       confidence: 0.3,
@@ -462,7 +462,7 @@ export async function creditCardTransactionCategorization(
       // CRÉDITO: Estornos, cashback, reembolsos, etc.
       // Nota: Transações de crédito no cartão não utilizam uma função de identificação (identifier)
       // pois são categorizadas diretamente com base em regras determinísticas e palavras-chave
-      console.log("💳 Categorizando transação de CRÉDITO no cartão...");
+    console.log("💳 Categorizing CREDIT card transaction...");
 
       return await creditCardCreditClassifier(
         transactionName,
@@ -481,7 +481,9 @@ export async function creditCardTransactionCategorization(
     );
 
     if (!summary?.summary) {
-      console.error("❌ CreditCardDebitIdentifier não retornou summary válido");
+      console.error(
+        "❌ CreditCardDebitIdentifier did not return a valid summary"
+      );
       return undefined;
     }
 
@@ -493,7 +495,7 @@ export async function creditCardTransactionCategorization(
 
     return classificationResult;
   } catch (error) {
-    console.error("❌ Erro na categorização da transação:", error);
+    console.error("❌ Error categorizing transaction:", error);
     return undefined;
   }
 }

@@ -28,7 +28,7 @@ export async function POST(request: Request) {
       prompt || "Olá, como você está?"
     );
 
-    console.log("✅ Gemini via LangChain respondeu com sucesso");
+    console.log("✅ Gemini via LangChain responded successfully");
 
     return Response.json({
       success: true,
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
       framework: "langchain",
     });
   } catch (error) {
-    console.error("❌ Erro no Gemini:", error);
+    console.error("❌ Error in Gemini:", error);
     return Response.json(
       {
         success: false,
@@ -77,7 +77,7 @@ export async function GET() {
       framework: "langchain",
     });
   } catch (error) {
-    console.error("❌ Erro no teste GET:", error);
+    console.error("❌ Error in GET test:", error);
     return Response.json(
       {
         success: false,

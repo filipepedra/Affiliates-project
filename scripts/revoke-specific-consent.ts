@@ -19,7 +19,9 @@ async function main(): Promise<void> {
 
   if (!consentId) {
     usage();
-    console.error("Tip: use --force to marcar como REJECTED mesmo se a API recusar.");
+    console.error(
+      "Tip: use --force to mark as REJECTED even if the API refuses."
+    );
     process.exit(1);
   }
 
@@ -29,13 +31,13 @@ async function main(): Promise<void> {
   });
 
   if (!consent) {
-    console.error(`❌ Consentimento não encontrado: ${consentId}`);
+    console.error(`❌ Consent not found: ${consentId}`);
     process.exit(1);
   }
 
   await requireConfirmation(
     `Confirm revocation of consent ${consent.consentId} for ${
-      consent.user?.email ?? "(sem email)"
+      consent.user?.email ?? "(no email)"
     }?`,
     { assumeYes }
   );
@@ -51,17 +53,17 @@ async function main(): Promise<void> {
       .map(candidate => `${candidate?.source}:${candidate?.id}`)
       .join(", ");
 
-    console.log("[dry-run] O script foi executado em modo de simulação.");
+    console.log("[dry-run] The script ran in simulation mode.");
     console.log(
-      `  ℹ️  Consent ${consent.consentId} (${consent.user?.email ?? "sem email"}) seria revogado via: ${candidates}`
+      `  ℹ️  Consent ${consent.consentId} (${consent.user?.email ?? "no email"}) would be revoked via: ${candidates}`
     );
     process.exit(0);
   }
 
   const label = consent.organizationName || consent.clientId || consent.consentId;
   console.log(
-    `🔄 Revogando consentimento ${label} (${consentId}) para o usuário ${
-      consent.user?.email ?? "(sem email)"
+    `🔄 Revoking consent ${label} (${consentId}) for user ${
+      consent.user?.email ?? "(no email)"
     }`
   );
 
@@ -77,14 +79,16 @@ async function main(): Promise<void> {
 
   for (const candidate of revokeCandidates) {
     try {
-      console.log(`  📡 Tentando revogar usando ${candidate.source}: ${candidate.id}`);
+      console.log(
+        `  📡 Attempting to revoke using ${candidate.source}: ${candidate.id}`
+      );
       await revokeConsent(candidate.id);
       revokedWith = candidate.source;
       break;
     } catch (error) {
       lastError = error;
       console.error(
-        `  ⚠️  Erro ao usar ${candidate.source}:`,
+        `  ⚠️  Error using ${candidate.source}:`,
         error instanceof Error ? error.message : error
       );
     }
@@ -92,17 +96,19 @@ async function main(): Promise<void> {
 
   if (!revokedWith) {
     if (!forceFlag) {
-      console.error("❌ Falha ao revogar consentimento via API:", lastError);
-      console.error("ℹ️  Rode com --force para apenas marcar REJECTED localmente.");
+      console.error("❌ Failed to revoke consent via API:", lastError);
+      console.error(
+        "ℹ️  Run with --force to only mark REJECTED locally."
+      );
       process.exit(1);
     }
     console.warn(
-      "⚠️  Revogação na API falhou, mas --force foi fornecido. Atualizando status local mesmo assim."
+      "⚠️  API revocation failed, but --force was provided. Updating local status anyway."
     );
   }
 
   console.log(
-    `✅ Requisição de revogação enviada à API do Open Finance (via ${revokedWith})`
+    `✅ Revocation request sent to Open Finance API (via ${revokedWith})`
   );
 
   try {
@@ -113,17 +119,17 @@ async function main(): Promise<void> {
         statusUpdateDateTime: new Date(),
       },
     });
-    console.log(`🗄️ Status atualizado para REJECTED no banco de dados`);
+    console.log("🗄️ Status updated to REJECTED in the database");
     console.log(
       `📝 Audit: consent ${consentId} marked REJECTED (revokedWith=${revokedWith ?? "none"})`
     );
   } catch (error) {
-    console.error("❌ Falha ao atualizar o status do consentimento:", error);
+    console.error("❌ Failed to update consent status:", error);
     process.exit(1);
   }
 }
 
 main().catch(error => {
-  console.error("❌ Erro inesperado:", error);
+  console.error("❌ Unexpected error:", error);
   process.exit(1);
 });

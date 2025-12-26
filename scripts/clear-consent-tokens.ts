@@ -27,27 +27,27 @@ async function main() {
   );
 
   if (dryRun) {
-    console.log("[dry-run] O script foi executado em modo de simulação.");
-    console.log(`  ℹ️  Tokens para o consent ${consentId} seriam limpos.`);
+    console.log("[dry-run] The script ran in simulation mode.");
+    console.log(`  ℹ️  Tokens for consent ${consentId} would be cleared.`);
     return;
   }
 
-  console.log(`\n🔄 Limpando tokens para consent: ${consentId}\n`);
+  console.log(`\n🔄 Clearing tokens for consent: ${consentId}\n`);
 
   try {
     const manager = openFinanceTokenManager.getInstance(consentId);
 
     // Force a token refresh by invalidating current token
-    console.log("🗑️ Invalidando token atual...");
+    console.log("🗑️ Invalidating current token...");
 
     // This will force a fresh token on next use
     await manager.forceRefresh();
 
-    console.log("✅ Tokens limpos com sucesso!");
+    console.log("✅ Tokens cleared successfully!");
     console.log(`📝 Audit: tokens cleared for consent ${consentId}`);
-    console.log("\n💡 Próxima sincronização irá gerar novos tokens.\n");
+    console.log("\n💡 Next sync will generate new tokens.\n");
   } catch (error) {
-    console.error("❌ Erro ao limpar tokens:");
+    console.error("❌ Error clearing tokens:");
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
   }

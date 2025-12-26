@@ -56,9 +56,9 @@ function validateEnvironment() {
 const missing = required.filter(key => !process.env[key]);
 
   if (missing.length > 0) {
-    console.error("❌ Erro: Variáveis de ambiente faltando:");
+    console.error("❌ Error: Missing environment variables:");
     missing.forEach(key => console.error(`   - ${key}`));
-    console.error("\n💡 Verifique seu arquivo .env\n");
+    console.error("\n💡 Check your .env file\n");
     process.exit(1);
   }
 }
@@ -114,17 +114,15 @@ async function handlePotentiallyUnhealthyConsent(
     "consent";
 
   console.log(
-    `  ⚠️ Consentimento ${label} (${consent.consentId}) está com fluxo de refresh token inválido durante ${context}.`
+    `  ⚠️ Consent ${label} (${consent.consentId}) has an invalid refresh token flow during ${context}.`
   );
 
   try {
     await revokeConsent(consent.consentId);
-    console.log(
-      `    📨 Consentimento ${label} revogado na API do Open Finance.`
-    );
+    console.log(`    📨 Consent ${label} revoked in the Open Finance API.`);
   } catch (revokeError) {
     console.error(
-      `    ❌ Falha ao revogar consentimento ${consent.consentId} via API:`,
+      `    ❌ Failed to revoke consent ${consent.consentId} via API:`,
       revokeError
     );
   }
@@ -137,10 +135,10 @@ async function handlePotentiallyUnhealthyConsent(
         statusUpdateDateTime: new Date(),
       },
     });
-    console.log(`    🗄️ Consentimento atualizado para REJECTED no banco de dados`);
+    console.log("    🗄️ Consent updated to REJECTED in the database");
   } catch (updateError) {
     console.error(
-      `    ❌ Não foi possível atualizar status do consentimento ${consent.consentId}:`,
+      `    ❌ Unable to update consent status ${consent.consentId}:`,
       updateError
     );
   }
@@ -182,7 +180,7 @@ async function syncConsents(
   cpf: string,
   userId: string
 ): Promise<{ synced: number; failed: number }> {
-  console.log(`\n📱 [1/6] Sincronizando conexões...`);
+  console.log("\n📱 [1/6] Syncing connections...");
 
   let apiConsents: ApiConsent[] = [];
   try {
@@ -265,8 +263,8 @@ async function syncConsents(
   const synced = results.filter(r => r !== null).length;
   const failed = results.filter(r => r === null).length;
 
-  console.log(`  ✅ ${synced} conexão(ões) sincronizada(s)`);
-  if (failed > 0) console.log(`  ⚠️  ${failed} falhou(aram)`);
+  console.log(`  ✅ ${synced} connection(s) synced`);
+  if (failed > 0) console.log(`  ⚠️  ${failed} failed`);
 
   return { synced, failed };
 }
@@ -282,14 +280,14 @@ async function syncAccounts(
   failed: number;
   accounts: SyncedAccount[];
 }> {
-  console.log(`\n🏦 [2/6] Sincronizando contas...`);
+  console.log("\n🏦 [2/6] Syncing accounts...");
 
   const approvedConsents = consents.filter(
     c => c.status === ConsentStatus.AUTHORISED
   );
 
   if (approvedConsents.length === 0) {
-    console.log(`  ⚠️  Nenhuma conexão autorizada encontrada`);
+    console.log("  ⚠️  No authorized connections found");
     return { synced: 0, failed: 0, accounts: [] };
   }
 
@@ -384,7 +382,7 @@ async function syncAccounts(
       await handlePotentiallyUnhealthyConsent(
         consent,
         error,
-        "fetch de contas"
+        "account fetch"
       );
       console.error(
         `  ❌ Error fetching accounts for consent ${consent.consentId}:`,
@@ -394,8 +392,8 @@ async function syncAccounts(
     }
   }
 
-  console.log(`  ✅ ${totalSynced} conta(s) sincronizada(s)`);
-  if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} falhou(aram)`);
+  console.log(`  ✅ ${totalSynced} account(s) synced`);
+  if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} failed`);
 
   return { synced: totalSynced, failed: totalFailed, accounts: allAccounts };
 }
@@ -406,7 +404,7 @@ async function syncAccounts(
 async function syncAccountTransactions(
   accounts: SyncedAccount[]
 ): Promise<{ synced: number; failed: number }> {
-  console.log(`\n💳 [3/6] Sincronizando transações de contas...`);
+  console.log("\n💳 [3/6] Syncing account transactions...");
 
   let totalSynced = 0;
   let totalFailed = 0;
@@ -531,8 +529,8 @@ async function syncAccountTransactions(
     }
   }
 
-  console.log(`  ✅ ${totalSynced} transação(ões) sincronizada(s)`);
-  if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} falhou(aram)`);
+  console.log(`  ✅ ${totalSynced} transaction(s) synced`);
+  if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} failed`);
 
   return { synced: totalSynced, failed: totalFailed };
 }
@@ -548,14 +546,14 @@ async function syncCreditCards(
   failed: number;
   creditCards: SyncedCreditCard[];
 }> {
-  console.log(`\n💳 [4/6] Sincronizando cartões de crédito...`);
+  console.log("\n💳 [4/6] Syncing credit cards...");
 
   const approvedConsents = consents.filter(
     c => c.status === ConsentStatus.AUTHORISED
   );
 
   if (approvedConsents.length === 0) {
-    console.log(`  ⚠️  Nenhuma conexão autorizada encontrada`);
+    console.log("  ⚠️  No authorized connections found");
     return { synced: 0, failed: 0, creditCards: [] };
   }
 
@@ -665,7 +663,7 @@ async function syncCreditCards(
       await handlePotentiallyUnhealthyConsent(
         consent,
         error,
-        "fetch de cartões"
+        "credit card fetch"
       );
       console.error(
         `  ❌ Error fetching credit cards for consent ${consent.consentId}:`,
@@ -675,8 +673,8 @@ async function syncCreditCards(
     }
   }
 
-  console.log(`  ✅ ${totalSynced} cartão(ões) sincronizado(s)`);
-  if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} falhou(aram)`);
+  console.log(`  ✅ ${totalSynced} card(s) synced`);
+  if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} failed`);
 
   return {
     synced: totalSynced,
@@ -691,7 +689,7 @@ async function syncCreditCards(
 async function syncCreditCardBills(
   creditCards: SyncedCreditCard[]
 ): Promise<{ synced: number; failed: number }> {
-  console.log(`\n📄 [4.5/6] Sincronizando faturas de cartão...`);
+  console.log("\n📄 [4.5/6] Syncing card bills...");
 
   let totalSynced = 0;
   let totalFailed = 0;
@@ -754,8 +752,8 @@ async function syncCreditCardBills(
     }
   }
 
-  console.log(`  ✅ ${totalSynced} fatura(s) sincronizada(s)`);
-  if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} falhou(aram)`);
+  console.log(`  ✅ ${totalSynced} bill(s) synced`);
+  if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} failed`);
 
   return { synced: totalSynced, failed: totalFailed };
 }
@@ -766,7 +764,7 @@ async function syncCreditCardBills(
 async function syncCreditCardTransactions(
   creditCards: SyncedCreditCard[]
 ): Promise<{ synced: number; failed: number }> {
-  console.log(`\n💳 [5/6] Sincronizando transações de cartão...`);
+  console.log("\n💳 [5/6] Syncing card transactions...");
 
   let totalSynced = 0;
   let totalFailed = 0;
@@ -911,8 +909,8 @@ async function syncCreditCardTransactions(
     }
   }
 
-  console.log(`  ✅ ${totalSynced} transação(ões) de cartão sincronizada(s)`);
-  if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} falhou(aram)`);
+  console.log(`  ✅ ${totalSynced} card transaction(s) synced`);
+  if (totalFailed > 0) console.log(`  ⚠️  ${totalFailed} failed`);
 
   return { synced: totalSynced, failed: totalFailed };
 }
@@ -957,7 +955,7 @@ async function main() {
 
   try {
     // Find user by ID or email
-    console.log(`🔍 Buscando usuário: ${userIdOrEmail}`);
+    console.log(`🔍 Fetching user: ${userIdOrEmail}`);
 
     // Try to find by ID first, then by email
     let user = await prisma.user.findUnique({
@@ -972,18 +970,18 @@ async function main() {
     }
 
     if (!user) {
-      console.error(`❌ Usuário não encontrado: ${userIdOrEmail}`);
-      console.error(`   Tentou buscar por ID e email`);
+      console.error(`❌ User not found: ${userIdOrEmail}`);
+      console.error("   Tried searching by ID and email");
       process.exit(1);
     }
 
-    console.log(`✅ Encontrado: ${user.name} (${user.email})`);
+    console.log(`✅ Found: ${user.name} (${user.email})`);
     console.log(`   ID: ${user.id}`);
 
     // Get user CPF
     const cpf = user.cpf?.replace(/\D/g, "");
     if (!cpf) {
-      console.log("⚠️  Usuário não possui CPF registrado");
+      console.log("⚠️  User does not have a CPF registered");
       process.exit(0);
     }
 
@@ -1015,7 +1013,7 @@ async function main() {
       );
     } else {
       console.log(
-        `\n💳 [3/6] Pulando transações de contas (nenhuma conta encontrada)`
+        "\n💳 [3/6] Skipping account transactions (no accounts found)"
       );
     }
 
@@ -1032,7 +1030,7 @@ async function main() {
         creditCardsResult.creditCards
       );
     } else {
-      console.log(`\n📄 [4.5/6] Pulando faturas (nenhum cartão encontrado)`);
+      console.log("\n📄 [4.5/6] Skipping bills (no cards found)");
     }
 
     // 5. Sync credit card transactions
@@ -1041,14 +1039,12 @@ async function main() {
         creditCardsResult.creditCards
       );
     } else {
-      console.log(
-        `\n💳 [5/6] Pulando transações de cartão (nenhum cartão encontrado)`
-      );
+      console.log("\n💳 [5/6] Skipping card transactions (no cards found)");
     }
 
     // 6. Sync unified transactions
     if (!skipUnified) {
-      console.log(`\n🔄 [6/6] Sincronizando transações unificadas...`);
+      console.log("\n🔄 [6/6] Syncing unified transactions...");
       try {
         const result = await syncNewUnifiedTransactionsWithoutCategories(
           user.id
@@ -1061,26 +1057,26 @@ async function main() {
         };
 
         console.log(
-          `  ✅ ${result.totalProcessed} transação(ões) unificada(s) processada(s)`
+          `  ✅ ${result.totalProcessed} unified transaction(s) processed`
         );
 
         // Trigger categorization job if needed and not skipped
         if (result.needsCategorization && !skipCategorize) {
           console.log(
-            `  🤖 Enfileirando job de categorização para ${result.uncategorizedCount} transação(ões)...`
+            `  🤖 Enqueuing categorization job for ${result.uncategorizedCount} transaction(s)...`
           );
           await inngest.send({
             name: "transaction/categorize.requested",
             data: { userId: user.id },
           });
-          console.log(`  📤 Job de categorização enfileirado com sucesso`);
+          console.log("  📤 Categorization job enqueued successfully");
         }
       } catch (error) {
-        console.error(`  ❌ Erro ao sincronizar transações unificadas:`, error);
+        console.error("  ❌ Error syncing unified transactions:", error);
       }
     } else {
       console.log(
-        `\n🔄 [6/6] Pulando sincronização de transações unificadas (--skip-unified)`
+        "\n🔄 [6/6] Skipping unified transaction sync (--skip-unified)"
       );
     }
 
@@ -1095,43 +1091,43 @@ async function main() {
       "╚════════════════════════════════════════════════════════════════╝\n"
     );
 
-    console.log(`👤 Usuário:                ${user.name}`);
+    console.log(`👤 User:                   ${user.name}`);
     console.log(`📧 Email:                  ${user.email}`);
     console.log(`📱 CPF:                    ${cpf}\n`);
 
     console.log(
-      `📱 Conexões:               ${stats.consents.synced} ✅  ${stats.consents.failed} ❌`
+      `📱 Connections:            ${stats.consents.synced} ✅  ${stats.consents.failed} ❌`
     );
     console.log(
-      `🏦 Contas:                 ${stats.accounts.synced} ✅  ${stats.accounts.failed} ❌`
+      `🏦 Accounts:               ${stats.accounts.synced} ✅  ${stats.accounts.failed} ❌`
     );
     console.log(
-      `💰 Transações (contas):    ${stats.accountTransactions.synced} ✅  ${stats.accountTransactions.failed} ❌`
+      `💰 Transactions (accounts): ${stats.accountTransactions.synced} ✅  ${stats.accountTransactions.failed} ❌`
     );
     console.log(
-      `💳 Cartões:                ${stats.creditCards.synced} ✅  ${stats.creditCards.failed} ❌`
+      `💳 Cards:                  ${stats.creditCards.synced} ✅  ${stats.creditCards.failed} ❌`
     );
     console.log(
-      `📄 Faturas:                ${stats.creditCardBills.synced} ✅  ${stats.creditCardBills.failed} ❌`
+      `📄 Bills:                  ${stats.creditCardBills.synced} ✅  ${stats.creditCardBills.failed} ❌`
     );
     console.log(
-      `💳 Transações (cartões):   ${stats.creditCardTransactions.synced} ✅  ${stats.creditCardTransactions.failed} ❌`
+      `💳 Transactions (cards):   ${stats.creditCardTransactions.synced} ✅  ${stats.creditCardTransactions.failed} ❌`
     );
 
     if (!skipUnified) {
       console.log(
-        `🔄 Transações unificadas:  ${stats.unifiedTransactions.synced} ✅`
+        `🔄 Unified transactions:   ${stats.unifiedTransactions.synced} ✅`
       );
       if (stats.unifiedTransactions.categorizing > 0) {
         console.log(
-          `🤖 Categorizando:          ${stats.unifiedTransactions.categorizing} transações`
+          `🤖 Categorizing:           ${stats.unifiedTransactions.categorizing} transactions`
         );
       }
     }
 
-    console.log("\n✨ Sincronização completa!\n");
+    console.log("\n✨ Sync complete!\n");
   } catch (error) {
-    console.error("\n❌ Erro durante sincronização:");
+    console.error("\n❌ Error during sync:");
     console.error(error instanceof Error ? error.message : String(error));
     if (error instanceof Error && error.stack) {
       console.error("\nStack trace:");

@@ -145,11 +145,11 @@ export async function categorizeTransaction(
     // ========== VERBOSE LOG: Transação pulada ==========
     if (verbose) {
       const reason = tx.isInvestment
-        ? "investimento"
+        ? "investment"
         : tx.sameHolder
-          ? "mesma titular"
-          : "pgto fatura";
-      console.log(`⏭️  Pulado [${reason}]: ${tx.transactionName}`);
+          ? "same holder"
+          : "bill payment";
+      console.log(`⏭️  Skipped [${reason}]: ${tx.transactionName}`);
     }
     // ===================================================
 
@@ -199,7 +199,7 @@ export async function categorizeTransaction(
   // ========== VERBOSE LOG: Chamada LLM ==========
   if (verbose) {
     console.log(
-      `🤖 LLM #${stats.llmCalls}: Categorizando "${tx.transactionName}"...`
+      `🤖 LLM #${stats.llmCalls}: Categorizing "${tx.transactionName}"...`
     );
   }
   // ==============================================
@@ -235,7 +235,7 @@ export async function categorizeTransaction(
   // ========== VERBOSE LOG: Resultado da categorização ==========
   if (verbose && category) {
     console.log(
-      `   ✓ [${tx.sourceType}/${tx.creditDebitType}] Categorizado como: ${category}`
+      `   ✓ [${tx.sourceType}/${tx.creditDebitType}] Categorized as: ${category}`
     );
   }
   // ==============================================================
@@ -319,7 +319,9 @@ export async function categorizeTransactionsBatch(
   );
 
   if (verbose && cacheMap.size > 0) {
-    console.log(`📦 Cache batch lookup: ${cacheMap.size} categorias encontradas`);
+    console.log(
+      `📦 Cache batch lookup: ${cacheMap.size} categories found`
+    );
   }
 
   // Array para acumular novas categorias que serão salvas em batch no final
@@ -335,10 +337,10 @@ export async function categorizeTransactionsBatch(
   // ========== VERBOSE LOG: Cabeçalho inicial ==========
   if (verbose) {
     console.log("\n" + "=".repeat(80));
-    console.log(`🏷️  INICIANDO CATEGORIZAÇÃO DE ${stats.total} TRANSAÇÕES`);
+    console.log(`🏷️  STARTING CATEGORIZATION OF ${stats.total} TRANSACTIONS`);
     console.log("=".repeat(80) + "\n");
   } else {
-    console.log(`🏷️ Categorizando ${stats.total} transações...`);
+    console.log(`🏷️ Categorizing ${stats.total} transactions...`);
   }
   // ====================================================
 
@@ -350,7 +352,7 @@ export async function categorizeTransactionsBatch(
     // ========== VERBOSE LOG: Cabeçalho do lote ==========
     if (verbose) {
       console.log(
-        `\n📦 LOTE ${batchNumber}/${totalBatches} (${batch.length} transações)`
+        `\n📦 BATCH ${batchNumber}/${totalBatches} (${batch.length} transactions)`
       );
       console.log("-".repeat(80));
     }
@@ -409,13 +411,13 @@ export async function categorizeTransactionsBatch(
 
       console.log("-".repeat(80));
       console.log(
-        `📊 PROGRESSO: ${stats.processed}/${stats.total} (${progress}%)`
+        `📊 PROGRESS: ${stats.processed}/${stats.total} (${progress}%)`
       );
       console.log(
-        `   ⏭️  Puladas: ${stats.skipped} | ✅ Cache: ${stats.cacheHits} | 🤖 LLM: ${stats.llmCalls}`
+        `   ⏭️  Skipped: ${stats.skipped} | ✅ Cache: ${stats.cacheHits} | 🤖 LLM: ${stats.llmCalls}`
       );
       console.log(
-        `   ⏱️  Tempo: ${elapsed}s decorrido | ~${remaining}s restante`
+        `   ⏱️  Time: ${elapsed}s elapsed | ~${remaining}s remaining`
       );
     }
     // ====================================================
@@ -428,7 +430,9 @@ export async function categorizeTransactionsBatch(
       skipDuplicates: true,
     });
     if (verbose) {
-      console.log(`💾 ${newCacheEntries.length} novas categorias salvas no cache`);
+      console.log(
+        `💾 ${newCacheEntries.length} new categories saved to cache`
+      );
     }
   }
   // =======================================================================================
@@ -444,29 +448,29 @@ export async function categorizeTransactionsBatch(
   // ========== VERBOSE LOG: Resumo final detalhado ==========
   if (verbose) {
     console.log("\n" + "=".repeat(80));
-    console.log("✅ CATEGORIZAÇÃO COMPLETA!");
+    console.log("✅ CATEGORIZATION COMPLETE!");
     console.log("=".repeat(80));
-    console.log(`📊 ESTATÍSTICAS FINAIS:`);
-    console.log(`   Total processadas:    ${stats.total}`);
+    console.log("📊 FINAL STATS:");
+    console.log(`   Total processed:      ${stats.total}`);
     console.log(
-      `   Puladas:              ${stats.skipped} (${Math.round((stats.skipped / stats.total) * 100)}%)`
+      `   Skipped:              ${stats.skipped} (${Math.round((stats.skipped / stats.total) * 100)}%)`
     );
-    console.log(`   Categorizadas:        ${categorizableCount}`);
+    console.log(`   Categorized:          ${categorizableCount}`);
     console.log(
-      `   Cache hits:           ${stats.cacheHits} (${cacheRate}% de aproveitamento)`
+      `   Cache hits:           ${stats.cacheHits} (${cacheRate}% hit rate)`
     );
-    console.log(`   Chamadas LLM novas:   ${stats.llmCalls}`);
+    console.log(`   New LLM calls:         ${stats.llmCalls}`);
     console.log(
-      `   Tempo total:          ${totalTime}s (${Math.floor(totalTime / 60)}min ${totalTime % 60}s)`
+      `   Total time:           ${totalTime}s (${Math.floor(totalTime / 60)}min ${totalTime % 60}s)`
     );
     console.log(
-      `   Média por transação:  ${(totalTime / stats.total).toFixed(2)}s`
+      `   Avg per transaction:  ${(totalTime / stats.total).toFixed(2)}s`
     );
     console.log("=".repeat(80) + "\n");
   } else {
     // Log compacto para produção/cron
     console.log(
-      `✅ Categorização completa: ${stats.llmCalls} LLM calls, ${stats.cacheHits} cache hits (${cacheRate}%), ${totalTime}s`
+      `✅ Categorization complete: ${stats.llmCalls} LLM calls, ${stats.cacheHits} cache hits (${cacheRate}%), ${totalTime}s`
     );
   }
   // =========================================================

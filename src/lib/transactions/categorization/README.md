@@ -16,7 +16,7 @@ const result = await categorizeTransactionsBatch(transactions, {
 });
 
 console.log("Categorias:", result.categoryMap);
-console.log("Estatísticas:", result.stats);
+console.log("Stats:", result.stats);
 ```
 
 **Saída:**

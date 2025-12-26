@@ -78,7 +78,7 @@ export default function MCCategorizationPage() {
       setMappings(mappingsArray);
       setStats(statsData);
     } catch (error) {
-      console.error("Erro ao carregar dados:", error);
+      console.error("Error loading data:", error);
     } finally {
       setLoading(false);
     }
@@ -108,7 +108,7 @@ export default function MCCategorizationPage() {
 
       setMappings(mappingsArray);
     } catch (error) {
-      console.error("Erro ao carregar mappings por aba:", error);
+      console.error("Error loading mappings by tab:", error);
     }
   }, [activeTab]);
 
