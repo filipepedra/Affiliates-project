@@ -31,8 +31,8 @@ export function MonthStartSettings({ onClose }: MonthStartSettingsProps) {
       });
       return response.data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user"] });
+    onSuccess: (updatedUser) => {
+      queryClient.setQueryData(["user"], updatedUser);
       queryClient.invalidateQueries({ queryKey: ["unified-transactions"] });
       toast.success("Configuração salva com sucesso!");
       onClose?.();
@@ -82,4 +82,3 @@ export function MonthStartSettings({ onClose }: MonthStartSettingsProps) {
     </div>
   );
 }
-
