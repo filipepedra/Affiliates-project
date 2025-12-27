@@ -4,14 +4,14 @@ This plan is a living document. The sections "Progress", "Surprises & Discoverie
 
 ## Purpose / Big Picture
 
-After this work, a user can start the couples expense splitting flow from the home menu, see their groups, open a specific group, and mark eligible transactions from the last 30 days to split 50/50 with their partner. The user will see screens that closely match Figma, can add expenses through a drawer (a sliding panel) with multi-selection, and can undo splits. The result is verifiable by visiting http://localhost:3000/, opening the avatar menu to access "Dividir gastos", listing groups at /grupos, and viewing splits at /grupos/[groupId]/gastos with a working drawer and analytics events emitted.
+After this work, a user can start the couples expense splitting flow from the home menu, see their groups, open a specific group, and mark eligible transactions from the last 30 days to split 50/50 with their partner. The user will see screens that closely match Figma, can add expenses through a drawer (a sliding panel) with multi-selection, and can undo splits. The result is verifiable by visiting http://localhost:3000/, opening the avatar menu to access "Dividir gastos", listing groups at /dividir-gastos, and viewing splits at /dividir-gastos/[groupId]/gastos with a working drawer and analytics events emitted.
 
 ## Progress
 
 - [x] (2025-12-21 18:00Z) Initial plan created and saved at .agents/plans/couples-frontend-v1.md.
 - [x] (2025-12-21 19:10Z) Update /api/unified-transactions backend to support 30-day and eligibility filters.
 - [x] (2025-12-21 19:10Z) Create API wrappers and React Query hooks for groups, splits, and eligible transactions.
-- [x] (2025-12-21 19:10Z) Implement /grupos and /grupos/[groupId]/gastos screens following Figma.
+- [x] (2025-12-21 19:10Z) Implement /dividir-gastos and /dividir-gastos/[groupId]/gastos screens following Figma.
 - [x] (2025-12-21 19:10Z) Add the "Dividir gastos" item to the avatar menu on home.
 - [x] (2025-12-21 19:10Z) Integrate analytics (Segment + PostHog) with centralized event names.
 - [x] (2025-12-21 19:35Z) Manually validate the end-to-end flow (via chrome-devtools MCP). Tests not run yet.
@@ -60,8 +60,8 @@ This repository is a Next.js (App Router) app with React 18, TypeScript, and Pri
 "Unified transactions" are unified banking transactions stored in the database and served by src/app/api/unified-transactions/route.ts and the logic in src/lib/unified-transactions.ts. A "drawer" is the shadcn/ui sliding panel component (src/components/ui/drawer.tsx). Existing shadcn components live in src/components/ui and must be used without editing shared base components. The home avatar menu lives in src/components/user-nav.tsx.
 
 The screens to implement are:
-- /grupos (list of the user's groups with Figma empty state).
-- /grupos/[groupId]/gastos (list of group splits and a drawer for selecting eligible transactions, with a success state).
+- /dividir-gastos (list of the user's groups with Figma empty state).
+- /dividir-gastos/[groupId]/gastos (list of group splits and a drawer for selecting eligible transactions, with a success state).
 
 Layouts must be as close to the Figma references as possible. The design references are the nodes provided by the user (home menu, group list, split list, drawer, success state). Use the shadcn MCP if you need component composition guidance.
 
@@ -71,11 +71,11 @@ This section describes the screens with direct Figma references so the layout ca
 
 - Screen 1 (Home, avatar menu): add the "Dividir gastos" item to the menu. Reference: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-128&m=dev
 
-- Screen 2 (/grupos): list of user groups.
+- Screen 2 (/dividir-gastos): list of user groups.
   Empty state: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=2749-12466&m=dev
   Example with "casal" group listed: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-521&m=dev
 
-- Screen 3 (/grupos/[groupId]/gastos): list of shared expenses for the group.
+- Screen 3 (/dividir-gastos/[groupId]/gastos): list of shared expenses for the group.
   Empty state: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-95&m=dev
   Example with expenses: https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-6&m=dev and https://www.figma.com/design/fT9MXTJqsXI8UOgAQQb5KB/Prot%C3%B3tipo?node-id=3045-133&m=dev
 
@@ -92,8 +92,8 @@ The diagram below summarizes the feature flow. Use it only as a visual guide for
 
 ```
     flowchart LR
-        A[Home: avatar menu] -->|"Dividir gastos"| B[/grupos]
-        B --> C[/grupos/{groupId}/gastos]
+        A[Home: avatar menu] -->|"Dividir gastos"| B[/dividir-gastos]
+        B --> C[/dividir-gastos/{groupId}/gastos]
         C --> D[Drawer: select transactions]
         D -->|GET| E[/api/unified-transactions view=transactions&type=DEBITO&days=30&eligibleOnly=1]
         C -->|GET| F[/api/transaction-splits?groupId=...]
@@ -135,9 +135,9 @@ First, update the /api/unified-transactions backend to accept two new query para
 
 Next, create wrappers in src/lib/api.ts and hooks in src/hooks to list groups, load group details, list splits by group, create a split, delete a split, and fetch eligible transactions for the drawer. These hooks should use React Query and follow the pattern of existing hooks, including cache invalidation after mutations.
 
-Then, implement the UI in two new pages: src/app/grupos/page.tsx and src/app/grupos/[groupId]/gastos/page.tsx. Both should be Client Components because they use hooks. The /grupos page must render the Figma empty state when there are no groups. The /grupos/[groupId]/gastos page should show a header with group info, a list of splits, and an "Adicionar gastos" button that opens the drawer. The drawer must list eligible transactions from the last 30 days with checkbox multi-select and no "Select all". The "Dividir selecionados" button is disabled until there is a selection. When the user confirms, the app must create splits sequentially and stop on the first failure, showing an error toast and keeping selection. When all splits succeed, replace the drawer content with the Figma success state; the user can close by clicking outside. When undoing a split, open an AlertDialog confirmation and call DELETE /api/transaction-splits/{splitId} with cache invalidation.
+Then, implement the UI in two new pages: src/app/dividir-gastos/page.tsx and src/app/dividir-gastos/[groupId]/gastos/page.tsx. Both should be Client Components because they use hooks. The /dividir-gastos page must render the Figma empty state when there are no groups. The /dividir-gastos/[groupId]/gastos page should show a header with group info, a list of splits, and an "Adicionar gastos" button that opens the drawer. The drawer must list eligible transactions from the last 30 days with checkbox multi-select and no "Select all". The "Dividir selecionados" button is disabled until there is a selection. When the user confirms, the app must create splits sequentially and stop on the first failure, showing an error toast and keeping selection. When all splits succeed, replace the drawer content with the Figma success state; the user can close by clicking outside. When undoing a split, open an AlertDialog confirmation and call DELETE /api/transaction-splits/{splitId} with cache invalidation.
 
-Finally, add the "Dividir gastos" item to the avatar menu in src/components/user-nav.tsx pointing to /grupos. Integrate analytics (Segment and PostHog) with centralized event constants, ensuring no sensitive PII is sent. Manually validate the flow and run lint, typecheck, and relevant tests.
+Finally, add the "Dividir gastos" item to the avatar menu in src/components/user-nav.tsx pointing to /dividir-gastos. Integrate analytics (Segment and PostHog) with centralized event constants, ensuring no sensitive PII is sent. Manually validate the flow and run lint, typecheck, and relevant tests.
 
 ## Concrete Steps
 
@@ -169,13 +169,13 @@ Work in `<repo_root>/couples-v1`.
    - Create src/lib/expense-splitting/group-icons.ts with a string -> Lucide icon map and Users fallback.
    - Proposed short map: home, heart, users, baby, pet, travel, food, shopping, car, plane.
 
-4) Implement /grupos.
-   - Create src/app/grupos/page.tsx.
+4) Implement /dividir-gastos.
+   - Create src/app/dividir-gastos/page.tsx.
    - Render group list and Figma empty state.
-   - Each group links to /grupos/[groupId]/gastos.
+   - Each group links to /dividir-gastos/[groupId]/gastos.
 
-5) Implement /grupos/[groupId]/gastos.
-   - Create src/app/grupos/[groupId]/gastos/page.tsx.
+5) Implement /dividir-gastos/[groupId]/gastos.
+   - Create src/app/dividir-gastos/[groupId]/gastos/page.tsx.
    - Fetch group data to display name and members.
    - Fetch splits and render cards/rows per Figma, including an Undo action with AlertDialog.
    - Implement the "Adicionar gastos" drawer with eligible transactions (last 30 days), checkbox multi-select, and "Dividir selecionados".
@@ -201,11 +201,11 @@ Start the server and validate the end-to-end behavior.
 
     npm run dev
 
-- Visit http://localhost:3000/ and open the avatar menu. Expected: "Dividir gastos" appears and navigates to /grupos.
-- In /grupos:
+- Visit http://localhost:3000/ and open the avatar menu. Expected: "Dividir gastos" appears and navigates to /dividir-gastos.
+- In /dividir-gastos:
   - If there are no groups: the Figma empty state appears.
   - If there are groups: list with icon, name, and CTA to open the group.
-- In /grupos/[groupId]/gastos:
+- In /dividir-gastos/[groupId]/gastos:
   - The split list appears with an Undo action that asks for confirmation and removes the split after confirming.
   - The "Adicionar gastos" button opens the drawer with eligible transactions from the last 30 days.
   - Selecting multiple transactions and clicking "Dividir selecionados" creates 50/50 splits; on success, the drawer shows the Figma success state.
@@ -276,3 +276,4 @@ Plan Change Note: Added the “Figma”, “Diagram”, and “Analytics” sect
 Plan Change Note: Translated the plan to English 2025-12-21 / Codex.
 Plan Change Note: Updated progress checklist to reflect completed implementation steps. 2025-12-21 / Codex.
 Plan Change Note: Recorded MCP manual validation completion and noted the 409 conflict behavior in Surprises. 2025-12-21 / Codex.
+Plan Change Note: Updated route references from /grupos to /dividir-gastos after the app route change. 2025-12-27 / Codex.
