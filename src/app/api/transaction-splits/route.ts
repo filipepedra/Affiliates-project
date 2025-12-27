@@ -11,6 +11,7 @@ import {
   TransactionSplitEligibilityError,
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
+import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 
 const SPLIT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const SPLIT_RATE_LIMIT_MAX = 20;
@@ -26,7 +27,10 @@ export async function GET(request: NextRequest) {
   const groupId = searchParams.get("groupId") ?? undefined;
 
   // Pagination parameters
-  const limit = Math.min(parseInt(searchParams.get("limit") ?? "20", 10), 100);
+  const limit = Math.min(
+    Math.max(1, parseInt(searchParams.get("limit") ?? "20", 10) || 20),
+    100
+  );
   const cursor = searchParams.get("cursor") ?? undefined;
 
   const splits = await prisma.transactionSplit.findMany({
@@ -121,14 +125,22 @@ export async function POST(request: Request) {
 
   if (existingSplit) {
     return NextResponse.json(
-      { success: false, error: "Split já existe para essa transação" },
+      {
+        success: false,
+        error: "Split já existe para essa transação",
+        code: EXPENSE_SPLIT_ERROR_CODES.splitExists,
+      },
       { status: 409 }
     );
   }
 
   if (!transaction) {
     return NextResponse.json(
-      { success: false, error: "Transação não encontrada" },
+      {
+        success: false,
+        error: "Transação não encontrada",
+        code: EXPENSE_SPLIT_ERROR_CODES.transactionNotFound,
+      },
       { status: 404 }
     );
   }
@@ -139,7 +151,11 @@ export async function POST(request: Request) {
       userId: user.id,
     });
     return NextResponse.json(
-      { success: false, error: "Grupo não encontrado" },
+      {
+        success: false,
+        error: "Grupo não encontrado",
+        code: EXPENSE_SPLIT_ERROR_CODES.groupNotFound,
+      },
       { status: 404 }
     );
   }
@@ -150,7 +166,11 @@ export async function POST(request: Request) {
       userId: user.id,
     });
     return NextResponse.json(
-      { success: false, error: "Sem permissão" },
+      {
+        success: false,
+        error: "Sem permissão",
+        code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
+      },
       { status: 403 }
     );
   }
@@ -171,6 +191,7 @@ export async function POST(request: Request) {
       {
         success: false,
         error: "Limite de divisões atingido. Tente novamente em alguns minutos",
+        code: EXPENSE_SPLIT_ERROR_CODES.rateLimit,
       },
       { status: 429 }
     );
@@ -186,7 +207,11 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof TransactionSplitEligibilityError) {
       return NextResponse.json(
-        { success: false, error: error.message },
+        {
+          success: false,
+          error: error.message,
+          code: EXPENSE_SPLIT_ERROR_CODES.ineligibleTransaction,
+        },
         { status: 400 }
       );
     }
@@ -199,7 +224,11 @@ export async function POST(request: Request) {
 
   if (activeMembersCount < 2) {
     return NextResponse.json(
-      { success: false, error: "Grupo precisa de pelo menos 2 membros ativos" },
+      {
+        success: false,
+        error: "Grupo precisa de pelo menos 2 membros ativos",
+        code: EXPENSE_SPLIT_ERROR_CODES.insufficientMembers,
+      },
       { status: 400 }
     );
   }
@@ -216,7 +245,11 @@ export async function POST(request: Request) {
 
   if (groupMembers.length !== participants.length) {
     return NextResponse.json(
-      { success: false, error: "Participantes inválidos" },
+      {
+        success: false,
+        error: "Participantes inválidos",
+        code: EXPENSE_SPLIT_ERROR_CODES.invalidParticipants,
+      },
       { status: 400 }
     );
   }
@@ -235,7 +268,11 @@ export async function POST(request: Request) {
     const total = shareBps.reduce((sum, value) => sum + value, 0);
     if (total !== TOTAL_BASIS_POINTS) {
       return NextResponse.json(
-        { success: false, error: `A soma de shareBps deve ser ${TOTAL_BASIS_POINTS}` },
+        {
+          success: false,
+          error: `A soma de shareBps deve ser ${TOTAL_BASIS_POINTS}`,
+          code: EXPENSE_SPLIT_ERROR_CODES.invalidShareBps,
+        },
         { status: 400 }
       );
     }
@@ -290,7 +327,11 @@ export async function POST(request: Request) {
       error.code === "P2002"
     ) {
       return NextResponse.json(
-        { success: false, error: "Split já existe para essa transação" },
+        {
+          success: false,
+          error: "Split já existe para essa transação",
+          code: EXPENSE_SPLIT_ERROR_CODES.splitExists,
+        },
         { status: 409 }
       );
     }

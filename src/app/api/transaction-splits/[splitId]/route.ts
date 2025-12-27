@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
+import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 
 type RouteContext = { params: { splitId: string } };
 
@@ -41,7 +42,11 @@ export async function GET(_request: Request, { params }: RouteContext) {
 
   if (!split) {
     return NextResponse.json(
-      { success: false, error: "Split não encontrado" },
+      {
+        success: false,
+        error: "Split não encontrado",
+        code: EXPENSE_SPLIT_ERROR_CODES.splitNotFound,
+      },
       { status: 404 }
     );
   }
@@ -71,7 +76,11 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 
   if (!split) {
     return NextResponse.json(
-      { success: false, error: "Split não encontrado" },
+      {
+        success: false,
+        error: "Split não encontrado",
+        code: EXPENSE_SPLIT_ERROR_CODES.splitNotFound,
+      },
       { status: 404 }
     );
   }
@@ -86,7 +95,11 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
 
   if (!canVoid) {
     return NextResponse.json(
-      { success: false, error: "Sem permissão" },
+      {
+        success: false,
+        error: "Sem permissão",
+        code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
+      },
       { status: 403 }
     );
   }

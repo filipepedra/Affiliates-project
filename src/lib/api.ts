@@ -586,12 +586,41 @@ interface TransactionSplitsResponse {
   success: boolean;
   data: TransactionSplit[];
   error?: string;
+  code?: string;
 }
 
 interface TransactionSplitResponse {
   success: boolean;
   data: TransactionSplit;
   error?: string;
+  code?: string;
+}
+
+type ApiErrorResponse = {
+  error?: string;
+  code?: string;
+};
+
+type ApiError = Error & {
+  code?: string;
+  status?: number;
+};
+
+function buildApiError(message: string, code?: string, status?: number) {
+  const error = new Error(message) as ApiError;
+  error.code = code;
+  error.status = status;
+  return error;
+}
+
+function mapAxiosError(error: unknown): ApiError | null {
+  if (axios.isAxiosError<ApiErrorResponse>(error)) {
+    const message = error.response?.data?.error;
+    if (message) {
+      return buildApiError(message, error.response?.data?.code, error.response?.status);
+    }
+  }
+  return null;
 }
 
 interface EligibleTransactionsResponse {
@@ -636,24 +665,46 @@ export const createTransactionSplit = async (payload: {
   groupId: string;
   participants: { userId: string; shareBps: number }[];
 }): Promise<TransactionSplit> => {
-  const response = await api.post<TransactionSplitResponse>(
-    "/transaction-splits",
-    payload
-  );
-  if (!response.data.success) {
-    throw new Error(response.data.error || "Erro ao criar divisão");
+  try {
+    const response = await api.post<TransactionSplitResponse>(
+      "/transaction-splits",
+      payload
+    );
+    if (!response.data.success) {
+      throw buildApiError(
+        response.data.error || "Erro ao criar divisão",
+        response.data.code
+      );
+    }
+    return response.data.data;
+  } catch (error) {
+    const apiError = mapAxiosError(error);
+    if (apiError) {
+      throw apiError;
+    }
+    throw error;
   }
-  return response.data.data;
 };
 
 export const deleteTransactionSplit = async (splitId: string) => {
-  const response = await api.delete<TransactionSplitResponse>(
-    `/transaction-splits/${splitId}`
-  );
-  if (!response.data.success) {
-    throw new Error(response.data.error || "Erro ao desfazer divisão");
+  try {
+    const response = await api.delete<TransactionSplitResponse>(
+      `/transaction-splits/${splitId}`
+    );
+    if (!response.data.success) {
+      throw buildApiError(
+        response.data.error || "Erro ao desfazer divisão",
+        response.data.code
+      );
+    }
+    return response.data.data;
+  } catch (error) {
+    const apiError = mapAxiosError(error);
+    if (apiError) {
+      throw apiError;
+    }
+    throw error;
   }
-  return response.data.data;
 };
 
 export const getEligibleUnifiedTransactions = async (

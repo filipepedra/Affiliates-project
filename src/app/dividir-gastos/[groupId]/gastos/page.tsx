@@ -31,10 +31,34 @@ import {
   EXPENSE_SPLITTING_PROPERTIES,
 } from "@/lib/analytics/expense-splitting-events";
 import { trackEvent } from "@/lib/analytics";
+import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
 
-function classifyErrorKind(message: string): ErrorKind {
+function classifyErrorKind({
+  code,
+  message,
+}: {
+  code?: string;
+  message: string;
+}): ErrorKind {
+  switch (code) {
+    case EXPENSE_SPLIT_ERROR_CODES.splitExists:
+      return "conflict";
+    case EXPENSE_SPLIT_ERROR_CODES.transactionNotFound:
+    case EXPENSE_SPLIT_ERROR_CODES.groupNotFound:
+    case EXPENSE_SPLIT_ERROR_CODES.forbidden:
+    case EXPENSE_SPLIT_ERROR_CODES.rateLimit:
+    case EXPENSE_SPLIT_ERROR_CODES.ineligibleTransaction:
+    case EXPENSE_SPLIT_ERROR_CODES.insufficientMembers:
+    case EXPENSE_SPLIT_ERROR_CODES.invalidParticipants:
+    case EXPENSE_SPLIT_ERROR_CODES.invalidShareBps:
+    case EXPENSE_SPLIT_ERROR_CODES.splitNotFound:
+      return "validation";
+    default:
+      break;
+  }
+
   const normalized = message.toLowerCase();
   if (normalized.includes("já existe") || normalized.includes("existe")) {
     return "conflict";
@@ -224,7 +248,10 @@ function GroupExpensesPage() {
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Erro desconhecido";
-        const errorKind = classifyErrorKind(message);
+        const errorKind = classifyErrorKind({
+          code: (error as { code?: string }).code,
+          message,
+        });
 
         trackEvent(EXPENSE_SPLITTING_EVENTS.createFailed, {
           [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
@@ -311,7 +338,10 @@ function GroupExpensesPage() {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Erro desconhecido";
-      const errorKind = classifyErrorKind(message);
+      const errorKind = classifyErrorKind({
+        code: (error as { code?: string }).code,
+        message,
+      });
 
       Sentry.addBreadcrumb({
         category: "expense_splitting",

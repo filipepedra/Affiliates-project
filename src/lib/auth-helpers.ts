@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
 
 export async function requireUser() {
@@ -24,7 +25,11 @@ export async function requireUser() {
 
     return { user } as const;
   } catch (error) {
-    console.error("Error verifying session", error);
+    Sentry.captureException(error, {
+      tags: {
+        action: "require_user",
+      },
+    });
     return {
       error: new NextResponse("Erro de autenticação", { status: 401 }),
     } as const;
