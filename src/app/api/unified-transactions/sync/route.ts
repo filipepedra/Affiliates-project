@@ -61,7 +61,7 @@ export async function POST() {
       },
     });
   } catch (error) {
-    console.error("❌ API: Erro ao sincronizar transações unificadas:", error);
+    console.error("❌ API: Error syncing unified transactions:", error);
     return NextResponse.json(
       {
         success: false,

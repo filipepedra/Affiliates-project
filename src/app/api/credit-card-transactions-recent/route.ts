@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
     // Verificar autenticação
     const session = await auth();
     if (!session?.userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
 
     // Buscar usuário no banco
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (!dbUser) {
-      return new NextResponse("User not found", { status: 404 });
+      return new NextResponse("Usuário não encontrado", { status: 404 });
     }
 
     // Obter limite e userId da query string
@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
       count: simplifiedTransactions.length,
     });
   } catch (error) {
-    console.error("❌ Erro ao buscar transações recentes:", error);
+    console.error("❌ Error fetching recent transactions:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }

@@ -1,0 +1,97 @@
+# Frontend Components
+
+## EmptyState
+
+**Name**: `EmptyState`
+
+**Import**: `@/components/empty-state`
+
+**Parameters**
+
+- `icon` (ReactNode): Icon or emoji shown inside the circle.
+- `titleText` (string): Title text for the empty state.
+- `bodyText` (string): Supporting description text.
+- `ctaText` (string, optional): Call-to-action label.
+- `ctaFunction` (() => void, optional): Handler for the CTA button.
+
+**Usage**
+
+```tsx
+import { EmptyState } from "@/components/empty-state";
+
+<EmptyState
+  icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
+  titleText="Nenhum gasto dividido"
+  bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
+  ctaText="Adicionar gastos"
+  ctaFunction={() => setDrawerOpen(true)}
+/>;
+```
+
+## TitleHeader
+
+**Name**: `TitleHeader`
+
+**Import**: `@/components/title-header`
+
+**Parameters**
+
+- `titleText` (string): Title text for the header.
+- `backButtonFunction` (() => void, optional): Handler for the back button; when omitted, the button is hidden.
+
+**Usage**
+
+```tsx
+import { TitleHeader } from "@/components/title-header";
+
+<TitleHeader
+  titleText="Casal"
+  backButtonFunction={() => router.push("/dividir-gastos")}
+/>;
+```
+
+## BoxButton
+
+**Name**: `BoxButton`
+
+**Import**: `@/components/box-button`
+
+**Parameters**
+
+- `icon` (ReactNode): Icon element shown on the left.
+- `titleText` (string): Primary label text.
+- `secondaryText` (string, optional): Supporting text below the title.
+
+**Usage**
+
+```tsx
+import { BoxButton } from "@/components/box-button";
+import { Home } from "lucide-react";
+
+<BoxButton
+  icon={<Home className="h-6 w-6 text-muted-foreground" />}
+  titleText="Casal"
+  secondaryText="2 membros"
+/>;
+```
+
+## Layout
+
+**Name**: `Layout`
+
+**Import**: `@/components/layout`
+
+**Parameters**
+
+- `children` (ReactNode): Page content rendered inside the main layout container.
+- `showTellerButton` (boolean, optional): Controls whether the floating `TellerButton` is rendered (defaults to `true`).
+
+**Usage**
+
+```tsx
+import { Layout } from "@/components/layout";
+
+<Layout showTellerButton={false}>
+  <p>Conteúdo principal da tela.</p>
+</Layout>
+```

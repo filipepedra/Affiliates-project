@@ -123,7 +123,7 @@ export function useAccounts() {
       );
     },
     onError: (error: Error) => {
-      console.error("Erro ao sincronizar contas", error);
+      console.error("Error syncing accounts", error);
     },
   });
 
@@ -150,11 +150,11 @@ export function useAccounts() {
             acc => acc.id === accountId
           );
           if (!existingAccount) {
-            throw new Error("Account not found");
+            throw new Error("Conta não encontrada");
           }
           return {
             account: existingAccount,
-            message: "Rate limit: Using cached account data",
+            message: "Limite de taxa: usando dados da conta em cache",
           };
         }
       }

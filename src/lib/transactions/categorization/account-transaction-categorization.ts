@@ -97,7 +97,7 @@ TRANSAÇÃO DE CONTA:
 - CPF/CNPJ da parte: ${partieCnpjCpf}`;
 
     console.log(
-      "🧠 AccountDebitIdentifierGeneric: Analisando transação de conta (descrição, valor, horário, tipo)..."
+      "🧠 AccountDebitIdentifierGeneric: Analyzing account transaction (description, amount, time, type)..."
     );
 
     const response = await callLLM(reasoningPrompt);
@@ -107,21 +107,21 @@ TRANSAÇÃO DE CONTA:
 
       const parsed = JSON.parse(cleanResponse);
       console.log(
-        "✅ AccountDebitIdentifierGeneric reasoning parseado com sucesso:",
+        "✅ AccountDebitIdentifierGeneric reasoning parsed successfully:",
         parsed
       );
       return parsed;
     } catch (parseError) {
       console.error(
-        "❌ Erro no parse do JSON do AccountDebitIdentifierGeneric:",
+        "❌ Error parsing JSON for AccountDebitIdentifierGeneric:",
         parseError
       );
-      console.error("Resposta que falhou no parse:", response);
+      console.error("Response that failed to parse:", response);
       return undefined;
     }
   } catch (error) {
     console.error(
-      "❌ Erro na requisição do AccountDebitIdentifierGeneric:",
+      "❌ Error requesting AccountDebitIdentifierGeneric:",
       error
     );
     return undefined;
@@ -204,7 +204,7 @@ DADOS DA EMPRESA:
 ${empresaDataFormatted}`;
 
     console.log(
-      "🧠 AccountDebitIdentifierPJ: Analisando transação de conta com dados de empresa (razão social, CNAE, valor, horário, tipo)..."
+      "🧠 AccountDebitIdentifierPJ: Analyzing account transaction with company data (legal name, CNAE, amount, time, type)..."
     );
 
     const response = await callLLM(reasoningPrompt);
@@ -214,20 +214,20 @@ ${empresaDataFormatted}`;
 
       const parsed = JSON.parse(cleanResponse);
       console.log(
-        "✅ AccountDebitIdentifierPJ reasoning parseado com sucesso:",
+        "✅ AccountDebitIdentifierPJ reasoning parsed successfully:",
         parsed
       );
       return parsed;
     } catch (parseError) {
       console.error(
-        "❌ Erro no parse do JSON do AccountDebitIdentifierPJ:",
+        "❌ Error parsing JSON for AccountDebitIdentifierPJ:",
         parseError
       );
-      console.error("Resposta que falhou no parse:", response);
+      console.error("Response that failed to parse:", response);
       return undefined;
     }
   } catch (error) {
-    console.error("❌ Erro na requisição do AccountDebitIdentifierPJ:", error);
+    console.error("❌ Error requesting AccountDebitIdentifierPJ:", error);
     return undefined;
   }
 }
@@ -300,7 +300,7 @@ TRANSAÇÃO DE CRÉDITO:
 - CPF/CNPJ da parte: ${partieCnpjCpf}`;
 
     console.log(
-      "🧠 AccountCreditIdentifierGeneric: Analisando transação de RECEBIMENTO (crédito)..."
+      "🧠 AccountCreditIdentifierGeneric: Analyzing INCOMING (credit) transaction..."
     );
 
     const response = await callLLM(reasoningPrompt);
@@ -310,21 +310,21 @@ TRANSAÇÃO DE CRÉDITO:
 
       const parsed = JSON.parse(cleanResponse);
       console.log(
-        "✅ AccountCreditIdentifierGeneric reasoning parseado com sucesso:",
+        "✅ AccountCreditIdentifierGeneric reasoning parsed successfully:",
         parsed
       );
       return parsed;
     } catch (parseError) {
       console.error(
-        "❌ Erro no parse do JSON do AccountCreditIdentifierGeneric:",
+        "❌ Error parsing JSON for AccountCreditIdentifierGeneric:",
         parseError
       );
-      console.error("Resposta que falhou no parse:", response);
+      console.error("Response that failed to parse:", response);
       return undefined;
     }
   } catch (error) {
     console.error(
-      "❌ Erro na requisição do AccountCreditIdentifierGeneric:",
+      "❌ Error requesting AccountCreditIdentifierGeneric:",
       error
     );
     return undefined;
@@ -412,7 +412,7 @@ DADOS DA EMPRESA:
 ${empresaDataFormatted}`;
 
     console.log(
-      "🧠 AccountCreditIdentifierPJ: Analisando transação de RECEBIMENTO (crédito) com dados de empresa..."
+      "🧠 AccountCreditIdentifierPJ: Analyzing INCOMING (credit) transaction with company data..."
     );
 
     const response = await callLLM(reasoningPrompt);
@@ -422,20 +422,20 @@ ${empresaDataFormatted}`;
 
       const parsed = JSON.parse(cleanResponse);
       console.log(
-        "✅ AccountCreditIdentifierPJ reasoning parseado com sucesso:",
+        "✅ AccountCreditIdentifierPJ reasoning parsed successfully:",
         parsed
       );
       return parsed;
     } catch (parseError) {
       console.error(
-        "❌ Erro no parse do JSON do AccountCreditIdentifierPJ:",
+        "❌ Error parsing JSON for AccountCreditIdentifierPJ:",
         parseError
       );
-      console.error("Resposta que falhou no parse:", response);
+      console.error("Response that failed to parse:", response);
       return undefined;
     }
   } catch (error) {
-    console.error("❌ Erro na requisição do AccountCreditIdentifierPJ:", error);
+    console.error("❌ Error requesting AccountCreditIdentifierPJ:", error);
     return undefined;
   }
 }
@@ -462,7 +462,7 @@ async function accountDebitIdentifier(
     if (cleanCnpjCpf.length === 14) {
       // É CNPJ - usar accountDebitIdentifierPJ com dados da API Brasil
       console.log(
-        "🏢 CNPJ detectado, buscando dados da empresa via API Brasil..."
+        "🏢 CNPJ detected, fetching company data via Brasil API..."
       );
 
       try {
@@ -480,9 +480,9 @@ async function accountDebitIdentifier(
           empresaData
         );
       } catch (apiError) {
-        console.error("❌ Erro ao buscar dados da empresa:", apiError);
+        console.error("❌ Error fetching company data:", apiError);
         // Fallback para função genérica se API falhar
-        console.log("🔄 Fallback para accountDebitIdentifierGeneric...");
+        console.log("🔄 Fallback to accountDebitIdentifierGeneric...");
         return await accountDebitIdentifierGeneric(
           description,
           amount,
@@ -496,7 +496,7 @@ async function accountDebitIdentifier(
     } else {
       // É CPF ou não tem CNPJ/CPF - usar accountDebitIdentifierGeneric
       console.log(
-        "👤 CPF ou sem identificação, usando accountDebitIdentifierGeneric..."
+        "👤 CPF or missing ID, using accountDebitIdentifierGeneric..."
       );
       return await accountDebitIdentifierGeneric(
         description,
@@ -509,7 +509,7 @@ async function accountDebitIdentifier(
       );
     }
   } catch (error) {
-    console.error("❌ Erro na função accountDebitIdentifier:", error);
+    console.error("❌ Error in accountDebitIdentifier:", error);
     return undefined;
   }
 }
@@ -536,7 +536,7 @@ async function accountCreditIdentifier(
     if (cleanCnpjCpf.length === 14) {
       // É CNPJ - usar accountCreditIdentifierPJ com dados da API Brasil
       console.log(
-        "🏢 CNPJ detectado para transação de crédito, buscando dados da empresa via API Brasil..."
+        "🏢 CNPJ detected for credit transaction, fetching company data via Brasil API..."
       );
 
       try {
@@ -555,11 +555,11 @@ async function accountCreditIdentifier(
         );
       } catch (apiError) {
         console.error(
-          "❌ Erro ao buscar dados da empresa para transação de crédito:",
+          "❌ Error fetching company data for credit transaction:",
           apiError
         );
         // Fallback para função genérica se API falhar
-        console.log("🔄 Fallback para accountCreditIdentifierGeneric...");
+        console.log("🔄 Fallback to accountCreditIdentifierGeneric...");
         return await accountCreditIdentifierGeneric(
           description,
           amount,
@@ -573,7 +573,7 @@ async function accountCreditIdentifier(
     } else {
       // É CPF ou não tem CNPJ/CPF - usar accountCreditIdentifierGeneric
       console.log(
-        "👤 CPF ou sem identificação para transação de crédito, usando accountCreditIdentifierGeneric..."
+        "👤 CPF or missing ID for credit transaction, using accountCreditIdentifierGeneric..."
       );
       return await accountCreditIdentifierGeneric(
         description,
@@ -586,7 +586,7 @@ async function accountCreditIdentifier(
       );
     }
   } catch (error) {
-    console.error("❌ Erro na função accountCreditIdentifier:", error);
+    console.error("❌ Error in accountCreditIdentifier:", error);
     return undefined;
   }
 }
@@ -653,7 +653,7 @@ Analise esta transação e retorne APENAS um JSON válido no formato:
 CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
     console.log(
-      "🏷️ AccountDebitClassifier: Classificando transação de débito..."
+      "🏷️ AccountDebitClassifier: Classifying debit transaction..."
     );
 
     const response = await callLLM(classificationPrompt);
@@ -663,20 +663,20 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
       const parsed = JSON.parse(cleanResponse);
       console.log(
-        "✅ AccountDebitClassifier: Classificação parseada com sucesso:",
+        "✅ AccountDebitClassifier: Classification parsed successfully:",
         parsed
       );
       return parsed;
     } catch (parseError) {
       console.error(
-        "❌ Erro no parse do JSON do AccountDebitClassifier:",
+        "❌ Error parsing JSON for AccountDebitClassifier:",
         parseError
       );
-      console.error("Resposta que falhou no parse:", response);
+      console.error("Response that failed to parse:", response);
       return undefined;
     }
   } catch (error) {
-    console.error("❌ Erro na classificação da transação de débito:", error);
+    console.error("❌ Error classifying debit transaction:", error);
     return undefined;
   }
 }
@@ -745,7 +745,7 @@ Analise esta transação e retorne APENAS um JSON válido no formato:
 CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
     console.log(
-      "🏷️ AccountCreditClassifier: Classificando transação de crédito..."
+      "🏷️ AccountCreditClassifier: Classifying credit transaction..."
     );
 
     const response = await callLLM(classificationPrompt);
@@ -761,14 +761,14 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
       return parsed;
     } catch (parseError) {
       console.error(
-        "❌ Erro no parse do JSON do AccountCreditClassifier:",
+        "❌ Error parsing JSON for AccountCreditClassifier:",
         parseError
       );
-      console.error("Resposta que falhou no parse:", response);
+      console.error("Response that failed to parse:", response);
       return undefined;
     }
   } catch (error) {
-    console.error("❌ Erro na classificação da transação de crédito:", error);
+    console.error("❌ Error classifying credit transaction:", error);
     return undefined;
   }
 }
@@ -803,7 +803,7 @@ export async function accountIdentifier(
   decision_basis?: string;
 }> {
   console.log(
-    `🔍 AccountIdentifier: Analisando transação - Tipo: ${creditDebitType}`
+    `🔍 AccountIdentifier: Analyzing transaction - Type: ${creditDebitType}`
   );
 
   try {
@@ -862,11 +862,11 @@ export async function accountIdentifier(
         decision_basis: debitResult.decision_basis,
       };
     } else {
-      console.log("⚠️ AccountIdentifier: Tipo de transação desconhecido");
+      console.log("⚠️ AccountIdentifier: Unknown transaction type");
       return { result: undefined, type: "unknown" };
     }
   } catch (error) {
-    console.error("❌ AccountIdentifier: Erro ao processar transação:", error);
+    console.error("❌ AccountIdentifier: Error processing transaction:", error);
     return { result: undefined, type: "unknown" };
   }
 }
@@ -882,7 +882,7 @@ export async function accountClassifier(
   result: ClassificationResult | undefined;
   type: "debit" | "credit" | "unknown";
 }> {
-  console.log(`🏷️ AccountClassifier: Classificando - Tipo: ${creditDebitType}`);
+  console.log(`🏷️ AccountClassifier: Classifying - Type: ${creditDebitType}`);
 
   try {
     if (creditDebitType === "CREDITO") {
@@ -892,11 +892,11 @@ export async function accountClassifier(
       const result = await accountDebitClassifier(summaryText);
       return { result, type: "debit" };
     } else {
-      console.log("⚠️ AccountClassifier: Tipo de transação desconhecido");
+      console.log("⚠️ AccountClassifier: Unknown transaction type");
       return { result: undefined, type: "unknown" };
     }
   } catch (error) {
-    console.error("❌ AccountClassifier: Erro ao classificar:", error);
+    console.error("❌ AccountClassifier: Error classifying:", error);
     return { result: undefined, type: "unknown" };
   }
 }
@@ -944,7 +944,7 @@ export async function accountTransactionCategorization(
     );
 
     if (!identifierResult.result?.summary) {
-      console.error("❌ AccountIdentifier não retornou summary válido");
+      console.error("❌ AccountIdentifier did not return a valid summary");
       return undefined;
     }
 
@@ -959,14 +959,17 @@ export async function accountTransactionCategorization(
     );
 
     if (!classifierResult.result) {
-      console.error("❌ AccountClassifier não retornou resultado válido");
+      console.error("❌ AccountClassifier did not return a valid result");
       return undefined;
     }
 
-    console.log("✅ Categorização de conta completa:", classifierResult.result);
+    console.log(
+      "✅ Account categorization completed:",
+      classifierResult.result
+    );
     return classifierResult.result;
   } catch (error) {
-    console.error("❌ Erro na categorização da transação de conta:", error);
+    console.error("❌ Error categorizing account transaction:", error);
     return undefined;
   }
 }

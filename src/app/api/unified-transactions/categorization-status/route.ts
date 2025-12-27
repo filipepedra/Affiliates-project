@@ -7,7 +7,7 @@ export async function GET() {
     const { userId: clerkUserId } = await auth();
 
     if (!clerkUserId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
     }
 
     const user = await prisma.user.findUnique({
@@ -16,7 +16,7 @@ export async function GET() {
     });
 
     if (!user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return NextResponse.json({ error: "Usuário não encontrado" }, { status: 404 });
     }
 
     // Contar transações sem categoria que precisam de categorização
@@ -35,7 +35,7 @@ export async function GET() {
       uncategorizedCount,
     });
   } catch (error) {
-    console.error("Erro ao verificar status:", error);
+    console.error("Error checking status:", error);
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }

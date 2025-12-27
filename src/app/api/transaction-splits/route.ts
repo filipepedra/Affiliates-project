@@ -1,0 +1,345 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-helpers";
+import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
+import {
+  assertEligibleUnifiedTransaction,
+  calculateShareAmounts,
+  calculateShareBpsFromWeights,
+  toCents,
+  TransactionSplitEligibilityError,
+  TOTAL_BASIS_POINTS,
+} from "@/lib/transaction-splits";
+import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
+
+const SPLIT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const SPLIT_RATE_LIMIT_MAX = 20;
+
+export async function GET(request: NextRequest) {
+  const authResult = await requireUser();
+  if ("error" in authResult) {
+    return authResult.error;
+  }
+
+  const { user } = authResult;
+  const { searchParams } = new URL(request.url);
+  const groupId = searchParams.get("groupId") ?? undefined;
+
+  // Pagination parameters
+  const limit = Math.min(
+    Math.max(1, parseInt(searchParams.get("limit") ?? "20", 10) || 20),
+    100
+  );
+  const cursor = searchParams.get("cursor") ?? undefined;
+
+  const splits = await prisma.transactionSplit.findMany({
+    where: {
+      voidedAt: null,
+      ...(groupId ? { groupId } : {}),
+      group: {
+        members: {
+          some: { userId: user.id, status: "ACTIVE" },
+        },
+      },
+    },
+    include: {
+      group: { select: { id: true, name: true, icon: true } },
+      participants: {
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+        },
+      },
+      unifiedTransaction: {
+        select: {
+          id: true,
+          transactionName: true,
+          amount: true,
+          brazilianAmount: true,
+          currency: true,
+          transactionDateTime: true,
+          creditDebitType: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+    take: limit + 1, // Fetch one extra to determine if there are more results
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+  });
+
+  // Check if there are more results
+  const hasMore = splits.length > limit;
+  const data = hasMore ? splits.slice(0, limit) : splits;
+  const nextCursor = hasMore ? data[data.length - 1]?.id : null;
+
+  return NextResponse.json({
+    success: true,
+    data,
+    pagination: {
+      nextCursor,
+      hasMore,
+      limit,
+    }
+  });
+}
+
+export async function POST(request: Request) {
+  const authResult = await requireUser();
+  if ("error" in authResult) {
+    return authResult.error;
+  }
+
+  const { user } = authResult;
+
+  const body = await request.json();
+  const parsed = createTransactionSplitSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { success: false, error: parsed.error.errors[0]?.message },
+      { status: 400 }
+    );
+  }
+
+  const { unifiedTransactionId, groupId, participants, useDefaultWeights } =
+    parsed.data;
+
+  const [transaction, group, existingSplit] = await Promise.all([
+    prisma.unifiedTransactions.findFirst({
+      where: { id: unifiedTransactionId, userId: user.id },
+    }),
+    prisma.group.findFirst({
+      where: { id: groupId, deletedAt: null },
+      select: {
+        id: true,
+        members: {
+          where: { userId: user.id, status: "ACTIVE" },
+          select: { role: true },
+        },
+      },
+    }),
+    prisma.transactionSplit.findFirst({
+      where: { unifiedTransactionId, voidedAt: null },
+      select: { id: true },
+    }),
+  ]);
+
+  if (existingSplit) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Split já existe para essa transação",
+        code: EXPENSE_SPLIT_ERROR_CODES.splitExists,
+      },
+      { status: 409 }
+    );
+  }
+
+  if (!transaction) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Transação não encontrada",
+        code: EXPENSE_SPLIT_ERROR_CODES.transactionNotFound,
+      },
+      { status: 404 }
+    );
+  }
+
+  if (!group) {
+    console.warn("Transaction split create: group not found or deleted", {
+      groupId,
+      userId: user.id,
+    });
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Grupo não encontrado",
+        code: EXPENSE_SPLIT_ERROR_CODES.groupNotFound,
+      },
+      { status: 404 }
+    );
+  }
+
+  if (group.members.length === 0) {
+    console.warn("Transaction split create: user not active in group", {
+      groupId,
+      userId: user.id,
+    });
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Sem permissão",
+        code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
+      },
+      { status: 403 }
+    );
+  }
+
+  const rateLimitWindowStart = new Date(
+    Date.now() - SPLIT_RATE_LIMIT_WINDOW_MS
+  );
+  const recentSplitCount = await prisma.transactionSplit.count({
+    where: {
+      createdByUserId: user.id,
+      createdAt: { gte: rateLimitWindowStart },
+      voidedAt: null,
+    },
+  });
+
+  if (recentSplitCount >= SPLIT_RATE_LIMIT_MAX) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Limite de divisões atingido. Tente novamente em alguns minutos",
+        code: EXPENSE_SPLIT_ERROR_CODES.rateLimit,
+      },
+      { status: 429 }
+    );
+  }
+
+  try {
+    assertEligibleUnifiedTransaction({
+      creditDebitType: transaction.creditDebitType,
+      isInstallment: transaction.isInstallment,
+      isBillPayment: transaction.isBillPayment,
+      isInvestment: transaction.isInvestment,
+    });
+  } catch (error) {
+    if (error instanceof TransactionSplitEligibilityError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: error.message,
+          code: EXPENSE_SPLIT_ERROR_CODES.ineligibleTransaction,
+        },
+        { status: 400 }
+      );
+    }
+    throw error;
+  }
+
+  const activeMembersCount = await prisma.groupMember.count({
+    where: { groupId, status: "ACTIVE" },
+  });
+
+  if (activeMembersCount < 2) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Grupo precisa de pelo menos 2 membros ativos",
+        code: EXPENSE_SPLIT_ERROR_CODES.insufficientMembers,
+      },
+      { status: 400 }
+    );
+  }
+
+  const participantIds = participants.map(participant => participant.userId);
+  const groupMembers = await prisma.groupMember.findMany({
+    where: {
+      groupId,
+      userId: { in: participantIds },
+      status: "ACTIVE",
+    },
+    select: { userId: true, defaultWeight: true },
+  });
+
+  if (groupMembers.length !== participants.length) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Participantes inválidos",
+        code: EXPENSE_SPLIT_ERROR_CODES.invalidParticipants,
+      },
+      { status: 400 }
+    );
+  }
+
+  let shareBps: number[];
+  if (useDefaultWeights) {
+    const weights = participants.map(participant => {
+      const member = groupMembers.find(
+        item => item.userId === participant.userId
+      );
+      return member?.defaultWeight ?? 1;
+    });
+    shareBps = calculateShareBpsFromWeights(weights);
+  } else {
+    shareBps = participants.map(participant => participant.shareBps ?? 0);
+    const total = shareBps.reduce((sum, value) => sum + value, 0);
+    if (total !== TOTAL_BASIS_POINTS) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `A soma de shareBps deve ser ${TOTAL_BASIS_POINTS}`,
+          code: EXPENSE_SPLIT_ERROR_CODES.invalidShareBps,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
+  const amountToUse = transaction.brazilianAmount ?? transaction.amount;
+  const totalCents = toCents(amountToUse);
+  const shareAmounts = calculateShareAmounts(totalCents, shareBps);
+
+  let createdSplit;
+  try {
+    createdSplit = await prisma.$transaction(async tx => {
+      const split = await tx.transactionSplit.create({
+        data: {
+          unifiedTransactionId,
+          groupId,
+          createdByUserId: user.id,
+          participants: {
+            create: participants.map((participant, index) => ({
+              userId: participant.userId,
+              shareBps: shareBps[index],
+              shareAmountCents: shareAmounts[index],
+            })),
+          },
+        },
+        include: {
+          group: { select: { id: true, name: true, icon: true } },
+          participants: {
+            include: {
+              user: { select: { id: true, name: true, email: true } },
+            },
+          },
+          unifiedTransaction: {
+            select: {
+              id: true,
+              transactionName: true,
+              amount: true,
+              brazilianAmount: true,
+              currency: true,
+              transactionDateTime: true,
+              creditDebitType: true,
+            },
+          },
+        },
+      });
+
+      return split;
+    });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Split já existe para essa transação",
+          code: EXPENSE_SPLIT_ERROR_CODES.splitExists,
+        },
+        { status: 409 }
+      );
+    }
+    throw error;
+  }
+
+  return NextResponse.json(
+    { success: true, data: createdSplit },
+    { status: 201 }
+  );
+}

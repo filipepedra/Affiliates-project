@@ -18,7 +18,14 @@ import {
   DrawerTitle,
   DrawerDescription,
 } from "@/components/ui/drawer";
-import { Settings, LogOut, Unplug, Headphones, Calendar } from "lucide-react";
+import {
+  Settings,
+  LogOut,
+  Unplug,
+  Headphones,
+  Calendar,
+  SquareDivide,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { MonthStartSettings } from "@/components/month-start-settings";
 
@@ -51,6 +58,10 @@ export function UserNav() {
 
   const handleMonthStart = () => {
     setShowMonthStartSettings(true);
+  };
+
+  const handleExpenseSplitting = () => {
+    router.push("/dividir-gastos");
   };
 
   return (
@@ -116,6 +127,14 @@ export function UserNav() {
           >
             <Calendar className="mr-2 h-4 w-4" />
             <span>Início do mês</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={handleExpenseSplitting}
+            className="cursor-pointer py-3"
+          >
+            <SquareDivide className="mr-2 h-4 w-4" />
+            <span>Dividir gastos</span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem

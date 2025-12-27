@@ -1,0 +1,106 @@
+# Expense Splitting (Groups + Transaction Splits)
+
+## Purpose
+
+This document describes the backend-only feature that lets users split a unified transaction across members of a group, without modifying the original banking data. It introduces the group model, invitations, and transaction split records used by the API.
+
+## Core Concepts
+
+- **Group**: A named collection of users used to split expenses.
+- **Group member**: A user in a group with a role (OWNER or MEMBER), a status (INVITED, ACTIVE, LEFT), and a default weight used for split defaults.
+- **Invitation**: An email-based invitation that allows a user to join a group via a token.
+- **Transaction split**: A record that references a unified transaction and stores a per-user percentage share (basis points) and per-user amount snapshot (cents).
+
+## Data Model Summary
+
+- `Group`
+  - `name`, `icon`, `createdByUserId`, `deletedAt`
+- `GroupMember`
+  - `role`, `status`, `defaultWeight`, `joinedAt`, `leftAt`
+- `GroupInvitation`
+  - `email`, `token`, `status`, `expiresAt`
+- `TransactionSplit`
+  - `unifiedTransactionId` (unique), `groupId`, `createdByUserId`, `voidedAt`
+- `TransactionSplitParticipant`
+  - `userId`, `shareBps` (0–10000), `shareAmountCents`
+
+## Invariants
+
+- A split belongs to exactly one unified transaction (1:1 via `unifiedTransactionId`).
+- A split has at least two participants.
+- The sum of `shareBps` is always 10000.
+- Participants must be ACTIVE members of the group.
+- Splits are soft-deleted via `voidedAt`.
+- Groups are soft-deleted via `deletedAt`.
+
+## Eligibility Rules
+
+A unified transaction is eligible to be split only when:
+
+- `creditDebitType` is `DEBITO`.
+- `isInstallment` is `false`.
+- `isBillPayment` is `false`.
+- `isInvestment` is `false`.
+
+## API Endpoints (Backend Only)
+
+### Groups
+
+- `POST /api/groups`
+  - Body: `{ "name": "Casa", "icon": "home" }`
+  - Creates a group and an OWNER member for the creator.
+
+- `GET /api/groups`
+  - Lists groups where the current user is an ACTIVE member.
+
+- `GET /api/groups/{groupId}`
+  - Fetches group details and members.
+
+- `PATCH /api/groups/{groupId}`
+  - Updates group name/icon (OWNER only).
+
+- `DELETE /api/groups/{groupId}`
+  - Soft deletes a group (OWNER only).
+
+### Members + Invitations
+
+- `GET /api/groups/{groupId}/members`
+  - Lists active members and pending invitations.
+
+- `POST /api/groups/{groupId}/members`
+  - Body: `{ "email": "member@example.com" }`
+  - Creates a group invitation (OWNER only).
+
+- `DELETE /api/groups/{groupId}/members`
+  - Body: `{ "userId": "..." }`
+  - Removes a member (OWNER) or allows self-leave.
+
+- `GET /api/group-invitations`
+  - Lists pending invitations for the current user’s email.
+
+- `POST /api/group-invitations/accept`
+  - Body: `{ "token": "..." }`
+  - Accepts an invitation and activates membership.
+
+### Transaction Splits
+
+- `POST /api/transaction-splits`
+  - Body (explicit shares):
+    - `{ "unifiedTransactionId": "...", "groupId": "...", "participants": [{ "userId": "...", "shareBps": 5000 }, ...] }`
+  - Body (default weights):
+    - `{ "unifiedTransactionId": "...", "groupId": "...", "useDefaultWeights": true, "participants": [{ "userId": "..." }, ...] }`
+
+- `GET /api/transaction-splits?groupId=...`
+  - Lists splits for groups the user belongs to.
+
+- `GET /api/transaction-splits/{splitId}`
+  - Fetches split details.
+
+- `DELETE /api/transaction-splits/{splitId}`
+  - Voids a split (creator or OWNER only).
+
+## Notes
+
+- This is backend-only; UI work will be built later.
+- Percentage shares are stored as basis points to avoid floating-point drift.
+- Amount snapshots (`shareAmountCents`) are calculated at split creation time.

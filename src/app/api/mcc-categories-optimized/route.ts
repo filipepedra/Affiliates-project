@@ -38,7 +38,7 @@ export async function POST() {
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error("❌ Erro ao criar arquivo otimizado:", error);
+    console.error("❌ Error creating optimized file:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }

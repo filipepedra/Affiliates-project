@@ -57,10 +57,10 @@ Foque em padrões, comparações e dicas úteis.
 `;
 
     console.log(
-      "🚀 [Generate Analysis] Iniciando geração de análise personalizada"
+      "🚀 [Generate Analysis] Starting personalized analysis generation"
     );
-    console.log("👤 [Generate Analysis] Usuário:", session.userId);
-    console.log("📊 [Generate Analysis] Dados recebidos:", {
+    console.log("👤 [Generate Analysis] User:", session.userId);
+    console.log("📊 [Generate Analysis] Received data:", {
       monthName: data.monthName,
       totalSpent: data.totalSpent,
       totalCredits: data.totalCredits,
@@ -70,20 +70,20 @@ Foque em padrões, comparações e dicas úteis.
     });
     console.log("=".repeat(80));
 
-    console.log("📝 [Generate Analysis] Prompt enviado para gerar análise:");
+    console.log("📝 [Generate Analysis] Prompt sent to generate analysis:");
     console.log("=".repeat(80));
     console.log(analysisPrompt);
     console.log("=".repeat(80));
 
     const response = await llm.invoke(analysisPrompt);
 
-    console.log("🤖 [Generate Analysis] Resposta da LLM:");
+    console.log("🤖 [Generate Analysis] LLM response:");
     console.log("=".repeat(80));
     console.log(response.content || response);
     console.log("=".repeat(80));
 
     console.log(
-      "✅ [Generate Analysis] Análise personalizada gerada com sucesso!"
+      "✅ [Generate Analysis] Personalized analysis generated successfully!"
     );
     console.log("=".repeat(80));
 
@@ -92,7 +92,7 @@ Foque em padrões, comparações e dicas úteis.
       analysis: response.content || response,
     });
   } catch (error) {
-    console.error("Erro ao gerar análise:", error);
+    console.error("Error generating analysis:", error);
     return NextResponse.json(
       { success: false, error: "Erro ao gerar análise" },
       { status: 500 }

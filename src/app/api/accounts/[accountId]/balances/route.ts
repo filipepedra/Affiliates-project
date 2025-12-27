@@ -18,11 +18,11 @@ export async function POST(
   try {
     session = await auth();
     if (!session?.userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
   } catch (error) {
     console.error("Error authenticating user:", error);
-    return new NextResponse("Authentication error", { status: 401 });
+    return new NextResponse("Erro de autenticação", { status: 401 });
   }
 
   const { accountId } = context.params;
@@ -37,7 +37,7 @@ export async function POST(
     });
 
     if (!dbUser) {
-      return new NextResponse("User not found", { status: 404 });
+      return new NextResponse("Usuário não encontrado", { status: 404 });
     }
 
     account = dbUser.accounts.find(account => account.accountId === accountId)!;

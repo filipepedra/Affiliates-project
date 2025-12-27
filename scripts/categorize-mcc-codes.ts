@@ -49,7 +49,7 @@ async function loadExistingMappings(): Promise<Record<string, MCCMapping>> {
     const data = await fs.readFile(filePath, "utf-8");
     return JSON.parse(data);
   } catch (error) {
-    console.log("Nenhum mapeamento existente encontrado, começando do zero");
+    console.log("No existing mappings found, starting from scratch");
     return {};
   }
 }
@@ -117,22 +117,22 @@ async function callGeminiAPI(prompt: string): Promise<GeminiResponse> {
           const parsed: GeminiResponse = JSON.parse(cleanResponse);
           return parsed;
         } catch (parseError) {
-          console.error("Erro ao fazer parse da resposta:", data.response);
-          throw new Error(`Erro de parse: ${parseError}`);
+          console.error("Error parsing response:", data.response);
+          throw new Error(`Parse error: ${parseError}`);
         }
       } else {
-        throw new Error(data.error || "Resposta inválida da API");
+        throw new Error(data.error || "Invalid API response");
       }
     } catch (error) {
       lastError = error as Error;
       console.error(
-        `Tentativa ${attempt}/${maxRetries} falhou:`,
+        `Attempt ${attempt}/${maxRetries} failed:`,
         error instanceof Error ? error.message : error
       );
 
       if (attempt < maxRetries) {
         const delay = 1000 * attempt; // Delay progressivo
-        console.log(`Aguardando ${delay}ms antes da próxima tentativa...`);
+        console.log(`Waiting ${delay}ms before the next attempt...`);
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }
@@ -146,7 +146,7 @@ async function processBatch(
   batchNumber: number,
   results: Record<string, MCCMapping>
 ): Promise<void> {
-  console.log(`\n🔄 Processando lote ${batchNumber} (${batch.length} códigos)`);
+  console.log(`\n🔄 Processing batch ${batchNumber} (${batch.length} codes)`);
 
   const prompt = createPrompt(batch);
 
@@ -168,35 +168,35 @@ async function processBatch(
     });
 
     console.log(
-      `✅ Lote ${batchNumber} processado com sucesso (${Object.keys(parsed.mappings).length} códigos)`
+      `✅ Batch ${batchNumber} processed successfully (${Object.keys(parsed.mappings).length} codes)`
     );
   } catch (error) {
-    console.error(`❌ Erro no lote ${batchNumber}:`, error);
+    console.error(`❌ Error in batch ${batchNumber}:`, error);
     throw error;
   }
 }
 
 async function main() {
   try {
-    console.log("🚀 Iniciando categorização automática de códigos MCC");
+    console.log("🚀 Starting automatic MCC code categorization");
 
     // Carregar códigos MCC
-    console.log("📂 Carregando códigos MCC...");
+    console.log("📂 Loading MCC codes...");
     const mccCodes = await loadMCCCodes();
-    console.log(`📊 ${mccCodes.length} códigos MCC carregados`);
+    console.log(`📊 ${mccCodes.length} MCC codes loaded`);
 
     // Carregar mapeamentos existentes
-    console.log("📂 Carregando mapeamentos existentes...");
+    console.log("📂 Loading existing mappings...");
     const existingMappings = await loadExistingMappings();
     const existingCount = Object.keys(existingMappings).length;
-    console.log(`📊 ${existingCount} mapeamentos existentes encontrados`);
+    console.log(`📊 ${existingCount} existing mappings found`);
 
     // Filtrar códigos que ainda não foram mapeados
     const unmappedCodes = mccCodes.filter(code => !existingMappings[code.mcc]);
-    console.log(`📊 ${unmappedCodes.length} códigos precisam ser mapeados`);
+    console.log(`📊 ${unmappedCodes.length} codes need mapping`);
 
     if (unmappedCodes.length === 0) {
-      console.log("✅ Todos os códigos já foram mapeados!");
+      console.log("✅ All codes are already mapped!");
       return;
     }
 
@@ -207,7 +207,7 @@ async function main() {
     }
 
     console.log(
-      `📦 ${batches.length} lotes serão processados (${BATCH_SIZE} códigos por lote)`
+      `📦 ${batches.length} batches will be processed (${BATCH_SIZE} codes per batch)`
     );
 
     // Processar cada lote
@@ -222,13 +222,13 @@ async function main() {
 
         // Delay entre lotes (exceto no último)
         if (i < batches.length - 1) {
-          console.log(`⏳ Aguardando ${DELAY_BETWEEN_BATCHES}ms...`);
+          console.log(`⏳ Waiting ${DELAY_BETWEEN_BATCHES}ms...`);
           await new Promise(resolve =>
             setTimeout(resolve, DELAY_BETWEEN_BATCHES)
           );
         }
       } catch (error) {
-        console.error(`❌ Falha no lote ${batchNumber}, parando execução`);
+        console.error(`❌ Batch ${batchNumber} failed, stopping execution`);
         break;
       }
     }
@@ -240,10 +240,10 @@ async function main() {
     const totalMapped = Object.keys(results).length;
     const newlyMapped = totalMapped - existingCount;
 
-    console.log("\n🎉 Categorização concluída!");
-    console.log(`📊 Total de mapeamentos: ${totalMapped}`);
-    console.log(`📊 Novos mapeamentos: ${newlyMapped}`);
-    console.log(`📁 Arquivo salvo em: ${outputPath}`);
+    console.log("\n🎉 Categorization completed!");
+    console.log(`📊 Total mappings: ${totalMapped}`);
+    console.log(`📊 New mappings: ${newlyMapped}`);
+    console.log(`📁 File saved at: ${outputPath}`);
 
     // Estatísticas por categoria
     const categoryStats: Record<string, number> = {};
@@ -252,14 +252,14 @@ async function main() {
         (categoryStats[mapping.category] || 0) + 1;
     });
 
-    console.log("\n📈 Distribuição por categoria:");
+    console.log("\n📈 Distribution by category:");
     Object.entries(categoryStats)
       .sort(([, a], [, b]) => b - a)
       .forEach(([category, count]) => {
-        console.log(`  ${category}: ${count} códigos`);
+        console.log(`  ${category}: ${count} codes`);
       });
   } catch (error) {
-    console.error("❌ Erro fatal:", error);
+    console.error("❌ Fatal error:", error);
     process.exit(1);
   }
 }

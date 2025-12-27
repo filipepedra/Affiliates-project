@@ -41,7 +41,7 @@ export default function AdminPage() {
         }
       } catch (err) {
         setError("Erro de conexão ao carregar rotas");
-        console.error("Erro ao carregar rotas admin:", err);
+        console.error("Error loading admin routes:", err);
       } finally {
         setLoading(false);
       }

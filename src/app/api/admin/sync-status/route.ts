@@ -12,7 +12,7 @@ export async function GET() {
     const { userId: clerkUserId } = await auth();
 
     if (!clerkUserId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
     }
 
     // Verificar se é admin
@@ -51,8 +51,7 @@ export async function GET() {
       usersWithUncategorized: usersWithUncategorized.length,
     });
   } catch (error) {
-    console.error("Erro ao verificar status de sync admin:", error);
+    console.error("Error checking admin sync status:", error);
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }
-

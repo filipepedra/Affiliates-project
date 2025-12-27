@@ -35,12 +35,12 @@ export async function updateTransactions({
     session = await auth();
     if (!session?.userId) {
       console.log("❌ Unauthorized: No session found");
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
     console.log("✅ Authenticated user:", session.userId);
   } catch (error) {
     console.error("❌ Error authenticating user:", error);
-    return new NextResponse("Authentication error", { status: 401 });
+    return new NextResponse("Erro de autenticação", { status: 401 });
   }
 
   // Get user and account from database
@@ -56,7 +56,7 @@ export async function updateTransactions({
       console.log(
         `❌ User not found in database for user ${session.userId}, account ${accountId}`
       );
-      return new NextResponse("User not found", { status: 404 });
+      return new NextResponse("Usuário não encontrado", { status: 404 });
     }
 
     account = dbUser.accounts.find(account => account.accountId === accountId)!;

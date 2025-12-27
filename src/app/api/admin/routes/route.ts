@@ -73,11 +73,11 @@ export async function GET() {
   try {
     session = await auth();
     if (!session?.userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
   } catch (error) {
     console.error("Error authenticating user:", error);
-    return new NextResponse("Authentication error", { status: 401 });
+    return new NextResponse("Erro de autenticação", { status: 401 });
   }
 
   // Verificar se o usuário tem acesso de admin
@@ -88,7 +88,7 @@ export async function GET() {
     });
 
     if (!user) {
-      return new NextResponse("User not found", { status: 404 });
+      return new NextResponse("Usuário não encontrado", { status: 404 });
     }
 
     if (user.accessLevel !== AccessLevel.ADMIN) {
@@ -110,7 +110,7 @@ export async function GET() {
       count: ADMIN_ROUTES.length,
     });
   } catch (error) {
-    console.error("Erro ao carregar rotas admin:", error);
+    console.error("Error loading admin routes:", error);
     return NextResponse.json(
       { error: "Erro ao carregar rotas admin" },
       { status: 500 }

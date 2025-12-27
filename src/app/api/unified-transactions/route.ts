@@ -40,7 +40,8 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { creditDebitType, category, view, limit } = parsedQuery.params;
+    const { creditDebitType, category, view, limit, days, eligibleOnly } =
+      parsedQuery.params;
 
     const result = await fetchUnifiedTransactions({
       userId: user.id,
@@ -48,6 +49,8 @@ export async function GET(request: NextRequest) {
       category,
       view,
       limit,
+      days,
+      eligibleOnly,
     });
 
     return NextResponse.json({
@@ -63,7 +66,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    console.error("❌ Erro ao buscar transações unificadas:", error);
+    console.error("❌ Error fetching unified transactions:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }

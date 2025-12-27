@@ -74,8 +74,8 @@ export async function GET() {
         amount: tx.brazilianAmount ?? tx.amount,
         currency: "BRL",
       },
-      transactionDate: tx.transactionDate,
-      transactionDateTime: tx.transactionDateTime,
+      transactionDate: tx.transactionDate.toISOString(),
+      transactionDateTime: tx.transactionDateTime.toISOString(),
       payeeMCC: tx.payeeMcc,
       organization: {
         name: tx.bankName,

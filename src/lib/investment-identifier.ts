@@ -463,7 +463,7 @@ export function testInvestmentRegex(): void {
     `\n📊 Resultado positivos: ${positiveMatchCount}/${positiveTestCases.length} identificados corretamente`
   );
 
-  console.log("\n❌ CASOS NEGATIVOS (NÃO devem ser identificados):");
+  console.log("\n❌ NEGATIVE CASES (should NOT be identified):");
   negativeTestCases.forEach((testCase, index) => {
     const isMatch = hasInvestmentKeywords(testCase);
     const status = !isMatch ? "✅" : "❌";

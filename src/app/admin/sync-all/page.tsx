@@ -68,7 +68,7 @@ export default function SyncAllPage() {
           attempts++; // Incrementar contador local
         }
       } catch (error) {
-        console.error("Erro ao verificar status de categorização:", error);
+        console.error("Error checking categorization status:", error);
         setCategorizationInProgress(false);
         if (intervalId) clearInterval(intervalId);
       }

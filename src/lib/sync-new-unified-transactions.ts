@@ -24,7 +24,7 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
 
   try {
     // 1. Buscar IDs das transações já sincronizadas para este usuário
-    console.log("📋 Verificando transações já sincronizadas para o usuário...");
+  console.log("📋 Checking already synced transactions for user...");
     const existingTransactionIds = await prisma.unifiedTransactions.findMany({
       where: {
         userId: userId,
@@ -155,7 +155,7 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
       uncategorizedCount: needsCategorization,
     };
   } catch (error) {
-    console.error(`❌ Erro na sincronização:`, error);
+    console.error("❌ Error during sync:", error);
     throw error;
   }
 }
@@ -166,11 +166,11 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
  * (COM categorização - mantida para compatibilidade com scripts)
  */
 export async function syncNewUnifiedTransactionsForUser(userId: string) {
-  console.log(`🔄 Iniciando sincronização para usuário ${userId}...`);
+  console.log(`🔄 Starting sync for user ${userId}...`);
 
   try {
     // 1. Buscar IDs das transações já sincronizadas para este usuário
-    console.log("📋 Verificando transações já sincronizadas para o usuário...");
+    console.log("📋 Checking already synced transactions for user...");
     const existingTransactionIds = await prisma.unifiedTransactions.findMany({
       where: {
         userId: userId,
@@ -308,7 +308,7 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
       totalProcessed: result.count,
     };
   } catch (error) {
-    console.error(`❌ Erro na sincronização para usuário ${userId}:`, error);
+    console.error(`❌ Error during sync for user ${userId}:`, error);
     throw error;
   }
 }

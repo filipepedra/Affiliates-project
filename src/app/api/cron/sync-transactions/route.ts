@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   // Verify this is a cron request (Vercel adds this header)
   const authHeader = request.headers.get("authorization");
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return new NextResponse("Unauthorized", { status: 401 });
+    return new NextResponse("Não autorizado", { status: 401 });
   }
 
   // Default unified transactions summary to avoid duplication

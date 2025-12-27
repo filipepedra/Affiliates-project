@@ -10,11 +10,11 @@ config();
 if (require.main === module) {
   syncUnifiedTransactions()
     .then(() => {
-      console.log("🎉 Sincronização finalizada com sucesso!");
+      console.log("🎉 Sync completed successfully!");
       process.exit(0);
     })
     .catch(error => {
-      console.error("💥 Erro fatal:", error);
+      console.error("💥 Fatal error:", error);
       process.exit(1);
     });
 }

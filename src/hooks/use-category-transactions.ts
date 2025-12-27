@@ -33,9 +33,11 @@ export function normalizeCategoryTransaction(
     amount: Number(record.amount ?? 0),
     dateTime: rawDateTime ?? (() => {
       if (process.env.NODE_ENV !== "production") {
-        console.warn("normalizeCategoryTransaction: dateTime ausente no payload");
+        console.warn(
+          "normalizeCategoryTransaction: missing dateTime in payload"
+        );
       }
-      throw new Error("Missing dateTime in transaction payload");
+      throw new Error("dateTime ausente no payload da transação");
     })(),
     transactionDateTime: rawTransactionDateTime ?? null,
     category:

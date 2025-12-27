@@ -64,7 +64,7 @@ export function useSyncCreditCardsBills() {
       );
     },
     onError: (error: Error) => {
-      console.error("Erro ao sincronizar transações da fatura", error);
+      console.error("Error syncing bill transactions", error);
     },
   });
 
@@ -138,7 +138,7 @@ export function useSyncCreditCardsBills() {
       });
     },
     onError: (error: Error) => {
-      console.error("Erro ao sincronizar faturas", error);
+      console.error("Error syncing bills", error);
     },
   });
 

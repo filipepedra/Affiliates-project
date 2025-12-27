@@ -30,7 +30,7 @@ async function fetchWelcomeData() {
     const data = await response.json();
     return data.success ? data.data : null;
   } catch (error) {
-    console.warn("Erro ao buscar dados de boas-vindas:", error);
+    console.warn("Error fetching welcome data:", error);
     return null;
   }
 }
@@ -52,7 +52,7 @@ async function generatePersonalizedAnalysis(data: any) {
       ? result.analysis
       : "Vou analisar seus dados financeiros em breve!";
   } catch (error) {
-    console.warn("Erro ao gerar análise:", error);
+    console.warn("Error generating analysis:", error);
     return "Vou analisar seus dados financeiros em breve!";
   }
 }
@@ -155,7 +155,7 @@ export function useAssistantChatbot() {
         timersRef.current.push(timer);
       }
     } catch (error) {
-      console.error("Erro ao inicializar mensagens:", error);
+      console.error("Error initializing messages:", error);
       // Fallback para mensagem simples
       const fallbackMessage: Message = {
         id: "welcome-fallback",

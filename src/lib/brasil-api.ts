@@ -58,7 +58,7 @@ export async function consultarCNPJ(cnpj: string) {
         },
       };
 
-      console.log(`✅ CNPJ consultado com sucesso: ${empresaData.razao_social}`);
+      console.log(`✅ CNPJ fetched successfully: ${empresaData.razao_social}`);
 
       return empresaData;
     } catch (fetchError) {
@@ -77,7 +77,7 @@ export async function consultarCNPJ(cnpj: string) {
       throw fetchError;
     }
   } catch (error) {
-    console.error("❌ Erro ao consultar CNPJ:", error);
+    console.error("❌ Error fetching CNPJ:", error);
     throw error;
   }
 }

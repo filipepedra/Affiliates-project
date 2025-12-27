@@ -25,10 +25,10 @@ const loadMCCCategories = (): Record<string, string> => {
       return mccCategoriesCache || {};
     }
 
-    console.warn("Arquivo mcc-mappings-category-only.json não encontrado");
+    console.warn("mcc-mappings-category-only.json file not found");
     return {};
   } catch (error) {
-    console.error("Erro ao carregar categorias MCC:", error);
+    console.error("Error loading MCC categories:", error);
     return {};
   }
 };
@@ -108,7 +108,7 @@ export async function GET(request: NextRequest) {
       { status: 400 }
     );
   } catch (error) {
-    console.error("Erro ao buscar categoria MCC:", error);
+    console.error("Error fetching MCC category:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }

@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("Erro ao buscar mapeamentos MCC:", error);
+    console.error("Error fetching MCC mappings:", error);
     return NextResponse.json(
       { error: "Erro interno do servidor" },
       { status: 500 }
@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
-    console.error("❌ Erro ao salvar mapeamentos MCC:", error);
+    console.error("❌ Error saving MCC mappings:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }

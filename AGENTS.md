@@ -59,6 +59,7 @@
 - Transactions: when changing transaction logic, consider impacts on unified-transactions builders and related Inngest functions.
 - Analytics: never hardcode keys; centralize feature-flag and analytics property names in enums/constants (UPPER_SNAKE_CASE).
 - Formatting: Prettier is the source of truth; avoid manual formatting beyond Prettier settings.
+- Error language policy: user-facing UI errors must be in Portuguese; logs/error reporting must be in English.
 
 ## Monitoring, Analytics & PWA
 
@@ -117,7 +118,7 @@
 
 ## Using MCPs
 
-- When using Neon MCP, the project/branch to be referenced is `teller-open-banking/main`. Use this identifier for connections, commands, and environment descriptions related to Neon operations.
+- When using Neon MCP, the project ID is bold-meadow-81105506, the project is teller-open-banking, and the production database/branch is main. Use this information for connections, commands, and environment descriptions related to Neon operations.
 
 ## Plans
 
@@ -127,7 +128,9 @@
 ## Generating frontend code
 
 - Do not edit shared “base/root” components in `src/components`. If a UI change is needed, update the **instance** of the component on the specific page/screen. Only modify the base component if the developer explicitly asks.
-- Use **shadcn/ui** components by default. Only use components from other libraries if the developer explicitly asks.
+- Use existing project components by default. The list lives in `docs/frontend/components.md`.
+- If there is no suitable project component, use **shadcn/ui** components. Only use components from other libraries if the developer explicitly asks.
+- When creating a new component, add its description to `docs/frontend/components.md` following the existing format.
 - Style using **Tailwind classes** directly in JSX/TSX (avoid ad-hoc CSS outside the project’s conventions).
 - Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
 
@@ -145,6 +148,9 @@
 ```
 docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
+├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
+├── frontend/
+│   └── components.md                           # Frontend component docs (EmptyState, etc.)
 ├── categorization/
 │   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)
 │   └── mcc-categorization.md                  # MCC categorization system (scripts, UI review, APIs, usage)

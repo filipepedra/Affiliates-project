@@ -152,7 +152,7 @@ export async function POST() {
       data,
     });
   } catch (error) {
-    console.error("Erro ao buscar dados de boas-vindas:", error);
+    console.error("Error fetching welcome data:", error);
     return NextResponse.json(
       { error: "Erro interno do servidor" },
       { status: 500 }

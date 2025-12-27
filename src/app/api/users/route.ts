@@ -11,7 +11,7 @@ export async function GET() {
     const { userId } = await auth();
 
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
 
     const user = await prisma.user.findUnique({
@@ -21,7 +21,7 @@ export async function GET() {
     });
 
     if (!user) {
-      return new NextResponse("User not found", { status: 404 });
+      return new NextResponse("Usuário não encontrado", { status: 404 });
     }
 
     return NextResponse.json(serializeUser(user));
@@ -36,7 +36,7 @@ export async function PATCH(request: Request) {
     const { userId } = await auth();
 
     if (!userId) {
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
 
     const body = await request.json();

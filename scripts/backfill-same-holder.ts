@@ -17,13 +17,15 @@ const prisma = new PrismaClient();
  * (transações sameHolder não devem ser categorizadas).
  */
 async function backfillSameHolder() {
-  console.log("🔄 Iniciando recálculo de sameHolder...");
-  console.log("📋 Este script recalcula sameHolder para todas as transações unificadas");
-  console.log("   usando a nova lógica que lida com diferentes formatos de CPF.\n");
+  console.log("🔄 Starting sameHolder recalculation...");
+  console.log(
+    "📋 This script recalculates sameHolder for all unified transactions"
+  );
+  console.log("   using the new logic that handles different CPF formats.\n");
 
   try {
     // Buscar todas as transações unificadas de conta (cartão não tem partieCnpjCpf)
-    console.log("📥 Buscando transações unificadas de conta...");
+    console.log("📥 Fetching unified account transactions...");
     const unifiedTransactions = await prisma.unifiedTransactions.findMany({
       where: {
         sourceType: "account",
@@ -36,15 +38,17 @@ async function backfillSameHolder() {
       },
     });
 
-    console.log(`📊 Total de transações encontradas: ${unifiedTransactions.length}\n`);
+    console.log(
+      `📊 Total transactions found: ${unifiedTransactions.length}\n`
+    );
 
     if (unifiedTransactions.length === 0) {
-      console.log("✅ Nenhuma transação para processar.");
+      console.log("✅ No transactions to process.");
       return;
     }
 
     // Bulk fetch: Buscar todas as transações originais de uma vez
-    console.log("📥 Buscando transações originais em lote...");
+    console.log("📥 Fetching original transactions in batches...");
     const transactionIds = unifiedTransactions.map(tx => tx.transactionId);
     const originalTransactions = await prisma.transaction.findMany({
       where: {
@@ -71,7 +75,7 @@ async function backfillSameHolder() {
     );
     if (missingTransactionIds.length > 0) {
       console.warn(
-        `⚠️  ${missingTransactionIds.length} transações originais não encontradas`
+        `⚠️  ${missingTransactionIds.length} original transactions not found`
       );
     }
 
@@ -133,7 +137,7 @@ async function backfillSameHolder() {
         }
       } catch (error) {
         console.error(
-          `❌ Erro ao processar transação ${unifiedTx.transactionId}:`,
+          `❌ Error processing transaction ${unifiedTx.transactionId}:`,
           error
         );
         skipped++;
@@ -141,7 +145,7 @@ async function backfillSameHolder() {
     }
 
     // Executar atualizações em batches para melhor performance
-    console.log(`\n💾 Executando ${updates.length} atualizações em batches...`);
+    console.log(`\n💾 Running ${updates.length} updates in batches...`);
     const batchSize = 1000;
     for (let i = 0; i < updates.length; i += batchSize) {
       const batch = updates.slice(i, i + batchSize);
@@ -158,7 +162,7 @@ async function backfillSameHolder() {
       // Log progresso
       if ((i + batchSize) % (batchSize * 10) === 0 || i + batchSize >= updates.length) {
         console.log(
-          `✅ Processadas: ${Math.min(i + batchSize, updates.length)}/${updates.length} atualizações`
+          `✅ Processed: ${Math.min(i + batchSize, updates.length)}/${updates.length} updates`
         );
       }
     }
@@ -168,13 +172,13 @@ async function backfillSameHolder() {
 
     // Estatísticas finais
     console.log("\n" + "=".repeat(60));
-    console.log("🎉 Backfill concluído!");
+    console.log("🎉 Backfill completed!");
     console.log("=".repeat(60));
-    console.log(`📊 Total processadas: ${unifiedTransactions.length}`);
-    console.log(`✅ Atualizadas: ${updated}`);
-    console.log(`   └─ Categorias limpas: ${categoriesCleared}`);
-    console.log(`⏭️  Puladas (sem mudança): ${skipped}`);
-    console.log(`⏱️  Tempo total: ${duration}s`);
+    console.log(`📊 Total processed: ${unifiedTransactions.length}`);
+    console.log(`✅ Updated: ${updated}`);
+    console.log(`   └─ Categories cleared: ${categoriesCleared}`);
+    console.log(`⏭️  Skipped (no changes): ${skipped}`);
+    console.log(`⏱️  Total time: ${duration}s`);
 
     // Estatísticas de sameHolder após o backfill
     const sameHolderCount = (await prisma.$queryRaw`
@@ -186,11 +190,11 @@ async function backfillSameHolder() {
       WHERE "sameHolder" = false AND "sourceType" = 'account'
     `) as [{ count: bigint }];
 
-    console.log("\n📈 Estatísticas finais de sameHolder (apenas contas):");
-    console.log(`   Sim: ${Number(sameHolderCount[0].count)} transações`);
-    console.log(`   Não: ${Number(notSameHolderCount[0].count)} transações`);
+    console.log("\n📈 Final sameHolder stats (accounts only):");
+    console.log(`   Yes: ${Number(sameHolderCount[0].count)} transactions`);
+    console.log(`   No: ${Number(notSameHolderCount[0].count)} transactions`);
   } catch (error) {
-    console.error("❌ Erro fatal no backfill:", error);
+    console.error("❌ Fatal error during backfill:", error);
     throw error;
   } finally {
     await prisma.$disconnect();
@@ -201,14 +205,13 @@ async function backfillSameHolder() {
 if (require.main === module) {
   backfillSameHolder()
     .then(() => {
-      console.log("\n✅ Script finalizado com sucesso!");
+      console.log("\n✅ Script completed successfully!");
       process.exit(0);
     })
     .catch(error => {
-      console.error("💥 Erro fatal:", error);
+      console.error("💥 Fatal error:", error);
       process.exit(1);
     });
 }
 
 export { backfillSameHolder };
-

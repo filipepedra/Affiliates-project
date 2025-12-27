@@ -25,7 +25,7 @@ export function LoginForm({
         redirectUrlComplete: "/",
       });
     } catch (error) {
-      console.error("Erro no login social:", error);
+      console.error("Error during social login:", error);
     }
   };
 

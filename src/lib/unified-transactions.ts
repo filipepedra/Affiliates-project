@@ -1,4 +1,4 @@
-import { format, subMonths } from "date-fns";
+import { format, subDays, subMonths } from "date-fns";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
@@ -75,6 +75,8 @@ export interface UnifiedTransactionsQueryParams {
   category?: string | null;
   view?: UnifiedTransactionsView;
   limit?: number;
+  days?: number;
+  eligibleOnly?: boolean;
 }
 
 export type ParseUnifiedTransactionsResult =
@@ -88,6 +90,8 @@ export function parseUnifiedTransactionsQuery(
   const category = searchParams.get("category");
   const viewParam = searchParams.get("view");
   const limitParam = searchParams.get("limit");
+  const daysParam = searchParams.get("days");
+  const eligibleOnlyParam = searchParams.get("eligibleOnly");
 
   const parsedLimit =
     limitParam !== null ? Number.parseInt(limitParam, 10) : undefined;
@@ -104,6 +108,40 @@ export function parseUnifiedTransactionsQuery(
     ? (viewParam as UnifiedTransactionsView)
     : undefined;
 
+  const parsedDays =
+    daysParam !== null ? Number.parseInt(daysParam, 10) : undefined;
+  const days =
+    typeof parsedDays === "number" && Number.isFinite(parsedDays)
+      ? parsedDays
+      : undefined;
+
+  if (daysParam !== null && (!days || days <= 0)) {
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message: "Parâmetro 'days' deve ser um número positivo",
+      },
+    };
+  }
+
+  let eligibleOnly: boolean | undefined;
+  if (eligibleOnlyParam !== null) {
+    if (["1", "true"].includes(eligibleOnlyParam)) {
+      eligibleOnly = true;
+    } else if (["0", "false"].includes(eligibleOnlyParam)) {
+      eligibleOnly = false;
+    } else {
+      return {
+        ok: false,
+        error: {
+          status: 400,
+          message: "Parâmetro 'eligibleOnly' inválido",
+        },
+      };
+    }
+  }
+
   const hasTypeParam = creditDebitTypeParam !== null;
   const isTypeValid = isValidUnifiedTransactionType(creditDebitTypeParam);
 
@@ -118,6 +156,16 @@ export function parseUnifiedTransactionsQuery(
       };
     }
 
+    if (eligibleOnly && creditDebitTypeParam !== "DEBITO") {
+      return {
+        ok: false,
+        error: {
+          status: 400,
+          message: "Parâmetro 'eligibleOnly' exige type=DEBITO",
+        },
+      };
+    }
+
     return {
       ok: true,
       params: {
@@ -126,6 +174,8 @@ export function parseUnifiedTransactionsQuery(
         category,
         view,
         limit,
+        days,
+        eligibleOnly,
       },
     };
   }
@@ -140,15 +190,29 @@ export function parseUnifiedTransactionsQuery(
     };
   }
 
+  const resolvedCreditDebitType = isTypeValid
+    ? (creditDebitTypeParam as UnifiedTransactionCreditDebitType)
+    : undefined;
+
+  if (eligibleOnly && resolvedCreditDebitType !== "DEBITO") {
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message: "Parâmetro 'eligibleOnly' exige type=DEBITO",
+      },
+    };
+  }
+
   return {
     ok: true,
     params: {
-      creditDebitType: isTypeValid
-        ? (creditDebitTypeParam as UnifiedTransactionCreditDebitType)
-        : undefined,
+      creditDebitType: resolvedCreditDebitType,
       category,
       view,
       limit,
+      days,
+      eligibleOnly,
     },
   };
 }
@@ -192,6 +256,8 @@ interface FetchUnifiedTransactionsParams {
   category?: string | null;
   view?: UnifiedTransactionsView;
   limit?: number;
+  days?: number;
+  eligibleOnly?: boolean;
 }
 
 export async function fetchUnifiedTransactions({
@@ -200,6 +266,8 @@ export async function fetchUnifiedTransactions({
   category,
   view,
   limit = 100,
+  days,
+  eligibleOnly,
 }: FetchUnifiedTransactionsParams): Promise<UnifiedTransactionsResult> {
   const effectiveView: UnifiedTransactionsView =
     view === "transactions"
@@ -228,12 +296,35 @@ export async function fetchUnifiedTransactions({
   };
 
   if (effectiveView === "transactions") {
+    if (eligibleOnly && creditDebitType !== "DEBITO") {
+      throw new UnifiedTransactionsError(
+        "Parâmetro 'eligibleOnly' exige type=DEBITO",
+        400
+      );
+    }
+
     if (creditDebitType && isValidUnifiedTransactionType(creditDebitType)) {
       baseWhere.creditDebitType = creditDebitType;
     }
 
     if (category) {
       baseWhere.category = category;
+    }
+
+    if (eligibleOnly) {
+      baseWhere.isInstallment = false;
+      baseWhere.isBillPayment = false;
+      baseWhere.isInvestment = false;
+      baseWhere.creditDebitType = "DEBITO";
+      baseWhere.NOT = {
+        transactionSplits: { some: { voidedAt: null } },
+      };
+    }
+
+    if (days) {
+      baseWhere.transactionDate = {
+        gte: subDays(new Date(), days),
+      };
     }
 
     const safeLimit = Math.min(Math.max(limit, 1), 500);

@@ -44,12 +44,12 @@ export async function updateCreditCardTransactions({
     session = await auth();
     if (!session?.userId) {
       console.log("❌ Unauthorized: No session found");
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
     console.log("✅ Authenticated user:", session.userId);
   } catch (error) {
     console.error("❌ Error authenticating user:", error);
-    return new NextResponse("Authentication error", { status: 401 });
+    return new NextResponse("Erro de autenticação", { status: 401 });
   }
 
   // Get user from database
@@ -61,7 +61,7 @@ export async function updateCreditCardTransactions({
 
     if (!dbUser) {
       console.log("❌ User not found in database");
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
     console.log("✅ Found user in database:", dbUser.name);
   } catch (error) {
@@ -84,7 +84,7 @@ export async function updateCreditCardTransactions({
 
     if (!creditCard) {
       console.log("❌ Credit card not found or doesn't belong to user");
-      return new NextResponse("Unauthorized", { status: 401 });
+      return new NextResponse("Não autorizado", { status: 401 });
     }
     console.log("✅ Found credit card:", accountId);
   } catch (error) {

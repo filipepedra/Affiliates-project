@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 
 async function main() {
-  console.log("🔄 Iniciando backfill de brazilianAmount em UnifiedTransactions...");
+console.log("🔄 Starting backfill of brazilianAmount in UnifiedTransactions...");
   const batchSize = 500;
   let lastCursor: { createdAt: Date; transactionId: string } | undefined;
   let lastAccountCursor: { createdAt: Date; transactionId: string } | undefined;
@@ -110,7 +110,7 @@ async function main() {
 
 main()
   .catch(error => {
-    console.error("❌ Erro durante o backfill:", error);
+    console.error("❌ Error during backfill:", error);
     process.exit(1);
   })
   .finally(() => prisma.$disconnect());

@@ -52,7 +52,7 @@ export async function callLLM(prompt: string): Promise<string> {
       return response.content as string;
     }
   } catch (error) {
-    console.error("❌ LLM Caller: Erro ao chamar LLM:", error);
+    console.error("❌ LLM Caller: Error calling LLM:", error);
     throw error;
   }
 }

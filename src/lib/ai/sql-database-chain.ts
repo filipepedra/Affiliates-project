@@ -51,7 +51,7 @@ async function executeSqlQuery(query: string, userId: string) {
     console.log("✅ Resultado da query:", result);
     return result;
   } catch (error) {
-    console.error("❌ Erro ao executar query SQL:", error);
+    console.error("❌ Error executing SQL query:", error);
     throw error;
   }
 }
@@ -125,7 +125,7 @@ Pergunta do usuário: "${question}"
 IMPORTANTE: Retorne APENAS a query SQL pura, sem markdown, sem explicações, sem texto adicional. Apenas a query SQL que pode ser executada diretamente no banco de dados. Use '{userId}' (com aspas simples) como placeholder para o ID do usuário.
 `;
 
-  console.log("📝 [SQLDatabaseChain] Prompt enviado para gerar query SQL:");
+  console.log("📝 [SQLDatabaseChain] Prompt sent to generate SQL query:");
   console.log("=".repeat(80));
   console.log(prompt);
   console.log("=".repeat(80));
@@ -192,8 +192,8 @@ export async function createSqlDatabaseChain() {
     return {
       invoke: async ({ input, userId }: { input: string; userId: string }) => {
         try {
-          console.log("🚀 [SQLDatabaseChain] Iniciando fluxo NL2SQL");
-          console.log("👤 [SQLDatabaseChain] Usuário:", userId);
+          console.log("🚀 [SQLDatabaseChain] Starting NL2SQL flow");
+          console.log("👤 [SQLDatabaseChain] User:", userId);
           console.log("❓ [SQLDatabaseChain] Pergunta:", input);
           console.log("=".repeat(80));
 
@@ -221,7 +221,7 @@ export async function createSqlDatabaseChain() {
             sqlResult: sqlResult,
           };
         } catch (error) {
-          console.error("❌ [SQLDatabaseChain] Erro no fluxo SQL:", error);
+          console.error("❌ [SQLDatabaseChain] Error in SQL flow:", error);
           // Fallback para resposta sem SQL
           const fallbackResponse = await llm.invoke(`
 Você é um assistente financeiro. Houve um erro ao consultar o banco de dados.
@@ -238,7 +238,7 @@ Responda de forma educativa explicando que houve um problema técnico e sugira f
       },
     };
   } catch (error) {
-    console.error("Erro ao criar SqlDatabaseChain:", error);
+    console.error("Error creating SqlDatabaseChain:", error);
     throw error;
   }
 }

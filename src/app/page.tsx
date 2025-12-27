@@ -404,7 +404,7 @@ function DashboardPage() {
       if (canSync) {
         hasSyncedUnifiedTransactions.current = true;
         try {
-          console.log("🔄 Sincronizando transações unificadas...");
+          console.log("🔄 Syncing unified transactions...");
           const result = await syncUnifiedTransactions();
 
           if (result.success && result.data) {
@@ -414,7 +414,7 @@ function DashboardPage() {
               uncategorizedCount,
             } = result.data;
 
-            console.log(`✅ ${totalProcessed} transações processadas`);
+            console.log(`✅ ${totalProcessed} transactions processed`);
 
             if (categorizationInProgress) {
               setIsCategorizationInProgress(true);
@@ -443,7 +443,7 @@ function DashboardPage() {
             });
           }
         } catch (error) {
-          console.error("❌ Erro ao sincronizar transações unificadas:", error);
+          console.error("❌ Error syncing unified transactions:", error);
           setSyncError({
             stage: "Sincronizando transações",
             message:
