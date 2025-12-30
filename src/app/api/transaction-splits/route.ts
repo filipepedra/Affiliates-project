@@ -62,7 +62,11 @@ export async function GET(request: NextRequest) {
         },
       },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: {
+      unifiedTransaction: {
+        transactionDateTime: "desc",
+      },
+    },
     take: limit + 1, // Fetch one extra to determine if there are more results
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });
@@ -79,7 +83,7 @@ export async function GET(request: NextRequest) {
       nextCursor,
       hasMore,
       limit,
-    }
+    },
   });
 }
 
