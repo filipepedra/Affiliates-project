@@ -62,11 +62,16 @@ export async function GET(request: NextRequest) {
         },
       },
     },
-    orderBy: {
-      unifiedTransaction: {
-        transactionDateTime: "desc",
+    orderBy: [
+      {
+        unifiedTransaction: {
+          transactionDateTime: "desc",
+        },
       },
-    },
+      {
+        id: "desc",
+      },
+    ],
     take: limit + 1, // Fetch one extra to determine if there are more results
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });
