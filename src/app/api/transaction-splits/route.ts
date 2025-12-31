@@ -62,7 +62,16 @@ export async function GET(request: NextRequest) {
         },
       },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [
+      {
+        unifiedTransaction: {
+          transactionDateTime: "desc",
+        },
+      },
+      {
+        id: "desc",
+      },
+    ],
     take: limit + 1, // Fetch one extra to determine if there are more results
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });
@@ -70,7 +79,8 @@ export async function GET(request: NextRequest) {
   // Check if there are more results
   const hasMore = splits.length > limit;
   const data = hasMore ? splits.slice(0, limit) : splits;
-  const nextCursor = hasMore ? data[data.length - 1]?.id : null;
+  const nextCursor =
+    hasMore && data.length > 0 ? data[data.length - 1].id : null;
 
   return NextResponse.json({
     success: true,
@@ -79,7 +89,7 @@ export async function GET(request: NextRequest) {
       nextCursor,
       hasMore,
       limit,
-    }
+    },
   });
 }
 
