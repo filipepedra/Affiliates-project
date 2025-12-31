@@ -1,15 +1,22 @@
 "use client";
 
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useRef, useMemo } from "react";
+import { useRef, useMemo, useContext } from "react";
 import { format, isSameDay, isValid, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Users } from "lucide-react";
 import { CategoryTransaction } from "@/hooks/use-category-transactions";
 import { formatCurrency } from "@/lib/utils";
+import { useSplitMode } from "@/components/finances/SplitModeContext";
+import {
+  getDisplayAmount,
+  shouldShowTransaction,
+} from "@/lib/split-view-utils";
+import { UserSplitInfo } from "@/lib/api";
 
 interface TransactionItemProps {
   transaction: CategoryTransaction;
+  splitInfo?: UserSplitInfo;
 }
 
 function getTransactionDate(transaction: CategoryTransaction) {
@@ -24,10 +31,23 @@ function getTransactionDate(transaction: CategoryTransaction) {
   return isValid(parsedDate) ? parsedDate : null;
 }
 
-function TransactionItem({ transaction }: TransactionItemProps) {
+function TransactionItem({
+  transaction,
+  splitInfo,
+}: TransactionItemProps) {
   const date = getTransactionDate(transaction);
+  const { mode } = useSplitMode();
 
-  const formattedAmount = formatCurrency(transaction.amount);
+  const displayAmount = getDisplayAmount(
+    Math.round(transaction.amount * 100),
+    splitInfo,
+    mode
+  );
+
+  const formattedAmount = formatCurrency(displayAmount.primary / 100);
+  const formattedSecondaryAmount = displayAmount.secondary
+    ? formatCurrency(displayAmount.secondary / 100)
+    : null;
 
   return (
     <div className="flex items-center justify-between py-4 border-b border-gray-100 hover:bg-gray-50 transition-colors">
@@ -49,9 +69,12 @@ function TransactionItem({ transaction }: TransactionItemProps) {
           <p className="font-medium text-gray-900">
             {transaction.transactionName}
           </p>
-          <p className="text-sm text-gray-500">
-            {date ? format(date, "HH:mm", { locale: ptBR }) : "—"}
-          </p>
+          <div className="flex items-center gap-2 text-sm text-gray-500">
+            <span>{date ? format(date, "HH:mm", { locale: ptBR }) : "—"}</span>
+            {displayAmount.hasSplit && (
+              <Users className="h-3.5 w-3.5" strokeWidth={2.5} />
+            )}
+          </div>
         </div>
       </div>
       <div
@@ -62,6 +85,9 @@ function TransactionItem({ transaction }: TransactionItemProps) {
         }`}
       >
         <p className="font-medium">{formattedAmount}</p>
+        {formattedSecondaryAmount && (
+          <p className="text-sm text-gray-500">{formattedSecondaryAmount}</p>
+        )}
       </div>
     </div>
   );
@@ -95,6 +121,7 @@ export function CategoryTransactionList({
   transactions,
 }: CategoryTransactionListProps) {
   const parentRef = useRef<HTMLDivElement>(null);
+  const { mode, splitsByTransactionId } = useSplitMode();
 
   // Group transactions by date
   const groupedTransactions = useMemo(() => {
@@ -102,12 +129,20 @@ export function CategoryTransactionList({
       type: "divider" | "transaction";
       date?: Date;
       transaction?: CategoryTransaction;
+      splitInfo?: UserSplitInfo;
     }> = [];
 
     let lastDate: Date | null = null;
 
     transactions.forEach(transaction => {
       const date = getTransactionDate(transaction);
+      const splitInfo = splitsByTransactionId[transaction.id];
+      const hasSplit = !!splitInfo;
+
+      // Filter based on split mode
+      if (!shouldShowTransaction(hasSplit, mode)) {
+        return;
+      }
 
       // Add date divider if it's a new day
       if (date && (!lastDate || !isSameDay(date, lastDate))) {
@@ -115,11 +150,11 @@ export function CategoryTransactionList({
         lastDate = date;
       }
 
-      groups.push({ type: "transaction", transaction });
+      groups.push({ type: "transaction", transaction, splitInfo });
     });
 
     return groups;
-  }, [transactions]);
+  }, [transactions, splitsByTransactionId, mode]);
 
   const rowVirtualizer = useVirtualizer({
     count: groupedTransactions.length,
@@ -166,7 +201,10 @@ export function CategoryTransactionList({
               {item.type === "divider" && item.date ? (
                 <DateDivider date={item.date} />
               ) : item.transaction ? (
-                <TransactionItem transaction={item.transaction} />
+                <TransactionItem
+                  transaction={item.transaction}
+                  splitInfo={item.splitInfo}
+                />
               ) : null}
             </div>
           );
