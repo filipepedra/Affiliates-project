@@ -26,6 +26,9 @@ jest.mock("next/server", () => {
       this._body = init?.body ?? null;
     }
     async json() {
+      if (typeof this._body === "string") {
+        return JSON.parse(this._body);
+      }
       return this._body;
     }
   }

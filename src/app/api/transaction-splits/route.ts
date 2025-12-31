@@ -79,7 +79,8 @@ export async function GET(request: NextRequest) {
   // Check if there are more results
   const hasMore = splits.length > limit;
   const data = hasMore ? splits.slice(0, limit) : splits;
-  const nextCursor = hasMore ? data[data.length - 1]?.id : null;
+  const nextCursor =
+    hasMore && data.length > 0 ? data[data.length - 1].id : null;
 
   return NextResponse.json({
     success: true,

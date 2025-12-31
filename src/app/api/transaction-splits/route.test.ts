@@ -132,7 +132,7 @@ describe("POST /api/transaction-splits", () => {
   });
 
   it("creates a split with default weights", async () => {
-    const request = new Request("http://localhost/api/transaction-splits", {
+    const request = new NextRequest("http://localhost/api/transaction-splits", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
