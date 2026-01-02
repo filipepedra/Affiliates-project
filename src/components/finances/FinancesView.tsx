@@ -15,7 +15,8 @@ import {
   DrawerContent,
   DrawerTrigger,
 } from "@/components/ui/drawer";
-import { ChevronsUpDown, X } from "lucide-react";
+import { ChevronsUpDown, X, Users } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
 import { subMonths, startOfMonth, isSameMonth } from "date-fns";
 import {
   useUnifiedTransactions,
@@ -524,9 +525,17 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
           <div className="space-y-4">
             {selectedMonthExpenseTotal === 0 ? (
-              <div className="flex items-center justify-center py-12">
-                <p className="text-muted-foreground">Ainda não há gastos</p>
-              </div>
+              splitMode !== "mine" ? (
+                <EmptyState
+                  icon={<Users className="h-6 w-6" />}
+                  titleText="Nenhum gasto dividido"
+                  bodyText="Acesse a área de divisão de gastos para dividir suas primeiras transações."
+                />
+              ) : (
+                <div className="flex items-center justify-center py-12">
+                  <p className="text-muted-foreground">Ainda não há gastos</p>
+                </div>
+              )
             ) : (
               <CategoryList
                 categories={selectedExpenseCategories}

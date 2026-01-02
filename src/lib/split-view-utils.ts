@@ -4,7 +4,7 @@ export type SplitViewMode = "mine" | "shared" | "mine-and-shared";
 
 export const SPLIT_VIEW_MODE_LABELS: Record<SplitViewMode, string> = {
   mine: "Meus",
-  shared: "Compartilhados",
+  shared: "Divididos",
   "mine-and-shared": "Ambos",
 };
 

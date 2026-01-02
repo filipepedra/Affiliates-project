@@ -773,7 +773,7 @@ export const getUserSplits = async (
     `/user-splits?months=${months}`
   );
   if (!response.data.success) {
-    throw new Error(response.data.error || "Erro ao buscar despesas compartilhadas");
+    throw new Error(response.data.error || "Erro ao buscar despesas divididas");
   }
   return response.data.data;
 };
