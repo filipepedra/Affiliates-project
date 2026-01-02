@@ -728,6 +728,56 @@ export const syncUnifiedTransactions =
     return response.data;
   };
 
+export interface UserSplitParticipant {
+  userId: string;
+  userName: string | null;
+  userEmail: string;
+  shareBps: number;
+  shareAmountCents: number;
+}
+
+export interface UserSplitInfo {
+  id: string;
+  groupId: string;
+  groupName: string;
+  groupIcon: string | null;
+  unifiedTransactionId: string;
+  transactionName: string;
+  transactionDateTime: string;
+  transactionDate: string;
+  category: string | null;
+  creditDebitType: string;
+  totalAmountCents: number;
+  userShareAmountCents: number;
+  userShareBps: number;
+  paidByCurrentUser: boolean;
+  paidByUserId: string;
+  participants: UserSplitParticipant[];
+}
+
+export interface UserSplitsData {
+  splits: UserSplitInfo[];
+  byTransactionId: Record<string, UserSplitInfo>;
+}
+
+export interface UserSplitsResponse {
+  success: boolean;
+  data: UserSplitsData;
+  error?: string;
+}
+
+export const getUserSplits = async (
+  months: number = 6
+): Promise<UserSplitsData> => {
+  const response = await api.get<UserSplitsResponse>(
+    `/user-splits?months=${months}`
+  );
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao buscar despesas divididas");
+  }
+  return response.data.data;
+};
+
 // Open Finance API functions (server-side only)
 
 export interface Institution {

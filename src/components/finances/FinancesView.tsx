@@ -15,7 +15,8 @@ import {
   DrawerContent,
   DrawerTrigger,
 } from "@/components/ui/drawer";
-import { ChevronsUpDown, X } from "lucide-react";
+import { ChevronsUpDown, X, Users } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
 import { subMonths, startOfMonth, isSameMonth } from "date-fns";
 import {
   useUnifiedTransactions,
@@ -33,6 +34,19 @@ import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
+import { useUserSplits } from "@/hooks/use-user-splits";
+import { SplitModeToggle } from "@/components/finances/SplitModeToggle";
+import {
+  SplitModeContext,
+  SplitModeContextValue,
+} from "@/components/finances/SplitModeContext";
+import {
+  SplitViewMode,
+  adjustMonthlyTotalsForSplitMode,
+  adjustCategoryTotalsForSplitMode,
+  filterSplitsForMonth,
+  shouldShowTransaction,
+} from "@/lib/split-view-utils";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
@@ -115,12 +129,20 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const [selectedIncomeCategory, setSelectedIncomeCategory] = useState<
     string | null
   >(null);
+  const [splitMode, setSplitMode] = useState<SplitViewMode>("mine");
+
+  const handleSplitModeChange = (newMode: SplitViewMode) => {
+    setSplitMode(newMode);
+    setSelectedExpenseCategory(null);
+  };
+
+  const { splits, splitsByTransactionId } = useUserSplits();
 
   const { data: expenseData } = useUnifiedTransactionsHook("expenses");
   const { data: incomeData } = useUnifiedTransactionsHook("income");
 
-  // Calculate chart data for expenses and income
-  const expenseChartData = useMemo(
+  // Calculate raw chart data for expenses (before split adjustments)
+  const rawExpenseChartData = useMemo(
     () =>
       expenseData?.monthlyTotals.map(item => ({
         date: item.month,
@@ -128,6 +150,23 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         label: item.label,
       })) || [],
     [expenseData]
+  );
+
+  const expenseMonthPeriods = useMemo(
+    () => getCustomMonthPeriods(6, monthStartDay),
+    [monthStartDay]
+  );
+
+  // Apply split mode adjustments to expense chart data
+  const expenseChartData = useMemo(
+    () =>
+      adjustMonthlyTotalsForSplitMode(
+        rawExpenseChartData,
+        splits,
+        splitMode,
+        expenseMonthPeriods
+      ),
+    [rawExpenseChartData, splits, splitMode, expenseMonthPeriods]
   );
 
   const incomeChartData = useMemo(
@@ -154,15 +193,37 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const expenseMonthIndex = validatedExpenseMonth ?? 0;
   const incomeMonthIndex = validatedIncomeMonth ?? 0;
 
-  const { data: selectedExpenseCategories } =
+  const { data: rawSelectedExpenseCategories } =
     useUnifiedTransactionsForMonthHook("expenses", expenseMonthIndex);
   const { data: selectedIncomeCategories } = useUnifiedTransactionsForMonthHook(
     "income",
     incomeMonthIndex
   );
 
+  const selectedExpensePeriod = expenseMonthPeriods[expenseMonthIndex];
+
+  // Filter splits for the selected expense month
+  const splitsForSelectedMonth = useMemo(() => {
+    if (!selectedExpensePeriod) return [];
+    return filterSplitsForMonth(
+      splits,
+      selectedExpensePeriod.start,
+      selectedExpensePeriod.end
+    );
+  }, [splits, selectedExpensePeriod]);
+
+  // Apply split mode adjustments to categories
+  const selectedExpenseCategories = useMemo(() => {
+    if (!rawSelectedExpenseCategories) return undefined;
+    return adjustCategoryTotalsForSplitMode(
+      rawSelectedExpenseCategories,
+      splitsForSelectedMonth,
+      splitMode
+    );
+  }, [rawSelectedExpenseCategories, splitsForSelectedMonth, splitMode]);
+
   const {
-    transactions: expenseCategoryTransactions,
+    transactions: rawExpenseCategoryTransactions,
     monthlyAverage: expenseCategoryAvg,
     monthTotal: expenseCategoryMonthTotal,
     monthlyData: expenseCategoryMonthlyData,
@@ -171,6 +232,15 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     expenseMonthIndex,
     selectedExpenseCategory
   );
+
+  // Filter transactions based on split mode
+  const expenseCategoryTransactions = useMemo(() => {
+    if (!rawExpenseCategoryTransactions) return [];
+    return rawExpenseCategoryTransactions.filter(transaction => {
+      const hasSplit = !!splitsByTransactionId[transaction.id];
+      return shouldShowTransaction(hasSplit, splitMode);
+    });
+  }, [rawExpenseCategoryTransactions, splitsByTransactionId, splitMode]);
 
   const {
     transactions: incomeCategoryTransactions,
@@ -211,6 +281,13 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
       if (periodIndex !== -1) {
         const amount = transaction.amount;
+        if (amount === null || amount === undefined) {
+          console.warn(
+            "[FinancesView] Transaction with null amount",
+            transaction.id
+          );
+          return;
+        }
         if (transaction.creditDebitType === "CREDITO") {
           result[periodIndex].total += amount;
         } else if (transaction.creditDebitType === "DEBITO") {
@@ -280,8 +357,17 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     }, 100);
   };
 
+  const splitModeContextValue = useMemo<SplitModeContextValue>(
+    () => ({
+      mode: splitMode,
+      splitsByTransactionId,
+    }),
+    [splitMode, splitsByTransactionId]
+  );
+
   return (
-    <div className="space-y-6">
+    <SplitModeContext.Provider value={splitModeContextValue}>
+      <div className="space-y-6">
       <div className="flex items-center justify-between">
         <Drawer>
           <DrawerTrigger asChild>
@@ -356,6 +442,10 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           </DrawerContent>
         </Drawer>
       </div>
+
+      {currentView === "financas" && (
+        <SplitModeToggle value={splitMode} onChange={handleSplitModeChange} />
+      )}
 
       {currentView === "financas" && selectedExpenseCategory && (
         <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
@@ -446,9 +536,17 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
           <div className="space-y-4">
             {selectedMonthExpenseTotal === 0 ? (
-              <div className="flex items-center justify-center py-12">
-                <p className="text-muted-foreground">Ainda não há gastos</p>
-              </div>
+              splitMode !== "mine" ? (
+                <EmptyState
+                  icon={<Users className="h-6 w-6" />}
+                  titleText="Nenhum gasto dividido"
+                  bodyText="Acesse a área de divisão de gastos para dividir suas primeiras transações."
+                />
+              ) : (
+                <div className="flex items-center justify-center py-12">
+                  <p className="text-muted-foreground">Ainda não há gastos</p>
+                </div>
+              )
             ) : (
               <CategoryList
                 categories={selectedExpenseCategories}
@@ -579,7 +677,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           )}
         </>
       ) : null}
-    </div>
+      </div>
+    </SplitModeContext.Provider>
   );
 }
 

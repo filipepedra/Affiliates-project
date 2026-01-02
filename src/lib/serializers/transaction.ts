@@ -29,6 +29,17 @@ export const TransactionSchema = z
     updatedAt: z.date().optional(),
   })
   .transform(transaction => {
+    if (
+      transaction.amount == null &&
+      transaction.brazilianAmount == null &&
+      transaction.transactionId
+    ) {
+      console.warn(
+        "[serializeTransaction] Missing amount for transaction",
+        transaction.transactionId
+      );
+    }
+
     const originalCurrency = transaction.currency || "BRL";
     const baseAmount = transaction.amount || 0;
     const hasConverted = typeof transaction.brazilianAmount === "number";
