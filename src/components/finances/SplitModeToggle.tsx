@@ -14,8 +14,15 @@ export function SplitModeToggle({ value, onChange }: SplitModeToggleProps) {
   return (
     <Tabs
       value={value}
-      onValueChange={newValue => onChange(newValue as SplitViewMode)}
+      onValueChange={newValue => {
+        if (TAB_ORDER.includes(newValue as SplitViewMode)) {
+          onChange(newValue as SplitViewMode);
+        } else {
+          console.warn("[SplitModeToggle] Invalid split mode value", newValue);
+        }
+      }}
       className="w-full"
+      aria-label="Filtro de visualização de despesas"
     >
       <TabsList className="w-full">
         {TAB_ORDER.map(mode => (

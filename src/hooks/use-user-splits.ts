@@ -6,9 +6,10 @@ const EMPTY_SPLITS_DATA: UserSplitsData = {
   byTransactionId: {},
 };
 
+const DEFAULT_SPLITS_MONTHS = 6;
 const SPLITS_CACHE_TIME_MS = 5 * 60 * 1000;
 
-export function useUserSplits(months: number = 6) {
+export function useUserSplits(months: number = DEFAULT_SPLITS_MONTHS) {
   const query = useQuery({
     queryKey: ["user-splits", months],
     queryFn: () => getUserSplits(months),

@@ -280,7 +280,14 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       });
 
       if (periodIndex !== -1) {
-        const amount = transaction.amount ?? 0;
+        const amount = transaction.amount;
+        if (amount === null || amount === undefined) {
+          console.warn(
+            "[FinancesView] Transaction with null amount",
+            transaction.id
+          );
+          return;
+        }
         if (transaction.creditDebitType === "CREDITO") {
           result[periodIndex].total += amount;
         } else if (transaction.creditDebitType === "DEBITO") {
