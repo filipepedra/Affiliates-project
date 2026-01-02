@@ -46,7 +46,6 @@ import {
   adjustCategoryTotalsForSplitMode,
   filterSplitsForMonth,
   shouldShowTransaction,
-  getDisplayAmount,
 } from "@/lib/split-view-utils";
 import { getCustomMonthPeriods as getSplitMonthPeriods } from "@/lib/transactions/date-utils";
 
@@ -154,10 +153,21 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     [expenseData]
   );
 
+  const expenseMonthPeriods = useMemo(
+    () => getSplitMonthPeriods(6, monthStartDay),
+    [monthStartDay]
+  );
+
   // Apply split mode adjustments to expense chart data
   const expenseChartData = useMemo(
-    () => adjustMonthlyTotalsForSplitMode(rawExpenseChartData, splits, splitMode),
-    [rawExpenseChartData, splits, splitMode]
+    () =>
+      adjustMonthlyTotalsForSplitMode(
+        rawExpenseChartData,
+        splits,
+        splitMode,
+        expenseMonthPeriods
+      ),
+    [rawExpenseChartData, splits, splitMode, expenseMonthPeriods]
   );
 
   const incomeChartData = useMemo(
@@ -191,11 +201,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     incomeMonthIndex
   );
 
-  // Get month periods to filter splits
-  const expenseMonthPeriods = useMemo(
-    () => getSplitMonthPeriods(6, monthStartDay),
-    [monthStartDay]
-  );
   const selectedExpensePeriod = expenseMonthPeriods[expenseMonthIndex];
 
   // Filter splits for the selected expense month

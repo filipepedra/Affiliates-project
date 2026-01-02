@@ -8,10 +8,7 @@ import { ArrowDown, ArrowUp, Users } from "lucide-react";
 import { CategoryTransaction } from "@/hooks/use-category-transactions";
 import { formatCurrency } from "@/lib/utils";
 import { useSplitMode } from "@/components/finances/SplitModeContext";
-import {
-  getDisplayAmount,
-  shouldShowTransaction,
-} from "@/lib/split-view-utils";
+import { getDisplayAmount } from "@/lib/split-view-utils";
 import { UserSplitInfo } from "@/lib/api";
 
 interface TransactionItemProps {
@@ -121,7 +118,7 @@ export function CategoryTransactionList({
   transactions,
 }: CategoryTransactionListProps) {
   const parentRef = useRef<HTMLDivElement>(null);
-  const { mode, splitsByTransactionId } = useSplitMode();
+  const { splitsByTransactionId } = useSplitMode();
 
   // Group transactions by date
   const groupedTransactions = useMemo(() => {
@@ -137,12 +134,6 @@ export function CategoryTransactionList({
     transactions.forEach(transaction => {
       const date = getTransactionDate(transaction);
       const splitInfo = splitsByTransactionId[transaction.id];
-      const hasSplit = !!splitInfo;
-
-      // Filter based on split mode
-      if (!shouldShowTransaction(hasSplit, mode)) {
-        return;
-      }
 
       // Add date divider if it's a new day
       if (date && (!lastDate || !isSameDay(date, lastDate))) {
@@ -154,7 +145,7 @@ export function CategoryTransactionList({
     });
 
     return groups;
-  }, [transactions, splitsByTransactionId, mode]);
+  }, [transactions, splitsByTransactionId]);
 
   const rowVirtualizer = useVirtualizer({
     count: groupedTransactions.length,

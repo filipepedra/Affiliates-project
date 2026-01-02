@@ -1,5 +1,7 @@
 import type { UserSplitInfo } from "./api";
 
+type MonthPeriod = { start: Date; end: Date; key: string };
+
 export type SplitViewMode = "mine" | "shared" | "mine-and-shared";
 
 export const SPLIT_VIEW_MODE_LABELS: Record<SplitViewMode, string> = {
@@ -129,88 +131,6 @@ export function getEffectiveAmountForAggregation(
   }
 }
 
-/**
- * Transforms an array of monthly totals based on split view mode.
- */
-export function transformMonthlyTotals(
-  monthlyTotals: Array<{ month: string; total: number; label: string }>,
-  splitsByTransactionId: Record<string, UserSplitInfo>,
-  transactionsByMonth: Record<string, Array<{ id: string; amount: number }>>,
-  mode: SplitViewMode
-): Array<{ month: string; total: number; label: string }> {
-  if (mode === "mine" && Object.keys(splitsByTransactionId).length === 0) {
-    // No splits exist, return original totals
-    return monthlyTotals;
-  }
-
-  return monthlyTotals.map(monthData => {
-    const monthTransactions = transactionsByMonth[monthData.month] || [];
-    let newTotal = 0;
-
-    for (const tx of monthTransactions) {
-      const splitInfo = splitsByTransactionId[tx.id];
-      const amountCents = Math.round(tx.amount * 100);
-      newTotal += getEffectiveAmountForAggregation(
-        amountCents,
-        splitInfo,
-        mode
-      );
-    }
-
-    return {
-      ...monthData,
-      total: newTotal / 100, // Convert back to decimal for display
-    };
-  });
-}
-
-/**
- * Transforms category totals based on split view mode.
- */
-export function transformCategoryTotals(
-  categories: Array<{ name: string; value: number; percentage: number }>,
-  splitsByTransactionId: Record<string, UserSplitInfo>,
-  transactionsByCategory: Record<string, Array<{ id: string; amount: number }>>,
-  mode: SplitViewMode
-): Array<{ name: string; value: number; percentage: number }> {
-  if (mode === "mine" && Object.keys(splitsByTransactionId).length === 0) {
-    // No splits exist, return original categories
-    return categories;
-  }
-
-  let grandTotal = 0;
-  const transformedCategories = categories.map(category => {
-    const categoryTransactions = transactionsByCategory[category.name] || [];
-    let newValue = 0;
-
-    for (const tx of categoryTransactions) {
-      const splitInfo = splitsByTransactionId[tx.id];
-      const amountCents = Math.round(tx.amount * 100);
-      newValue += getEffectiveAmountForAggregation(
-        amountCents,
-        splitInfo,
-        mode
-      );
-    }
-
-    const valueInDecimal = newValue / 100;
-    grandTotal += valueInDecimal;
-
-    return {
-      ...category,
-      value: valueInDecimal,
-    };
-  });
-
-  // Recalculate percentages
-  return transformedCategories
-    .map(category => ({
-      ...category,
-      percentage: grandTotal > 0 ? (category.value / grandTotal) * 100 : 0,
-    }))
-    .filter(category => category.value > 0);
-}
-
 // ============================================================================
 // Functions for transforming pre-aggregated data using splits info only
 // ============================================================================
@@ -219,8 +139,22 @@ export function transformCategoryTotals(
  * Groups splits by month (using transactionDate).
  * Returns aggregated split data per month.
  */
+function getMonthKeyForDate(date: Date, periods?: MonthPeriod[]): string {
+  if (periods) {
+    const matchingPeriod = periods.find(
+      period => date >= period.start && date <= period.end
+    );
+    if (matchingPeriod) {
+      return matchingPeriod.key;
+    }
+  }
+
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
 function groupSplitsByMonth(
-  splits: UserSplitInfo[]
+  splits: UserSplitInfo[],
+  periods?: MonthPeriod[]
 ): Record<string, { totalCents: number; userShareCents: number }> {
   const result: Record<string, { totalCents: number; userShareCents: number }> =
     {};
@@ -228,7 +162,7 @@ function groupSplitsByMonth(
   for (const split of splits) {
     // Extract month from transactionDate (format: "YYYY-MM-DD" or ISO string)
     const date = new Date(split.transactionDate || split.transactionDateTime);
-    const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    const monthKey = getMonthKeyForDate(date, periods);
 
     if (!result[monthKey]) {
       result[monthKey] = { totalCents: 0, userShareCents: 0 };
@@ -275,7 +209,8 @@ function groupSplitsByCategory(
 export function adjustMonthlyTotalsForSplitMode(
   monthlyTotals: Array<{ date: string; total: number; label: string }>,
   splits: UserSplitInfo[],
-  mode: SplitViewMode
+  mode: SplitViewMode,
+  periods?: MonthPeriod[]
 ): Array<{ date: string; total: number; label: string }> {
   if (splits.length === 0) {
     // No splits - in "mine" mode, return as-is; in "shared" mode, return zeros
@@ -285,12 +220,11 @@ export function adjustMonthlyTotalsForSplitMode(
     return monthlyTotals;
   }
 
-  const splitsByMonth = groupSplitsByMonth(splits);
+  const splitsByMonth = groupSplitsByMonth(splits, periods);
 
-  return monthlyTotals.map(monthData => {
-    // Extract YYYY-MM from the date string
-    const date = new Date(monthData.date);
-    const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  return monthlyTotals.map((monthData, index) => {
+    const periodKey = periods?.[index]?.key;
+    const monthKey = periodKey ?? getMonthKeyForDate(new Date(monthData.date));
     const splitData = splitsByMonth[monthKey] || {
       totalCents: 0,
       userShareCents: 0,

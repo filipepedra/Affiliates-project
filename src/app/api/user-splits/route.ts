@@ -25,6 +25,9 @@ export async function GET(request: NextRequest) {
   const splits = await prisma.transactionSplit.findMany({
     where: {
       voidedAt: null,
+      participants: {
+        some: { userId: user.id },
+      },
       group: {
         members: {
           some: { userId: user.id, status: "ACTIVE" },
