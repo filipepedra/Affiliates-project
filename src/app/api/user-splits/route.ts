@@ -63,42 +63,67 @@ export async function GET(request: NextRequest) {
   });
 
   // Transform data to include helpful derived fields
-  const transformedSplits = splits.map(split => {
-    const totalAmountCents = Math.round(
-      Math.abs(
-        split.unifiedTransaction.brazilianAmount ??
-          split.unifiedTransaction.amount
-      ) * 100
-    );
+  const transformedSplits = splits.flatMap(split => {
+    if (split.unifiedTransaction.creditDebitType !== "DEBITO") {
+      console.warn(
+        "[user-splits] Skipping split with non-debit transaction",
+        {
+          splitId: split.id,
+          unifiedTransactionId: split.unifiedTransaction.id,
+          creditDebitType: split.unifiedTransaction.creditDebitType,
+        }
+      );
+      return [];
+    }
+
+    const rawAmount =
+      split.unifiedTransaction.brazilianAmount ??
+      split.unifiedTransaction.amount;
+
+    if (!Number.isFinite(rawAmount)) {
+      console.warn(
+        "[user-splits] Skipping split with invalid amount",
+        {
+          splitId: split.id,
+          unifiedTransactionId: split.unifiedTransaction.id,
+          amount: rawAmount,
+        }
+      );
+      return [];
+    }
+
+    const totalAmountCents = Math.round(Math.abs(rawAmount) * 100);
 
     const userParticipant = split.participants.find(p => p.userId === user.id);
 
     const paidByCurrentUser = split.unifiedTransaction.userId === user.id;
 
-    return {
-      id: split.id,
-      groupId: split.groupId,
-      groupName: split.group.name,
-      groupIcon: split.group.icon,
-      unifiedTransactionId: split.unifiedTransaction.id,
-      transactionName: split.unifiedTransaction.transactionName,
-      transactionDateTime: split.unifiedTransaction.transactionDateTime,
-      transactionDate: split.unifiedTransaction.transactionDate,
-      category: split.unifiedTransaction.category,
-      creditDebitType: split.unifiedTransaction.creditDebitType,
-      totalAmountCents,
-      userShareAmountCents: userParticipant?.shareAmountCents ?? 0,
-      userShareBps: userParticipant?.shareBps ?? 0,
-      paidByCurrentUser,
-      paidByUserId: split.unifiedTransaction.userId,
-      participants: split.participants.map(p => ({
-        userId: p.userId,
-        userName: p.user.name,
-        userEmail: p.user.email,
-        shareBps: p.shareBps,
-        shareAmountCents: p.shareAmountCents,
-      })),
-    };
+    return [
+      {
+        id: split.id,
+        groupId: split.groupId,
+        groupName: split.group.name,
+        groupIcon: split.group.icon,
+        unifiedTransactionId: split.unifiedTransaction.id,
+        transactionName: split.unifiedTransaction.transactionName,
+        transactionDateTime: split.unifiedTransaction.transactionDateTime,
+        transactionDate: split.unifiedTransaction.transactionDate,
+        category: split.unifiedTransaction.category,
+        creditDebitType: split.unifiedTransaction.creditDebitType,
+        totalAmountCents,
+        userShareAmountCents: userParticipant?.shareAmountCents ?? 0,
+        userShareBps: userParticipant?.shareBps ?? 0,
+        paidByCurrentUser,
+        paidByUserId: split.unifiedTransaction.userId,
+        participants: split.participants.map(p => ({
+          userId: p.userId,
+          userName: p.user.name,
+          userEmail: p.user.email,
+          shareBps: p.shareBps,
+          shareAmountCents: p.shareAmountCents,
+        })),
+      },
+    ];
   });
 
   // Create a map by transactionId for easy lookup
