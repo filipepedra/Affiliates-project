@@ -47,7 +47,6 @@ import {
   filterSplitsForMonth,
   shouldShowTransaction,
 } from "@/lib/split-view-utils";
-import { getCustomMonthPeriods as getSplitMonthPeriods } from "@/lib/transactions/date-utils";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
@@ -154,7 +153,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   );
 
   const expenseMonthPeriods = useMemo(
-    () => getSplitMonthPeriods(6, monthStartDay),
+    () => getCustomMonthPeriods(6, monthStartDay),
     [monthStartDay]
   );
 

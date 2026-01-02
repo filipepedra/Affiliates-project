@@ -6,11 +6,14 @@ const EMPTY_SPLITS_DATA: UserSplitsData = {
   byTransactionId: {},
 };
 
+const SPLITS_CACHE_TIME_MS = 5 * 60 * 1000;
+
 export function useUserSplits(months: number = 6) {
   const query = useQuery({
     queryKey: ["user-splits", months],
     queryFn: () => getUserSplits(months),
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: SPLITS_CACHE_TIME_MS,
+    retry: 2,
   });
 
   const data = query.data ?? EMPTY_SPLITS_DATA;
@@ -19,6 +22,7 @@ export function useUserSplits(months: number = 6) {
     splits: data.splits,
     splitsByTransactionId: data.byTransactionId,
     isLoading: query.isLoading,
+    isError: query.isError,
     error: query.error,
     refetch: query.refetch,
   };

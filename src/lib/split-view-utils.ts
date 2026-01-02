@@ -1,3 +1,4 @@
+import { isValid, parseISO } from "date-fns";
 import type { UserSplitInfo } from "./api";
 
 type MonthPeriod = { start: Date; end: Date; key: string };
@@ -161,7 +162,10 @@ function groupSplitsByMonth(
 
   for (const split of splits) {
     // Extract month from transactionDate (format: "YYYY-MM-DD" or ISO string)
-    const date = new Date(split.transactionDate || split.transactionDateTime);
+    const date = getSplitDate(split);
+    if (!date) {
+      continue;
+    }
     const monthKey = getMonthKeyForDate(date, periods);
 
     if (!result[monthKey]) {
@@ -362,9 +366,21 @@ export function filterSplitsForMonth(
   periodEnd: Date
 ): UserSplitInfo[] {
   return splits.filter(split => {
-    const splitDate = new Date(
-      split.transactionDate || split.transactionDateTime
-    );
+    const splitDate = getSplitDate(split);
+    if (!splitDate) {
+      return false;
+    }
     return splitDate >= periodStart && splitDate <= periodEnd;
   });
+}
+
+function getSplitDate(split: UserSplitInfo): Date | null {
+  const dateStr = split.transactionDate || split.transactionDateTime;
+  if (!dateStr) {
+    return null;
+  }
+
+  const parsed =
+    typeof dateStr === "string" ? parseISO(dateStr) : new Date(dateStr);
+  return isValid(parsed) ? parsed : null;
 }
