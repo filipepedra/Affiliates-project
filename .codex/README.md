@@ -9,10 +9,13 @@ The `.codex` folder contains Codex configuration files.
 - `.codex/karabiner/codex-macros.json`: macro pack to facilitate switching between GPT models.
 
 ## How to configure Codex on your computer
+(2 and 3 are optional; they enable macOS notifications after the agent finishes a task, which helps with agent management.)
 1. Copy `config.toml` to `~/codex`.
-2. Update the directory paths in `~/codex/config.toml`.
-3. Copy all files from `prompts/` to `~/codex/prompts`.
-4. Restart Codex.
+2. Install `terminal-notifier` (`brew install terminal-notifier`)
+3. Enable notifications for `terminal-notifier` in macOS settings (add it to Allowed Apps if Do Not Disturb is enabled)
+4. Update the directory paths in `~/codex/config.toml`.
+5. Copy all files from `prompts/` to `~/codex/prompts`.
+6. Restart Codex.
 
 ## Karabiner macro installation
 1. Download and install Karabiner Elements.
