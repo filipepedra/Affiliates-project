@@ -53,7 +53,7 @@ enabled = false
 
 [mcp_servers.mermaid]
 command = "claude-mermaid"
-enabled = true
+enabled = false
 
 [mcp_servers.neon]
 command = "npx"
@@ -72,7 +72,7 @@ enabled = false
 [mcp_servers.vercel]
 command = "npx"
 args = ["mcp-remote", "https://mcp.vercel.com"]
-enabled = true
+enabled = false
 
 [mcp_servers.browsermcp]
 command = "npx"

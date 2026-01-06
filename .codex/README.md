@@ -4,13 +4,13 @@
 The `.codex` folder contains Codex configuration files.
 
 ## Root files
-- `config.toml`: top-level Codex configuration (agent defaults, feature flags and MCPs).
+- `config/config.toml`: top-level Codex configuration (agent defaults, feature flags and MCPs).
 - `prompts/`: folder with Teller custom slash commands.
 - `skills/`: folder with Teller custom skills.
 - `.codex/karabiner/codex-macros.json`: macro pack to facilitate switching between GPT models.
 
 ## How to configure Codex on your computer
-1. Copy `config.toml` to `~/codex`.
+1. Copy `config.toml` to `~/codex`. Just the file without the config directory
 (2. and 3. are optional; they enable macOS notifications after the agent finishes a task, which helps with agent management.)
 2. Install `terminal-notifier` (`brew install terminal-notifier`)
 3. Enable notifications for `terminal-notifier` in macOS settings (add it to Allowed Apps if Do Not Disturb is enabled)

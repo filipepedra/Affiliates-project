@@ -9,11 +9,10 @@ metadata:
 
 ## Expected input
 
-The request should include:
-- `context`: what to diagram
+- `CONTEXT`: what to diagram
 
-If `context` is missing or ambiguous, ask the user explicitly **as a question** before continuing.
-Example question: "What is the diagram context (what to diagram: flow, architecture, sequence, ER model, etc.)? Please provide a short description of the system/process."
+If `CONTEXT` is missing or ambiguous, ask the user explicitly **as a question** before continuing.
+Example question: "What is the diagram CONTEXT (what to diagram: flow, architecture, sequence, ER model, etc.)? Please provide a short description of the system/process."
 
 Example of an ideal request:
 "Create a Mermaid diagram of the onboarding flow with KYC verification and manual approval."
@@ -41,7 +40,7 @@ Choose the most appropriate Mermaid diagram type based on the provided `context`
 - **Data models** → `erDiagram`
 - **User journeys** → `journey`
 
-If the provided `context` is ambiguous, default to **flowchart TD**.
+If the provided `CONTEXT` is ambiguous, default to **flowchart TD**.
 
 ### Mermaid Syntax Guardrails
 
