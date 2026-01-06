@@ -1,6 +1,6 @@
 ---
 name: browser
-description: Use Chrome Devtools MCP to test and debug the app.
+description: Use Chrome Devtools MCP to test, debug, or reproduce UI bugs in the app, including navigation, login flows, and checking console/network errors.
 metadata:
   short-description: (task, url) Chrome Devtools
 ---
