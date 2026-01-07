@@ -98,7 +98,6 @@ export function MonthlyAnalysis({
   }, []);
 
   const data = getLastXMonthsExpenses(expenses, months);
-  console.log("MonthlyAnalysis", { data, expenses });
 
   // Calculate average of the first 5 months (excluding current month)
   const averageExpense =

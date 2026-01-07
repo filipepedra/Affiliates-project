@@ -310,6 +310,21 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     );
   }, [selectedExpenseCategories]);
 
+  const hasExpenseChartData = useMemo(() => {
+    const data = selectedExpenseCategory
+      ? expenseCategoryMonthlyData
+      : expenseChartData;
+
+    return data.some(item => {
+      const total =
+        typeof item.total === "number" ? item.total : item.total?.amount || 0;
+      return total > 0;
+    });
+  }, [selectedExpenseCategory, expenseCategoryMonthlyData, expenseChartData]);
+
+  const shouldShowSplitEmptyState =
+    splitMode !== "mine" && splits.length === 0;
+
   // Calculate total income for the selected month
   const selectedMonthIncomeTotal = useMemo(() => {
     if (!selectedIncomeCategories || selectedIncomeCategories.length === 0) {
@@ -513,52 +528,66 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
       {currentView === "financas" ? (
         <>
-          {(selectedExpenseCategory
-            ? expenseCategoryMonthlyData.length > 0
-            : expenseChartData.length > 0) && (
-            <MonthlyAnalysis
-              expenses={
-                selectedExpenseCategory
-                  ? expenseCategoryMonthlyData
-                  : expenseChartData
-              }
-              selectedMonth={expenseMonthIndex}
-              onMonthSelect={monthIndex => setSelectedExpenseMonth(monthIndex)}
-              categoryMonthlyAverage={
-                selectedExpenseCategory ? expenseCategoryAvg : undefined
-              }
-              categoryMonthTotal={
-                selectedExpenseCategory ? expenseCategoryMonthTotal : undefined
-              }
-              selectedCategoryColor={expenseCategoryColors?.progressColor}
-            />
+          {shouldShowSplitEmptyState ? (
+            <div className="flex items-center justify-center py-12">
+              <EmptyState
+                icon={<Users className="h-6 w-6" />}
+                titleText="Nenhum gasto dividido"
+                bodyText="Acesse a área de divisão de gastos para dividir suas primeiras transações."
+              />
+            </div>
+          ) : (
+            hasExpenseChartData && (
+              <MonthlyAnalysis
+                expenses={
+                  selectedExpenseCategory
+                    ? expenseCategoryMonthlyData
+                    : expenseChartData
+                }
+                selectedMonth={expenseMonthIndex}
+                onMonthSelect={monthIndex => setSelectedExpenseMonth(monthIndex)}
+                categoryMonthlyAverage={
+                  selectedExpenseCategory ? expenseCategoryAvg : undefined
+                }
+                categoryMonthTotal={
+                  selectedExpenseCategory ? expenseCategoryMonthTotal : undefined
+                }
+                selectedCategoryColor={expenseCategoryColors?.progressColor}
+              />
+            )
           )}
 
           <div className="space-y-4">
-            {selectedMonthExpenseTotal === 0 ? (
-              splitMode !== "mine" ? (
-                <EmptyState
-                  icon={<Users className="h-6 w-6" />}
-                  titleText="Nenhum gasto dividido"
-                  bodyText="Acesse a área de divisão de gastos para dividir suas primeiras transações."
-                />
-              ) : (
-                <div className="flex items-center justify-center py-12">
-                  <p className="text-muted-foreground">Ainda não há gastos</p>
-                </div>
-              )
-            ) : (
-              <CategoryList
-                categories={selectedExpenseCategories}
-                type="expenses"
-                onCategoryClick={handleExpenseCategoryClick}
-                selectedCategory={selectedExpenseCategory}
-              />
-            )}
-            {selectedExpenseCategory && (
-              <CategoryTransactionList
-                transactions={expenseCategoryTransactions}
-              />
+            {!shouldShowSplitEmptyState && (
+              <>
+                {selectedMonthExpenseTotal === 0 ? (
+                  splitMode !== "mine" ? (
+                    <EmptyState
+                      icon={<Users className="h-6 w-6" />}
+                      titleText="Nenhum gasto dividido"
+                      bodyText="Acesse a área de divisão de gastos para dividir suas primeiras transações."
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center py-12">
+                      <p className="text-muted-foreground">
+                        Ainda não há gastos
+                      </p>
+                    </div>
+                  )
+                ) : (
+                  <CategoryList
+                    categories={selectedExpenseCategories}
+                    type="expenses"
+                    onCategoryClick={handleExpenseCategoryClick}
+                    selectedCategory={selectedExpenseCategory}
+                  />
+                )}
+                {selectedExpenseCategory && (
+                  <CategoryTransactionList
+                    transactions={expenseCategoryTransactions}
+                  />
+                )}
+              </>
             )}
           </div>
         </>
