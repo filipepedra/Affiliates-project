@@ -17,7 +17,7 @@
 ## Mandatory SPEC Structure
 Each SPEC must follow exactly the structure below.
 
-```
+```md
 # <Short, action-oriented description>
 
 ## 1. Overview / Big Picture
