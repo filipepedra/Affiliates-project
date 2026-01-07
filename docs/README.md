@@ -23,6 +23,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`refactor-transaction.md`](../.agents/plans/refactor-transaction.md) - Complete plan and results of transaction categorization refactoring
 - [`categorization-architecture.md`](./categorization/categorization-architecture.md) - Detailed architecture documentation for the categorization system
 - [`expense-splitting.md`](./expense-splitting.md) - Backend design for expense splitting with groups and transaction splits
+- [`backend/sync-open-finance-data.md`](./backend/sync-open-finance-data.md) - Open Finance sync pipeline (jobs, steps, progress, modes)
 
 ### Frontend
 
