@@ -2,16 +2,16 @@
 name: pr-comment-analysis
 description: Analyze PR review comments and propose high-level fixes; use when the user provides PR feedback and wants validity, impact, and next-step guidance without generating code.
 metadata:
-  short-description: (comments) Analyze PR review comments and suggest fixes
+  short-description: (COMMENTS) Analyze PR review comments and suggest fixes
 ---
 
 # PR Comment Review
 
 ## Expected input
-- `COMMENTS`: The pull request review comments to analyze.
+- <COMMENTS>: The pull request review comments to analyze.
 
 ## Objective
-Analyze and suggest fixes for each pull request review comment presented in `COMMENTS`.
+Analyze and suggest fixes for each pull request review comment presented in <COMMENTS>.
 
 ## Instructions
 1. Determine whether the comment makes sense or not.

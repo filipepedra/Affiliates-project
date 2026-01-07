@@ -8,10 +8,10 @@ metadata:
 # Figma
 
 ## Expected input
-- `FILE_URL`: Figma file or specific frame URL.
+- <FILE_URL>: Figma file or specific frame URL.
 
 ## Instructions
-1. If `FILE_URL` is missing, ask the user for it before continuing.
+1. If <FILE_URL> is missing, ask the user for it before continuing.
 2. Use Figma MCP to inspect the target frame(s) and extract layout, spacing, typography, colors, and component variants.
 3. Follow `AGENTS.md` → “Generating frontend code”.
 4. **If you need to create new components, warn the user first and explain exactly which components you will add, their purpose, props/variants, and how they map to the Figma design. Only proceed after alignment.**

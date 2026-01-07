@@ -2,19 +2,19 @@
 name: create-spec
 description: Draft specifications that strictly follow the .agents/SPECS.md template. Use when the user asks to create, update, or review a spec/PRD.
 metadata:
-  short-description: (feature, description) Create a product specification
+  short-description: (FEATURE, DESCRIPTION) Create a product specification
 ---
 
 # Spec Mode
 
 ## Expected Input
 
-- `FEATURE`: The feature name.
-- `DESCRIPTION`: A description of the feature to spec.
+- <FEATURE>: The feature name.
+- <DESCRIPTION>: A description of the feature to spec.
 
 ## Objective
 
-Create a SPEC for `FEATURE` according to `DESCRIPTION`.
+Create a SPEC for <FEATURE> according to <DESCRIPTION>.
 
 ## INSTRUCTIONS
 
@@ -28,7 +28,7 @@ Your plan must follow **all** guidelines in `.agents/SPECS.md` with no exception
 - The SPEC must be **self-contained**, readable on its own, and with no references to external conversations.
 - The SPEC must *not* include implementation steps — these belong to the ExecPlan.
 
-When the SPEC is generated, it must be saved **exactly** as `.agents/specs/`FEATURE`.md`, containing **only** the SPEC content. If the `specs` folder does not exist yet, create `.agents/specs/` before saving.
+When the SPEC is generated, it must be saved **exactly** as `.agents/specs/<FEATURE>.md`, containing **only** the SPEC content. If the `specs` folder does not exist yet, create `.agents/specs/` before saving.
 
 ## 2. Information-Gathering Phase
 
@@ -58,6 +58,6 @@ Only after my explicit confirmation may you generate the SPEC file.
 
 After confirmation, generate the SPEC and save it **exactly** as:
 
-`.agents/specs/`FEATURE`.md`
+`.agents/specs/<FEATURE>.md`
 
 The output must contain **only** the SPEC content (no comments, no explanations, no headers from this shortcut).

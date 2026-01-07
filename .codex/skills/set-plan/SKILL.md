@@ -2,16 +2,16 @@
 name: set-plan
 description: Load an existing implementation plan and continue its execution only when the user explicitly asks to continue a specific plan implementation.
 metadata:
-  short-description: (planPath) Set the active plan context
+  short-description: (PLAN_PATH) Set the active plan context
 ---
 
 # Set Plan Context
 
 ## Expected input
-- `PLAN_PATH`: Path to the implementation plan to load.
+- <PLAN_PATH>: Path to the implementation plan to load.
 
 ## Objective
-Load the plan `PLAN_PATH` and continue its execution
+Load the plan <PLAN_PATH> and continue its execution
 
 ## Instructions
 
@@ -30,7 +30,7 @@ This file defines:
 
 Read and internalize:
 
-- `PLAN_PATH`
+- <PLAN_PATH>
 
 This implementation plan defines the:
 - Objective

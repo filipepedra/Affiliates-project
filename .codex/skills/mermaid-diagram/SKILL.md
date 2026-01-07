@@ -2,16 +2,16 @@
 name: mermaid-diagram
 description: Generate a Mermaid diagram via Mermaid MCP when the user explicitly asks for a diagram, when a response is best communicated visually (flows, architectures, sequences, data models), or when the user asks to view a Mermaid diagram already present in a plan, documentation file, or one provided by the user.
 metadata:
-  short-description: (context) Generate or open a mermaid diagram
+  short-description: (CONTEXT) Generate or open a mermaid diagram
 ---
 
 # Mermaid Diagram
 
 ## Expected input
 
-- `CONTEXT`: what to diagram
+- <CONTEXT>: what to diagram
 
-If `CONTEXT` is missing or ambiguous, ask the user explicitly **as a question** before continuing.
+If <CONTEXT> is missing or ambiguous, ask the user explicitly **as a question** before continuing.
 Example question: "What is the diagram CONTEXT (what to diagram: flow, architecture, sequence, ER model, etc.)? Please provide a short description of the system/process."
 
 Example of an ideal request:
@@ -30,7 +30,7 @@ The output must be:
 
 ### Diagram Selection Logic
 
-Choose the most appropriate Mermaid diagram type based on the provided `context`:
+Choose the most appropriate Mermaid diagram type based on the provided <CONTEXT>:
 
 - **Flow / Processes** → `flowchart TD`
 - **Architecture / Systems** → `flowchart LR` or `C4` (if applicable)
@@ -40,7 +40,7 @@ Choose the most appropriate Mermaid diagram type based on the provided `context`
 - **Data models** → `erDiagram`
 - **User journeys** → `journey`
 
-If the provided `CONTEXT` is ambiguous, default to **flowchart TD**.
+If the provided <CONTEXT> is ambiguous, default to **flowchart TD**.
 
 ### Mermaid Syntax Guardrails
 

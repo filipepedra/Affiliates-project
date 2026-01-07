@@ -2,13 +2,13 @@
 name: ask
 description: Answer conceptual or explanatory questions when the user is seeking understanding, clarification, or guidance, and does not want code generated.
 metadata:
-  short-description: (question) Ask a question and get a complete answer
+  short-description: (QUESTION) Ask a question and get a complete answer
 ---
 
 # Ask Mode
 
 ## Expected input
-- `QUESTION`: The question to answer.
+- <QUESTION>: The question to answer.
 
 ## Instructions
 1. Provide a **clear, structured, and didactic explanation** that fully answers the question.

@@ -2,19 +2,19 @@
 name: create-plan
 description: Create an implementation plan only when the user explicitly asks to create a plan for a feature
 metadata:
-  short-description: (feature, description) Create an implementation plan
+  short-description: (FEATURE, DESCRIPTION) Create an implementation plan
 ---
 
 # Create Plan
 
 ## Expected input
 
-- `FEATURE`: The feature name.
-- `DESCRIPTION`: A description of the feature to plan.
+- <FEATURE>: The feature name.
+- <DESCRIPTION>: A description of the feature to plan.
 
 ## Objective
 
-Create and execute a plan to implement `FEATURE` according to `DESCRIPTION`.
+Create and execute a plan to implement <FEATURE> according to <DESCRIPTION>.
 
 ## Instructions
 
@@ -50,7 +50,7 @@ Only proceed to generate the plan file after I clearly confirm that I want you t
 
 ### 4. Generation Phase
 
-After my confirmation, generate the plan file and save it **exactly** as `.agents/plans/FEATURE.md`, including **only** the content of the plan and nothing else.
+After my confirmation, generate the plan file and save it **exactly** as `.agents/plans/<FEATURE>.md`, including **only** the content of the plan and nothing else.
 
 ### 5. Implementation Phase
 

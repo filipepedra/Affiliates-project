@@ -2,13 +2,13 @@
 name: open-pr
 description: Create or update a GitHub pull request from the current branch by summarizing changes since the base branch; use when the user asks to open or update a PR, generate a PR body, or publish a PR based on git diffs/commits.
 metadata:
-  short-description: (title) Open a pull request with a changes summary
+  short-description: (TITLE) Open a pull request with a changes summary
 ---
 
 # Open Pull Request
 
 ## Expected input
-- `TITLE`: Title for the pull request.
+- <TITLE>: Title for the pull request.
 
 ## Objective
 Generate a complete summary of **all changes introduced in the current branch**, then open a GitHub Pull Request using that summary.
@@ -70,7 +70,7 @@ The agent **must**:
    - ## 🔍 Testing Recommendations
 
 4. Create a GitHub Pull Request using the REST API or GitHub CLI:
-   - title: `TITLE`
+   - title: <TITLE>
    - body: generated summary
    - base: detected base branch
    - head: current branch

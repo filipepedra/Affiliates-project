@@ -44,16 +44,16 @@ Include technical suggestions without forcing literal implementation: possible e
 ## 4. Feature Objectives
 Clearly list what the feature must achieve. E.g., “Allow marking transactions as shared with a group.”
 
-## 5. Scope (In-Scope)
+## 5. Scope
 List everything that will be included in the MVP for this feature.
 
-## 6. Out of Scope (Out-of-Scope)
+## 6. Out of Scope
 List everything that will not be done now, but could be mistaken as part of the feature.
 
 ## 7. Business Rules
 Describe formal rules governing the feature’s behavior: who can do what, under which conditions, and how the system should interpret states.
 
-## 8. User Flows (User Flows)
+## 8. User Flows
 Describe narrative flows, always from the user’s point of view: actions, intentions, observable changes in the system. No technical UI details.
 
 ## 9. Use Cases and Examples
