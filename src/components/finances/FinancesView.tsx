@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/drawer";
 import { ChevronsUpDown, X, Users } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { subMonths, startOfMonth, isSameMonth } from "date-fns";
 import {
   useUnifiedTransactions,
@@ -146,6 +147,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     splits,
     splitsByTransactionId,
     isLoading: isSplitsLoading,
+    hasSplits,
   } = useUserSplits();
 
   const { data: expenseData } = useUnifiedTransactionsHook("expenses");
@@ -321,9 +323,13 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   }, [selectedExpenseCategories]);
 
   const hasExpenseChartData = useMemo(() => {
-    const data: ChartDataItem[] = selectedExpenseCategory
+    const data = selectedExpenseCategory
       ? expenseCategoryMonthlyData
       : expenseChartData;
+
+    if (!Array.isArray(data)) {
+      return false;
+    }
 
     return data.some(item => item.total > 0);
   }, [selectedExpenseCategory, expenseCategoryMonthlyData, expenseChartData]);
@@ -331,7 +337,10 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   // When no splits exist, both “shared” and “mine-and-shared” should fall back to the shared empty state,
   // but only after the splits hook has finished loading so we don't flash it while data is in flight.
   const shouldShowSplitEmptyState =
-    splitMode !== "mine" && splits.length === 0 && !isSplitsLoading;
+    splitMode !== "mine" && !hasSplits && !isSplitsLoading;
+
+  const shouldShowSplitLoadingSkeleton =
+    splitMode !== "mine" && !hasSplits && isSplitsLoading;
 
   // Calculate total income for the selected month
   const selectedMonthIncomeTotal = useMemo(() => {
@@ -544,7 +553,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
       {currentView === "financas" ? (
         <>
-          {shouldShowSplitEmptyState ? (
+          {shouldShowSplitLoadingSkeleton ? (
+            <div className="space-y-4">
+              <Skeleton className="h-72 w-full rounded-lg" />
+            </div>
+          ) : shouldShowSplitEmptyState ? (
             splitEmptyState
           ) : (
             hasExpenseChartData && (
@@ -568,32 +581,39 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           )}
 
           <div className="space-y-4">
-            {!shouldShowSplitEmptyState && (
+            {shouldShowSplitLoadingSkeleton ? (
               <>
-                {selectedMonthExpenseTotal === 0 ? (
-                  splitMode !== "mine" ? (
-                    splitEmptyState
-                  ) : (
-                    <div className="flex items-center justify-center py-12">
-                      <p className="text-muted-foreground">
-                        Ainda não há gastos
-                      </p>
-                    </div>
-                  )
-                ) : (
-                  <CategoryList
-                    categories={selectedExpenseCategories}
-                    type="expenses"
-                    onCategoryClick={handleExpenseCategoryClick}
-                    selectedCategory={selectedExpenseCategory}
-                  />
-                )}
-                {selectedExpenseCategory && (
-                  <CategoryTransactionList
-                    transactions={expenseCategoryTransactions}
-                  />
-                )}
+                <Skeleton className="h-12 w-full rounded-lg" />
+                <Skeleton className="h-48 w-full rounded-lg" />
               </>
+            ) : (
+              !shouldShowSplitEmptyState && (
+                <>
+                  {selectedMonthExpenseTotal === 0 ? (
+                    splitMode !== "mine" ? (
+                      splitEmptyState
+                    ) : (
+                      <div className="flex items-center justify-center py-12">
+                        <p className="text-muted-foreground">
+                          Ainda não há gastos
+                        </p>
+                      </div>
+                    )
+                  ) : (
+                    <CategoryList
+                      categories={selectedExpenseCategories}
+                      type="expenses"
+                      onCategoryClick={handleExpenseCategoryClick}
+                      selectedCategory={selectedExpenseCategory}
+                    />
+                  )}
+                  {selectedExpenseCategory && (
+                    <CategoryTransactionList
+                      transactions={expenseCategoryTransactions}
+                    />
+                  )}
+                </>
+              )
             )}
           </div>
         </>
