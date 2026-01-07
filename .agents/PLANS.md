@@ -117,13 +117,44 @@ Summarize outcomes, gaps, and lessons learned at major milestones or at completi
 Describe the current state relevant to this task as if the reader knows nothing. Name the key files and modules by full path. Define any non-obvious term you will use. Do not refer to prior plans.
  
 ## Plan of Work
+
+### Code
  
 Describe, in prose, the sequence of edits and additions. For each edit, name the file and location (function, module) and what to insert or change. Keep it concrete and minimal.
- 
+
+### Product Analytics (optional)
+
+List events to be added or updated. For each event, include name and properties.
+
+- Event: …
+  Properties: …
+
+### Logs
+
+Define what should be captured in Sentry vs. internal logs. Focus on intent (error class / visibility), not full payload details.
+
+- Sentry: …
+- Logs: …
+
+## Diagram
+
+Add the Mermaid diagram showed in plan creation.
+
+## Figma (optional)
+
+List all Figma links referenced while drafting this plan, each with a one‑line explanation.
+
+- Link: …
+  Note: …
+
 ## Concrete Steps
  
 State the exact commands to run and where to run them (working directory). When a command generates output, show a short expected transcript so the reader can compare. This section must be updated as work proceeds.
- 
+
+## Tests
+
+List automated tests to add or update (unit/integration)
+
 ## Validation and Acceptance
  
 Describe how to start or exercise the system and what to observe. Phrase acceptance as behavior, with specific inputs and outputs. If tests are involved, say "run <project’s test command> and expect <N> passed; the new test <name> fails before the change and passes after".
