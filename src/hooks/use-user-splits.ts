@@ -22,6 +22,7 @@ export function useUserSplits(months: number = DEFAULT_SPLITS_MONTHS) {
   return {
     splits: data.splits,
     splitsByTransactionId: data.byTransactionId,
+    hasSplits: data.splits.length > 0,
     isLoading: query.isLoading,
     isError: query.isError,
     error: query.error,

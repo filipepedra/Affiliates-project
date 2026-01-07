@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/drawer";
 import { ChevronsUpDown, X, Users } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { subMonths, startOfMonth, isSameMonth } from "date-fns";
 import {
   useUnifiedTransactions,
@@ -67,6 +68,12 @@ type UseCategoryTransactionsHook = (
   monthIndex: Parameters<typeof useCategoryTransactions>[1],
   categoryName: Parameters<typeof useCategoryTransactions>[2]
 ) => ReturnType<typeof useCategoryTransactions>;
+
+type ChartDataItem = {
+  date: string;
+  label: string;
+  total: number;
+};
 
 export interface FinancesViewHooks {
   useAccounts: UseAccountsHook;
@@ -136,13 +143,18 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     setSelectedExpenseCategory(null);
   };
 
-  const { splits, splitsByTransactionId } = useUserSplits();
+  const {
+    splits,
+    splitsByTransactionId,
+    isLoading: isSplitsLoading,
+    hasSplits,
+  } = useUserSplits();
 
   const { data: expenseData } = useUnifiedTransactionsHook("expenses");
   const { data: incomeData } = useUnifiedTransactionsHook("income");
 
   // Calculate raw chart data for expenses (before split adjustments)
-  const rawExpenseChartData = useMemo(
+  const rawExpenseChartData = useMemo<ChartDataItem[]>(
     () =>
       expenseData?.monthlyTotals.map(item => ({
         date: item.month,
@@ -158,7 +170,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   );
 
   // Apply split mode adjustments to expense chart data
-  const expenseChartData = useMemo(
+  const expenseChartData = useMemo<ChartDataItem[]>(
     () =>
       adjustMonthlyTotalsForSplitMode(
         rawExpenseChartData,
@@ -310,6 +322,26 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     );
   }, [selectedExpenseCategories]);
 
+  const hasExpenseChartData = useMemo(() => {
+    const data = selectedExpenseCategory
+      ? expenseCategoryMonthlyData
+      : expenseChartData;
+
+    if (!Array.isArray(data)) {
+      return false;
+    }
+
+    return data.some(item => item.total > 0);
+  }, [selectedExpenseCategory, expenseCategoryMonthlyData, expenseChartData]);
+
+  // When no splits exist, both “shared” and “mine-and-shared” should fall back to the shared empty state,
+  // but only after the splits hook has finished loading so we don't flash it while data is in flight.
+  const shouldShowSplitEmptyState =
+    splitMode !== "mine" && !hasSplits && !isSplitsLoading;
+
+  const shouldShowSplitLoadingSkeleton =
+    splitMode !== "mine" && !hasSplits && isSplitsLoading;
+
   // Calculate total income for the selected month
   const selectedMonthIncomeTotal = useMemo(() => {
     if (!selectedIncomeCategories || selectedIncomeCategories.length === 0) {
@@ -363,6 +395,14 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       splitsByTransactionId,
     }),
     [splitMode, splitsByTransactionId]
+  );
+
+  const splitEmptyState = (
+    <EmptyState
+      icon={<Users className="h-6 w-6" />}
+      titleText="Nenhum gasto dividido"
+      bodyText="Acesse a área de divisão de gastos para dividir suas primeiras transações."
+    />
   );
 
   return (
@@ -513,52 +553,67 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
       {currentView === "financas" ? (
         <>
-          {(selectedExpenseCategory
-            ? expenseCategoryMonthlyData.length > 0
-            : expenseChartData.length > 0) && (
-            <MonthlyAnalysis
-              expenses={
-                selectedExpenseCategory
-                  ? expenseCategoryMonthlyData
-                  : expenseChartData
-              }
-              selectedMonth={expenseMonthIndex}
-              onMonthSelect={monthIndex => setSelectedExpenseMonth(monthIndex)}
-              categoryMonthlyAverage={
-                selectedExpenseCategory ? expenseCategoryAvg : undefined
-              }
-              categoryMonthTotal={
-                selectedExpenseCategory ? expenseCategoryMonthTotal : undefined
-              }
-              selectedCategoryColor={expenseCategoryColors?.progressColor}
-            />
+          {shouldShowSplitLoadingSkeleton ? (
+            <div className="space-y-4">
+              <Skeleton className="h-72 w-full rounded-lg" />
+            </div>
+          ) : shouldShowSplitEmptyState ? (
+            splitEmptyState
+          ) : (
+            hasExpenseChartData && (
+              <MonthlyAnalysis
+                expenses={
+                  selectedExpenseCategory
+                    ? expenseCategoryMonthlyData
+                    : expenseChartData
+                }
+                selectedMonth={expenseMonthIndex}
+                onMonthSelect={monthIndex => setSelectedExpenseMonth(monthIndex)}
+                categoryMonthlyAverage={
+                  selectedExpenseCategory ? expenseCategoryAvg : undefined
+                }
+                categoryMonthTotal={
+                  selectedExpenseCategory ? expenseCategoryMonthTotal : undefined
+                }
+                selectedCategoryColor={expenseCategoryColors?.progressColor}
+              />
+            )
           )}
 
           <div className="space-y-4">
-            {selectedMonthExpenseTotal === 0 ? (
-              splitMode !== "mine" ? (
-                <EmptyState
-                  icon={<Users className="h-6 w-6" />}
-                  titleText="Nenhum gasto dividido"
-                  bodyText="Acesse a área de divisão de gastos para dividir suas primeiras transações."
-                />
-              ) : (
-                <div className="flex items-center justify-center py-12">
-                  <p className="text-muted-foreground">Ainda não há gastos</p>
-                </div>
-              )
+            {shouldShowSplitLoadingSkeleton ? (
+              <>
+                <Skeleton className="h-12 w-full rounded-lg" />
+                <Skeleton className="h-48 w-full rounded-lg" />
+              </>
             ) : (
-              <CategoryList
-                categories={selectedExpenseCategories}
-                type="expenses"
-                onCategoryClick={handleExpenseCategoryClick}
-                selectedCategory={selectedExpenseCategory}
-              />
-            )}
-            {selectedExpenseCategory && (
-              <CategoryTransactionList
-                transactions={expenseCategoryTransactions}
-              />
+              !shouldShowSplitEmptyState && (
+                <>
+                  {selectedMonthExpenseTotal === 0 ? (
+                    splitMode !== "mine" ? (
+                      splitEmptyState
+                    ) : (
+                      <div className="flex items-center justify-center py-12">
+                        <p className="text-muted-foreground">
+                          Ainda não há gastos
+                        </p>
+                      </div>
+                    )
+                  ) : (
+                    <CategoryList
+                      categories={selectedExpenseCategories}
+                      type="expenses"
+                      onCategoryClick={handleExpenseCategoryClick}
+                      selectedCategory={selectedExpenseCategory}
+                    />
+                  )}
+                  {selectedExpenseCategory && (
+                    <CategoryTransactionList
+                      transactions={expenseCategoryTransactions}
+                    />
+                  )}
+                </>
+              )
             )}
           </div>
         </>
