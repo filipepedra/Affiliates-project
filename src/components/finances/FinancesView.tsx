@@ -68,6 +68,12 @@ type UseCategoryTransactionsHook = (
   categoryName: Parameters<typeof useCategoryTransactions>[2]
 ) => ReturnType<typeof useCategoryTransactions>;
 
+type ChartDataItem = {
+  date: string;
+  label: string;
+  total: number;
+};
+
 export interface FinancesViewHooks {
   useAccounts: UseAccountsHook;
   useCreditCards: UseCreditCardsHook;
@@ -136,13 +142,17 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     setSelectedExpenseCategory(null);
   };
 
-  const { splits, splitsByTransactionId } = useUserSplits();
+  const {
+    splits,
+    splitsByTransactionId,
+    isLoading: isSplitsLoading,
+  } = useUserSplits();
 
   const { data: expenseData } = useUnifiedTransactionsHook("expenses");
   const { data: incomeData } = useUnifiedTransactionsHook("income");
 
   // Calculate raw chart data for expenses (before split adjustments)
-  const rawExpenseChartData = useMemo(
+  const rawExpenseChartData = useMemo<ChartDataItem[]>(
     () =>
       expenseData?.monthlyTotals.map(item => ({
         date: item.month,
@@ -158,7 +168,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   );
 
   // Apply split mode adjustments to expense chart data
-  const expenseChartData = useMemo(
+  const expenseChartData = useMemo<ChartDataItem[]>(
     () =>
       adjustMonthlyTotalsForSplitMode(
         rawExpenseChartData,
@@ -311,19 +321,17 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   }, [selectedExpenseCategories]);
 
   const hasExpenseChartData = useMemo(() => {
-    const data = selectedExpenseCategory
+    const data: ChartDataItem[] = selectedExpenseCategory
       ? expenseCategoryMonthlyData
       : expenseChartData;
 
-    return data.some(item => {
-      const total =
-        typeof item.total === "number" ? item.total : item.total?.amount || 0;
-      return total > 0;
-    });
+    return data.some(item => item.total > 0);
   }, [selectedExpenseCategory, expenseCategoryMonthlyData, expenseChartData]);
 
+  // When no splits exist, both “shared” and “mine-and-shared” should fall back to the shared empty state,
+  // but only after the splits hook has finished loading so we don't flash it while data is in flight.
   const shouldShowSplitEmptyState =
-    splitMode !== "mine" && splits.length === 0;
+    splitMode !== "mine" && splits.length === 0 && !isSplitsLoading;
 
   // Calculate total income for the selected month
   const selectedMonthIncomeTotal = useMemo(() => {
@@ -378,6 +386,14 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       splitsByTransactionId,
     }),
     [splitMode, splitsByTransactionId]
+  );
+
+  const splitEmptyState = (
+    <EmptyState
+      icon={<Users className="h-6 w-6" />}
+      titleText="Nenhum gasto dividido"
+      bodyText="Acesse a área de divisão de gastos para dividir suas primeiras transações."
+    />
   );
 
   return (
@@ -529,13 +545,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       {currentView === "financas" ? (
         <>
           {shouldShowSplitEmptyState ? (
-            <div className="flex items-center justify-center py-12">
-              <EmptyState
-                icon={<Users className="h-6 w-6" />}
-                titleText="Nenhum gasto dividido"
-                bodyText="Acesse a área de divisão de gastos para dividir suas primeiras transações."
-              />
-            </div>
+            splitEmptyState
           ) : (
             hasExpenseChartData && (
               <MonthlyAnalysis
@@ -562,11 +572,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
               <>
                 {selectedMonthExpenseTotal === 0 ? (
                   splitMode !== "mine" ? (
-                    <EmptyState
-                      icon={<Users className="h-6 w-6" />}
-                      titleText="Nenhum gasto dividido"
-                      bodyText="Acesse a área de divisão de gastos para dividir suas primeiras transações."
-                    />
+                    splitEmptyState
                   ) : (
                     <div className="flex items-center justify-center py-12">
                       <p className="text-muted-foreground">
