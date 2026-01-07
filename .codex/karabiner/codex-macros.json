@@ -23,9 +23,11 @@
           },
           "to": [
             { "key_code": "slash" },
+            { "key_code": "m" },
             { "key_code": "return_or_enter" },
             { "key_code": "3" },
-            { "key_code": "1" }
+            { "key_code": "1" },
+            { "key_code": "delete_or_backspace" }
           ]
         }
       ]
@@ -52,9 +54,11 @@
           },
           "to": [
             { "key_code": "slash" },
+            { "key_code": "m" },
             { "key_code": "return_or_enter" },
             { "key_code": "1" },
-            { "key_code": "2" }
+            { "key_code": "2" },
+            { "key_code": "delete_or_backspace" }
           ]
         }
       ]
@@ -81,9 +85,11 @@
           },
           "to": [
             { "key_code": "slash" },
+            { "key_code": "m" },
             { "key_code": "return_or_enter" },
             { "key_code": "1" },
-            { "key_code": "3" }
+            { "key_code": "3" },
+            { "key_code": "delete_or_backspace" }
           ]
         }
       ]
@@ -110,9 +116,11 @@
           },
           "to": [
             { "key_code": "slash" },
+            { "key_code": "m" },
             { "key_code": "return_or_enter" },
             { "key_code": "1" },
-            { "key_code": "4" }
+            { "key_code": "4" },
+            { "key_code": "delete_or_backspace" }
           ]
         }
       ]
