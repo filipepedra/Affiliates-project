@@ -4,15 +4,22 @@
 The `.codex` folder contains Codex configuration files.
 
 ## Root files
-- `config.toml`: top-level Codex configuration (agent defaults, feature flags and MCPs).
+- `config/config.toml`: top-level Codex configuration (agent defaults, feature flags and MCPs).
 - `prompts/`: folder with Teller custom slash commands.
+- `skills/`: folder with Teller custom skills.
 - `.codex/karabiner/codex-macros.json`: macro pack to facilitate switching between GPT models.
 
 ## How to configure Codex on your computer
-1. Copy `config.toml` to `~/codex`.
+1. Copy `.codex/config/config.toml` to `~/codex/config.toml`.
 2. Update the directory paths in `~/codex/config.toml`.
-3. Copy all files from `prompts/` to `~/codex/prompts`.
-4. Restart Codex.
+3. Restart Codex.
+
+Optional: macOS notifications (helps with agent management)
+1. Install `terminal-notifier` (`brew install terminal-notifier`).
+2. Enable notifications for `terminal-notifier` in macOS settings (add it to Allowed Apps if Do Not Disturb is enabled).
+
+Optional: slash-command prompts
+1. Copy all files from `prompts/` to `~/codex/prompts`.
 
 ## Karabiner macro installation
 1. Download and install Karabiner Elements.
@@ -36,6 +43,21 @@ Press `/`, type the prompt name, and press Enter.
 - `prompts/generate-docs.md`: Generate documentation in Markdown.
 - `prompts/security-check.md`: Codebase security check.
 
+## How to use skills
+Press `$`, type the skill name, and press Enter.
+
+### Skill list
+- `ask` — (question) Ask a question and get a complete answer
+- `commit` — Commit changes
+- `create-doc` — (filename, context) Create documentation in Markdown
+- `create-plan` — (feature, description) Create an implementation plan
+- `create-spec` — (feature, description) Create a product specification
+- `generate-tests` — Generate tests for all modified files in the branch
+- `mermaid-diagram` — (context) Generate or open a mermaid diagram
+- `open-pr` — (title) Open a pull request with a changes summary
+- `pr-comment-analysis` — (comments) Analyze PR review comments and suggest fixes
+- `security-check` — Codebase security check
+- `set-plan` — (planPath) Set the active plan context
 
 ## How to use Karabiner macros
 Just press the shortcuts listed below.

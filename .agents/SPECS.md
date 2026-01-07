@@ -17,56 +17,60 @@
 ## Mandatory SPEC Structure
 Each SPEC must follow exactly the structure below.
 
-### 1. Overview / Big Picture
+```md
+# <Short, action-oriented description>
+
+## 1. Overview / Big Picture
 Explain in 3–5 sentences: what real problem will be solved, why it matters, what becomes possible for the user, and how the user can tell the feature is working.
 
-### 2. Problem
+## 2. Problem
 Describe the problem in depth: what happens today, why it is insufficient, how it affects the user, concrete examples illustrating the pain. Do not propose solutions here.
 
-### 3. Proposed Solution (High-Level)
-(mandatory section at Teller) This section describes the recommended conceptual approach, including high-level architectural decisions and preliminary technical elements. The engineer may change the implementation, but should start from here.
+## 3. Proposed Solution (High-Level)
+This section describes the recommended conceptual approach, including high-level architectural decisions and preliminary technical elements. The engineer may change the implementation, but should start from here.
 
-#### Conceptual Modeling
+### Conceptual Modeling
 List entities, relationships, and important fields (conceptual or suggested), for example: new entities (e.g., Group, GroupMember), suggested fields (e.g., isShared, groupId), information that should exist now and in the future (e.g., JSON for splits).
 
-#### Solution Logical Flow
+### Solution Logical Flow
 Explain how the feature works end-to-end internally, without code-level detail: before/after states, what should happen when the user performs certain actions, how data transforms throughout the flow.
 
-#### Calculation Rules and Operational Rules
+### Calculation Rules and Operational Rules
 Define the mathematical, logical, and business rules: how values are calculated, which conditions must be satisfied, how the system decides behaviors.
 
-#### High-Level Technical Elements
+### High-Level Technical Elements
 Include technical suggestions without forcing literal implementation: possible entity/table names, suggested fields, endpoint ideas, query strategies, expected API or frontend behaviors.
 
-### 4. Feature Objectives
+## 4. Feature Objectives
 Clearly list what the feature must achieve. E.g., “Allow marking transactions as shared with a group.”
 
-### 5. Scope (In-Scope)
+## 5. Scope
 List everything that will be included in the MVP for this feature.
 
-### 6. Out of Scope (Out-of-Scope)
+## 6. Out of Scope
 List everything that will not be done now, but could be mistaken as part of the feature.
 
-### 7. Business Rules
+## 7. Business Rules
 Describe formal rules governing the feature’s behavior: who can do what, under which conditions, and how the system should interpret states.
 
-### 8. User Flows (User Flows)
+## 8. User Flows
 Describe narrative flows, always from the user’s point of view: actions, intentions, observable changes in the system. No technical UI details.
 
-### 9. Use Cases and Examples
+## 9. Use Cases and Examples
 Include: simple examples, examples with numeric values, edge cases and boundary states.
 
-### 10. Acceptance Criteria
+## 10. Acceptance Criteria
 Define how to know the system is working correctly. All criteria must be verifiable.
 
-### 11. Success Metrics (Optional)
+## 11. Success Metrics (Optional)
 Include metrics if the feature can be measured after launch.
 
-### 12. Open Questions
+## 12. Open Questions
 List points that still need to be decided or investigated.
 
-### 13. Additional Notes
+## 13. Additional Notes
 Future context, dependencies, or considerations that help the team.
 
 ## How to use this file
 Every new feature must start with a SPEC following this structure. The SPEC must be 100% understandable without access to external conversations. After approval, the SPEC is handed to the engineer to create the ExecPlan. The ExecPlan can change parts of the proposed solution, but must always preserve the SPEC’s functional intent.
+```

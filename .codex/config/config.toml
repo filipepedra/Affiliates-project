@@ -1,6 +1,10 @@
 model = "gpt-5.2"
 model_reasoning_effort = "medium"
 
+# Install terminal-notifier (`brew install terminal-notifier`) and enable it in macOS Notification settings.
+# If Do Not Disturb is enabled, add terminal-notifier to the allowed apps list.
+notify = ["bash", "-lc", "terminal-notifier -title 'Codex' -message 'Task finished' -sound Glass"]
+
 # IMPORTANT: set this to the folder that contains your main repo
 [projects."/Users/<YOUR_USER>/<YOUR_REPO_PATH>/open-bank-v0"]
 trust_level = "trusted"
@@ -20,11 +24,8 @@ rmcp_client = true
 ghost_commit = true
 skills = true
 tui2 = false
-
-[mcp_servers.chrome-devtools]
-command = "npx"
-args = ["chrome-devtools-mcp@latest"]
-enabled = false
+unified_exec = true
+shell_snapshot = true
 
 # IMPORTANT: insert your API key
 [mcp_servers.context7]
@@ -32,6 +33,11 @@ command = "npx"
 args = ["-y", "@upstash/context7-mcp", "--api-key", "<YOUR_API_KEY>"]
 enabled = false
 startup_timeout_sec = 20.0
+
+[mcp_servers.chrome-devtools]
+command = "npx"
+args = ["chrome-devtools-mcp@latest"]
+enabled = false
 
 [mcp_servers.figma]
 url = "https://mcp.figma.com/mcp"
@@ -47,7 +53,7 @@ enabled = false
 
 [mcp_servers.mermaid]
 command = "claude-mermaid"
-enabled = true
+enabled = false
 
 [mcp_servers.neon]
 command = "npx"
@@ -66,9 +72,14 @@ enabled = false
 [mcp_servers.vercel]
 command = "npx"
 args = ["mcp-remote", "https://mcp.vercel.com"]
-enabled = true
+enabled = false
 
 [mcp_servers.browsermcp]
 command = "npx"
 args = ["@browsermcp/mcp@latest"]
+enabled = false
+
+[mcp_servers.shadcn]
+command = "npx"
+args = ["shadcn@latest", "mcp"]
 enabled = false
