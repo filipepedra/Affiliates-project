@@ -49,6 +49,8 @@
 
 ## Testing Guidelines
 
+- Always create/update unit tests for any change in business rules, helpers, serializers, or validations.
+- Add integration tests when the change spans more than one layer (e.g., API route + serializer, Prisma/DB, Inngest jobs, or the hook → API → serializer flow).
 - Tests live alongside the code they cover (`__tests__` folders or `*.test.ts[x]`) and target business rules (e.g., categorization helpers) via Jest.
 - Use the existing `jest.config.js` mapping (`^@/(.*)$` → `src/$1`) so imports remain rooted at `@/`.
 - Keep each spec focused, give descriptive names (`credit-card-transaction-categorization.test.ts`), and rerun `npm run test` before merging.
@@ -133,6 +135,7 @@
 - When creating a new component, add its description to `docs/frontend/components.md` following the existing format.
 - Style using **Tailwind classes** directly in JSX/TSX (avoid ad-hoc CSS outside the project’s conventions).
 - Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
+- Any UI implementation must be validated using $browser. Check basic responsiveness and the main flow.
 
 # Documentation
 
