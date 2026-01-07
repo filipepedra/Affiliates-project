@@ -7,7 +7,11 @@ metadata:
 
 # Commit
 
+## Objective
 Generate a commit message summarizing and committing the current git changes.
+
+
+## Instructions
 
 The agent must automatically:
 
@@ -41,7 +45,7 @@ The agent must automatically:
    **"Do you want to push this commit now?"**  
    - Push **only if the user explicitly agrees** (`git push`)
 
-**Output:**  
+## Output Rules 
 - First: Prepare staging (stage all changes if none are staged).  
 - Then: Generate and show the commit message.  
 - Then: Ask if the user wants to modify it.  

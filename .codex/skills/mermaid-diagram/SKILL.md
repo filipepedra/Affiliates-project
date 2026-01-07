@@ -57,7 +57,7 @@ If the provided <CONTEXT> is ambiguous, default to **flowchart TD**.
 - Ensure logical top-to-bottom or left-to-right flow
 - Avoid visual clutter
 
-## Output rules
+## Output Rules
 
 - Show the diagram using `mcp__mermaid__mermaid_preview`
 - Include the Mermaid code in the response

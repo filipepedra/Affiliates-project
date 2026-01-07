@@ -29,7 +29,7 @@ Summarize the comment in one line.
 
 **Analysis**
 Explain your assessment.
-  
+
 **Suggested Fix**
 Provide high-level guidance only.  
 If no changes are needed, explicitly state: **"No changes needed."**

@@ -21,7 +21,7 @@ Create and execute a plan to implement <FEATURE> according to <DESCRIPTION>.
 ### 1. Plan Requirements
 
 Your plan must follow **all** guidelines in `.agents/PLANS.md` with no exceptions.  
-When the plan is generated, it must be saved **exactly** as `.agents/plans/FEATURE.md`, containing **only** the plan content.
+When the plan is generated, it must be saved **exactly** as `.agents/plans/<FEATURE>.md`, containing **only** the plan content.
 
 ### 2. Information-Gathering Phase
 
