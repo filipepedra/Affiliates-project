@@ -135,6 +135,7 @@
 - When creating a new component, add its description to `docs/frontend/components.md` following the existing format.
 - Style using **Tailwind classes** directly in JSX/TSX (avoid ad-hoc CSS outside the project’s conventions).
 - Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
+- For frontend animations, use `framer-motion` library to maintain consistency.
 - Any UI implementation must be validated using $browser. Check basic responsiveness and the main flow.
 
 # Documentation
