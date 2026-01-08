@@ -14,7 +14,7 @@ function extractFirstJsonSubstring(text: string): string | null {
     const char = text[i];
 
     if (inString) {
-      if (char === "\\\\") {
+      if (char === "\\") {
         i += 1;
         continue;
       }

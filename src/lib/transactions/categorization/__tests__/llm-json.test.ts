@@ -20,6 +20,13 @@ describe("parseJsonResponse", () => {
     expect(result).toEqual({ value: 42 });
   });
 
+  it("parses JSON with escaped quotes and backslashes", () => {
+    const result = parseJsonResponse<{ message: string }>(
+      'Resposta: {"message": "Linha \\\\ \\"escapada\\"."} Fim.'
+    );
+    expect(result).toEqual({ message: 'Linha \\ "escapada".' });
+  });
+
   it("returns null when JSON is missing", () => {
     const result = parseJsonResponse("Nenhum JSON aqui.");
     expect(result).toBeNull();

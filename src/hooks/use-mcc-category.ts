@@ -50,9 +50,13 @@ export const useMCCCategories = (mccCodes: string[]) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mccCodesKey = useMemo(() => mccCodes.join(","), [mccCodes]);
+  const mccCodesList = useMemo(
+    () => (mccCodesKey.length > 0 ? mccCodesKey.split(",") : []),
+    [mccCodesKey]
+  );
 
   useEffect(() => {
-    if (mccCodes.length === 0) {
+    if (mccCodesList.length === 0) {
       setCategories({});
       setLoading(false);
       setError(null);
@@ -64,7 +68,7 @@ export const useMCCCategories = (mccCodes: string[]) => {
       setError(null);
 
       try {
-        const result = await getCategoriesByMCCs(mccCodes);
+        const result = await getCategoriesByMCCs(mccCodesList);
         setCategories(result);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Erro desconhecido");
@@ -75,7 +79,7 @@ export const useMCCCategories = (mccCodes: string[]) => {
     };
 
     fetchCategories();
-  }, [mccCodes, mccCodesKey]);
+  }, [mccCodesList]);
 
   return { categories, loading, error };
 };

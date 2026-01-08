@@ -17,7 +17,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
       ui_host: "https://us.posthog.com",
       defaults: "2025-05-24",
       capture_exceptions: true, // enables capturing exceptions using Error Tracking
-      debug: false,
+      debug: process.env.NODE_ENV === "development",
     });
   }, []);
 

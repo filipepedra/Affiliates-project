@@ -24,8 +24,7 @@ Analyze and suggest fixes for each pull request review comment presented in <COM
 
 ## Output format
 
-**N. Comment**
-Summarize the comment in one line.
+**N. Comment: Summarize the comment in one line**
 
 **Analysis**
 Explain your assessment.
