@@ -120,10 +120,7 @@ TRANSAÇÃO DE CONTA:
       return undefined;
     }
   } catch (error) {
-    console.error(
-      "❌ Error requesting AccountDebitIdentifierGeneric:",
-      error
-    );
+    console.error("❌ Error requesting AccountDebitIdentifierGeneric:", error);
     return undefined;
   }
 }
@@ -323,10 +320,7 @@ TRANSAÇÃO DE CRÉDITO:
       return undefined;
     }
   } catch (error) {
-    console.error(
-      "❌ Error requesting AccountCreditIdentifierGeneric:",
-      error
-    );
+    console.error("❌ Error requesting AccountCreditIdentifierGeneric:", error);
     return undefined;
   }
 }
@@ -461,9 +455,7 @@ async function accountDebitIdentifier(
 
     if (cleanCnpjCpf.length === 14) {
       // É CNPJ - usar accountDebitIdentifierPJ com dados da API Brasil
-      console.log(
-        "🏢 CNPJ detected, fetching company data via Brasil API..."
-      );
+      console.log("🏢 CNPJ detected, fetching company data via Brasil API...");
 
       try {
         // Buscar dados reais da empresa via API Brasil
@@ -652,9 +644,7 @@ Analise esta transação e retorne APENAS um JSON válido no formato:
 
 CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
-    console.log(
-      "🏷️ AccountDebitClassifier: Classifying debit transaction..."
-    );
+    console.log("🏷️ AccountDebitClassifier: Classifying debit transaction...");
 
     const response = await callLLM(classificationPrompt);
 

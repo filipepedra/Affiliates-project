@@ -89,7 +89,9 @@ describe("split-view-utils", () => {
     });
 
     it("returns full amount for split transactions in shared mode", () => {
-      expect(getEffectiveAmountForAggregation(1200, baseSplit, "shared")).toBe(5000);
+      expect(getEffectiveAmountForAggregation(1200, baseSplit, "shared")).toBe(
+        5000
+      );
     });
 
     it("returns user share for split transactions in mine-and-shared mode", () => {
@@ -99,7 +101,9 @@ describe("split-view-utils", () => {
     });
 
     it("returns amount for non-split transactions in mine mode", () => {
-      expect(getEffectiveAmountForAggregation(1200, undefined, "mine")).toBe(1200);
+      expect(getEffectiveAmountForAggregation(1200, undefined, "mine")).toBe(
+        1200
+      );
     });
   });
 

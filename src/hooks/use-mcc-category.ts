@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   getCategoryByMCC,
   getCategoriesByMCCs,
@@ -46,11 +46,10 @@ export const useMCCCategory = (mccCode: string | null) => {
  * Hook para buscar categorias de múltiplos códigos MCC
  */
 export const useMCCCategories = (mccCodes: string[]) => {
-  const [categories, setCategories] = useState<Record<string, MCCMapping>>(
-    new Map() as any
-  );
+  const [categories, setCategories] = useState<Record<string, MCCMapping>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mccCodesKey = useMemo(() => mccCodes.join(","), [mccCodes]);
 
   useEffect(() => {
     if (mccCodes.length === 0) {
@@ -76,7 +75,7 @@ export const useMCCCategories = (mccCodes: string[]) => {
     };
 
     fetchCategories();
-  }, [mccCodes.join(",")]);
+  }, [mccCodes, mccCodesKey]);
 
   return { categories, loading, error };
 };

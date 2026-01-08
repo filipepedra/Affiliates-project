@@ -1,4 +1,5 @@
 <!-- d0ca3198-be1e-4ef6-869c-f4c88cecdb2b f15da522-a725-4626-9f2b-3ff08c1550dd -->
+
 # Categorização de Transações em Background com Inngest
 
 ## Estratégia
@@ -37,9 +38,9 @@ INNGEST_SIGNING_KEY=your-signing-key
 ```typescript
 import { Inngest } from "inngest";
 
-export const inngest = new Inngest({ 
+export const inngest = new Inngest({
   id: "open-bank-v0",
-  name: "Open Bank"
+  name: "Open Bank",
 });
 ```
 
@@ -51,7 +52,7 @@ import { prisma } from "@/lib/prisma";
 import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
 
 export const categorizeUncategorizedTransactions = inngest.createFunction(
-  { 
+  {
     id: "categorize-uncategorized-transactions",
     name: "Categorize Uncategorized Transactions",
     retries: 3,
@@ -59,7 +60,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   { event: "transaction/categorize.requested" },
   async ({ event, step }) => {
     const { userId } = event.data;
-    
+
     const result = await step.run("categorize-transactions", async () => {
       // Buscar transações sem categoria
       const uncategorized = await prisma.unifiedTransactions.findMany({
@@ -77,7 +78,9 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         return { categorized: 0 };
       }
 
-      console.log(`🏷️ Categorizando ${uncategorized.length} transações para usuário ${userId}...`);
+      console.log(
+        `🏷️ Categorizando ${uncategorized.length} transações para usuário ${userId}...`
+      );
 
       // Categorizar em batch
       const categorizationResult = await categorizeTransactionsBatch(
@@ -88,7 +91,8 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
       // Atualizar em batch (usar transaction para performance)
       const updates = uncategorized.map(tx => ({
         transactionId: tx.transactionId,
-        category: categorizationResult.categoryMap.get(tx.transactionId) || null,
+        category:
+          categorizationResult.categoryMap.get(tx.transactionId) || null,
       }));
 
       // Atualizar usando updateMany com loop (Prisma não tem bulk update direto)
@@ -108,7 +112,9 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         }
       }
 
-      console.log(`✅ ${updated} transações categorizadas para usuário ${userId}`);
+      console.log(
+        `✅ ${updated} transações categorizadas para usuário ${userId}`
+      );
 
       return { categorized: updated };
     });
@@ -145,8 +151,12 @@ Separar em 2 funções:
 
 ```typescript
 // Nova função sem categorização
-export async function syncNewUnifiedTransactionsWithoutCategories(userId: string) {
-  console.log(`🔄 Iniciando sincronização (sem categorização) para usuário ${userId}...`);
+export async function syncNewUnifiedTransactionsWithoutCategories(
+  userId: string
+) {
+  console.log(
+    `🔄 Iniciando sincronização (sem categorização) para usuário ${userId}...`
+  );
 
   try {
     // Passos 1-3: Buscar e transformar (igual ao original, linhas 18-123)
@@ -182,26 +192,30 @@ export async function syncNewUnifiedTransactionsWithoutCategories(userId: string
       },
     });
 
-    const newCreditCardTransactions = await prisma.creditCardTransaction.findMany({
-      where: {
-        userId,
-        transactionId: { notIn: Array.from(existingCreditCardTxIds) },
-      },
-      include: {
-        creditCard: {
-          include: {
-            consent: { select: { organizationName: true } },
-          },
+    const newCreditCardTransactions =
+      await prisma.creditCardTransaction.findMany({
+        where: {
+          userId,
+          transactionId: { notIn: Array.from(existingCreditCardTxIds) },
         },
-        user: { select: { cpf: true } },
-      },
-    });
+        include: {
+          creditCard: {
+            include: {
+              consent: { select: { organizationName: true } },
+            },
+          },
+          user: { select: { cpf: true } },
+        },
+      });
 
     console.log(
       `📊 ${newAccountTransactions.length} de conta, ${newCreditCardTransactions.length} de cartão`
     );
 
-    if (newAccountTransactions.length === 0 && newCreditCardTransactions.length === 0) {
+    if (
+      newAccountTransactions.length === 0 &&
+      newCreditCardTransactions.length === 0
+    ) {
       return { totalProcessed: 0, needsCategorization: false };
     }
 
@@ -271,7 +285,7 @@ import { inngest } from "@/inngest/client";
 export async function POST() {
   try {
     const { userId: clerkUserId } = await auth();
-    
+
     if (!clerkUserId) {
       return NextResponse.json(
         { success: false, error: "Usuário não autenticado" },
@@ -341,7 +355,7 @@ import { prisma } from "@/lib/prisma";
 export async function GET() {
   try {
     const { userId: clerkUserId } = await auth();
-    
+
     if (!clerkUserId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -434,8 +448,11 @@ export function useCategorizationStatus(enabled: boolean) {
 Adicionar estado (após linha ~49):
 
 ```typescript
-const [isCategorizationInProgress, setIsCategorizationInProgress] = useState(false);
-const { status: categorizationStatus } = useCategorizationStatus(isCategorizationInProgress);
+const [isCategorizationInProgress, setIsCategorizationInProgress] =
+  useState(false);
+const { status: categorizationStatus } = useCategorizationStatus(
+  isCategorizationInProgress
+);
 ```
 
 Modificar useEffect de syncUnified (linha ~336):
@@ -455,12 +472,16 @@ useEffect(() => {
       try {
         console.log("🔄 Sincronizando transações unificadas...");
         const result = await syncUnifiedTransactions();
-        
+
         if (result.success && result.data) {
-          const { totalProcessed, categorizationInProgress, uncategorizedCount } = result.data;
-          
+          const {
+            totalProcessed,
+            categorizationInProgress,
+            uncategorizedCount,
+          } = result.data;
+
           console.log(`✅ ${totalProcessed} transações processadas`);
-          
+
           if (categorizationInProgress) {
             setIsCategorizationInProgress(true);
             toast({
@@ -487,14 +508,23 @@ useEffect(() => {
   };
 
   syncUnified();
-}, [user?.id, hasSyncedAccountTransactions, hasSyncedCreditCardTransactions, creditCards]);
+}, [
+  user?.id,
+  hasSyncedAccountTransactions,
+  hasSyncedCreditCardTransactions,
+  creditCards,
+]);
 ```
 
 Adicionar useEffect para monitorar conclusão (após useEffect acima):
 
 ```typescript
 useEffect(() => {
-  if (categorizationStatus && !categorizationStatus.isProcessing && isCategorizationInProgress) {
+  if (
+    categorizationStatus &&
+    !categorizationStatus.isProcessing &&
+    isCategorizationInProgress
+  ) {
     setIsCategorizationInProgress(false);
     toast({
       title: "Categorização concluída!",
@@ -527,7 +557,6 @@ export interface SyncUnifiedTransactionsResponse {
 2. Criar projeto "open-bank-v0"
 3. Copiar Event Key e Signing Key
 4. Adicionar ao Vercel:
-
    - `INNGEST_EVENT_KEY`
    - `INNGEST_SIGNING_KEY`
 

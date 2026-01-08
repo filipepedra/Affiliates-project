@@ -93,6 +93,7 @@ Currently both the virtualized RecentTransactionsList (`src/components/recent-tr
 - `src/components/recent-transactions-list.tsx` and `src/components/recent-transactions.tsx` should import `formatBrazilDate` and pass actual `Date` objects before rendering each column/divider.
 - `date-fns-tz` was added to `package.json`/`package-lock.json` to supply `formatInTimeZone`; keep the dependency to keep formatting stable in browsers.
 - No backend changes are required because transaction timestamps already arrive in UTC; the change remains in React rendering logic.
+
 ## Revision Notes
 
 - (2025-12-01) Added the `formatBrazilDate` helper, rewired both `/financas` lists to consume it, documented the `npm run lint` failure, and recorded why `date-fns-tz` was introduced so future agents know the rationale for the change.

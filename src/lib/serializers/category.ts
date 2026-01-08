@@ -1,22 +1,12 @@
-import {
-  TransactionCategory,
-  UserCategoryRule,
-  CategoryRuleType,
-} from "@prisma/client";
+import { TransactionCategory } from "@prisma/client";
 
 export interface SerializedTransactionCategory {
   id: string;
-  name: string;
-  description: string | null;
-  isActive: boolean;
-  createdAt: string;
-}
-
-export interface SerializedUserCategoryRule {
-  id: string;
-  identifier: string;
-  type: CategoryRuleType;
-  category: SerializedTransactionCategory;
+  transactionName: string;
+  category: string;
+  creditDebitType: string;
+  sourceType: string;
+  partieCnpjCpf: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -26,22 +16,12 @@ export function serializeTransactionCategory(
 ): SerializedTransactionCategory {
   return {
     id: category.id,
-    name: category.name,
-    description: category.description,
-    isActive: category.isActive,
+    transactionName: category.transactionName,
+    category: category.category,
+    creditDebitType: category.creditDebitType,
+    sourceType: category.sourceType,
+    partieCnpjCpf: category.partieCnpjCpf,
     createdAt: category.createdAt.toISOString(),
-  };
-}
-
-export function serializeUserCategoryRule(
-  rule: UserCategoryRule & { category: TransactionCategory }
-): SerializedUserCategoryRule {
-  return {
-    id: rule.id,
-    identifier: rule.identifier,
-    type: rule.type,
-    category: serializeTransactionCategory(rule.category),
-    createdAt: rule.createdAt.toISOString(),
-    updatedAt: rule.updatedAt.toISOString(),
+    updatedAt: category.updatedAt.toISOString(),
   };
 }

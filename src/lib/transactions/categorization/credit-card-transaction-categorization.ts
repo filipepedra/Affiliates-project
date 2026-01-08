@@ -462,7 +462,7 @@ export async function creditCardTransactionCategorization(
       // CRÉDITO: Estornos, cashback, reembolsos, etc.
       // Nota: Transações de crédito no cartão não utilizam uma função de identificação (identifier)
       // pois são categorizadas diretamente com base em regras determinísticas e palavras-chave
-    console.log("💳 Categorizing CREDIT card transaction...");
+      console.log("💳 Categorizing CREDIT card transaction...");
 
       return await creditCardCreditClassifier(
         transactionName,

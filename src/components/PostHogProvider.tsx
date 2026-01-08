@@ -6,8 +6,9 @@ import { useEffect } from "react";
 
 export function PostHogProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    // Disable PostHog in development/localhost
-    if (process.env.NODE_ENV === "development") {
+    const isProduction = process.env.NODE_ENV === "production";
+    // Disable PostHog outside production
+    if (!isProduction) {
       return;
     }
 
@@ -16,7 +17,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
       ui_host: "https://us.posthog.com",
       defaults: "2025-05-24",
       capture_exceptions: true, // enables capturing exceptions using Error Tracking
-      debug: process.env.NODE_ENV === "development",
+      debug: false,
     });
   }, []);
 

@@ -14,7 +14,10 @@ import {
   SerializedCreditCardTransaction,
 } from "@/lib/serializers/credit-card-transaction";
 import { logOpenFinanceError } from "@/open-finance/helper";
-import { getLatestTransactionTimestampMs, shouldAdvanceCursor } from "@/lib/sync-cursor";
+import {
+  getLatestTransactionTimestampMs,
+  shouldAdvanceCursor,
+} from "@/lib/sync-cursor";
 
 // Sync credit card bill transactions from the Open Finance API to the database
 export async function POST(
@@ -124,26 +127,12 @@ export async function POST(
     );
   }
 
-  const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
-    apiTransactions
-  );
+  const latestTransactionDateTimeMs =
+    getLatestTransactionTimestampMs(apiTransactions);
 
   // Process each transaction
   let results;
-  let newTransactionsCount = 0;
   try {
-    const transactionIds = apiTransactions.map(t => t.transactionId);
-    if (transactionIds.length > 0) {
-      const existing = await prisma.creditCardTransaction.findMany({
-        where: { transactionId: { in: transactionIds } },
-        select: { transactionId: true },
-      });
-      const existingIds = new Set(existing.map(e => e.transactionId));
-      newTransactionsCount = transactionIds.filter(
-        id => !existingIds.has(id)
-      ).length;
-    }
-
     results = await Promise.all(
       apiTransactions.map(async apiTransaction => {
         try {

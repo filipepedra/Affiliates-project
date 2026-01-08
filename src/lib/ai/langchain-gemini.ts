@@ -14,9 +14,6 @@ export const langchainModel = new ChatGoogleGenerativeAI({
   maxOutputTokens: 4096,
   temperature: 0,
   apiVersion: "v1", // Usar versão estável v1 em vez de v1beta
-  modelKwargs: {
-    response_mime_type: "application/json", // Garante JSON puro
-  },
 });
 
 // Modelo com temperatura 0.7 (criativo) - ideal para geração de texto
@@ -26,9 +23,6 @@ export const langchainModelCreative = new ChatGoogleGenerativeAI({
   maxOutputTokens: 4096,
   temperature: 0.7,
   apiVersion: "v1", // Usar versão estável v1 em vez de v1beta
-  modelKwargs: {
-    response_mime_type: "application/json", // Garante JSON puro
-  },
 });
 
 // Função para validar a configuração

@@ -19,6 +19,8 @@ export async function GET(request: Request) {
   const defaultUnifiedTransactionsSummary: UnifiedTransactionsSyncSummary = {
     usersProcessed: 0,
     totalTransactions: 0,
+    newTransactionsInserted: 0,
+    categorizedCount: 0,
     categorizationQueued: 0,
     usersFailed: 0,
     errors: [],
@@ -45,10 +47,9 @@ export async function GET(request: Request) {
       console.log(
         `🔄 Processing unified transactions for ${summary.usersWithNewTransactions.length} users`
       );
-      unifiedTransactionsSummary =
-        await syncUnifiedTransactionsForUsers(
-          summary.usersWithNewTransactions
-        );
+      unifiedTransactionsSummary = await syncUnifiedTransactionsForUsers(
+        summary.usersWithNewTransactions
+      );
     }
 
     return NextResponse.json({

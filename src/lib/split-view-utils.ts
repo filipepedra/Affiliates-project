@@ -150,7 +150,9 @@ function getMonthKeyForDate(date: Date, periods?: MonthPeriod[]): string {
     }
   }
 
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + 1;
+  return `${year}-${String(month).padStart(2, "0")}`;
 }
 
 function groupSplitsByMonth(
@@ -242,8 +244,9 @@ export function adjustMonthlyTotalsForSplitMode(
         newTotal = monthData.total - splitData.totalCents / 100;
         break;
       case "shared":
-        // Only show split totals
-        newTotal = splitData.totalCents / 100;
+        // Only show split totals (ignore zero-share splits)
+        newTotal =
+          splitData.userShareCents > 0 ? splitData.totalCents / 100 : 0;
         break;
       case "mine-and-shared":
         // Subtract full split amounts, add back user's share
@@ -304,8 +307,8 @@ export function adjustCategoryTotalsForSplitMode(
         newValue = category.value - splitData.totalCents / 100;
         break;
       case "shared":
-        // Only show split totals for this category
-        newValue = splitData.totalCents / 100;
+        // Only show split totals for this category (ignore zero-share splits)
+        newValue = splitData.userShareCents > 0 ? splitData.totalCents / 100 : 0;
         break;
       case "mine-and-shared":
         // Subtract full split amounts, add back user's share

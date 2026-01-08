@@ -5,6 +5,7 @@
 Expenses in expense splitting screen (`/dividir-gastos/[groupId]/gastos`) are displayed in order they were added to group (based on `createdAt`), but they should be displayed in chronological order based on original transaction date (based on `transactionDateTime`).
 
 **Problem example:**
+
 - Current order: Dec 17, 08:24, Dec 17, 07:41, Dec 02, 02:41, Dec 13, 20:59... (creation order)
 - Expected order: Dec 17, 08:24, Dec 17, 07:41, Dec 14, 12:35, Dec 13, 21:35... (chronological descending order)
 
@@ -15,6 +16,7 @@ Expenses in expense splitting screen (`/dividir-gastos/[groupId]/gastos`) are di
 **File**: `src/app/api/transaction-splits/route.ts`
 
 **Line 65** (GET function):
+
 ```typescript
 orderBy: { createdAt: "desc" },
 ```
@@ -57,11 +59,13 @@ Change the ordering in the transaction-splits GET API to use the transaction dat
 **File**: `src/app/api/transaction-splits/route.ts`
 
 **Line 65**, replace:
+
 ```typescript
 orderBy: { createdAt: "desc" },
 ```
 
 With:
+
 ```typescript
 orderBy: {
   unifiedTransaction: {
@@ -138,10 +142,11 @@ orderBy: {
 ### Prisma Syntax
 
 In Prisma, to sort by a nested relation field, use the syntax:
+
 ```typescript
 orderBy: {
   relationName: {
-    fieldName: "asc" | "desc"
+    fieldName: "asc" | "desc";
   }
 }
 ```
@@ -159,9 +164,15 @@ If you want to add automated tests to ensure ordering:
 ```typescript
 it("orders splits by transaction date (most recent first)", async () => {
   // Create 3 transactions with different dates
-  const tx1 = await createTransaction({ transactionDateTime: new Date("2025-12-15T10:00:00Z") });
-  const tx2 = await createTransaction({ transactionDateTime: new Date("2025-12-10T14:00:00Z") });
-  const tx3 = await createTransaction({ transactionDateTime: new Date("2025-12-20T08:00:00Z") });
+  const tx1 = await createTransaction({
+    transactionDateTime: new Date("2025-12-15T10:00:00Z"),
+  });
+  const tx2 = await createTransaction({
+    transactionDateTime: new Date("2025-12-10T14:00:00Z"),
+  });
+  const tx3 = await createTransaction({
+    transactionDateTime: new Date("2025-12-20T08:00:00Z"),
+  });
 
   // Create splits for the transactions (in different order)
   await createSplit({ unifiedTransactionId: tx2.id }); // created first
@@ -169,7 +180,9 @@ it("orders splits by transaction date (most recent first)", async () => {
   await createSplit({ unifiedTransactionId: tx3.id }); // created third
 
   // Fetch splits
-  const request = new Request(`http://localhost/api/transaction-splits?groupId=${groupId}`);
+  const request = new Request(
+    `http://localhost/api/transaction-splits?groupId=${groupId}`
+  );
   const response = await GET(request as Request);
   const { data } = await response.json();
 
@@ -184,7 +197,8 @@ it("orders splits by transaction date (most recent first)", async () => {
 
 **File to modify**: `src/app/api/transaction-splits/route.ts` (line 65)
 
-**Change**: 
+**Change**:
+
 ```diff
 - orderBy: { createdAt: "desc" },
 + orderBy: {
@@ -203,6 +217,7 @@ it("orders splits by transaction date (most recent first)", async () => {
 ## Validation Commands
 
 After implementation:
+
 ```bash
 # Check types
 npx tsc --noEmit

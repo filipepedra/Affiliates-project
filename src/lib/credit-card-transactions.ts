@@ -10,7 +10,10 @@ import {
   CreditCardTransactionPaymentType,
   CreditCardTransactionTransactionType,
 } from "@prisma/client";
-import { getLatestTransactionTimestampMs, shouldAdvanceCursor } from "@/lib/sync-cursor";
+import {
+  getLatestTransactionTimestampMs,
+  shouldAdvanceCursor,
+} from "@/lib/sync-cursor";
 
 type UpdateCreditCardTransactionsParams = {
   accountId: string;
@@ -117,26 +120,12 @@ export async function updateCreditCardTransactions({
     });
   }
 
-  const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
-    apiTransactions
-  );
+  const latestTransactionDateTimeMs =
+    getLatestTransactionTimestampMs(apiTransactions);
 
   // Update transactions in database
   let updatedTransactions;
-  let newTransactionsCount = 0;
   try {
-    const transactionIds = apiTransactions.map(t => t.transactionId);
-    if (transactionIds.length > 0) {
-      const existing = await prisma.creditCardTransaction.findMany({
-        where: { transactionId: { in: transactionIds } },
-        select: { transactionId: true },
-      });
-      const existingIds = new Set(existing.map(e => e.transactionId));
-      newTransactionsCount = transactionIds.filter(
-        id => !existingIds.has(id)
-      ).length;
-    }
-
     console.log("🔄 Updating credit card transactions in database...");
     updatedTransactions = await Promise.all(
       apiTransactions.map(async apiTransaction => {

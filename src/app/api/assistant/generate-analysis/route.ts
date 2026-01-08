@@ -43,7 +43,11 @@ Dados do mês de ${data.monthName}:
 - Total gasto: R$ ${data.totalSpent.toFixed(2)}
 - Total de créditos: R$ ${data.totalCredits.toFixed(2)}
 - Número de transações: ${data.transactionCount}
-- Principais categorias: ${data.topCategories.map((c: any) => `MCC ${c.mcc} (R$ ${c.total.toFixed(2)})`).join(", ")}
+- Principais categorias: ${data.topCategories
+      .map((c: { mcc: string | number; total: number }) => {
+        return `MCC ${c.mcc} (R$ ${c.total.toFixed(2)})`;
+      })
+      .join(", ")}
 - Gasto do mês anterior: R$ ${data.previousMonthSpent.toFixed(2)}
 
 Gere uma análise em português brasileiro que seja:

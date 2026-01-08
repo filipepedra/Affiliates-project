@@ -18,11 +18,17 @@ export async function requestConsentToken(): Promise<RequestConsentTokenResponse
   const clientId = process.env.CELCOIN_RP_CLIENT_ID;
   const clientSecret = process.env.CELCOIN_RP_CLIENT_SECRET;
   const onboardUrl = process.env.ONBOARD_API_URL;
-  
+
   // Use more explicit check for undefined, empty string, or string 'undefined'
-  if (clientId === undefined || clientSecret === undefined || onboardUrl === undefined || 
-      clientId === '' || clientSecret === '' || onboardUrl === '' || 
-      onboardUrl === 'undefined') {
+  if (
+    clientId === undefined ||
+    clientSecret === undefined ||
+    onboardUrl === undefined ||
+    clientId === "" ||
+    clientSecret === "" ||
+    onboardUrl === "" ||
+    onboardUrl === "undefined"
+  ) {
     throw new Error(
       "Open Finance credentials are not properly configured. Ensure CELCOIN_RP_CLIENT_ID, CELCOIN_RP_CLIENT_SECRET, and ONBOARD_API_URL are set."
     );
@@ -34,9 +40,9 @@ export async function requestConsentToken(): Promise<RequestConsentTokenResponse
     {},
     {
       headers: {
-        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString(
-          "base64"
-        )}`,
+        Authorization: `Basic ${Buffer.from(
+          `${clientId}:${clientSecret}`
+        ).toString("base64")}`,
       },
     }
   );

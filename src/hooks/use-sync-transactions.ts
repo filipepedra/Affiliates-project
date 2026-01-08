@@ -107,7 +107,7 @@ export function useSyncTransactions() {
   });
 
   const syncTransactionsMutation = useMutation({
-    mutationFn: syncTransactionsApi,
+    mutationFn: (accountId: string) => syncTransactionsApi(accountId),
     onMutate: (accountId: string) => {
       setSyncingTransactions(prev => new Set(prev).add(accountId));
       setCompletedTransactions(prev => {

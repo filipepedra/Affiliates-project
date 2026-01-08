@@ -39,7 +39,8 @@ export function calculateShareBpsFromWeights(weights: number[]): number[] {
   const shareBps = normalized.map(weight =>
     Math.floor((weight / totalWeight) * TOTAL_BASIS_POINTS)
   );
-  const remainder = TOTAL_BASIS_POINTS - shareBps.reduce((sum, value) => sum + value, 0);
+  const remainder =
+    TOTAL_BASIS_POINTS - shareBps.reduce((sum, value) => sum + value, 0);
   shareBps[shareBps.length - 1] += remainder;
   return shareBps;
 }

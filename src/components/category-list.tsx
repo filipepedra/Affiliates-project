@@ -27,12 +27,13 @@ import {
   Coins,
   ArrowBendUpLeft,
 } from "@phosphor-icons/react";
+import type { IconProps } from "@phosphor-icons/react";
 
 interface Category {
   name: string;
   value: number;
   percentage: number;
-  icon: React.ComponentType<any>;
+  icon: React.ComponentType<IconProps>;
   backgroundColor: string;
   progressColor: string;
   progressWidth: number;
@@ -289,13 +290,13 @@ interface CategoryListProps {
 export const getCategoryIcon = (
   categoryName: string,
   type?: "expenses" | "income"
-): React.ComponentType<any> => {
+): React.ComponentType<IconProps> => {
   // Tratamento especial para "Transferências" baseado no tipo
   if (categoryName === "Transferências" && type) {
     return type === "expenses" ? HandArrowUp : HandArrowDown;
   }
 
-  const iconMap: Record<string, React.ComponentType<any>> = {
+  const iconMap: Record<string, React.ComponentType<IconProps>> = {
     // Gastos
     Moradia: HouseLine,
     "Restaurantes e bares": ForkKnife,

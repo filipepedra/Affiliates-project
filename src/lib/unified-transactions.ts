@@ -1,4 +1,4 @@
-import { format, subDays, subMonths } from "date-fns";
+import { subDays, subMonths } from "date-fns";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
@@ -228,7 +228,8 @@ function mapUnifiedTransactionToSerialized(
   const originalAmount = transaction.amount;
   const originalCurrency = transaction.currency || "BRL";
   const currency =
-    transaction.brazilianAmount !== null && transaction.brazilianAmount !== undefined
+    transaction.brazilianAmount !== null &&
+    transaction.brazilianAmount !== undefined
       ? "BRL"
       : originalCurrency;
 
@@ -289,10 +290,7 @@ export async function fetchUnifiedTransactions({
     userId,
     isBillPayment: false,
     isInvestment: false,
-    OR: [
-      { sameHolder: false },
-      { category: { not: null } },
-    ],
+    OR: [{ sameHolder: false }, { category: { not: null } }],
   };
 
   if (effectiveView === "transactions") {
@@ -447,23 +445,23 @@ export async function fetchUnifiedTransactions({
   // Agrupar transações pelos períodos
   transactions.forEach(transaction => {
     const txDate = new Date(transaction.transactionDate);
-    
+
     // Encontrar o período correto
     const period = periods.find(p => txDate >= p.start && txDate <= p.end);
-    
+
     if (period) {
-    const amount = Math.abs(
-      transaction.brazilianAmount ?? transaction.amount
-    );
+      const amount = Math.abs(
+        transaction.brazilianAmount ?? transaction.amount
+      );
       const txnCategory = transaction.category || "Sem categoria";
-      
+
       monthlyTotals[period.key] += amount;
-      
+
       if (!categoriesByMonth[period.key][txnCategory]) {
         categoriesByMonth[period.key][txnCategory] = 0;
       }
       categoriesByMonth[period.key][txnCategory] += amount;
-      
+
       overallCategories[txnCategory] =
         (overallCategories[txnCategory] || 0) + amount;
     }

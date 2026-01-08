@@ -90,22 +90,32 @@ describe("POST /api/group-invitations/accept", () => {
     await prisma.groupInvitation.create({
       data: {
         groupId: seedContext.groupId,
-        email: (await prisma.user.findUnique({ where: { id: seedContext.inviteeId } }))!.email,
+        email: (await prisma.user.findUnique({
+          where: { id: seedContext.inviteeId },
+        }))!.email,
         token,
         invitedByUserId: seedContext.inviterId,
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       },
     });
 
-    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.inviteeClerkId });
-
-    const request = new Request("http://localhost/api/group-invitations/accept", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
+    (auth as jest.Mock).mockResolvedValue({
+      userId: seedContext.inviteeClerkId,
     });
 
+    const request = new Request(
+      "http://localhost/api/group-invitations/accept",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      }
+    );
+
     const response = await POST(request);
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
     const payload = await response.json();
 
     expect(response.status).toBe(200);
@@ -119,22 +129,32 @@ describe("POST /api/group-invitations/accept", () => {
     await prisma.groupInvitation.create({
       data: {
         groupId: seedContext.groupId,
-        email: (await prisma.user.findUnique({ where: { id: seedContext.inviteeId } }))!.email,
+        email: (await prisma.user.findUnique({
+          where: { id: seedContext.inviteeId },
+        }))!.email,
         token,
         invitedByUserId: seedContext.inviterId,
         expiresAt: new Date(Date.now() - 60 * 1000),
       },
     });
 
-    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.inviteeClerkId });
-
-    const request = new Request("http://localhost/api/group-invitations/accept", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
+    (auth as jest.Mock).mockResolvedValue({
+      userId: seedContext.inviteeClerkId,
     });
 
+    const request = new Request(
+      "http://localhost/api/group-invitations/accept",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      }
+    );
+
     const response = await POST(request);
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
     const payload = await response.json();
 
     expect(response.status).toBe(410);

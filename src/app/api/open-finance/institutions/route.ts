@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
-import { getAvailableInstitutions } from '@/open-finance/api';
-import { validateOpenFinanceEnv } from '@/lib/api/env-validation';
+import { NextResponse } from "next/server";
+import { getAvailableInstitutions } from "@/open-finance/api";
+import { validateOpenFinanceEnv } from "@/lib/api/env-validation";
 
 /**
  * GET /api/open-finance/institutions
@@ -14,7 +14,7 @@ export async function GET() {
     const envError = validateOpenFinanceEnv({
       requireCelcoinCredentials: true,
       requireOnboardApiUrl: true,
-      routeName: '[/api/open-finance/institutions]',
+      routeName: "[/api/open-finance/institutions]",
     });
     if (envError) return envError;
 
@@ -24,15 +24,15 @@ export async function GET() {
     return NextResponse.json(institutions, { status: 200 });
   } catch (error) {
     console.error(
-      '[/api/open-finance/institutions] Error fetching institutions:',
+      "[/api/open-finance/institutions] Error fetching institutions:",
       error
     );
 
     // Return generic error to client (don't leak server-side details)
     return NextResponse.json(
       {
-        error: 'Failed to fetch institutions',
-        message: 'An unexpected error occurred while fetching institutions.',
+        error: "Failed to fetch institutions",
+        message: "An unexpected error occurred while fetching institutions.",
       },
       { status: 500 }
     );

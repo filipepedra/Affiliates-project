@@ -4,14 +4,13 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSignIn } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
+import Image from "next/image";
 
 export function LoginForm({
   className,
   ...props
 }: React.ComponentPropsWithoutRef<"div">) {
   const { signIn } = useSignIn();
-  const router = useRouter();
 
   const handleSocialSignIn = async (
     strategy: "oauth_google" | "oauth_facebook" | "oauth_apple"
@@ -34,9 +33,11 @@ export function LoginForm({
       <Card>
         <CardHeader className="text-center">
           <div className="flex justify-center mb-4">
-            <img
+            <Image
               src="/icons/logo_positivo.svg"
               alt="Teller"
+              width={96}
+              height={96}
               className="w-24 h-24"
             />
           </div>

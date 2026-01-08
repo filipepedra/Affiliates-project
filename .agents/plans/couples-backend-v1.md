@@ -93,14 +93,13 @@ Work:
 - Edit `prisma/schema.prisma` to add the following models and relations. Keep names stable and use snake_case only for DB column names if needed.
 
   Models to add (describe, not code):
-
-  1) `Group`
+  1. `Group`
      - `id` (cuid), `name`, `icon`, `createdAt`, `updatedAt`, `deletedAt` (nullable)
      - `createdByUserId` (string) referencing `User.id`
      - relations: `members`, `invitations`, `splits`
      - indexes: `@@index([createdByUserId])`, `@@index([deletedAt])`
 
-  2) `GroupMember`
+  2. `GroupMember`
      - `id` (cuid)
      - `groupId`, `userId`
      - `role` enum: `OWNER | MEMBER`
@@ -110,7 +109,7 @@ Work:
      - relations: `group`, `user`
      - constraints/indexes: `@@unique([groupId, userId])`, `@@index([groupId, leftAt])`, `@@index([userId])`
 
-  3) `GroupInvitation`
+  3. `GroupInvitation`
      - `id` (cuid)
      - `groupId`
      - `email`
@@ -121,7 +120,7 @@ Work:
      - relations: `group`, `invitedBy`
      - indexes: `@@index([email])`, `@@index([status])`, `@@index([groupId])`
 
-  4) `TransactionSplit`
+  4. `TransactionSplit`
      - `id` (cuid)
      - `unifiedTransactionId` (string, unique)
      - `groupId`
@@ -130,7 +129,7 @@ Work:
      - relations: `group`, `createdBy`, `participants`, `unifiedTransaction` (relation to `UnifiedTransactions`)
      - indexes: `@@index([groupId])`, `@@index([createdByUserId])`, `@@index([voidedAt])`
 
-  5) `TransactionSplitParticipant`
+  5. `TransactionSplitParticipant`
      - `id` (cuid)
      - `transactionSplitId`
      - `userId`
@@ -141,7 +140,6 @@ Work:
      - constraints/indexes: `@@unique([transactionSplitId, userId])`, `@@index([userId])`
 
   Enums to add:
-
   - `GroupRole` = `OWNER`, `MEMBER`
   - `GroupMemberStatus` = `INVITED`, `ACTIVE`, `LEFT`
   - `GroupInvitationStatus` = `PENDING`, `ACCEPTED`, `DECLINED`, `EXPIRED`
@@ -189,25 +187,24 @@ Goal: Implement API routes for group CRUD, member management, and invitation flo
 Work:
 
 - Create API routes under `src/app/api`:
-
-  1) `src/app/api/groups/route.ts`
+  1. `src/app/api/groups/route.ts`
      - `POST`: create group with `name`, `icon`, set `createdByUserId` to current user, create `GroupMember` for creator as `OWNER` + `ACTIVE` with `joinedAt`.
      - `GET`: list groups where current user is an `ACTIVE` member and group `deletedAt` is null.
 
-  2) `src/app/api/groups/[groupId]/route.ts`
+  2. `src/app/api/groups/[groupId]/route.ts`
      - `GET`: fetch group details and active members.
      - `PATCH`: update group name/icon (only OWNER).
      - `DELETE`: soft delete group (only OWNER), set `deletedAt`.
 
-  3) `src/app/api/groups/[groupId]/members/route.ts`
+  3. `src/app/api/groups/[groupId]/members/route.ts`
      - `GET`: list members (active + invited).
      - `POST`: invite by email: create `GroupInvitation` with `token`, `status=PENDING`, `invitedByUserId`.
      - `DELETE`: remove member (set status=LEFT, leftAt) (OWNER only).
 
-  4) `src/app/api/group-invitations/route.ts`
+  4. `src/app/api/group-invitations/route.ts`
      - `GET`: list pending invites for current user’s email (email from user record).
 
-  5) `src/app/api/group-invitations/accept/route.ts`
+  5. `src/app/api/group-invitations/accept/route.ts`
      - `POST`: accept invite by token: mark invitation as `ACCEPTED`, create or update `GroupMember` to `ACTIVE` (joinedAt), and ensure the user is part of group.
      - If user already has membership (ACTIVE), treat as idempotent.
 
@@ -233,8 +230,7 @@ Goal: Implement APIs to create and list splits, and to void (soft delete) a spli
 Work:
 
 - Create API routes:
-
-  1) `src/app/api/transaction-splits/route.ts`
+  1. `src/app/api/transaction-splits/route.ts`
      - `POST`: create a split.
        - Validate payload with Zod.
        - Fetch `UnifiedTransactions` by `unifiedTransactionId` and ensure it belongs to current user.
@@ -249,7 +245,7 @@ Work:
 
      - `GET`: list splits created by the current user or for groups the user is a member of (define filter and document). Use query params for optional `groupId` and pagination.
 
-  2) `src/app/api/transaction-splits/[splitId]/route.ts`
+  2. `src/app/api/transaction-splits/[splitId]/route.ts`
      - `GET`: fetch split details + participants.
      - `DELETE`: soft delete (set `voidedAt`). Only creator or group OWNER can void.
 
@@ -303,26 +299,22 @@ Acceptance for Milestone 6:
 
 Run these commands from the repo root `<repo_root>/couples-v1` as you implement.
 
-1) Inspect schema and generate Prisma client:
-
+1. Inspect schema and generate Prisma client:
    - `npm run db:generate`
 
    Expected: Prisma client generation succeeds.
 
-2) Create migration after editing schema:
-
+2. Create migration after editing schema:
    - `npx prisma migrate dev --name add-expense-splitting`
 
    Expected: a new folder appears in `prisma/migrations`.
 
-3) Run tests after adding validation/helpers/tests:
-
+3. Run tests after adding validation/helpers/tests:
    - `npm run test`
 
    Expected: tests pass and new test file runs.
 
-4) Run lint/format when code changes are complete:
-
+4. Run lint/format when code changes are complete:
    - `npm run lint`
    - `npm run format`
 
@@ -330,30 +322,25 @@ Run these commands from the repo root `<repo_root>/couples-v1` as you implement.
 
 A human can validate end-to-end behavior with the following sequence:
 
-1) Start the dev server:
-
+1. Start the dev server:
    - `npm run dev`
 
-2) Create a group (replace auth token via normal auth flow):
-
+2. Create a group (replace auth token via normal auth flow):
    - `POST /api/groups` with JSON `{ "name": "Casa", "icon": "home" }`
 
    Expected: 201 with group id.
 
-3) Invite a member:
-
+3. Invite a member:
    - `POST /api/groups/{groupId}/members` with JSON `{ "email": "member@example.com" }`
 
    Expected: 201 with invitation token.
 
-4) Accept invite:
-
+4. Accept invite:
    - `POST /api/group-invitations/accept` with JSON `{ "token": "..." }`
 
    Expected: membership created, status ACTIVE.
 
-5) Create a split:
-
+5. Create a split:
    - `POST /api/transaction-splits` with JSON including `unifiedTransactionId`, `groupId`, and participants with `shareBps` or `useDefaultWeights`.
 
    Expected: 201 with split and participants; shareBps sum to 10000; shareAmountCents sum equals the transaction amount in cents.
@@ -371,12 +358,12 @@ If any step fails, the API should return a clear JSON error and appropriate HTTP
 
 Keep evidence snippets in this section as you implement. Examples:
 
-  Example migration list:
+Example migration list:
 
     prisma/migrations/20251219093000_add_expense_splitting/
       migration.sql
 
-  Example validation error:
+Example validation error:
 
     { "success": false, "error": "Transação não elegível para divisão" }
 
@@ -392,13 +379,11 @@ Use existing project patterns:
 Key interfaces and functions to define (names are prescriptive to ease consistency):
 
 - `src/lib/transaction-splits.ts`:
-
   - `export function calculateShareBpsFromWeights(weights: number[]): number[]`
   - `export function calculateShareAmounts(totalCents: number, shareBps: number[]): number[]`
   - `export function assertEligibleUnifiedTransaction(tx: { creditDebitType: string; isInstallment: boolean; isBillPayment: boolean; isInvestment: boolean; }): void`
 
 - Validation schemas in `src/lib/validations/transaction-splits.ts` (or similar):
-
   - `createGroupSchema`
   - `updateGroupSchema`
   - `inviteMemberSchema`

@@ -18,7 +18,9 @@ type ConsentReauthBannerProps = {
 const formatConsentList = (consents: SerializedConsent[]) => {
   const names = Array.from(
     new Set(
-      consents.map(consent => consent.organization.name?.trim() ?? "Instituição")
+      consents.map(
+        consent => consent.organization.name?.trim() ?? "Instituição"
+      )
     )
   );
 
@@ -54,7 +56,8 @@ export function ConsentReauthorizationBanner({
           Conexão encerrada pelo banco
         </CardTitle>
         <CardDescription className="text-sm leading-relaxed">
-          {descriptionIntro} Para voltar a utilizá-lo no Teller, você precisa fazer a conexão novamente.
+          {descriptionIntro} Para voltar a utilizá-lo no Teller, você precisa
+          fazer a conexão novamente.
         </CardDescription>
       </CardHeader>
       <CardFooter className="pt-0">

@@ -36,13 +36,13 @@ npx tsx scripts/check-consents/revoke-unhealthy-consents.ts user@example.com
 
 ## What the Script Does
 
-1. **Syncs consents** for the user’s CPF (matches `sync:consents`) to ensure the local consent records are up to date  
-2. **Finds the user** by email address  
-3. **Lists all active consents** with status `AUTHORISED` only  
-4. **Tests each consent** by attempting to refresh its access token  
-5. **Identifies unhealthy consents** that fail token refresh  
-6. **Automatically revokes** any unhealthy consents via Open Finance API  
-7. **Updates database** - marks revoked consents with status `REJECTED`  
+1. **Syncs consents** for the user’s CPF (matches `sync:consents`) to ensure the local consent records are up to date
+2. **Finds the user** by email address
+3. **Lists all active consents** with status `AUTHORISED` only
+4. **Tests each consent** by attempting to refresh its access token
+5. **Identifies unhealthy consents** that fail token refresh
+6. **Automatically revokes** any unhealthy consents via Open Finance API
+7. **Updates database** - marks revoked consents with status `REJECTED`
 8. **Displays summary** with counts and details
 
 ## Output Format

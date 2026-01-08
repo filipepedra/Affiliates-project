@@ -1,21 +1,24 @@
 # Plano: Conta Demo para YCombinator
 
 ## Problema
+
 Criar uma conta de teste para a aplicação da YCombinator que:
+
 - Permita acesso sem usar credenciais Google pessoais
 - Contenha dados reais de demonstração (cópia dos dados de produção do usuário atual)
 - Seja simples e rápido de implementar
 
 ## Solução Escolhida
+
 Habilitar autenticação por email/senha no Clerk e criar uma conta demo com dados copiados.
 
 ## Estado Atual
 
 ### Autenticação (Clerk)
+
 - **Configuração atual**: `src/components/client-providers.tsx`
   - ClerkProvider com localização ptBR
   - afterSignOutUrl: "/sign-in"
-  
 - **Login page**: `src/components/login-form.tsx`
   - Somente OAuth (Google, Apple, Facebook)
   - Usa `signIn.authenticateWithRedirect()` para social login
@@ -30,6 +33,7 @@ Habilitar autenticação por email/senha no Clerk e criar uma conta demo com dad
   - clerkMiddleware() básico protegendo rotas
 
 ### Modelo de Dados (Prisma)
+
 ```prisma
 model User {
   id                    String @id @default(cuid())
@@ -39,7 +43,7 @@ model User {
   name                  String?
   accessLevel           AccessLevel @default(USER)
   monthStartDay         Int @default(1)
-  
+
   // Relações
   accounts              Account[]
   consents              Consent[]
@@ -50,6 +54,7 @@ model User {
 ```
 
 Dados relacionados ao usuário:
+
 - **Accounts** → accountId, consentId, userId
 - **Consents** → consentId, userId, status
 - **CreditCard** → creditCardAccountId, userId, consentId
@@ -59,6 +64,7 @@ Dados relacionados ao usuário:
 - **UnifiedTransactions** → userId, accountId, transactionId
 
 ### Scripts Existentes
+
 - `scripts/delete-user-data.ts` - deleta dados de usuário (referência para entender relacionamentos)
 - `scripts/neon-dump-restore.ts` - backup/restore de database
 - Nenhum script de cópia de dados entre usuários
@@ -66,6 +72,7 @@ Dados relacionados ao usuário:
 ## Mudanças Propostas
 
 ### 1. Habilitar Email/Senha no Clerk Dashboard
+
 **Ação manual no Clerk Dashboard:**
 
 1. Acessar: **User & Authentication → Email, Phone, Username**
@@ -77,18 +84,22 @@ Dados relacionados ao usuário:
 > **Por que desabilitar verificação?** Isso permite criar uma conta com email fake (ex: `demo@teller-demo.com`) sem precisar criar o email de verdade ou confirmar via inbox. Para um demo YC, isso é suficiente e muito mais rápido.
 
 ### 2. Atualizar LoginForm para Suportar Email/Senha
+
 **Arquivo**: `src/components/login-form.tsx`
 
 **Mudanças**:
+
 - Adicionar campos de email e password usando react-hook-form
 - Adicionar método `handleEmailPasswordSignIn()` usando `signIn.create()`
 - Manter botões OAuth existentes
 - Adicionar separador "ou" entre email/senha e OAuth
 
 ### 3. Script de Cópia de Dados para Conta Demo
+
 **Novo arquivo**: `scripts/setup-demo-account.ts`
 
 **Funcionalidade**:
+
 - Input: SOURCE_USER_ID (clerkId do usuário origem) e DEMO_USER_ID (clerkId do usuário demo)
 - Buscar usuário origem e todas suas relações no Prisma
 - Criar registros duplicados com novos IDs mas mantendo estrutura:
@@ -102,6 +113,7 @@ Dados relacionados ao usuário:
   - UnifiedTransactions (referenciar novo userId/accountIds)
 
 **Abordagem**:
+
 - Transação Prisma única para garantir atomicidade
 - Mapeamento de IDs antigos → novos para preservar relacionamentos
 - Logging detalhado do processo
@@ -109,6 +121,7 @@ Dados relacionados ao usuário:
 ### 4. Processo de Setup da Conta Demo
 
 **Passos**:
+
 1. Habilitar email/senha no Clerk Dashboard (com verificação desabilitada)
 2. Criar conta no app em produção usando sign-up:
    - Email: `demo@teller-demo.com` (ou qualquer email fake)
@@ -125,6 +138,7 @@ Dados relacionados ao usuário:
 7. Compartilhar credenciais com YC
 
 ### 5. Adicionar Script ao package.json
+
 ```json
 "setup:demo": "tsx scripts/setup-demo-account.ts"
 ```
@@ -132,9 +146,11 @@ Dados relacionados ao usuário:
 ## Arquivos a Criar/Modificar
 
 ### Criar
+
 - `scripts/setup-demo-account.ts` - script de cópia de dados
 
 ### Modificar
+
 - `src/components/login-form.tsx` - adicionar suporte email/senha
 - `package.json` - adicionar script setup:demo
 
@@ -149,6 +165,7 @@ Dados relacionados ao usuário:
 ## Validação
 
 Após implementação, validar:
+
 - [ ] Login com email/senha funciona na página `/sign-in`
 - [ ] Sign-up com email/senha funciona (se necessário criar outra conta demo)
 - [ ] Dados da conta demo aparecem corretamente no dashboard

@@ -38,14 +38,17 @@ export function CreditCardsOverview({
   showTransactions = true,
 }: CreditCardsOverviewProps = {}) {
   // If props are provided, disable the hook to avoid fetching twice
-  const shouldEnableHook = propCreditCards === undefined && propIsLoadingCreditCards === undefined;
-  const { creditCards: hookCreditCards, isLoadingCreditCards: hookIsLoadingCreditCards } = useCreditCards(
-    shouldEnableHook
-  );
-  
+  const shouldEnableHook =
+    propCreditCards === undefined && propIsLoadingCreditCards === undefined;
+  const {
+    creditCards: hookCreditCards,
+    isLoadingCreditCards: hookIsLoadingCreditCards,
+  } = useCreditCards(shouldEnableHook);
+
   // Use props if provided, otherwise fall back to hook
   const creditCards = propCreditCards ?? hookCreditCards;
-  const isLoadingCreditCards = propIsLoadingCreditCards ?? hookIsLoadingCreditCards;
+  const isLoadingCreditCards =
+    propIsLoadingCreditCards ?? hookIsLoadingCreditCards;
   const [api, setApi] = useState<CarouselApi>();
   const [current, setCurrent] = useState(0);
 
@@ -93,7 +96,8 @@ export function CreditCardsOverview({
     paymentType: transaction.paymentType || "A_VISTA",
     amount: transaction.brazilianAmount?.amount ?? transaction.amount.amount,
     currency: DEFAULT_CURRENCY,
-    brazilianAmount: transaction.brazilianAmount?.amount ?? transaction.amount.amount,
+    brazilianAmount:
+      transaction.brazilianAmount?.amount ?? transaction.amount.amount,
     originalAmount: transaction.amount.amount,
     originalCurrency: transaction.amount.currency,
     creditDebitType: transaction.creditDebitType,

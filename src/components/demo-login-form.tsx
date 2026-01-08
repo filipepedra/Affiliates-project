@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useSignIn } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 import Image from "next/image";
 
@@ -34,7 +33,6 @@ export function DemoLoginForm({
   ...props
 }: React.ComponentPropsWithoutRef<"div">) {
   const { signIn, isLoaded } = useSignIn();
-  const router = useRouter();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
@@ -74,7 +72,7 @@ export function DemoLoginForm({
           description: "Invalid email or password. Please try again.",
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error("Login error details:", error);
       toast({
         variant: "destructive",
@@ -92,7 +90,7 @@ export function DemoLoginForm({
         <CardHeader className="text-center">
           <div className="flex justify-center mb-1">
             <Badge variant="outline" className="mb-1">
-              ⚠️  DEMO ACCESS
+              ⚠️ DEMO ACCESS
             </Badge>
           </div>
           <div className="flex justify-center mb-4">
@@ -146,11 +144,7 @@ export function DemoLoginForm({
                 )}
               />
 
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={isLoading}
-              >
+              <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? "Signing in..." : "Sign in"}
               </Button>
             </form>

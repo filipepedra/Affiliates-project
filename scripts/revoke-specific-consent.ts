@@ -7,7 +7,9 @@ import { ConsentStatus } from "@prisma/client";
 import { requireConfirmation } from "./utils/confirm-action";
 
 const usage = () => {
-  console.error("❌ Usage: npm run revoke-specific-consent -- <consentId> [--dry-run] [--yes]");
+  console.error(
+    "❌ Usage: npm run revoke-specific-consent -- <consentId> [--dry-run] [--yes]"
+  );
   console.error("Example: npm run revoke-specific-consent -- some-consent-id");
 };
 
@@ -60,7 +62,8 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  const label = consent.organizationName || consent.clientId || consent.consentId;
+  const label =
+    consent.organizationName || consent.clientId || consent.consentId;
   console.log(
     `🔄 Revoking consent ${label} (${consentId}) for user ${
       consent.user?.email ?? "(no email)"
@@ -97,9 +100,7 @@ async function main(): Promise<void> {
   if (!revokedWith) {
     if (!forceFlag) {
       console.error("❌ Failed to revoke consent via API:", lastError);
-      console.error(
-        "ℹ️  Run with --force to only mark REJECTED locally."
-      );
+      console.error("ℹ️  Run with --force to only mark REJECTED locally.");
       process.exit(1);
     }
     console.warn(

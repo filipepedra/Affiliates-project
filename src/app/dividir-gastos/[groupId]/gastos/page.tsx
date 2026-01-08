@@ -8,11 +8,30 @@ import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerDescription,
+} from "@/components/ui/drawer";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card";
 import { badgeVariants } from "@/components/ui/badge";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
@@ -84,13 +103,16 @@ async function hashString(str: string): Promise<string> {
     const data = encoder.encode(str);
     const hashBuffer = await crypto.subtle.digest("SHA-256", data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, "0")).join("").substring(0, 16);
+    return hashArray
+      .map(b => b.toString(16).padStart(2, "0"))
+      .join("")
+      .substring(0, 16);
   }
   // Fallback simple hash for environments without crypto.subtle
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
+    hash = (hash << 5) - hash + char;
     hash = hash & hash;
   }
   return Math.abs(hash).toString(16);
@@ -196,7 +218,8 @@ function GroupExpensesPage() {
     if (!hasCoupleMembers) {
       toast({
         title: "Grupo inválido",
-        description: "Para dividir 50/50, o grupo precisa ter 2 membros ativos.",
+        description:
+          "Para dividir 50/50, o grupo precisa ter 2 membros ativos.",
         variant: "destructive",
       });
       return;
@@ -225,7 +248,8 @@ function GroupExpensesPage() {
       [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
     });
 
-    for (const [index, unifiedTransactionId] of selected.entries()) {
+    for (let index = 0; index < selected.length; index++) {
+      const unifiedTransactionId = selected[index];
       try {
         Sentry.addBreadcrumb({
           category: "expense_splitting",
@@ -652,7 +676,10 @@ function GroupExpensesPage() {
                   bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
                   ctaText="+ Adicionar gastos"
                   ctaFunction={() => setDrawerOpen(true)}
-                  ctaButtonProps={{ variant: "ghost", className: "text-primary" }}
+                  ctaButtonProps={{
+                    variant: "ghost",
+                    className: "text-primary",
+                  }}
                 />
               </motion.div>
             )}
@@ -741,20 +768,23 @@ function GroupExpensesPage() {
                         ))}
                       </div>
                     )}
-                    {!isLoadingEligible && eligibleTransactions.length === 0 && (
-                      <EmptyState
-                        icon={
-                          <Receipt className="h-6 w-6 text-muted-foreground" />
-                        }
-                        titleText="Sem transações"
-                        bodyText="Você não tem nenhuma transação elegível para divisão"
-                      />
-                    )}
+                    {!isLoadingEligible &&
+                      eligibleTransactions.length === 0 && (
+                        <EmptyState
+                          icon={
+                            <Receipt className="h-6 w-6 text-muted-foreground" />
+                          }
+                          titleText="Sem transações"
+                          bodyText="Você não tem nenhuma transação elegível para divisão"
+                        />
+                      )}
                     {!isLoadingEligible && eligibleTransactions.length > 0 && (
                       <div className="space-y-3">
                         {eligibleTransactions.map(transaction => {
                           const date = new Date(transaction.dateTime);
-                          const amount = formatCurrency(transaction.amount);
+                          const amount = formatCurrency(
+                            transaction.amount ?? 0
+                          );
                           const isSelected = selectedIds.has(transaction.id);
                           return (
                             <div
@@ -785,10 +815,7 @@ function GroupExpensesPage() {
                                   {transaction.name}
                                 </p>
                                 <p className="text-xs text-muted-foreground">
-                                  {formatBrazilDate(
-                                    date,
-                                    "dd 'de' MMM, HH:mm"
-                                  )}
+                                  {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
                                 </p>
                               </div>
                               <span className="text-sm font-semibold">

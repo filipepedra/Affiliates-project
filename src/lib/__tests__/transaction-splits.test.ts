@@ -111,7 +111,7 @@ describe("transaction splits edge cases", () => {
 
   describe("negative amounts (refunds)", () => {
     it("converts negative amounts to positive cents", () => {
-      const result = toCents(-50.00);
+      const result = toCents(-50.0);
       expect(result).toBe(5000); // Should be absolute value
     });
 
@@ -175,8 +175,12 @@ describe("transaction splits edge cases", () => {
 
   describe("invalid inputs", () => {
     it("rejects invalid totalCents in calculateShareAmounts", () => {
-      expect(() => calculateShareAmounts(NaN, [5000, 5000])).toThrow("Valor inválido");
-      expect(() => calculateShareAmounts(Infinity, [5000, 5000])).toThrow("Valor inválido");
+      expect(() => calculateShareAmounts(NaN, [5000, 5000])).toThrow(
+        "Valor inválido"
+      );
+      expect(() => calculateShareAmounts(Infinity, [5000, 5000])).toThrow(
+        "Valor inválido"
+      );
     });
 
     it("rejects invalid value in toCents", () => {
@@ -185,8 +189,12 @@ describe("transaction splits edge cases", () => {
     });
 
     it("rejects invalid weights", () => {
-      expect(() => calculateShareBpsFromWeights([0, 1])).toThrow("Pesos inválidos");
-      expect(() => calculateShareBpsFromWeights([-1, 1])).toThrow("Pesos inválidos");
+      expect(() => calculateShareBpsFromWeights([0, 1])).toThrow(
+        "Pesos inválidos"
+      );
+      expect(() => calculateShareBpsFromWeights([-1, 1])).toThrow(
+        "Pesos inválidos"
+      );
       expect(() => calculateShareBpsFromWeights([])).toThrow("Pesos inválidos");
     });
   });

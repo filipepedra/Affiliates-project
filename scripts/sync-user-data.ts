@@ -31,7 +31,10 @@ import {
 import { isAfter, subMonths, format } from "date-fns";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
-import { getLatestTransactionTimestampMs, shouldAdvanceCursor } from "@/lib/sync-cursor";
+import {
+  getLatestTransactionTimestampMs,
+  shouldAdvanceCursor,
+} from "@/lib/sync-cursor";
 import { inngest } from "@/inngest/client";
 import {
   Consent as PrismaConsent,
@@ -53,7 +56,7 @@ function validateEnvironment() {
     "CELCOIN_RP_CLIENT_SECRET",
   ];
 
-const missing = required.filter(key => !process.env[key]);
+  const missing = required.filter(key => !process.env[key]);
 
   if (missing.length > 0) {
     console.error("❌ Error: Missing environment variables:");
@@ -73,11 +76,7 @@ function extractOpenFinanceErrors(error: unknown) {
   }
 
   const data = error.response?.data;
-  const candidates = [
-    data?.errors,
-    data?.message?.errors,
-    data?.data?.errors,
-  ];
+  const candidates = [data?.errors, data?.message?.errors, data?.data?.errors];
 
   const extracted: unknown[] = [];
   for (const candidate of candidates) {
@@ -243,8 +242,8 @@ async function syncConsents(
                 ? ConsentStatus.REJECTED
                 : apiConsent.status,
               statusUpdateDateTime: shouldKeepRejected
-                ? existingConsent?.statusUpdateDateTime ??
-                  new Date(apiConsent.statusUpdateDateTime)
+                ? (existingConsent?.statusUpdateDateTime ??
+                  new Date(apiConsent.statusUpdateDateTime))
                 : new Date(apiConsent.statusUpdateDateTime),
             },
           });
@@ -379,11 +378,7 @@ async function syncAccounts(
         }
       }
     } catch (error) {
-      await handlePotentiallyUnhealthyConsent(
-        consent,
-        error,
-        "account fetch"
-      );
+      await handlePotentiallyUnhealthyConsent(consent, error, "account fetch");
       console.error(
         `  ❌ Error fetching accounts for consent ${consent.consentId}:`,
         error
@@ -446,9 +441,8 @@ async function syncAccountTransactions(
         hasMore = !!nextLink;
       }
 
-      const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
-        allTransactions
-      );
+      const latestTransactionDateTimeMs =
+        getLatestTransactionTimestampMs(allTransactions);
 
       const transactionIds = allTransactions.map(t => t.transactionId);
       let newTransactionsCount = 0;
@@ -808,9 +802,8 @@ async function syncCreditCardTransactions(
         hasMore = !!nextLink;
       }
 
-      const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
-        allTransactions
-      );
+      const latestTransactionDateTimeMs =
+        getLatestTransactionTimestampMs(allTransactions);
 
       const transactionIds = allTransactions.map(t => t.transactionId);
       let newTransactionsCount = 0;
@@ -1052,7 +1045,7 @@ async function main() {
         stats.unifiedTransactions = {
           synced: result.totalProcessed,
           categorizing: result.needsCategorization
-            ? result.uncategorizedCount
+            ? result.uncategorizedCount ?? 0
             : 0,
         };
 

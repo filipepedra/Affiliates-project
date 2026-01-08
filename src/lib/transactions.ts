@@ -3,7 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { serializeTransaction } from "@/lib/serializers";
 import { Links, Transaction } from "@/open-finance/api";
-import { getLatestTransactionTimestampMs, shouldAdvanceCursor } from "@/lib/sync-cursor";
+import {
+  getLatestTransactionTimestampMs,
+  shouldAdvanceCursor,
+} from "@/lib/sync-cursor";
 
 type UpdateTransactionsParams = {
   accountId: string;
@@ -102,26 +105,12 @@ export async function updateTransactions({
     });
   }
 
-  const latestTransactionDateTimeMs = getLatestTransactionTimestampMs(
-    transactions
-  );
+  const latestTransactionDateTimeMs =
+    getLatestTransactionTimestampMs(transactions);
 
   // Update transactions in database
   let updatedTransactions;
-  let newTransactionsCount = 0;
   try {
-    const transactionIds = transactions.map(t => t.transactionId);
-    if (transactionIds.length > 0) {
-      const existing = await prisma.transaction.findMany({
-        where: { transactionId: { in: transactionIds } },
-        select: { transactionId: true },
-      });
-      const existingIds = new Set(existing.map(e => e.transactionId));
-      newTransactionsCount = transactionIds.filter(
-        id => !existingIds.has(id)
-      ).length;
-    }
-
     console.log("🔄 Updating transactions in database...");
     updatedTransactions = await Promise.all(
       transactions.map(async transaction => {

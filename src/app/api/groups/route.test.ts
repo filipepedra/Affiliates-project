@@ -79,10 +79,16 @@ describe("GET /api/groups", () => {
 
   afterAll(async () => {
     await prisma.groupMember.deleteMany({
-      where: { groupId: { in: [seedContext.activeGroupId, seedContext.deletedGroupId] } },
+      where: {
+        groupId: {
+          in: [seedContext.activeGroupId, seedContext.deletedGroupId],
+        },
+      },
     });
     await prisma.group.deleteMany({
-      where: { id: { in: [seedContext.activeGroupId, seedContext.deletedGroupId] } },
+      where: {
+        id: { in: [seedContext.activeGroupId, seedContext.deletedGroupId] },
+      },
     });
     await prisma.user.deleteMany({
       where: { id: seedContext.userId },
@@ -91,6 +97,9 @@ describe("GET /api/groups", () => {
 
   it("filters out soft-deleted groups", async () => {
     const response = await GET();
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
     const payload = await response.json();
 
     expect(response.status).toBe(200);

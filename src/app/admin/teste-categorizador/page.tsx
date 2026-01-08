@@ -233,10 +233,7 @@ export default function TesteCategorizadorPage() {
           await new Promise(resolve => setTimeout(resolve, 1000));
         }
       } catch (error) {
-        console.error(
-          `❌ Error processing transaction ${i + 1}:`,
-          error
-        );
+        console.error(`❌ Error processing transaction ${i + 1}:`, error);
         transaction.isProcessing = false;
         setTransactions([...updatedTransactions]);
       }

@@ -60,6 +60,9 @@ describe("fetchUnifiedTransactions date contract", () => {
     });
 
     expect(result.view).toBe("transactions");
+    if (result.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
     expect(result.data.transactions[0].dateTime).toEqual(billDate);
   });
 
@@ -89,6 +92,9 @@ describe("fetchUnifiedTransactions date contract", () => {
       limit: 10,
     });
 
+    if (result.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
     expect(result.data.transactions[0].dateTime).toEqual(purchaseDate);
   });
 
@@ -129,6 +135,9 @@ describe("fetchUnifiedTransactions date contract", () => {
       creditDebitType: "DEBITO",
     });
 
+    if (result.view !== "summary") {
+      throw new Error("Expected summary view");
+    }
     const march = result.data.monthlyTotals.find(m => m.label === "Mar/2025");
     expect(march?.total).toBe(150);
     expect(result.data.totalTransactions).toBe(1);

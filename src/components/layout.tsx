@@ -8,7 +8,6 @@ import { SplashScreen } from "@/components/splash-screen";
 import { NetworkStatus } from "@/components/network-status";
 import { Suspense } from "react";
 import { UserNav } from "@/components/user-nav";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import { TellerButton } from "@/components/teller-button";
 import { Toaster } from "@/components/ui/sonner";
 

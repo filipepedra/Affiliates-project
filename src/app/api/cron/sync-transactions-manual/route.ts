@@ -60,7 +60,7 @@ export async function POST() {
         },
       });
 
-      const allUserIds = allUsersWithConsents.map((user) => user.id);
+      const allUserIds = allUsersWithConsents.map(user => user.id);
 
       if (allUserIds.length > 0) {
         console.log(

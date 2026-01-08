@@ -41,13 +41,17 @@ async function rebuildTransactionCategory() {
   let cursor: { id: string } | null = null;
 
   while (true) {
-    const transactions = await prisma.unifiedTransactions.findMany({
+    const transactions: Array<{
+      id: string;
+      transactionName: string;
+      sourceType: string;
+      creditDebitType: string;
+      category: string | null;
+      partieCnpjCpf: string | null;
+    }> = await prisma.unifiedTransactions.findMany({
       take: BATCH_SIZE,
       ...(cursor ? { skip: 1, cursor } : {}),
-      orderBy: [
-        { transactionDateTime: "desc" },
-        { id: "desc" },
-      ],
+      orderBy: [{ transactionDateTime: "desc" }, { id: "desc" }],
       select: {
         id: true,
         transactionName: true,

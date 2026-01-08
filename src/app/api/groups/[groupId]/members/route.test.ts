@@ -89,7 +89,9 @@ describe("POST /api/groups/[groupId]/members", () => {
       where: { id: seedContext.groupId },
     });
     await prisma.user.deleteMany({
-      where: { id: { in: [seedContext.ownerUserId, seedContext.memberUserId] } },
+      where: {
+        id: { in: [seedContext.ownerUserId, seedContext.memberUserId] },
+      },
     });
   });
 
@@ -104,7 +106,12 @@ describe("POST /api/groups/[groupId]/members", () => {
       }),
     });
 
-    const response = await POST(request, { params: { groupId: seedContext.groupId } });
+    const response = await POST(request, {
+      params: { groupId: seedContext.groupId },
+    });
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
     const payload = await response.json();
 
     expect(response.status).toBe(201);
@@ -120,7 +127,9 @@ describe("POST /api/groups/[groupId]/members", () => {
   });
 
   it("blocks MEMBER from creating invitations", async () => {
-    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.memberClerkId });
+    (auth as jest.Mock).mockResolvedValue({
+      userId: seedContext.memberClerkId,
+    });
 
     const request = new Request("http://localhost/api/groups/members", {
       method: "POST",
@@ -130,7 +139,12 @@ describe("POST /api/groups/[groupId]/members", () => {
       }),
     });
 
-    const response = await POST(request, { params: { groupId: seedContext.groupId } });
+    const response = await POST(request, {
+      params: { groupId: seedContext.groupId },
+    });
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
     const payload = await response.json();
 
     expect(response.status).toBe(403);

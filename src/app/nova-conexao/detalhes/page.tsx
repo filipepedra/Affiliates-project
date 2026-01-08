@@ -336,20 +336,22 @@ function DadosPage() {
                         </DialogHeader>
                         <div className="space-y-4 text-sm">
                           <p>
-                            A Celcoin Instituição de Pagamento S.A. ("Celcoin")
-                            é uma participante do Open Finance, ecossistema
-                            criado pelo Banco Central do Brasil ("BCB") para
-                            permitir que clientes das instituições participantes
-                            ("Clientes") possam compartilhar os seus dados
-                            cadastrais e transacionais entre tais instituições.
+                            A Celcoin Instituição de Pagamento S.A.
+                            (&quot;Celcoin&quot;) é uma participante do Open
+                            Finance, ecossistema criado pelo Banco Central do
+                            Brasil (&quot;BCB&quot;) para permitir que clientes
+                            das instituições participantes
+                            (&quot;Clientes&quot;) possam compartilhar os seus
+                            dados cadastrais e transacionais entre tais
+                            instituições.
                           </p>
 
                           <p>
                             Nestes Termos e Condições para Compartilhamento de
-                            Dados via Open Finance ("Termos e Condições"), o
-                            Cliente tem acesso detalhado às condições de
-                            compartilhamento e utilização dos dados pela
-                            Celcoin.
+                            Dados via Open Finance (&quot;Termos e
+                            Condições&quot;), o Cliente tem acesso detalhado às
+                            condições de compartilhamento e utilização dos dados
+                            pela Celcoin.
                           </p>
 
                           <p>
@@ -372,9 +374,10 @@ function DadosPage() {
                             Open Finance, ao conceder seu consentimento, o
                             Cliente autoriza que a Celcoin solicite à
                             instituição que detém os dados do Cliente
-                            ("Instituição Transmissora"), os dados relativos a
-                            produtos e serviços contratados pelo Cliente junto à
-                            Instituição Transmissora ("Dados do Cliente").
+                            (&quot;Instituição Transmissora&quot;), os dados
+                            relativos a produtos e serviços contratados pelo
+                            Cliente junto à Instituição Transmissora
+                            (&quot;Dados do Cliente&quot;).
                           </p>
 
                           <p>
@@ -388,9 +391,10 @@ function DadosPage() {
                             se limitar, (a) nome/razão social do Cliente; (b)
                             endereço do domicílio, da residência ou da sede do
                             Cliente; (c) número de inscrição no Cadastro das
-                            Pessoas Físicas ("CPF") ou no Cadastro Nacional das
-                            Pessoas Jurídicas ("CNPJ"); (d) canais de contato; e
-                            (e) dados sobre a capacidade econômica do Cliente;
+                            Pessoas Físicas (&quot;CPF&quot;) ou no Cadastro
+                            Nacional das Pessoas Jurídicas (&quot;CNPJ&quot;);
+                            (d) canais de contato; e (e) dados sobre a
+                            capacidade econômica do Cliente;
                           </p>
 
                           <p>
@@ -417,7 +421,7 @@ function DadosPage() {
                             compartilhamento não consiste violação de seu sigilo
                             bancário, conforme disposto no artigo 1º, §3º, V, da
                             Lei Complementar nº 105, de 10 de janeiro de 2001
-                            ("LC nº 105/2021").
+                            (&quot;LC nº 105/2021&quot;).
                           </p>
 
                           <h3 className="font-semibold text-base mt-6">

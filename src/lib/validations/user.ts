@@ -14,4 +14,3 @@ export const monthStartDaySchema = z
  * Schema for validating monthStartDay as optional
  */
 export const optionalMonthStartDaySchema = monthStartDaySchema.optional();
-

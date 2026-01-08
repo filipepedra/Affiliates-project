@@ -32,8 +32,7 @@ const nextConfig = {
     return [
       {
         source: "/api/portal/onboard/v2/token",
-        destination:
-          `${process.env.ONBOARD_API_URL || "https://onboard-ui.smartkeys.celcoin.production.fsapps.app"}/api/portal/onboard/v2/token`,
+        destination: `${process.env.ONBOARD_API_URL || "https://onboard-ui.smartkeys.celcoin.production.fsapps.app"}/api/portal/onboard/v2/token`,
       },
       // PostHog asset and API rewrites
       {

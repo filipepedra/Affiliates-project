@@ -111,9 +111,7 @@ async function deleteAllUserData(
       return;
     }
 
-    console.log(
-      `👤 User found: ${user.name || user.email} (CPF: ${user.cpf})`
-    );
+    console.log(`👤 User found: ${user.name || user.email} (CPF: ${user.cpf})`);
     console.log("📊 User data stats:");
     console.log(`  - Consents: ${user.consents.length}`);
     console.log(`  - Accounts: ${user.accounts.length}`);
@@ -253,7 +251,7 @@ async function deleteAllUserData(
       // Deletar finance charges
       await prisma.creditCardBillFinanceCharge.deleteMany({
         where: {
-          bill: {
+          creditCardBill: {
             creditCardAccountId: creditCard.creditCardAccountId,
           },
         },
@@ -262,7 +260,7 @@ async function deleteAllUserData(
       // Deletar payments
       await prisma.creditCardBillPayment.deleteMany({
         where: {
-          bill: {
+          creditCardBill: {
             creditCardAccountId: creditCard.creditCardAccountId,
           },
         },
@@ -295,9 +293,7 @@ async function deleteAllUserData(
     const deletedCreditCards = await prisma.creditCard.deleteMany({
       where: { userId: user.id },
     });
-    console.log(
-      `    ✅ ${deletedCreditCards.count} credit cards deleted`
-    );
+    console.log(`    ✅ ${deletedCreditCards.count} credit cards deleted`);
 
     // 2.6 Deletar TODAS as transações das contas primeiro
     console.log("  🏦 Deleting account transactions...");
@@ -347,12 +343,8 @@ async function deleteAllUserData(
     console.log("  - Specific token cache cleared: ✅");
     console.log("  - Local database data deleted: ✅");
     console.log("  - CPF kept: ✅");
-    console.log(
-      "  - User kept in Clerk: ✅ (can log in again)"
-    );
-    console.log(
-      "\n🎉 Deletion complete! User can log in and reconnect banks."
-    );
+    console.log("  - User kept in Clerk: ✅ (can log in again)");
+    console.log("\n🎉 Deletion complete! User can log in and reconnect banks.");
     console.log(
       "💡 Specific token cache was cleared to prevent 401 errors on the next connection."
     );
@@ -384,9 +376,7 @@ async function listUsers() {
 
     console.log("\n👥 Last 10 users:");
     users.forEach((user, index) => {
-      console.log(
-        `  ${index + 1}. ${user.name || "No name"} (${user.email})`
-      );
+      console.log(`  ${index + 1}. ${user.name || "No name"} (${user.email})`);
       console.log(`     ID: ${user.id}`);
       console.log(`     CPF: ${user.cpf}`);
       console.log(`     Clerk ID: ${user.clerkId}`);

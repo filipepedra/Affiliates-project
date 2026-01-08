@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useCurrentUser } from "./use-current-user";
 
 interface Message {
@@ -12,8 +12,6 @@ interface ChatbotResponse {
   success: boolean;
   response?: string;
   error?: string;
-  model?: string;
-  timestamp?: string;
 }
 
 async function fetchWelcomeData() {
@@ -35,7 +33,7 @@ async function fetchWelcomeData() {
   }
 }
 
-async function generatePersonalizedAnalysis(data: any) {
+async function generatePersonalizedAnalysis(data: unknown) {
   try {
     const response = await fetch("/api/assistant/generate-analysis", {
       method: "POST",
@@ -65,21 +63,7 @@ export function useAssistantChatbot() {
   const hasInitializedRef = useRef(false);
   const timersRef = useRef<NodeJS.Timeout[]>([]);
 
-  // Initialize with welcome messages
-  useEffect(() => {
-    if (user && !hasInitializedRef.current && !userLoading) {
-      hasInitializedRef.current = true;
-      initializeWelcomeMessages();
-    }
-
-    // Cleanup function to clear timers on unmount
-    return () => {
-      timersRef.current.forEach(timer => clearTimeout(timer));
-      timersRef.current = [];
-    };
-  }, [user, userLoading]);
-
-  const initializeWelcomeMessages = async () => {
+  const initializeWelcomeMessages = useCallback(async () => {
     if (!user) return;
 
     setIsLoading(true);
@@ -168,7 +152,21 @@ export function useAssistantChatbot() {
       setMessages([fallbackMessage]);
       setIsLoading(false);
     }
-  };
+  }, [user]);
+
+  // Initialize with welcome messages
+  useEffect(() => {
+    if (user && !hasInitializedRef.current && !userLoading) {
+      hasInitializedRef.current = true;
+      initializeWelcomeMessages();
+    }
+
+    // Cleanup function to clear timers on unmount
+    return () => {
+      timersRef.current.forEach(timer => clearTimeout(timer));
+      timersRef.current = [];
+    };
+  }, [user, userLoading, initializeWelcomeMessages]);
 
   const sendMessage = async (message: string): Promise<void> => {
     if (!message.trim() || isLoading) return;

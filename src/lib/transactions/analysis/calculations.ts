@@ -4,7 +4,7 @@ import { TransactionWithBalance } from "../types";
 export function calculateGroupTotals(group: SerializedTransaction[]) {
   return group.reduce(
     (acc, transaction) => {
-      const amount = transaction.amount;
+      const amount = transaction.amount ?? 0;
       if (transaction.creditDebitType === "CREDITO") {
         acc.credits += amount;
       } else {
@@ -39,8 +39,8 @@ export function calculateRunningBalance(transactions: SerializedTransaction[]) {
       (acc, transaction) => {
         const amount =
           transaction.creditDebitType === "CREDITO"
-            ? transaction.amount
-            : -transaction.amount;
+            ? (transaction.amount ?? 0)
+            : -(transaction.amount ?? 0);
         acc.balance += amount;
         acc.transactions.push({
           ...transaction,
@@ -60,6 +60,6 @@ export function getLargestTransactions(
   limit: number
 ): SerializedTransaction[] {
   return [...transactions]
-    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+    .sort((a, b) => Math.abs(b.amount ?? 0) - Math.abs(a.amount ?? 0))
     .slice(0, limit);
 }

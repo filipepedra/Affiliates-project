@@ -1,4 +1,4 @@
-import { CategoryDefinitionRuleType } from "@prisma/client";
+type CategoryDefinitionRuleType = string;
 
 export interface CategorizedTransaction {
   transactionId: string;

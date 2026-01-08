@@ -97,7 +97,9 @@ async function main() {
 
   if (!email) {
     console.error("❌ Usage: npm run consents:revoke-unhealthy <email>");
-    console.error("Example: npm run consents:revoke-unhealthy user@example.com");
+    console.error(
+      "Example: npm run consents:revoke-unhealthy user@example.com"
+    );
     process.exit(1);
   }
 

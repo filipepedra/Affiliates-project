@@ -31,7 +31,8 @@ function createAdminCategoryTransactionsHook(monthStartDay: number) {
 
       return response.transactions.map(normalizeCategoryTransaction);
     },
-    getTransactionDate: transaction => transaction.transactionDateTime,
+    getTransactionDate: transaction =>
+      transaction.transactionDateTime ?? transaction.dateTime,
     getMonthStartDay: () => monthStartDay,
   });
 }
@@ -49,10 +50,5 @@ export function useAdminCategoryTransactions(
     [normalizedMonthStartDay]
   );
 
-  return useCategoryTransactions(
-    type,
-    monthIndex,
-    categoryName,
-    userId
-  );
+  return useCategoryTransactions(type, monthIndex, categoryName, userId);
 }

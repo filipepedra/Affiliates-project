@@ -36,7 +36,7 @@ export const formatDateForDisplay = (date: Date): string => {
  * Regra de negócio:
  * - Se monthStartDay <= 14: período começa no mês de referência
  * - Se monthStartDay >= 15: período começa no mês anterior
- * 
+ *
  * @param referenceDate Data de referência (mês que queremos o período)
  * @param monthStartDay Dia de início do mês (1-28)
  * @returns Data de início do período
@@ -103,7 +103,10 @@ export function getCustomMonthStart(date: Date, monthStartDay: number): Date {
   // Caso contrário, pertence ao período anterior
   const prevMonth = month === 0 ? 11 : month - 1;
   const prevYear = month === 0 ? year - 1 : year;
-  return getPeriodStartForMonth(new Date(prevYear, prevMonth, 1), monthStartDay);
+  return getPeriodStartForMonth(
+    new Date(prevYear, prevMonth, 1),
+    monthStartDay
+  );
 }
 
 /**
@@ -143,7 +146,7 @@ export function isInCustomMonth(
 /**
  * Get custom month periods for the last X months
  * Returns array of { start: Date, end: Date, label: string, key: string }
- * 
+ *
  * Regra de negócio:
  * - Se monthStartDay <= 14: período do mês de referência começa nesse dia do mês de referência
  * - Se monthStartDay >= 15: período do mês de referência começa nesse dia do mês anterior
@@ -196,7 +199,8 @@ export function getCustomMonthPeriods(
     monthStartDay
   );
 
-  const periods: Array<{ start: Date; end: Date; label: string; key: string }> = [];
+  const periods: Array<{ start: Date; end: Date; label: string; key: string }> =
+    [];
 
   let i = 0;
   while (periods.length < months) {

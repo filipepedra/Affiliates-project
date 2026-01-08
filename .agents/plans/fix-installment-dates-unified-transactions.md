@@ -51,44 +51,46 @@ A preencher após validação com resultados de testes e eventuais lacunas.
 
 Descrever edições de modo concreto para que um iniciante siga:
 
-1) Alinhar seleção e filtro do backend às datas de faturamento  
-Editar `src/lib/unified-transactions.ts`: atualizar blocos Prisma `select` para incluir `transactionDate`/`monthYear` onde faltar. Trocar qualquer janela de filtro (`gte`, `lte`) e ordenação hoje em `transactionDateTime` para usar `transactionDate`. Garantir que a lógica de agrupamento/aggregação de `monthlyTotals` e `categoriesByMonth` use `monthYear` de forma consistente e não dependa da data de compra. Manter `transactionDateTime` apenas como referência ou legado se realmente necessário, mas sem conduzir a lógica.
+1. Alinhar seleção e filtro do backend às datas de faturamento  
+   Editar `src/lib/unified-transactions.ts`: atualizar blocos Prisma `select` para incluir `transactionDate`/`monthYear` onde faltar. Trocar qualquer janela de filtro (`gte`, `lte`) e ordenação hoje em `transactionDateTime` para usar `transactionDate`. Garantir que a lógica de agrupamento/aggregação de `monthlyTotals` e `categoriesByMonth` use `monthYear` de forma consistente e não dependa da data de compra. Manter `transactionDateTime` apenas como referência ou legado se realmente necessário, mas sem conduzir a lógica.
 
-2) Corrigir payload do serializer  
-Em `mapUnifiedTransactionToSerialized` (mesmo arquivo), definir o campo `dateTime` emitido a partir de `transactionDate` (e garantir normalização para string ISO se necessário). Se consumidores precisarem do timestamp bruto de compra, incluir sob um campo distinto (ex.: `purchaseDateTime`) somente se já existir; caso contrário, omitir para evitar quebrar schemas. Confirmar que DTO/schemas nesse módulo seguem alinhados.
+2. Corrigir payload do serializer  
+   Em `mapUnifiedTransactionToSerialized` (mesmo arquivo), definir o campo `dateTime` emitido a partir de `transactionDate` (e garantir normalização para string ISO se necessário). Se consumidores precisarem do timestamp bruto de compra, incluir sob um campo distinto (ex.: `purchaseDateTime`) somente se já existir; caso contrário, omitir para evitar quebrar schemas. Confirmar que DTO/schemas nesse módulo seguem alinhados.
 
-3) Ajustar endpoint de recentes, se aplicável  
-Revisar o uso dos helpers compartilhados em `/api/unified-transactions-recent`; se ele consultar/serializar com `transactionDateTime`, trocar para `transactionDate` para manter consistência em todas as superfícies (listas recentes, chatbot, assistente). Manter ordenação pela data de faturamento.
+3. Ajustar endpoint de recentes, se aplicável  
+   Revisar o uso dos helpers compartilhados em `/api/unified-transactions-recent`; se ele consultar/serializar com `transactionDateTime`, trocar para `transactionDate` para manter consistência em todas as superfícies (listas recentes, chatbot, assistente). Manter ordenação pela data de faturamento.
 
-4) Testes  
-Adicionar ou ajustar testes próximos aos helpers de backend: preferir testes colocalizados em `src/lib/__tests__/` ou novos ao lado de `src/lib/unified-transactions.ts`. Criar fixtures com paymentType "A_PRAZO" em que `billPostDate` caia no mês seguinte. Provar que:  
-  - A view `summary` coloca parcelas no mês de faturamento.  
-  - A view `transactions` retorna parcelas com `dateTime` no mês de faturamento e respeita ordenação por `transactionDate`.  
-  - Um caso de controle (não parcelado) continua usando a data de compra.  
-Usar Jest (`npm run test -- src/lib/<testfile>.test.ts`) e mocks do Prisma se necessário.
+4. Testes  
+   Adicionar ou ajustar testes próximos aos helpers de backend: preferir testes colocalizados em `src/lib/__tests__/` ou novos ao lado de `src/lib/unified-transactions.ts`. Criar fixtures com paymentType "A_PRAZO" em que `billPostDate` caia no mês seguinte. Provar que:
 
-5) Validação/checagem manual  
-Rodar a API localmente (`npm run dev` na raiz) e chamar `/api/unified-transactions?view=transactions` e `?view=summary` com um usuário de teste contendo uma compra parcelada que cruza meses. Confirmar que cada parcela cai no mês de faturamento (ex.: compra em 2025-11-10, `billPostDate` 2025-12-05 → aparece no bucket de dezembro). Capturar pequenos trechos de resposta em `Artifacts and Notes`.
+- A view `summary` coloca parcelas no mês de faturamento.
+- A view `transactions` retorna parcelas com `dateTime` no mês de faturamento e respeita ordenação por `transactionDate`.
+- Um caso de controle (não parcelado) continua usando a data de compra.  
+  Usar Jest (`npm run test -- src/lib/<testfile>.test.ts`) e mocks do Prisma se necessário.
 
-6) Documentar resultados  
-Atualizar `Progress`, `Surprises & Discoveries`, `Decision Log` e `Outcomes & Retrospective` com resultados, datas e follow-ups (ex.: adição de índice).
+5. Validação/checagem manual  
+   Rodar a API localmente (`npm run dev` na raiz) e chamar `/api/unified-transactions?view=transactions` e `?view=summary` com um usuário de teste contendo uma compra parcelada que cruza meses. Confirmar que cada parcela cai no mês de faturamento (ex.: compra em 2025-11-10, `billPostDate` 2025-12-05 → aparece no bucket de dezembro). Capturar pequenos trechos de resposta em `Artifacts and Notes`.
+
+6. Documentar resultados  
+   Atualizar `Progress`, `Surprises & Discoveries`, `Decision Log` e `Outcomes & Retrospective` com resultados, datas e follow-ups (ex.: adição de índice).
 
 ## Concrete Steps
 
-- Diretório de trabalho: raiz do repositório.  
+- Diretório de trabalho: raiz do repositório.
 - Após as edições, rodar lint:  
-    npm run lint  
+   npm run lint
 - Rodar testes focados (ajuste o caminho se criar novo teste):  
-    npm run test -- src/lib/unified-transactions*.test.ts  
-  Se adicionar novos testes em outro lugar, especifique os comandos de forma similar.  
+   npm run test -- src/lib/unified-transactions\*.test.ts  
+  Se adicionar novos testes em outro lugar, especifique os comandos de forma similar.
 - Para checagem manual da API (depois de `npm run dev`): usar curl ou navegador em `/api/unified-transactions?view=transactions` e `?view=summary`, garantindo que parcelas caiam nos meses de faturamento.
 
 ## Validation and Acceptance
 
-A mudança é aceitável quando:  
-- `/api/unified-transactions` usa `transactionDate`/`monthYear` para filtrar, ordenar, agrupar e serializar.  
-- Uma parcela com `billPostDate` em mês futuro aparece naquele mês em `summary` e `transactions`; transações não parceladas permanecem ancoradas na data de compra.  
-- Testes cobrindo isso passam.  
+A mudança é aceitável quando:
+
+- `/api/unified-transactions` usa `transactionDate`/`monthYear` para filtrar, ordenar, agrupar e serializar.
+- Uma parcela com `billPostDate` em mês futuro aparece naquele mês em `summary` e `transactions`; transações não parceladas permanecem ancoradas na data de compra.
+- Testes cobrindo isso passam.
 - Checagens manuais confirmam que payloads refletem o mês de faturamento e ordenam por `transactionDate`.
 
 ## Idempotence and Recovery
@@ -101,7 +103,7 @@ Reserve esta seção para pequenos trechos (lint/test output, respostas de API) 
 
 ## Interfaces and Dependencies
 
-- Arquivos principais: `src/lib/unified-transactions.ts` (seleção, filtros, agregações, serializer) e `src/lib/transactions/unified-transactions/unified-transactions.ts` (fonte de `transactionDate`/`monthYear`).  
-- Campos de dados: usar `transactionDate` (data já ajustada ao faturamento), `monthYear` (string de período formatada), manter `transactionDateTime` apenas como metadado auxiliar.  
-- Testes: Jest via `npm run test`; reutilizar utilidades/mocks existentes em `src/lib/__tests__/` ou criar novos ao lado do módulo.  
+- Arquivos principais: `src/lib/unified-transactions.ts` (seleção, filtros, agregações, serializer) e `src/lib/transactions/unified-transactions/unified-transactions.ts` (fonte de `transactionDate`/`monthYear`).
+- Campos de dados: usar `transactionDate` (data já ajustada ao faturamento), `monthYear` (string de período formatada), manter `transactionDateTime` apenas como metadado auxiliar.
+- Testes: Jest via `npm run test`; reutilizar utilidades/mocks existentes em `src/lib/__tests__/` ou criar novos ao lado do módulo.
 - Sem novas libs externas; reutilizar Prisma e utilidades de serializer já presentes no repo.

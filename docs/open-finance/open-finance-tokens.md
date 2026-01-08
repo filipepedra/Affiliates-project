@@ -8,11 +8,13 @@ The project uses two types of tokens. The most important thing is knowing WHEN t
 
 ## Two tokens, two purposes
 
-1) System Token (`tokenManager`)
+1. System Token (`tokenManager`)
+
 - For managing consents: create, list, revoke.
 - Automatically obtained by the consent functions (you almost never call `.getToken()` yourself).
 
-2) Consent Token (`openFinanceTokenManager`)
+2. Consent Token (`openFinanceTokenManager`)
+
 - For accessing user data: accounts, balances, transactions, cards.
 - One token per `consentId`, managed automatically.
 
@@ -25,6 +27,7 @@ The project uses two types of tokens. The most important thing is knowing WHEN t
 ## Everyday flows
 
 ### 1) New user (create consent)
+
 ```ts
 // Uses the System Token internally
 const { authorizationUrl, id: consentId } = await createConsentDirectly(
@@ -33,21 +36,24 @@ const { authorizationUrl, id: consentId } = await createConsentDirectly(
   permissions
 );
 
-// Redirect the user to authorize at the bankredirect(authorizationUrl);
+// Redirect the user to authorize at the bank
+redirect(authorizationUrl);
 
 // After authorization (bank callback), use consentId to fetch data
 const accounts = await accountsApi.getAllAccounts(consentId);
 ```
 
 ### 2) Already authorized user (active consent)
+
 ```ts
 const accounts = await accountsApi.getAllAccounts(consentId);
 const transactions = await accountsApi.getTransactions(consentId, accountId);
 ```
 
 ### 3) Multiple banks (multiple consents)
+
 ```ts
-const userConsents = ['consentA', 'consentB'];
+const userConsents = ["consentA", "consentB"];
 
 const allAccounts = await Promise.all(
   userConsents.map(consentId => accountsApi.getAllAccounts(consentId))
@@ -55,8 +61,10 @@ const allAccounts = await Promise.all(
 ```
 
 **Important note**
+
 - Each consent requires a separate call to the Open Finance API.
 - Example: if the user has 3 consents (3 banks), fetching credit card transactions requires 3 calls — one per consentId.
+
 ```ts
 const creditCardsByConsent = await Promise.all(
   consentIds.map(id => creditCardsApi.getTransactions(id, accountId, params))
@@ -85,6 +93,7 @@ const creditCardsByConsent = await Promise.all(
 - You rarely need to work with tokens directly—prefer the project’s API helpers.
 
 ## TL;DR
+
 - Consents → System Token (automatic)
 - User data → Consent Token (automatic, one per consentId)
 - Multiple banks → multiple consentIds, each with its own token

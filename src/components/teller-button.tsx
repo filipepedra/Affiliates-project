@@ -1,6 +1,7 @@
 "use client";
 
 import { MessageCircleMore } from "lucide-react";
+import Image from "next/image";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { ChatInterface } from "@/components/chat-interface";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -60,7 +61,13 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
         }}
       >
         <MessageCircleMore className="h-5 w-5 flex-shrink-0" />
-        <img src="/icons/logo_negativo.svg" alt="Teller" className="h-6" />
+        <Image
+          src="/icons/logo_negativo.svg"
+          alt="Teller"
+          width={96}
+          height={24}
+          className="h-6 w-auto"
+        />
       </button>
       <DrawerContent className="h-[90vh] md:h-[80vh]">
         <ChatInterface />

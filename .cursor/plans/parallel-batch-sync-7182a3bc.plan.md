@@ -1,4 +1,5 @@
 <!-- 7182a3bc-c580-4934-afce-cf9b42d6ad67 49a52c9d-4c65-47a4-a21f-e981f998b8c7 -->
+
 # Parallel Batch Sync Implementation Plan
 
 ## Overview
@@ -70,11 +71,12 @@ Replace the sequential `for...of` loop with Promise.allSettled batching:
 - Calculate duration: `const duration = Date.now() - startTime;`
 - Add duration to console log: `Total sync duration: ${duration}ms (${(duration / 1000).toFixed(1)}s)`
 - Add Sentry breadcrumb with all metrics:
+
 ```typescript
 Sentry.addBreadcrumb({
-  category: 'sync',
-  message: 'Unified transactions sync completed',
-  level: 'info',
+  category: "sync",
+  message: "Unified transactions sync completed",
+  level: "info",
   data: {
     totalUsers: uniqueUserIds.length,
     usersProcessed: summary.usersProcessed,
@@ -83,10 +85,9 @@ Sentry.addBreadcrumb({
     duration,
     durationSeconds: (duration / 1000).toFixed(1),
     batchSize: BATCH_SIZE,
-  }
+  },
 });
 ```
-
 
 ### 4. Add Documentation Comments
 
@@ -97,15 +98,15 @@ Add comprehensive documentation above the function:
 ```typescript
 /**
  * Synchronizes unified transactions for multiple users using parallel batch processing.
- * 
+ *
  * Performance: Processes users in batches to balance speed and database load.
  * - BATCH_SIZE: 3 users processed simultaneously
  * - Each user uses ~4 database connections
  * - Total: 3 × 4 = 12 connections (pool size: 20, margin: 8)
- * 
- * Error Handling: Uses Promise.allSettled to ensure one user's failure 
+ *
+ * Error Handling: Uses Promise.allSettled to ensure one user's failure
  * doesn't block others. Failed syncs are logged but don't throw.
- * 
+ *
  * @param userIds - Array of user IDs to sync transactions for
  * @returns Summary with counts of processed users, transactions, and queued categorizations
  */
@@ -124,18 +125,18 @@ const BATCH_SIZE = 3;
 
 ### 5. Local Testing Steps
 
-1. Verify DATABASE_URL has `connection_limit=20`
-2. Start dev server: `npm run dev`
-3. Trigger sync via admin UI at `/admin/sync-all`
-4. Monitor console logs for:
+1.  Verify DATABASE_URL has `connection_limit=20`
+2.  Start dev server: `npm run dev`
+3.  Trigger sync via admin UI at `/admin/sync-all`
+4.  Monitor console logs for:
 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 - Batch progress messages
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 - Individual user sync results
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 - Batch completion summaries
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 - Final summary with duration
 
-5. Verify no "connection pool exhausted" or "too many connections" errors
-6. Check that all users are processed (usersProcessed count matches total users)
+5.  Verify no "connection pool exhausted" or "too many connections" errors
+6.  Check that all users are processed (usersProcessed count matches total users)
 
 ### 6. Production Considerations
 

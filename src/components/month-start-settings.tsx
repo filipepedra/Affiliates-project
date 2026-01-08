@@ -31,17 +31,15 @@ export function MonthStartSettings({ onClose }: MonthStartSettingsProps) {
       });
       return response.data;
     },
-    onSuccess: (updatedUser) => {
+    onSuccess: updatedUser => {
       queryClient.setQueryData(["user"], updatedUser);
       queryClient.invalidateQueries({ queryKey: ["unified-transactions"] });
       toast.success("Configuração salva com sucesso!");
       onClose?.();
     },
-    onError: (error) => {
+    onError: error => {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : "Erro ao salvar configuração"
+        error instanceof Error ? error.message : "Erro ao salvar configuração"
       );
     },
   });
@@ -72,7 +70,9 @@ export function MonthStartSettings({ onClose }: MonthStartSettingsProps) {
         <div>
           <Button
             onClick={handleSave}
-            disabled={updateMutation.isPending || selectedDay === user?.monthStartDay}
+            disabled={
+              updateMutation.isPending || selectedDay === user?.monthStartDay
+            }
             className="w-full"
           >
             {updateMutation.isPending ? "Salvando..." : "Salvar configuração"}

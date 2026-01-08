@@ -12,7 +12,6 @@ import {
 import { RefreshCw, CheckCircle2, Clock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { syncAllAccounts, api, SyncAllAccountsResponse } from "@/lib/api";
-import { Progress } from "@/components/ui/progress";
 
 interface SyncStatus {
   isProcessing: boolean;
@@ -25,9 +24,13 @@ const MAX_POLLING_ATTEMPTS = 200; // 200 * 3s = 10 minutos máximo
 export default function SyncAllPage() {
   const { toast } = useToast();
   const [syncing, setSyncing] = useState(false);
-  const [categorizationInProgress, setCategorizationInProgress] = useState(false);
-  const [categorizationStatus, setCategorizationStatus] = useState<SyncStatus | null>(null);
-  const [syncResult, setSyncResult] = useState<SyncAllAccountsResponse | null>(null);
+  const [categorizationInProgress, setCategorizationInProgress] =
+    useState(false);
+  const [categorizationStatus, setCategorizationStatus] =
+    useState<SyncStatus | null>(null);
+  const [syncResult, setSyncResult] = useState<SyncAllAccountsResponse | null>(
+    null
+  );
 
   // Polling para verificar status de categorização
   useEffect(() => {
@@ -44,15 +47,14 @@ export default function SyncAllPage() {
           if (intervalId) clearInterval(intervalId);
           toast({
             title: "⚠️ Timeout de categorização",
-            description: "A categorização está demorando mais que o esperado (>10 minutos). Verifique o dashboard do Inngest.",
+            description:
+              "A categorização está demorando mais que o esperado (>10 minutos). Verifique o dashboard do Inngest.",
             variant: "destructive",
           });
           return;
         }
 
-        const response = await api.get<SyncStatus>(
-          "/admin/sync-status"
-        );
+        const response = await api.get<SyncStatus>("/admin/sync-status");
         setCategorizationStatus(response.data);
 
         // Parar polling quando não houver mais transações
@@ -92,13 +94,17 @@ export default function SyncAllPage() {
         const accountSummary = `${response.accounts.successful}/${response.accounts.total} contas`;
         const creditCardSummary = `${response.creditCards.successful}/${response.creditCards.total} cartões`;
         const unifiedSummary = `${response.unifiedTransactions?.totalTransactions ?? 0} transações unificadas processadas`;
-        const categorizationQueued = response.unifiedTransactions?.categorizationQueued ?? 0;
-        
-        const unifiedUsersProcessed = response.unifiedTransactions?.usersProcessed ?? 0;
-        const unifiedUsersFailed = response.unifiedTransactions?.usersFailed ?? 0;
-        const unifiedUsersSummary = unifiedUsersFailed > 0
-          ? `${unifiedUsersProcessed} usuários processados com sucesso, ${unifiedUsersFailed} falharam`
-          : `${unifiedUsersProcessed} usuários processados com sucesso`;
+        const categorizationQueued =
+          response.unifiedTransactions?.categorizationQueued ?? 0;
+
+        const unifiedUsersProcessed =
+          response.unifiedTransactions?.usersProcessed ?? 0;
+        const unifiedUsersFailed =
+          response.unifiedTransactions?.usersFailed ?? 0;
+        const unifiedUsersSummary =
+          unifiedUsersFailed > 0
+            ? `${unifiedUsersProcessed} usuários processados com sucesso, ${unifiedUsersFailed} falharam`
+            : `${unifiedUsersProcessed} usuários processados com sucesso`;
 
         toast({
           title: "✅ Sincronização de contas concluída",
@@ -110,7 +116,8 @@ export default function SyncAllPage() {
           setCategorizationInProgress(true);
           setCategorizationStatus({
             isProcessing: true,
-            uncategorizedCount: response.unifiedTransactions?.totalTransactions ?? 0,
+            uncategorizedCount:
+              response.unifiedTransactions?.totalTransactions ?? 0,
             usersWithUncategorized: categorizationQueued,
           });
         }
@@ -154,8 +161,8 @@ export default function SyncAllPage() {
             <CardDescription>
               Esta operação irá sincronizar contas, saldos e transações de todos
               os usuários do sistema. As transações novas serão adicionadas ao
-              unifiedTransaction e categorizadas automaticamente. Pode levar alguns
-              minutos para completar.
+              unifiedTransaction e categorizadas automaticamente. Pode levar
+              alguns minutos para completar.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -166,9 +173,7 @@ export default function SyncAllPage() {
                 <li>• Saldos atualizados das contas</li>
                 <li>• Transações recentes</li>
                 <li>• Cartões de crédito e faturas</li>
-                <li>
-                  • Transações novas adicionadas ao unifiedTransaction
-                </li>
+                <li>• Transações novas adicionadas ao unifiedTransaction</li>
                 <li>• Categorização automática das transações</li>
               </ul>
             </div>
@@ -218,7 +223,7 @@ export default function SyncAllPage() {
                       </span>
                     </div>
                   </div>
-                  
+
                   <div className="text-center">
                     <p className="text-xs text-blue-600">
                       Aguardando conclusão da categorização...
@@ -244,19 +249,22 @@ export default function SyncAllPage() {
                     <div className="flex justify-between">
                       <span>Contas sincronizadas:</span>
                       <span className="font-semibold">
-                        {syncResult.accounts.successful}/{syncResult.accounts.total}
+                        {syncResult.accounts.successful}/
+                        {syncResult.accounts.total}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span>Cartões sincronizados:</span>
                       <span className="font-semibold">
-                        {syncResult.creditCards.successful}/{syncResult.creditCards.total}
+                        {syncResult.creditCards.successful}/
+                        {syncResult.creditCards.total}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span>Transações novas:</span>
                       <span className="font-semibold">
-                        {syncResult.unifiedTransactions?.newTransactionsInserted ?? 0}
+                        {syncResult.unifiedTransactions
+                          ?.newTransactionsInserted ?? 0}
                       </span>
                     </div>
                     <div className="flex justify-between">
@@ -274,7 +282,8 @@ export default function SyncAllPage() {
                     <div className="flex justify-between">
                       <span>Jobs de categorização enfileirados:</span>
                       <span className="font-semibold">
-                        {syncResult.unifiedTransactions?.categorizationQueued ?? 0}
+                        {syncResult.unifiedTransactions?.categorizationQueued ??
+                          0}
                       </span>
                     </div>
                   </div>

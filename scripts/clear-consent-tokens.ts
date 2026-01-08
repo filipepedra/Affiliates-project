@@ -16,15 +16,18 @@ async function main() {
   const assumeYes = process.argv.includes("--yes");
 
   if (!consentId) {
-    console.error("❌ Usage: npm run clear:tokens <consent-id> [--dry-run] [--yes]");
-    console.error("Example: npm run clear:tokens CQl3Wp6iHUk_A0U5CVWKbJwrdvcYPUX_kKIhf8F9Czc");
+    console.error(
+      "❌ Usage: npm run clear:tokens <consent-id> [--dry-run] [--yes]"
+    );
+    console.error(
+      "Example: npm run clear:tokens CQl3Wp6iHUk_A0U5CVWKbJwrdvcYPUX_kKIhf8F9Czc"
+    );
     process.exit(1);
   }
 
-  await requireConfirmation(
-    `Confirm token cleanup for consent ${consentId}?`,
-    { assumeYes }
-  );
+  await requireConfirmation(`Confirm token cleanup for consent ${consentId}?`, {
+    assumeYes,
+  });
 
   if (dryRun) {
     console.log("[dry-run] The script ran in simulation mode.");

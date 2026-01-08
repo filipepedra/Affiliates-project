@@ -67,7 +67,8 @@ describe("fetchUnifiedTransactions summary grouping", () => {
       creditDebitType: "DEBITO",
     });
 
-    const where = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0].where;
+    const where =
+      mockPrisma.unifiedTransactions.findMany.mock.calls[0][0].where;
 
     expect(where.transactionDate.gte.toISOString()).toBe(
       "2025-01-01T00:00:00.000Z"
@@ -77,6 +78,9 @@ describe("fetchUnifiedTransactions summary grouping", () => {
     );
 
     expect(result.view).toBe("summary");
+    if (result.view !== "summary") {
+      throw new Error("Expected summary view");
+    }
     expect(result.data.totalTransactions).toBe(2);
 
     const feb = result.data.monthlyTotals.find(m => m.label === "Fev/2025");

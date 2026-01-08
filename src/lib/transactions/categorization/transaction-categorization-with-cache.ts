@@ -319,9 +319,7 @@ export async function categorizeTransactionsBatch(
   );
 
   if (verbose && cacheMap.size > 0) {
-    console.log(
-      `📦 Cache batch lookup: ${cacheMap.size} categories found`
-    );
+    console.log(`📦 Cache batch lookup: ${cacheMap.size} categories found`);
   }
 
   // Array para acumular novas categorias que serão salvas em batch no final
@@ -387,7 +385,7 @@ export async function categorizeTransactionsBatch(
               cacheMap.set(cacheKey, category);
             }
           }
-          
+
           return {
             id: tx.transactionId,
             category: category,
@@ -430,9 +428,7 @@ export async function categorizeTransactionsBatch(
       skipDuplicates: true,
     });
     if (verbose) {
-      console.log(
-        `💾 ${newCacheEntries.length} new categories saved to cache`
-      );
+      console.log(`💾 ${newCacheEntries.length} new categories saved to cache`);
     }
   }
   // =======================================================================================

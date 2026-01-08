@@ -8,14 +8,13 @@ import { toZonedTime } from "date-fns-tz";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { formatBrazilDate, BRAZIL_TIME_ZONE } from "@/lib/date-utils";
 
-
 interface TransactionItemProps {
   transaction: SerializedTransaction;
 }
 
 function TransactionItem({ transaction }: TransactionItemProps) {
   const date = new Date(transaction.dateTime);
-  const formattedAmount = formatCurrency(transaction.amount);
+  const formattedAmount = formatCurrency(transaction.amount ?? 0);
   const showOriginalValue =
     transaction.originalCurrency &&
     transaction.originalCurrency !== "BRL" &&
@@ -62,20 +61,20 @@ function TransactionItem({ transaction }: TransactionItemProps) {
           </p>
         </div>
       </div>
-        <div
-          className={`text-right ${
-            transaction.creditDebitType === "DEBITO"
-              ? "text-red-500"
-              : "text-green-500"
-          }`}
-        >
-          <p className="font-medium">{formattedAmount}</p>
-          {showOriginalValue && (
-            <p className="text-xs text-muted-foreground">
-              Orig: {formattedOriginalAmount}
-            </p>
-          )}
-        </div>
+      <div
+        className={`text-right ${
+          transaction.creditDebitType === "DEBITO"
+            ? "text-red-500"
+            : "text-green-500"
+        }`}
+      >
+        <p className="font-medium">{formattedAmount}</p>
+        {showOriginalValue && (
+          <p className="text-xs text-muted-foreground">
+            Orig: {formattedOriginalAmount}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

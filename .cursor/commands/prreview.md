@@ -3,5 +3,6 @@
 
 Fix the ones that make sense. If they don't make sense, explain why.
 
---- End Command ---
+---
 
+End Command ---

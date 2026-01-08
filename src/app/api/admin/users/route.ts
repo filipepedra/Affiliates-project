@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { serializeUser } from "@/lib/serializers";
 import { requireAdmin } from "@/lib/admin/utils";
 
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
                 {
                   email: {
                     equals: targetEmail,
-                    mode: "insensitive",
+                    mode: Prisma.QueryMode.insensitive,
                   },
                 },
               ]
@@ -55,8 +56,8 @@ export async function GET(request: NextRequest) {
     where: search
       ? {
           OR: [
-            { email: { contains: search, mode: "insensitive" } },
-            { name: { contains: search, mode: "insensitive" } },
+            { email: { contains: search, mode: Prisma.QueryMode.insensitive } },
+            { name: { contains: search, mode: Prisma.QueryMode.insensitive } },
           ],
         }
       : undefined,

@@ -4,6 +4,7 @@ import { serializeConsent } from "@/lib/serializers";
 import { isAfter } from "date-fns";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import * as dotenv from "dotenv";
+import { fileURLToPath } from "url";
 
 dotenv.config();
 
@@ -230,6 +231,7 @@ async function main() {
   }
 }
 
-if (import.meta.main) {
+const isMain = process.argv[1] === fileURLToPath(import.meta.url);
+if (isMain) {
   main();
 }

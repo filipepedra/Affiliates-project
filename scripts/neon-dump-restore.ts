@@ -80,10 +80,7 @@ function restoreToLocalDatabase(dumpFile: string) {
 
   try {
     // Restore using psql - usar execFileSync com array de argumentos para evitar problemas
-    const psqlArgs = [
-      `--dbname=${cleanedUrl}`,
-      `--file=${dumpFile}`,
-    ];
+    const psqlArgs = [`--dbname=${cleanedUrl}`, `--file=${dumpFile}`];
 
     console.log("🔧 Running psql restore command...");
     // execFileSync executa o comando diretamente sem passar pelo shell, evitando problemas de parsing

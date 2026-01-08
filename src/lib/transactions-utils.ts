@@ -226,7 +226,7 @@ export function groupByTransactionType(
 export function calculateGroupTotals(group: SerializedTransaction[]) {
   return group.reduce(
     (acc, transaction) => {
-      const amount = transaction.amount;
+      const amount = transaction.amount ?? 0;
       if (transaction.creditDebitType === "CREDITO") {
         acc.credits += amount;
       } else {
@@ -287,7 +287,9 @@ export function getSpendingPatternsByDay(
       const date = new Date(transaction.dateTime);
       const day = date.getDay();
       const amount =
-        transaction.creditDebitType === "DEBITO" ? transaction.amount : 0;
+        transaction.creditDebitType === "DEBITO"
+          ? (transaction.amount ?? 0)
+          : 0;
 
       if (!acc[day]) {
         acc[day] = { count: 0, total: 0 };
@@ -358,8 +360,8 @@ export function calculateRunningBalance(transactions: SerializedTransaction[]) {
       (acc, transaction) => {
         const amount =
           transaction.creditDebitType === "CREDITO"
-            ? transaction.amount
-            : -transaction.amount;
+            ? (transaction.amount ?? 0)
+            : -(transaction.amount ?? 0);
         acc.balance += amount;
         acc.transactions.push({
           ...transaction,
@@ -382,7 +384,7 @@ export function getLargestTransactions(
   limit: number
 ): SerializedTransaction[] {
   return [...transactions]
-    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+    .sort((a, b) => Math.abs(b.amount ?? 0) - Math.abs(a.amount ?? 0))
     .slice(0, limit);
 }
 
@@ -542,7 +544,7 @@ export function formatTransactionsForCSV(
     transaction.name,
     transaction.type,
     transaction.paymentType,
-    transaction.amount.toFixed(2),
+    (transaction.amount ?? 0).toFixed(2),
     transaction.currency,
     transaction?.counterparty?.document?.number,
     transaction?.counterparty?.account?.bankCode,
@@ -597,7 +599,7 @@ export function getAverageExpensesByDayOfWeek(
       if (!acc[dayOfWeek]) {
         acc[dayOfWeek] = { total: 0, count: 0 };
       }
-      acc[dayOfWeek].total += transaction.amount;
+      acc[dayOfWeek].total += transaction.amount ?? 0;
       acc[dayOfWeek].count++;
 
       return acc;
@@ -627,7 +629,7 @@ export function getAverageExpensesByDayOfMonth(
       if (!acc[dayOfMonth]) {
         acc[dayOfMonth] = { total: 0, count: 0 };
       }
-      acc[dayOfMonth].total += transaction.amount;
+      acc[dayOfMonth].total += transaction.amount ?? 0;
       acc[dayOfMonth].count++;
 
       return acc;
@@ -657,7 +659,7 @@ export function getWeekByWeekProgression(
       if (!acc[weekKey]) {
         acc[weekKey] = { total: 0, count: 0 };
       }
-      acc[weekKey].total += transaction.amount;
+      acc[weekKey].total += transaction.amount ?? 0;
       acc[weekKey].count++;
 
       return acc;
@@ -702,7 +704,7 @@ export function getDayOfWeekProgression(transactions: SerializedTransaction[]) {
         acc[weekKey][dayOfWeek] = { total: 0, count: 0 };
       }
 
-      acc[weekKey][dayOfWeek].total += transaction.amount;
+      acc[weekKey][dayOfWeek].total += transaction.amount ?? 0;
       acc[weekKey][dayOfWeek].count++;
 
       return acc;
@@ -751,7 +753,7 @@ export function getExpenseCategoriesByAmount(
       if (!acc[type]) {
         acc[type] = { total: 0, count: 0 };
       }
-      acc[type].total += transaction.amount;
+      acc[type].total += transaction.amount ?? 0;
       acc[type].count++;
 
       return acc;
@@ -783,7 +785,7 @@ export function getExpensePatternsByPaymentType(
       if (!acc[paymentType]) {
         acc[paymentType] = { total: 0, count: 0 };
       }
-      acc[paymentType].total += transaction.amount;
+      acc[paymentType].total += transaction.amount ?? 0;
       acc[paymentType].count++;
 
       return acc;
@@ -815,7 +817,7 @@ export function getExpenseTrendsByMonth(transactions: SerializedTransaction[]) {
       if (!acc[monthKey]) {
         acc[monthKey] = { total: 0, count: 0 };
       }
-      acc[monthKey].total += transaction.amount;
+      acc[monthKey].total += transaction.amount ?? 0;
       acc[monthKey].count++;
 
       return acc;
@@ -859,7 +861,7 @@ export function getExpenseSummaryByCounterparty(
       if (!acc[counterparty]) {
         acc[counterparty] = { total: 0, count: 0, lastTransaction: null };
       }
-      acc[counterparty].total += transaction.amount;
+      acc[counterparty].total += transaction.amount ?? 0;
       acc[counterparty].count++;
 
       const currentDate = new Date(transaction.dateTime);
@@ -1004,12 +1006,12 @@ export function identifyUpcomingLargeExpenses(
   const potentialExpenses = recurringTransactions
     .filter(rec => {
       const lastTransaction = rec.transactions[rec.transactions.length - 1];
-      return lastTransaction.amount >= threshold;
+      return (lastTransaction.amount ?? 0) >= threshold;
     })
     .map(rec => ({
       document: rec.document,
       frequency: rec.frequency,
-      lastAmount: rec.transactions[rec.transactions.length - 1].amount,
+      lastAmount: rec.transactions[rec.transactions.length - 1].amount ?? 0,
       lastDate: new Date(
         rec.transactions[rec.transactions.length - 1].dateTime
       ),
