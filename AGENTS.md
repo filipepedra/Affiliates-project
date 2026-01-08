@@ -36,8 +36,6 @@
 - Prisma helpers (`npm run db:generate`, `db:push`, `db:reset`, `db:studio`, `db:deploy`) and data scripts (`npm run db:dump-restore-local`, `sync:user`, `logdev`, etc.) belong to `scripts/`; run them with their descriptive names when updating the database layer.
 - Useful scripts:
   - `npm run sync:user <user-id-or-email>` full user sync (consents, accounts, cards, transactions, unified).
-  - `npm run sync:consents <email>` sync user consents; `npm run consents:revoke-unhealthy <email>` check consent health.
-  - `npm run mcc:categorize` categorize MCC codes; `npm run db:status` check DB status.
 
 ## Coding Style & Naming Conventions
 
@@ -127,13 +125,25 @@
 - When writing complex features or significant refactors, write an execution plan (as described in `.agents/PLANS.md`) from design to implementation.
 - Each plan must be saved as a new file in `.agents/plans/$FEATURE.md` (for example, `payments-refactor.md`), ensuring future agents can easily locate and follow all plans.
 
-## Generating frontend code
+## Generating code
+
+### Code quality
+
+- Always after editing code run:
+  - `npm run lint:fix`
+  - `npm run format`
+  - `npx tsc --noEmit`
+- If you find errors, fix them before moving on.
+- Run `npm run test` when you change business logic, helpers, serializers, validations, or when a change spans more than one layer (e.g., API + serializer, jobs, or hook → API).
+
+### Frontend code
 
 - Do not edit shared “base/root” components in `src/components`. If a UI change is needed, update the **instance** of the component on the specific page/screen. Only modify the base component if the developer explicitly asks.
 - Use existing project components by default. The list lives in `src/components` and `docs/frontend/components.md`.
 - If there is no suitable project component, use **shadcn/ui** components. Only use components from other libraries if the developer explicitly asks.
 - When creating a new component, add its description to `docs/frontend/components.md` following the existing format.
 - Style using **Tailwind classes** directly in JSX/TSX (avoid ad-hoc CSS outside the project’s conventions).
+- Add PostHog events for meaningful user actions; use centralized event/property names and include necessary properties.
 - Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
 - For frontend animations, use `framer-motion` library to maintain consistency.
 - Any UI implementation must be validated using $browser. Check basic responsiveness and the main flow.
