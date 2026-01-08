@@ -116,10 +116,6 @@
 - Pull requests should include a clear summary, linked issue or Jira reference when applicable, and a short testing list (commands run locally).
 - Attach screenshots or recordings only when UI changes require validation; mention backend migrations or script runs in the description so reviewers can reproduce.
 
-## Using MCPs
-
-- When using Neon MCP, the project ID is bold-meadow-81105506, the project is teller-open-banking, and the production database/branch is main. Use this information for connections, commands, and environment descriptions related to Neon operations.
-
 ## Plans
 
 - When writing complex features or significant refactors, write an execution plan (as described in `.agents/PLANS.md`) from design to implementation.
