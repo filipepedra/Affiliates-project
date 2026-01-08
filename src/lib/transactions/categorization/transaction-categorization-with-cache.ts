@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { creditCardTransactionCategorization } from "./credit-card-transaction-categorization";
 import { accountTransactionCategorization } from "./account-transaction-categorization";
 import {
@@ -6,8 +6,6 @@ import {
   getPartieCnpjCpfKeyValue,
   normalizePartieCnpjCpf,
 } from "./cache-key";
-
-const prisma = new PrismaClient();
 
 /**
  * Opções de categorização
