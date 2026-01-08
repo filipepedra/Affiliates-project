@@ -13,7 +13,6 @@ export const langchainModel = new ChatGoogleGenerativeAI({
   model: "gemini-2.5-flash", // Versão otimizada para velocidade
   maxOutputTokens: 4096,
   temperature: 0,
-  json: true,
   apiVersion: "v1", // Usar versão estável v1 em vez de v1beta
 });
 
