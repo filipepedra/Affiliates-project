@@ -70,7 +70,9 @@ export async function consultarCNPJ(cnpj: string) {
           throw new Error("Timeout: A requisição demorou mais de 10 segundos");
         }
         if (fetchError.message.includes("fetch failed")) {
-          throw new Error("Erro de conexão com a Brasil API. Verifique sua internet.");
+          throw new Error(
+            "Erro de conexão com a Brasil API. Verifique sua internet."
+          );
         }
       }
 

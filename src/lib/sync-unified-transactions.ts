@@ -16,7 +16,7 @@ const prisma = new PrismaClient();
  * Função principal para sincronizar transações unificadas
  */
 export async function syncUnifiedTransactions() {
-console.log("🔄 Starting unified transaction sync...");
+  console.log("🔄 Starting unified transaction sync...");
 
   try {
     // 1. Buscar todas as transações de conta
@@ -32,7 +32,7 @@ console.log("🔄 Starting unified transaction sync...");
             },
           },
         },
-        User: {
+        user: {
           select: {
             cpf: true,
             name: true,
@@ -72,9 +72,13 @@ console.log("🔄 Starting unified transaction sync...");
     // 3. Transformar dados
     console.log("🔄 Transformando dados...");
     const unifiedTransactions = [
-      ...accountTransactions.map(transformAccountTransaction),
-      ...creditCardTransactions.map(transformCreditCardTransaction),
-    ].filter(tx => tx.userId !== null && tx.userId !== undefined);
+      ...accountTransactions
+        .filter(tx => tx.userId)
+        .map(transformAccountTransaction),
+      ...creditCardTransactions
+        .filter(tx => tx.userId)
+        .map(transformCreditCardTransaction),
+    ];
 
     // 4. Identificar pagamentos de fatura
     console.log("💳 Identificando pagamentos de fatura...");

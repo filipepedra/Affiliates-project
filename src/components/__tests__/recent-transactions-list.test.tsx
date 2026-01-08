@@ -15,8 +15,7 @@ const mockUseVirtualizer = jest.fn(({ count }: { count: number }) => ({
 }));
 
 jest.mock("@tanstack/react-virtual", () => ({
-  useVirtualizer: (options: { count: number }) =>
-    mockUseVirtualizer(options),
+  useVirtualizer: (options: { count: number }) => mockUseVirtualizer(options),
 }));
 
 const buildTransaction = (overrides: Partial<SerializedTransaction>) => ({
@@ -32,6 +31,7 @@ const buildTransaction = (overrides: Partial<SerializedTransaction>) => ({
   originalCurrency: overrides.originalCurrency ?? "BRL",
   dateTime: overrides.dateTime ?? new Date().toISOString(),
   accountId: overrides.accountId ?? "account",
+  counterparty: overrides.counterparty ?? undefined,
   ...overrides,
 });
 
@@ -84,8 +84,16 @@ describe("RecentTransactionsList", () => {
     render(
       <RecentTransactionsList
         transactions={[
-          buildTransaction({ id: "valid", name: "valid", dateTime: "2025-12-01T03:00:00Z" }),
-          buildTransaction({ id: "invalid", name: "invalid", dateTime: "not-a-date" }),
+          buildTransaction({
+            id: "valid",
+            name: "valid",
+            dateTime: "2025-12-01T03:00:00Z",
+          }),
+          buildTransaction({
+            id: "invalid",
+            name: "invalid",
+            dateTime: "not-a-date",
+          }),
         ]}
       />
     );

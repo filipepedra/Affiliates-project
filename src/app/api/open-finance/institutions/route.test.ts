@@ -1,39 +1,37 @@
-import { NextRequest } from 'next/server';
-
 // Mock the Open Finance API first, before importing the route
-jest.mock('@/open-finance/api', () => ({
+jest.mock("@/open-finance/api", () => ({
   getAvailableInstitutions: jest.fn(),
 }));
 
-import { GET } from './route';
-import { getAvailableInstitutions } from '@/open-finance/api';
+import { GET } from "./route";
+import { getAvailableInstitutions } from "@/open-finance/api";
 
-describe('GET /api/open-finance/institutions', () => {
+describe("GET /api/open-finance/institutions", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     // Mock the environment variables
-    process.env.CELCOIN_RP_CLIENT_ID = 'test-client-id';
-    process.env.CELCOIN_RP_CLIENT_SECRET = 'test-client-secret';
-    process.env.ONBOARD_API_URL = 'https://test-onboard-url.com';
+    process.env.CELCOIN_RP_CLIENT_ID = "test-client-id";
+    process.env.CELCOIN_RP_CLIENT_SECRET = "test-client-secret";
+    process.env.ONBOARD_API_URL = "https://test-onboard-url.com";
   });
 
-  it('returns a list of institutions on success', async () => {
+  it("returns a list of institutions on success", async () => {
     const mockInstitutions = [
       {
-        AuthorisationServerId: 'bank-1',
-        CustomerFriendlyName: 'Test Bank 1',
-        CustomerFriendlyLogoUri: 'https://example.com/logo1.png',
-        CustomerFriendlyDescription: 'A test bank',
+        AuthorisationServerId: "bank-1",
+        CustomerFriendlyName: "Test Bank 1",
+        CustomerFriendlyLogoUri: "https://example.com/logo1.png",
+        CustomerFriendlyDescription: "A test bank",
         isFavorite: false,
-        id: 'bank1',
+        id: "bank1",
       },
       {
-        AuthorisationServerId: 'bank-2',
-        CustomerFriendlyName: 'Test Bank 2',
-        CustomerFriendlyLogoUri: 'https://example.com/logo2.png',
-        CustomerFriendlyDescription: 'Another test bank',
+        AuthorisationServerId: "bank-2",
+        CustomerFriendlyName: "Test Bank 2",
+        CustomerFriendlyLogoUri: "https://example.com/logo2.png",
+        CustomerFriendlyDescription: "Another test bank",
         isFavorite: true,
-        id: 'bank2',
+        id: "bank2",
       },
     ];
     (getAvailableInstitutions as jest.Mock).mockResolvedValue(mockInstitutions);
@@ -46,7 +44,7 @@ describe('GET /api/open-finance/institutions', () => {
     expect(getAvailableInstitutions).toHaveBeenCalled();
   });
 
-  it('returns a 500 error if Celcoin credentials are not configured', async () => {
+  it("returns a 500 error if Celcoin credentials are not configured", async () => {
     // Clear the environment variables
     delete process.env.CELCOIN_RP_CLIENT_ID;
     delete process.env.CELCOIN_RP_CLIENT_SECRET;
@@ -55,12 +53,14 @@ describe('GET /api/open-finance/institutions', () => {
     const data = await response.json();
 
     expect(response.status).toBe(500);
-    expect(data.error).toBe('Server configuration error');
-    expect(data.message).toBe('Celcoin credentials are not properly configured');
+    expect(data.error).toBe("Server configuration error");
+    expect(data.message).toBe(
+      "Celcoin credentials are not properly configured"
+    );
     expect(getAvailableInstitutions).not.toHaveBeenCalled();
   });
 
-  it('returns a 500 error if ONBOARD_API_URL is missing', async () => {
+  it("returns a 500 error if ONBOARD_API_URL is missing", async () => {
     // Clear the ONBOARD_API_URL which is required
     delete process.env.ONBOARD_API_URL;
 
@@ -68,21 +68,23 @@ describe('GET /api/open-finance/institutions', () => {
     const data = await response.json();
 
     expect(response.status).toBe(500);
-    expect(data.error).toBe('Server configuration error');
-    expect(data.message).toBe('Onboard API URL is not configured');
+    expect(data.error).toBe("Server configuration error");
+    expect(data.message).toBe("Onboard API URL is not configured");
     expect(getAvailableInstitutions).not.toHaveBeenCalled();
   });
 
-  it('returns a 500 error if an exception occurs', async () => {
-    const mockError = new Error('API connection failed');
+  it("returns a 500 error if an exception occurs", async () => {
+    const mockError = new Error("API connection failed");
     (getAvailableInstitutions as jest.Mock).mockRejectedValue(mockError);
 
     const response = await GET();
     const data = await response.json();
 
     expect(response.status).toBe(500);
-    expect(data.error).toBe('Failed to fetch institutions');
-    expect(data.message).toBe('An unexpected error occurred while fetching institutions.');
+    expect(data.error).toBe("Failed to fetch institutions");
+    expect(data.message).toBe(
+      "An unexpected error occurred while fetching institutions."
+    );
     expect(getAvailableInstitutions).toHaveBeenCalled();
   });
 });

@@ -1,13 +1,6 @@
 import "dotenv/config";
 import "whatwg-fetch";
 import "@testing-library/jest-dom";
-import { URL } from "url";
-
-declare global {
-  var URL: typeof import("url").URL;
-}
-
-global.URL = URL;
 
 // Manual mock for next/server so API route tests run em Node/Jest
 jest.mock("next/server", () => {

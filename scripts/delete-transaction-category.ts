@@ -10,7 +10,7 @@ const prisma = new PrismaClient();
 
 async function deleteTransactionCategory() {
   try {
-console.log("🗑️ Deleting categorization cache...");
+    console.log("🗑️ Deleting categorization cache...");
 
     const result = await prisma.transactionCategory.deleteMany({});
 

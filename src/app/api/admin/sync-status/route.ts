@@ -36,7 +36,9 @@ export async function GET() {
     });
 
     // Contar quantos usuários ainda têm transações sem categoria (otimizado com SQL direto)
-    const usersWithUncategorized = await prisma.$queryRaw<Array<{ userId: string }>>`
+    const usersWithUncategorized = await prisma.$queryRaw<
+      Array<{ userId: string }>
+    >`
       SELECT DISTINCT "userId" 
       FROM "UnifiedTransactions"
       WHERE "category" IS NULL 

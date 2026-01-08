@@ -78,10 +78,7 @@ function restoreDataToLocalDatabase(dumpFile: string) {
   const cleanedUrl = cleanPostgresUrl(localUrl);
 
   try {
-    const psqlArgs = [
-      `--dbname=${cleanedUrl}`,
-      `--file=${dumpFile}`,
-    ];
+    const psqlArgs = [`--dbname=${cleanedUrl}`, `--file=${dumpFile}`];
 
     console.log("🔧 Running psql restore command...");
     execFileSync("psql", psqlArgs, {
@@ -93,7 +90,10 @@ function restoreDataToLocalDatabase(dumpFile: string) {
 
     console.log("✅ Data-only restore completed successfully");
   } catch (error) {
-    console.error("❌ Error restoring data-only dump to local database:", error);
+    console.error(
+      "❌ Error restoring data-only dump to local database:",
+      error
+    );
     throw error;
   }
 }

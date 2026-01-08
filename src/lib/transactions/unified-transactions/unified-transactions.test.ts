@@ -40,7 +40,9 @@ describe("normalizeCpfForComparison", () => {
 
   it("should return as-is for invalid lengths", () => {
     expect(normalizeCpfForComparison("12345")).toBe("12345");
-    expect(normalizeCpfForComparison("123456789012345")).toBe("123456789012345");
+    expect(normalizeCpfForComparison("123456789012345")).toBe(
+      "123456789012345"
+    );
   });
 
   it("should return document as-is for PESSOA_JURIDICA", () => {
@@ -53,9 +55,9 @@ describe("normalizeCpfForComparison", () => {
 describe("isSameHolder", () => {
   describe("CPF comparison - success cases", () => {
     it("should return true when both CPFs are 11 digits and equal", () => {
-      expect(
-        isSameHolder("12345678901", "12345678901", null, null, null)
-      ).toBe(true);
+      expect(isSameHolder("12345678901", "12345678901", null, null, null)).toBe(
+        true
+      );
     });
 
     it("should return true when both CPFs are 14 digits with padding and equal", () => {
@@ -77,9 +79,9 @@ describe("isSameHolder", () => {
     });
 
     it("should return true when CPF starts with zero and both are 11 digits", () => {
-      expect(
-        isSameHolder("01234567890", "01234567890", null, null, null)
-      ).toBe(true);
+      expect(isSameHolder("01234567890", "01234567890", null, null, null)).toBe(
+        true
+      );
     });
 
     it("should return true when CPF starts with zero: user 11 digits, partie 14 digits", () => {
@@ -115,9 +117,9 @@ describe("isSameHolder", () => {
 
   describe("CPF comparison - failure cases", () => {
     it("should return false when CPFs are different", () => {
-      expect(
-        isSameHolder("12345678901", "98765432100", null, null, null)
-      ).toBe(false);
+      expect(isSameHolder("12345678901", "98765432100", null, null, null)).toBe(
+        false
+      );
     });
 
     it("should return false when partiePersonType is PESSOA_JURIDICA", () => {
@@ -192,13 +194,7 @@ describe("isSameHolder", () => {
   describe("Name comparison - failure cases", () => {
     it("should return false when only first name matches", () => {
       expect(
-        isSameHolder(
-          null,
-          null,
-          null,
-          "João Silva",
-          "Transferência para João"
-        )
+        isSameHolder(null, null, null, "João Silva", "Transferência para João")
       ).toBe(false);
     });
 
@@ -221,9 +217,7 @@ describe("isSameHolder", () => {
     });
 
     it("should return false when transactionName is null", () => {
-      expect(
-        isSameHolder(null, null, null, "João Silva", null)
-      ).toBe(false);
+      expect(isSameHolder(null, null, null, "João Silva", null)).toBe(false);
     });
   });
 
@@ -258,7 +252,11 @@ describe("isSameHolder", () => {
     const billPostDate = new Date("2025-03-10T00:00:00Z");
 
     it("uses billPostDate for A_PRAZO installments when available", () => {
-      const result = getTransactionDate(transactionDateTime, billPostDate, "A_PRAZO");
+      const result = getTransactionDate(
+        transactionDateTime,
+        billPostDate,
+        "A_PRAZO"
+      );
       expect(result).toEqual(billPostDate);
     });
 
@@ -268,7 +266,11 @@ describe("isSameHolder", () => {
     });
 
     it("uses transactionDateTime for non-installment transactions even if billPostDate exists", () => {
-      const result = getTransactionDate(transactionDateTime, billPostDate, "A_VISTA");
+      const result = getTransactionDate(
+        transactionDateTime,
+        billPostDate,
+        "A_VISTA"
+      );
       expect(result).toEqual(transactionDateTime);
     });
   });

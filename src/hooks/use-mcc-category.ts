@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   getCategoryByMCC,
   getCategoriesByMCCs,
@@ -46,14 +46,17 @@ export const useMCCCategory = (mccCode: string | null) => {
  * Hook para buscar categorias de múltiplos códigos MCC
  */
 export const useMCCCategories = (mccCodes: string[]) => {
-  const [categories, setCategories] = useState<Record<string, MCCMapping>>(
-    new Map() as any
-  );
+  const [categories, setCategories] = useState<Record<string, MCCMapping>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mccCodesKey = useMemo(() => mccCodes.join(","), [mccCodes]);
+  const mccCodesList = useMemo(
+    () => (mccCodesKey.length > 0 ? mccCodesKey.split(",") : []),
+    [mccCodesKey]
+  );
 
   useEffect(() => {
-    if (mccCodes.length === 0) {
+    if (mccCodesList.length === 0) {
       setCategories({});
       setLoading(false);
       setError(null);
@@ -65,7 +68,7 @@ export const useMCCCategories = (mccCodes: string[]) => {
       setError(null);
 
       try {
-        const result = await getCategoriesByMCCs(mccCodes);
+        const result = await getCategoriesByMCCs(mccCodesList);
         setCategories(result);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Erro desconhecido");
@@ -76,7 +79,7 @@ export const useMCCCategories = (mccCodes: string[]) => {
     };
 
     fetchCategories();
-  }, [mccCodes.join(",")]);
+  }, [mccCodesList]);
 
   return { categories, loading, error };
 };

@@ -29,15 +29,14 @@ function DashboardPage() {
   const { user, isFetched, isLoading } = useCurrentUser();
 
   // Skip syncing for admin users in development
-  const shouldSkipSync =
-    process.env.NODE_ENV === "development" &&
-    user?.accessLevel === AccessLevel.ADMIN;
-  const {
-    consents,
-    isLoadingConsents,
-    syncConsents,
-    isSyncingConsents,
-  } = useConsents();
+  const shouldSkipSync = useMemo(
+    () =>
+      process.env.NODE_ENV === "development" &&
+      user?.accessLevel === AccessLevel.ADMIN,
+    [user?.accessLevel]
+  );
+  const { consents, isLoadingConsents, syncConsents, isSyncingConsents } =
+    useConsents();
 
   // Memoize approvedConsents to prevent unnecessary useEffect executions
   const approvedConsents = useMemo(
@@ -243,7 +242,7 @@ function DashboardPage() {
       hasSyncedConsents.current = true;
       syncConsents(user.cpfNumbers);
     }
-  }, [user, syncConsents]);
+  }, [user, syncConsents, shouldSkipSync]);
 
   // Handle consent sync errors
   useEffect(() => {
@@ -302,6 +301,7 @@ function DashboardPage() {
     sync1YearTransactions,
     syncAccountsAsync,
     syncTransactions,
+    shouldSkipSync,
   ]);
 
   // Mark when account transactions have completed syncing
@@ -376,6 +376,7 @@ function DashboardPage() {
     syncBillsAsync,
     syncCreditCardTransactions,
     syncCreditCardsAsync,
+    shouldSkipSync,
   ]);
 
   // Mark when credit card transactions have completed syncing
@@ -463,6 +464,7 @@ function DashboardPage() {
     hasSyncedCreditCardTransactions,
     creditCards,
     toast,
+    shouldSkipSync,
   ]);
 
   // Monitor categorization completion

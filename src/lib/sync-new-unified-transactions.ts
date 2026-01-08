@@ -24,7 +24,7 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
 
   try {
     // 1. Buscar IDs das transações já sincronizadas para este usuário
-  console.log("📋 Checking already synced transactions for user...");
+    console.log("📋 Checking already synced transactions for user...");
     const existingTransactionIds = await prisma.unifiedTransactions.findMany({
       where: {
         userId: userId,
@@ -116,9 +116,13 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
 
     // 4. Transformar e processar (bill payments, investments)
     const newUnifiedTransactions = [
-      ...newAccountTransactions.map(transformAccountTransaction),
-      ...newCreditCardTransactions.map(transformCreditCardTransaction),
-    ].filter(tx => tx.userId !== null && tx.userId !== undefined);
+      ...newAccountTransactions
+        .filter(tx => tx.userId)
+        .map(transformAccountTransaction),
+      ...newCreditCardTransactions
+        .filter(tx => tx.userId)
+        .map(transformCreditCardTransaction),
+    ];
 
     const transactionsWithBillPayments = processBillPayments(
       newUnifiedTransactions as BillPaymentTransaction[]
@@ -269,9 +273,13 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
 
     // 4. Processar as transações (mesmo processo da função principal)
     const newUnifiedTransactions = [
-      ...newAccountTransactions.map(transformAccountTransaction),
-      ...newCreditCardTransactions.map(transformCreditCardTransaction),
-    ].filter(tx => tx.userId !== null && tx.userId !== undefined);
+      ...newAccountTransactions
+        .filter(tx => tx.userId)
+        .map(transformAccountTransaction),
+      ...newCreditCardTransactions
+        .filter(tx => tx.userId)
+        .map(transformCreditCardTransaction),
+    ];
 
     // Aplicar processamentos
     const transactionsWithBillPayments = processBillPayments(

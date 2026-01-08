@@ -46,24 +46,24 @@ To be filled after validation.
 
 ## Plan of Work
 
-1) Audit
+1. Audit
    Describe current logic for anchor month and label derivation in date-utils.ts; list every call site using getCustomMonthPeriods (UI and API). Confirm whether any other helpers compute months independently.
 
-2) Redesign helper
+2. Redesign helper
    Define a single TZ-aware function (America/Sao_Paulo) that:
    - Computes today in Brazil TZ.
    - Sets anchorMonth = current month if today.day < startDay; else anchor = current month + 1.
    - Generates 6 periods counting backwards from anchor, each period spanning startDay of month M to startDay-1 of month M+1, inclusive.
    - Produces stable keys/labels (label should be the month name of the anchor month for that period) and returns start/end Date objects suitable for comparisons.
-   Use date-fns-tz (`toZonedTime`/`fromZonedTime`) to avoid DST pitfalls.
+     Use date-fns-tz (`toZonedTime`/`fromZonedTime`) to avoid DST pitfalls.
 
-3) Update helper implementation
+3. Update helper implementation
    Modify getCustomMonthPeriods (and related helpers if needed) in src/lib/transactions/date-utils.ts to use the new anchor logic and TZ handling. Keep API shape the same for callers. Ensure boundaries include the last second of the period end.
 
-4) Propagate to backend aggregation
+4. Propagate to backend aggregation
    Update src/lib/unified-transactions.ts to rely on the revised helper and to convert transaction datetimes to Brazil TZ before period comparisons. Ensure the same period list is used for monthlyTotals and categoriesByMonth so API and UI stay in sync.
 
-5) Tests
+5. Tests
    Add/adjust unit tests (likely colocated near date-utils or a new test file) to cover:
    - today=2025-11-28 BR, startDay=21 → periods end with label “dez”, last period covers 2025-11-21..2025-12-20.
    - today=2025-11-28 BR, startDay=5 → last label “nov”, last period covers 2025-11-05..2025-12-04.
@@ -72,13 +72,14 @@ To be filled after validation.
    - Add or call out that monthStartDay is validated (1-28) to prevent future invalid inputs.
    - Consider DST/boundary coverage improvements later (monthStartDay=1/28, DST transitions, hitting the `months + 12` cap) as future work if necessary.
 
-6) Validation
+6. Validation
    - Run unit tests and lint.
    - Manual check: start dev server, mock user with monthStartDay=21 and inspect /financas shows last bar “dez”; change to 5 and last bar “nov”. Totals should reflect the correct window (spot-check by adding a transaction on boundary dates).
 
 ## Concrete Steps
 
 (Commands assume you run them from the project root.) Update this section as work proceeds.
+
 - After edits, run npm run lint.
 - Run relevant tests (to be added) with npm run test -- date-utils or full npm run test depending on scope.
 - For manual check: npm run dev and visit http://localhost:3000/financas using a user with configured startDay.
@@ -88,6 +89,7 @@ To be filled after validation.
 ## Validation and Acceptance
 
 Feature is acceptable when:
+
 - Unit tests described above pass and demonstrate correct period generation for startDay 21 and 5.
 - Manual sanity check via CLI (or running `NEXT_PUBLIC_FAKE_FINANCIAL_TODAY=2025-11-28 npm run dev`) confirms the December/November bars for startDay 21 and 5 respectively.
 - /financas shows six bars; with startDay=21 and date 2025-11-28 (BR TZ), the last bar label is “dez” and its totals include transactions dated 2025-11-21..2025-12-20; with startDay=5, last bar label is “nov” and covers 2025-11-05..2025-12-04.
@@ -108,4 +110,5 @@ Capture short snippets of test output and any boundary-case logs here as work pr
 - Backend aggregator fetchUnifiedTransactions in src/lib/unified-transactions.ts must consume the same helper and perform comparisons with TZ-normalized datetimes.
 
 ---
+
 Revision note (2025-12-01 15:00Z): Rewrote plan to comply with .agents/PLANS.md, adding required sections and detailed, self-contained instructions.

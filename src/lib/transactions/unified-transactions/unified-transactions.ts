@@ -162,7 +162,49 @@ export function getTransactionDate(
 /**
  * Transforma transação de conta para formato unificado
  */
-export function transformAccountTransaction(tx: any): UnifiedTransaction {
+type AccountTransactionLike = {
+  transactionId: string;
+  transactionName: string;
+  transactionDateTime: Date;
+  amount: number;
+  brazilianAmount?: number | null;
+  currency?: string | null;
+  creditDebitType: "CREDITO" | "DEBITO";
+  userId: string | null;
+  accountId: string;
+  partieCnpjCpf?: string | null;
+  partiePersonType?: string | null;
+  user?: { cpf?: string | null; name?: string | null } | null;
+  account?: { consent?: { organizationName?: string | null } | null } | null;
+};
+
+type CreditCardTransactionLike = {
+  transactionId: string;
+  transactionName: string;
+  transactionDateTime: Date;
+  billPostDate: Date | null;
+  paymentType: string | null;
+  otherCreditsType?: string | null;
+  chargeNumber?: number | null;
+  amount: number;
+  brazilianAmount?: number | null;
+  currency?: string | null;
+  creditDebitType: "CREDITO" | "DEBITO";
+  transactionType?: string | null;
+  payeeMCC?: number | null;
+  chargeIdentificator?: number | null;
+  feeType?: string | null;
+  userId: string | null;
+  creditCardAccountId: string;
+  creditCard?: { consent?: { organizationName?: string | null } | null } | null;
+};
+
+export function transformAccountTransaction(
+  tx: AccountTransactionLike
+): UnifiedTransaction {
+  if (!tx.userId) {
+    throw new Error("Missing userId for account transaction");
+  }
   const transactionDate = getTransactionDate(
     tx.transactionDateTime,
     null, // Contas não têm billPostDate
@@ -217,7 +259,12 @@ export function transformAccountTransaction(tx: any): UnifiedTransaction {
 /**
  * Transforma transação de cartão de crédito para formato unificado
  */
-export function transformCreditCardTransaction(tx: any): UnifiedTransaction {
+export function transformCreditCardTransaction(
+  tx: CreditCardTransactionLike
+): UnifiedTransaction {
+  if (!tx.userId) {
+    throw new Error("Missing userId for credit card transaction");
+  }
   const transactionDate = getTransactionDate(
     tx.transactionDateTime,
     tx.billPostDate,
@@ -251,9 +298,9 @@ export function transformCreditCardTransaction(tx: any): UnifiedTransaction {
     creditDebitType: tx.creditDebitType,
     transactionType: tx.transactionType,
     paymentType: tx.paymentType,
-    payeeMcc: tx.payeeMCC,
+    payeeMcc: tx.payeeMCC ?? null,
     chargeNumber: tx.chargeNumber,
-    chargeIdentificator: tx.chargeIdentificator,
+    chargeIdentificator: tx.chargeIdentificator ?? null,
     otherCreditsType: tx.otherCreditsType,
     feeType: tx.feeType,
     isInstallment,

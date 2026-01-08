@@ -1,11 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import {
-  Drawer,
-  DrawerContent,
-} from "@/components/ui/drawer";
-import { Button } from "@/components/ui/button";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 
 interface MonthStartDayPickerProps {
@@ -39,7 +35,7 @@ export function MonthStartDayPicker({
     if (isOpen && scrollContainerRef.current) {
       const container = scrollContainerRef.current;
       const selectedIndex = value - 1;
-      
+
       // Use double rAF to ensure layout is complete
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
@@ -109,23 +105,26 @@ export function MonthStartDayPicker({
     const containerCenter = containerRect.top + containerRect.height / 2;
 
     // Find the item closest to center
-    let closestItem: { element: HTMLDivElement; distance: number } | null =
-      null;
+    let closestElement: HTMLDivElement | null = null;
+    let closestDistance = Number.POSITIVE_INFINITY;
 
-    itemRefs.current.forEach((item) => {
+    itemRefs.current.forEach(item => {
       if (!item) return;
 
       const itemRect = item.getBoundingClientRect();
       const itemCenter = itemRect.top + itemRect.height / 2;
       const distance = Math.abs(itemCenter - containerCenter);
 
-      if (!closestItem || distance < closestItem.distance) {
-        closestItem = { element: item, distance };
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closestElement = item;
       }
     });
 
-    if (closestItem) {
-      const day = parseInt(closestItem.element.dataset.day || "1");
+    if (closestElement) {
+      const day = parseInt(
+        (closestElement as HTMLDivElement).dataset.day || "1"
+      );
       if (day !== value) {
         debouncedOnChange(day);
       }
@@ -149,7 +148,7 @@ export function MonthStartDayPicker({
               <div className="absolute left-0 right-0 top-[104px] z-10 pointer-events-none">
                 <div className="h-12 rounded-lg border-2 border-primary bg-primary/5" />
               </div>
-              
+
               {/* Scrollable list */}
               <div
                 ref={scrollContainerRef}
@@ -160,30 +159,30 @@ export function MonthStartDayPicker({
                   msOverflowStyle: "none",
                 }}
               >
-              {/* Spacer for visual balance - exactly half viewport minus half item height */}
-              <div className="h-[104px]" />
+                {/* Spacer for visual balance - exactly half viewport minus half item height */}
+                <div className="h-[104px]" />
 
-              {DAYS.map((day, index) => (
-                <div
-                  key={day}
-                  ref={(el) => {
-                    itemRefs.current[index] = el;
-                  }}
-                  data-day={day}
-                  onClick={() => handleSelect(day)}
-                  className={cn(
-                    "snap-center h-12 flex items-center justify-center text-lg font-medium transition-all duration-200 cursor-pointer",
-                    value === day
-                      ? "text-primary font-semibold scale-110"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {String(day).padStart(2, "0")}
-                </div>
-              ))}
+                {DAYS.map((day, index) => (
+                  <div
+                    key={day}
+                    ref={el => {
+                      itemRefs.current[index] = el;
+                    }}
+                    data-day={day}
+                    onClick={() => handleSelect(day)}
+                    className={cn(
+                      "snap-center h-12 flex items-center justify-center text-lg font-medium transition-all duration-200 cursor-pointer",
+                      value === day
+                        ? "text-primary font-semibold scale-110"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {String(day).padStart(2, "0")}
+                  </div>
+                ))}
 
-              {/* Spacer for visual balance - exactly half viewport minus half item height */}
-              <div className="h-[104px]" />
+                {/* Spacer for visual balance - exactly half viewport minus half item height */}
+                <div className="h-[104px]" />
               </div>
             </div>
           </div>
@@ -198,4 +197,3 @@ export function MonthStartDayPicker({
     </>
   );
 }
-

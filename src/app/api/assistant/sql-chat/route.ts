@@ -6,15 +6,6 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
-interface ChatbotResponse {
-  success: boolean;
-  response?: string;
-  error?: string;
-  model?: string;
-  timestamp?: string;
-  sqlQuery?: string;
-}
-
 export async function POST(request: Request) {
   try {
     // Validar configuração antes de fazer a requisição
@@ -29,7 +20,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { message, conversationHistory } = await request.json();
+    const { message } = await request.json();
 
     // Get user session for context
     let session;

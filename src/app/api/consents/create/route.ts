@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
-import { createConsentDirectly as createConsentFromOpenFinance } from '@/open-finance/api';
-import { validateOpenFinanceEnv } from '@/lib/api/env-validation';
+import { NextResponse } from "next/server";
+import { createConsentDirectly as createConsentFromOpenFinance } from "@/open-finance/api";
+import { validateOpenFinanceEnv } from "@/lib/api/env-validation";
 
 export interface CreateConsentRequest {
   cpf: string;
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       requireCelcoinCredentials: true,
       requireOnboardApiUrl: true,
       requirePublicCelcoinApiUrls: true,
-      routeName: '[/api/consents/create]',
+      routeName: "[/api/consents/create]",
     });
     if (envError) return envError;
 
@@ -42,8 +42,8 @@ export async function POST(request: Request) {
     if (!cpf || !brandId || !permissions || permissions.length === 0) {
       return NextResponse.json(
         {
-          error: 'Invalid request',
-          message: 'Missing required fields: cpf, brandId, permissions',
+          error: "Invalid request",
+          message: "Missing required fields: cpf, brandId, permissions",
         },
         { status: 400 }
       );
@@ -66,13 +66,13 @@ export async function POST(request: Request) {
       { status: 200 }
     );
   } catch (error) {
-    console.error('[/api/consents/create] Error creating consent:', error);
+    console.error("[/api/consents/create] Error creating consent:", error);
 
     // Return generic error to client (don't leak server-side details)
     return NextResponse.json(
       {
-        error: 'Failed to create consent',
-        message: 'An unexpected error occurred while creating the consent.',
+        error: "Failed to create consent",
+        message: "An unexpected error occurred while creating the consent.",
       },
       { status: 500 }
     );

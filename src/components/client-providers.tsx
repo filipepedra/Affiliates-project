@@ -5,11 +5,15 @@ import { Toaster } from "./ui/toaster";
 import { ClerkProvider } from "@clerk/nextjs";
 import { ptBR } from "@clerk/localizations";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
 import { useState } from "react";
 import { BankSelectionProvider } from "@/contexts/BankSelectionContext";
 import { PostHogProvider } from "./PostHogProvider";
 
 export function ClientProviders({ children }: { children: React.ReactNode }) {
+  const localization = ptBR as unknown as ComponentProps<
+    typeof ClerkProvider
+  >["localization"];
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -24,7 +28,7 @@ export function ClientProviders({ children }: { children: React.ReactNode }) {
 
   return (
     <PostHogProvider>
-      <ClerkProvider localization={ptBR} afterSignOutUrl="/sign-in">
+      <ClerkProvider localization={localization} afterSignOutUrl="/sign-in">
         <QueryClientProvider client={queryClient}>
           <BankSelectionProvider>
             <ThemeProvider

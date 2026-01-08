@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { AccessLevel } from "@prisma/client";
 
 export interface AdminContext {
@@ -73,7 +74,7 @@ export async function resolveTargetUser(searchParams: URLSearchParams) {
               {
                 email: {
                   equals: email,
-                  mode: "insensitive",
+                  mode: Prisma.QueryMode.insensitive,
                 },
               },
             ]

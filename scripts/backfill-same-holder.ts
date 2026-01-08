@@ -12,7 +12,7 @@ const prisma = new PrismaClient();
 /**
  * Script para recalcular sameHolder em todas as transações unificadas
  * usando a nova lógica que considera padding de CPF.
- * 
+ *
  * Quando sameHolder muda de false para true, também limpa a category
  * (transações sameHolder não devem ser categorizadas).
  */
@@ -38,9 +38,7 @@ async function backfillSameHolder() {
       },
     });
 
-    console.log(
-      `📊 Total transactions found: ${unifiedTransactions.length}\n`
-    );
+    console.log(`📊 Total transactions found: ${unifiedTransactions.length}\n`);
 
     if (unifiedTransactions.length === 0) {
       console.log("✅ No transactions to process.");
@@ -149,7 +147,7 @@ async function backfillSameHolder() {
     const batchSize = 1000;
     for (let i = 0; i < updates.length; i += batchSize) {
       const batch = updates.slice(i, i + batchSize);
-      
+
       await prisma.$transaction(
         batch.map(update =>
           prisma.unifiedTransactions.update({
@@ -160,7 +158,10 @@ async function backfillSameHolder() {
       );
 
       // Log progresso
-      if ((i + batchSize) % (batchSize * 10) === 0 || i + batchSize >= updates.length) {
+      if (
+        (i + batchSize) % (batchSize * 10) === 0 ||
+        i + batchSize >= updates.length
+      ) {
         console.log(
           `✅ Processed: ${Math.min(i + batchSize, updates.length)}/${updates.length} updates`
         );

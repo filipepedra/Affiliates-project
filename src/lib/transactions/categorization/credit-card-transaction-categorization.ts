@@ -1,6 +1,7 @@
 import { callLLM } from "./llm-caller";
 import { MCC_MAP, normalize, classifyByTransactionName } from "./utils";
 import type { CreditCardDebitIdentifier, ClassificationResult } from "../types";
+import { parseJsonResponse } from "./llm-json";
 import creditCardDebitCategoriesExamples from "@/data/credit_card_debit_categories_examples.json";
 
 /**
@@ -100,9 +101,10 @@ TRANSAÇÃO:
     const response = await callLLM(reasoningPrompt);
 
     try {
-      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseJsonResponse<CreditCardDebitIdentifier>(response);
+      if (!parsed) {
+        throw new Error("LLM response is not valid JSON");
+      }
       console.log(
         "✅ CreditCardDebitIdentifier reasoning parsed successfully:",
         parsed
@@ -368,9 +370,10 @@ export async function creditCardDebitClassifier(
     const response = await callLLM(prompt);
 
     try {
-      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseJsonResponse<ClassificationResult>(response);
+      if (!parsed) {
+        throw new Error("LLM response is not valid JSON");
+      }
       console.log("✅ Classification parsed successfully:", parsed);
       return parsed;
     } catch (parseError) {
@@ -462,7 +465,7 @@ export async function creditCardTransactionCategorization(
       // CRÉDITO: Estornos, cashback, reembolsos, etc.
       // Nota: Transações de crédito no cartão não utilizam uma função de identificação (identifier)
       // pois são categorizadas diretamente com base em regras determinísticas e palavras-chave
-    console.log("💳 Categorizing CREDIT card transaction...");
+      console.log("💳 Categorizing CREDIT card transaction...");
 
       return await creditCardCreditClassifier(
         transactionName,

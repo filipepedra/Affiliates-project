@@ -13,7 +13,7 @@ Hoje `lastTransactionUpdate` marca apenas a última vez que entrou transação n
 - [x] (2025-11-25 15:35Z) Atualizar rotas/lib de sync (API e cron) para setar `lastTransactionSync` em toda execução bem-sucedida e manter `lastTransactionUpdate` somente quando houver transações novas.
 - [x] (2025-11-25 15:45Z) Ajustar hooks de sync para usar `lastTransactionSync` em rate-limit e escolha de sync completo vs. incremental; persistir updates no cache.
 - [x] (2025-11-25 16:05Z) Atualizar scripts de sync/manual (`scripts/sync-user-data.ts`, testes de rota de status) para preencher/ler o novo campo.
-- [x] (2025-11-26 20:00Z) Consolidar `lastTransactionSync` como nome definitivo no schema, migrations e código (através de nova migration e atualização de referências).  
+- [x] (2025-11-26 20:00Z) Consolidar `lastTransactionSync` como nome definitivo no schema, migrations e código (através de nova migration e atualização de referências).
 - [ ] Rodar/tests de verificação (lint, unit) e validar manualmente um fluxo de sync sem novas transações observando os campos.
 - [ ] Registrar Outcomes & Retrospective.
 
@@ -47,70 +47,70 @@ Hoje `lastTransactionUpdate` marca apenas a última vez que entrou transação n
 
 ## Plan of Work
 
-1) Esquema e migration  
-   - Renomear a coluna para `lastTransactionSync DateTime?` em `Account` e `CreditCard` no `prisma/schema.prisma`.  
-   - Criar migration Prisma que faz o `ALTER TABLE ... RENAME COLUMN` (além da migration inicial que adicionou o campo).  
+1. Esquema e migration
+   - Renomear a coluna para `lastTransactionSync DateTime?` em `Account` e `CreditCard` no `prisma/schema.prisma`.
+   - Criar migration Prisma que faz o `ALTER TABLE ... RENAME COLUMN` (além da migration inicial que adicionou o campo).
    - Documentar efeito esperado: coluna nullable, sem default; não alterar `lastTransactionUpdate`.
 
-2) Serializers e tipos compartilhados  
-   - Incluir `lastTransactionSync` como campo nullable em `src/lib/serializers/account.ts` e `src/lib/serializers/credit-card.ts`.  
+2. Serializers e tipos compartilhados
+   - Incluir `lastTransactionSync` como campo nullable em `src/lib/serializers/account.ts` e `src/lib/serializers/credit-card.ts`.
    - Propagar para tipos/DTOs usados no front (onde `SerializedAccount` e `SerializedCreditCard` são definidos).
 
-3) Backend sync (rotas server)  
-   - `src/lib/transactions.ts` e `src/lib/credit-card-transactions.ts`: após sync bem-sucedido, sempre atualizar `lastTransactionSync = new Date()`. Manter `lastTransactionUpdate` apenas se `updatedTransactions` (ou equivalente) tiver tamanho > 0.  
+3. Backend sync (rotas server)
+   - `src/lib/transactions.ts` e `src/lib/credit-card-transactions.ts`: após sync bem-sucedido, sempre atualizar `lastTransactionSync = new Date()`. Manter `lastTransactionUpdate` apenas se `updatedTransactions` (ou equivalente) tiver tamanho > 0.
    - Garantir que responses retornem o campo atualizado via serializer.
 
-4) Cron job diário  
-   - Em `src/lib/cron-sync.ts`, em ambos os fluxos (contas e cartões):  
-     - Setar `lastTransactionSync` sempre que a chamada ao provedor e persistência ocorrerem sem erro, mesmo com 0 transações novas.  
-     - Setar `lastTransactionUpdate` somente quando `openFinance...Transactions.length > 0`.  
-     - Ajustar filtros `isAfter(...)` para usar `lastTransactionUpdate` como fronteira (continua igual).  
+4. Cron job diário
+   - Em `src/lib/cron-sync.ts`, em ambos os fluxos (contas e cartões):
+     - Setar `lastTransactionSync` sempre que a chamada ao provedor e persistência ocorrerem sem erro, mesmo com 0 transações novas.
+     - Setar `lastTransactionUpdate` somente quando `openFinance...Transactions.length > 0`.
+     - Ajustar filtros `isAfter(...)` para usar `lastTransactionUpdate` como fronteira (continua igual).
    - Atualizar estruturas temporárias e logs para citar o novo campo quando relevante.
 
-5) Hooks frontend  
-   - `src/hooks/use-sync-transactions.ts` e `src/hooks/use-sync-credit-card-transactions.ts`:  
-     - Na conclusão (`onSuccess`) registrar em cache tanto `lastTransactionSync` (sempre) quanto `lastTransactionUpdate` (apenas quando a mutation indicar novas transações; se não houver informação, atualizar só check).  
-     - Calcular o critério de “>7 dias” usando `lastTransactionSync` para decidir full vs. current; manter `lastTransactionUpdate` para UI de “última novidade”.  
+5. Hooks frontend
+   - `src/hooks/use-sync-transactions.ts` e `src/hooks/use-sync-credit-card-transactions.ts`:
+     - Na conclusão (`onSuccess`) registrar em cache tanto `lastTransactionSync` (sempre) quanto `lastTransactionUpdate` (apenas quando a mutation indicar novas transações; se não houver informação, atualizar só check).
+     - Calcular o critério de “>7 dias” usando `lastTransactionSync` para decidir full vs. current; manter `lastTransactionUpdate` para UI de “última novidade”.
      - Considerar adicionar flag na mutation response ou usar contagem retornada para saber se houve novas transações.
 
-6) Scripts utilitários e rotas auxiliares  
-   - `scripts/sync-user-data.ts`: atualizar persistência para preencher `lastTransactionSync` quando rodar sync.  
+6. Scripts utilitários e rotas auxiliares
+   - `scripts/sync-user-data.ts`: atualizar persistência para preencher `lastTransactionSync` quando rodar sync.
    - `src/app/api/test/sync-status/route.ts`: incluir campo no JSON de status (accounts e creditCards) para debug.
 
-7) UI ou cálculo que consome datas  
+7. UI ou cálculo que consome datas
    - Revisar rapidamente `src/app/page.tsx` e componentes que exibem “ultima atualização” para manter significado: mostrar `lastTransactionUpdate`; se necessário, adicionar tooltip ou fallback com `lastTransactionSync` (apenas se usado hoje). Documentar se não mudar nada.
 
-8) Validação  
-   - Rodar `npm run lint` e `npm run test`.  
+8. Validação
+   - Rodar `npm run lint` e `npm run test`.
    - Passo manual: iniciar app (`npm run dev`), executar um sync de conta sem novas transações; verificar no banco (via Prisma Studio ou log) que `lastTransactionSync` mudou e `lastTransactionUpdate` não. Repetir com transação nova para ver ambos mudarem.
 
-9) Documentar decisões e resultados  
+9. Documentar decisões e resultados
    - Atualizar `Progress`, `Decision Log`, `Surprises & Discoveries`, e `Outcomes & Retrospective` conforme o trabalho avança.
 
 ## Concrete Steps
 
 - Trabalho no diretório: `/Users/thomasmachado/Github/worktrees/matiola`.
 - Comandos previstos (executar à medida que for implementando):
-    npm run lint
-    npm run test
-    npm run dev
+  npm run lint
+  npm run test
+  npm run dev
   Para gerar migration:
-    npx prisma migrate dev --name add_last_transaction_check
+  npx prisma migrate dev --name add_last_transaction_check
   Para inspecionar dados (opcional):
-    npx prisma studio
+  npx prisma studio
 
 ## Validation and Acceptance
 
-- Critério principal: após um sync sem novas transações, `lastTransactionSync` deve avançar e `lastTransactionUpdate` permanecer igual para a conta/cartão.  
-- Após um sync com novas transações, ambos avançam.  
-- Hooks devem escolher sync incremental quando `lastTransactionSync` < 7 dias, independentemente de `lastTransactionUpdate`.  
-- `npm run lint` e `npm run test` passam.  
+- Critério principal: após um sync sem novas transações, `lastTransactionSync` deve avançar e `lastTransactionUpdate` permanecer igual para a conta/cartão.
+- Após um sync com novas transações, ambos avançam.
+- Hooks devem escolher sync incremental quando `lastTransactionSync` < 7 dias, independentemente de `lastTransactionUpdate`.
+- `npm run lint` e `npm run test` passam.
 - API de status (`/api/test/sync-status`) exibe `lastTransactionSync`.
 
 ## Idempotence and Recovery
 
-- Migration Prisma é idempotente em ambiente dev; se falhar, ajustar schema e reexecutar `migrate dev`.  
-- Atualizações que escrevem `lastTransactionSync` são não destrutivas; rodar sync múltiplas vezes apenas atualiza o timestamp.  
+- Migration Prisma é idempotente em ambiente dev; se falhar, ajustar schema e reexecutar `migrate dev`.
+- Atualizações que escrevem `lastTransactionSync` são não destrutivas; rodar sync múltiplas vezes apenas atualiza o timestamp.
 - Em caso de falha parcial no cron/rota, repetir o sync não duplica transações porque inserts usam `createMany` com `skipDuplicates`/`upsert`.
 
 ## Artifacts and Notes
@@ -119,12 +119,13 @@ Hoje `lastTransactionUpdate` marca apenas a última vez que entrou transação n
 
 ## Interfaces and Dependencies
 
-- Prisma modelos `Account` e `CreditCard` ganham campo `lastTransactionSync: DateTime?`.  
-- Serializers `SerializedAccount` e `SerializedCreditCard` passam a expor `lastTransactionSync: Date | null`.  
-- Funções de sync devem seguir contrato:  
-  - Atualizar `lastTransactionSync` em sucesso.  
-  - Atualizar `lastTransactionUpdate` somente quando `newTransactionsCount > 0`.  
+- Prisma modelos `Account` e `CreditCard` ganham campo `lastTransactionSync: DateTime?`.
+- Serializers `SerializedAccount` e `SerializedCreditCard` passam a expor `lastTransactionSync: Date | null`.
+- Funções de sync devem seguir contrato:
+  - Atualizar `lastTransactionSync` em sucesso.
+  - Atualizar `lastTransactionUpdate` somente quando `newTransactionsCount > 0`.
 - Hooks front devem usar `lastTransactionSync` para heurística de recência; `lastTransactionUpdate` permanece indicativo de novidade.
 
 ---
+
 Revision note: Initial version created 2025-11-25 to define addition of `lastTransactionSync` for accounts and credit cards and align sync semantics.

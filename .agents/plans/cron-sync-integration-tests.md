@@ -28,15 +28,15 @@ We already cover `sync-cursor.ts` with unit tests, but the async cron job that c
 
 ## Plan of Work
 
-1) Build mock perimeter
+1. Build mock perimeter
    - Provide a `jest.mock` for `@/open-finance/api`, `../prisma`, `../sync-new-unified-transactions`, `@/inngest/client`, and `@sentry/nextjs`.
    - Supply helper data for accounts and transactions.
-2) Write integration test
+2. Write integration test
    - Call `performDailyTransactionSync` inside the test file (`src/lib/__tests__/cron-sync.integration.test.ts`).
    - Assert `prisma.account.update` only advances `lastTransactionUpdate` when new data exists.
    - Confirm the `summary` shows 3 accounts processed and no failures.
-3) Run `npm run test -- cron-sync.integration.test.ts` to verify.
-4) Review and commit.
+3. Run `npm run test -- cron-sync.integration.test.ts` to verify.
+4. Review and commit.
 
 ## Validation and Acceptance
 

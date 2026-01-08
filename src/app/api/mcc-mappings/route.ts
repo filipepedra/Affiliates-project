@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAllMCCMappings, clearMCCMappingsCache } from "@/lib/mcc-mapping";
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     const mappings = await getAllMCCMappings();
 

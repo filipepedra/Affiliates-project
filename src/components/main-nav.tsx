@@ -1,14 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
 
 export function MainNav() {
-  const pathname = usePathname();
-
-  const routes = [
+  const routes: Array<{ href: string; label: string; active: boolean }> = [
     // {
     //   href: "/cartoes",
     //   label: "Cartões",

@@ -1,32 +1,59 @@
 // In-memory Prisma mock shared across the module under test
-jest.mock("@prisma/client", () => {
-  const store: any[] = [];
+type CacheKeyRecord = {
+  transactionName: string;
+  sourceType: string;
+  creditDebitType: string;
+  partieCnpjCpf: string | null;
+  [key: string]: unknown;
+};
 
-  const makeKey = (r: any) =>
+jest.mock("@prisma/client", () => {
+  const store: CacheKeyRecord[] = [];
+
+  const makeKey = (r: CacheKeyRecord) =>
     `${r.transactionName}|${r.sourceType}|${r.creditDebitType}|${r.partieCnpjCpf}`;
 
   return {
     __store: store,
     PrismaClient: jest.fn(() => ({
       transactionCategory: {
-        findMany: async ({ where }: any = {}) => {
-          if (!where?.OR) return [...store];
+        findMany: async ({
+          where,
+        }: { where?: { OR?: CacheKeyRecord[] } } = {}) => {
+          const conditions = where?.OR ?? [];
+          if (conditions.length === 0) return [...store];
           return store.filter(item =>
-            where.OR.some((cond: any) =>
-              item.transactionName === cond.transactionName &&
-              item.sourceType === cond.sourceType &&
-              item.creditDebitType === cond.creditDebitType &&
-              item.partieCnpjCpf === cond.partieCnpjCpf
+            conditions.some(
+              (cond: CacheKeyRecord) =>
+                item.transactionName === cond.transactionName &&
+                item.sourceType === cond.sourceType &&
+                item.creditDebitType === cond.creditDebitType &&
+                item.partieCnpjCpf === cond.partieCnpjCpf
             )
           );
         },
-        findUnique: async ({ where }: any) => {
-          const target = where.transactionName_sourceType_creditDebitType_partieCnpjCpf;
-          return (
-            store.find(item => makeKey(item) === makeKey(target)) || null
-          );
+        findUnique: async ({
+          where,
+        }: {
+          where: {
+            transactionName_sourceType_creditDebitType_partieCnpjCpf: CacheKeyRecord;
+          };
+        }) => {
+          const target =
+            where.transactionName_sourceType_creditDebitType_partieCnpjCpf;
+          return store.find(item => makeKey(item) === makeKey(target)) || null;
         },
-        upsert: async ({ where, create, update }: any) => {
+        upsert: async ({
+          where,
+          create,
+          update,
+        }: {
+          where: {
+            transactionName_sourceType_creditDebitType_partieCnpjCpf: CacheKeyRecord;
+          };
+          create: CacheKeyRecord;
+          update: Partial<CacheKeyRecord>;
+        }) => {
           const targetKey = makeKey(
             where.transactionName_sourceType_creditDebitType_partieCnpjCpf
           );
@@ -39,11 +66,20 @@ jest.mock("@prisma/client", () => {
           store.push(created);
           return created;
         },
-        createMany: async ({ data, skipDuplicates }: any) => {
+        createMany: async ({
+          data,
+          skipDuplicates,
+        }: {
+          data: CacheKeyRecord[];
+          skipDuplicates?: boolean;
+        }) => {
           let count = 0;
-          data.forEach((row: any) => {
+          data.forEach(row => {
             const rowKey = makeKey(row);
-            if (skipDuplicates && store.some(item => makeKey(item) === rowKey)) {
+            if (
+              skipDuplicates &&
+              store.some(item => makeKey(item) === rowKey)
+            ) {
               return;
             }
             store.push({ ...row });
@@ -70,11 +106,12 @@ jest.mock("./credit-card-transaction-categorization", () => ({
 }));
 
 // Access mock store after mocks so the module under test uses them
-const { __store } = jest.requireMock("@prisma/client") as { __store: any[] };
+const { __store } = jest.requireMock("@prisma/client") as {
+  __store: CacheKeyRecord[];
+};
 
 // Import after mocks
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const { categorizeTransactionsBatch } = require("./transaction-categorization-with-cache");
+import { categorizeTransactionsBatch } from "./transaction-categorization-with-cache";
 
 describe("transaction-categorization-with-cache", () => {
   beforeEach(() => {
@@ -111,7 +148,9 @@ describe("transaction-categorization-with-cache", () => {
     expect(__store).toHaveLength(2);
 
     const threePart = __store.find(entry => entry.partieCnpjCpf === "");
-    const fourPart = __store.find(entry => entry.partieCnpjCpf === "12345678901234");
+    const fourPart = __store.find(
+      entry => entry.partieCnpjCpf === "12345678901234"
+    );
 
     expect(threePart).toBeTruthy();
     expect(fourPart).toBeTruthy();

@@ -151,7 +151,7 @@ export function ChatInterface() {
                           const rawDate =
                             tx.transactionDate ?? tx.transactionDateTime;
                           const date = rawDate
-                            ? new Date(rawDate as Date).toLocaleDateString("pt-BR", {
+                            ? new Date(rawDate).toLocaleDateString("pt-BR", {
                                 timeZone: "UTC",
                               })
                             : "—";

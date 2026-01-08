@@ -30,6 +30,7 @@ Generate a complete summary of **all changes introduced in the current branch**,
   - The user is inside the correct repository
   - The repository has a configured remote
   - There are no unresolved merge conflicts
+  - $code-quality has run and passed (abort PR flow on failure)
 
 ### Safety
 
@@ -45,6 +46,10 @@ The agent **must**:
    - Ensure the user is in the correct repository
    - Verify a remote is configured
    - Check for and resolve any merge conflicts
+
+0.1. Run $code-quality:
+   - Invoke the $code-quality skill before any PR actions.
+   - If it fails, fix issues and stop the PR flow until checks pass.
 
 1. Ensure commits are available on the remote:
    - Run `git push` to push the current branch and all commits to the remote.

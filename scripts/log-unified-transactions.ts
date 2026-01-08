@@ -146,7 +146,9 @@ async function logUnifiedTransactions() {
       const total = day._sum.amount || 0;
       const count = day._count.id;
       const dayName = dayNames[day.dayOfWeek - 1];
-      console.log(`  ${dayName}: R$ ${total.toFixed(2)} (${count} transactions)`);
+      console.log(
+        `  ${dayName}: R$ ${total.toFixed(2)} (${count} transactions)`
+      );
     });
 
     console.log("\n✅ Analysis completed successfully!");

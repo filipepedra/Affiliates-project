@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import GroupExpensesPage from "./page";
+import type React from "react";
 
 const createSplitMock = jest.fn().mockResolvedValue({});
 
@@ -11,11 +12,13 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("@/hoc/withAuth", () => ({
-  withAuth: (Component: any) => Component,
+  withAuth: (Component: React.ComponentType) => Component,
 }));
 
 jest.mock("@/components/layout", () => ({
-  Layout: ({ children }: { children: any }) => <div>{children}</div>,
+  Layout: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
 }));
 
 jest.mock("@/hooks/use-group", () => ({
@@ -104,11 +107,15 @@ jest.mock("posthog-js/react", () => ({
 
 jest.mock("framer-motion", () => {
   return {
-    AnimatePresence: ({ children }: { children: any }) => <>{children}</>,
+    AnimatePresence: ({ children }: { children: React.ReactNode }) => (
+      <>{children}</>
+    ),
     motion: new Proxy(
       {},
       {
-        get: () => (props: any) => <div {...props} />,
+        get: () => (props: React.HTMLAttributes<HTMLDivElement>) => (
+          <div {...props} />
+        ),
       }
     ),
     useReducedMotion: () => true,

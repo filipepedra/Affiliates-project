@@ -1,10 +1,5 @@
 import { formatCurrency } from "@/lib/utils";
-import {
-  format,
-  subMonths,
-  parseISO,
-  startOfMonth,
-} from "date-fns";
+import { format, parseISO, startOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Bar, BarChart, XAxis, Cell } from "recharts";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -16,8 +11,8 @@ import {
 import { useEffect, useState } from "react";
 
 interface MonthlyAnalysisProps {
-  expenses: { 
-    date: Date | string; 
+  expenses: {
+    date: Date | string;
     total: number | { amount: number };
     label?: string; // Label do mês vindo do backend
   }[];
@@ -38,22 +33,26 @@ function getLastXMonthsExpenses(
   months: number
 ) {
   // O backend já retorna os dados agrupados pelos períodos customizados com o label correto
-  return expenses.map(expense => {
+  const relevantExpenses = months > 0 ? expenses.slice(-months) : expenses;
+
+  return relevantExpenses.map(expense => {
     const total =
       typeof expense.total === "number"
         ? expense.total
         : expense.total.amount || 0;
-    
+
     // Usar o label do backend se disponível, caso contrário calcular
     let monthLabel: string;
     if (expense.label) {
       monthLabel = expense.label;
     } else {
       const expenseDate =
-        typeof expense.date === "string" ? parseISO(expense.date) : expense.date;
+        typeof expense.date === "string"
+          ? parseISO(expense.date)
+          : expense.date;
       monthLabel = format(startOfMonth(expenseDate), "MMMM", { locale: ptBR });
     }
-    
+
     return {
       month: monthLabel,
       total,

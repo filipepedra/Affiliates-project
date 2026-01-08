@@ -36,8 +36,6 @@
 - Prisma helpers (`npm run db:generate`, `db:push`, `db:reset`, `db:studio`, `db:deploy`) and data scripts (`npm run db:dump-restore-local`, `sync:user`, `logdev`, etc.) belong to `scripts/`; run them with their descriptive names when updating the database layer.
 - Useful scripts:
   - `npm run sync:user <user-id-or-email>` full user sync (consents, accounts, cards, transactions, unified).
-  - `npm run sync:consents <email>` sync user consents; `npm run consents:revoke-unhealthy <email>` check consent health.
-  - `npm run mcc:categorize` categorize MCC codes; `npm run db:status` check DB status.
 
 ## Coding Style & Naming Conventions
 
@@ -111,16 +109,16 @@
   - Avoid caching personalized/authenticated API responses by default.
   - Verify behavior in a production build if the change is cache/offline-sensitive.
 
+## Agent Interaction
+
+- **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$mermaid-diagram`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
+
 ## Commit & Pull Request Guidelines
 
 - Never run commits without explicit permission from the user in the current session. Always confirm with the user before executing `git commit`, even if the command was approved earlier.
 - Commits follow short action phrases—past history shows verbs like `sync`, `add`, `update`, `remove` (e.g., `sync user data script`). Match that tone and keep the subject line to ~50 chars.
 - Pull requests should include a clear summary, linked issue or Jira reference when applicable, and a short testing list (commands run locally).
 - Attach screenshots or recordings only when UI changes require validation; mention backend migrations or script runs in the description so reviewers can reproduce.
-
-## Using MCPs
-
-- When using Neon MCP, the project ID is bold-meadow-81105506, the project is teller-open-banking, and the production database/branch is main. Use this information for connections, commands, and environment descriptions related to Neon operations.
 
 ## Plans
 
@@ -134,6 +132,7 @@
 - If there is no suitable project component, use **shadcn/ui** components. Only use components from other libraries if the developer explicitly asks.
 - When creating a new component, add its description to `docs/frontend/components.md` following the existing format.
 - Style using **Tailwind classes** directly in JSX/TSX (avoid ad-hoc CSS outside the project’s conventions).
+- Add PostHog events for meaningful user actions; use centralized event/property names and include necessary properties.
 - Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
 - For frontend animations, use `framer-motion` library to maintain consistency.
 - Any UI implementation must be validated using $browser. Check basic responsiveness and the main flow.

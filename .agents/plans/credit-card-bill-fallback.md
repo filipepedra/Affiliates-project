@@ -38,10 +38,10 @@ Daily sync lives in `src/lib/cron-sync.ts`. Credit card logic currently: fetch b
 
 Describe edits concretely so a new contributor can follow:
 
-1) Update `src/lib/cron-sync.ts` credit card sync block: after filtering `transactions-current`, if no new transactions are found, fetch transactions for relevant bills using `creditCardsApi.getBillTransactions` (prefer the freshly fetched `creditCardBillsData` list; fall back to the existing `billIds` if needed). Combine results and filter by `lastTransactionUpdate` the same way.
-2) Reuse existing mapping logic to build `openFinanceCreditCardTransactions`; ensure `billId` is set from the bill being fetched and `billIdPlaceholder` remains populated. Deduplicate by `transactionId` before insert to avoid duplicates across multiple bills.
-3) Keep logging explicit: note when the fallback path is used and how many transactions were ingested.
-4) Maintain updates to `lastTransactionUpdate` when any transactions (either path) are inserted. Keep the non-transaction path logging if still zero after fallback.
+1. Update `src/lib/cron-sync.ts` credit card sync block: after filtering `transactions-current`, if no new transactions are found, fetch transactions for relevant bills using `creditCardsApi.getBillTransactions` (prefer the freshly fetched `creditCardBillsData` list; fall back to the existing `billIds` if needed). Combine results and filter by `lastTransactionUpdate` the same way.
+2. Reuse existing mapping logic to build `openFinanceCreditCardTransactions`; ensure `billId` is set from the bill being fetched and `billIdPlaceholder` remains populated. Deduplicate by `transactionId` before insert to avoid duplicates across multiple bills.
+3. Keep logging explicit: note when the fallback path is used and how many transactions were ingested.
+4. Maintain updates to `lastTransactionUpdate` when any transactions (either path) are inserted. Keep the non-transaction path logging if still zero after fallback.
 
 ## Concrete Steps
 

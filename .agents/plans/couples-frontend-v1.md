@@ -19,7 +19,7 @@ After this work, a user can start the couples expense splitting flow from the ho
 ## Surprises & Discoveries
 
 No surprises recorded yet.
- 
+
 - Observation: Attempting to split a transaction already split in another group returns 409 and surfaces the “Não foi possível dividir” toast; selection stays intact.
   Evidence: Network request POST /api/transaction-splits failed with 409 during MCP testing.
 
@@ -60,6 +60,7 @@ This repository is a Next.js (App Router) app with React 18, TypeScript, and Pri
 "Unified transactions" are unified banking transactions stored in the database and served by src/app/api/unified-transactions/route.ts and the logic in src/lib/unified-transactions.ts. A "drawer" is the shadcn/ui sliding panel component (src/components/ui/drawer.tsx). Existing shadcn components live in src/components/ui and must be used without editing shared base components. The home avatar menu lives in src/components/user-nav.tsx.
 
 The screens to implement are:
+
 - /dividir-gastos (list of the user's groups with Figma empty state).
 - /dividir-gastos/[groupId]/gastos (list of group splits and a drawer for selecting eligible transactions, with a success state).
 
@@ -127,7 +128,7 @@ PostHog is already configured via provider and must remain disabled in developme
 
 ### Sentry
 
-Sentry is already configured for Next.js in this repo (sentry.*.config.ts). Do not add new global boundaries. For this flow, only capture unexpected errors during critical actions (loading eligible transactions, creating a split, undoing a split) using captureException with minimal context. The context must include only the action (for example, "create_split"), the HTTP status when available, and the selected count. Do not attach transaction ids, names, emails, or full payloads. Expected errors (such as validation 400s) should be shown to the user via toast without additional capture, unless they happen unexpectedly (status 500 or unclassified error).
+Sentry is already configured for Next.js in this repo (sentry.\*.config.ts). Do not add new global boundaries. For this flow, only capture unexpected errors during critical actions (loading eligible transactions, creating a split, undoing a split) using captureException with minimal context. The context must include only the action (for example, "create_split"), the HTTP status when available, and the selected count. Do not attach transaction ids, names, emails, or full payloads. Expected errors (such as validation 400s) should be shown to the user via toast without additional capture, unless they happen unexpectedly (status 500 or unclassified error).
 
 ## Plan of Work
 
@@ -143,18 +144,18 @@ Finally, add the "Dividir gastos" item to the avatar menu in src/components/user
 
 Work in `<repo_root>/couples-v1`.
 
-1) Update the /api/unified-transactions backend to support days and eligibleOnly.
+1. Update the /api/unified-transactions backend to support days and eligibleOnly.
    - Edit src/lib/unified-transactions.ts to:
      - Extend UnifiedTransactionsQueryParams and parseUnifiedTransactionsQuery to accept days (positive integer) and eligibleOnly (boolean).
      - Apply date and eligibility filters only when view=transactions.
      - Return 400 when eligibleOnly=1 without type=DEBITO.
    - Edit src/app/api/unified-transactions/route.ts to pass the new parameters through.
-   - Add unit tests in src/lib/__tests__/unified-transactions-query.test.ts (or another appropriate file) covering:
+   - Add unit tests in src/lib/**tests**/unified-transactions-query.test.ts (or another appropriate file) covering:
      - eligibleOnly without type returns error.
      - invalid days returns error.
      - view=transactions with valid days/eligibleOnly applies filters.
 
-2) Add API wrappers and hooks.
+2. Add API wrappers and hooks.
    - In src/lib/api.ts, add functions: getGroups, getGroup, getTransactionSplits, createTransactionSplit, deleteTransactionSplit, getEligibleUnifiedTransactions.
    - In src/hooks, add:
      - useGroups
@@ -165,31 +166,31 @@ Work in `<repo_root>/couples-v1`.
      - useEligibleUnifiedTransactions
    - Ensure cache invalidation via React Query after create/delete.
 
-3) Map group icons.
+3. Map group icons.
    - Create src/lib/expense-splitting/group-icons.ts with a string -> Lucide icon map and Users fallback.
    - Proposed short map: home, heart, users, baby, pet, travel, food, shopping, car, plane.
 
-4) Implement /dividir-gastos.
+4. Implement /dividir-gastos.
    - Create src/app/dividir-gastos/page.tsx.
    - Render group list and Figma empty state.
    - Each group links to /dividir-gastos/[groupId]/gastos.
 
-5) Implement /dividir-gastos/[groupId]/gastos.
+5. Implement /dividir-gastos/[groupId]/gastos.
    - Create src/app/dividir-gastos/[groupId]/gastos/page.tsx.
    - Fetch group data to display name and members.
    - Fetch splits and render cards/rows per Figma, including an Undo action with AlertDialog.
    - Implement the "Adicionar gastos" drawer with eligible transactions (last 30 days), checkbox multi-select, and "Dividir selecionados".
    - On success, show the success drawer state per Figma, no CTA; close by clicking outside.
 
-6) Integrate home menu.
+6. Integrate home menu.
    - Edit src/components/user-nav.tsx to add the "Dividir gastos" item.
 
-7) Analytics.
+7. Analytics.
    - Create a constants file (example: src/lib/analytics/expense-splitting-events.ts) with event names and properties.
    - Minimum events: open drawer, confirm split (success/failure), undo split.
    - Use trackEvent for Segment and usePostHog for PostHog; avoid PII.
 
-8) Manual verification and tests.
+8. Manual verification and tests.
    - Run typecheck and lint.
    - Start the app and validate the UI flow.
 
@@ -199,7 +200,7 @@ Start the server and validate the end-to-end behavior.
 
 - Run:
 
-    npm run dev
+  npm run dev
 
 - Visit http://localhost:3000/ and open the avatar menu. Expected: "Dividir gastos" appears and navigates to /dividir-gastos.
 - In /dividir-gastos:
@@ -215,19 +216,19 @@ Tests and quality:
 
 - Run:
 
-    npx tsc --noEmit
+  npx tsc --noEmit
 
   Expected: no TypeScript errors.
 
 - Run:
 
-    npm run lint
+  npm run lint
 
   Expected: no lint errors.
 
 - Run relevant unit tests (if added):
 
-    npm run test
+  npm run test
 
   Expected: all tests pass; the new query test should fail before the change and pass after.
 
@@ -239,21 +240,23 @@ Changes are additive and safe to reapply. If a step fails, reopen the specific f
 
 Expected manual validation call:
 
-  GET /api/unified-transactions?view=transactions&type=DEBITO&days=30&eligibleOnly=1
+GET /api/unified-transactions?view=transactions&type=DEBITO&days=30&eligibleOnly=1
 
 Expected response shape:
 
-  { success: true, data: { transactions: [ ... ], totalTransactions: N }, view: "transactions" }
+{ success: true, data: { transactions: [ ... ], totalTransactions: N }, view: "transactions" }
 
 ## Interfaces and Dependencies
 
 Backend:
+
 - In src/lib/unified-transactions.ts, maintain and extend:
   - parseUnifiedTransactionsQuery(searchParams): must accept days (number) and eligibleOnly (boolean).
   - fetchUnifiedTransactions({ userId, creditDebitType, category, view, limit, days, eligibleOnly }): must apply filters when view=transactions.
 - In src/app/api/unified-transactions/route.ts, pass days and eligibleOnly to fetchUnifiedTransactions and return 400 when validation fails.
 
 Frontend:
+
 - In src/lib/api.ts, expose functions:
   - getGroups(): Promise<Group[]>
   - getGroup(groupId: string): Promise<Group>
@@ -265,10 +268,12 @@ Frontend:
 - In src/hooks, expose hooks that wrap React Query and cache invalidation.
 
 UI:
+
 - Use existing shadcn components in src/components/ui: Button, Card, Drawer, Checkbox, Separator, AlertDialog, Skeleton, Badge.
 - Do not edit base components in src/components; create feature-specific components in new folders if needed.
 
 Analytics:
+
 - Centralize event names and properties in a dedicated file and reuse in the UI.
 - Avoid sending emails, sensitive ids, or detailed transaction data. Use counts and flags.
 

@@ -84,7 +84,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
       const CATEGORY_UPDATE_CONCURRENCY = 3;
       const categories = Array.from(updatesByCategory.entries());
       let updated = 0;
-      
+
       for (let i = 0; i < categories.length; i += CATEGORY_UPDATE_CONCURRENCY) {
         const batch = categories.slice(i, i + CATEGORY_UPDATE_CONCURRENCY);
         await Promise.all(

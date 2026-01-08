@@ -93,5 +93,5 @@ import { Layout } from "@/components/layout";
 
 <Layout showTellerButton={false}>
   <p>Conteúdo principal da tela.</p>
-</Layout>
+</Layout>;
 ```

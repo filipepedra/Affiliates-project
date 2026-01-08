@@ -18,7 +18,6 @@ import {
 import { ChevronsUpDown, X, Users } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { subMonths, startOfMonth, isSameMonth } from "date-fns";
 import {
   useUnifiedTransactions,
   useUnifiedTransactionsForMonth,
@@ -408,330 +407,338 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   return (
     <SplitModeContext.Provider value={splitModeContextValue}>
       <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <Drawer>
-          <DrawerTrigger asChild>
-            <div className="flex items-center gap-1 cursor-pointer">
-              <h1 className="text-3xl font-semibold tracking-tight">
-                {currentView === "financas"
-                  ? "Gastos"
-                  : currentView === "cartoes"
-                    ? "Cartões"
-                    : currentView === "contas"
-                      ? "Contas"
-                      : currentView === "ganhos"
-                        ? "Entradas"
-                        : "Resultado"}
-              </h1>
-              <ChevronsUpDown className="h-6 w-6 text-black" strokeWidth={3} />
-            </div>
-          </DrawerTrigger>
-          <DrawerContent>
-            <div className="flex flex-col items-center justify-center h-full py-8 space-y-6">
-              {currentView !== "financas" && (
-                <DrawerClose asChild>
-                  <button
-                    className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("financas")}
-                  >
-                    Gastos
-                  </button>
-                </DrawerClose>
-              )}
-              {currentView !== "ganhos" && (
-                <DrawerClose asChild>
-                  <button
-                    className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("ganhos")}
-                  >
-                    Entradas
-                  </button>
-                </DrawerClose>
-              )}
-              {currentView !== "resultado" && (
-                <DrawerClose asChild>
-                  <button
-                    className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("resultado")}
-                  >
-                    Resultado
-                  </button>
-                </DrawerClose>
-              )}
-              {currentView !== "cartoes" && (
-                <DrawerClose asChild>
-                  <button
-                    className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("cartoes")}
-                  >
-                    Cartões
-                  </button>
-                </DrawerClose>
-              )}
-              {currentView !== "contas" && (
-                <DrawerClose asChild>
-                  <button
-                    className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                    onClick={() => handleViewChange("contas")}
-                  >
-                    Contas
-                  </button>
-                </DrawerClose>
-              )}
-            </div>
-          </DrawerContent>
-        </Drawer>
-      </div>
-
-      {currentView === "financas" && (
-        <SplitModeToggle value={splitMode} onChange={handleSplitModeChange} />
-      )}
-
-      {currentView === "financas" && selectedExpenseCategory && (
-        <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
-          <div className="flex items-center gap-4">
-            <div
-              className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
-              style={{
-                backgroundColor: getCategoryColors(selectedExpenseCategory)
-                  .backgroundColor,
-              }}
-            >
-              {React.createElement(getCategoryIcon(selectedExpenseCategory), {
-                size: 24,
-                weight: "regular",
-                className: "text-black",
-              })}
-            </div>
-            <p className="font-semibold text-lg text-black">
-              {selectedExpenseCategory}
-            </p>
-          </div>
-          <button
-            onClick={() => handleExpenseCategoryClick(selectedExpenseCategory)}
-            className="p-2 hover:bg-gray-100 rounded-full transition-colors"
-            aria-label="Voltar para categorias"
-          >
-            <X className="h-6 w-6 text-black" />
-          </button>
+        <div className="flex items-center justify-between">
+          <Drawer>
+            <DrawerTrigger asChild>
+              <div className="flex items-center gap-1 cursor-pointer">
+                <h1 className="text-3xl font-semibold tracking-tight">
+                  {currentView === "financas"
+                    ? "Gastos"
+                    : currentView === "cartoes"
+                      ? "Cartões"
+                      : currentView === "contas"
+                        ? "Contas"
+                        : currentView === "ganhos"
+                          ? "Entradas"
+                          : "Resultado"}
+                </h1>
+                <ChevronsUpDown
+                  className="h-6 w-6 text-black"
+                  strokeWidth={3}
+                />
+              </div>
+            </DrawerTrigger>
+            <DrawerContent>
+              <div className="flex flex-col items-center justify-center h-full py-8 space-y-6">
+                {currentView !== "financas" && (
+                  <DrawerClose asChild>
+                    <button
+                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      onClick={() => handleViewChange("financas")}
+                    >
+                      Gastos
+                    </button>
+                  </DrawerClose>
+                )}
+                {currentView !== "ganhos" && (
+                  <DrawerClose asChild>
+                    <button
+                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      onClick={() => handleViewChange("ganhos")}
+                    >
+                      Entradas
+                    </button>
+                  </DrawerClose>
+                )}
+                {currentView !== "resultado" && (
+                  <DrawerClose asChild>
+                    <button
+                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      onClick={() => handleViewChange("resultado")}
+                    >
+                      Resultado
+                    </button>
+                  </DrawerClose>
+                )}
+                {currentView !== "cartoes" && (
+                  <DrawerClose asChild>
+                    <button
+                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      onClick={() => handleViewChange("cartoes")}
+                    >
+                      Cartões
+                    </button>
+                  </DrawerClose>
+                )}
+                {currentView !== "contas" && (
+                  <DrawerClose asChild>
+                    <button
+                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
+                      onClick={() => handleViewChange("contas")}
+                    >
+                      Contas
+                    </button>
+                  </DrawerClose>
+                )}
+              </div>
+            </DrawerContent>
+          </Drawer>
         </div>
-      )}
 
-      {currentView === "ganhos" && selectedIncomeCategory && (
-        <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
-          <div className="flex items-center gap-4">
-            <div
-              className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
-              style={{
-                backgroundColor: getCategoryColors(selectedIncomeCategory)
-                  .backgroundColor,
-              }}
+        {currentView === "financas" && (
+          <SplitModeToggle value={splitMode} onChange={handleSplitModeChange} />
+        )}
+
+        {currentView === "financas" && selectedExpenseCategory && (
+          <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
+            <div className="flex items-center gap-4">
+              <div
+                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
+                style={{
+                  backgroundColor: getCategoryColors(selectedExpenseCategory)
+                    .backgroundColor,
+                }}
+              >
+                {React.createElement(getCategoryIcon(selectedExpenseCategory), {
+                  size: 24,
+                  weight: "regular",
+                  className: "text-black",
+                })}
+              </div>
+              <p className="font-semibold text-lg text-black">
+                {selectedExpenseCategory}
+              </p>
+            </div>
+            <button
+              onClick={() =>
+                handleExpenseCategoryClick(selectedExpenseCategory)
+              }
+              className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              aria-label="Voltar para categorias"
             >
-              {React.createElement(getCategoryIcon(selectedIncomeCategory), {
-                size: 24,
-                weight: "regular",
-                className: "text-black",
-              })}
-            </div>
-            <p className="font-semibold text-lg text-black">
-              {selectedIncomeCategory}
-            </p>
+              <X className="h-6 w-6 text-black" />
+            </button>
           </div>
-          <button
-            onClick={() => handleIncomeCategoryClick(selectedIncomeCategory)}
-            className="p-2 hover:bg-gray-100 rounded-full transition-colors"
-            aria-label="Voltar para categorias"
-          >
-            <X className="h-6 w-6 text-black" />
-          </button>
-        </div>
-      )}
+        )}
 
-      {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
-        <Progress value={progress} className="w-full" />
-      )}
-
-      {currentView === "financas" ? (
-        <>
-          {shouldShowSplitLoadingSkeleton ? (
-            <div className="space-y-4">
-              <Skeleton className="h-72 w-full rounded-lg" />
+        {currentView === "ganhos" && selectedIncomeCategory && (
+          <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
+            <div className="flex items-center gap-4">
+              <div
+                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
+                style={{
+                  backgroundColor: getCategoryColors(selectedIncomeCategory)
+                    .backgroundColor,
+                }}
+              >
+                {React.createElement(getCategoryIcon(selectedIncomeCategory), {
+                  size: 24,
+                  weight: "regular",
+                  className: "text-black",
+                })}
+              </div>
+              <p className="font-semibold text-lg text-black">
+                {selectedIncomeCategory}
+              </p>
             </div>
-          ) : shouldShowSplitEmptyState ? (
-            splitEmptyState
-          ) : (
-            hasExpenseChartData && (
-              <MonthlyAnalysis
-                expenses={
-                  selectedExpenseCategory
-                    ? expenseCategoryMonthlyData
-                    : expenseChartData
-                }
-                selectedMonth={expenseMonthIndex}
-                onMonthSelect={monthIndex => setSelectedExpenseMonth(monthIndex)}
-                categoryMonthlyAverage={
-                  selectedExpenseCategory ? expenseCategoryAvg : undefined
-                }
-                categoryMonthTotal={
-                  selectedExpenseCategory ? expenseCategoryMonthTotal : undefined
-                }
-                selectedCategoryColor={expenseCategoryColors?.progressColor}
-              />
-            )
-          )}
+            <button
+              onClick={() => handleIncomeCategoryClick(selectedIncomeCategory)}
+              className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+              aria-label="Voltar para categorias"
+            >
+              <X className="h-6 w-6 text-black" />
+            </button>
+          </div>
+        )}
 
-          <div className="space-y-4">
+        {(isSyncingTransactions || isSyncingCreditCardTransactions) && (
+          <Progress value={progress} className="w-full" />
+        )}
+
+        {currentView === "financas" ? (
+          <>
             {shouldShowSplitLoadingSkeleton ? (
-              <>
-                <Skeleton className="h-12 w-full rounded-lg" />
-                <Skeleton className="h-48 w-full rounded-lg" />
-              </>
+              <div className="space-y-4">
+                <Skeleton className="h-72 w-full rounded-lg" />
+              </div>
+            ) : shouldShowSplitEmptyState ? (
+              splitEmptyState
             ) : (
-              !shouldShowSplitEmptyState && (
-                <>
-                  {selectedMonthExpenseTotal === 0 ? (
-                    splitMode !== "mine" ? (
-                      splitEmptyState
-                    ) : (
-                      <div className="flex items-center justify-center py-12">
-                        <p className="text-muted-foreground">
-                          Ainda não há gastos
-                        </p>
-                      </div>
-                    )
-                  ) : (
-                    <CategoryList
-                      categories={selectedExpenseCategories}
-                      type="expenses"
-                      onCategoryClick={handleExpenseCategoryClick}
-                      selectedCategory={selectedExpenseCategory}
-                    />
-                  )}
-                  {selectedExpenseCategory && (
-                    <CategoryTransactionList
-                      transactions={expenseCategoryTransactions}
-                    />
-                  )}
-                </>
+              hasExpenseChartData && (
+                <MonthlyAnalysis
+                  expenses={
+                    selectedExpenseCategory
+                      ? expenseCategoryMonthlyData
+                      : expenseChartData
+                  }
+                  selectedMonth={expenseMonthIndex}
+                  onMonthSelect={monthIndex =>
+                    setSelectedExpenseMonth(monthIndex)
+                  }
+                  categoryMonthlyAverage={
+                    selectedExpenseCategory ? expenseCategoryAvg : undefined
+                  }
+                  categoryMonthTotal={
+                    selectedExpenseCategory
+                      ? expenseCategoryMonthTotal
+                      : undefined
+                  }
+                  selectedCategoryColor={expenseCategoryColors?.progressColor}
+                />
               )
             )}
-          </div>
-        </>
-      ) : currentView === "cartoes" ? (
-        <CreditCardsOverview
-          creditCards={creditCards}
-          isLoadingCreditCards={isLoadingCreditCards}
-        />
-      ) : currentView === "contas" ? (
-        <div className="space-y-6">
-          <div className="rounded-lg border p-6">
-            <div className="flex items-center justify-center relative mb-6">
-              <div className="flex flex-col items-center">
-                <span className="text-lg font-normal pt-2">Saldo total</span>
-                <span className="text-3xl font-bold">
-                  R${" "}
-                  {accounts
-                    .reduce(
-                      (acc, account) => acc + account.balance.available,
-                      0
-                    )
-                    .toLocaleString("pt-BR", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                </span>
-              </div>
-            </div>
 
             <div className="space-y-4">
-              {accounts.map(account => (
-                <div
-                  key={account.id}
-                  className="flex items-center justify-between rounded-lg border p-4 bg-white max-w-[400px] mx-auto"
-                >
-                  <div className="flex items-center space-x-4">
-                    <BankLogo
-                      logo={account.organization.logo || undefined}
-                      name={account.bankName.shortName}
-                      size="lg"
-                    />
-                    <div>
-                      <p className="font-medium">{account.bankName.longName}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {account.branch.code} •{" "}
-                        {account.branch.number.replace(/^0+/, "")}
+              {shouldShowSplitLoadingSkeleton ? (
+                <>
+                  <Skeleton className="h-12 w-full rounded-lg" />
+                  <Skeleton className="h-48 w-full rounded-lg" />
+                </>
+              ) : (
+                !shouldShowSplitEmptyState && (
+                  <>
+                    {selectedMonthExpenseTotal === 0 ? (
+                      splitMode !== "mine" ? (
+                        splitEmptyState
+                      ) : (
+                        <div className="flex items-center justify-center py-12">
+                          <p className="text-muted-foreground">
+                            Ainda não há gastos
+                          </p>
+                        </div>
+                      )
+                    ) : (
+                      <CategoryList
+                        categories={selectedExpenseCategories}
+                        type="expenses"
+                        onCategoryClick={handleExpenseCategoryClick}
+                        selectedCategory={selectedExpenseCategory}
+                      />
+                    )}
+                    {selectedExpenseCategory && (
+                      <CategoryTransactionList
+                        transactions={expenseCategoryTransactions}
+                      />
+                    )}
+                  </>
+                )
+              )}
+            </div>
+          </>
+        ) : currentView === "cartoes" ? (
+          <CreditCardsOverview
+            creditCards={creditCards}
+            isLoadingCreditCards={isLoadingCreditCards}
+          />
+        ) : currentView === "contas" ? (
+          <div className="space-y-6">
+            <div className="rounded-lg border p-6">
+              <div className="flex items-center justify-center relative mb-6">
+                <div className="flex flex-col items-center">
+                  <span className="text-lg font-normal pt-2">Saldo total</span>
+                  <span className="text-3xl font-bold">
+                    R${" "}
+                    {accounts
+                      .reduce(
+                        (acc, account) => acc + account.balance.available,
+                        0
+                      )
+                      .toLocaleString("pt-BR", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {accounts.map(account => (
+                  <div
+                    key={account.id}
+                    className="flex items-center justify-between rounded-lg border p-4 bg-white max-w-[400px] mx-auto"
+                  >
+                    <div className="flex items-center space-x-4">
+                      <BankLogo
+                        logo={account.organization.logo || undefined}
+                        name={account.bankName.shortName}
+                        size="lg"
+                      />
+                      <div>
+                        <p className="font-medium">
+                          {account.bankName.longName}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {account.branch.code} •{" "}
+                          {account.branch.number.replace(/^0+/, "")}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-medium">
+                        R${" "}
+                        {account.balance.available.toLocaleString("pt-BR", {
+                          minimumFractionDigits: 2,
+                        })}
                       </p>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="font-medium">
-                      R${" "}
-                      {account.balance.available.toLocaleString("pt-BR", {
-                        minimumFractionDigits: 2,
-                      })}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <RecentTransactionsList transactions={allTransactions} />
-        </div>
-      ) : currentView === "ganhos" ? (
-        <>
-          {(selectedIncomeCategory
-            ? incomeCategoryMonthlyData.length > 0
-            : incomeChartData.length > 0) && (
-            <MonthlyAnalysis
-              expenses={
-                selectedIncomeCategory
-                  ? incomeCategoryMonthlyData
-                  : incomeChartData
-              }
-              type="gains"
-              selectedMonth={incomeMonthIndex}
-              onMonthSelect={monthIndex => setSelectedIncomeMonth(monthIndex)}
-              categoryMonthlyAverage={
-                selectedIncomeCategory ? incomeCategoryAvg : undefined
-              }
-              categoryMonthTotal={
-                selectedIncomeCategory ? incomeCategoryMonthTotal : undefined
-              }
-              selectedCategoryColor={incomeCategoryColors?.progressColor}
-            />
-          )}
-
-          <div className="space-y-4">
-            {selectedMonthIncomeTotal === 0 ? (
-              <div className="flex items-center justify-center py-12">
-                <p className="text-muted-foreground">Ainda não há entradas</p>
+                ))}
               </div>
-            ) : (
-              <CategoryList
-                categories={selectedIncomeCategories}
-                type="income"
-                onCategoryClick={handleIncomeCategoryClick}
-                selectedCategory={selectedIncomeCategory}
-              />
-            )}
-            {selectedIncomeCategory && (
-              <CategoryTransactionList
-                transactions={incomeCategoryTransactions}
-              />
-            )}
+            </div>
+
+            <RecentTransactionsList transactions={allTransactions} />
           </div>
-        </>
-      ) : currentView === "resultado" ? (
-        <>
-          {monthlyResults.length > 0 && (
-            <MonthlyAnalysis
-              expenses={monthlyResults}
-              type="result"
-            />
-          )}
-        </>
-      ) : null}
+        ) : currentView === "ganhos" ? (
+          <>
+            {(selectedIncomeCategory
+              ? incomeCategoryMonthlyData.length > 0
+              : incomeChartData.length > 0) && (
+              <MonthlyAnalysis
+                expenses={
+                  selectedIncomeCategory
+                    ? incomeCategoryMonthlyData
+                    : incomeChartData
+                }
+                type="gains"
+                selectedMonth={incomeMonthIndex}
+                onMonthSelect={monthIndex => setSelectedIncomeMonth(monthIndex)}
+                categoryMonthlyAverage={
+                  selectedIncomeCategory ? incomeCategoryAvg : undefined
+                }
+                categoryMonthTotal={
+                  selectedIncomeCategory ? incomeCategoryMonthTotal : undefined
+                }
+                selectedCategoryColor={incomeCategoryColors?.progressColor}
+              />
+            )}
+
+            <div className="space-y-4">
+              {selectedMonthIncomeTotal === 0 ? (
+                <div className="flex items-center justify-center py-12">
+                  <p className="text-muted-foreground">Ainda não há entradas</p>
+                </div>
+              ) : (
+                <CategoryList
+                  categories={selectedIncomeCategories}
+                  type="income"
+                  onCategoryClick={handleIncomeCategoryClick}
+                  selectedCategory={selectedIncomeCategory}
+                />
+              )}
+              {selectedIncomeCategory && (
+                <CategoryTransactionList
+                  transactions={incomeCategoryTransactions}
+                />
+              )}
+            </div>
+          </>
+        ) : currentView === "resultado" ? (
+          <>
+            {monthlyResults.length > 0 && (
+              <MonthlyAnalysis expenses={monthlyResults} type="result" />
+            )}
+          </>
+        ) : null}
       </div>
     </SplitModeContext.Provider>
   );

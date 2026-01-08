@@ -15,10 +15,7 @@ jest.mock("@/open-finance/api", () => {
     creditCardsApi,
   };
 });
-const {
-  accountsApi: mockAccountsApi,
-  creditCardsApi: mockCreditCardsApi,
-} = jest.requireMock("@/open-finance/api");
+const { accountsApi: mockAccountsApi } = jest.requireMock("@/open-finance/api");
 
 jest.mock("../sync-new-unified-transactions", () => {
   return {
@@ -49,8 +46,6 @@ jest.mock("@/open-finance/openFinanceTokenManager", () => {
     },
   };
 });
-const { openFinanceTokenManager } = jest.requireMock("@/open-finance/openFinanceTokenManager");
-
 jest.mock("../prisma", () => {
   const findMany = jest.fn();
   const createTransactionMany = jest.fn();
@@ -81,17 +76,16 @@ type SyncAccount = {
 };
 
 describe("performDailyTransactionSync", () => {
-  const transactionsByAccount: Record<string, Array<Record<string, unknown>>> = {
-    "account-old": [
-      buildTransaction("old-1", "2025-02-05T00:00:00.000Z"),
-    ],
+  const transactionsByAccount: Record<
+    string,
+    Array<Record<string, unknown>>
+  > = {
+    "account-old": [buildTransaction("old-1", "2025-02-05T00:00:00.000Z")],
     "account-new": [
       buildTransaction("new-1", "2025-02-02T00:00:00.000Z"),
       buildTransaction("new-latest", "2025-02-20T00:00:00.000Z"),
     ],
-    "account-null": [
-      buildTransaction("null-1", "2025-02-18T00:00:00.000Z"),
-    ],
+    "account-null": [buildTransaction("null-1", "2025-02-18T00:00:00.000Z")],
   };
 
   beforeEach(() => {
@@ -116,7 +110,11 @@ describe("performDailyTransactionSync", () => {
                 new Date("2025-02-01T00:00:00Z"),
                 new Date("2025-02-01T00:00:00Z")
               ),
-              createAccount("account-null", null, new Date("2025-01-01T00:00:00Z")),
+              createAccount(
+                "account-null",
+                null,
+                new Date("2025-01-01T00:00:00Z")
+              ),
             ],
             creditCards: [],
           },
@@ -132,7 +130,7 @@ describe("performDailyTransactionSync", () => {
     prisma.unifiedTransactions.groupBy.mockResolvedValue([]);
 
     mockAccountsApi.getTransactionsCurrent.mockImplementation(
-      (_, accountId: string) =>
+      (_: unknown, accountId: string) =>
         Promise.resolve({ data: transactionsByAccount[accountId] ?? [] })
     );
     mockSyncNewUnified.mockResolvedValue({ totalProcessed: 0 });
@@ -147,23 +145,29 @@ describe("performDailyTransactionSync", () => {
     expect(summary.accounts.successful).toBe(3);
 
     const updates = new Map<string, Record<string, unknown>>();
-    prisma.account.update.mock.calls.forEach(([params]) => {
-      const where = (params as { where: { accountId: string } }).where;
-      updates.set(where.accountId, (params as { data: Record<string, unknown> }).data);
+    prisma.account.update.mock.calls.forEach((call: [unknown]) => {
+      const params = call[0] as {
+        where: { accountId: string };
+        data: Record<string, unknown>;
+      };
+      const where = params.where;
+      updates.set(where.accountId, params.data);
     });
 
-    expect(updates.get("account-old")).not.toHaveProperty("lastTransactionUpdate");
+    expect(updates.get("account-old")).not.toHaveProperty(
+      "lastTransactionUpdate"
+    );
     expect(updates.get("account-old")).toHaveProperty("lastTransactionSync");
 
     expect(updates.get("account-new")).toHaveProperty("lastTransactionUpdate");
-    expect((updates.get("account-new")!.lastTransactionUpdate as Date).toISOString()).toBe(
-      "2025-02-20T00:00:00.000Z"
-    );
+    expect(
+      (updates.get("account-new")!.lastTransactionUpdate as Date).toISOString()
+    ).toBe("2025-02-20T00:00:00.000Z");
 
     expect(updates.get("account-null")).toHaveProperty("lastTransactionUpdate");
-    expect((updates.get("account-null")!.lastTransactionUpdate as Date).toISOString()).toBe(
-      "2025-02-18T00:00:00.000Z"
-    );
+    expect(
+      (updates.get("account-null")!.lastTransactionUpdate as Date).toISOString()
+    ).toBe("2025-02-18T00:00:00.000Z");
   });
 });
 

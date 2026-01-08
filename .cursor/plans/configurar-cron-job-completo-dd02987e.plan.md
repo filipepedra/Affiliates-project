@@ -1,4 +1,5 @@
 <!-- dd02987e-8e49-4cdd-bc14-419fe8fbb56a d05c444c-9dc6-445d-a81d-084f6cf19759 -->
+
 # Configurar Cron Job Completo com Unified Transactions e Categorização
 
 ## Objetivo

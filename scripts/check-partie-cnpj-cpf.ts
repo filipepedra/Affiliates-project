@@ -9,7 +9,7 @@ const prisma = new PrismaClient();
 
 async function checkPartieCnpjCpf() {
   try {
-console.log("🔍 Checking partieCnpjCpf field in UnifiedTransactions...\n");
+    console.log("🔍 Checking partieCnpjCpf field in UnifiedTransactions...\n");
 
     // Verificar se o campo existe no schema
     const sample = await prisma.unifiedTransactions.findFirst({
@@ -48,13 +48,13 @@ console.log("🔍 Checking partieCnpjCpf field in UnifiedTransactions...\n");
       }),
     ]);
 
-console.log("\n📊 Stats:");
-console.log(`   Total transactions: ${total}`);
+    console.log("\n📊 Stats:");
+    console.log(`   Total transactions: ${total}`);
     console.log(`   Com partieCnpjCpf: ${comCnpj}`);
     console.log(`   Sem partieCnpjCpf: ${semCnpj}`);
 
     // Verificar campos do model
-console.log("\n📋 Available fields in Prisma Client:");
+    console.log("\n📋 Available fields in Prisma Client:");
     const allFields = await prisma.unifiedTransactions.findFirst({
       select: {
         id: true,

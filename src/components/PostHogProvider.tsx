@@ -6,8 +6,9 @@ import { useEffect } from "react";
 
 export function PostHogProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    // Disable PostHog in development/localhost
-    if (process.env.NODE_ENV === "development") {
+    const isProduction = process.env.NODE_ENV === "production";
+    // Disable PostHog outside production
+    if (!isProduction) {
       return;
     }
 

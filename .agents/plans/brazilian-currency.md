@@ -57,8 +57,8 @@ Após implementar este plano, o usuário final verá todos os valores em BRL na 
 
 ## Outcomes & Retrospective
 
-- All backend paths now persist `brazilianAmount`, aggregate BRL totals, and expose the converted amount alongside original data; UI components and summaries display BRL and reference the original amount when the currency differs.  
-- Added a reusable backfill script (`scripts/backfill-brazilian-amount.ts`) plus a serializer unit test to guard the new behavior.  
+- All backend paths now persist `brazilianAmount`, aggregate BRL totals, and expose the converted amount alongside original data; UI components and summaries display BRL and reference the original amount when the currency differs.
+- Added a reusable backfill script (`scripts/backfill-brazilian-amount.ts`) plus a serializer unit test to guard the new behavior.
 - Tests (`npm test`) currently fail before our changes because Jest cannot transform the ESM `query-string` dependency (`Unexpected token 'export'`) and a few suites log missing Open Finance credentials; no regressions were introduced here, but the team should decide whether to adjust Jest config or mock that dependency separately.
 
 ## Context and Orientation
@@ -122,7 +122,8 @@ Funções a garantir no final:
     Componentes de UI e funções de análise:
         Todas as somas/médias usam brazilianAmount ?? amount; exibição principal em BRL; valor original apenas em tooltip/detalhe quando currency != "BRL".
 
-Note de manutenção: atualizar `Progress`, `Surprises & Discoveries`, `Decision Log` e `Outcomes & Retrospective` sempre que uma etapa for iniciada/concluída ou decisões mudarem.***
+Note de manutenção: atualizar `Progress`, `Surprises & Discoveries`, `Decision Log` e `Outcomes & Retrospective` sempre que uma etapa for iniciada/concluída ou decisões mudarem.\*\*\*
+
 ## Revision Note
 
 Atualizei o plano para registrar as migrações manuais/backfill necessárias pelo drift local, as mudanças de UI/serializer, o script de backfill e o status dos testes — dessa forma fica claro o estado atual e o caminho para o próximo passo sem depender de contexto externo.

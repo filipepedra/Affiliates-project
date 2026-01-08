@@ -116,22 +116,22 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
       accountId: string;
       userId: string;
       userName: string | null;
-    consentId: string;
-    userClerkId?: string; // For better logging
-    lastTransactionUpdate: Date | null;
+      consentId: string;
+      userClerkId?: string; // For better logging
+      lastTransactionUpdate: Date | null;
       lastTransactionSync: Date | null;
-  }> = [];
+    }> = [];
 
-  const creditCardsToSync: Array<{
-    creditCardAccountId: string;
-    userId: string;
-    userName: string | null;
-    consentId: string;
-    userClerkId?: string; // For better logging
-    lastTransactionUpdate: Date | null;
+    const creditCardsToSync: Array<{
+      creditCardAccountId: string;
+      userId: string;
+      userName: string | null;
+      consentId: string;
+      userClerkId?: string; // For better logging
+      lastTransactionUpdate: Date | null;
       lastTransactionSync: Date | null;
-    billIds: string[];
-  }> = [];
+      billIds: string[];
+    }> = [];
 
     usersWithActiveConsents.forEach(user => {
       user.consents.forEach(consent => {
@@ -143,7 +143,7 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
             consentId: consent.consentId,
             userClerkId: user.clerkId,
             lastTransactionUpdate: account.lastTransactionUpdate,
-                lastTransactionSync: account.lastTransactionSync,
+            lastTransactionSync: account.lastTransactionSync,
           });
         });
         consent.creditCards.forEach(creditCard => {
@@ -154,7 +154,7 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
             consentId: consent.consentId,
             userClerkId: user.clerkId,
             lastTransactionUpdate: creditCard.lastTransactionUpdate,
-                lastTransactionSync: creditCard.lastTransactionSync,
+            lastTransactionSync: creditCard.lastTransactionSync,
             billIds: creditCard.bills.flatMap(bill => bill.billId),
           });
         });
@@ -197,8 +197,7 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
               currency: t.transactionAmount.currency,
               transactionDateTime: t.transactionDateTime,
               creditDebitType: t.creditDebitType,
-              completedAuthorisedPaymentType:
-                t.completedAuthorisedPaymentType,
+              completedAuthorisedPaymentType: t.completedAuthorisedPaymentType,
               type: t.type,
               partieCnpjCpf: t.partieCnpjCpf,
               partiePersonType: t.partiePersonType,
@@ -246,7 +245,11 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
             data: {
               lastTransactionSync: now,
               ...(shouldAdvanceLastTransactionUpdate
-                ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
+                ? {
+                    lastTransactionUpdate: new Date(
+                      latestTransactionDateTimeMs
+                    ),
+                  }
                 : {}),
             },
           });
@@ -458,8 +461,6 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
           }
 
           const now = new Date();
-          const lastTransactionUpdateMs =
-            creditCard.lastTransactionUpdate?.getTime() ?? 0;
           const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
             latestTransactionDateTimeMs,
             creditCard.lastTransactionUpdate
@@ -470,7 +471,11 @@ export async function performDailyTransactionSync(): Promise<SyncSummary> {
             data: {
               lastTransactionSync: now,
               ...(shouldAdvanceLastTransactionUpdate
-                ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
+                ? {
+                    lastTransactionUpdate: new Date(
+                      latestTransactionDateTimeMs
+                    ),
+                  }
                 : {}),
             },
           });

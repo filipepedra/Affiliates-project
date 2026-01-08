@@ -1,7 +1,7 @@
 "use client";
 
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useRef, useMemo, useContext } from "react";
+import { useRef, useMemo } from "react";
 import { format, isSameDay, isValid, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { ArrowDown, ArrowUp, Users } from "lucide-react";
@@ -28,10 +28,7 @@ function getTransactionDate(transaction: CategoryTransaction) {
   return isValid(parsedDate) ? parsedDate : null;
 }
 
-function TransactionItem({
-  transaction,
-  splitInfo,
-}: TransactionItemProps) {
+function TransactionItem({ transaction, splitInfo }: TransactionItemProps) {
   const date = getTransactionDate(transaction);
   const { mode } = useSplitMode();
 

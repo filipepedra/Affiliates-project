@@ -61,9 +61,9 @@ function GroupsPage() {
                     memberCount === 1 ? "membro" : "membros"
                   }`}
                 />
-            </Link>
-          );
-        })}
+              </Link>
+            );
+          })}
         </div>
       )}
     </Layout>

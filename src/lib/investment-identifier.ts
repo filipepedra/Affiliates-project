@@ -53,9 +53,8 @@ function normalizeText(text: string): string {
   }
 
   // Proteção contra ReDoS: limitar tamanho do texto
-  const truncatedText = text.length > MAX_TEXT_LENGTH
-    ? text.substring(0, MAX_TEXT_LENGTH)
-    : text;
+  const truncatedText =
+    text.length > MAX_TEXT_LENGTH ? text.substring(0, MAX_TEXT_LENGTH) : text;
 
   return truncatedText
     .normalize("NFD") // Decompõe caracteres acentuados

@@ -2,10 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Layout } from "@/components/layout";
-import {
-  FinancesView,
-  type FinancesViewHooks,
-} from "@/components/finances/FinancesView";
+import { FinancesView } from "@/components/finances/FinancesView";
 import { useAdminUsers } from "@/hooks/use-admin-users";
 import { useAdminFinancesHooks } from "@/hooks/use-admin-finances-hooks";
 import {

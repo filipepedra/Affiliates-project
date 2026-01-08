@@ -61,7 +61,13 @@ export async function GET(request: NextRequest) {
 
     // Transformar para o formato esperado pelo frontend
     const formattedTransactions = transactions.map(tx => {
-      const txWithNewFields = tx as any; // Type assertion para campos novos
+      const txWithNewFields = tx as typeof tx & {
+        partiePersonType?: string | null;
+        sameHolder?: boolean | null;
+        bankName?: string | null;
+        isBillPayment?: boolean | null;
+        isInvestment?: boolean | null;
+      };
       return {
         id: tx.id,
         // transactionDate já incorpora billPostDate para A_PRAZO

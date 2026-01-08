@@ -617,7 +617,11 @@ function mapAxiosError(error: unknown): ApiError | null {
   if (axios.isAxiosError<ApiErrorResponse>(error)) {
     const message = error.response?.data?.error;
     if (message) {
-      return buildApiError(message, error.response?.data?.code, error.response?.status);
+      return buildApiError(
+        message,
+        error.response?.data?.code,
+        error.response?.status
+      );
     }
   }
   return null;

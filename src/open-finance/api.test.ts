@@ -124,7 +124,9 @@ describe("Open Finance API", () => {
           subtype: "PERSONAL",
           currency: "BRL",
         };
-        mockedAxios.get.mockResolvedValueOnce({ data: { data: mockAccountDetails } });
+        mockedAxios.get.mockResolvedValueOnce({
+          data: { data: mockAccountDetails },
+        });
 
         const result = await accountsApi.getAccountById(
           mockConsentId,
@@ -181,7 +183,9 @@ describe("Open Finance API", () => {
             partieCheckDigit: "6",
           },
         ];
-        mockedAxios.get.mockResolvedValueOnce({ data: { data: mockTransactions, links: {} } });
+        mockedAxios.get.mockResolvedValueOnce({
+          data: { data: mockTransactions, links: {} },
+        });
 
         const result = await accountsApi.getTransactions(
           mockConsentId,

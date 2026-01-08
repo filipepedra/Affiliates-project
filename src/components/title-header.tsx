@@ -7,7 +7,10 @@ type TitleHeaderProps = {
   backButtonFunction?: () => void;
 };
 
-export function TitleHeader({ titleText, backButtonFunction }: TitleHeaderProps) {
+export function TitleHeader({
+  titleText,
+  backButtonFunction,
+}: TitleHeaderProps) {
   return (
     <div className="mt-2 flex items-center gap-3 lg:gap-4">
       {backButtonFunction && (

@@ -10,7 +10,7 @@ jest.mock("@/lib/api", () => ({
 const createTestQueryClient = () =>
   new QueryClient({
     defaultOptions: {
-      queries: { retry: false },
+      queries: { retry: false, retryDelay: 0 },
     },
   });
 
@@ -89,6 +89,7 @@ describe("useUserSplits", () => {
     const { result } = renderHook(() => useUserSplits(6), { wrapper });
 
     await waitFor(() => {
+      expect(result.current.isError).toBe(true);
       expect(result.current.error).toBe(error);
     });
   });

@@ -2,9 +2,9 @@ export interface HasTransactionDateTime {
   transactionDateTime: string | Date;
 }
 
-export function getLatestTransactionTimestampMs<T extends HasTransactionDateTime>(
-  transactions: T[]
-): number {
+export function getLatestTransactionTimestampMs<
+  T extends HasTransactionDateTime,
+>(transactions: T[]): number {
   return transactions.reduce((max, tx) => {
     const time =
       typeof tx.transactionDateTime === "string"

@@ -144,4 +144,3 @@ Se o polling não para, pode haver transações que não estão sendo categoriza
 - ✅ Sem limite de eventos
 - ✅ Retry automático
 - ✅ Dashboard completo
-

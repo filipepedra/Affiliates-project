@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 interface CreditCardNetworkLogoProps {
   network: string;
   size?: "sm" | "md" | "lg";
@@ -7,6 +9,12 @@ const sizeClasses = {
   sm: "h-4 w-8",
   md: "h-5 w-10",
   lg: "h-6 w-12",
+};
+
+const sizePixels = {
+  sm: { width: 32, height: 16 },
+  md: { width: 40, height: 20 },
+  lg: { width: 48, height: 24 },
 };
 
 export function CreditCardNetworkLogo({
@@ -74,10 +82,14 @@ export function CreditCardNetworkLogo({
     return "/credit-card-logos/generic.svg";
   };
 
+  const { width, height } = sizePixels[size];
+
   return (
-    <img
+    <Image
       src={getNetworkLogoPath(network)}
       alt={network}
+      width={width}
+      height={height}
       className={`${sizeClasses[size]} object-contain`}
     />
   );

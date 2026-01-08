@@ -7,11 +7,7 @@ type BoxButtonProps = {
   secondaryText?: string;
 };
 
-export function BoxButton({
-  icon,
-  titleText,
-  secondaryText,
-}: BoxButtonProps) {
+export function BoxButton({ icon, titleText, secondaryText }: BoxButtonProps) {
   return (
     <Card className="transition hover:shadow-md">
       <CardContent className="flex items-center gap-4 py-6">

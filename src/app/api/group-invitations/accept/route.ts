@@ -41,9 +41,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (
-    invitation.email.toLowerCase() !== user.email.toLowerCase()
-  ) {
+  if (invitation.email.toLowerCase() !== user.email.toLowerCase()) {
     return NextResponse.json(
       { success: false, error: "Convite inválido para este usuário" },
       { status: 403 }

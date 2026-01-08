@@ -25,10 +25,22 @@ const {
       return EMPTY_UNIFIED_TRANSACTIONS_SUMMARY;
     }
 
-    return getAdminUnifiedTransactionsSummary({
+    const summary = await getAdminUnifiedTransactionsSummary({
       userId,
       type: creditDebitType,
     });
+
+    return {
+      ...summary,
+      monthlyTotals: summary.monthlyTotals.map(item => ({
+        ...item,
+        label: item.month,
+      })),
+      categoriesByMonth: summary.categoriesByMonth.map(item => ({
+        ...item,
+        label: item.month,
+      })),
+    };
   },
 });
 

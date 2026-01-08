@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/prisma";
 
 async function main() {
-console.log("🔄 Starting backfill of brazilianAmount in UnifiedTransactions...");
+  console.log(
+    "🔄 Starting backfill of brazilianAmount in UnifiedTransactions..."
+  );
   const batchSize = 500;
   let lastCursor: { createdAt: Date; transactionId: string } | undefined;
   let lastAccountCursor: { createdAt: Date; transactionId: string } | undefined;
@@ -21,10 +23,7 @@ console.log("🔄 Starting backfill of brazilianAmount in UnifiedTransactions...
             ],
           }
         : undefined,
-      orderBy: [
-        { createdAt: "asc" },
-        { transactionId: "asc" },
-      ],
+      orderBy: [{ createdAt: "asc" }, { transactionId: "asc" }],
       take: batchSize,
       select: {
         transactionId: true,
@@ -69,10 +68,7 @@ console.log("🔄 Starting backfill of brazilianAmount in UnifiedTransactions...
             ],
           }
         : undefined,
-      orderBy: [
-        { createdAt: "asc" },
-        { transactionId: "asc" },
-      ],
+      orderBy: [{ createdAt: "asc" }, { transactionId: "asc" }],
       take: batchSize,
       select: {
         transactionId: true,

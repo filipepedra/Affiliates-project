@@ -1,5 +1,5 @@
-import { NextResponse } from 'next/server';
-import { requestConsentToken } from '@/open-finance/tokenManager';
+import { NextResponse } from "next/server";
+import { requestConsentToken } from "@/open-finance/tokenManager";
 
 /**
  * POST /api/open-finance/consent-token
@@ -13,14 +13,17 @@ import { requestConsentToken } from '@/open-finance/tokenManager';
 export async function POST() {
   try {
     // Validate that credentials are configured
-    if (!process.env.CELCOIN_RP_CLIENT_ID || !process.env.CELCOIN_RP_CLIENT_SECRET) {
+    if (
+      !process.env.CELCOIN_RP_CLIENT_ID ||
+      !process.env.CELCOIN_RP_CLIENT_SECRET
+    ) {
       console.error(
-        '[/api/open-finance/consent-token] Missing Celcoin credentials in environment'
+        "[/api/open-finance/consent-token] Missing Celcoin credentials in environment"
       );
       return NextResponse.json(
         {
-          error: 'Server configuration error',
-          message: 'Celcoin credentials are not properly configured',
+          error: "Server configuration error",
+          message: "Celcoin credentials are not properly configured",
         },
         { status: 500 }
       );
@@ -28,12 +31,12 @@ export async function POST() {
 
     if (!process.env.ONBOARD_API_URL) {
       console.error(
-        '[/api/open-finance/consent-token] Missing ONBOARD_API_URL in environment'
+        "[/api/open-finance/consent-token] Missing ONBOARD_API_URL in environment"
       );
       return NextResponse.json(
         {
-          error: 'Server configuration error',
-          message: 'Onboard API URL is not configured',
+          error: "Server configuration error",
+          message: "Onboard API URL is not configured",
         },
         { status: 500 }
       );
@@ -54,16 +57,16 @@ export async function POST() {
     );
   } catch (error) {
     console.error(
-      '[/api/open-finance/consent-token] Error requesting token:',
+      "[/api/open-finance/consent-token] Error requesting token:",
       error
     );
 
     // Return generic error to client (don't leak server-side details)
     return NextResponse.json(
       {
-        error: 'Failed to request consent token',
+        error: "Failed to request consent token",
         message:
-          error instanceof Error ? error.message : 'Unknown error occurred',
+          error instanceof Error ? error.message : "Unknown error occurred",
       },
       { status: 500 }
     );

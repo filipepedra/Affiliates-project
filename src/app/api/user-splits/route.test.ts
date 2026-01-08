@@ -13,6 +13,7 @@ jest.mock("@/lib/prisma", () => ({
 }));
 
 import { GET } from "./route";
+import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 
@@ -82,13 +83,14 @@ describe("/api/user-splits", () => {
       invalidAmountSplit,
     ]);
 
-    const warnSpy = jest
-      .spyOn(console, "warn")
-      .mockImplementation(() => {});
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
 
     const response = await GET(
-      new Request("http://localhost/api/user-splits?months=6")
+      new NextRequest("http://localhost/api/user-splits?months=6")
     );
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
     const payload = await response.json();
 
     expect(response.status).toBe(200);

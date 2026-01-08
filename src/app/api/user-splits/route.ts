@@ -65,14 +65,11 @@ export async function GET(request: NextRequest) {
   // Transform data to include helpful derived fields
   const transformedSplits = splits.flatMap(split => {
     if (split.unifiedTransaction.creditDebitType !== "DEBITO") {
-      console.warn(
-        "[user-splits] Skipping split with non-debit transaction",
-        {
-          splitId: split.id,
-          unifiedTransactionId: split.unifiedTransaction.id,
-          creditDebitType: split.unifiedTransaction.creditDebitType,
-        }
-      );
+      console.warn("[user-splits] Skipping split with non-debit transaction", {
+        splitId: split.id,
+        unifiedTransactionId: split.unifiedTransaction.id,
+        creditDebitType: split.unifiedTransaction.creditDebitType,
+      });
       return [];
     }
 
@@ -81,14 +78,11 @@ export async function GET(request: NextRequest) {
       split.unifiedTransaction.amount;
 
     if (!Number.isFinite(rawAmount)) {
-      console.warn(
-        "[user-splits] Skipping split with invalid amount",
-        {
-          splitId: split.id,
-          unifiedTransactionId: split.unifiedTransaction.id,
-          amount: rawAmount,
-        }
-      );
+      console.warn("[user-splits] Skipping split with invalid amount", {
+        splitId: split.id,
+        unifiedTransactionId: split.unifiedTransaction.id,
+        amount: rawAmount,
+      });
       return [];
     }
 

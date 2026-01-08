@@ -36,8 +36,6 @@ describe("BoxButton", () => {
       />
     );
 
-    expect(
-      screen.queryByText("Detalhes adicionais")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Detalhes adicionais")).not.toBeInTheDocument();
   });
 });

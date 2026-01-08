@@ -28,8 +28,8 @@ import { GET } from "../route";
 
 describe("/api/llm-data", () => {
   const mockAuth = auth as jest.Mock;
-  const mockUserFind = (prisma.user.findUnique as jest.Mock);
-  const mockUnifiedFind = (prisma.unifiedTransactions.findMany as jest.Mock);
+  const mockUserFind = prisma.user.findUnique as jest.Mock;
+  const mockUnifiedFind = prisma.unifiedTransactions.findMany as jest.Mock;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -90,9 +90,7 @@ describe("/api/llm-data", () => {
     const data = await response.json();
 
     expect(data.creditCardTransactions).toHaveLength(2);
-    expect(data.creditCardTransactions[0]).toHaveProperty(
-      "transactionDate"
-    );
+    expect(data.creditCardTransactions[0]).toHaveProperty("transactionDate");
     expect(data.creditCardTransactions[0].transactionDate).toBe(
       "2025-01-15T00:00:00.000Z"
     );
@@ -100,9 +98,7 @@ describe("/api/llm-data", () => {
     expect(data.totalSpent).toBe(100);
     expect(data.totalCredits).toBe(50);
 
-    expect(data.topMCCs).toEqual([
-      { mcc: "5411", total: 100, count: 1 },
-    ]);
+    expect(data.topMCCs).toEqual([{ mcc: "5411", total: 100, count: 1 }]);
   });
 
   it("consulta o banco ordenando por transactionDate desc", async () => {

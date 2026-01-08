@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Layout } from "@/components/layout";
+import Image from "next/image";
 
 export default function TestSplashPage() {
   const [showTestSplash, setShowTestSplash] = useState(false);
@@ -46,7 +47,7 @@ export default function TestSplashPage() {
             style={{ backgroundColor: "#F2F4F7" }}
           >
             <div className="flex flex-col items-center">
-              <img
+              <Image
                 src="/icons/logo_positivo.svg"
                 alt="Teller Logo"
                 width={150}

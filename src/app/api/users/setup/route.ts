@@ -29,9 +29,8 @@ export async function POST(request: Request) {
     // Validate monthStartDay if provided
     let validatedMonthStartDay: number | undefined = undefined;
     if (monthStartDay !== undefined) {
-      const validationResult = optionalMonthStartDaySchema.safeParse(
-        monthStartDay
-      );
+      const validationResult =
+        optionalMonthStartDaySchema.safeParse(monthStartDay);
       if (!validationResult.success) {
         return new NextResponse(
           validationResult.error.errors[0]?.message ||

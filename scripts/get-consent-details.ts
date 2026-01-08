@@ -6,7 +6,9 @@ import { logOpenFinanceError } from "@/open-finance/helper";
 
 const usage = () => {
   console.error("❌ Usage: npm run get-consent-details -- <consentId>");
-  console.error("Example: npm run get-consent-details -- DP5oZbEKFJWftWu9zgIpxJgKpAq6FszG3YIUe5we9tw");
+  console.error(
+    "Example: npm run get-consent-details -- DP5oZbEKFJWftWu9zgIpxJgKpAq6FszG3YIUe5we9tw"
+  );
 };
 
 async function main() {

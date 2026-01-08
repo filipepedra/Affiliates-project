@@ -22,15 +22,15 @@ describe("TokenManager", () => {
     delete process.env.CELCOIN_RP_CLIENT_ID;
     delete process.env.CELCOIN_RP_CLIENT_SECRET;
     delete process.env.ONBOARD_API_URL;
-    
+
     // Restore original values
     process.env.CELCOIN_RP_CLIENT_ID = originalEnv.CELCOIN_RP_CLIENT_ID;
     process.env.CELCOIN_RP_CLIENT_SECRET = originalEnv.CELCOIN_RP_CLIENT_SECRET;
     process.env.ONBOARD_API_URL = originalEnv.ONBOARD_API_URL;
-    
+
     // Clear mock calls
     mockedAxios.post.mockReset();
-    
+
     // Clear module cache
     jest.resetModules();
   });
@@ -72,6 +72,7 @@ describe("TokenManager", () => {
       process.env.CELCOIN_RP_CLIENT_ID = mockClientId;
       process.env.CELCOIN_RP_CLIENT_SECRET = mockClientSecret;
       // Intentionally not setting ONBOARD_API_URL
+      delete process.env.ONBOARD_API_URL;
 
       // Import the module after setting environment variables
       const { requestConsentToken } = await import("./tokenManager");

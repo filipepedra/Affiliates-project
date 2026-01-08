@@ -12,18 +12,12 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
-import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useMemo } from "react";
-import { isAfter, subMonths, startOfMonth } from "date-fns";
-
-const removeLeadingZeros = (number: string) => {
-  return number.replace(/^0+/, "");
-};
+import { isAfter, startOfMonth } from "date-fns";
 
 export function BankAccountsOverview() {
   const { accounts } = useAccounts();
   const { allTransactions } = useAllTransactions();
-  const { creditCards } = useCreditCards();
   const router = useRouter();
 
   const handleCardClick = () => {
@@ -47,37 +41,14 @@ export function BankAccountsOverview() {
 
     const gains = currentMonthTransactions
       .filter(t => t.creditDebitType === "CREDITO")
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + (t.amount ?? 0), 0);
 
     const expenses = currentMonthTransactions
       .filter(t => t.creditDebitType === "DEBITO")
-      .reduce((sum, t) => sum + t.amount, 0);
+      .reduce((sum, t) => sum + (t.amount ?? 0), 0);
 
     return { gains, expenses };
   }, [allTransactions]);
-
-  // Calculate total bill amount for credit cards
-  const totalBillAmount = useMemo(() => {
-    return creditCards.reduce((total, card) => {
-      if (card.bills.length > 0) {
-        const currentBill = card.bills.reduce((latest, bill) => {
-          return isAfter(bill.dueDate, latest.dueDate) ? bill : latest;
-        });
-        return total + currentBill.billTotalAmount;
-      }
-      return total;
-    }, 0);
-  }, [creditCards]);
-
-  // Calculate total limit for credit cards
-  const totalLimit = useMemo(() => {
-    return creditCards.reduce((total, card) => {
-      if (card.limits.length > 0) {
-        return total + card.limits[0].limitAmount;
-      }
-      return total;
-    }, 0);
-  }, [creditCards]);
 
   if (accounts.length === 0) {
     return (
