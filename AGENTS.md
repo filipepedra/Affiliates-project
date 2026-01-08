@@ -125,18 +125,7 @@
 - When writing complex features or significant refactors, write an execution plan (as described in `.agents/PLANS.md`) from design to implementation.
 - Each plan must be saved as a new file in `.agents/plans/$FEATURE.md` (for example, `payments-refactor.md`), ensuring future agents can easily locate and follow all plans.
 
-## Generating code
-
-### Code quality
-
-- Always after editing code run:
-  - `npm run lint:fix`
-  - `npm run format`
-  - `npx tsc --noEmit`
-- If you find errors, fix them before moving on.
-- Run `npm run test` when you change business logic, helpers, serializers, validations, or when a change spans more than one layer (e.g., API + serializer, jobs, or hook → API).
-
-### Frontend code
+## Generating frontend code
 
 - Do not edit shared “base/root” components in `src/components`. If a UI change is needed, update the **instance** of the component on the specific page/screen. Only modify the base component if the developer explicitly asks.
 - Use existing project components by default. The list lives in `src/components` and `docs/frontend/components.md`.

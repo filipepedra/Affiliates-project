@@ -14,7 +14,7 @@ export function useUserSplits(months: number = DEFAULT_SPLITS_MONTHS) {
     queryKey: ["user-splits", months],
     queryFn: () => getUserSplits(months),
     staleTime: SPLITS_CACHE_TIME_MS,
-    retry: false,
+    retry: 2,
   });
 
   const data = query.data ?? EMPTY_SPLITS_DATA;
