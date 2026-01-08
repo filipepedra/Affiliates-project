@@ -4,18 +4,16 @@ import { ThemeProvider } from "./theme-provider";
 import { Toaster } from "./ui/toaster";
 import { ClerkProvider } from "@clerk/nextjs";
 import { ptBR } from "@clerk/localizations";
-import type { LocalizationResource } from "@clerk/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
 import { useState } from "react";
 import { BankSelectionProvider } from "@/contexts/BankSelectionContext";
 import { PostHogProvider } from "./PostHogProvider";
 
-type DeepPartial<T> = {
-  [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K];
-};
-
 export function ClientProviders({ children }: { children: React.ReactNode }) {
-  const localization = ptBR as DeepPartial<LocalizationResource>;
+  const localization = ptBR as unknown as ComponentProps<
+    typeof ClerkProvider
+  >["localization"];
   const [queryClient] = useState(
     () =>
       new QueryClient({

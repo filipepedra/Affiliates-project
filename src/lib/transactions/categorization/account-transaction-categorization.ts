@@ -1,5 +1,6 @@
 import { callLLM } from "./llm-caller";
 import { formatCreditCategoriesForPrompt } from "./utils";
+import { parseJsonResponse } from "./llm-json";
 import type {
   AccountDebitIdentifierGeneric,
   AccountDebitIdentifierPJ,
@@ -103,9 +104,10 @@ TRANSAÇÃO DE CONTA:
     const response = await callLLM(reasoningPrompt);
 
     try {
-      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseJsonResponse<AccountDebitIdentifierGeneric>(response);
+      if (!parsed) {
+        throw new Error("LLM response is not valid JSON");
+      }
       console.log(
         "✅ AccountDebitIdentifierGeneric reasoning parsed successfully:",
         parsed
@@ -207,9 +209,10 @@ ${empresaDataFormatted}`;
     const response = await callLLM(reasoningPrompt);
 
     try {
-      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseJsonResponse<AccountDebitIdentifierPJ>(response);
+      if (!parsed) {
+        throw new Error("LLM response is not valid JSON");
+      }
       console.log(
         "✅ AccountDebitIdentifierPJ reasoning parsed successfully:",
         parsed
@@ -303,9 +306,11 @@ TRANSAÇÃO DE CRÉDITO:
     const response = await callLLM(reasoningPrompt);
 
     try {
-      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed =
+        parseJsonResponse<AccountCreditIdentifierGeneric>(response);
+      if (!parsed) {
+        throw new Error("LLM response is not valid JSON");
+      }
       console.log(
         "✅ AccountCreditIdentifierGeneric reasoning parsed successfully:",
         parsed
@@ -412,9 +417,10 @@ ${empresaDataFormatted}`;
     const response = await callLLM(reasoningPrompt);
 
     try {
-      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseJsonResponse<AccountCreditIdentifierPJ>(response);
+      if (!parsed) {
+        throw new Error("LLM response is not valid JSON");
+      }
       console.log(
         "✅ AccountCreditIdentifierPJ reasoning parsed successfully:",
         parsed
@@ -649,9 +655,10 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
     const response = await callLLM(classificationPrompt);
 
     try {
-      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseJsonResponse<ClassificationResult>(response);
+      if (!parsed) {
+        throw new Error("LLM response is not valid JSON");
+      }
       console.log(
         "✅ AccountDebitClassifier: Classification parsed successfully:",
         parsed
@@ -741,9 +748,10 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
     const response = await callLLM(classificationPrompt);
 
     try {
-      const cleanResponse = response.replace(/```json\n?|\n?```/g, "").trim();
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseJsonResponse<ClassificationResult>(response);
+      if (!parsed) {
+        throw new Error("LLM response is not valid JSON");
+      }
       console.log(
         "✅ AccountCreditClassifier: Classificação parseada com sucesso:",
         parsed

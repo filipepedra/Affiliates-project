@@ -308,7 +308,8 @@ export function adjustCategoryTotalsForSplitMode(
         break;
       case "shared":
         // Only show split totals for this category (ignore zero-share splits)
-        newValue = splitData.userShareCents > 0 ? splitData.totalCents / 100 : 0;
+        newValue =
+          splitData.userShareCents > 0 ? splitData.totalCents / 100 : 0;
         break;
       case "mine-and-shared":
         // Subtract full split amounts, add back user's share

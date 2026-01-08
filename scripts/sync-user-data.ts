@@ -1045,7 +1045,7 @@ async function main() {
         stats.unifiedTransactions = {
           synced: result.totalProcessed,
           categorizing: result.needsCategorization
-            ? result.uncategorizedCount ?? 0
+            ? (result.uncategorizedCount ?? 0)
             : 0,
         };
 
