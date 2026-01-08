@@ -29,9 +29,12 @@ function DashboardPage() {
   const { user, isFetched, isLoading } = useCurrentUser();
 
   // Skip syncing for admin users in development
-  const shouldSkipSync =
-    process.env.NODE_ENV === "development" &&
-    user?.accessLevel === AccessLevel.ADMIN;
+  const shouldSkipSync = useMemo(
+    () =>
+      process.env.NODE_ENV === "development" &&
+      user?.accessLevel === AccessLevel.ADMIN,
+    [user?.accessLevel]
+  );
   const { consents, isLoadingConsents, syncConsents, isSyncingConsents } =
     useConsents();
 
