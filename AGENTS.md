@@ -109,6 +109,10 @@
   - Avoid caching personalized/authenticated API responses by default.
   - Verify behavior in a production build if the change is cache/offline-sensitive.
 
+## Agent Interaction
+
+- **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$mermaid-diagram`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
+
 ## Commit & Pull Request Guidelines
 
 - Never run commits without explicit permission from the user in the current session. Always confirm with the user before executing `git commit`, even if the command was approved earlier.
