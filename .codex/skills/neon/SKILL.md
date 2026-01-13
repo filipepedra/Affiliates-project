@@ -22,4 +22,4 @@ Control Neon database using Neon MCP
   - project: teller-open-banking
   - production database/branch: main
 - If the user explicitly provides different values use the ones user-provided.
-- If the operation targets the `main` branch (production), always ask for an extra confirmation before proceeding.
+- If the operation targets the `main` branch (production) and is not a read-only task, always ask for an extra confirmation before proceeding.
