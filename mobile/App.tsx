@@ -1,26 +1,75 @@
-import { WebView } from 'react-native-webview';
-import { View, StatusBar } from 'react-native';
-import { ActivityIndicator } from 'react-native';
+import { useEffect } from "react";
+import { ActivityIndicator, StatusBar, View } from "react-native";
+import { ClerkProvider, SignedIn, SignedOut } from "@clerk/clerk-expo";
+import * as SecureStore from "expo-secure-store";
+import * as WebBrowser from "expo-web-browser";
+import { useFonts } from "expo-font";
+import {
+  Poppins_400Regular,
+  Poppins_500Medium,
+  Poppins_600SemiBold,
+  Poppins_700Bold,
+} from "@expo-google-fonts/poppins";
+import { AuthScreen } from "./src/screens/AuthScreen";
+import { WebWrapper } from "./src/screens/WebWrapper";
+import { MobilePostHogProvider } from "./src/analytics/posthog";
+import { colors } from "./src/theme";
+
+WebBrowser.maybeCompleteAuthSession();
+
+const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+
+if (!publishableKey) {
+  throw new Error("Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY");
+}
+
+const tokenCache = {
+  async getToken(key: string) {
+    return SecureStore.getItemAsync(key);
+  },
+  async saveToken(key: string, value: string) {
+    return SecureStore.setItemAsync(key, value);
+  },
+};
 
 export default function App() {
-  return (
-    <View style={{ flex: 1 }}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
-      {/* IMPORTANTE: esta URL local é só para testes/ocupação durante desenvolvimento. 
-          Após validar o app no emulador ou no dispositivo com o frontend rodando em http://192.168.0.101:3000
-          (ou o endereço da sua máquina), volte para 'https://app.useteller.com.br/demo-login' antes de subir qualquer build ou
-          compartilhar o wrapper com outras pessoas. */}
-      <WebView
-        source={{
-          uri: 'http://192.168.0.101:3000',
+  const [fontsLoaded] = useFonts({
+    Poppins_400Regular,
+    Poppins_500Medium,
+    Poppins_600SemiBold,
+    Poppins_700Bold,
+  });
+
+  useEffect(() => {
+    StatusBar.setBarStyle("dark-content");
+  }, []);
+
+  if (!fontsLoaded) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: colors.background,
         }}
-        startInLoadingState={true}
-        renderLoading={() => (
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <ActivityIndicator size="large" />
-          </View>
-        )}
-      />
-    </View>
+      >
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  return (
+    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+      <MobilePostHogProvider>
+        <StatusBar barStyle="dark-content" translucent />
+        <SignedOut>
+          <AuthScreen />
+        </SignedOut>
+        <SignedIn>
+          <WebWrapper />
+        </SignedIn>
+      </MobilePostHogProvider>
+    </ClerkProvider>
   );
 }

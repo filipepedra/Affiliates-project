@@ -11,16 +11,22 @@ The goal is to make the Expo wrapper app authenticate users with native Clerk lo
 ## Progress
 
 - [x] (2026-01-14 00:00Z) Plan drafted and reviewed with product requirements.
-- [ ] Implement native Clerk auth screens in the Expo app with Poppins and brand colors.
-- [ ] Add the bridge API on the Next.js backend that validates a mobile JWT and issues a one-time sign-in ticket.
-- [ ] Add the web bridge page that consumes the ticket and establishes the Clerk web session.
-- [ ] Wire the WebView to re-bridge if it hits `/demo-login` or `/sign-in`.
-- [ ] Add PostHog mobile analytics and document the bridge flow.
-- [ ] Add tests for the new backend route and validate end-to-end on iOS and Android.
+- [x] (2026-01-14 19:40Z) Implemented native Clerk auth screens in the Expo app with Poppins and brand colors.
+- [x] (2026-01-14 20:05Z) Added the bridge API on the Next.js backend that validates a mobile JWT and issues a one-time sign-in ticket.
+- [x] (2026-01-14 20:10Z) Added the web bridge page that consumes the ticket and establishes the Clerk web session.
+- [x] (2026-01-14 20:20Z) Wired the WebView to re-bridge if it hits `/demo-login` or `/sign-in`.
+- [x] (2026-01-14 20:30Z) Added PostHog mobile analytics, mobile env sample, and documented the bridge flow.
+- [ ] (2026-01-14 21:05Z) Validate end-to-end on iOS and Android (completed: started web dev server, attempted browser validation; remaining: Expo run + confirm WebView auth).
+- [ ] (2026-01-14 21:10Z) Resolve test failures unrelated to the bridge route or document them as known existing issues.
 
 ## Surprises & Discoveries
 
-- None yet.
+- Observation: `npm install` in `mobile/` could not write to the default npm cache due to permissions.
+  Evidence: `npm ERR! code EACCES` when running `npm install` without a custom cache.
+- Observation: Next.js dev server emitted `Watchpack Error (EMFILE)` while running `npm run dev`.
+  Evidence: dev server logs reported file watcher limits (EMFILE) yet still started.
+- Observation: `npm run test` failed due to existing timeouts in unrelated tests.
+  Evidence: Jest reported failures in `groups/transaction-splits/group-invitations` and Prisma FK errors during the run.
 
 ## Decision Log
 
@@ -30,16 +36,21 @@ The goal is to make the Expo wrapper app authenticate users with native Clerk lo
 - Decision: Use a Clerk JWT template named `mobile_bridge` (TTL 5 minutes) for the mobile app to authenticate the bridge request.
   Rationale: It provides a narrow, auditable token with explicit claims for bridge-only usage.
   Date/Author: 2026-01-14 / Codex
-- Decision: Deep link scheme is `teller://clerk` and the mobile app uses `EXPO_PUBLIC_WEB_BASE_URL` for prod/staging.
+- Decision: Deep link scheme is `teller` and the mobile app uses `EXPO_PUBLIC_WEB_BASE_URL` for prod/staging.
   Rationale: Matches the agreed configuration and keeps environments switchable without code changes.
   Date/Author: 2026-01-14 / Codex
 - Decision: The mobile login screen is a single page with Google, Apple, and demo email/password.
   Rationale: Minimizes navigation and speeds investor demos.
   Date/Author: 2026-01-14 / Codex
+- Decision: Add `mobile/.env.sample` and ignore `mobile/.env` to keep public config discoverable without committing local values.
+  Rationale: Avoids leaking credentials while keeping onboarding fast.
+  Date/Author: 2026-01-14 / Codex
 
 ## Outcomes & Retrospective
 
-- Not started yet.
+- Outcome: Mobile native sign-in, bridge API, and bridge page are implemented; WebView re-bridge logic and PostHog instrumentation are in place.
+  Remaining: Validate in Expo on iOS/Android and confirm WebView loads an authenticated session; re-run tests once existing failures are addressed.
+  Date/Author: 2026-01-14 / Codex
 
 ## Context and Orientation
 
@@ -107,21 +118,22 @@ flowchart TD
     B -- Sim --> E
     E --> F[Chamar backend\nsession bridge token]
     F --> G[Backend valida JWT\ncom Clerk]
-    G --> H[Define cookie web\nHttpOnly + redirect]
-    H --> I[Abrir WebView\napp.useteller.com.br]
+    G --> H[Cria ticket de sign-in\n(Clerk sign-in token)]
+    H --> I[Abrir WebView\n/mobile-bridge?ticket=...]
   end
 
   subgraph Web[Web App]
-    I --> J[Web app carrega]
-    J --> K{Sessao web valida?}
-    K -- Sim --> L[Usuario logado]
-    K -- Nao --> M[demo-login ou sign-in]
+    I --> J[mobile-bridge\nconsome ticket]
+    J --> K[Clerk cria sessao web]
+    K --> L[Redirect para /]
+    L --> M[Usuario logado]
   end
 
-  M --> N[App intercepta URL\nno WebView]
-  N --> O{Sessao nativa existe?}
-  O -- Sim --> E
-  O -- Nao --> C
+  M --> N[WebView navega]
+  N --> O{Caiu em\n/demo-login ou /sign-in?}
+  O -- Sim --> P{Sessao nativa existe?}
+  P -- Sim --> E
+  P -- Nao --> C
 
 ## Figma (optional)
 
@@ -252,3 +264,4 @@ Interfaces to define:
 At the end of implementation, the WebView must load a URL that results in an authenticated session without showing the web login UI.
 
 Change note (2026-01-14): Initial plan created and saved.
+Change note (2026-01-14): Updated plan progress, surprises, decisions, outcomes, and diagram to reflect implemented bridge API, mobile screens, analytics, and current validation status.

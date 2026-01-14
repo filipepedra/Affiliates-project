@@ -28,6 +28,10 @@ A banking service built on top of Open Finance APIs to centralize user financial
 
 - [`frontend/components.md`](./frontend/components.md) - Shared frontend components (e.g., EmptyState)
 
+### Mobile
+
+- [`mobile/auth-bridge.md`](./mobile/auth-bridge.md) - Expo wrapper auth bridge (Clerk native + WebView)
+
 ### Project Structure
 
 ```

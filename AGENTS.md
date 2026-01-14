@@ -152,6 +152,8 @@
 docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
 ├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
+├── mobile/
+│   └── auth-bridge.md                          # Expo wrapper auth bridge (Clerk native + WebView)
 ├── frontend/
 │   └── components.md                           # Frontend component docs (EmptyState, etc.)
 ├── categorization/
