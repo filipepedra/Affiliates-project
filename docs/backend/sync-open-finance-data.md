@@ -106,6 +106,19 @@ At the end, it marks the SyncJob as `SUCCESS`.
 - Fetches accounts via Open Finance (when permitted) and upserts in the DB.
 - Updates balances for existing accounts.
 
+#### Listing-link fallback (LINK_NAO_ENCONTRADO)
+Some consents return `LINK_NAO_ENCONTRADO` for the accounts listing endpoint, even though
+`/resources` shows available ACCOUNT resources. When that happens, the sync does a
+resource-based fallback:
+1. Call `/resources` to get ACCOUNT ids.
+2. For each id already present in the DB, update `consentId` to the current consent.
+3. Try `/accounts/{id}` and update only the fields that are returned (partial update),
+   keeping existing DB values for fields that are missing.
+
+If the detail endpoint is also unavailable, the sync only updates `consentId` and proceeds
+with the existing record. The fallback cannot create a brand-new Account because the
+resource response does not include all required fields.
+
 ### Stage 4: account-transactions (incremental vs full)
 Fresh/stale definition:
 - `fresh`: `lastTransactionSync` < 6 days (UTC day).
@@ -124,6 +137,17 @@ Cursor updates:
 
 ### Stages 5-7: credit-cards-details, bills, limits
 - Syncs cards (details), bills, and limits.
+
+#### Listing-link fallback (LINK_NAO_ENCONTRADO)
+The credit-card pipeline applies the same fallback strategy when the credit-card listing
+endpoint fails with `LINK_NAO_ENCONTRADO`:
+1. Call `/resources` to get CREDIT_CARD_ACCOUNT ids.
+2. For each id already present in the DB, update `consentId` to the current consent.
+3. Try `/credit-cards-accounts/{id}` and update only the fields returned (partial update),
+   keeping existing DB values for missing fields.
+
+As with accounts, the fallback cannot create new CreditCard records if the list endpoint is
+unavailable, because `/resources` does not provide full card details.
 
 ### Stage 8: card-transactions (incremental vs full)
 Fresh/stale definition is the same (< 6 days).

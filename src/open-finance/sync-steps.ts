@@ -4,8 +4,10 @@ import {
   Consent as ApiConsent,
   accountsApi,
   creditCardsApi,
+  getAvailableResources,
   Transaction as ApiAccountTransaction,
   CreditCardTransaction as ApiCreditCardTransaction,
+  type Resources,
 } from "@/open-finance/api";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import { serializeConsent } from "@/lib/serializers";
@@ -70,6 +72,209 @@ function isFresh(lastSync: Date | null, freshnessDays: number) {
 function hasRequiredPermissions(consent: ApiConsent, required: readonly string[]) {
   const consentPerms = consent.permissions ?? [];
   return required.every(permission => consentPerms.includes(permission));
+}
+
+function extractResources(response: unknown): Resources[] {
+  if (Array.isArray(response)) {
+    return response as Resources[];
+  }
+  const data = (response as { data?: Resources[] } | null)?.data;
+  return Array.isArray(data) ? data : [];
+}
+
+function isLinkNotFoundError(error: unknown) {
+  const errMsg = error instanceof Error ? error.message : String(error);
+  if (errMsg.includes("LINK_NAO_ENCONTRADO")) {
+    return true;
+  }
+
+  const code = (error as { response?: { data?: { errors?: { code?: string }[] } } })
+    ?.response?.data?.errors?.[0]?.code;
+  return code === "LINK_NAO_ENCONTRADO";
+}
+
+async function syncAccountsFromResources(
+  consentId: string,
+  userId: string
+): Promise<SyncedAccount[]> {
+  const resourcesResponse = await getAvailableResources(consentId);
+  const resources = extractResources(resourcesResponse);
+  const accountResources = resources.filter(
+    resource => resource.type === "ACCOUNT" && resource.status === "AVAILABLE"
+  );
+
+  if (accountResources.length === 0) {
+    return [];
+  }
+
+  console.warn(
+    `Accounts list not available for consent ${consentId}; falling back to resources.`
+  );
+
+  const synced: SyncedAccount[] = [];
+  for (const resource of accountResources) {
+    const update = await prisma.account.updateMany({
+      where: {
+        accountId: resource.resourceId,
+        userId,
+      },
+      data: {
+        consentId,
+      },
+    });
+
+    if (update.count === 0) {
+      console.warn(
+        `Account resource ${resource.resourceId} not found for user ${userId}; skipping consent update.`
+      );
+      continue;
+    }
+
+    try {
+      const details = await accountsApi.getAccountById(consentId, resource.resourceId);
+      const partialData: Partial<{
+        type: string;
+        compeCode: string;
+        number: string;
+        checkDigit: string;
+        branchCode: string;
+        subtype: string | null;
+        currency: string;
+      }> = {};
+
+      if (details?.type) partialData.type = details.type;
+      if (details?.compeCode) partialData.compeCode = details.compeCode;
+      if (details?.number) partialData.number = details.number;
+      if (details?.checkDigit) partialData.checkDigit = details.checkDigit;
+      if (details?.branchCode) partialData.branchCode = details.branchCode;
+      if (details?.subtype) partialData.subtype = details.subtype ?? null;
+      if (details?.currency) partialData.currency = details.currency;
+
+      if (Object.keys(partialData).length > 0) {
+        await prisma.account.update({
+          where: { accountId: resource.resourceId },
+          data: partialData,
+        });
+      }
+    } catch (error) {
+      console.warn(
+        `Account details unavailable for resource ${resource.resourceId} under consent ${consentId}.`,
+        error
+      );
+    }
+
+    const account = await prisma.account.findUnique({
+      where: { accountId: resource.resourceId },
+      select: {
+        accountId: true,
+        consentId: true,
+        lastTransactionUpdate: true,
+        lastTransactionSync: true,
+        userId: true,
+      },
+    });
+
+    if (account) {
+      synced.push(account as SyncedAccount);
+    }
+  }
+
+  return synced;
+}
+
+async function syncCreditCardsFromResources(
+  consentId: string,
+  userId: string
+): Promise<SyncedCreditCard[]> {
+  const resourcesResponse = await getAvailableResources(consentId);
+  const resources = extractResources(resourcesResponse);
+  const cardResources = resources.filter(
+    resource => resource.type === "CREDIT_CARD_ACCOUNT" && resource.status === "AVAILABLE"
+  );
+
+  if (cardResources.length === 0) {
+    return [];
+  }
+
+  console.warn(
+    `Credit card list not available for consent ${consentId}; falling back to resources.`
+  );
+
+  const synced: SyncedCreditCard[] = [];
+  for (const resource of cardResources) {
+    const update = await prisma.creditCard.updateMany({
+      where: {
+        creditCardAccountId: resource.resourceId,
+        userId,
+      },
+      data: {
+        consentId,
+      },
+    });
+
+    if (update.count === 0) {
+      console.warn(
+        `Credit card resource ${resource.resourceId} not found for user ${userId}; skipping consent update.`
+      );
+      continue;
+    }
+
+    try {
+      const details = await creditCardsApi.getCreditCardById(
+        consentId,
+        resource.resourceId
+      );
+      const partialData: Partial<{
+        name: string;
+        productType: string;
+        productAdditionalInfo: string | null;
+        creditCardNetwork: string;
+        networkAdditionalInfo: string | null;
+      }> = {};
+
+      if (details?.name) partialData.name = details.name;
+      if (details?.productType) partialData.productType = details.productType;
+      if (details?.productAdditionalInfo) {
+        partialData.productAdditionalInfo = details.productAdditionalInfo;
+      }
+      if (details?.creditCardNetwork) partialData.creditCardNetwork = details.creditCardNetwork;
+      if (details?.networkAdditionalInfo) {
+        partialData.networkAdditionalInfo = details.networkAdditionalInfo;
+      }
+
+      if (Object.keys(partialData).length > 0) {
+        await prisma.creditCard.update({
+          where: { creditCardAccountId: resource.resourceId },
+          data: partialData,
+        });
+      }
+    } catch (error) {
+      console.warn(
+        `Credit card details unavailable for resource ${resource.resourceId} under consent ${consentId}.`,
+        error
+      );
+    }
+
+    const card = await prisma.creditCard.findUnique({
+      where: { creditCardAccountId: resource.resourceId },
+      select: {
+        creditCardAccountId: true,
+        consentId: true,
+        lastTransactionUpdate: true,
+        lastTransactionSync: true,
+        userId: true,
+      },
+    });
+
+    if (card) {
+      synced.push({
+        ...(card as SyncedCreditCard),
+        billIds: [],
+      });
+    }
+  }
+
+  return synced;
 }
 
 async function handlePotentiallyUnhealthyConsent(
@@ -213,7 +418,10 @@ export async function syncAccountDetailsForUser(
               automaticallyInvestedAmountCurrency: "BRL",
               balanceUpdateDateTime: null,
             },
-            update: data,
+            update: {
+              ...data,
+              consentId: consent.consentId,
+            },
           });
 
           allAccounts.push({
@@ -230,8 +438,23 @@ export async function syncAccountDetailsForUser(
         }
       }
     } catch (error) {
-      await handlePotentiallyUnhealthyConsent(consent, error, "fetch de contas");
-      totalFailed++;
+      if (isLinkNotFoundError(error)) {
+        try {
+          const fallbackAccounts = await syncAccountsFromResources(consent.consentId, userId);
+          if (fallbackAccounts.length > 0) {
+            allAccounts.push(...fallbackAccounts);
+            totalSynced += fallbackAccounts.length;
+          } else {
+            totalFailed++;
+          }
+        } catch (fallbackError) {
+          await handlePotentiallyUnhealthyConsent(consent, fallbackError, "fetch de contas");
+          totalFailed++;
+        }
+      } else {
+        await handlePotentiallyUnhealthyConsent(consent, error, "fetch de contas");
+        totalFailed++;
+      }
     }
   }
 
@@ -464,6 +687,7 @@ export async function syncCreditCardDetailsForUser(
               lastTransactionSync: null,
             },
             update: {
+              consentId: consent.consentId,
               brandName: apiCard.brandName,
               companyCnpj: apiCard.companyCnpj,
               name: apiCard.name,
@@ -489,8 +713,23 @@ export async function syncCreditCardDetailsForUser(
         }
       }
     } catch (error) {
-      await handlePotentiallyUnhealthyConsent(consent, error, "fetch de cartoes");
-      totalFailed++;
+      if (isLinkNotFoundError(error)) {
+        try {
+          const fallbackCards = await syncCreditCardsFromResources(consent.consentId, userId);
+          if (fallbackCards.length > 0) {
+            creditCards.push(...fallbackCards);
+            totalSynced += fallbackCards.length;
+          } else {
+            totalFailed++;
+          }
+        } catch (fallbackError) {
+          await handlePotentiallyUnhealthyConsent(consent, fallbackError, "fetch de cartoes");
+          totalFailed++;
+        }
+      } else {
+        await handlePotentiallyUnhealthyConsent(consent, error, "fetch de cartoes");
+        totalFailed++;
+      }
     }
   }
 
@@ -569,7 +808,7 @@ export async function syncCreditCardLimits(
             creditLineLimitType: apiLimit.creditLineLimitType,
             consolidationType: apiLimit.consolidationType,
             identificationNumber: apiLimit.identificationNumber,
-            lineName: apiLimit.lineName,
+            lineName: apiLimit.lineName ?? "NAO_INFORMADO",
             lineNameAdditionalInfo: apiLimit.lineNameAdditionalInfo,
             isLimitFlexible: apiLimit.isLimitFlexible,
             limitAmount: parseFloat(apiLimit.limitAmount.amount),

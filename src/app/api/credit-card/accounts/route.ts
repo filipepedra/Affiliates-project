@@ -137,7 +137,10 @@ export async function POST(request: Request) {
               consentId: consentId,
               ...data,
             },
-            update: data,
+            update: {
+              ...data,
+              consentId: consentId,
+            },
             include: {
               consent: {
                 select: {
