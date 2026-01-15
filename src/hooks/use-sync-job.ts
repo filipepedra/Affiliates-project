@@ -21,8 +21,11 @@ export function useSyncJob() {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [progressPct, setProgressPct] = useState<number>(0);
   const [step, setStep] = useState<SyncStep>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isVisible, setIsVisible] = useState(false);
   const pollingRef = useRef<NodeJS.Timeout | null>(null);
+  const hideTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const clearPolling = useCallback(() => {
     if (pollingRef.current) {
@@ -30,6 +33,36 @@ export function useSyncJob() {
       pollingRef.current = null;
     }
   }, []);
+
+  const clearHideTimer = useCallback(() => {
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHide = useCallback(() => {
+    clearHideTimer();
+    hideTimerRef.current = setTimeout(() => {
+      setIsVisible(false);
+    }, 2000);
+  }, [clearHideTimer]);
+
+  const updateVisibility = useCallback(
+    (nextStatus: SyncStatus | null) => {
+      if (nextStatus === "PENDING" || nextStatus === "RUNNING") {
+        clearHideTimer();
+        setIsVisible(true);
+        return;
+      }
+
+      if (nextStatus === "SUCCESS" || nextStatus === "ERROR" || nextStatus === "CANCELED") {
+        setIsVisible(true);
+        scheduleHide();
+      }
+    },
+    [clearHideTimer, scheduleHide]
+  );
 
   const pollStatus = useCallback(
     (id: string) => {
@@ -42,6 +75,8 @@ export function useSyncJob() {
           setProgressPct(data.progressPct ?? 0);
           setStep((data.step as SyncStep) ?? null);
           setError(data.error ?? null);
+          setMessage(data.message ?? null);
+          updateVisibility(data.status ?? null);
 
           if (
             data.status === "SUCCESS" ||
@@ -51,12 +86,14 @@ export function useSyncJob() {
             clearPolling();
           }
         } catch (err) {
-          setError("Failed to poll sync status");
+          setError("Não foi possível atualizar o status da sincronização.");
+          setStatus("ERROR");
+          updateVisibility("ERROR");
           clearPolling();
         }
       }, 2000);
     },
-    [clearPolling]
+    [clearPolling, updateVisibility]
   );
 
   const start = useCallback(async () => {
@@ -67,28 +104,87 @@ export function useSyncJob() {
       setStatus(initialStatus);
       setProgressPct(0);
       setStep(null);
+      setMessage(null);
       setError(null);
+      updateVisibility(initialStatus ?? null);
       pollStatus(id);
       return id;
     } catch (err) {
-      setError("Failed to start sync");
+      setError("Não foi possível iniciar a sincronização.");
+      setStatus("ERROR");
+      updateVisibility("ERROR");
       throw err;
     }
-  }, [pollStatus]);
+  }, [pollStatus, updateVisibility]);
+
+  const bootstrap = useCallback(
+    async (enabled: boolean) => {
+      if (!enabled) return;
+
+      try {
+        const latestResponse = await axios.get(`/api/open-finance/sync/latest`);
+        const latestJob = latestResponse.data?.job ?? null;
+
+        if (!latestJob) {
+          await start();
+          return;
+        }
+
+        const latestStatus = latestJob.status as SyncStatus | null;
+        const createdAt = latestJob.createdAt ? new Date(latestJob.createdAt) : null;
+        const createdAtMs = createdAt ? createdAt.getTime() : null;
+        const isRecentSuccess =
+          latestStatus === "SUCCESS" &&
+          createdAtMs !== null &&
+          Date.now() - createdAtMs < 60 * 60 * 1000;
+
+        setJobId(latestJob.jobId ?? null);
+        setStatus(latestStatus);
+        setProgressPct(latestJob.progressPct ?? 0);
+        setStep((latestJob.step as SyncStep) ?? null);
+        setError(latestJob.error ?? null);
+        setMessage(latestJob.message ?? null);
+        if (latestStatus === "PENDING" || latestStatus === "RUNNING") {
+          updateVisibility(latestStatus ?? null);
+          pollStatus(latestJob.jobId);
+          return;
+        }
+
+        if (isRecentSuccess) {
+          clearHideTimer();
+          setIsVisible(false);
+          return;
+        }
+
+        updateVisibility(latestStatus ?? null);
+        await start();
+      } catch (err) {
+        setError("Não foi possível iniciar a sincronização.");
+        setStatus("ERROR");
+        updateVisibility("ERROR");
+        throw err;
+      }
+    },
+    [clearHideTimer, pollStatus, start, updateVisibility]
+  );
 
   useEffect(() => {
     return () => {
       clearPolling();
+      clearHideTimer();
     };
-  }, [clearPolling]);
+  }, [clearPolling, clearHideTimer]);
 
   return {
     jobId,
     status,
     progressPct,
     step,
+    message,
     error,
     isRunning: status === "PENDING" || status === "RUNNING",
+    isVisible,
     start,
+    bootstrap,
   };
 }

@@ -11,11 +11,11 @@ After this change, a logged-in user will see a global sync progress bar that sta
 ## Progress
 
 - [x] (2026-01-15 15:00Z) Plan drafted and diagram reviewed with user.
-- [ ] Implement server endpoint for latest SyncJob lookup.
-- [ ] Update sync hook to bootstrap from latest job, enforce “success < 1h” skip rule, and poll job status.
-- [ ] Move progress UI into a global layout component with shadcn Radial Chart (Text).
-- [ ] Remove home-page direct sync orchestration and old progress logic.
-- [ ] Add/update tests for new API route and sync hook behavior.
+- [x] (2026-01-15 18:30Z) Implement server endpoint for latest SyncJob lookup.
+- [x] (2026-01-15 18:30Z) Update sync hook to bootstrap from latest job, enforce “success < 1h” skip rule, and poll job status.
+- [x] (2026-01-15 18:30Z) Move progress UI into a global layout component with shadcn Radial Chart (Text).
+- [x] (2026-01-15 18:30Z) Remove home-page direct sync orchestration and old progress logic.
+- [x] (2026-01-15 18:30Z) Add/update tests for new API route and sync hook behavior.
 - [ ] Validate behavior manually and run automated checks.
 
 ## Surprises & Discoveries
@@ -251,3 +251,4 @@ Mermaid flow from plan creation:
 
 
 Plan change note: Updated on 2026-01-15 to use the shadcn “Radial Chart - Text” component instead of a custom SVG for the circular progress ring.
+Plan change note: Updated on 2026-01-15 to record implementation progress and completed steps through tests; validation still pending.

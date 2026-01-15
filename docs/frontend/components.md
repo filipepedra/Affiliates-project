@@ -95,3 +95,33 @@ import { Layout } from "@/components/layout";
   <p>Conteúdo principal da tela.</p>
 </Layout>;
 ```
+
+## SyncProgressBar
+
+**Name**: `SyncProgressBar`
+
+**Import**: `@/components/sync-progress-bar`
+
+**Parameters**
+
+- `status` (string | null): Status atual do sync job.
+- `progressPct` (number): Percentual de progresso exibido no anel radial.
+- `step` (string | null): Etapa atual do sync job.
+- `error` (string | null): Erro retornado pelo sync job.
+- `message` (string | null): Mensagem adicional do sync job.
+- `isVisible` (boolean): Controla se a barra aparece no topo.
+
+**Usage**
+
+```tsx
+import { SyncProgressBar } from "@/components/sync-progress-bar";
+
+<SyncProgressBar
+  status="RUNNING"
+  progressPct={35}
+  step="accounts-details"
+  error={null}
+  message={null}
+  isVisible
+/>;
+```

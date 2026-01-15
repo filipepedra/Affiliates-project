@@ -6,10 +6,13 @@ import { Logo } from "@/components/logo";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { SplashScreen } from "@/components/splash-screen";
 import { NetworkStatus } from "@/components/network-status";
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { UserNav } from "@/components/user-nav";
 import { TellerButton } from "@/components/teller-button";
 import { Toaster } from "@/components/ui/sonner";
+import { SyncProgressBar } from "@/components/sync-progress-bar";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { useSyncJob } from "@/hooks/use-sync-job";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -17,10 +20,33 @@ interface LayoutProps {
 }
 
 export function Layout({ children, showTellerButton = true }: LayoutProps) {
+  const { user, isFetched } = useCurrentUser();
+  const syncJob = useSyncJob();
+  const didBootstrapRef = useRef(false);
+
+  useEffect(() => {
+    if (didBootstrapRef.current) return;
+    if (!isFetched || !user) return;
+    didBootstrapRef.current = true;
+    void syncJob.bootstrap(true);
+  }, [isFetched, syncJob, user]);
+
   return (
     <div className="flex min-h-screen flex-col">
       <SplashScreen />
-      <header className="sticky top-0 z-40 border-b bg-background safe-area-top">
+      <SyncProgressBar
+        status={syncJob.status}
+        progressPct={syncJob.progressPct}
+        step={syncJob.step}
+        error={syncJob.error}
+        message={syncJob.message}
+        isVisible={syncJob.isVisible}
+      />
+      <header
+        className={`sticky z-40 border-b bg-background safe-area-top ${
+          syncJob.isVisible ? "top-[56px]" : "top-0"
+        }`}
+      >
         <div className="container px-3 md:px-8 flex h-16 items-center justify-between py-4">
           <div className="flex items-center md:hidden">
             <Logo />
