@@ -31,6 +31,8 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
     void syncJob.bootstrap(true);
   }, [isFetched, syncJob, user]);
 
+  const shouldShowSyncBar = syncJob.isVisible;
+
   return (
     <div className="flex min-h-screen flex-col">
       <SplashScreen />
@@ -40,11 +42,11 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
         step={syncJob.step}
         error={syncJob.error}
         message={syncJob.message}
-        isVisible={syncJob.isVisible}
+        isVisible={shouldShowSyncBar}
       />
       <header
         className={`sticky z-40 border-b bg-background safe-area-top ${
-          syncJob.isVisible ? "top-[56px]" : "top-0"
+          shouldShowSyncBar ? "top-[56px]" : "top-0"
         }`}
       >
         <div className="container px-3 md:px-8 flex h-16 items-center justify-between py-4">
