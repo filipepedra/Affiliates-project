@@ -156,7 +156,7 @@ export function useSyncJob() {
           return;
         }
 
-        updateVisibility(latestStatus ?? null);
+        // Avoid flashing old terminal states before starting a new sync.
         await start();
       } catch (err) {
         setError("Não foi possível iniciar a sincronização.");
