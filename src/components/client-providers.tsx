@@ -9,6 +9,7 @@ import type { ComponentProps } from "react";
 import { useState } from "react";
 import { BankSelectionProvider } from "@/contexts/BankSelectionContext";
 import { PostHogProvider } from "./PostHogProvider";
+import { SyncJobProvider } from "@/contexts/sync-job-context";
 
 export function ClientProviders({ children }: { children: React.ReactNode }) {
   const localization = ptBR as unknown as ComponentProps<
@@ -37,8 +38,10 @@ export function ClientProviders({ children }: { children: React.ReactNode }) {
               enableSystem
               disableTransitionOnChange
             >
-              {children}
-              <Toaster />
+              <SyncJobProvider>
+                {children}
+                <Toaster />
+              </SyncJobProvider>
             </ThemeProvider>
           </BankSelectionProvider>
         </QueryClientProvider>

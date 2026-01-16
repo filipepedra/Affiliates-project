@@ -6,13 +6,12 @@ import { Logo } from "@/components/logo";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { SplashScreen } from "@/components/splash-screen";
 import { NetworkStatus } from "@/components/network-status";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense } from "react";
 import { UserNav } from "@/components/user-nav";
 import { TellerButton } from "@/components/teller-button";
 import { Toaster } from "@/components/ui/sonner";
 import { SyncProgressBar } from "@/components/sync-progress-bar";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { useSyncJob } from "@/hooks/use-sync-job";
+import { useSyncJobContext } from "@/contexts/sync-job-context";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -20,17 +19,7 @@ interface LayoutProps {
 }
 
 export function Layout({ children, showTellerButton = true }: LayoutProps) {
-  const { user, isFetched } = useCurrentUser();
-  const syncJob = useSyncJob();
-  const didBootstrapRef = useRef(false);
-
-  useEffect(() => {
-    if (didBootstrapRef.current) return;
-    if (!isFetched || !user) return;
-    didBootstrapRef.current = true;
-    void syncJob.bootstrap(true);
-  }, [isFetched, syncJob, user]);
-
+  const syncJob = useSyncJobContext();
   const shouldShowSyncBar = syncJob.isVisible;
 
   return (

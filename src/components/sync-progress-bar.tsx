@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
@@ -63,6 +63,8 @@ export function SyncProgressBar({
   const [dotPhase, setDotPhase] = useState(0);
   const shouldAnimateDots = !isError && !isSuccess;
   const shouldReduceMotion = useReducedMotion();
+  const didMountRef = useRef(false);
+  const lastProgressRef = useRef(clampedProgress);
 
   useEffect(() => {
     if (!shouldAnimateDots) {
@@ -76,6 +78,18 @@ export function SyncProgressBar({
 
     return () => clearInterval(interval);
   }, [shouldAnimateDots]);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      lastProgressRef.current = clampedProgress;
+      return;
+    }
+
+    if (lastProgressRef.current !== clampedProgress) {
+      lastProgressRef.current = clampedProgress;
+    }
+  }, [clampedProgress]);
 
   const baseLabel = isError
     ? ERROR_LABEL
@@ -104,6 +118,11 @@ export function SyncProgressBar({
       fill: "var(--color-progress)",
     },
   ];
+
+  const shouldAnimateProgress =
+    !shouldReduceMotion &&
+    didMountRef.current &&
+    lastProgressRef.current !== clampedProgress;
 
   const labelWidth = useMemo(() => {
     const labelCandidates = [
@@ -182,7 +201,13 @@ export function SyncProgressBar({
                     dataKey="value"
                     tick={false}
                   />
-                  <RadialBar dataKey="value" background cornerRadius={10} />
+                  <RadialBar
+                    dataKey="value"
+                    background
+                    cornerRadius={10}
+                    isAnimationActive={shouldAnimateProgress}
+                    animationDuration={350}
+                  />
                 </RadialBarChart>
               </ChartContainer>
               <span className="absolute text-[10px] font-semibold tabular-nums text-foreground">
