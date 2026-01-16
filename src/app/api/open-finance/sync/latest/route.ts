@@ -33,6 +33,8 @@ export async function GET() {
         step: job.step,
         progressPct: job.progressPct,
         createdAt: job.createdAt,
+        updatedAt: job.updatedAt,
+        finishedAt: job.finishedAt,
         error: job.error,
         message: job.message,
       },

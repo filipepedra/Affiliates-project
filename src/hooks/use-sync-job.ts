@@ -131,12 +131,18 @@ export function useSyncJob() {
         }
 
         const latestStatus = latestJob.status as SyncStatus | null;
-        const createdAt = latestJob.createdAt ? new Date(latestJob.createdAt) : null;
-        const createdAtMs = createdAt ? createdAt.getTime() : null;
+        const finishedAt = latestJob.finishedAt
+          ? new Date(latestJob.finishedAt)
+          : null;
+        const updatedAt = latestJob.updatedAt ? new Date(latestJob.updatedAt) : null;
+        const successReferenceAt = finishedAt ?? updatedAt ?? null;
+        const successReferenceMs = successReferenceAt
+          ? successReferenceAt.getTime()
+          : null;
         const isRecentSuccess =
           latestStatus === "SUCCESS" &&
-          createdAtMs !== null &&
-          Date.now() - createdAtMs < 60 * 60 * 1000;
+          successReferenceMs !== null &&
+          Date.now() - successReferenceMs < 60 * 60 * 1000;
 
         setJobId(latestJob.jobId ?? null);
         setStatus(latestStatus);

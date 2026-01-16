@@ -51,6 +51,8 @@ describe("GET /api/open-finance/sync/latest", () => {
       step: "accounts-details",
       progressPct: 40,
       createdAt: new Date("2026-01-15T14:30:00.000Z"),
+      updatedAt: new Date("2026-01-15T14:35:00.000Z"),
+      finishedAt: null,
       error: null,
       message: null,
     });
@@ -70,6 +72,8 @@ describe("GET /api/open-finance/sync/latest", () => {
         step: "accounts-details",
         progressPct: 40,
         createdAt: new Date("2026-01-15T14:30:00.000Z"),
+        updatedAt: new Date("2026-01-15T14:35:00.000Z"),
+        finishedAt: null,
         error: null,
         message: null,
       },
