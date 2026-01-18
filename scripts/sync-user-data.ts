@@ -13,14 +13,17 @@ import { prisma } from "@/lib/prisma";
 import { SyncTrigger } from "@prisma/client";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
 
-type ExitFn = (code: number) => never;
+type ExitFn = (code: number) => void;
 
 function parseArgs(args: string[]) {
   const userArg = args[0];
   return { userArg };
 }
 
-export async function run(args = process.argv.slice(2), exitFn: ExitFn = process.exit) {
+export async function run(
+  args = process.argv.slice(2),
+  exitFn: ExitFn = process.exit
+) {
   const { userArg } = parseArgs(args);
 
   if (!userArg) {
@@ -55,7 +58,9 @@ export async function run(args = process.argv.slice(2), exitFn: ExitFn = process
       `ℹ️  Sync job ${jobId} already ${status.toLowerCase()} for user ${user.id}`
     );
   }
-  console.log("ℹ️  Poll status via GET /api/open-finance/sync/:jobId if needed.");
+  console.log(
+    "ℹ️  Poll status via GET /api/open-finance/sync/:jobId if needed."
+  );
 }
 
 if (require.main === module) {

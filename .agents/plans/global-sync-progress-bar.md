@@ -215,40 +215,39 @@ Mermaid flow from plan creation:
 
 - Example expected payload from `GET /api/open-finance/sync/latest`:
 
-    {
-      "job": {
-        "jobId": "job_123",
-        "status": "RUNNING",
-        "step": "accounts-details",
-        "progressPct": 30,
-        "createdAt": "2026-01-15T14:30:00.000Z",
-        "message": null,
-        "error": null
-      }
-    }
+  {
+  "job": {
+  "jobId": "job_123",
+  "status": "RUNNING",
+  "step": "accounts-details",
+  "progressPct": 30,
+  "createdAt": "2026-01-15T14:30:00.000Z",
+  "message": null,
+  "error": null
+  }
+  }
 
 ## Interfaces and Dependencies
 
 - `src/app/api/open-finance/sync/latest/route.ts` must expose:
 
-    export async function GET(request: Request): Promise<NextResponse>
+  export async function GET(request: Request): Promise<NextResponse>
 
 - `src/hooks/use-sync-job.ts` should export:
 
-    export function useSyncJob(): {
-      jobId: string | null;
-      status: "PENDING" | "RUNNING" | "SUCCESS" | "ERROR" | "CANCELED" | null;
-      progressPct: number;
-      step: string | null;
-      error: string | null;
-      isRunning: boolean;
-      isVisible: boolean;
-      start: () => Promise<string>;
-      bootstrap: (enabled: boolean) => void;
-    }
+  export function useSyncJob(): {
+  jobId: string | null;
+  status: "PENDING" | "RUNNING" | "SUCCESS" | "ERROR" | "CANCELED" | null;
+  progressPct: number;
+  step: string | null;
+  error: string | null;
+  isRunning: boolean;
+  isVisible: boolean;
+  start: () => Promise<string>;
+  bootstrap: (enabled: boolean) => void;
+  }
 
 - `src/components/sync-progress-bar.tsx` should accept a `SyncJob` UI state object or read directly from `useSyncJob`, and render the shadcn Radial Chart (Text) variant for the percent indicator.
-
 
 Plan change note: Updated on 2026-01-15 to use the shadcn “Radial Chart - Text” component instead of a custom SVG for the circular progress ring.
 Plan change note: Updated on 2026-01-15 to record implementation progress and completed steps through tests; validation still pending.

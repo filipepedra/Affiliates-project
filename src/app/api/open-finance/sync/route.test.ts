@@ -1,4 +1,3 @@
-import { NextRequest } from "next/server";
 import { SyncTrigger } from "@prisma/client";
 
 jest.mock("@clerk/nextjs/server", () => ({
@@ -33,21 +32,17 @@ describe("POST /api/open-finance/sync", () => {
     prisma.user.findUnique.mockResolvedValue({
       id: "user-1",
       cpf: "123.456.789-00",
-      cpfNumbers: null,
     });
   });
 
-  function makeRequest(body: Record<string, unknown> = {}) {
-    return new NextRequest("http://localhost/api/open-finance/sync", {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-  }
-
   it("returns 201 when helper enqueues and defaults mode to AUTO", async () => {
-    enqueueSyncJob.mockResolvedValue({ jobId: "job-1", status: "PENDING", enqueued: true });
+    enqueueSyncJob.mockResolvedValue({
+      jobId: "job-1",
+      status: "PENDING",
+      enqueued: true,
+    });
 
-    const response = await POST(makeRequest());
+    const response = await POST();
     const data = await response.json();
 
     expect(enqueueSyncJob).toHaveBeenCalledWith({
@@ -59,9 +54,13 @@ describe("POST /api/open-finance/sync", () => {
   });
 
   it("returns 200 when helper reuses pending job", async () => {
-    enqueueSyncJob.mockResolvedValue({ jobId: "job-2", status: "RUNNING", enqueued: false });
+    enqueueSyncJob.mockResolvedValue({
+      jobId: "job-2",
+      status: "RUNNING",
+      enqueued: false,
+    });
 
-    const response = await POST(makeRequest());
+    const response = await POST();
     const data = await response.json();
 
     expect(enqueueSyncJob).toHaveBeenCalledWith({
@@ -75,7 +74,7 @@ describe("POST /api/open-finance/sync", () => {
   it("returns 503 when helper throws", async () => {
     enqueueSyncJob.mockRejectedValue(new Error("fail"));
 
-    const response = await POST(makeRequest());
+    const response = await POST();
     const data = await response.json();
 
     expect(response.status).toBe(503);

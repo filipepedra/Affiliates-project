@@ -7,7 +7,13 @@ import { cn } from "@/lib/utils";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { PolarAngleAxis, RadialBar, RadialBarChart } from "recharts";
 
-type SyncStatus = "PENDING" | "RUNNING" | "SUCCESS" | "ERROR" | "CANCELED" | null;
+type SyncStatus =
+  | "PENDING"
+  | "RUNNING"
+  | "SUCCESS"
+  | "ERROR"
+  | "CANCELED"
+  | null;
 
 type SyncStep =
   | "consents"
@@ -73,7 +79,7 @@ export function SyncProgressBar({
     }
 
     const interval = setInterval(() => {
-      setDotPhase((prev) => (prev + 1) % ANIMATED_DOT_SEQUENCE.length);
+      setDotPhase(prev => (prev + 1) % ANIMATED_DOT_SEQUENCE.length);
     }, 600);
 
     return () => clearInterval(interval);
@@ -103,13 +109,12 @@ export function SyncProgressBar({
     ? message || error || "Não foi possível concluir a sincronização."
     : null;
 
-  const chartConfig =
-    ({
-      progress: {
-        label: "Progresso",
-        color: isError ? "hsl(var(--destructive))" : "hsl(var(--primary))",
-      },
-    }) satisfies ChartConfig;
+  const chartConfig = {
+    progress: {
+      label: "Progresso",
+      color: isError ? "hsl(var(--destructive))" : "hsl(var(--primary))",
+    },
+  } satisfies ChartConfig;
 
   const chartData = [
     {
@@ -132,7 +137,7 @@ export function SyncProgressBar({
       ...Object.values(stepLabels),
     ];
 
-    return Math.max(...labelCandidates.map((label) => label.length));
+    return Math.max(...labelCandidates.map(label => label.length));
   }, []);
 
   return (
@@ -163,7 +168,9 @@ export function SyncProgressBar({
                       className="inline-flex items-center tabular-nums text-center md:text-left"
                       initial={shouldReduceMotion ? false : { opacity: 0 }}
                       animate={{ opacity: 1 }}
-                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0 }}
+                      exit={
+                        shouldReduceMotion ? { opacity: 0 } : { opacity: 0 }
+                      }
                       transition={{ duration: 0.2 }}
                     >
                       <span className="sr-only">{fullLabel}</span>

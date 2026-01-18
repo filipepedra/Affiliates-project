@@ -32,7 +32,11 @@ describe("scripts/sync-user-data", () => {
 
   it("calls enqueueSyncJob with trigger SCRIPT and logs reuse message", async () => {
     prisma.user.findFirst.mockResolvedValue({ id: "u1", name: "User 1" });
-    enqueueSyncJob.mockResolvedValue({ jobId: "job-1", status: "RUNNING", enqueued: false });
+    enqueueSyncJob.mockResolvedValue({
+      jobId: "job-1",
+      status: "RUNNING",
+      enqueued: false,
+    });
 
     await run(["u1"], exitFn);
 

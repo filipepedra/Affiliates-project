@@ -56,7 +56,11 @@ export function useSyncJob() {
         return;
       }
 
-      if (nextStatus === "SUCCESS" || nextStatus === "ERROR" || nextStatus === "CANCELED") {
+      if (
+        nextStatus === "SUCCESS" ||
+        nextStatus === "ERROR" ||
+        nextStatus === "CANCELED"
+      ) {
         setIsVisible(true);
         scheduleHide();
       }
@@ -85,7 +89,7 @@ export function useSyncJob() {
           ) {
             clearPolling();
           }
-        } catch (err) {
+        } catch {
           setError("Não foi possível atualizar o status da sincronização.");
           setStatus("ERROR");
           updateVisibility("ERROR");
@@ -134,7 +138,9 @@ export function useSyncJob() {
         const finishedAt = latestJob.finishedAt
           ? new Date(latestJob.finishedAt)
           : null;
-        const updatedAt = latestJob.updatedAt ? new Date(latestJob.updatedAt) : null;
+        const updatedAt = latestJob.updatedAt
+          ? new Date(latestJob.updatedAt)
+          : null;
         const successReferenceAt = finishedAt ?? updatedAt ?? null;
         const successReferenceMs = successReferenceAt
           ? successReferenceAt.getTime()

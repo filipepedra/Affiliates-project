@@ -234,6 +234,21 @@ export interface SyncAllAccountsResponse extends SyncSummary {
   triggeredBy: string;
   type: "manual";
   unifiedTransactions?: UnifiedTransactionsSyncSummary;
+  accounts?: {
+    total: number;
+    successful: number;
+    failed: number;
+  };
+  creditCards?: {
+    total: number;
+    successful: number;
+    failed: number;
+  };
+  transactions?: {
+    total: number;
+    creditCardsTransactions: number;
+    accountsTransactions: number;
+  };
 }
 
 // Sync all accounts

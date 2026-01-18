@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import { ConsentStatus, SyncTrigger } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
+import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
 
 export interface SyncResult {
   userId: string;
@@ -18,12 +19,20 @@ export interface SyncSummary {
   usersWithNewTransactions: string[];
 }
 
+export interface UnifiedTransactionsSyncSummary {
+  usersProcessed: number;
+  totalTransactions: number;
+  newTransactionsInserted: number;
+  categorizedCount: number;
+  categorizationQueued: number;
+  usersFailed: number;
+  errors: { userId: string; error: string }[];
+}
+
 const logTags = "action=enqueue trigger=cron scope=open_finance";
 
 export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
-  console.log(
-    `🔄 ${logTags} starting daily Open Finance sync enqueue job...`
-  );
+  console.log(`🔄 ${logTags} starting daily Open Finance sync enqueue job...`);
   const startTime = Date.now();
   const syncResults: SyncResult[] = [];
 
@@ -91,7 +100,10 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
       usersWithNewTransactions: [],
     };
   } catch (error) {
-    console.error(`❌ ${logTags} fatal error while enqueueing daily job:`, error);
+    console.error(
+      `❌ ${logTags} fatal error while enqueueing daily job:`,
+      error
+    );
     Sentry.captureException(error);
     return {
       status: "error",
@@ -101,4 +113,39 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
       usersWithNewTransactions: [],
     };
   }
+}
+
+export async function syncUnifiedTransactionsForUsers(
+  userIds: string[]
+): Promise<UnifiedTransactionsSyncSummary> {
+  const summary: UnifiedTransactionsSyncSummary = {
+    usersProcessed: 0,
+    totalTransactions: 0,
+    newTransactionsInserted: 0,
+    categorizedCount: 0,
+    categorizationQueued: 0,
+    usersFailed: 0,
+    errors: [],
+  };
+
+  for (const userId of userIds) {
+    try {
+      const result = await syncNewUnifiedTransactionsWithoutCategories(userId);
+      const totalProcessed = result.totalProcessed ?? 0;
+      summary.usersProcessed += 1;
+      summary.totalTransactions += totalProcessed;
+      summary.newTransactionsInserted += totalProcessed;
+      if (result.needsCategorization) {
+        summary.categorizationQueued += 1;
+      }
+    } catch (error) {
+      summary.usersFailed += 1;
+      summary.errors.push({
+        userId,
+        error: error instanceof Error ? error.message : "Unknown error",
+      });
+    }
+  }
+
+  return summary;
 }

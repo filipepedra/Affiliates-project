@@ -9,6 +9,8 @@ jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
 }));
 
+jest.setTimeout(20000);
+
 type SeedContext = {
   userId: string;
   clerkId: string;

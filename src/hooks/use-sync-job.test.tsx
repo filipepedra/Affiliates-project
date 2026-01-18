@@ -53,7 +53,9 @@ describe("useSyncJob", () => {
     });
 
     expect(mockedAxios.post).not.toHaveBeenCalled();
-    expect(mockedAxios.get).toHaveBeenCalledWith("/api/open-finance/sync/latest");
+    expect(mockedAxios.get).toHaveBeenCalledWith(
+      "/api/open-finance/sync/latest"
+    );
 
     act(() => {
       jest.advanceTimersByTime(2000);

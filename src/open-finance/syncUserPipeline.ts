@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
 import * as Sentry from "@sentry/nextjs";
 import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
 import {
   syncConsentsForUser,
@@ -15,6 +16,7 @@ import {
   SyncedAccount,
   SyncedCreditCard,
 } from "@/open-finance/sync-steps";
+import type { SerializedConsent } from "@/lib/serializers";
 
 export type SyncStep =
   | "consents"
@@ -55,7 +57,7 @@ async function updateJob(
     progressPct: number;
     message: string | null;
     error: string | null;
-    meta: Record<string, unknown>;
+    meta: Prisma.JsonObject;
     startedAt: Date | null;
     finishedAt: Date | null;
     mode: SyncMode;
@@ -66,8 +68,8 @@ async function updateJob(
       where: { id: jobId },
       select: { meta: true },
     });
-    const currentMeta = (current?.meta as Record<string, unknown> | null) ?? {};
-    const nextMeta = { ...currentMeta, ...data.meta };
+    const currentMeta = (current?.meta as Prisma.JsonObject | null) ?? {};
+    const nextMeta: Prisma.JsonObject = { ...currentMeta, ...data.meta };
     if (
       currentMeta.stepErrors &&
       typeof currentMeta.stepErrors === "object" &&
@@ -75,8 +77,8 @@ async function updateJob(
       typeof data.meta.stepErrors === "object"
     ) {
       nextMeta.stepErrors = {
-        ...(currentMeta.stepErrors as Record<string, unknown>),
-        ...(data.meta.stepErrors as Record<string, unknown>),
+        ...(currentMeta.stepErrors as Prisma.JsonObject),
+        ...(data.meta.stepErrors as Prisma.JsonObject),
       };
     }
     data.meta = nextMeta;
@@ -140,7 +142,7 @@ export async function syncUserPipeline({
     message: "Sync started",
   });
 
-  let approvedConsents: any[] = [];
+  let approvedConsents: SerializedConsent[] = [];
   let accounts: SyncedAccount[] = [];
   let creditCards: SyncedCreditCard[] = [];
   let observedMode: SyncMode | null = null;
@@ -148,7 +150,7 @@ export async function syncUserPipeline({
 
   await withStep(jobId, "consents", async () => {
     const user = await prisma.user.findUnique({ where: { id: userId } });
-    const cpfNumbers = user?.cpfNumbers ?? user?.cpf?.replace(/\D/g, "");
+    const cpfNumbers = user?.cpf ? user.cpf.replace(/\D/g, "") : null;
     if (!cpfNumbers) {
       fatalStop = true;
       await updateJob(jobId, {
@@ -160,9 +162,10 @@ export async function syncUserPipeline({
     }
 
     const consentsResult = await syncConsentsForUser(cpfNumbers, userId);
-    approvedConsents = (consentsResult.consents as any[]).filter(
-      c => c?.status === "AUTHORISED"
+    const consents = consentsResult.consents.filter(
+      (consent): consent is SerializedConsent => Boolean(consent)
     );
+    approvedConsents = consents.filter(c => c.status === "AUTHORISED");
     await updateJob(jobId, {
       message: `Consents synced: ${consentsResult.synced}`,
       meta: { consentsSynced: consentsResult.synced },
@@ -189,7 +192,10 @@ export async function syncUserPipeline({
   }
 
   await withStep(jobId, "accounts-details", async () => {
-    const accountsResult = await syncAccountDetailsForUser(approvedConsents, userId);
+    const accountsResult = await syncAccountDetailsForUser(
+      approvedConsents,
+      userId
+    );
     accounts = accountsResult.accounts;
 
     const merged = new Map<string, SyncedAccount>();
@@ -251,7 +257,11 @@ export async function syncUserPipeline({
       },
     });
     creditCardsForWork = dbCards.map(card => ({
-      ...(card as any),
+      creditCardAccountId: card.creditCardAccountId,
+      consentId: card.consentId,
+      lastTransactionUpdate: card.lastTransactionUpdate,
+      lastTransactionSync: card.lastTransactionSync,
+      userId: card.userId,
       billIds: [],
     }));
   } catch {
@@ -259,7 +269,10 @@ export async function syncUserPipeline({
   }
 
   await withStep(jobId, "credit-cards-details", async () => {
-    const cardsResult = await syncCreditCardDetailsForUser(approvedConsents, userId);
+    const cardsResult = await syncCreditCardDetailsForUser(
+      approvedConsents,
+      userId
+    );
     creditCards = cardsResult.creditCards;
 
     const merged = new Map<string, SyncedCreditCard>();
@@ -290,7 +303,10 @@ export async function syncUserPipeline({
   });
 
   await withStep(jobId, "credit-cards-limits", async () => {
-    const limitsResult = await syncCreditCardLimits(creditCardsForWork, approvedConsents);
+    const limitsResult = await syncCreditCardLimits(
+      creditCardsForWork,
+      approvedConsents
+    );
     await updateJob(jobId, {
       message: `Limits synced: ${limitsResult.synced}`,
       meta: {
@@ -305,7 +321,7 @@ export async function syncUserPipeline({
     observedMode =
       observedMode === SyncMode.FULL || txResult.observedMode === SyncMode.FULL
         ? SyncMode.FULL
-        : observedMode ?? txResult.observedMode;
+        : (observedMode ?? txResult.observedMode);
     if (observedMode) {
       await updateJob(jobId, { mode: observedMode });
       Sentry.setTag("sync.mode", observedMode);

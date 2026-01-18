@@ -11,6 +11,7 @@ import {
 } from "@/open-finance/api";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import { serializeConsent } from "@/lib/serializers";
+import type { SerializedConsent } from "@/lib/serializers";
 import { isAfter, subMonths, subDays, format } from "date-fns";
 import {
   ConsentStatus,
@@ -22,7 +23,10 @@ import {
   CreditCardTransactionTransactionType,
   SyncMode,
 } from "@prisma/client";
-import { getLatestTransactionTimestampMs, shouldAdvanceCursor } from "@/lib/sync-cursor";
+import {
+  getLatestTransactionTimestampMs,
+  shouldAdvanceCursor,
+} from "@/lib/sync-cursor";
 
 export type SyncedAccount = {
   accountId: string;
@@ -39,6 +43,12 @@ export type SyncedCreditCard = {
   lastTransactionSync: Date | null;
   userId: string;
   billIds: string[];
+};
+
+type ConsentWithPermissions = {
+  consentId: string;
+  permissions: string[];
+  status?: ConsentStatus | null;
 };
 
 const ACCOUNT_PERMISSIONS_REQUIRED = [
@@ -60,7 +70,9 @@ const CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED = [
 ] as const;
 
 function startOfUtcDay(date: Date) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  return new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+  );
 }
 
 function isFresh(lastSync: Date | null, freshnessDays: number) {
@@ -69,7 +81,10 @@ function isFresh(lastSync: Date | null, freshnessDays: number) {
   return startOfUtcDay(new Date(lastSync)) > threshold;
 }
 
-function hasRequiredPermissions(consent: ApiConsent, required: readonly string[]) {
+function hasRequiredPermissions(
+  consent: { permissions?: string[] },
+  required: readonly string[]
+) {
   const consentPerms = consent.permissions ?? [];
   return required.every(permission => consentPerms.includes(permission));
 }
@@ -88,8 +103,9 @@ function isLinkNotFoundError(error: unknown) {
     return true;
   }
 
-  const code = (error as { response?: { data?: { errors?: { code?: string }[] } } })
-    ?.response?.data?.errors?.[0]?.code;
+  const code = (
+    error as { response?: { data?: { errors?: { code?: string }[] } } }
+  )?.response?.data?.errors?.[0]?.code;
   return code === "LINK_NAO_ENCONTRADO";
 }
 
@@ -131,7 +147,10 @@ async function syncAccountsFromResources(
     }
 
     try {
-      const details = await accountsApi.getAccountById(consentId, resource.resourceId);
+      const details = await accountsApi.getAccountById(
+        consentId,
+        resource.resourceId
+      );
       const partialData: Partial<{
         type: string;
         compeCode: string;
@@ -189,7 +208,8 @@ async function syncCreditCardsFromResources(
   const resourcesResponse = await getAvailableResources(consentId);
   const resources = extractResources(resourcesResponse);
   const cardResources = resources.filter(
-    resource => resource.type === "CREDIT_CARD_ACCOUNT" && resource.status === "AVAILABLE"
+    resource =>
+      resource.type === "CREDIT_CARD_ACCOUNT" && resource.status === "AVAILABLE"
   );
 
   if (cardResources.length === 0) {
@@ -237,7 +257,8 @@ async function syncCreditCardsFromResources(
       if (details?.productAdditionalInfo) {
         partialData.productAdditionalInfo = details.productAdditionalInfo;
       }
-      if (details?.creditCardNetwork) partialData.creditCardNetwork = details.creditCardNetwork;
+      if (details?.creditCardNetwork)
+        partialData.creditCardNetwork = details.creditCardNetwork;
       if (details?.networkAdditionalInfo) {
         partialData.networkAdditionalInfo = details.networkAdditionalInfo;
       }
@@ -278,7 +299,7 @@ async function syncCreditCardsFromResources(
 }
 
 async function handlePotentiallyUnhealthyConsent(
-  consent: { consentId: string; status: ConsentStatus | null },
+  consent: { consentId: string },
   error: unknown,
   stage: string
 ) {
@@ -291,7 +312,9 @@ async function handlePotentiallyUnhealthyConsent(
         statusUpdateDateTime: new Date(),
       },
     });
-    console.warn(`Consent ${consent.consentId} set to REJECTED due to error at ${stage}`);
+    console.warn(
+      `Consent ${consent.consentId} set to REJECTED due to error at ${stage}`
+    );
   }
 }
 
@@ -303,7 +326,10 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
     apiConsents
       .filter(consent => {
         if (!consent.statusUpdateDateTime) return false;
-        return isAfter(new Date(consent.statusUpdateDateTime), new Date("2025-07-15"));
+        return isAfter(
+          new Date(consent.statusUpdateDateTime),
+          new Date("2025-07-15")
+        );
       })
       .map(async apiConsent => {
         const existingConsent = await prisma.consent.findUnique({
@@ -332,9 +358,15 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
         if (
           existingConsent &&
           existingConsent.statusUpdateDateTime &&
-          isAfter(existingConsent.statusUpdateDateTime, new Date(apiConsent.statusUpdateDateTime))
+          isAfter(
+            existingConsent.statusUpdateDateTime,
+            new Date(apiConsent.statusUpdateDateTime)
+          )
         ) {
-          return serializeConsent(existingConsent as any);
+          const fullConsent = await prisma.consent.findUnique({
+            where: { consentId: apiConsent.id },
+          });
+          return fullConsent ? serializeConsent(fullConsent) : null;
         }
 
         const result = await prisma.consent.upsert({
@@ -359,12 +391,19 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
       })
   );
 
-  const synced = results.filter(Boolean).length;
-  return { synced, failed: apiConsents.length - synced, consents: results.filter(Boolean) };
+  const consents = results.filter((consent): consent is SerializedConsent =>
+    Boolean(consent)
+  );
+  const synced = consents.length;
+  return {
+    synced,
+    failed: apiConsents.length - synced,
+    consents,
+  };
 }
 
 export async function syncAccountDetailsForUser(
-  approvedConsents: ApiConsent[],
+  approvedConsents: ConsentWithPermissions[],
   userId: string
 ) {
   let totalSynced = 0;
@@ -433,14 +472,20 @@ export async function syncAccountDetailsForUser(
           });
           totalSynced++;
         } catch (error) {
-          console.error(`Error syncing account ${apiAccount.accountId}:`, error);
+          console.error(
+            `Error syncing account ${apiAccount.accountId}:`,
+            error
+          );
           totalFailed++;
         }
       }
     } catch (error) {
       if (isLinkNotFoundError(error)) {
         try {
-          const fallbackAccounts = await syncAccountsFromResources(consent.consentId, userId);
+          const fallbackAccounts = await syncAccountsFromResources(
+            consent.consentId,
+            userId
+          );
           if (fallbackAccounts.length > 0) {
             allAccounts.push(...fallbackAccounts);
             totalSynced += fallbackAccounts.length;
@@ -448,11 +493,19 @@ export async function syncAccountDetailsForUser(
             totalFailed++;
           }
         } catch (fallbackError) {
-          await handlePotentiallyUnhealthyConsent(consent, fallbackError, "fetch de contas");
+          await handlePotentiallyUnhealthyConsent(
+            consent,
+            fallbackError,
+            "fetch de contas"
+          );
           totalFailed++;
         }
       } else {
-        await handlePotentiallyUnhealthyConsent(consent, error, "fetch de contas");
+        await handlePotentiallyUnhealthyConsent(
+          consent,
+          error,
+          "fetch de contas"
+        );
         totalFailed++;
       }
     }
@@ -467,7 +520,10 @@ export async function syncAccountBalances(accounts: SyncedAccount[]) {
 
   for (const account of accounts) {
     try {
-      const balance = await accountsApi.getBalance(account.consentId, account.accountId);
+      const balance = await accountsApi.getBalance(
+        account.consentId,
+        account.accountId
+      );
 
       await prisma.account.update({
         where: { accountId: account.accountId },
@@ -575,13 +631,16 @@ export async function syncAccountTransactions(
           select: { transactionId: true },
         });
         const existingIds = new Set(existing.map(e => e.transactionId));
-        newTransactionsCount = transactionIds.filter(id => !existingIds.has(id)).length;
+        newTransactionsCount = transactionIds.filter(
+          id => !existingIds.has(id)
+        ).length;
       }
 
       for (const apiTransaction of allTransactions) {
         const data = {
           accountId: account.accountId,
-          completedAuthorisedPaymentType: apiTransaction.completedAuthorisedPaymentType,
+          completedAuthorisedPaymentType:
+            apiTransaction.completedAuthorisedPaymentType,
           creditDebitType: apiTransaction.creditDebitType,
           transactionName: apiTransaction.transactionName,
           type: apiTransaction.type,
@@ -589,7 +648,8 @@ export async function syncAccountTransactions(
           currency: apiTransaction.transactionAmount.currency,
           transactionDateTime: new Date(apiTransaction.transactionDateTime),
           partieCnpjCpf: apiTransaction.partieCnpjCpf || null,
-          partiePersonType: (apiTransaction.partiePersonType ?? null) as TransactionPersonType | null,
+          partiePersonType: (apiTransaction.partiePersonType ??
+            null) as TransactionPersonType | null,
           partieCompeCode: apiTransaction.partieCompeCode || null,
           partieBranchCode: apiTransaction.partieBranchCode || null,
           partieNumber: apiTransaction.partieNumber || null,
@@ -618,7 +678,9 @@ export async function syncAccountTransactions(
         where: { accountId: account.accountId },
         data: {
           lastTransactionSync: new Date(),
-          ...(newTransactionsCount > 0 && shouldAdvanceLastTransactionUpdate && latestTransactionDateTimeMs
+          ...(newTransactionsCount > 0 &&
+          shouldAdvanceLastTransactionUpdate &&
+          latestTransactionDateTimeMs
             ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
             : {}),
         },
@@ -626,10 +688,15 @@ export async function syncAccountTransactions(
 
       modes[account.accountId] = modeUsed;
       if (!observedMode || modeUsed.includes("full")) {
-        observedMode = modeUsed.includes("full") ? SyncMode.FULL : SyncMode.INCREMENTAL;
+        observedMode = modeUsed.includes("full")
+          ? SyncMode.FULL
+          : SyncMode.INCREMENTAL;
       }
     } catch (error) {
-      console.error(`Error syncing transactions for account ${account.accountId}:`, error);
+      console.error(
+        `Error syncing transactions for account ${account.accountId}:`,
+        error
+      );
       totalFailed++;
     }
   }
@@ -643,7 +710,7 @@ export async function syncAccountTransactions(
 }
 
 export async function syncCreditCardDetailsForUser(
-  approvedConsents: ApiConsent[],
+  approvedConsents: ConsentWithPermissions[],
   userId: string
 ) {
   let totalSynced = 0;
@@ -656,7 +723,9 @@ export async function syncCreditCardDetailsForUser(
 
   for (const consent of creditCardConsents) {
     try {
-      const apiCreditCards = await creditCardsApi.getAllCreditCards(consent.consentId);
+      const apiCreditCards = await creditCardsApi.getAllCreditCards(
+        consent.consentId
+      );
 
       for (const apiCard of apiCreditCards) {
         try {
@@ -708,14 +777,20 @@ export async function syncCreditCardDetailsForUser(
           });
           totalSynced++;
         } catch (error) {
-          console.error(`Error syncing credit card ${apiCard.creditCardAccountId}:`, error);
+          console.error(
+            `Error syncing credit card ${apiCard.creditCardAccountId}:`,
+            error
+          );
           totalFailed++;
         }
       }
     } catch (error) {
       if (isLinkNotFoundError(error)) {
         try {
-          const fallbackCards = await syncCreditCardsFromResources(consent.consentId, userId);
+          const fallbackCards = await syncCreditCardsFromResources(
+            consent.consentId,
+            userId
+          );
           if (fallbackCards.length > 0) {
             creditCards.push(...fallbackCards);
             totalSynced += fallbackCards.length;
@@ -723,11 +798,19 @@ export async function syncCreditCardDetailsForUser(
             totalFailed++;
           }
         } catch (fallbackError) {
-          await handlePotentiallyUnhealthyConsent(consent, fallbackError, "fetch de cartoes");
+          await handlePotentiallyUnhealthyConsent(
+            consent,
+            fallbackError,
+            "fetch de cartoes"
+          );
           totalFailed++;
         }
       } else {
-        await handlePotentiallyUnhealthyConsent(consent, error, "fetch de cartoes");
+        await handlePotentiallyUnhealthyConsent(
+          consent,
+          error,
+          "fetch de cartoes"
+        );
         totalFailed++;
       }
     }
@@ -742,7 +825,10 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
 
   for (const card of creditCards) {
     try {
-      const billsResp = await creditCardsApi.getBills(card.consentId, card.creditCardAccountId);
+      const billsResp = await creditCardsApi.getBills(
+        card.consentId,
+        card.creditCardAccountId
+      );
 
       for (const bill of billsResp) {
         try {
@@ -774,7 +860,10 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
         }
       }
     } catch (error) {
-      console.error(`Error fetching bills for card ${card.creditCardAccountId}:`, error);
+      console.error(
+        `Error fetching bills for card ${card.creditCardAccountId}:`,
+        error
+      );
       failed++;
     }
   }
@@ -784,7 +873,7 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
 
 export async function syncCreditCardLimits(
   creditCards: SyncedCreditCard[],
-  approvedConsents: ApiConsent[] = []
+  approvedConsents: ConsentWithPermissions[] = []
 ) {
   let synced = 0;
   let failed = 0;
@@ -800,7 +889,10 @@ export async function syncCreditCardLimits(
     }
 
     try {
-      const apiLimits = await creditCardsApi.getLimits(card.consentId, card.creditCardAccountId);
+      const apiLimits = await creditCardsApi.getLimits(
+        card.consentId,
+        card.creditCardAccountId
+      );
 
       for (const apiLimit of apiLimits) {
         try {
@@ -912,7 +1004,8 @@ export async function syncCreditCardTransactions(
             if (billTransactions.length > 0) {
               allTransactions = billTransactions;
               modeUsed = "incremental_bills";
-              fallbacks[card.creditCardAccountId] = "current_empty_bills_fallback";
+              fallbacks[card.creditCardAccountId] =
+                "current_empty_bills_fallback";
             }
           }
         } catch (error) {
@@ -924,14 +1017,19 @@ export async function syncCreditCardTransactions(
         }
       }
 
-      if (!fresh || allTransactions.length === 0 || fallbacks[card.creditCardAccountId] === "current_error") {
+      if (
+        !fresh ||
+        allTransactions.length === 0 ||
+        fallbacks[card.creditCardAccountId] === "current_error"
+      ) {
         // Try bills first when coming from incremental path
         if (fresh && allTransactions.length === 0 && card.billIds.length > 0) {
           const billTransactions = await fetchBillTransactions(card);
           if (billTransactions.length > 0) {
             allTransactions = billTransactions;
             modeUsed = "incremental_bills";
-            fallbacks[card.creditCardAccountId] = "current_error_bills_fallback";
+            fallbacks[card.creditCardAccountId] =
+              "current_error_bills_fallback";
           }
         }
 
@@ -975,11 +1073,16 @@ export async function syncCreditCardTransactions(
           select: { transactionId: true },
         });
         const existingIds = new Set(existing.map(e => e.transactionId));
-        newTransactionsCount = transactionIds.filter(id => !existingIds.has(id)).length;
+        newTransactionsCount = transactionIds.filter(
+          id => !existingIds.has(id)
+        ).length;
       }
 
       for (const apiTransaction of allTransactions) {
-        if (!apiTransaction.amount || apiTransaction.amount.amount === undefined) {
+        if (
+          !apiTransaction.amount ||
+          apiTransaction.amount.amount === undefined
+        ) {
           console.warn(
             `Skipping credit card transaction ${apiTransaction.transactionId} for card ${card.creditCardAccountId}: missing amount`
           );
@@ -988,25 +1091,31 @@ export async function syncCreditCardTransactions(
 
         const data = {
           creditCardAccountId: card.creditCardAccountId,
-          brandName: apiTransaction.brandName,
-          companyCnpj: apiTransaction.companyCnpj,
           identificationNumber: apiTransaction.identificationNumber,
           transactionName: apiTransaction.transactionName,
           amount: parseFloat(apiTransaction.amount.amount),
           currency: apiTransaction.amount.currency,
           brazilianAmount: parseFloat(
-            apiTransaction.brazilianAmount?.amount ?? apiTransaction.amount.amount
+            apiTransaction.brazilianAmount?.amount ??
+              apiTransaction.amount.amount
           ),
           brazilianAmountCurrency:
-            apiTransaction.brazilianAmount?.currency ?? apiTransaction.amount.currency,
+            apiTransaction.brazilianAmount?.currency ??
+            apiTransaction.amount.currency,
           transactionDateTime: new Date(apiTransaction.transactionDateTime),
-          creditDebitType: apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
+          creditDebitType:
+            apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
           billId: apiTransaction.billId ?? null,
           userId: card.userId,
-          feeType: apiTransaction.feeType as CreditCardTransactionFeeType | null,
-          otherCreditsType: apiTransaction.otherCreditsType as CreditCardTransactionOtherCreditsType | null,
-          paymentType: apiTransaction.paymentType as CreditCardTransactionPaymentType | null,
-          transactionType: apiTransaction.transactionType as CreditCardTransactionTransactionType | null,
+          feeType:
+            apiTransaction.feeType as CreditCardTransactionFeeType | null,
+          otherCreditsType:
+            apiTransaction.otherCreditsType as CreditCardTransactionOtherCreditsType | null,
+          paymentType:
+            apiTransaction.paymentType as CreditCardTransactionPaymentType | null,
+          transactionType: apiTransaction.transactionType
+            ? (apiTransaction.transactionType as CreditCardTransactionTransactionType)
+            : CreditCardTransactionTransactionType.OUTROS,
         };
 
         await prisma.creditCardTransaction.upsert({
@@ -1030,7 +1139,9 @@ export async function syncCreditCardTransactions(
         where: { creditCardAccountId: card.creditCardAccountId },
         data: {
           lastTransactionSync: new Date(),
-          ...(newTransactionsCount > 0 && shouldAdvanceLastTransactionUpdate && latestTransactionDateTimeMs
+          ...(newTransactionsCount > 0 &&
+          shouldAdvanceLastTransactionUpdate &&
+          latestTransactionDateTimeMs
             ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
             : {}),
         },
@@ -1038,7 +1149,9 @@ export async function syncCreditCardTransactions(
 
       modes[card.creditCardAccountId] = modeUsed;
       if (!observedMode || modeUsed.includes("full")) {
-        observedMode = modeUsed.includes("full") ? SyncMode.FULL : SyncMode.INCREMENTAL;
+        observedMode = modeUsed.includes("full")
+          ? SyncMode.FULL
+          : SyncMode.INCREMENTAL;
       }
     } catch (error) {
       console.error(
@@ -1049,5 +1162,11 @@ export async function syncCreditCardTransactions(
     }
   }
 
-  return { synced, failed, modes, fallbacks, observedMode: observedMode ?? SyncMode.INCREMENTAL };
+  return {
+    synced,
+    failed,
+    modes,
+    fallbacks,
+    observedMode: observedMode ?? SyncMode.INCREMENTAL,
+  };
 }

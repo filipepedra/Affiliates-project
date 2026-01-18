@@ -11,11 +11,17 @@ jest.mock("@/lib/prisma", () => {
 const { prisma } = jest.requireMock("@/lib/prisma");
 
 jest.mock("@/open-finance/sync-steps", () => ({
-  syncConsentsForUser: jest.fn().mockResolvedValue({ consents: [{ status: "AUTHORISED" }], synced: 1 }),
-  syncAccountDetailsForUser: jest.fn().mockResolvedValue({ accounts: [], synced: 0 }),
+  syncConsentsForUser: jest
+    .fn()
+    .mockResolvedValue({ consents: [{ status: "AUTHORISED" }], synced: 1 }),
+  syncAccountDetailsForUser: jest
+    .fn()
+    .mockResolvedValue({ accounts: [], synced: 0 }),
   syncAccountBalances: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
   syncAccountTransactions: jest.fn().mockResolvedValue({ synced: 0 }),
-  syncCreditCardDetailsForUser: jest.fn().mockResolvedValue({ creditCards: [], synced: 0 }),
+  syncCreditCardDetailsForUser: jest
+    .fn()
+    .mockResolvedValue({ creditCards: [], synced: 0 }),
   syncCreditCardBills: jest.fn().mockResolvedValue({ synced: 0 }),
   syncCreditCardLimits: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
   syncCreditCardTransactions: jest.fn().mockResolvedValue({ synced: 0 }),
@@ -37,7 +43,6 @@ describe("syncUserPipeline (smoke)", () => {
     prisma.user.findUnique.mockResolvedValue({
       id: "user-1",
       cpf: "123.456.789-00",
-      cpfNumbers: null,
     });
     prisma.account.findMany.mockResolvedValue([]);
     prisma.creditCard.findMany.mockResolvedValue([]);

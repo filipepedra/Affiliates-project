@@ -1,4 +1,7 @@
-import { syncAccountDetailsForUser, syncCreditCardDetailsForUser } from "./sync-steps";
+import {
+  syncAccountDetailsForUser,
+  syncCreditCardDetailsForUser,
+} from "./sync-steps";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -92,9 +95,12 @@ describe("sync-steps consent updates", () => {
   });
 
   it("falls back to resources when accounts list link is missing", async () => {
-    const linkError = Object.assign(new Error("Request failed with status code 404"), {
-      response: { data: { errors: [{ code: "LINK_NAO_ENCONTRADO" }] } },
-    });
+    const linkError = Object.assign(
+      new Error("Request failed with status code 404"),
+      {
+        response: { data: { errors: [{ code: "LINK_NAO_ENCONTRADO" }] } },
+      }
+    );
 
     accountsApi.getAllAccounts.mockRejectedValueOnce(linkError);
     accountsApi.getAccountById.mockResolvedValueOnce({
@@ -211,9 +217,12 @@ describe("sync-steps consent updates", () => {
   });
 
   it("falls back to resources when credit card list link is missing", async () => {
-    const linkError = Object.assign(new Error("Request failed with status code 404"), {
-      response: { data: { errors: [{ code: "LINK_NAO_ENCONTRADO" }] } },
-    });
+    const linkError = Object.assign(
+      new Error("Request failed with status code 404"),
+      {
+        response: { data: { errors: [{ code: "LINK_NAO_ENCONTRADO" }] } },
+      }
+    );
 
     creditCardsApi.getAllCreditCards.mockRejectedValueOnce(linkError);
     creditCardsApi.getCreditCardById.mockResolvedValueOnce({
@@ -226,7 +235,11 @@ describe("sync-steps consent updates", () => {
     });
     getAvailableResources.mockResolvedValueOnce({
       data: [
-        { resourceId: "card-1", type: "CREDIT_CARD_ACCOUNT", status: "AVAILABLE" },
+        {
+          resourceId: "card-1",
+          type: "CREDIT_CARD_ACCOUNT",
+          status: "AVAILABLE",
+        },
       ],
     });
     prisma.creditCard.updateMany.mockResolvedValue({ count: 1 });

@@ -41,8 +41,16 @@ describe("enqueueDailyOpenFinanceSync", () => {
       { id: "u2", name: "User 2" },
     ]);
     enqueueSyncJob
-      .mockResolvedValueOnce({ jobId: "job-1", status: "PENDING", enqueued: true })
-      .mockResolvedValueOnce({ jobId: "job-2", status: "PENDING", enqueued: false });
+      .mockResolvedValueOnce({
+        jobId: "job-1",
+        status: "PENDING",
+        enqueued: true,
+      })
+      .mockResolvedValueOnce({
+        jobId: "job-2",
+        status: "PENDING",
+        enqueued: false,
+      });
 
     const summary = await enqueueDailyOpenFinanceSync();
 

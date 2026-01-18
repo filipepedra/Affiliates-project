@@ -15,9 +15,20 @@ export type EnqueueSyncJobResult = {
   enqueued: boolean;
 };
 
-const pendingLikeStatuses = [SyncJobStatus.PENDING, SyncJobStatus.RUNNING];
+const pendingLikeStatuses: SyncJobStatus[] = [
+  SyncJobStatus.PENDING,
+  SyncJobStatus.RUNNING,
+];
 
-function logOutcome(outcome: "reuse" | "enqueue", data: { userId: string; trigger: SyncTrigger; jobId: string; status: SyncJobStatus }) {
+function logOutcome(
+  outcome: "reuse" | "enqueue",
+  data: {
+    userId: string;
+    trigger: SyncTrigger;
+    jobId: string;
+    status: SyncJobStatus;
+  }
+) {
   const message =
     outcome === "reuse"
       ? `↪️  Reusing existing sync job ${data.jobId} (${data.status}) for user ${data.userId} [${data.trigger}]`
@@ -28,7 +39,13 @@ function logOutcome(outcome: "reuse" | "enqueue", data: { userId: string; trigge
     category: "sync.enqueue",
     level: "info",
     message,
-    data: { outcome, jobId: data.jobId, userId: data.userId, trigger: data.trigger, status: data.status },
+    data: {
+      outcome,
+      jobId: data.jobId,
+      userId: data.userId,
+      trigger: data.trigger,
+      status: data.status,
+    },
   });
 }
 
@@ -80,8 +97,14 @@ export async function enqueueSyncJob({
           },
         });
   } catch (error) {
-    if (error && typeof error === "object" && (error as { code?: string }).code === "P2002") {
-      const fallback = await prisma.syncJob.findUnique({ where: { dedupeKey } });
+    if (
+      error &&
+      typeof error === "object" &&
+      (error as { code?: string }).code === "P2002"
+    ) {
+      const fallback = await prisma.syncJob.findUnique({
+        where: { dedupeKey },
+      });
       if (fallback) {
         if (pendingLikeStatuses.includes(fallback.status)) {
           logOutcome("reuse", {
@@ -90,7 +113,11 @@ export async function enqueueSyncJob({
             jobId: fallback.id,
             status: fallback.status,
           });
-          return { jobId: fallback.id, status: fallback.status, enqueued: false };
+          return {
+            jobId: fallback.id,
+            status: fallback.status,
+            enqueued: false,
+          };
         }
         job = await prisma.syncJob.update({
           where: { dedupeKey },
@@ -126,8 +153,11 @@ export async function enqueueSyncJob({
       status: SyncJobStatus.PENDING,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to enqueue";
-    Sentry.captureException(error, { extra: { jobId: job.id, userId, trigger } });
+    const message =
+      error instanceof Error ? error.message : "Failed to enqueue";
+    Sentry.captureException(error, {
+      extra: { jobId: job.id, userId, trigger },
+    });
     await prisma.syncJob.update({
       where: { id: job.id },
       data: {
