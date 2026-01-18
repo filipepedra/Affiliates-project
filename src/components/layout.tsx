@@ -35,7 +35,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
       />
       <header
         className={`sticky z-40 border-b bg-background safe-area-top ${
-          shouldShowSyncBar ? "top-[56px]" : "top-0"
+          shouldShowSyncBar ? "top-[64px]" : "top-0"
         }`}
       >
         <div className="container px-3 md:px-8 flex h-16 items-center justify-between py-4">
