@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useSyncJob } from "@/hooks/use-sync-job";
+import { AccessLevel } from "@prisma/client";
 
 type SyncJobContextValue = ReturnType<typeof useSyncJob>;
 
@@ -16,6 +17,10 @@ export function SyncJobProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (didBootstrapRef.current) return;
     if (!isFetched || !user) return;
+    if (process.env.NODE_ENV === "development" && user.accessLevel === AccessLevel.ADMIN) {
+      didBootstrapRef.current = true;
+      return;
+    }
     didBootstrapRef.current = true;
     void syncJob.bootstrap(true);
   }, [isFetched, syncJob, user]);
