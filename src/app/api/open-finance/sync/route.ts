@@ -5,6 +5,9 @@ import { SyncTrigger } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
 
+const SYNC_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const SYNC_RATE_LIMIT_MAX = 3;
+
 export async function POST() {
   const session = await auth();
   if (!session?.userId) {
@@ -23,6 +26,24 @@ export async function POST() {
     return NextResponse.json(
       { error: "User missing CPF; cannot start sync" },
       { status: 400 }
+    );
+  }
+
+  const rateLimitWindowStart = new Date(
+    Date.now() - SYNC_RATE_LIMIT_WINDOW_MS
+  );
+  const recentSyncCount = await prisma.syncJob.count({
+    where: {
+      userId: dbUser.id,
+      trigger: SyncTrigger.CLIENT,
+      createdAt: { gte: rateLimitWindowStart },
+    },
+  });
+
+  if (recentSyncCount >= SYNC_RATE_LIMIT_MAX) {
+    return NextResponse.json(
+      { error: "Limite de sincronizações atingido. Tente novamente em alguns minutos" },
+      { status: 429 }
     );
   }
 

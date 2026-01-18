@@ -10,6 +10,9 @@ jest.mock("@/lib/prisma", () => ({
     user: {
       findUnique: jest.fn(),
     },
+    syncJob: {
+      count: jest.fn(),
+    },
   },
 }));
 const { prisma } = jest.requireMock("@/lib/prisma");
@@ -33,6 +36,7 @@ describe("POST /api/open-finance/sync", () => {
       id: "user-1",
       cpf: "123.456.789-00",
     });
+    prisma.syncJob.count.mockResolvedValue(0);
   });
 
   it("returns 201 when helper enqueues and defaults mode to AUTO", async () => {
@@ -79,5 +83,18 @@ describe("POST /api/open-finance/sync", () => {
 
     expect(response.status).toBe(503);
     expect(data.error).toBe("Sync unavailable");
+  });
+
+  it("returns 429 when user hits the sync rate limit", async () => {
+    prisma.syncJob.count.mockResolvedValue(3);
+
+    const response = await POST();
+    const data = await response.json();
+
+    expect(response.status).toBe(429);
+    expect(data.error).toBe(
+      "Limite de sincronizações atingido. Tente novamente em alguns minutos"
+    );
+    expect(enqueueSyncJob).not.toHaveBeenCalled();
   });
 });
