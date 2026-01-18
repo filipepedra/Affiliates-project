@@ -12,6 +12,17 @@ Run code quality checks and fix issues.
 
 ## Instructions
 
+### Detect code changes
+
+1. Fetch base ref:
+   - `git fetch origin`
+2. Compare changes:
+   - If working tree is clean:
+     - `git diff --name-status origin/main...HEAD`
+   - If working tree has uncommitted changes, include local changes too:
+     - `git diff --name-status`
+     - `git diff --name-status origin/main...HEAD`
+
 ### Conditional rules
 
 1. **No code changes** (docs, copy, comments, assets only):
