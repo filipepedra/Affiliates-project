@@ -144,4 +144,35 @@ describe("enqueueSyncJob", () => {
     );
     expect(Sentry.captureException).toHaveBeenCalled();
   });
+
+  it("reuses pending job on concurrent requests", async () => {
+    prisma.syncJob.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: "job-concurrent",
+        status: SyncJobStatus.PENDING,
+      });
+    prisma.syncJob.create.mockResolvedValueOnce({
+      id: "job-concurrent",
+      status: SyncJobStatus.PENDING,
+    });
+    inngest.send.mockResolvedValue(undefined);
+
+    const [first, second] = await Promise.all([
+      enqueueSyncJob({ userId, trigger }),
+      enqueueSyncJob({ userId, trigger }),
+    ]);
+
+    expect(first).toEqual({
+      jobId: "job-concurrent",
+      status: SyncJobStatus.PENDING,
+      enqueued: true,
+    });
+    expect(second).toEqual({
+      jobId: "job-concurrent",
+      status: SyncJobStatus.PENDING,
+      enqueued: false,
+    });
+    expect(inngest.send).toHaveBeenCalledTimes(1);
+  });
 });

@@ -10,6 +10,12 @@ jest.mock("@/lib/prisma", () => {
 });
 const { prisma } = jest.requireMock("@/lib/prisma");
 
+jest.mock("@sentry/nextjs", () => ({
+  captureException: jest.fn(),
+  setTag: jest.fn(),
+}));
+const Sentry = jest.requireMock("@sentry/nextjs");
+
 jest.mock("@/open-finance/sync-steps", () => ({
   syncConsentsForUser: jest
     .fn()
@@ -18,16 +24,22 @@ jest.mock("@/open-finance/sync-steps", () => ({
     .fn()
     .mockResolvedValue({ accounts: [], synced: 0 }),
   syncAccountBalances: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
-  syncAccountTransactions: jest.fn().mockResolvedValue({ synced: 0 }),
+  syncAccountTransactions: jest
+    .fn()
+    .mockResolvedValue({ synced: 0, modes: {}, observedMode: null }),
   syncCreditCardDetailsForUser: jest
     .fn()
     .mockResolvedValue({ creditCards: [], synced: 0 }),
   syncCreditCardBills: jest.fn().mockResolvedValue({ synced: 0 }),
   syncCreditCardLimits: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
-  syncCreditCardTransactions: jest.fn().mockResolvedValue({ synced: 0 }),
+  syncCreditCardTransactions: jest
+    .fn()
+    .mockResolvedValue({ synced: 0, modes: {}, fallbacks: {} }),
 }));
 const {
   syncConsentsForUser,
+  syncCreditCardDetailsForUser,
+  syncCreditCardBills,
 } = jest.requireMock("@/open-finance/sync-steps");
 
 jest.mock("@/lib/sync-new-unified-transactions", () => ({
@@ -95,5 +107,66 @@ describe("syncUserPipeline (smoke)", () => {
       })
     );
     expect(syncConsentsForUser).not.toHaveBeenCalled();
+  });
+
+  it("marks job as ERROR when CPF has no digits", async () => {
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: "user-1",
+      cpf: "...",
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-3",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-3" },
+        data: expect.objectContaining({ status: SyncJobStatus.ERROR }),
+      })
+    );
+    expect(syncConsentsForUser).not.toHaveBeenCalled();
+  });
+
+  it("records step failure and continues when credit card details fail", async () => {
+    syncCreditCardDetailsForUser.mockRejectedValueOnce(
+      new Error("credit cards down")
+    );
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-4",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(Sentry.captureException).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-4" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            stepErrors: expect.objectContaining({
+              "credit-cards-details": expect.any(String),
+            }),
+            stepStatus: expect.objectContaining({
+              "credit-cards-details": "failed",
+            }),
+          }),
+        }),
+      })
+    );
+    expect(syncCreditCardBills).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-4" },
+        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+      })
+    );
   });
 });

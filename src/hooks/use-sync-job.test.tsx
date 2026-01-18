@@ -168,4 +168,47 @@ describe("useSyncJob", () => {
       expect(result.current.jobId).toBe("job-6");
     });
   });
+
+  it("sets ERROR and stops polling when status request fails", async () => {
+    mockedAxios.get
+      .mockResolvedValueOnce({
+        data: {
+          job: {
+            jobId: "job-7",
+            status: "RUNNING",
+            step: "accounts-details",
+            progressPct: 20,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            finishedAt: null,
+            error: null,
+            message: null,
+          },
+        },
+      })
+      .mockRejectedValueOnce(new Error("timeout"));
+
+    const { result } = renderHook(() => useSyncJob());
+
+    await act(async () => {
+      await result.current.bootstrap(true);
+    });
+
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+
+    await waitFor(() => {
+      expect(result.current.status).toBe("ERROR");
+    });
+    expect(result.current.error).toBe(
+      "Não foi possível atualizar o status da sincronização."
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(4000);
+    });
+
+    expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+  });
 });

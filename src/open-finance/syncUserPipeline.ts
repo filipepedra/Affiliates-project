@@ -30,6 +30,37 @@ export type SyncStep =
   | "unified"
   | "categorization-enqueued";
 
+/**
+ * Sync job metadata stored on the SyncJob record (JSON).
+ * Values are written incrementally as steps progress.
+ */
+export type SyncJobMeta = Prisma.JsonObject & {
+  stepStatus?: Record<SyncStep, "success" | "failed">;
+  stepErrors?: Record<SyncStep, string>;
+  consentsSynced?: number;
+  accountsSynced?: number;
+  accountsSource?: "api" | "db_fallback";
+  accountsTotalForWork?: number;
+  accountsFallbackMissingCount?: number;
+  accountsFallbackMissingIdsSample?: string[];
+  accountBalancesSynced?: number;
+  accountBalancesFailed?: number;
+  accountTransactionsSynced?: number;
+  accountTransactionModes?: Record<
+    string,
+    "incremental" | "full" | "fallback_full"
+  >;
+  creditCardsSynced?: number;
+  creditCardsSource?: "api" | "db_fallback";
+  creditCardsTotalForWork?: number;
+  billsSynced?: number;
+  creditCardLimitsSynced?: number;
+  creditCardLimitsFailed?: number;
+  creditCardTransactionsSynced?: number;
+  creditCardTransactionModes?: Record<string, string>;
+  creditCardFallbacks?: Record<string, string>;
+};
+
 const STEP_PROGRESS: Record<SyncStep, number> = {
   consents: 10,
   "accounts-details": 20,
@@ -57,7 +88,7 @@ async function updateJob(
     progressPct: number;
     message: string | null;
     error: string | null;
-    meta: Prisma.JsonObject;
+    meta: Partial<SyncJobMeta>;
     startedAt: Date | null;
     finishedAt: Date | null;
     mode: SyncMode;
@@ -150,6 +181,12 @@ async function withStep(
   }
 }
 
+/**
+ * Executes the end-to-end Open Finance sync pipeline for a user.
+ *
+ * Updates SyncJob state, progress, and meta details for each step, and
+ * dispatches downstream categorization when complete.
+ */
 export async function syncUserPipeline({
   jobId,
   userId,
@@ -213,6 +250,7 @@ export async function syncUserPipeline({
       userId: account.userId,
     }));
   } catch {
+    // If DB access fails, keep an empty baseline so API results can still proceed.
     accountsForWork = [];
   }
 
@@ -230,12 +268,14 @@ export async function syncUserPipeline({
     for (const apiAccount of accounts) {
       merged.set(apiAccount.accountId, apiAccount);
     }
+    // Prefer API data but keep DB-only accounts for fallback transactions/balances.
     accountsForWork = Array.from(merged.values());
 
     await updateJob(jobId, {
       message: `Accounts synced: ${accountsResult.synced}`,
       meta: {
         accountsSynced: accountsResult.synced,
+        // If the API returns zero accounts, keep DB fallback to avoid dropping workset.
         accountsSource: accounts.length > 0 ? "api" : "db_fallback",
         accountsTotalForWork: accountsForWork.length,
         accountsFallbackMissingCount: accountsResult.fallbackMissingCount ?? 0,
@@ -293,6 +333,7 @@ export async function syncUserPipeline({
       billIds: [],
     }));
   } catch {
+    // If DB access fails, keep an empty baseline so API results can still proceed.
     creditCardsForWork = [];
   }
 
@@ -310,12 +351,14 @@ export async function syncUserPipeline({
     for (const apiCard of creditCards) {
       merged.set(apiCard.creditCardAccountId, apiCard);
     }
+    // Prefer API data but keep DB-only cards for fallback transactions/bills.
     creditCardsForWork = Array.from(merged.values());
 
     await updateJob(jobId, {
       message: `Credit cards synced: ${cardsResult.synced}`,
       meta: {
         creditCardsSynced: cardsResult.synced,
+        // If the API returns zero cards, keep DB fallback to avoid dropping workset.
         creditCardsSource: creditCards.length > 0 ? "api" : "db_fallback",
         creditCardsTotalForWork: creditCardsForWork.length,
       },

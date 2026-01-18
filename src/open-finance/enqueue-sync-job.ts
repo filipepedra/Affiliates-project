@@ -66,6 +66,13 @@ function logOutcome(
   });
 }
 
+/**
+ * Enqueue or reuse a sync job for a user and trigger background processing.
+ *
+ * - Reuses an existing pending/running job for the same user.
+ * - Resets completed/failed jobs to a clean pending state.
+ * - Emits the Inngest event that starts the sync pipeline.
+ */
 export async function enqueueSyncJob({
   userId,
   trigger,

@@ -2,6 +2,7 @@ import {
   syncAccountDetailsForUser,
   syncAccountTransactions,
   syncCreditCardDetailsForUser,
+  syncCreditCardTransactions,
 } from "./sync-steps";
 
 jest.mock("@/lib/prisma", () => ({
@@ -25,6 +26,9 @@ jest.mock("@/lib/prisma", () => ({
     creditCardTransaction: {
       findMany: jest.fn(),
       upsert: jest.fn(),
+    },
+    creditCardBill: {
+      findMany: jest.fn(),
     },
   },
 }));
@@ -336,5 +340,79 @@ describe("sync-steps transactions pagination", () => {
     expect(result.failed).toBe(1);
     expect(accountsApi.getTransactions).toHaveBeenCalledTimes(100);
     expect(prisma.account.update).not.toHaveBeenCalled();
+  });
+
+  it("stops after first page when account pagination has no next link", async () => {
+    accountsApi.getTransactions.mockResolvedValueOnce({
+      data: [],
+      links: {},
+    });
+
+    const result = await syncAccountTransactions([
+      {
+        accountId: "acc-2",
+        consentId: "consent-2",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-2",
+      },
+    ]);
+
+    expect(result.failed).toBe(0);
+    expect(accountsApi.getTransactions).toHaveBeenCalledTimes(1);
+    expect(prisma.account.update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("sync-steps credit card transactions pagination", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.creditCardBill.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.findMany.mockResolvedValue([]);
+    prisma.creditCard.update.mockResolvedValue({});
+  });
+
+  it("stops after first page when credit card pagination has no next link", async () => {
+    creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+      data: [],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions([
+      {
+        creditCardAccountId: "card-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+        billIds: [],
+      },
+    ]);
+
+    expect(result.failed).toBe(0);
+    expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
+    expect(prisma.creditCard.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops when credit card pagination exceeds max pages", async () => {
+    creditCardsApi.getAllTransactions.mockResolvedValue({
+      data: [],
+      links: { next: "next" },
+    });
+
+    const result = await syncCreditCardTransactions([
+      {
+        creditCardAccountId: "card-2",
+        consentId: "consent-2",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-2",
+        billIds: [],
+      },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(100);
+    expect(prisma.creditCard.update).not.toHaveBeenCalled();
   });
 });
