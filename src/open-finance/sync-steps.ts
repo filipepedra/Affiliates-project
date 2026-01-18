@@ -500,9 +500,7 @@ export async function syncAccountDetailsForUser(
           }
 
           if (fallbackResult.missingAccountIds.length > 0) {
-            fallbackMissingAccountIds.push(
-              ...fallbackResult.missingAccountIds
-            );
+            fallbackMissingAccountIds.push(...fallbackResult.missingAccountIds);
             totalFailed += fallbackResult.missingAccountIds.length;
           }
 
@@ -1156,7 +1154,11 @@ export async function syncCreditCardTransactions(
         fallbacks[card.creditCardAccountId] === "current_error"
       ) {
         // Try bills first when coming from incremental path
-        if (fresh && latestTransactionDateTimeMs === 0 && card.billIds.length > 0) {
+        if (
+          fresh &&
+          latestTransactionDateTimeMs === 0 &&
+          card.billIds.length > 0
+        ) {
           const billTransactions = await fetchBillTransactions(card);
           if (billTransactions.length > 0) {
             await processTransactions(billTransactions);

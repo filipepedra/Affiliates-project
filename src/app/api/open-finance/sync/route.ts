@@ -29,9 +29,7 @@ export async function POST() {
     );
   }
 
-  const rateLimitWindowStart = new Date(
-    Date.now() - SYNC_RATE_LIMIT_WINDOW_MS
-  );
+  const rateLimitWindowStart = new Date(Date.now() - SYNC_RATE_LIMIT_WINDOW_MS);
   const recentSyncCount = await prisma.syncJob.count({
     where: {
       userId: dbUser.id,
@@ -42,7 +40,10 @@ export async function POST() {
 
   if (recentSyncCount >= SYNC_RATE_LIMIT_MAX) {
     return NextResponse.json(
-      { error: "Limite de sincronizações atingido. Tente novamente em alguns minutos" },
+      {
+        error:
+          "Limite de sincronizações atingido. Tente novamente em alguns minutos",
+      },
       { status: 429 }
     );
   }

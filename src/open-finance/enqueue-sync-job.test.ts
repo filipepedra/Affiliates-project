@@ -9,8 +9,8 @@ jest.mock("@/lib/prisma", () => {
   };
   const prisma = {
     syncJob,
-    $transaction: jest.fn(async (cb: (tx: { syncJob: typeof syncJob }) => any) =>
-      cb({ syncJob })
+    $transaction: jest.fn(
+      async (cb: (tx: { syncJob: typeof syncJob }) => any) => cb({ syncJob })
     ),
   };
   return { prisma };
