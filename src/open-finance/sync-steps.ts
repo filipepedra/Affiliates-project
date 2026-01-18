@@ -581,6 +581,12 @@ export async function syncAccountTransactions(
             account.accountId
           );
           allTransactions = response.data ?? [];
+          if (allTransactions.length === 0) {
+            console.warn(
+              `transactions-current returned empty for account ${account.accountId}, falling back to full`
+            );
+            modeUsed = "fallback_full";
+          }
         } catch (error) {
           console.warn(
             `transactions-current failed for account ${account.accountId}, falling back to full`,
@@ -883,8 +889,12 @@ export async function syncCreditCardLimits(
   );
   const allowedConsentIds = new Set(limitsConsents.map(c => c.consentId));
 
+  if (allowedConsentIds.size === 0) {
+    return { synced, failed };
+  }
+
   for (const card of creditCards) {
-    if (allowedConsentIds.size > 0 && !allowedConsentIds.has(card.consentId)) {
+    if (!allowedConsentIds.has(card.consentId)) {
       continue;
     }
 

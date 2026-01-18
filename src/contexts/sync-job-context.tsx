@@ -17,6 +17,7 @@ export function SyncJobProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (didBootstrapRef.current) return;
     if (!isFetched || !user) return;
+    if (!user.cpf) return;
     if (
       process.env.NODE_ENV === "development" &&
       user.accessLevel === AccessLevel.ADMIN
