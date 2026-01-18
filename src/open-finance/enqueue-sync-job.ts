@@ -20,6 +20,23 @@ const pendingLikeStatuses: SyncJobStatus[] = [
   SyncJobStatus.RUNNING,
 ];
 
+const SERIALIZATION_RETRY_CODES = new Set(["P2034", "40001"]);
+
+async function runSyncJobTransaction<T>(
+  fn: (tx: typeof prisma) => Promise<T>,
+  retries = 1
+): Promise<T> {
+  try {
+    return await prisma.$transaction(fn, { isolationLevel: "Serializable" });
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (retries > 0 && code && SERIALIZATION_RETRY_CODES.has(code)) {
+      return runSyncJobTransaction(fn, retries - 1);
+    }
+    throw error;
+  }
+}
+
 function logOutcome(
   outcome: "reuse" | "enqueue",
   data: {
@@ -55,90 +72,54 @@ export async function enqueueSyncJob({
 }: EnqueueSyncJobParams): Promise<EnqueueSyncJobResult> {
   const dedupeKey = `${userId}:sync`;
 
-  const existing = await prisma.syncJob.findUnique({ where: { dedupeKey } });
-  if (existing && pendingLikeStatuses.includes(existing.status)) {
+  const { job, enqueued } = await runSyncJobTransaction(async tx => {
+    const existing = await tx.syncJob.findUnique({ where: { dedupeKey } });
+    if (existing && pendingLikeStatuses.includes(existing.status)) {
+      return { job: existing, enqueued: false };
+    }
+
+    if (existing) {
+      const updated = await tx.syncJob.update({
+        where: { dedupeKey },
+        data: {
+          status: SyncJobStatus.PENDING,
+          step: null,
+          progressPct: 0,
+          mode: SyncMode.AUTO,
+          trigger,
+          message: "Queued",
+          error: null,
+          meta: {},
+          startedAt: null,
+          finishedAt: null,
+        },
+      });
+      return { job: updated, enqueued: true };
+    }
+
+    const created = await tx.syncJob.create({
+      data: {
+        id: randomUUID(),
+        userId,
+        status: SyncJobStatus.PENDING,
+        mode: SyncMode.AUTO,
+        trigger,
+        dedupeKey,
+        message: "Queued",
+      },
+    });
+
+    return { job: created, enqueued: true };
+  });
+
+  if (!enqueued) {
     logOutcome("reuse", {
       userId,
       trigger,
-      jobId: existing.id,
-      status: existing.status,
+      jobId: job.id,
+      status: job.status,
     });
-    return { jobId: existing.id, status: existing.status, enqueued: false };
-  }
-
-  let job;
-
-  try {
-    job = existing
-      ? await prisma.syncJob.update({
-          where: { dedupeKey },
-          data: {
-            status: SyncJobStatus.PENDING,
-            step: null,
-            progressPct: 0,
-            mode: SyncMode.AUTO,
-            trigger,
-            message: "Queued",
-            error: null,
-            meta: {},
-            startedAt: null,
-            finishedAt: null,
-          },
-        })
-      : await prisma.syncJob.create({
-          data: {
-            id: randomUUID(),
-            userId,
-            status: SyncJobStatus.PENDING,
-            mode: SyncMode.AUTO,
-            trigger,
-            dedupeKey,
-            message: "Queued",
-          },
-        });
-  } catch (error) {
-    if (
-      error &&
-      typeof error === "object" &&
-      (error as { code?: string }).code === "P2002"
-    ) {
-      const fallback = await prisma.syncJob.findUnique({
-        where: { dedupeKey },
-      });
-      if (fallback) {
-        if (pendingLikeStatuses.includes(fallback.status)) {
-          logOutcome("reuse", {
-            userId,
-            trigger,
-            jobId: fallback.id,
-            status: fallback.status,
-          });
-          return {
-            jobId: fallback.id,
-            status: fallback.status,
-            enqueued: false,
-          };
-        }
-        job = await prisma.syncJob.update({
-          where: { dedupeKey },
-          data: {
-            status: SyncJobStatus.PENDING,
-            step: null,
-            progressPct: 0,
-            mode: SyncMode.AUTO,
-            trigger,
-            message: "Queued",
-            error: null,
-            meta: {},
-            startedAt: null,
-            finishedAt: null,
-          },
-        });
-      }
-    }
-    if (!job) {
-      throw error;
-    }
+    return { jobId: job.id, status: job.status, enqueued: false };
   }
 
   try {

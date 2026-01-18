@@ -136,6 +136,17 @@ export async function syncUserPipeline({
   Sentry.setTag("sync.userId", userId);
   Sentry.setTag("sync.trigger", trigger);
 
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  const cpfNumbers = user?.cpf ? user.cpf.replace(/\D/g, "") : null;
+  if (!cpfNumbers) {
+    await updateJob(jobId, {
+      status: SyncJobStatus.ERROR,
+      error: "Usuário sem CPF cadastrado para sincronizar",
+      finishedAt: new Date(),
+    });
+    return;
+  }
+
   await updateJob(jobId, {
     status: SyncJobStatus.RUNNING,
     startedAt: new Date(),
@@ -146,21 +157,8 @@ export async function syncUserPipeline({
   let accounts: SyncedAccount[] = [];
   let creditCards: SyncedCreditCard[] = [];
   let observedMode: SyncMode | null = null;
-  let fatalStop = false;
 
   await withStep(jobId, "consents", async () => {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    const cpfNumbers = user?.cpf ? user.cpf.replace(/\D/g, "") : null;
-    if (!cpfNumbers) {
-      fatalStop = true;
-      await updateJob(jobId, {
-        status: SyncJobStatus.ERROR,
-        error: "Usuário sem CPF cadastrado para sincronizar",
-        finishedAt: new Date(),
-      });
-      return;
-    }
-
     const consentsResult = await syncConsentsForUser(cpfNumbers, userId);
     const consents = consentsResult.consents.filter(
       (consent): consent is SerializedConsent => Boolean(consent)
@@ -171,8 +169,6 @@ export async function syncUserPipeline({
       meta: { consentsSynced: consentsResult.synced },
     });
   });
-
-  if (fatalStop) return;
 
   let accountsForWork: SyncedAccount[] = [];
   try {

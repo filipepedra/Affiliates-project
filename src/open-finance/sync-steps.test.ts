@@ -1,5 +1,6 @@
 import {
   syncAccountDetailsForUser,
+  syncAccountTransactions,
   syncCreditCardDetailsForUser,
 } from "./sync-steps";
 
@@ -11,11 +12,19 @@ jest.mock("@/lib/prisma", () => ({
       update: jest.fn(),
       findUnique: jest.fn(),
     },
+    transaction: {
+      findMany: jest.fn(),
+      upsert: jest.fn(),
+    },
     creditCard: {
       upsert: jest.fn(),
       updateMany: jest.fn(),
       update: jest.fn(),
       findUnique: jest.fn(),
+    },
+    creditCardTransaction: {
+      findMany: jest.fn(),
+      upsert: jest.fn(),
     },
   },
 }));
@@ -26,10 +35,14 @@ jest.mock("@/open-finance/api", () => ({
   accountsApi: {
     getAllAccounts: jest.fn(),
     getAccountById: jest.fn(),
+    getTransactionsCurrent: jest.fn(),
+    getTransactions: jest.fn(),
   },
   creditCardsApi: {
     getAllCreditCards: jest.fn(),
     getCreditCardById: jest.fn(),
+    getCurrentTransactions: jest.fn(),
+    getAllTransactions: jest.fn(),
   },
 }));
 
@@ -294,5 +307,34 @@ describe("sync-steps consent updates", () => {
         }),
       ])
     );
+  });
+});
+
+describe("sync-steps transactions pagination", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.transaction.findMany.mockResolvedValue([]);
+    prisma.account.update.mockResolvedValue({});
+  });
+
+  it("stops when account pagination exceeds max pages", async () => {
+    accountsApi.getTransactions.mockResolvedValue({
+      data: [],
+      links: { next: "next" },
+    });
+
+    const result = await syncAccountTransactions([
+      {
+        accountId: "acc-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+      },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(accountsApi.getTransactions).toHaveBeenCalledTimes(100);
+    expect(prisma.account.update).not.toHaveBeenCalled();
   });
 });

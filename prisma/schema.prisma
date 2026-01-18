@@ -382,6 +382,7 @@ model TransactionSplitParticipant {
 model SyncJob {
   id          String         @id
   userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   status      SyncJobStatus
   step        String?
   progressPct Int            @default(0)
@@ -416,6 +417,7 @@ model User {
   creditCards           CreditCard[]
   creditCardTransactions CreditCardTransaction[]
   transactions          Transaction[]
+  syncJobs              SyncJob[]
   groupsCreated         Group[]                 @relation("GroupCreatedBy")
   groupMemberships      GroupMember[]
   groupInvitationsSent  GroupInvitation[]       @relation("GroupInvitationInvitedBy")

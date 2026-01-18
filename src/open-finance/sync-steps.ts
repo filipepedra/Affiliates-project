@@ -69,6 +69,8 @@ const CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED = [
   "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",
 ] as const;
 
+const MAX_TRANSACTION_PAGES = 100;
+
 function startOfUtcDay(date: Date) {
   return new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
@@ -569,10 +571,68 @@ export async function syncAccountTransactions(
   for (const account of accounts) {
     try {
       const fresh = isFresh(account.lastTransactionSync, freshnessDays);
-      let allTransactions: ApiAccountTransaction[] = [];
       let modeUsed: "incremental" | "full" | "fallback_full" = fresh
         ? "incremental"
         : "full";
+      let latestTransactionDateTimeMs = 0;
+      let newTransactionsCount = 0;
+
+      const processTransactions = async (
+        transactions: ApiAccountTransaction[]
+      ) => {
+        if (transactions.length === 0) {
+          return;
+        }
+        const pageLatest = getLatestTransactionTimestampMs(transactions);
+        latestTransactionDateTimeMs = Math.max(
+          latestTransactionDateTimeMs,
+          pageLatest
+        );
+        const transactionIds = transactions.map(t => t.transactionId);
+        if (transactionIds.length > 0) {
+          const existing = await prisma.transaction.findMany({
+            where: { transactionId: { in: transactionIds } },
+            select: { transactionId: true },
+          });
+          const existingIds = new Set(existing.map(e => e.transactionId));
+          newTransactionsCount += transactionIds.filter(
+            id => !existingIds.has(id)
+          ).length;
+        }
+
+        for (const apiTransaction of transactions) {
+          const data = {
+            accountId: account.accountId,
+            completedAuthorisedPaymentType:
+              apiTransaction.completedAuthorisedPaymentType,
+            creditDebitType: apiTransaction.creditDebitType,
+            transactionName: apiTransaction.transactionName,
+            type: apiTransaction.type,
+            amount: parseFloat(apiTransaction.transactionAmount.amount),
+            currency: apiTransaction.transactionAmount.currency,
+            transactionDateTime: new Date(apiTransaction.transactionDateTime),
+            partieCnpjCpf: apiTransaction.partieCnpjCpf || null,
+            partiePersonType: (apiTransaction.partiePersonType ??
+              null) as TransactionPersonType | null,
+            partieCompeCode: apiTransaction.partieCompeCode || null,
+            partieBranchCode: apiTransaction.partieBranchCode || null,
+            partieNumber: apiTransaction.partieNumber || null,
+            partieCheckDigit: apiTransaction.partieCheckDigit || null,
+            userId: account.userId,
+          };
+
+          await prisma.transaction.upsert({
+            where: { transactionId: apiTransaction.transactionId },
+            create: {
+              transactionId: apiTransaction.transactionId,
+              ...data,
+            },
+            update: data,
+          });
+
+          totalSynced++;
+        }
+      };
 
       if (fresh) {
         try {
@@ -580,11 +640,13 @@ export async function syncAccountTransactions(
             account.consentId,
             account.accountId
           );
-          allTransactions = response.data ?? [];
-          if (allTransactions.length === 0) {
+          const currentTransactions = response.data ?? [];
+          if (currentTransactions.length === 0) {
             console.info(
               `transactions-current returned empty for account ${account.accountId}, skipping full sync`
             );
+          } else {
+            await processTransactions(currentTransactions);
           }
         } catch (error) {
           console.warn(
@@ -604,8 +666,15 @@ export async function syncAccountTransactions(
 
         let nextLink: string | undefined = undefined;
         let hasMore = true;
+        let pageCount = 0;
 
         while (hasMore) {
+          if (pageCount >= MAX_TRANSACTION_PAGES) {
+            throw new Error(
+              `Account transactions pagination exceeded ${MAX_TRANSACTION_PAGES} pages for account ${account.accountId}`
+            );
+          }
+          pageCount++;
           const searchParams = !nextLink
             ? new URLSearchParams({ fromBookingDate, toBookingDate })
             : undefined;
@@ -617,61 +686,13 @@ export async function syncAccountTransactions(
             nextLink
           );
 
-          allTransactions = allTransactions.concat(response.data);
+          await processTransactions(response.data ?? []);
           nextLink = response.links?.next;
           hasMore = !!nextLink;
         }
         if (modeUsed === "incremental") {
           modeUsed = "full";
         }
-      }
-
-      const latestTransactionDateTimeMs =
-        getLatestTransactionTimestampMs(allTransactions);
-      const transactionIds = allTransactions.map(t => t.transactionId);
-      let newTransactionsCount = 0;
-      if (transactionIds.length > 0) {
-        const existing = await prisma.transaction.findMany({
-          where: { transactionId: { in: transactionIds } },
-          select: { transactionId: true },
-        });
-        const existingIds = new Set(existing.map(e => e.transactionId));
-        newTransactionsCount = transactionIds.filter(
-          id => !existingIds.has(id)
-        ).length;
-      }
-
-      for (const apiTransaction of allTransactions) {
-        const data = {
-          accountId: account.accountId,
-          completedAuthorisedPaymentType:
-            apiTransaction.completedAuthorisedPaymentType,
-          creditDebitType: apiTransaction.creditDebitType,
-          transactionName: apiTransaction.transactionName,
-          type: apiTransaction.type,
-          amount: parseFloat(apiTransaction.transactionAmount.amount),
-          currency: apiTransaction.transactionAmount.currency,
-          transactionDateTime: new Date(apiTransaction.transactionDateTime),
-          partieCnpjCpf: apiTransaction.partieCnpjCpf || null,
-          partiePersonType: (apiTransaction.partiePersonType ??
-            null) as TransactionPersonType | null,
-          partieCompeCode: apiTransaction.partieCompeCode || null,
-          partieBranchCode: apiTransaction.partieBranchCode || null,
-          partieNumber: apiTransaction.partieNumber || null,
-          partieCheckDigit: apiTransaction.partieCheckDigit || null,
-          userId: account.userId,
-        };
-
-        await prisma.transaction.upsert({
-          where: { transactionId: apiTransaction.transactionId },
-          create: {
-            transactionId: apiTransaction.transactionId,
-            ...data,
-          },
-          update: data,
-        });
-
-        totalSynced++;
       }
 
       const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
@@ -998,8 +1019,85 @@ export async function syncCreditCardTransactions(
       }
 
       const fresh = isFresh(card.lastTransactionSync, freshnessDays);
-      let allTransactions: ApiCreditCardTransaction[] = [];
       let modeUsed: string = fresh ? "incremental" : "full";
+      let latestTransactionDateTimeMs = 0;
+      let newTransactionsCount = 0;
+
+      const processTransactions = async (
+        transactions: ApiCreditCardTransaction[]
+      ) => {
+        if (transactions.length === 0) {
+          return;
+        }
+        const pageLatest = getLatestTransactionTimestampMs(transactions);
+        latestTransactionDateTimeMs = Math.max(
+          latestTransactionDateTimeMs,
+          pageLatest
+        );
+        const transactionIds = transactions.map(t => t.transactionId);
+        if (transactionIds.length > 0) {
+          const existing = await prisma.creditCardTransaction.findMany({
+            where: { transactionId: { in: transactionIds } },
+            select: { transactionId: true },
+          });
+          const existingIds = new Set(existing.map(e => e.transactionId));
+          newTransactionsCount += transactionIds.filter(
+            id => !existingIds.has(id)
+          ).length;
+        }
+
+        for (const apiTransaction of transactions) {
+          if (
+            !apiTransaction.amount ||
+            apiTransaction.amount.amount === undefined
+          ) {
+            console.warn(
+              `Skipping credit card transaction ${apiTransaction.transactionId} for card ${card.creditCardAccountId}: missing amount`
+            );
+            continue;
+          }
+
+          const data = {
+            creditCardAccountId: card.creditCardAccountId,
+            identificationNumber: apiTransaction.identificationNumber,
+            transactionName: apiTransaction.transactionName,
+            amount: parseFloat(apiTransaction.amount.amount),
+            currency: apiTransaction.amount.currency,
+            brazilianAmount: parseFloat(
+              apiTransaction.brazilianAmount?.amount ??
+                apiTransaction.amount.amount
+            ),
+            brazilianAmountCurrency:
+              apiTransaction.brazilianAmount?.currency ??
+              apiTransaction.amount.currency,
+            transactionDateTime: new Date(apiTransaction.transactionDateTime),
+            creditDebitType:
+              apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
+            billId: apiTransaction.billId ?? null,
+            userId: card.userId,
+            feeType:
+              apiTransaction.feeType as CreditCardTransactionFeeType | null,
+            otherCreditsType:
+              apiTransaction.otherCreditsType as CreditCardTransactionOtherCreditsType | null,
+            paymentType:
+              apiTransaction.paymentType as CreditCardTransactionPaymentType | null,
+            transactionType: apiTransaction.transactionType
+              ? (apiTransaction.transactionType as CreditCardTransactionTransactionType)
+              : CreditCardTransactionTransactionType.OUTROS,
+          };
+
+          await prisma.creditCardTransaction.upsert({
+            where: { transactionId: apiTransaction.transactionId },
+            create: {
+              transactionId: apiTransaction.transactionId,
+              ...data,
+            },
+            update: data,
+          });
+
+          synced++;
+        }
+      };
 
       if (fresh) {
         try {
@@ -1007,15 +1105,17 @@ export async function syncCreditCardTransactions(
             card.consentId,
             card.creditCardAccountId
           );
-          allTransactions = response.data ?? [];
-          if (allTransactions.length === 0 && card.billIds.length > 0) {
+          const currentTransactions = response.data ?? [];
+          if (currentTransactions.length === 0 && card.billIds.length > 0) {
             const billTransactions = await fetchBillTransactions(card);
             if (billTransactions.length > 0) {
-              allTransactions = billTransactions;
+              await processTransactions(billTransactions);
               modeUsed = "incremental_bills";
               fallbacks[card.creditCardAccountId] =
                 "current_empty_bills_fallback";
             }
+          } else if (currentTransactions.length > 0) {
+            await processTransactions(currentTransactions);
           }
         } catch (error) {
           fallbacks[card.creditCardAccountId] = "current_error";
@@ -1028,21 +1128,21 @@ export async function syncCreditCardTransactions(
 
       if (
         !fresh ||
-        allTransactions.length === 0 ||
+        latestTransactionDateTimeMs === 0 ||
         fallbacks[card.creditCardAccountId] === "current_error"
       ) {
         // Try bills first when coming from incremental path
-        if (fresh && allTransactions.length === 0 && card.billIds.length > 0) {
+        if (fresh && latestTransactionDateTimeMs === 0 && card.billIds.length > 0) {
           const billTransactions = await fetchBillTransactions(card);
           if (billTransactions.length > 0) {
-            allTransactions = billTransactions;
+            await processTransactions(billTransactions);
             modeUsed = "incremental_bills";
             fallbacks[card.creditCardAccountId] =
               "current_error_bills_fallback";
           }
         }
 
-        if (allTransactions.length === 0) {
+        if (latestTransactionDateTimeMs === 0) {
           modeUsed = fresh ? "fallback_full" : "full";
           const fromDate =
             card.lastTransactionUpdate || subMonths(new Date(), 12);
@@ -1052,8 +1152,15 @@ export async function syncCreditCardTransactions(
 
           let nextLink: string | undefined = undefined;
           let hasMore = true;
+          let pageCount = 0;
 
           while (hasMore) {
+            if (pageCount >= MAX_TRANSACTION_PAGES) {
+              throw new Error(
+                `Credit card transactions pagination exceeded ${MAX_TRANSACTION_PAGES} pages for card ${card.creditCardAccountId}`
+              );
+            }
+            pageCount++;
             const searchParams = !nextLink
               ? new URLSearchParams({ fromBookingDate, toBookingDate })
               : undefined;
@@ -1065,78 +1172,11 @@ export async function syncCreditCardTransactions(
               nextLink
             );
 
-            allTransactions = allTransactions.concat(response.data);
+            await processTransactions(response.data ?? []);
             nextLink = response.links?.next;
             hasMore = !!nextLink;
           }
         }
-      }
-
-      const latestTransactionDateTimeMs =
-        getLatestTransactionTimestampMs(allTransactions);
-      const transactionIds = allTransactions.map(t => t.transactionId);
-      let newTransactionsCount = 0;
-      if (transactionIds.length > 0) {
-        const existing = await prisma.creditCardTransaction.findMany({
-          where: { transactionId: { in: transactionIds } },
-          select: { transactionId: true },
-        });
-        const existingIds = new Set(existing.map(e => e.transactionId));
-        newTransactionsCount = transactionIds.filter(
-          id => !existingIds.has(id)
-        ).length;
-      }
-
-      for (const apiTransaction of allTransactions) {
-        if (
-          !apiTransaction.amount ||
-          apiTransaction.amount.amount === undefined
-        ) {
-          console.warn(
-            `Skipping credit card transaction ${apiTransaction.transactionId} for card ${card.creditCardAccountId}: missing amount`
-          );
-          continue;
-        }
-
-        const data = {
-          creditCardAccountId: card.creditCardAccountId,
-          identificationNumber: apiTransaction.identificationNumber,
-          transactionName: apiTransaction.transactionName,
-          amount: parseFloat(apiTransaction.amount.amount),
-          currency: apiTransaction.amount.currency,
-          brazilianAmount: parseFloat(
-            apiTransaction.brazilianAmount?.amount ??
-              apiTransaction.amount.amount
-          ),
-          brazilianAmountCurrency:
-            apiTransaction.brazilianAmount?.currency ??
-            apiTransaction.amount.currency,
-          transactionDateTime: new Date(apiTransaction.transactionDateTime),
-          creditDebitType:
-            apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
-          billId: apiTransaction.billId ?? null,
-          userId: card.userId,
-          feeType:
-            apiTransaction.feeType as CreditCardTransactionFeeType | null,
-          otherCreditsType:
-            apiTransaction.otherCreditsType as CreditCardTransactionOtherCreditsType | null,
-          paymentType:
-            apiTransaction.paymentType as CreditCardTransactionPaymentType | null,
-          transactionType: apiTransaction.transactionType
-            ? (apiTransaction.transactionType as CreditCardTransactionTransactionType)
-            : CreditCardTransactionTransactionType.OUTROS,
-        };
-
-        await prisma.creditCardTransaction.upsert({
-          where: { transactionId: apiTransaction.transactionId },
-          create: {
-            transactionId: apiTransaction.transactionId,
-            ...data,
-          },
-          update: data,
-        });
-
-        synced++;
       }
 
       const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(

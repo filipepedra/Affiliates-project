@@ -26,6 +26,9 @@ jest.mock("@/open-finance/sync-steps", () => ({
   syncCreditCardLimits: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
   syncCreditCardTransactions: jest.fn().mockResolvedValue({ synced: 0 }),
 }));
+const {
+  syncConsentsForUser,
+} = jest.requireMock("@/open-finance/sync-steps");
 
 jest.mock("@/lib/sync-new-unified-transactions", () => ({
   syncNewUnifiedTransactionsWithoutCategories: jest.fn().mockResolvedValue({}),
@@ -69,5 +72,28 @@ describe("syncUserPipeline (smoke)", () => {
         data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
       })
     );
+  });
+
+  it("marks job as ERROR and stops when CPF is missing", async () => {
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: "user-1",
+      cpf: null,
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-2",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-2" },
+        data: expect.objectContaining({ status: SyncJobStatus.ERROR }),
+      })
+    );
+    expect(syncConsentsForUser).not.toHaveBeenCalled();
   });
 });

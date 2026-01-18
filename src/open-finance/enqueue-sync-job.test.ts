@@ -7,7 +7,13 @@ jest.mock("@/lib/prisma", () => {
     create: jest.fn(),
     update: jest.fn(),
   };
-  return { prisma: { syncJob } };
+  const prisma = {
+    syncJob,
+    $transaction: jest.fn(async (cb: (tx: { syncJob: typeof syncJob }) => any) =>
+      cb({ syncJob })
+    ),
+  };
+  return { prisma };
 });
 const { prisma } = jest.requireMock("@/lib/prisma");
 
@@ -84,30 +90,11 @@ describe("enqueueSyncJob", () => {
     );
   });
 
-  it("handles P2002 by reusing existing pending job", async () => {
-    prisma.syncJob.findUnique
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        id: "job-pending",
-        status: SyncJobStatus.RUNNING,
-      });
-    prisma.syncJob.create.mockRejectedValue({ code: "P2002" });
-
-    const result = await enqueueSyncJob({ userId, trigger });
-
-    expect(inngest.send).not.toHaveBeenCalled();
-    expect(result).toEqual({
-      jobId: "job-pending",
-      status: SyncJobStatus.RUNNING,
-      enqueued: false,
+  it("updates completed job and enqueues", async () => {
+    prisma.syncJob.findUnique.mockResolvedValue({
+      id: "job-old",
+      status: SyncJobStatus.ERROR,
     });
-  });
-
-  it("resets completed job after P2002 and enqueues", async () => {
-    prisma.syncJob.findUnique
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: "job-old", status: SyncJobStatus.ERROR });
-    prisma.syncJob.create.mockRejectedValue({ code: "P2002" });
     prisma.syncJob.update.mockResolvedValue({
       id: "job-old",
       status: SyncJobStatus.PENDING,
