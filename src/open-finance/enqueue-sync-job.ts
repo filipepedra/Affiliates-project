@@ -1,6 +1,6 @@
 import { inngest } from "@/inngest/client";
 import { prisma } from "@/lib/prisma";
-import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
+import { SyncJobStatus, SyncMode, SyncTrigger, Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { randomUUID } from "node:crypto";
 
@@ -23,7 +23,7 @@ const pendingLikeStatuses: SyncJobStatus[] = [
 const SERIALIZATION_RETRY_CODES = new Set(["P2034", "40001"]);
 
 async function runSyncJobTransaction<T>(
-  fn: (tx: typeof prisma) => Promise<T>,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
   retries = 1
 ): Promise<T> {
   try {

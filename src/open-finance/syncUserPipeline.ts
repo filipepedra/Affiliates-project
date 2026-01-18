@@ -35,8 +35,8 @@ export type SyncStep =
  * Values are written incrementally as steps progress.
  */
 export type SyncJobMeta = Prisma.JsonObject & {
-  stepStatus?: Record<SyncStep, "success" | "failed">;
-  stepErrors?: Record<SyncStep, string>;
+  stepStatus?: Partial<Record<SyncStep, "success" | "failed">>;
+  stepErrors?: Partial<Record<SyncStep, string>>;
   consentsSynced?: number;
   accountsSynced?: number;
   accountsSource?: "api" | "db_fallback";
