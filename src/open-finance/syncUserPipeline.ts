@@ -81,6 +81,17 @@ async function updateJob(
         ...(data.meta.stepErrors as Prisma.JsonObject),
       };
     }
+    if (
+      currentMeta.stepStatus &&
+      typeof currentMeta.stepStatus === "object" &&
+      data.meta.stepStatus &&
+      typeof data.meta.stepStatus === "object"
+    ) {
+      nextMeta.stepStatus = {
+        ...(currentMeta.stepStatus as Prisma.JsonObject),
+        ...(data.meta.stepStatus as Prisma.JsonObject),
+      };
+    }
     data.meta = nextMeta;
   }
 
@@ -100,6 +111,14 @@ async function withStep(
 
   try {
     await fn();
+    await updateJob(jobId, {
+      meta: {
+        stepStatus: {
+          [step]: "success",
+        },
+      },
+    });
+    return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     Sentry.captureException(error, {
@@ -110,6 +129,9 @@ async function withStep(
       meta: {
         stepErrors: {
           [step]: message,
+        },
+        stepStatus: {
+          [step]: "failed",
         },
       },
       ...(opts.fatal
@@ -124,6 +146,7 @@ async function withStep(
     if (opts.fatal) {
       throw error;
     }
+    return false;
   }
 }
 
@@ -182,7 +205,13 @@ export async function syncUserPipeline({
         userId: true,
       },
     });
-    accountsForWork = dbAccounts as unknown as SyncedAccount[];
+    accountsForWork = dbAccounts.map(account => ({
+      accountId: account.accountId,
+      consentId: account.consentId,
+      lastTransactionUpdate: account.lastTransactionUpdate,
+      lastTransactionSync: account.lastTransactionSync,
+      userId: account.userId,
+    }));
   } catch {
     accountsForWork = [];
   }
@@ -209,6 +238,9 @@ export async function syncUserPipeline({
         accountsSynced: accountsResult.synced,
         accountsSource: accounts.length > 0 ? "api" : "db_fallback",
         accountsTotalForWork: accountsForWork.length,
+        accountsFallbackMissingCount: accountsResult.fallbackMissingCount ?? 0,
+        accountsFallbackMissingIdsSample:
+          accountsResult.fallbackMissingAccountIds?.slice(0, 5) ?? [],
       },
     });
   });

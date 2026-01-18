@@ -16,6 +16,8 @@ type SyncStep =
   | "categorization-enqueued"
   | null;
 
+const RECENT_SUCCESS_THRESHOLD_MS = 60 * 60 * 1000;
+
 export function useSyncJob() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<SyncStatus | null>(null);
@@ -148,7 +150,7 @@ export function useSyncJob() {
         const isRecentSuccess =
           latestStatus === "SUCCESS" &&
           successReferenceMs !== null &&
-          Date.now() - successReferenceMs < 60 * 60 * 1000;
+          Date.now() - successReferenceMs < RECENT_SUCCESS_THRESHOLD_MS;
 
         setJobId(latestJob.jobId ?? null);
         setStatus(latestStatus);

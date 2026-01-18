@@ -114,7 +114,10 @@ function isLinkNotFoundError(error: unknown) {
 async function syncAccountsFromResources(
   consentId: string,
   userId: string
-): Promise<SyncedAccount[]> {
+): Promise<{
+  accounts: SyncedAccount[];
+  missingAccountIds: string[];
+}> {
   const resourcesResponse = await getAvailableResources(consentId);
   const resources = extractResources(resourcesResponse);
   const accountResources = resources.filter(
@@ -122,7 +125,7 @@ async function syncAccountsFromResources(
   );
 
   if (accountResources.length === 0) {
-    return [];
+    return { accounts: [], missingAccountIds: [] };
   }
 
   console.warn(
@@ -130,6 +133,7 @@ async function syncAccountsFromResources(
   );
 
   const synced: SyncedAccount[] = [];
+  const missingAccountIds: string[] = [];
   for (const resource of accountResources) {
     const update = await prisma.account.updateMany({
       where: {
@@ -142,6 +146,7 @@ async function syncAccountsFromResources(
     });
 
     if (update.count === 0) {
+      missingAccountIds.push(resource.resourceId);
       console.warn(
         `Account resource ${resource.resourceId} not found for user ${userId}; skipping consent update.`
       );
@@ -200,7 +205,7 @@ async function syncAccountsFromResources(
     }
   }
 
-  return synced;
+  return { accounts: synced, missingAccountIds };
 }
 
 async function syncCreditCardsFromResources(
@@ -411,6 +416,7 @@ export async function syncAccountDetailsForUser(
   let totalSynced = 0;
   let totalFailed = 0;
   const allAccounts: SyncedAccount[] = [];
+  const fallbackMissingAccountIds: string[] = [];
 
   const accountConsents = approvedConsents.filter(consent =>
     hasRequiredPermissions(consent, ACCOUNT_PERMISSIONS_REQUIRED)
@@ -484,14 +490,26 @@ export async function syncAccountDetailsForUser(
     } catch (error) {
       if (isLinkNotFoundError(error)) {
         try {
-          const fallbackAccounts = await syncAccountsFromResources(
+          const fallbackResult = await syncAccountsFromResources(
             consent.consentId,
             userId
           );
-          if (fallbackAccounts.length > 0) {
-            allAccounts.push(...fallbackAccounts);
-            totalSynced += fallbackAccounts.length;
-          } else {
+          if (fallbackResult.accounts.length > 0) {
+            allAccounts.push(...fallbackResult.accounts);
+            totalSynced += fallbackResult.accounts.length;
+          }
+
+          if (fallbackResult.missingAccountIds.length > 0) {
+            fallbackMissingAccountIds.push(
+              ...fallbackResult.missingAccountIds
+            );
+            totalFailed += fallbackResult.missingAccountIds.length;
+          }
+
+          if (
+            fallbackResult.accounts.length === 0 &&
+            fallbackResult.missingAccountIds.length === 0
+          ) {
             totalFailed++;
           }
         } catch (fallbackError) {
@@ -513,7 +531,13 @@ export async function syncAccountDetailsForUser(
     }
   }
 
-  return { synced: totalSynced, failed: totalFailed, accounts: allAccounts };
+  return {
+    synced: totalSynced,
+    failed: totalFailed,
+    accounts: allAccounts,
+    fallbackMissingCount: fallbackMissingAccountIds.length,
+    fallbackMissingAccountIds,
+  };
 }
 
 export async function syncAccountBalances(accounts: SyncedAccount[]) {
