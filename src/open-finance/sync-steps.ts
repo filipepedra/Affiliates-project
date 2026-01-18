@@ -582,10 +582,9 @@ export async function syncAccountTransactions(
           );
           allTransactions = response.data ?? [];
           if (allTransactions.length === 0) {
-            console.warn(
-              `transactions-current returned empty for account ${account.accountId}, falling back to full`
+            console.info(
+              `transactions-current returned empty for account ${account.accountId}, skipping full sync`
             );
-            modeUsed = "fallback_full";
           }
         } catch (error) {
           console.warn(
