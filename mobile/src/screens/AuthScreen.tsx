@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { useSignIn, useSSO } from "@clerk/clerk-expo";
+import * as AuthSession from "expo-auth-session";
 import { usePostHog } from "posthog-react-native";
 import { colors, radius, spacing, typography } from "../theme";
 import {
@@ -44,9 +45,13 @@ export function AuthScreen() {
     track(MobileAnalyticsEvents.authSignInStarted, { method, env: envName });
 
     try {
+      const redirectUrl = AuthSession.makeRedirectUri({
+        path: "sso-callback",
+      });
+
       const { createdSessionId, setActive } = await startSSOFlow({
         strategy: method === "apple" ? "oauth_apple" : "oauth_google",
-        redirectUrl: "teller://clerk",
+        redirectUrl,
       });
 
       if (createdSessionId) {

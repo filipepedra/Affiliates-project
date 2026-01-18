@@ -26,7 +26,7 @@ O app mobile funciona como um wrapper do web app. Para evitar logins quebrados d
 ## Configuracao Clerk
 
 - Habilitar Native Applications.
-- Redirect URL: `teller://clerk`.
+- Redirect URL: `teller://sso-callback`.
 - Habilitar Google e Apple para nativo.
 - JWT template `mobile_bridge` com TTL 5 minutos e claim `teller_bridge: true`.
 
@@ -48,4 +48,4 @@ O app mobile funciona como um wrapper do web app. Para evitar logins quebrados d
   - JWT template e claim `teller_bridge`.
   - `CLERK_SECRET_KEY` no backend.
   - Base URL configurada no app mobile.
-- Se o login social nao abre, confirme o redirect `teller://clerk` no Clerk e o esquema no `app.json`.
+- Se o login social nao abre, confirme o redirect `teller://sso-callback` no Clerk e o esquema no `app.json`.

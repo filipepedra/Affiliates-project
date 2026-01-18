@@ -27,6 +27,8 @@ The goal is to make the Expo wrapper app authenticate users with native Clerk lo
   Evidence: dev server logs reported file watcher limits (EMFILE) yet still started.
 - Observation: `npm run test` failed due to existing timeouts in unrelated tests.
   Evidence: Jest reported failures in `groups/transaction-splits/group-invitations` and Prisma FK errors during the run.
+- Observation: Native SSO failed with missing external verification redirect URL until the redirect was aligned with `expo-auth-session` defaults.
+  Evidence: Expo log showed `Missing external verification redirect URL for SSO flow` before updating the redirect URL to `teller://sso-callback`.
 
 ## Decision Log
 
@@ -44,6 +46,9 @@ The goal is to make the Expo wrapper app authenticate users with native Clerk lo
   Date/Author: 2026-01-14 / Codex
 - Decision: Add `mobile/.env.sample` and ignore `mobile/.env` to keep public config discoverable without committing local values.
   Rationale: Avoids leaking credentials while keeping onboarding fast.
+  Date/Author: 2026-01-14 / Codex
+- Decision: Use `teller://sso-callback` as the Clerk native redirect URL and generate it via `expo-auth-session`.
+  Rationale: Clerk Expo expects an external verification redirect URL that matches the `AuthSession` callback path.
   Date/Author: 2026-01-14 / Codex
 
 ## Outcomes & Retrospective
@@ -79,7 +84,7 @@ Add a web bridge page at `src/app/mobile-bridge/page.tsx` as a client component.
 
 Wire up the WebView in `mobile/src/screens/WebWrapper.tsx`. On app start or after login, call the bridge API to get the `bridgeUrl`, then load it in the WebView. In `onShouldStartLoadWithRequest`, detect navigation to `/demo-login` or `/sign-in`. If the native session exists, trigger re-bridge and reload the WebView with a fresh `bridgeUrl`. If the native session is missing, route back to the native auth screen. Include a retry counter and a user-friendly Portuguese error if bridging fails repeatedly.
 
-Configure environment and auth plumbing. Add `scheme: "teller"` to `mobile/app.json`, and ensure the Clerk dashboard has Native application settings enabled with redirect URL `teller://clerk`. Register Google and Apple in Clerk for native. Create the `mobile_bridge` JWT template in Clerk with TTL 5 minutes and a custom claim `teller_bridge: true`. Add mobile environment variables via `mobile/.env` (or `app.json` extra) for `EXPO_PUBLIC_WEB_BASE_URL`, `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`, `EXPO_PUBLIC_POSTHOG_KEY`, and `EXPO_PUBLIC_POSTHOG_HOST`. Keep secrets server-side only.
+Configure environment and auth plumbing. Add `scheme: "teller"` to `mobile/app.json`, and ensure the Clerk dashboard has Native application settings enabled with redirect URL `teller://sso-callback`. Register Google and Apple in Clerk for native. Create the `mobile_bridge` JWT template in Clerk with TTL 5 minutes and a custom claim `teller_bridge: true`. Add mobile environment variables via `mobile/.env` (or `app.json` extra) for `EXPO_PUBLIC_WEB_BASE_URL`, `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`, `EXPO_PUBLIC_POSTHOG_KEY`, and `EXPO_PUBLIC_POSTHOG_HOST`. Keep secrets server-side only.
 
 Add PostHog analytics for the mobile flow. Create `mobile/src/analytics/events.ts` with centralized event names and properties. Add a small `PostHogProvider` or client initializer in the mobile app that is disabled in development (`__DEV__ === true`). Track at least: sign-in started/succeeded/failed, bridge started/succeeded/failed, and “webview_redirected_to_login”.
 
@@ -175,7 +180,7 @@ flowchart TD
 
    In the Clerk dashboard:
    - Enable Native Applications.
-   - Add redirect URL `teller://clerk`.
+   - Add redirect URL `teller://sso-callback`.
    - Ensure Google and Apple are enabled for native.
    - Create JWT template `mobile_bridge` with TTL 5 minutes and claim `teller_bridge: true`.
 
@@ -265,3 +270,4 @@ At the end of implementation, the WebView must load a URL that results in an aut
 
 Change note (2026-01-14): Initial plan created and saved.
 Change note (2026-01-14): Updated plan progress, surprises, decisions, outcomes, and diagram to reflect implemented bridge API, mobile screens, analytics, and current validation status.
+Change note (2026-01-14): Updated redirect URL guidance to `teller://sso-callback` and noted the SSO error that prompted the change.
