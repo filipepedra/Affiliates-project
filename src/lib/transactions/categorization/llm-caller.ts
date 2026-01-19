@@ -46,30 +46,46 @@ export async function callLLM(prompt: string): Promise<string> {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 15000);
 
+      type LangChainInvokeable = {
+        invoke: (
+          input: string,
+          options?: { signal?: AbortSignal }
+        ) => Promise<{ content?: unknown }>;
+      };
+
+      const maybeInvokeable = langchainModel;
+      if (
+        typeof maybeInvokeable !== "object" ||
+        maybeInvokeable === null ||
+        typeof (maybeInvokeable as LangChainInvokeable).invoke !== "function"
+      ) {
+        throw new Error("LangChain model does not expose an invoke() method");
+      }
+
+      const invokeable = maybeInvokeable as LangChainInvokeable;
+      const invokeFn = invokeable.invoke.bind(invokeable);
+
       let response;
       try {
-        response = await (
-          langchainModel as {
-            invoke: (
-              input: string,
-              options?: { signal?: AbortSignal }
-            ) => Promise<{ content?: unknown }>;
-          }
-        ).invoke(prompt, { signal: controller.signal });
+        response = await invokeFn(prompt, { signal: controller.signal });
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
           throw new Error("Timeout: LLM levou mais de 15s");
         }
-        throw error;
+        if (error instanceof TypeError) {
+          response = await invokeFn(prompt);
+        } else {
+          throw error;
+        }
       } finally {
         clearTimeout(timeoutId);
       }
 
-      if (!response || !response.content) {
+      if (!response || typeof response.content !== "string") {
         throw new Error("LangChain model returned empty response");
       }
 
-      return response.content as string;
+      return response.content;
     }
   } catch (error) {
     console.error("❌ LLM Caller: Error calling LLM:", error);

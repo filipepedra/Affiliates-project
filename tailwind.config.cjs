@@ -1,4 +1,4 @@
-// Use CJS so tooling that loads Tailwind config via require() works consistently.
+// Keep CJS because the shadcn/ui CLI (via components.json) still loads this file with require().
 const tailwindcssAnimate = require("tailwindcss-animate");
 
 /** @type {import("tailwindcss").Config} */

@@ -126,8 +126,30 @@ Fluxo:
 - 1 run do **Categorization Orchestrator**
 - vários runs do **Categorization Chunk Worker**
 
-4. Logs do `npm run dev` devem mostrar:
+ 4. Logs do `npm run dev` devem mostrar:
 
-- `📦 Fanout: found ...`
-- `🚀 Fanout: enqueued ...`
-- `🏷️ Categorizando ... (chunk)`
+  - `📦 Fanout: found ...`
+  - `🚀 Fanout: enqueued ...`
+  - `🏷️ Categorizando ... (chunk)`
+
+## Observabilidade e volume esperado
+
+O orquestrador agora registra o evento `[Fanout Metrics]` em `console.info` e adiciona uma `Sentry.addBreadcrumb` com `category: "categorization.fanout"`. Esses registros incluem `userId`, quantos chunks foram enviados (`chunks`), quantas transações foram colocadas em fila (`transactions`) e se há uma próxima página (`hasNextPage`), então acompanhe-os para monitorar o volume real de eventos.
+
+Com `FANOUT_LIMIT = 200`, `CHUNK_SIZE = 6` e `MAX_CHUNK_RETRIES = 2`, cada página com 200 transações gera:
+
+- 1 orchestrador (`transaction/categorize.requested`)
+- ~34 eventos de chunk (`transaction/categorize.chunk`) por página (200 / 6 arredondado para cima)
+- Até 2 tentativas extras por chunk em caso de `timeBudgetExceeded`
+
+Isso significa que 100 usuários com 1.000 transações cada podem gerar cerca de 5.700 eventos Inngest em uma única execução (1 orchestrador + ~170 chunk events por usuário), logo vale monitorar uso e ajustar `CHUNK_SIZE`/`FANOUT_LIMIT` se a fila começar a saturar.
+
+## Notas de configuração
+
+### Time budget
+
+O valor `TIME_BUDGET_MS = 35000` deixa ~25 segundos de margem antes do limite padrão de 60s da Vercel, então cada chunk tenta terminar em até 35s. Ajuste esse número com cuidado (e atualize esta documentação) se precisar de mais throughput, mas acompanhe métricas para garantir que as chamadas às LLMs ainda respeitem o limite.
+
+### Tailwind e shadcn
+
+O Tailwind config permanece em `tailwind.config.cjs` porque o `shadcn/ui` CLI (que lê `components.json`) ainda carrega o arquivo via `require()`. O arquivo `components.json` aponta para essa versão `.cjs`, e a configuração `tailwindcss-animate` também espera CommonJS no build atual. Por isso, mesmo que o Tailwind 3.4+ suporte ESM, mantemos o arquivo como CJS até que a ferramenta seja atualizada.

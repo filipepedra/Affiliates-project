@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { inngest } from "../client";
 import { prisma } from "@/lib/prisma";
 import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
@@ -5,6 +6,7 @@ import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/t
 const CHUNK_SIZE = 6; // Processar menos transações por vez para evitar timeout
 const TIME_BUDGET_MS = 35000; // Guardar margem maior antes do limite de 60s
 const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
+const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
 const MAX_CHUNK_RETRIES = 2;
 
 interface CategorizeRequestedPayload {
@@ -32,7 +34,7 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
   async ({ event, step }) => {
     const { userId, cursorId } = event.data as CategorizeRequestedPayload;
 
-    const uncategorized = await step.run("fetch-uncategorized", async () =>
+    const fetchedUncategorized = await step.run("fetch-uncategorized", async () =>
       prisma.unifiedTransactions.findMany({
         where: {
           userId,
@@ -42,24 +44,24 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
           isBillPayment: false,
         },
         orderBy: [{ transactionDateTime: "desc" }, { id: "desc" }],
-        take: FANOUT_LIMIT,
+        take: FANOUT_FETCH_LIMIT,
         ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
         select: { id: true, transactionId: true },
       })
     );
 
+    const enqueuedBatch = fetchedUncategorized.slice(0, FANOUT_LIMIT);
+    const transactionIds = enqueuedBatch.map(tx => tx.transactionId);
     console.log(
-      `📦 Fanout: found ${uncategorized.length} uncategorized transactions for user ${userId}${cursorId ? ` (cursorId=${cursorId})` : ""}`
+      `📦 Fanout: fetched ${fetchedUncategorized.length} uncategorized transactions for user ${userId}${cursorId ? ` (cursorId=${cursorId})` : ""} and enqueuing ${enqueuedBatch.length}`
     );
 
-    if (uncategorized.length === 0) {
+    if (enqueuedBatch.length === 0) {
       console.log(
         `✅ Todas as transações já foram categorizadas para usuário ${userId}`
       );
       return { enqueued: 0, hasMore: false };
     }
-
-    const transactionIds = uncategorized.map(tx => tx.transactionId);
     const chunks: string[][] = [];
     for (let i = 0; i < transactionIds.length; i += CHUNK_SIZE) {
       chunks.push(transactionIds.slice(i, i + CHUNK_SIZE));
@@ -72,23 +74,37 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
           data: { userId, transactionIds: chunk },
         });
       }
+      const fanoutMetrics = {
+        userId,
+        chunks: chunks.length,
+        transactions: transactionIds.length,
+        hasNextPage: fetchedUncategorized.length > FANOUT_LIMIT,
+      };
+      console.info("[Fanout Metrics]", fanoutMetrics);
+      Sentry.addBreadcrumb({
+        category: "categorization.fanout",
+        message: "queued chunk events",
+        level: "info",
+        data: fanoutMetrics,
+      });
     });
 
     console.log(
       `🚀 Fanout: enqueued ${chunks.length} chunks (${transactionIds.length} transactions) for user ${userId}`
     );
 
-    const hasMore = uncategorized.length === FANOUT_LIMIT;
+    const hasMore = fetchedUncategorized.length > FANOUT_LIMIT;
     if (hasMore) {
+      const cursorIdForNextPage = enqueuedBatch[enqueuedBatch.length - 1].id;
       await step.run("enqueue-next-page", async () => {
         await inngest.send({
           name: "transaction/categorize.requested",
-          data: { userId, cursorId: uncategorized.at(-1)?.id },
+          data: { userId, cursorId: cursorIdForNextPage },
         });
       });
     }
 
-    return { enqueued: uncategorized.length, hasMore };
+    return { enqueued: transactionIds.length, hasMore };
   }
 );
 

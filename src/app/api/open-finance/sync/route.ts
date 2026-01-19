@@ -60,9 +60,18 @@ export async function POST() {
       { status: responseStatus }
     );
   } catch (error) {
-    if (process.env.NODE_ENV !== "production") {
-      console.error("Sync enqueue failed", error);
-    }
+    const errorPayload =
+      error instanceof Error
+        ? {
+            message: error.message,
+            stack:
+              process.env.NODE_ENV !== "production" ? error.stack : undefined,
+          }
+        : { message: String(error) };
+    console.error("Sync enqueue failed", {
+      userId: dbUser.id,
+      error: errorPayload,
+    });
     Sentry.captureException(error, {
       extra: {
         userId: dbUser.id,
