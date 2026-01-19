@@ -98,10 +98,13 @@ describe("enqueueDailyOpenFinanceSync", () => {
   });
 
   it("marks stale sync jobs as ERROR", async () => {
-    prisma.syncJob.updateMany.mockResolvedValue({ count: 2 });
+    prisma.syncJob.updateMany
+      .mockResolvedValueOnce({ count: 1 }) // for running jobs
+      .mockResolvedValueOnce({ count: 1 }); // for pending jobs
 
     const result = await markStaleSyncJobs();
 
+    expect(prisma.syncJob.updateMany).toHaveBeenCalledTimes(2);
     expect(prisma.syncJob.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
