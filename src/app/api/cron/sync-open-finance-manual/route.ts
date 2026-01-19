@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import {
-  performDailyTransactionSync,
+  enqueueDailyOpenFinanceSync,
+  markStaleSyncJobs,
   syncUnifiedTransactionsForUsers,
 } from "@/lib/cron-sync";
 import { prisma } from "@/lib/prisma";
@@ -39,7 +40,13 @@ export async function POST() {
   );
 
   try {
-    const summary = await performDailyTransactionSync();
+    try {
+      await markStaleSyncJobs();
+    } catch (error) {
+      console.error("⚠️ Failed to mark stale sync jobs:", error);
+    }
+
+    const summary = await enqueueDailyOpenFinanceSync();
 
     let unifiedTransactions;
 

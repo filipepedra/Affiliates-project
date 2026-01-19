@@ -2,16 +2,16 @@
   "installCommand": "npm install",
   "buildCommand": "npm run vercel-build",
   "functions": {
-    "src/app/api/cron/sync-transactions-manual/route.ts": {
+    "src/app/api/cron/sync-open-finance-manual/route.ts": {
       "maxDuration": 60
     },
-    "src/app/api/cron/sync-transactions/route.ts": {
+    "src/app/api/cron/sync-open-finance/route.ts": {
       "maxDuration": 60
     }
   },
   "crons": [
     {
-      "path": "/api/cron/sync-transactions",
+      "path": "/api/cron/sync-open-finance",
       "schedule": "0 2 */2 * *"
     }
   ]

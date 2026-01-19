@@ -1,0 +1,417 @@
+import { prisma } from "@/lib/prisma";
+import { inngest } from "@/inngest/client";
+import * as Sentry from "@sentry/nextjs";
+import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
+import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
+import {
+  syncConsentsForUser,
+  syncAccountDetailsForUser,
+  syncAccountBalances,
+  syncAccountTransactions,
+  syncCreditCardDetailsForUser,
+  syncCreditCardBills,
+  syncCreditCardLimits,
+  syncCreditCardTransactions,
+  SyncedAccount,
+  SyncedCreditCard,
+} from "@/open-finance/sync-steps";
+import type { SerializedConsent } from "@/lib/serializers";
+import type { SyncStep } from "@/types/sync";
+
+/**
+ * Sync job metadata stored on the SyncJob record (JSON).
+ * Values are written incrementally as steps progress.
+ */
+export type SyncJobMeta = Prisma.JsonObject & {
+  stepStatus?: Partial<Record<SyncStep, "success" | "failed">>;
+  stepErrors?: Partial<Record<SyncStep, string>>;
+  consentsSynced?: number;
+  accountsSynced?: number;
+  accountsSource?: "api" | "db_fallback";
+  accountsTotalForWork?: number;
+  accountsFallbackMissingCount?: number;
+  accountsFallbackMissingIdsSample?: string[];
+  accountBalancesSynced?: number;
+  accountBalancesFailed?: number;
+  accountTransactionsSynced?: number;
+  accountTransactionModes?: Record<
+    string,
+    "incremental" | "full" | "fallback_full"
+  >;
+  creditCardsSynced?: number;
+  creditCardsSource?: "api" | "db_fallback";
+  creditCardsTotalForWork?: number;
+  billsSynced?: number;
+  creditCardLimitsSynced?: number;
+  creditCardLimitsFailed?: number;
+  creditCardTransactionsSynced?: number;
+  creditCardTransactionModes?: Record<string, string>;
+  creditCardFallbacks?: Record<string, string>;
+};
+
+const STEP_PROGRESS: Record<SyncStep, number> = {
+  consents: 10,
+  "accounts-details": 20,
+  "accounts-balance": 30,
+  "account-transactions": 45,
+  "credit-cards-details": 55,
+  bills: 60,
+  "credit-cards-limits": 65,
+  "card-transactions": 75,
+  unified: 90,
+  "categorization-enqueued": 100,
+};
+
+// Fatal steps are required for downstream processing; failures stop the pipeline.
+const FATAL_STEPS = new Set<SyncStep>(["consents", "unified"]);
+
+export interface SyncUserPipelineInput {
+  jobId: string;
+  userId: string;
+  trigger?: SyncTrigger;
+}
+
+async function updateJob(
+  jobId: string,
+  data: Partial<{
+    status: SyncJobStatus;
+    step: SyncStep | null;
+    progressPct: number;
+    message: string | null;
+    error: string | null;
+    meta: Partial<SyncJobMeta>;
+    startedAt: Date | null;
+    finishedAt: Date | null;
+    mode: SyncMode;
+  }>
+) {
+  if (data.meta) {
+    const current = await prisma.syncJob.findUnique({
+      where: { id: jobId },
+      select: { meta: true },
+    });
+    const currentMeta = (current?.meta as Prisma.JsonObject | null) ?? {};
+    const nextMeta: Prisma.JsonObject = { ...currentMeta, ...data.meta };
+    if (
+      currentMeta.stepErrors &&
+      typeof currentMeta.stepErrors === "object" &&
+      data.meta.stepErrors &&
+      typeof data.meta.stepErrors === "object"
+    ) {
+      nextMeta.stepErrors = {
+        ...(currentMeta.stepErrors as Prisma.JsonObject),
+        ...(data.meta.stepErrors as Prisma.JsonObject),
+      };
+    }
+    if (
+      currentMeta.stepStatus &&
+      typeof currentMeta.stepStatus === "object" &&
+      data.meta.stepStatus &&
+      typeof data.meta.stepStatus === "object"
+    ) {
+      nextMeta.stepStatus = {
+        ...(currentMeta.stepStatus as Prisma.JsonObject),
+        ...(data.meta.stepStatus as Prisma.JsonObject),
+      };
+    }
+    data.meta = nextMeta;
+  }
+
+  await prisma.syncJob.update({ where: { id: jobId }, data });
+}
+
+async function withStep(
+  jobId: string,
+  step: SyncStep,
+  fn: () => Promise<void>,
+  opts: { fatal?: boolean } = {}
+) {
+  await updateJob(jobId, {
+    step,
+    progressPct: STEP_PROGRESS[step],
+  });
+
+  try {
+    await fn();
+    await updateJob(jobId, {
+      meta: {
+        stepStatus: {
+          [step]: "success",
+        },
+      },
+    });
+    return true;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    Sentry.captureException(error, {
+      extra: { jobId, step },
+    });
+    await updateJob(jobId, {
+      message: `Step ${step} failed: ${message}`,
+      meta: {
+        stepErrors: {
+          [step]: message,
+        },
+        stepStatus: {
+          [step]: "failed",
+        },
+      },
+      ...(opts.fatal
+        ? {
+            status: SyncJobStatus.ERROR,
+            error: message,
+            finishedAt: new Date(),
+          }
+        : {}),
+    });
+
+    if (opts.fatal) {
+      throw error;
+    }
+    return false;
+  }
+}
+
+/**
+ * Executes the end-to-end Open Finance sync pipeline for a user.
+ *
+ * Updates SyncJob state, progress, and meta details for each step, and
+ * dispatches downstream categorization when complete.
+ */
+export async function syncUserPipeline({
+  jobId,
+  userId,
+  trigger = SyncTrigger.CLIENT,
+}: SyncUserPipelineInput) {
+  Sentry.setTag("sync.jobId", jobId);
+  Sentry.setTag("sync.userId", userId);
+  Sentry.setTag("sync.trigger", trigger);
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  const cpfNumbers = user?.cpf?.replace(/\D/g, "") ?? "";
+
+  await updateJob(jobId, {
+    status: SyncJobStatus.RUNNING,
+    startedAt: new Date(),
+    message: "Sync started",
+  });
+
+  let approvedConsents: SerializedConsent[] = [];
+  let accounts: SyncedAccount[] = [];
+  let creditCards: SyncedCreditCard[] = [];
+  let observedMode: SyncMode | null = null;
+
+  await withStep(
+    jobId,
+    "consents",
+    async () => {
+      const consentsResult = await syncConsentsForUser(cpfNumbers, userId);
+      const consents = consentsResult.consents.filter(
+        (consent): consent is SerializedConsent => Boolean(consent)
+      );
+      approvedConsents = consents.filter(c => c.status === "AUTHORISED");
+      await updateJob(jobId, {
+        message: `Consents synced: ${consentsResult.synced}`,
+        meta: { consentsSynced: consentsResult.synced },
+      });
+    },
+    { fatal: FATAL_STEPS.has("consents") }
+  );
+
+  let accountsForWork: SyncedAccount[] = [];
+  try {
+    const dbAccounts = await prisma.account.findMany({
+      where: { userId },
+      select: {
+        accountId: true,
+        consentId: true,
+        lastTransactionUpdate: true,
+        lastTransactionSync: true,
+        userId: true,
+      },
+    });
+    accountsForWork = dbAccounts.map(account => ({
+      accountId: account.accountId,
+      consentId: account.consentId,
+      lastTransactionUpdate: account.lastTransactionUpdate,
+      lastTransactionSync: account.lastTransactionSync,
+      userId: account.userId,
+    }));
+  } catch {
+    // If DB access fails, keep an empty baseline so API results can still proceed.
+    accountsForWork = [];
+  }
+
+  await withStep(jobId, "accounts-details", async () => {
+    const accountsResult = await syncAccountDetailsForUser(
+      approvedConsents,
+      userId
+    );
+    accounts = accountsResult.accounts;
+
+    const merged = new Map<string, SyncedAccount>();
+    for (const dbAccount of accountsForWork) {
+      merged.set(dbAccount.accountId, dbAccount);
+    }
+    for (const apiAccount of accounts) {
+      merged.set(apiAccount.accountId, apiAccount);
+    }
+    // Prefer API data but keep DB-only accounts for fallback transactions/balances.
+    accountsForWork = Array.from(merged.values());
+
+    await updateJob(jobId, {
+      message: `Accounts synced: ${accountsResult.synced}`,
+      meta: {
+        accountsSynced: accountsResult.synced,
+        // If the API returns zero accounts, keep DB fallback to avoid dropping workset.
+        accountsSource: accounts.length > 0 ? "api" : "db_fallback",
+        accountsTotalForWork: accountsForWork.length,
+        accountsFallbackMissingCount: accountsResult.fallbackMissingCount ?? 0,
+        accountsFallbackMissingIdsSample:
+          accountsResult.fallbackMissingAccountIds?.slice(0, 5) ?? [],
+      },
+    });
+  });
+
+  await withStep(jobId, "accounts-balance", async () => {
+    const balancesResult = await syncAccountBalances(accountsForWork);
+    await updateJob(jobId, {
+      message: `Balances synced: ${balancesResult.synced}`,
+      meta: {
+        accountBalancesSynced: balancesResult.synced,
+        accountBalancesFailed: balancesResult.failed,
+      },
+    });
+  });
+
+  await withStep(jobId, "account-transactions", async () => {
+    const txResult = await syncAccountTransactions(accountsForWork);
+    observedMode = txResult.observedMode;
+    if (observedMode) {
+      await updateJob(jobId, { mode: observedMode });
+      Sentry.setTag("sync.mode", observedMode);
+    }
+    await updateJob(jobId, {
+      message: `Account transactions synced: ${txResult.synced}`,
+      meta: {
+        accountTransactionsSynced: txResult.synced,
+        accountTransactionModes: txResult.modes,
+      },
+    });
+  });
+
+  let creditCardsForWork: SyncedCreditCard[] = [];
+  try {
+    const dbCards = await prisma.creditCard.findMany({
+      where: { userId },
+      select: {
+        creditCardAccountId: true,
+        consentId: true,
+        lastTransactionUpdate: true,
+        lastTransactionSync: true,
+        userId: true,
+      },
+    });
+    creditCardsForWork = dbCards.map(card => ({
+      creditCardAccountId: card.creditCardAccountId,
+      consentId: card.consentId,
+      lastTransactionUpdate: card.lastTransactionUpdate,
+      lastTransactionSync: card.lastTransactionSync,
+      userId: card.userId,
+      billIds: [],
+    }));
+  } catch {
+    // If DB access fails, keep an empty baseline so API results can still proceed.
+    creditCardsForWork = [];
+  }
+
+  await withStep(jobId, "credit-cards-details", async () => {
+    const cardsResult = await syncCreditCardDetailsForUser(
+      approvedConsents,
+      userId
+    );
+    creditCards = cardsResult.creditCards;
+
+    const merged = new Map<string, SyncedCreditCard>();
+    for (const dbCard of creditCardsForWork) {
+      merged.set(dbCard.creditCardAccountId, dbCard);
+    }
+    for (const apiCard of creditCards) {
+      merged.set(apiCard.creditCardAccountId, apiCard);
+    }
+    // Prefer API data but keep DB-only cards for fallback transactions/bills.
+    creditCardsForWork = Array.from(merged.values());
+
+    await updateJob(jobId, {
+      message: `Credit cards synced: ${cardsResult.synced}`,
+      meta: {
+        creditCardsSynced: cardsResult.synced,
+        // If the API returns zero cards, keep DB fallback to avoid dropping workset.
+        creditCardsSource: creditCards.length > 0 ? "api" : "db_fallback",
+        creditCardsTotalForWork: creditCardsForWork.length,
+      },
+    });
+  });
+
+  await withStep(jobId, "bills", async () => {
+    const billsResult = await syncCreditCardBills(creditCardsForWork);
+    await updateJob(jobId, {
+      message: `Bills synced: ${billsResult.synced}`,
+      meta: { billsSynced: billsResult.synced },
+    });
+  });
+
+  await withStep(jobId, "credit-cards-limits", async () => {
+    const limitsResult = await syncCreditCardLimits(
+      creditCardsForWork,
+      approvedConsents
+    );
+    await updateJob(jobId, {
+      message: `Limits synced: ${limitsResult.synced}`,
+      meta: {
+        creditCardLimitsSynced: limitsResult.synced,
+        creditCardLimitsFailed: limitsResult.failed,
+      },
+    });
+  });
+
+  await withStep(jobId, "card-transactions", async () => {
+    const txResult = await syncCreditCardTransactions(creditCardsForWork);
+    observedMode =
+      observedMode === SyncMode.FULL || txResult.observedMode === SyncMode.FULL
+        ? SyncMode.FULL
+        : (observedMode ?? txResult.observedMode);
+    if (observedMode) {
+      await updateJob(jobId, { mode: observedMode });
+      Sentry.setTag("sync.mode", observedMode);
+    }
+    await updateJob(jobId, {
+      message: `Card transactions synced: ${txResult.synced}`,
+      meta: {
+        creditCardTransactionsSynced: txResult.synced,
+        creditCardTransactionModes: txResult.modes,
+        creditCardFallbacks: txResult.fallbacks,
+      },
+    });
+  });
+
+  await withStep(jobId, "unified", async () => {
+    await syncNewUnifiedTransactionsWithoutCategories(userId);
+  });
+
+  await withStep(jobId, "categorization-enqueued", async () => {
+    await inngest.send({
+      name: "transaction/categorize.requested",
+      data: { userId },
+    });
+  });
+
+  await updateJob(jobId, {
+    status: SyncJobStatus.SUCCESS,
+    progressPct: 100,
+    message: "Sync completed",
+    error: null,
+    finishedAt: new Date(),
+  });
+}

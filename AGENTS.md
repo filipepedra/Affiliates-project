@@ -139,6 +139,10 @@
 
 # Documentation
 
+## Acessing external documentation
+
+- To check Open Finance documentation use https://openfinancebrasil.atlassian.net/wiki/spaces/OF/overview
+
 ## How to document
 
 - Documentation entrypoint: `docs/README.md`.
@@ -151,6 +155,8 @@
 ```
 docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
+├── backend/
+│   └── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes)
 ├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
 ├── frontend/
 │   └── components.md                           # Frontend component docs (EmptyState, etc.)

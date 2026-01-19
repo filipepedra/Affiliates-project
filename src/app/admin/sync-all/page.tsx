@@ -91,8 +91,18 @@ export default function SyncAllPage() {
 
       if (response.status === "completed") {
         setSyncResult(response);
-        const accountSummary = `${response.accounts.successful}/${response.accounts.total} contas`;
-        const creditCardSummary = `${response.creditCards.successful}/${response.creditCards.total} cartões`;
+        const accounts = response.accounts ?? {
+          total: 0,
+          successful: 0,
+          failed: 0,
+        };
+        const creditCards = response.creditCards ?? {
+          total: 0,
+          successful: 0,
+          failed: 0,
+        };
+        const accountSummary = `${accounts.successful}/${accounts.total} contas`;
+        const creditCardSummary = `${creditCards.successful}/${creditCards.total} cartões`;
         const unifiedSummary = `${response.unifiedTransactions?.totalTransactions ?? 0} transações unificadas processadas`;
         const categorizationQueued =
           response.unifiedTransactions?.categorizationQueued ?? 0;
@@ -249,15 +259,15 @@ export default function SyncAllPage() {
                     <div className="flex justify-between">
                       <span>Contas sincronizadas:</span>
                       <span className="font-semibold">
-                        {syncResult.accounts.successful}/
-                        {syncResult.accounts.total}
+                        {syncResult.accounts?.successful ?? 0}/
+                        {syncResult.accounts?.total ?? 0}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span>Cartões sincronizados:</span>
                       <span className="font-semibold">
-                        {syncResult.creditCards.successful}/
-                        {syncResult.creditCards.total}
+                        {syncResult.creditCards?.successful ?? 0}/
+                        {syncResult.creditCards?.total ?? 0}
                       </span>
                     </div>
                     <div className="flex justify-between">

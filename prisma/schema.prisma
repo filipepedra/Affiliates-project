@@ -382,6 +382,7 @@ model TransactionSplitParticipant {
 model SyncJob {
   id          String         @id
   userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   status      SyncJobStatus
   step        String?
   progressPct Int            @default(0)
@@ -398,7 +399,11 @@ model SyncJob {
 
   @@index([userId])
   @@index([status])
+  @@index([userId, status])
+  @@index([dedupeKey, status])
+  @@index([userId, trigger, createdAt])
   @@index([createdAt])
+  @@index([status, updatedAt])
 }
 
 model User {
@@ -416,6 +421,7 @@ model User {
   creditCards           CreditCard[]
   creditCardTransactions CreditCardTransaction[]
   transactions          Transaction[]
+  syncJobs              SyncJob[]
   groupsCreated         Group[]                 @relation("GroupCreatedBy")
   groupMemberships      GroupMember[]
   groupInvitationsSent  GroupInvitation[]       @relation("GroupInvitationInvitedBy")
@@ -518,6 +524,7 @@ enum TransactionPersonType {
 }
 
 enum SyncJobStatus {
+  QUEUED
   PENDING
   RUNNING
   SUCCESS
@@ -532,7 +539,6 @@ enum SyncMode {
 }
 
 enum SyncTrigger {
-  MANUAL
   CLIENT
   CRON
   SCRIPT

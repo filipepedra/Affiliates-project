@@ -1,0 +1,187 @@
+import { syncUserPipeline } from "./syncUserPipeline";
+import { SyncTrigger, SyncJobStatus } from "@prisma/client";
+
+jest.mock("@/lib/prisma", () => {
+  const syncJob = { update: jest.fn(), findUnique: jest.fn() };
+  const user = { findUnique: jest.fn() };
+  const account = { findMany: jest.fn() };
+  const creditCard = { findMany: jest.fn() };
+  return { prisma: { syncJob, user, account, creditCard } };
+});
+const { prisma } = jest.requireMock("@/lib/prisma");
+
+jest.mock("@sentry/nextjs", () => ({
+  captureException: jest.fn(),
+  captureMessage: jest.fn(),
+  setTag: jest.fn(),
+}));
+const Sentry = jest.requireMock("@sentry/nextjs");
+
+jest.mock("@/open-finance/sync-steps", () => ({
+  syncConsentsForUser: jest
+    .fn()
+    .mockResolvedValue({ consents: [{ status: "AUTHORISED" }], synced: 1 }),
+  syncAccountDetailsForUser: jest
+    .fn()
+    .mockResolvedValue({ accounts: [], synced: 0 }),
+  syncAccountBalances: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
+  syncAccountTransactions: jest
+    .fn()
+    .mockResolvedValue({ synced: 0, modes: {}, observedMode: null }),
+  syncCreditCardDetailsForUser: jest
+    .fn()
+    .mockResolvedValue({ creditCards: [], synced: 0 }),
+  syncCreditCardBills: jest.fn().mockResolvedValue({ synced: 0 }),
+  syncCreditCardLimits: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
+  syncCreditCardTransactions: jest
+    .fn()
+    .mockResolvedValue({ synced: 0, modes: {}, fallbacks: {} }),
+}));
+const {
+  syncConsentsForUser,
+  syncAccountDetailsForUser,
+  syncAccountTransactions,
+  syncCreditCardDetailsForUser,
+  syncCreditCardBills,
+} = jest.requireMock("@/open-finance/sync-steps");
+
+jest.mock("@/lib/sync-new-unified-transactions", () => ({
+  syncNewUnifiedTransactionsWithoutCategories: jest.fn().mockResolvedValue({}),
+}));
+
+jest.mock("@/inngest/client", () => ({
+  inngest: { send: jest.fn().mockResolvedValue(undefined) },
+}));
+
+describe("syncUserPipeline (smoke)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.syncJob.update.mockResolvedValue({});
+    prisma.syncJob.findUnique.mockResolvedValue({ meta: {} });
+    prisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      cpf: "123.456.789-00",
+    });
+    prisma.account.findMany.mockResolvedValue([]);
+    prisma.creditCard.findMany.mockResolvedValue([]);
+  });
+
+  it("updates job to RUNNING when syncJob exists and completes successfully", async () => {
+    await expect(
+      syncUserPipeline({
+        jobId: "job-1",
+        userId: "user-1",
+        trigger: SyncTrigger.CRON,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-1" },
+        data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
+      })
+    );
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-1" },
+        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+      })
+    );
+  });
+
+  it("marks job as ERROR and stops when consents step fails", async () => {
+    syncConsentsForUser.mockRejectedValueOnce(new Error("consents down"));
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-3b",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).rejects.toThrow("consents down");
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-3b" },
+        data: expect.objectContaining({ status: SyncJobStatus.ERROR }),
+      })
+    );
+    expect(syncAccountDetailsForUser).not.toHaveBeenCalled();
+  });
+
+  it("records step failure and continues when credit card details fail", async () => {
+    syncCreditCardDetailsForUser.mockRejectedValueOnce(
+      new Error("credit cards down")
+    );
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-4",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(Sentry.captureException).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-4" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            stepErrors: expect.objectContaining({
+              "credit-cards-details": expect.any(String),
+            }),
+            stepStatus: expect.objectContaining({
+              "credit-cards-details": "failed",
+            }),
+          }),
+        }),
+      })
+    );
+    expect(syncCreditCardBills).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-4" },
+        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+      })
+    );
+  });
+
+  it("records mid-pipeline failure and continues when account transactions fail", async () => {
+    syncAccountTransactions.mockRejectedValueOnce(
+      new Error("account transactions down")
+    );
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-5",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(Sentry.captureException).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-5" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            stepErrors: expect.objectContaining({
+              "account-transactions": expect.any(String),
+            }),
+            stepStatus: expect.objectContaining({
+              "account-transactions": "failed",
+            }),
+          }),
+        }),
+      })
+    );
+    expect(syncCreditCardDetailsForUser).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-5" },
+        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+      })
+    );
+  });
+});

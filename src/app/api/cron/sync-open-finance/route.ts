@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
-  performDailyTransactionSync,
+  enqueueDailyOpenFinanceSync,
+  markStaleSyncJobs,
   syncUnifiedTransactionsForUsers,
   type UnifiedTransactionsSyncSummary,
 } from "@/lib/cron-sync";
@@ -27,7 +28,13 @@ export async function GET(request: Request) {
   };
 
   try {
-    const summary = await performDailyTransactionSync();
+    try {
+      await markStaleSyncJobs();
+    } catch (error) {
+      console.error("⚠️ Failed to mark stale sync jobs:", error);
+    }
+
+    const summary = await enqueueDailyOpenFinanceSync();
 
     if (summary.status === "error") {
       return NextResponse.json(

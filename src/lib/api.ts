@@ -234,12 +234,27 @@ export interface SyncAllAccountsResponse extends SyncSummary {
   triggeredBy: string;
   type: "manual";
   unifiedTransactions?: UnifiedTransactionsSyncSummary;
+  accounts?: {
+    total: number;
+    successful: number;
+    failed: number;
+  };
+  creditCards?: {
+    total: number;
+    successful: number;
+    failed: number;
+  };
+  transactions?: {
+    total: number;
+    creditCardsTransactions: number;
+    accountsTransactions: number;
+  };
 }
 
 // Sync all accounts
 export const syncAllAccounts = async () => {
   const response = await api.post<SyncAllAccountsResponse>(
-    "/cron/sync-transactions-manual"
+    "/cron/sync-open-finance-manual"
   );
   return response.data;
 };
