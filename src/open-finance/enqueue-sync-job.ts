@@ -26,14 +26,17 @@ const ENQUEUE_RETRY_DELAYS_MS = [200, 600, 1200];
 
 async function runSyncJobTransaction<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
-  retries = 1
+  retries = 1,
+  attempt = 0
 ): Promise<T> {
   try {
     return await prisma.$transaction(fn, { isolationLevel: "Serializable" });
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
     if (retries > 0 && code && SERIALIZATION_RETRY_CODES.has(code)) {
-      return runSyncJobTransaction(fn, retries - 1);
+      const delayMs = 100 * 2 ** attempt + Math.random() * 50;
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+      return runSyncJobTransaction(fn, retries - 1, attempt + 1);
     }
     throw error;
   }

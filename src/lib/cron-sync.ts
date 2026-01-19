@@ -31,12 +31,14 @@ export interface UnifiedTransactionsSyncSummary {
 
 const logTags = "action=enqueue trigger=cron scope=open_finance";
 const STALE_SYNC_THRESHOLD_MS = 30 * 60 * 1000;
+const STALE_PENDING_THRESHOLD_MS = 60 * 60 * 1000;
 
 export async function markStaleSyncJobs() {
   const staleSince = new Date(Date.now() - STALE_SYNC_THRESHOLD_MS);
+  const stalePendingSince = new Date(Date.now() - STALE_PENDING_THRESHOLD_MS);
   const finishedAt = new Date();
 
-  const result = await prisma.syncJob.updateMany({
+  const runningResult = await prisma.syncJob.updateMany({
     where: {
       status: SyncJobStatus.RUNNING,
       finishedAt: null,
@@ -50,13 +52,32 @@ export async function markStaleSyncJobs() {
     },
   });
 
-  if (result.count > 0) {
+  const pendingResult = await prisma.syncJob.updateMany({
+    where: {
+      status: { in: [SyncJobStatus.QUEUED, SyncJobStatus.PENDING] },
+      finishedAt: null,
+      createdAt: { lt: stalePendingSince },
+    },
+    data: {
+      status: SyncJobStatus.ERROR,
+      error: "Sincronização expirada sem início após 1 hora.",
+      message: "Sincronização expirada",
+      finishedAt,
+    },
+  });
+
+  const totalUpdated = runningResult.count + pendingResult.count;
+  if (totalUpdated > 0) {
     console.warn(
-      `⚠️ ${logTags} stale sync jobs marked as ERROR count=${result.count}`
+      `⚠️ ${logTags} stale sync jobs marked as ERROR count=${totalUpdated}`
     );
   }
 
-  return { updated: result.count, staleSince };
+  return {
+    updated: totalUpdated,
+    staleSince,
+    stalePendingSince,
+  };
 }
 
 export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {

@@ -1,6 +1,7 @@
 import { inngest } from "../client";
 import { syncUserPipeline } from "@/open-finance/syncUserPipeline";
-import { SyncTrigger } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { SyncJobStatus, SyncTrigger } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 
 type SyncRequestedEvent = {
@@ -34,12 +35,34 @@ export const syncUser = inngest.createFunction(
     Sentry.setTag("sync.userId", userId);
     Sentry.setTag("sync.trigger", trigger ?? SyncTrigger.CLIENT);
 
-    await syncUserPipeline({
-      jobId,
-      userId,
-      trigger: trigger ?? SyncTrigger.CLIENT,
-    });
+    try {
+      await syncUserPipeline({
+        jobId,
+        userId,
+        trigger: trigger ?? SyncTrigger.CLIENT,
+      });
 
-    return { ok: true };
+      return { ok: true };
+    } catch (error) {
+      Sentry.captureException(error, {
+        extra: { jobId, userId, trigger: trigger ?? SyncTrigger.CLIENT },
+      });
+      try {
+        await prisma.syncJob.update({
+          where: { id: jobId },
+          data: {
+            status: SyncJobStatus.ERROR,
+            error: "Falha na sincronização.",
+            message: "Sincronização falhou",
+            finishedAt: new Date(),
+          },
+        });
+      } catch (updateError) {
+        Sentry.captureException(updateError, {
+          extra: { jobId, userId },
+        });
+      }
+      throw error;
+    }
   }
 );
