@@ -5,6 +5,11 @@ import { requireAdmin, resolveTargetUser } from "@/lib/admin/utils";
 import { prisma } from "@/lib/prisma";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
+export const dynamic = "force-dynamic";
+
+
+
+
 export async function GET(request: NextRequest) {
   const adminResult = await requireAdmin();
   if ("error" in adminResult) {

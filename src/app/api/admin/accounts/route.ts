@@ -3,6 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { serializeAccount } from "@/lib/serializers";
 import { requireAdmin, resolveTargetUser } from "@/lib/admin/utils";
 
+export const dynamic = "force-dynamic";
+
+
+
+
 export async function GET(request: NextRequest) {
   const adminResult = await requireAdmin();
   if ("error" in adminResult) {

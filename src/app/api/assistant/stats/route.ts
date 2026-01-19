@@ -6,6 +6,8 @@ import {
   getLastCompleteMonthEnd,
 } from "@/lib/utils";
 
+export const dynamic = "force-dynamic";
+
 interface TransactionStats {
   totalSpent: number;
   topCategories: Array<{
@@ -96,6 +98,8 @@ export async function GET() {
       }
     } catch (error) {
       console.error("Error fetching user from database:", error);
+
+
       return new NextResponse("Database error", { status: 500 });
     }
 
