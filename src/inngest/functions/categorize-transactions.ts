@@ -7,6 +7,7 @@ const CHUNK_SIZE = 6; // Processar menos transações por vez para evitar timeou
 const TIME_BUDGET_MS = 35000; // Guardar margem maior antes do limite de 60s
 const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
+export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execução
 export const MAX_CHUNK_RETRIES = 2;
 
 export interface FanoutRecord {
@@ -50,6 +51,24 @@ export function planFanoutPage({
   };
 }
 
+export function getFanoutPageCount(pageCount?: number): number {
+  return (pageCount ?? 0) + 1;
+}
+
+export function shouldEnqueueNextFanoutPage({
+  hasMore,
+  nextCursorId,
+  currentPage,
+  maxPages,
+}: {
+  hasMore: boolean;
+  nextCursorId?: string;
+  currentPage: number;
+  maxPages: number;
+}): boolean {
+  return Boolean(hasMore && nextCursorId && currentPage < maxPages);
+}
+
 export interface CategorizeChunkDeps {
   prisma: typeof prisma;
   categorizeTransactionsBatch: typeof categorizeTransactionsBatch;
@@ -72,6 +91,7 @@ export interface ChunkRetryDeps {
 interface CategorizeRequestedPayload {
   userId: string;
   cursorId?: string;
+  pageCount?: number;
 }
 
 interface CategorizeChunkPayload {
@@ -92,7 +112,9 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
   },
   { event: "transaction/categorize.requested" },
   async ({ event, step }) => {
-    const { userId, cursorId } = event.data as CategorizeRequestedPayload;
+    const { userId, cursorId, pageCount } =
+      event.data as CategorizeRequestedPayload;
+    const currentPage = getFanoutPageCount(pageCount);
 
     const fetchedUncategorized = await step.run(
       "fetch-uncategorized",
@@ -155,16 +177,34 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
       `🚀 Fanout: enqueued ${fanoutPlan.chunks.length} chunks (${fanoutPlan.transactionIds.length} transactions) for user ${userId}`
     );
 
-    if (fanoutPlan.hasMore && fanoutPlan.nextCursorId) {
+    const shouldEnqueueNextPage = shouldEnqueueNextFanoutPage({
+      hasMore: fanoutPlan.hasMore,
+      nextCursorId: fanoutPlan.nextCursorId,
+      currentPage,
+      maxPages: MAX_FANOUT_PAGES,
+    });
+
+    if (shouldEnqueueNextPage) {
       await step.run("enqueue-next-page", async () => {
         await inngest.send({
           name: "transaction/categorize.requested",
-          data: { userId, cursorId: fanoutPlan.nextCursorId },
+          data: {
+            userId,
+            cursorId: fanoutPlan.nextCursorId,
+            pageCount: currentPage,
+          },
         });
       });
+    } else if (fanoutPlan.hasMore && fanoutPlan.nextCursorId) {
+      console.warn(
+        `⚠️ Fanout pagination cap reached for user ${userId} (page=${currentPage}, max=${MAX_FANOUT_PAGES}).`
+      );
     }
 
-    return { enqueued: fanoutPlan.enqueuedCount, hasMore: fanoutPlan.hasMore };
+    return {
+      enqueued: fanoutPlan.enqueuedCount,
+      hasMore: shouldEnqueueNextPage,
+    };
   }
 );
 

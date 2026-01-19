@@ -3,6 +3,9 @@ import {
   categorizeChunkBody,
   handleChunkRetries,
   MAX_CHUNK_RETRIES,
+  getFanoutPageCount,
+  shouldEnqueueNextFanoutPage,
+  MAX_FANOUT_PAGES,
 } from "../categorize-transactions";
 import { prisma } from "@/lib/prisma";
 import type { categorizeTransactionsBatch as categorizeTransactionsBatchType } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
@@ -26,6 +29,32 @@ describe("categorize transactions helpers", () => {
     expect(plan.nextCursorId).toBe("id-200");
     expect(plan.transactionIds[limit - 1]).toBe("tx-200");
     expect(plan.chunks.length).toBe(34);
+  });
+
+  test("fanout pagination caps next page when max pages is reached", () => {
+    const currentPage = getFanoutPageCount(MAX_FANOUT_PAGES - 1);
+
+    const shouldEnqueue = shouldEnqueueNextFanoutPage({
+      hasMore: true,
+      nextCursorId: "cursor-1",
+      currentPage,
+      maxPages: MAX_FANOUT_PAGES,
+    });
+
+    expect(shouldEnqueue).toBe(false);
+  });
+
+  test("fanout pagination allows next page below cap", () => {
+    const currentPage = getFanoutPageCount(0);
+
+    const shouldEnqueue = shouldEnqueueNextFanoutPage({
+      hasMore: true,
+      nextCursorId: "cursor-1",
+      currentPage,
+      maxPages: MAX_FANOUT_PAGES,
+    });
+
+    expect(shouldEnqueue).toBe(true);
   });
 
   test("categorizeChunkBody flags remaining ids when time budget is exceeded", async () => {
