@@ -271,7 +271,7 @@ export async function categorizeTransactionsBatch(
 ): Promise<CategorizationResult> {
   const { verbose = false, timeBudgetMs } = options;
   const BATCH_SIZE = 400;
-  const CONCURRENT_LIMIT = 4; // Máximo de transações processadas simultaneamente (reduz picos de latência)
+  const CONCURRENT_LIMIT = 2; // Máximo de transações processadas simultaneamente (reduz picos de latência)
   const categoryMap = new Map<string, string | null>();
   const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
 
@@ -446,7 +446,7 @@ export async function categorizeTransactionsBatch(
   }
 
   if (timeBudgetExceeded) {
-    console.log("⏱️  Time budget atingido; re-enfileirando o restante.");
+    console.log("⏱️  Time budget atingido; retornando restante para reenqueue.");
   }
 
   // ========== BATCH SAVE TO CACHE: Salvar todas as novas categorias de uma vez ==========

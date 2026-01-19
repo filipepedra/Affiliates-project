@@ -2,8 +2,8 @@ import { inngest } from "../client";
 import { prisma } from "@/lib/prisma";
 import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
 
-const CHUNK_SIZE = 10; // Processar menos transações por vez para evitar timeout
-const TIME_BUDGET_MS = 40000; // Guardar margem antes do limite de 60s
+const CHUNK_SIZE = 6; // Processar menos transações por vez para evitar timeout
+const TIME_BUDGET_MS = 35000; // Guardar margem maior antes do limite de 60s
 const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 
 export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
@@ -95,10 +95,12 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   },
   { event: "transaction/categorize.chunk" },
   async ({ event, step }) => {
-    const { userId, transactionIds } = event.data as {
+    const { userId, transactionIds, retryCount } = event.data as {
       userId: string;
       transactionIds?: string[];
+      retryCount?: number;
     };
+    const MAX_CHUNK_RETRIES = 2;
 
     const result = await step.run("categorize-chunk", async () => {
       if (!transactionIds?.length) {
@@ -110,6 +112,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
           hasMore: false,
           remainingCount: 0,
           totalInChunk: 0,
+          remainingIds: [],
         };
       }
 
@@ -134,6 +137,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
           hasMore: false,
           remainingCount: 0,
           totalInChunk: 0,
+          remainingIds: [],
         };
       }
 
@@ -208,8 +212,32 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         hasMore: false,
         remainingCount: 0,
         totalInChunk: uncategorized.length,
+        remainingIds: uncategorizedInChunk,
       };
     });
+
+    const effectiveRetryCount = retryCount ?? 0;
+    if (result.remainingIds && result.remainingIds.length > 0) {
+      if (effectiveRetryCount < MAX_CHUNK_RETRIES) {
+        await step.run("reenqueue-remaining", async () => {
+          await inngest.send({
+            name: "transaction/categorize.chunk",
+            data: {
+              userId,
+              transactionIds: result.remainingIds,
+              retryCount: effectiveRetryCount + 1,
+            },
+          });
+        });
+        console.log(
+          `🔁 Reenqueued ${result.remainingIds.length} remaining transactions for user ${userId} (retry ${effectiveRetryCount + 1}/${MAX_CHUNK_RETRIES})`
+        );
+      } else {
+        console.warn(
+          `🛑 Skipping ${result.remainingIds.length} remaining transactions for user ${userId} after ${MAX_CHUNK_RETRIES} retries`
+        );
+      }
+    }
 
     return result;
   }
