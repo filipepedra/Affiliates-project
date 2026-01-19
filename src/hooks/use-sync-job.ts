@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 
-type SyncStatus = "PENDING" | "RUNNING" | "SUCCESS" | "ERROR" | "CANCELED";
+type SyncStatus =
+  | "QUEUED"
+  | "PENDING"
+  | "RUNNING"
+  | "SUCCESS"
+  | "ERROR"
+  | "CANCELED";
 
 type SyncStep =
   | "consents"
@@ -52,7 +58,11 @@ export function useSyncJob() {
 
   const updateVisibility = useCallback(
     (nextStatus: SyncStatus | null) => {
-      if (nextStatus === "PENDING" || nextStatus === "RUNNING") {
+      if (
+        nextStatus === "QUEUED" ||
+        nextStatus === "PENDING" ||
+        nextStatus === "RUNNING"
+      ) {
         clearHideTimer();
         setIsVisible(true);
         return;
@@ -158,7 +168,11 @@ export function useSyncJob() {
         setStep((latestJob.step as SyncStep) ?? null);
         setError(latestJob.error ?? null);
         setMessage(latestJob.message ?? null);
-        if (latestStatus === "PENDING" || latestStatus === "RUNNING") {
+        if (
+          latestStatus === "QUEUED" ||
+          latestStatus === "PENDING" ||
+          latestStatus === "RUNNING"
+        ) {
           updateVisibility(latestStatus ?? null);
           pollStatus(latestJob.jobId);
           return;
@@ -196,7 +210,8 @@ export function useSyncJob() {
     step,
     message,
     error,
-    isRunning: status === "PENDING" || status === "RUNNING",
+    isRunning:
+      status === "QUEUED" || status === "PENDING" || status === "RUNNING",
     isVisible,
     start,
     bootstrap,

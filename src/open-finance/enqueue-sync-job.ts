@@ -16,6 +16,7 @@ export type EnqueueSyncJobResult = {
 };
 
 const pendingLikeStatuses: SyncJobStatus[] = [
+  SyncJobStatus.QUEUED,
   SyncJobStatus.PENDING,
   SyncJobStatus.RUNNING,
 ];
@@ -69,8 +70,8 @@ function logOutcome(
 /**
  * Enqueue or reuse a sync job for a user and trigger background processing.
  *
- * - Reuses an existing pending/running job for the same user.
- * - Resets completed/failed jobs to a clean pending state.
+ * - Reuses an existing queued/pending/running job for the same user.
+ * - Resets completed/failed jobs to a clean queued state.
  * - Emits the Inngest event that starts the sync pipeline.
  */
 export async function enqueueSyncJob({
@@ -89,7 +90,7 @@ export async function enqueueSyncJob({
       const updated = await tx.syncJob.update({
         where: { dedupeKey },
         data: {
-          status: SyncJobStatus.PENDING,
+          status: SyncJobStatus.QUEUED,
           step: null,
           progressPct: 0,
           mode: SyncMode.AUTO,
@@ -108,7 +109,7 @@ export async function enqueueSyncJob({
       data: {
         id: randomUUID(),
         userId,
-        status: SyncJobStatus.PENDING,
+        status: SyncJobStatus.QUEUED,
         mode: SyncMode.AUTO,
         trigger,
         dedupeKey,
@@ -133,6 +134,10 @@ export async function enqueueSyncJob({
     await inngest.send({
       name: "open-finance/sync.requested",
       data: { jobId: job.id, userId, trigger },
+    });
+    await prisma.syncJob.update({
+      where: { id: job.id },
+      data: { status: SyncJobStatus.PENDING },
     });
     logOutcome("enqueue", {
       userId,

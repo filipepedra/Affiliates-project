@@ -21,6 +21,9 @@ export const syncUser = inngest.createFunction(
       limit: 1,
     },
     retries: 2,
+    timeouts: {
+      finish: "30m",
+    },
   },
   { event: "open-finance/sync.requested" },
   async ({ event }) => {

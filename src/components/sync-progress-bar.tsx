@@ -8,6 +8,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { PolarAngleAxis, RadialBar, RadialBarChart } from "recharts";
 
 type SyncStatus =
+  | "QUEUED"
   | "PENDING"
   | "RUNNING"
   | "SUCCESS"
@@ -43,6 +44,7 @@ const stepLabels: Record<string, string> = {
 
 const ANIMATED_DOT_SEQUENCE = ["", ".", "..", "..."];
 const FALLBACK_LABEL = "Sincronizando dados";
+const QUEUED_LABEL = "Sincronização na fila";
 const ERROR_LABEL = "Erro na sincronização";
 const SUCCESS_LABEL = "Sincronização concluída";
 
@@ -101,7 +103,9 @@ export function SyncProgressBar({
     ? ERROR_LABEL
     : isSuccess
       ? SUCCESS_LABEL
-      : stepLabels[step ?? ""] || FALLBACK_LABEL;
+      : status === "QUEUED"
+        ? QUEUED_LABEL
+        : stepLabels[step ?? ""] || FALLBACK_LABEL;
   const animatedEllipsisRaw = ANIMATED_DOT_SEQUENCE[dotPhase];
   const animatedEllipsis = shouldAnimateDots ? animatedEllipsisRaw : "";
   const fullLabel = `${baseLabel}${animatedEllipsis}`;
@@ -134,6 +138,7 @@ export function SyncProgressBar({
       ERROR_LABEL,
       SUCCESS_LABEL,
       FALLBACK_LABEL,
+      QUEUED_LABEL,
       ...Object.values(stepLabels),
     ];
 

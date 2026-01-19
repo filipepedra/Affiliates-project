@@ -1,4 +1,4 @@
-import { enqueueDailyOpenFinanceSync } from "../cron-sync";
+import { enqueueDailyOpenFinanceSync, markStaleSyncJobs } from "../cron-sync";
 import { SyncTrigger } from "@prisma/client";
 
 jest.mock("@/open-finance/enqueue-sync-job", () => ({
@@ -11,6 +11,9 @@ jest.mock("../prisma", () => ({
     user: {
       findMany: jest.fn(),
     },
+    syncJob: {
+      updateMany: jest.fn(),
+    },
   },
 }));
 const { prisma } = jest.requireMock("../prisma");
@@ -22,17 +25,20 @@ const Sentry = jest.requireMock("@sentry/nextjs");
 
 let logSpy: jest.SpyInstance;
 let errorSpy: jest.SpyInstance;
+let warnSpy: jest.SpyInstance;
 
 describe("enqueueDailyOpenFinanceSync", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
     errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   afterEach(() => {
     logSpy.mockRestore();
     errorSpy.mockRestore();
+    warnSpy.mockRestore();
   });
 
   it("enqueues one job per user with trigger CRON", async () => {
@@ -89,5 +95,23 @@ describe("enqueueDailyOpenFinanceSync", () => {
 
     expect(summary.status).toBe("error");
     expect(Sentry.captureException).toHaveBeenCalled();
+  });
+
+  it("marks stale sync jobs as ERROR", async () => {
+    prisma.syncJob.updateMany.mockResolvedValue({ count: 2 });
+
+    const result = await markStaleSyncJobs();
+
+    expect(prisma.syncJob.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: "RUNNING",
+        }),
+        data: expect.objectContaining({
+          status: "ERROR",
+        }),
+      })
+    );
+    expect(result.updated).toBe(2);
   });
 });

@@ -38,6 +38,8 @@ jest.mock("@/open-finance/sync-steps", () => ({
 }));
 const {
   syncConsentsForUser,
+  syncAccountDetailsForUser,
+  syncAccountTransactions,
   syncCreditCardDetailsForUser,
   syncCreditCardBills,
 } = jest.requireMock("@/open-finance/sync-steps");
@@ -132,6 +134,26 @@ describe("syncUserPipeline (smoke)", () => {
     expect(syncConsentsForUser).not.toHaveBeenCalled();
   });
 
+  it("marks job as ERROR and stops when consents step fails", async () => {
+    syncConsentsForUser.mockRejectedValueOnce(new Error("consents down"));
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-3b",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).rejects.toThrow("consents down");
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-3b" },
+        data: expect.objectContaining({ status: SyncJobStatus.ERROR }),
+      })
+    );
+    expect(syncAccountDetailsForUser).not.toHaveBeenCalled();
+  });
+
   it("records step failure and continues when credit card details fail", async () => {
     syncCreditCardDetailsForUser.mockRejectedValueOnce(
       new Error("credit cards down")
@@ -165,6 +187,44 @@ describe("syncUserPipeline (smoke)", () => {
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-4" },
+        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+      })
+    );
+  });
+
+  it("records mid-pipeline failure and continues when account transactions fail", async () => {
+    syncAccountTransactions.mockRejectedValueOnce(
+      new Error("account transactions down")
+    );
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-5",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(Sentry.captureException).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-5" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            stepErrors: expect.objectContaining({
+              "account-transactions": expect.any(String),
+            }),
+            stepStatus: expect.objectContaining({
+              "account-transactions": "failed",
+            }),
+          }),
+        }),
+      })
+    );
+    expect(syncCreditCardDetailsForUser).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-5" },
         data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
       })
     );

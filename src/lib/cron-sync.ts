@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { ConsentStatus, SyncTrigger } from "@prisma/client";
+import { ConsentStatus, SyncJobStatus, SyncTrigger } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
@@ -30,6 +30,33 @@ export interface UnifiedTransactionsSyncSummary {
 }
 
 const logTags = "action=enqueue trigger=cron scope=open_finance";
+const STALE_SYNC_THRESHOLD_MS = 30 * 60 * 1000;
+
+export async function markStaleSyncJobs() {
+  const staleSince = new Date(Date.now() - STALE_SYNC_THRESHOLD_MS);
+  const finishedAt = new Date();
+
+  const result = await prisma.syncJob.updateMany({
+    where: {
+      status: SyncJobStatus.RUNNING,
+      updatedAt: { lt: staleSince },
+    },
+    data: {
+      status: SyncJobStatus.ERROR,
+      error: "Sincronização expirou após 30 minutos sem atualização.",
+      message: "Sincronização expirada",
+      finishedAt,
+    },
+  });
+
+  if (result.count > 0) {
+    console.warn(
+      `⚠️ ${logTags} stale sync jobs marked as ERROR count=${result.count}`
+    );
+  }
+
+  return { updated: result.count, staleSince };
+}
 
 export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
   console.log(`🔄 ${logTags} starting daily Open Finance sync enqueue job...`);

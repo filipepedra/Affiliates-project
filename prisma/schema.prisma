@@ -521,6 +521,7 @@ enum TransactionPersonType {
 }
 
 enum SyncJobStatus {
+  QUEUED
   PENDING
   RUNNING
   SUCCESS

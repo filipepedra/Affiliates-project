@@ -74,6 +74,9 @@ const STEP_PROGRESS: Record<SyncStep, number> = {
   "categorization-enqueued": 100,
 };
 
+// Fatal steps are required for downstream processing; failures stop the pipeline.
+const FATAL_STEPS = new Set<SyncStep>(["consents"]);
+
 export interface SyncUserPipelineInput {
   jobId: string;
   userId: string;
@@ -218,7 +221,10 @@ export async function syncUserPipeline({
   let creditCards: SyncedCreditCard[] = [];
   let observedMode: SyncMode | null = null;
 
-  await withStep(jobId, "consents", async () => {
+  await withStep(
+    jobId,
+    "consents",
+    async () => {
     const consentsResult = await syncConsentsForUser(cpfNumbers, userId);
     const consents = consentsResult.consents.filter(
       (consent): consent is SerializedConsent => Boolean(consent)
@@ -228,7 +234,9 @@ export async function syncUserPipeline({
       message: `Consents synced: ${consentsResult.synced}`,
       meta: { consentsSynced: consentsResult.synced },
     });
-  });
+    },
+    { fatal: FATAL_STEPS.has("consents") }
+  );
 
   let accountsForWork: SyncedAccount[] = [];
   try {

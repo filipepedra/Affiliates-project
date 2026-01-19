@@ -43,6 +43,10 @@ describe("enqueueSyncJob", () => {
     prisma.syncJob.findUnique.mockResolvedValue(null);
     prisma.syncJob.create.mockResolvedValue({
       id: "job-new",
+      status: SyncJobStatus.QUEUED,
+    });
+    prisma.syncJob.update.mockResolvedValue({
+      id: "job-new",
       status: SyncJobStatus.PENDING,
     });
     inngest.send.mockResolvedValue(undefined);
@@ -50,6 +54,12 @@ describe("enqueueSyncJob", () => {
     const result = await enqueueSyncJob({ userId, trigger });
 
     expect(prisma.syncJob.create).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-new" },
+        data: expect.objectContaining({ status: SyncJobStatus.PENDING }),
+      })
+    );
     expect(inngest.send).toHaveBeenCalledWith({
       name: "open-finance/sync.requested",
       data: { jobId: "job-new", userId, trigger },
@@ -98,7 +108,7 @@ describe("enqueueSyncJob", () => {
     });
     prisma.syncJob.update.mockResolvedValue({
       id: "job-old",
-      status: SyncJobStatus.PENDING,
+      status: SyncJobStatus.QUEUED,
     });
     inngest.send.mockResolvedValue(undefined);
 
@@ -108,9 +118,15 @@ describe("enqueueSyncJob", () => {
       expect.objectContaining({
         where: { dedupeKey: `${userId}:sync` },
         data: expect.objectContaining({
-          status: SyncJobStatus.PENDING,
+          status: SyncJobStatus.QUEUED,
           trigger,
         }),
+      })
+    );
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-old" },
+        data: expect.objectContaining({ status: SyncJobStatus.PENDING }),
       })
     );
     expect(inngest.send).toHaveBeenCalled();
@@ -125,7 +141,7 @@ describe("enqueueSyncJob", () => {
     prisma.syncJob.findUnique.mockResolvedValue(null);
     prisma.syncJob.create.mockResolvedValue({
       id: "job-fail",
-      status: SyncJobStatus.PENDING,
+      status: SyncJobStatus.QUEUED,
     });
     inngest.send.mockRejectedValue(new Error("network down"));
     prisma.syncJob.update.mockResolvedValue({
@@ -151,9 +167,13 @@ describe("enqueueSyncJob", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
         id: "job-concurrent",
-        status: SyncJobStatus.PENDING,
+        status: SyncJobStatus.QUEUED,
       });
     prisma.syncJob.create.mockResolvedValueOnce({
+      id: "job-concurrent",
+      status: SyncJobStatus.QUEUED,
+    });
+    prisma.syncJob.update.mockResolvedValue({
       id: "job-concurrent",
       status: SyncJobStatus.PENDING,
     });
@@ -171,7 +191,7 @@ describe("enqueueSyncJob", () => {
     });
     expect(second).toEqual({
       jobId: "job-concurrent",
-      status: SyncJobStatus.PENDING,
+      status: SyncJobStatus.QUEUED,
       enqueued: false,
     });
     expect(inngest.send).toHaveBeenCalledTimes(1);
