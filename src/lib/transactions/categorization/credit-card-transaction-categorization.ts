@@ -98,7 +98,9 @@ TRANSAÇÃO:
       "🧠 CreditCardDebitIdentifier: Analyzing transaction (name, MCC, time, amount)..."
     );
 
-    const response = await callLLM(reasoningPrompt);
+    const response = await callLLM(reasoningPrompt, {
+      schemaName: "creditCardDebitIdentifier",
+    });
 
     const parsed = parseJsonResponse<CreditCardDebitIdentifier>(response);
     if (parsed) {
@@ -112,21 +114,6 @@ TRANSAÇÃO:
     console.error("❌ Error parsing CreditCardDebitIdentifier JSON");
     console.error("Response that failed to parse:", response);
 
-    const retryPrompt = `IMPORTANTE: Responda APENAS com JSON válido no formato exato solicitado (sem markdown, sem texto extra).\n\n${reasoningPrompt}`;
-    const retryResponse = await callLLM(retryPrompt);
-    const retryParsed =
-      parseJsonResponse<CreditCardDebitIdentifier>(retryResponse);
-
-    if (retryParsed) {
-      console.log(
-        "✅ CreditCardDebitIdentifier retry parsed successfully:",
-        retryParsed
-      );
-      return retryParsed;
-    }
-
-    console.error("❌ CreditCardDebitIdentifier retry failed to parse JSON");
-    console.error("Response that failed to parse (retry):", retryResponse);
     return undefined;
   } catch (error) {
     console.error("❌ Error requesting CreditCardDebitIdentifier:", error);
@@ -377,7 +364,9 @@ export async function creditCardDebitClassifier(
 
     console.log(`🏷️ ${classifierName}: Classifying transaction...`);
 
-    const response = await callLLM(prompt);
+    const response = await callLLM(prompt, {
+      schemaName: "classificationResult",
+    });
 
     try {
       const parsed = parseJsonResponse<ClassificationResult>(response);

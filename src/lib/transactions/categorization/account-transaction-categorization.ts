@@ -101,7 +101,9 @@ TRANSAÇÃO DE CONTA:
       "🧠 AccountDebitIdentifierGeneric: Analyzing account transaction (description, amount, time, type)..."
     );
 
-    const response = await callLLM(reasoningPrompt);
+    const response = await callLLM(reasoningPrompt, {
+      schemaName: "accountDebitIdentifierGeneric",
+    });
 
     try {
       const parsed = parseJsonResponse<AccountDebitIdentifierGeneric>(response);
@@ -206,7 +208,9 @@ ${empresaDataFormatted}`;
       "🧠 AccountDebitIdentifierPJ: Analyzing account transaction with company data (legal name, CNAE, amount, time, type)..."
     );
 
-    const response = await callLLM(reasoningPrompt);
+    const response = await callLLM(reasoningPrompt, {
+      schemaName: "accountDebitIdentifierPJ",
+    });
 
     try {
       const parsed = parseJsonResponse<AccountDebitIdentifierPJ>(response);
@@ -303,7 +307,9 @@ TRANSAÇÃO DE CRÉDITO:
       "🧠 AccountCreditIdentifierGeneric: Analyzing INCOMING (credit) transaction..."
     );
 
-    const response = await callLLM(reasoningPrompt);
+    const response = await callLLM(reasoningPrompt, {
+      schemaName: "accountCreditIdentifierGeneric",
+    });
 
     try {
       const parsed =
@@ -414,7 +420,9 @@ ${empresaDataFormatted}`;
       "🧠 AccountCreditIdentifierPJ: Analyzing INCOMING (credit) transaction with company data..."
     );
 
-    const response = await callLLM(reasoningPrompt);
+    const response = await callLLM(reasoningPrompt, {
+      schemaName: "accountCreditIdentifierPJ",
+    });
 
     try {
       const parsed = parseJsonResponse<AccountCreditIdentifierPJ>(response);
@@ -652,7 +660,9 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
 
     console.log("🏷️ AccountDebitClassifier: Classifying debit transaction...");
 
-    const response = await callLLM(classificationPrompt);
+    const response = await callLLM(classificationPrompt, {
+      schemaName: "classificationResult",
+    });
 
     try {
       const parsed = parseJsonResponse<ClassificationResult>(response);
@@ -745,7 +755,9 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
       "🏷️ AccountCreditClassifier: Classifying credit transaction..."
     );
 
-    const response = await callLLM(classificationPrompt);
+    const response = await callLLM(classificationPrompt, {
+      schemaName: "classificationResult",
+    });
 
     try {
       const parsed = parseJsonResponse<ClassificationResult>(response);

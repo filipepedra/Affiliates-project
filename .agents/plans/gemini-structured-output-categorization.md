@@ -10,12 +10,12 @@ After this change, the transaction categorization pipeline will use the Gemini 3
 
 ## Progress
 
-- [ ] (2026-01-19 22:54Z) Locate current LangChain Gemini configuration and all categorization entry points that parse JSON.
-- [ ] Decide and document the structured output approach in LangChain (schema-based response formatting) and how it integrates with the existing prompts.
-- [ ] Update the LangChain Gemini configuration to Gemini 3.0 Flash and enable structured output for categorization only.
-- [ ] Remove the prompt-based JSON retry in categorization while keeping existing error/undefined behavior.
-- [ ] Add/adjust tests for JSON parsing and LLM caller behavior in categorization.
-- [ ] Validate with targeted tests and a manual run that structured output returns valid JSON.
+- [x] (2026-01-19 23:35Z) Locate current LangChain Gemini configuration and all categorization entry points that parse JSON.
+- [x] (2026-01-19 23:35Z) Decide and document the structured output approach in LangChain (schema-based response formatting) and how it integrates with the existing prompts.
+- [x] (2026-01-19 23:50Z) Update the LangChain Gemini configuration to Gemini 3.0 Flash and enable structured output for categorization only.
+- [x] (2026-01-19 23:50Z) Remove the prompt-based JSON retry in categorization while keeping existing error/undefined behavior.
+- [x] (2026-01-19 23:55Z) Add/adjust tests for JSON parsing and LLM caller behavior in categorization.
+- [ ] Validate with targeted tests and a manual run that structured output returns valid JSON (completed: lint, tsc, llm-json, llm-caller; remaining: manual categorization run).
 - [ ] Update plan living sections with final outcomes and any discoveries.
 
 ## Surprises & Discoveries
@@ -152,3 +152,5 @@ Use the existing LangChain Gemini integration from `@langchain/google-genai`. En
 At the end of the work, the categorization functions should still accept and return the same types, and other endpoints should still return free-form text.
 
 Note: If the LangChain Gemini client in this repo does not support structured output directly, add a thin adapter in `src/lib/ai/` that uses the provider’s JSON output mode for Gemini and wire it into `callLLM` for categorization only.
+
+Plan update note (2026-01-19): Marked implementation and test steps completed after adding schema-based structured output, removing retry prompts, updating model versions, and running lint/tsc/unit tests. Manual validation is still pending.

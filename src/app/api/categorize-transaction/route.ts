@@ -2,6 +2,10 @@ import {
   langchainModel,
   validateLangChainGeminiConfig,
 } from "@/lib/ai/langchain-gemini";
+import {
+  categorizationSchemas,
+  type CategorizationSchemaName,
+} from "@/lib/transactions/categorization/llm-schemas";
 
 /**
  * POST /api/categorize-transaction
@@ -27,7 +31,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const { prompt } = await request.json();
+    const { prompt, schemaName } = (await request.json()) as {
+      prompt?: string;
+      schemaName?: CategorizationSchemaName;
+    };
 
     if (!prompt) {
       return Response.json(
@@ -39,16 +46,41 @@ export async function POST(request: Request) {
       );
     }
 
+    if (schemaName && !(schemaName in categorizationSchemas)) {
+      return Response.json(
+        {
+          success: false,
+          error: "Schema inválido",
+        },
+        { status: 400 }
+      );
+    }
+
     console.log("🤖 Categorize Transaction API: Processing categorization...");
 
-    const response = await langchainModel.invoke(prompt);
+    const modelToInvoke = schemaName
+      ? langchainModel.withStructuredOutput(categorizationSchemas[schemaName], {
+          name: schemaName,
+          method: "jsonSchema",
+        })
+      : langchainModel;
+
+    const response = await modelToInvoke.invoke(prompt);
+    const responseText =
+      typeof response === "string"
+        ? response
+        : response && typeof response === "object"
+          ? typeof (response as { content?: unknown }).content === "string"
+            ? (response as { content: string }).content
+            : JSON.stringify(response)
+          : "";
 
     console.log("✅ Categorize Transaction API: LLM response received");
 
     return Response.json({
       success: true,
-      response: response.content,
-      model: "gemini-2.5-pro",
+      response: responseText,
+      model: "gemini-3.0-flash",
       framework: "langchain",
     });
   } catch (error) {

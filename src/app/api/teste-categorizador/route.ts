@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     return Response.json({
       success: true,
       response: response.content,
-      model: "gemini-2.5-pro",
+      model: "gemini-3.0-flash",
       framework: "langchain",
     });
   } catch (error) {

@@ -10,7 +10,16 @@
  * - Cron jobs
  * - Scripts
  */
-export async function callLLM(prompt: string): Promise<string> {
+import type { CategorizationSchemaName } from "./llm-schemas";
+
+type CallLLMOptions = {
+  schemaName?: CategorizationSchemaName;
+};
+
+export async function callLLM(
+  prompt: string,
+  options: CallLLMOptions = {}
+): Promise<string> {
   const HARD_TIMEOUT_MS = 12000;
 
   const buildTimeoutError = (timeoutMs: number) => {
@@ -56,7 +65,7 @@ export async function callLLM(prompt: string): Promise<string> {
           fetch("/api/categorize-transaction", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ prompt }),
+            body: JSON.stringify({ prompt, schemaName: options.schemaName }),
             signal: controller.signal,
           }),
         HARD_TIMEOUT_MS,
@@ -82,6 +91,7 @@ export async function callLLM(prompt: string): Promise<string> {
 
       // Dynamic import to avoid client-side execution
       const { langchainModel } = await import("@/lib/ai/langchain-gemini");
+      const schemaName = options.schemaName;
 
       const controller = new AbortController();
 
@@ -92,7 +102,29 @@ export async function callLLM(prompt: string): Promise<string> {
         ) => Promise<{ content?: unknown }>;
       };
 
-      const maybeInvokeable = langchainModel;
+      let maybeInvokeable: unknown = langchainModel;
+      if (schemaName) {
+        const { categorizationSchemas } = await import("./llm-schemas");
+        const schema = categorizationSchemas[schemaName];
+        if (!schema) {
+          throw new Error(`Unknown LLM schema: ${schemaName}`);
+        }
+        const modelWithSchema = (
+          langchainModel as {
+            withStructuredOutput?: (
+              schema: unknown,
+              options?: { name?: string; method?: string }
+            ) => unknown;
+          }
+        ).withStructuredOutput?.(schema, {
+          name: schemaName,
+          method: "jsonSchema",
+        });
+        if (!modelWithSchema) {
+          throw new Error("LangChain model does not support structured output");
+        }
+        maybeInvokeable = modelWithSchema;
+      }
       if (
         typeof maybeInvokeable !== "object" ||
         maybeInvokeable === null ||
@@ -122,11 +154,19 @@ export async function callLLM(prompt: string): Promise<string> {
         () => controller.abort()
       );
 
-      if (!response || typeof response.content !== "string") {
-        throw new Error("LangChain model returned empty response");
+      if (response && typeof response === "object") {
+        const maybeMessage = response as { content?: unknown };
+        if (typeof maybeMessage.content === "string") {
+          return maybeMessage.content;
+        }
+        return JSON.stringify(response);
       }
 
-      return response.content;
+      if (typeof response === "string") {
+        return response;
+      }
+
+      throw new Error("LangChain model returned empty response");
     }
   } catch (error) {
     console.error("❌ LLM Caller: Error calling LLM:", error);

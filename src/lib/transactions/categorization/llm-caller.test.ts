@@ -1,8 +1,12 @@
 /** @jest-environment node */
 import { callLLM } from "./llm-caller";
 
+const mockStructuredInvoke = jest.fn();
 const mockLangchainModel = {
   invoke: jest.fn(),
+  withStructuredOutput: jest.fn(() => ({
+    invoke: mockStructuredInvoke,
+  })),
 };
 
 jest.mock("@/lib/ai/langchain-gemini", () => ({
@@ -12,6 +16,8 @@ jest.mock("@/lib/ai/langchain-gemini", () => ({
 describe("LLM caller", () => {
   afterEach(() => {
     mockLangchainModel.invoke.mockReset();
+    mockLangchainModel.withStructuredOutput.mockClear();
+    mockStructuredInvoke.mockReset();
   });
 
   test("falls back to signal-less invoke when signal is unsupported", async () => {
@@ -36,5 +42,17 @@ describe("LLM caller", () => {
       "Timeout: LLM levou mais de 12s"
     );
     expect(mockLangchainModel.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  test("uses structured output when a schema name is provided", async () => {
+    mockStructuredInvoke.mockResolvedValue({ categoryName: "X" });
+
+    const result = await callLLM("prompt", {
+      schemaName: "classificationResult",
+    });
+
+    expect(mockLangchainModel.withStructuredOutput).toHaveBeenCalledTimes(1);
+    expect(mockStructuredInvoke).toHaveBeenCalledTimes(1);
+    expect(result).toBe(JSON.stringify({ categoryName: "X" }));
   });
 });
