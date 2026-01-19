@@ -11,17 +11,57 @@
  * - Scripts
  */
 export async function callLLM(prompt: string): Promise<string> {
+  const HARD_TIMEOUT_MS = 12000;
+
+  const buildTimeoutError = (timeoutMs: number) => {
+    const seconds = Math.round(timeoutMs / 1000);
+    const error = new Error(`Timeout: LLM levou mais de ${seconds}s`);
+    error.name = "LLMTimeoutError";
+    return error;
+  };
+
+  const withHardTimeout = async <T>(
+    fn: () => Promise<T>,
+    timeoutMs: number,
+    onTimeout?: () => void
+  ): Promise<T> => {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        if (onTimeout) {
+          onTimeout();
+        }
+        reject(buildTimeoutError(timeoutMs));
+      }, timeoutMs);
+    });
+
+    try {
+      return await Promise.race([fn(), timeoutPromise]);
+    } finally {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
+    }
+  };
+
   try {
     // Detect if we're in a browser environment
     if (typeof window !== "undefined") {
       // Client-side: use fetch to call API endpoint
       console.log("🌐 LLM Caller: Usando fetch (client-side)");
 
-      const res = await fetch("/api/categorize-transaction", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
-      });
+      const controller = new AbortController();
+      const res = await withHardTimeout(
+        () =>
+          fetch("/api/categorize-transaction", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt }),
+            signal: controller.signal,
+          }),
+        HARD_TIMEOUT_MS,
+        () => controller.abort()
+      );
 
       if (!res.ok) {
         throw new Error(
@@ -44,7 +84,6 @@ export async function callLLM(prompt: string): Promise<string> {
       const { langchainModel } = await import("@/lib/ai/langchain-gemini");
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
 
       type LangChainInvokeable = {
         invoke: (
@@ -65,21 +104,23 @@ export async function callLLM(prompt: string): Promise<string> {
       const invokeable = maybeInvokeable as LangChainInvokeable;
       const invokeFn = invokeable.invoke.bind(invokeable);
 
-      let response;
-      try {
-        response = await invokeFn(prompt, { signal: controller.signal });
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
-          throw new Error("Timeout: LLM levou mais de 15s");
-        }
-        if (error instanceof TypeError) {
-          response = await invokeFn(prompt);
-        } else {
-          throw error;
-        }
-      } finally {
-        clearTimeout(timeoutId);
-      }
+      const response = await withHardTimeout(
+        async () => {
+          try {
+            return await invokeFn(prompt, { signal: controller.signal });
+          } catch (error) {
+            if (error instanceof Error && error.name === "AbortError") {
+              throw buildTimeoutError(HARD_TIMEOUT_MS);
+            }
+            if (error instanceof TypeError) {
+              return await invokeFn(prompt);
+            }
+            throw error;
+          }
+        },
+        HARD_TIMEOUT_MS,
+        () => controller.abort()
+      );
 
       if (!response || typeof response.content !== "string") {
         throw new Error("LangChain model returned empty response");

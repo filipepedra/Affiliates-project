@@ -33,7 +33,7 @@ describe("LLM caller", () => {
     mockLangchainModel.invoke.mockRejectedValue(abortError);
 
     await expect(callLLM("prompt")).rejects.toThrow(
-      "Timeout: LLM levou mais de 15s"
+      "Timeout: LLM levou mais de 12s"
     );
     expect(mockLangchainModel.invoke).toHaveBeenCalledTimes(1);
   });
