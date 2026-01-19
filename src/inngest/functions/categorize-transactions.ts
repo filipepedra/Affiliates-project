@@ -9,7 +9,7 @@ const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
   {
     id: "categorize-uncategorized-transactions-fanout",
-    name: "Categorize Uncategorized Transactions (Fanout)",
+    name: "Categorization Orchestrator",
     retries: 3,
     concurrency: {
       limit: 1,
@@ -39,6 +39,10 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
       })
     );
 
+    console.log(
+      `📦 Fanout: found ${uncategorized.length} uncategorized transactions for user ${userId}${cursorId ? ` (cursorId=${cursorId})` : ""}`
+    );
+
     if (uncategorized.length === 0) {
       console.log(
         `✅ Todas as transações já foram categorizadas para usuário ${userId}`
@@ -61,6 +65,10 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
       }
     });
 
+    console.log(
+      `🚀 Fanout: enqueued ${chunks.length} chunks (${transactionIds.length} transactions) for user ${userId}`
+    );
+
     const hasMore = uncategorized.length === FANOUT_LIMIT;
     if (hasMore) {
       await step.run("enqueue-next-page", async () => {
@@ -78,7 +86,7 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
 export const categorizeUncategorizedTransactions = inngest.createFunction(
   {
     id: "categorize-uncategorized-transactions",
-    name: "Categorize Uncategorized Transactions",
+    name: "Categorization Chunk Worker",
     retries: 3,
     concurrency: {
       limit: 4, // Processar até 4 chunks por usuário simultaneamente
@@ -134,9 +142,9 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
       );
 
       // Log IDs das transações sendo processadas para diagnóstico
-      const transactionIds = uncategorized.map(tx => tx.transactionId);
+      const chunkTransactionIds = uncategorized.map(tx => tx.transactionId);
       console.log(
-        `📋 IDs das transações neste chunk: ${transactionIds.slice(0, 5).join(", ")}${transactionIds.length > 5 ? `... (+${transactionIds.length - 5} mais)` : ""}`
+        `📋 IDs das transações neste chunk: ${chunkTransactionIds.slice(0, 5).join(", ")}${chunkTransactionIds.length > 5 ? `... (+${chunkTransactionIds.length - 5} mais)` : ""}`
       );
 
       // Categorizar este chunk

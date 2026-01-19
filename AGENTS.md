@@ -155,6 +155,7 @@
 ```
 docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
+├── inngest-jobs.md                            # Inngest categorization fanout + worker flow
 ├── backend/
 │   └── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes)
 ├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)

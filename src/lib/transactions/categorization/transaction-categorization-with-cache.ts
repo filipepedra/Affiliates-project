@@ -56,14 +56,13 @@ export type CategorizableTransaction = {
   partieCnpjCpf?: string | null;
 };
 
-// Estatísticas de progresso (variável interna)
-let stats = {
-  total: 0,
-  processed: 0,
-  skipped: 0,
-  cacheHits: 0,
-  llmCalls: 0,
-  startTime: 0,
+type CategorizationStatsState = {
+  total: number;
+  processed: number;
+  skipped: number;
+  cacheHits: number;
+  llmCalls: number;
+  startTime: number;
 };
 
 /**
@@ -87,10 +86,6 @@ export async function getCachedCategory(
       },
     },
   });
-
-  if (cached?.category) {
-    stats.cacheHits++;
-  }
 
   return cached?.category || null;
 }
@@ -133,13 +128,18 @@ export async function saveCategoryToCache(
 export async function categorizeTransaction(
   tx: CategorizableTransaction,
   verbose = false,
-  cacheMap?: Map<string, string>
+  cacheMap?: Map<string, string>,
+  stats?: CategorizationStatsState
 ): Promise<string | null> {
-  stats.processed++;
+  if (stats) {
+    stats.processed++;
+  }
 
   // Regra 1: Verificar se deve pular categorização
   if (tx.isInvestment || tx.sameHolder || tx.isBillPayment) {
-    stats.skipped++;
+    if (stats) {
+      stats.skipped++;
+    }
 
     // ========== VERBOSE LOG: Transação pulada ==========
     if (verbose) {
@@ -167,7 +167,7 @@ export async function categorizeTransaction(
   if (cacheMap) {
     // Usar cacheMap fornecido (batch lookup)
     cachedCategory = cacheMap.get(cacheKey) || null;
-    if (cachedCategory) {
+    if (cachedCategory && stats) {
       stats.cacheHits++;
     }
   } else {
@@ -178,6 +178,9 @@ export async function categorizeTransaction(
       tx.creditDebitType,
       tx.partieCnpjCpf
     );
+    if (cachedCategory && stats) {
+      stats.cacheHits++;
+    }
   }
 
   if (cachedCategory) {
@@ -193,12 +196,15 @@ export async function categorizeTransaction(
   }
 
   // Regra 3: Categorizar baseado no sourceType
-  stats.llmCalls++;
+  if (stats) {
+    stats.llmCalls++;
+  }
 
   // ========== VERBOSE LOG: Chamada LLM ==========
   if (verbose) {
+    const llmCallCount = stats ? stats.llmCalls : 0;
     console.log(
-      `🤖 LLM #${stats.llmCalls}: Categorizing "${tx.transactionName}"...`
+      `🤖 LLM #${llmCallCount}: Categorizing "${tx.transactionName}"...`
     );
   }
   // ==============================================
@@ -269,8 +275,8 @@ export async function categorizeTransactionsBatch(
   const categoryMap = new Map<string, string | null>();
   const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
 
-  // Inicializar estatísticas
-  stats = {
+  // Inicializar estatísticas (por execução)
+  const stats: CategorizationStatsState = {
     total: transactions.length,
     processed: 0,
     skipped: 0,
@@ -371,7 +377,12 @@ export async function categorizeTransactionsBatch(
       const chunk = batch.slice(j, j + CONCURRENT_LIMIT);
       const chunkResults = await Promise.all(
         chunk.map(async tx => {
-          const category = await categorizeTransaction(tx, verbose, cacheMap);
+          const category = await categorizeTransaction(
+            tx,
+            verbose,
+            cacheMap,
+            stats
+          );
           const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(tx.partieCnpjCpf);
 
           // Se categoria foi encontrada e não está no cache, adicionar para salvar em batch

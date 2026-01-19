@@ -2,6 +2,7 @@ import { serve } from "inngest/next";
 import type { NextRequest } from "next/server";
 import { inngest } from "@/inngest/client";
 import {
+  categorizeUncategorizedTransactionsFanout,
   categorizeUncategorizedTransactions,
   syncUser,
 } from "@/inngest/functions";
@@ -11,7 +12,11 @@ export const maxDuration = 60;
 
 const handlers = serve({
   client: inngest,
-  functions: [categorizeUncategorizedTransactions, syncUser],
+  functions: [
+    categorizeUncategorizedTransactionsFanout,
+    categorizeUncategorizedTransactions,
+    syncUser,
+  ],
 });
 
 type PutHandler = NonNullable<typeof handlers.PUT>;
