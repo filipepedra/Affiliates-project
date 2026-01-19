@@ -1,3 +1,4 @@
+// Use CJS so tooling that loads Tailwind config via require() works consistently.
 const tailwindcssAnimate = require("tailwindcss-animate");
 
 /** @type {import("tailwindcss").Config} */

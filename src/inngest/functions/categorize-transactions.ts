@@ -161,10 +161,17 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         uncategorized,
         { verbose: true, timeBudgetMs: TIME_BUDGET_MS }
       );
+      const processedTransactionIds = new Set(
+        categorizationResult.meta?.processedTransactionIds ?? []
+      );
+      const timeBudgetExceeded =
+        categorizationResult.meta?.timeBudgetExceeded ?? false;
 
       // ========== BATCH UPDATES: Agrupar por categoria e atualizar em batch ==========
       const updatesByCategory = new Map<string, string[]>();
       const uncategorizedInChunk: string[] = [];
+      const failureReasonCounts = new Map<string, number>();
+      const failureReasonSamples = new Map<string, string[]>();
 
       uncategorized.forEach(tx => {
         const category = categorizationResult.categoryMap.get(tx.transactionId);
@@ -175,6 +182,22 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
           updatesByCategory.get(category)!.push(tx.transactionId);
         } else {
           // Registrar transações que não foram categorizadas
+          const wasProcessed = processedTransactionIds.has(tx.transactionId);
+          const reason =
+            !wasProcessed && timeBudgetExceeded
+              ? "time_budget_exceeded"
+              : wasProcessed
+                ? "no_category"
+                : "not_processed";
+          failureReasonCounts.set(
+            reason,
+            (failureReasonCounts.get(reason) ?? 0) + 1
+          );
+          const samples = failureReasonSamples.get(reason) ?? [];
+          if (samples.length < 5) {
+            samples.push(tx.transactionId);
+            failureReasonSamples.set(reason, samples);
+          }
           uncategorizedInChunk.push(tx.transactionId);
         }
       });
@@ -205,9 +228,15 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
 
       // Log transações que não foram categorizadas para diagnóstico
       if (uncategorizedInChunk.length > 0) {
+        const reasonSummary = Array.from(failureReasonCounts.entries())
+          .map(([reason, count]) => `${reason}=${count}`)
+          .join(", ");
         console.log(
-          `⚠️ ${uncategorizedInChunk.length} transações não foram categorizadas neste chunk: ${uncategorizedInChunk.slice(0, 5).join(", ")}${uncategorizedInChunk.length > 5 ? `... (+${uncategorizedInChunk.length - 5} mais)` : ""}`
+          `⚠️ ${uncategorizedInChunk.length} transações não foram categorizadas neste chunk (${reasonSummary}): ${uncategorizedInChunk.slice(0, 5).join(", ")}${uncategorizedInChunk.length > 5 ? `... (+${uncategorizedInChunk.length - 5} mais)` : ""}`
         );
+        failureReasonSamples.forEach((samples, reason) => {
+          console.log(`   ↳ ${reason} sample: ${samples.join(", ")}`);
+        });
       }
       // ==============================================================================
 
@@ -224,18 +253,24 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
     const effectiveRetryCount = retryCount ?? 0;
     if (result.remainingIds && result.remainingIds.length > 0) {
       if (effectiveRetryCount < MAX_CHUNK_RETRIES) {
+        const nextRetry = effectiveRetryCount + 1;
+        const backoffSeconds = Math.min(30, 5 * 2 ** (nextRetry - 1));
+        await step.sleep(
+          `reenqueue-backoff-${nextRetry}`,
+          `${backoffSeconds}s`
+        );
         await step.run("reenqueue-remaining", async () => {
           await inngest.send({
             name: "transaction/categorize.chunk",
             data: {
               userId,
               transactionIds: result.remainingIds,
-              retryCount: effectiveRetryCount + 1,
+              retryCount: nextRetry,
             },
           });
         });
         console.log(
-          `🔁 Reenqueued ${result.remainingIds.length} remaining transactions for user ${userId} (retry ${effectiveRetryCount + 1}/${MAX_CHUNK_RETRIES})`
+          `🔁 Reenqueued ${result.remainingIds.length} remaining transactions for user ${userId} (retry ${nextRetry}/${MAX_CHUNK_RETRIES}, backoff ${backoffSeconds}s)`
         );
       } else {
         console.warn(

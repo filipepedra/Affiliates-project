@@ -65,7 +65,7 @@ A função **Categorization Orchestrator** faz:
 ### Parâmetros atuais (orquestrador)
 
 - `FANOUT_LIMIT = 200`
-- `CHUNK_SIZE = 6`
+- `CHUNK_SIZE = 6` (reduz tempo por chunk para evitar timeout)
 - Concurrency do orchestrator: `limit: 1` por `userId`
 
 ### Logs úteis do orchestrator
@@ -93,8 +93,15 @@ Fluxo:
 
 ### Parâmetros atuais (worker)
 
-- `TIME_BUDGET_MS = 40000`
+- `TIME_BUDGET_MS = 35000`
 - Concurrency do worker: `limit: 4` por `userId`
+- `CONCURRENT_LIMIT = 2` dentro do `categorizeTransactionsBatch` (limite de chamadas LLM simultâneas por worker)
+
+### Concorrência efetiva de LLM
+
+- Cada worker processa até `CONCURRENT_LIMIT = 2` chamadas LLM em paralelo.
+- Com `limit: 4` por `userId`, o teto por usuário fica em **até 8 chamadas LLM simultâneas**.
+- `CHUNK_SIZE = 6` define o tamanho do lote, mas o paralelismo real dentro do chunk é controlado por `CONCURRENT_LIMIT`.
 
 ## Por que isso evita timeout
 

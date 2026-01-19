@@ -33,6 +33,10 @@ export interface CategorizationStats {
 export interface CategorizationResult {
   categoryMap: Map<string, string | null>;
   stats: CategorizationStats;
+  meta?: {
+    timeBudgetExceeded: boolean;
+    processedTransactionIds: string[];
+  };
 }
 
 /**
@@ -273,6 +277,7 @@ export async function categorizeTransactionsBatch(
   const BATCH_SIZE = 400;
   const CONCURRENT_LIMIT = 2; // Máximo de transações processadas simultaneamente (reduz picos de latência)
   const categoryMap = new Map<string, string | null>();
+  const processedTransactionIds: string[] = [];
   const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
 
   // Inicializar estatísticas (por execução)
@@ -368,7 +373,6 @@ export async function categorizeTransactionsBatch(
     // ====================================================
 
     // Processar batch em chunks menores para limitar concorrência e evitar esgotar pool de conexões
-    const results = [];
     for (let j = 0; j < batch.length; j += CONCURRENT_LIMIT) {
       if (deadlineMs && Date.now() > deadlineMs) {
         timeBudgetExceeded = true;
@@ -383,6 +387,7 @@ export async function categorizeTransactionsBatch(
             cacheMap,
             stats
           );
+          processedTransactionIds.push(tx.transactionId);
           const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(tx.partieCnpjCpf);
 
           // Se categoria foi encontrada e não está no cache, adicionar para salvar em batch
@@ -412,10 +417,12 @@ export async function categorizeTransactionsBatch(
           };
         })
       );
-      results.push(...chunkResults);
+      chunkResults.forEach(r => categoryMap.set(r.id, r.category));
+      if (deadlineMs && Date.now() > deadlineMs) {
+        timeBudgetExceeded = true;
+        break;
+      }
     }
-
-    results.forEach(r => categoryMap.set(r.id, r.category));
 
     if (timeBudgetExceeded) {
       break;
@@ -510,6 +517,10 @@ export async function categorizeTransactionsBatch(
       cacheHits: stats.cacheHits,
       llmCalls: stats.llmCalls,
       duration: totalTime,
+    },
+    meta: {
+      timeBudgetExceeded,
+      processedTransactionIds,
     },
   };
 }
