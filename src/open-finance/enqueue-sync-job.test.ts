@@ -137,7 +137,7 @@ describe("enqueueSyncJob", () => {
     });
   });
 
-  it("marks job as ERROR when enqueue fails and rethrows", async () => {
+  it("marks job as QUEUED when enqueue fails", async () => {
     prisma.syncJob.findUnique.mockResolvedValue(null);
     prisma.syncJob.create.mockResolvedValue({
       id: "job-fail",
@@ -146,17 +146,24 @@ describe("enqueueSyncJob", () => {
     inngest.send.mockRejectedValue(new Error("network down"));
     prisma.syncJob.update.mockResolvedValue({
       id: "job-fail",
-      status: SyncJobStatus.ERROR,
+      status: SyncJobStatus.QUEUED,
     });
 
-    await expect(enqueueSyncJob({ userId, trigger })).rejects.toThrow(
-      "network down"
-    );
+    const result = await enqueueSyncJob({ userId, trigger });
+
+    expect(result).toEqual({
+      jobId: "job-fail",
+      status: SyncJobStatus.QUEUED,
+      enqueued: false,
+    });
 
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-fail" },
-        data: expect.objectContaining({ status: SyncJobStatus.ERROR }),
+        data: expect.objectContaining({
+          status: SyncJobStatus.QUEUED,
+          message: "Aguardando envio para processamento.",
+        }),
       })
     );
     expect(Sentry.captureException).toHaveBeenCalled();

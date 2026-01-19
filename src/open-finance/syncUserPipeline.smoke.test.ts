@@ -12,6 +12,7 @@ const { prisma } = jest.requireMock("@/lib/prisma");
 
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
+  captureMessage: jest.fn(),
   setTag: jest.fn(),
 }));
 const Sentry = jest.requireMock("@sentry/nextjs");

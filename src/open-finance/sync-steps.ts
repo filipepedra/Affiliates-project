@@ -556,8 +556,11 @@ export async function syncAccountBalances(accounts: SyncedAccount[]) {
           await prisma.account.update({
             where: { accountId: account.accountId },
             data: {
-              availableAmount: parseFloat(balance?.availableAmount?.amount ?? "0"),
-              availableAmountCurrency: balance?.availableAmount?.currency ?? "BRL",
+              availableAmount: parseFloat(
+                balance?.availableAmount?.amount ?? "0"
+              ),
+              availableAmountCurrency:
+                balance?.availableAmount?.currency ?? "BRL",
               blockedAmount: parseFloat(balance?.blockedAmount?.amount ?? "0"),
               blockedAmountCurrency: balance?.blockedAmount?.currency ?? "BRL",
               automaticallyInvestedAmount: parseFloat(
@@ -1063,7 +1066,9 @@ export async function syncCreditCardTransactions(
   const fallbacks: Record<string, string> = {};
   let observedMode: SyncMode | null = null;
 
-  const cardsMissingBills = creditCards.filter(card => card.billIds.length === 0);
+  const cardsMissingBills = creditCards.filter(
+    card => card.billIds.length === 0
+  );
   if (cardsMissingBills.length > 0) {
     const billRows = await prisma.creditCardBill.findMany({
       where: {

@@ -85,7 +85,11 @@ async function sendInngestWithRetry(payload: {
       }
     }
   }
-  return { ok: false, error: lastError, attempts: ENQUEUE_RETRY_DELAYS_MS.length };
+  return {
+    ok: false,
+    error: lastError,
+    attempts: ENQUEUE_RETRY_DELAYS_MS.length,
+  };
 }
 
 /**
@@ -167,6 +171,7 @@ export async function enqueueSyncJob({
       jobId: job.id,
       status: SyncJobStatus.PENDING,
     });
+    return { jobId: job.id, status: SyncJobStatus.PENDING, enqueued: true };
   }
 
   const errorMessage =
