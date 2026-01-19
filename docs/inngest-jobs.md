@@ -126,11 +126,11 @@ Fluxo:
 - 1 run do **Categorization Orchestrator**
 - vários runs do **Categorization Chunk Worker**
 
- 4. Logs do `npm run dev` devem mostrar:
+4.  Logs do `npm run dev` devem mostrar:
 
-  - `📦 Fanout: found ...`
-  - `🚀 Fanout: enqueued ...`
-  - `🏷️ Categorizando ... (chunk)`
+- `📦 Fanout: found ...`
+- `🚀 Fanout: enqueued ...`
+- `🏷️ Categorizando ... (chunk)`
 
 ## Observabilidade e volume esperado
 
@@ -143,6 +143,26 @@ Com `FANOUT_LIMIT = 200`, `CHUNK_SIZE = 6` e `MAX_CHUNK_RETRIES = 2`, cada pági
 - Até 2 tentativas extras por chunk em caso de `timeBudgetExceeded`
 
 Isso significa que 100 usuários com 1.000 transações cada podem gerar cerca de 5.700 eventos Inngest em uma única execução (1 orchestrador + ~170 chunk events por usuário), logo vale monitorar uso e ajustar `CHUNK_SIZE`/`FANOUT_LIMIT` se a fila começar a saturar.
+
+## Troubleshooting e dashboards recomendados
+
+### O que fazer se a categorização parar de progredir?
+
+1. Verifique o console (dev/local) ou os logs de produção em busca do evento `[Fanout Metrics]` e dos breadcrumbs `categorization.fanout`. Eles mostram quantos chunks foram enfileirados e se há página seguinte.
+2. Olhe para os runs de `transaction/categorize.chunk` na UI do Inngest: runs em erro ou sem progresso indicam que o chunk está preso.
+3. Busque os logs `⚠️`, `🔁` e `🛑` do chunk worker, especialmente o `🛑 Skipping ...`, para entender se o budget de retries foi atingido.
+4. Consulte o Sentry (breadcrumb + exceção) para pegar o stack/erro e aproximar o problema da fonte (LLM, banco ou validação).
+
+### O que significa esgotar o orçamento de retries?
+
+O worker só tenta reenfileirar os mesmos IDs por `MAX_CHUNK_RETRIES = 2` vezes. Assim que o `retryCount` chega a 2, aparece a mensagem `🛑 Skipping ...` e as transações são deixadas em aberto. Monitorar essa mensagem (logs ou alertas) ajuda a decidir se o `CHUNK_SIZE`, o `TIME_BUDGET_MS` ou o comportamento do LLM deve ser ajustado para evitar faltas.
+
+### Métricas e dashboards recomendados
+
+- Capture os `[Fanout Metrics]` para entender quantos dados são divididos por página e por usuário, e correlacione com as quotas do Inngest.
+- Crie painéis que contem `transaction/categorize.chunk` (sucesso x erro), `chunk retry` e `time_budget_exceeded` para observar retrocessos ou regressões no tempo de execução.
+- Acompanhe o número de `transaction/categorize.requested` e `transaction/categorize.chunk` por segundo para garantir que o aumento de tráfego não exploda sua cota de eventos.
+- Use os breadcrumbs `category: "categorization.fanout"` no Sentry para relacionar rapidamente um erro a um batch específico.
 
 ## Notas de configuração
 
