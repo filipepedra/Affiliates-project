@@ -3,6 +3,8 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { AccessLevel } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET endpoint para verificar o status de categorização de todos os usuários
  * Retorna quantas transações ainda precisam ser categorizadas em todos os usuários

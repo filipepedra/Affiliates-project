@@ -82,7 +82,7 @@ describe("POST /api/open-finance/sync", () => {
     const data = await response.json();
 
     expect(response.status).toBe(503);
-    expect(data.error).toBe("Sync unavailable");
+    expect(data.error).toBe("Sincronização indisponível.");
   });
 
   it("returns 429 when user hits the sync rate limit", async () => {

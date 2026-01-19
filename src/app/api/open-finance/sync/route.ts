@@ -60,14 +60,28 @@ export async function POST() {
       { status: responseStatus }
     );
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to enqueue";
+    const errorPayload =
+      error instanceof Error
+        ? {
+            message: error.message,
+            stack:
+              process.env.NODE_ENV !== "production" ? error.stack : undefined,
+          }
+        : { message: String(error) };
+    console.error("Sync enqueue failed", {
+      userId: dbUser.id,
+      error: errorPayload,
+    });
     Sentry.captureException(error, {
-      extra: { userId: dbUser.id, trigger: SyncTrigger.CLIENT },
+      extra: {
+        userId: dbUser.id,
+        trigger: SyncTrigger.CLIENT,
+        reason: error instanceof Error ? error.message : "Failed to enqueue",
+      },
     });
     return NextResponse.json(
-      { error: "Sync unavailable" },
-      { status: 503, statusText: message }
+      { error: "Sincronização indisponível." },
+      { status: 503 }
     );
   }
 }

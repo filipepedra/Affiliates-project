@@ -1,6 +1,7 @@
-import type { Config } from "tailwindcss";
-import tailwindcssAnimate from "tailwindcss-animate";
+// Keep CJS because the shadcn/ui CLI (via components.json) still loads this file with require().
+const tailwindcssAnimate = require("tailwindcss-animate");
 
+/** @type {import("tailwindcss").Config} */
 const config = {
   darkMode: ["class"],
   content: [
@@ -87,6 +88,6 @@ const config = {
     },
   },
   plugins: [tailwindcssAnimate],
-} satisfies Config;
+};
 
-export default config;
+module.exports = config;

@@ -1,0 +1,142 @@
+import {
+  planFanoutPage,
+  categorizeChunkBody,
+  handleChunkRetries,
+  MAX_CHUNK_RETRIES,
+  getFanoutPageCount,
+  shouldEnqueueNextFanoutPage,
+  MAX_FANOUT_PAGES,
+} from "../categorize-transactions";
+import { prisma } from "@/lib/prisma";
+import type { categorizeTransactionsBatch as categorizeTransactionsBatchType } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
+
+describe("categorize transactions helpers", () => {
+  test("planFanoutPage respects the fetch limit and cursor", () => {
+    const limit = 200;
+    const records = Array.from({ length: limit + 1 }, (_, idx) => ({
+      id: `id-${idx + 1}`,
+      transactionId: `tx-${idx + 1}`,
+    }));
+
+    const plan = planFanoutPage({
+      fetched: records,
+      limit,
+      chunkSize: 6,
+    });
+
+    expect(plan.enqueuedCount).toBe(limit);
+    expect(plan.hasMore).toBe(true);
+    expect(plan.nextCursorId).toBe("id-200");
+    expect(plan.transactionIds[limit - 1]).toBe("tx-200");
+    expect(plan.chunks.length).toBe(34);
+  });
+
+  test("fanout pagination caps next page when max pages is reached", () => {
+    const currentPage = getFanoutPageCount(MAX_FANOUT_PAGES - 1);
+
+    const shouldEnqueue = shouldEnqueueNextFanoutPage({
+      hasMore: true,
+      nextCursorId: "cursor-1",
+      currentPage,
+      maxPages: MAX_FANOUT_PAGES,
+    });
+
+    expect(shouldEnqueue).toBe(false);
+  });
+
+  test("fanout pagination allows next page below cap", () => {
+    const currentPage = getFanoutPageCount(0);
+
+    const shouldEnqueue = shouldEnqueueNextFanoutPage({
+      hasMore: true,
+      nextCursorId: "cursor-1",
+      currentPage,
+      maxPages: MAX_FANOUT_PAGES,
+    });
+
+    expect(shouldEnqueue).toBe(true);
+  });
+
+  test("categorizeChunkBody flags remaining ids when time budget is exceeded", async () => {
+    const mockPrisma = {
+      unifiedTransactions: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: "db-1", transactionId: "tx-1" },
+          { id: "db-2", transactionId: "tx-2" },
+          { id: "db-3", transactionId: "tx-3" },
+        ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
+      typeof categorizeTransactionsBatchType
+    >;
+    categorizeTransactionsBatch.mockResolvedValue({
+      categoryMap: new Map([
+        ["tx-1", "food"],
+        ["tx-2", "service"],
+      ]),
+      stats: {
+        total: 3,
+        processed: 2,
+        skipped: 1,
+        cacheHits: 0,
+        llmCalls: 0,
+        duration: 123,
+      },
+      meta: {
+        processedTransactionIds: ["tx-1", "tx-2"],
+        timeBudgetExceeded: true,
+      },
+    });
+
+    const result = await categorizeChunkBody(
+      { userId: "user-1", transactionIds: ["tx-1", "tx-2", "tx-3"] },
+      {
+        prisma: mockPrisma as unknown as typeof prisma,
+        categorizeTransactionsBatch,
+        timeBudgetMs: 12345,
+      }
+    );
+
+    expect(result.remainingIds).toEqual(["tx-3"]);
+    expect(result.totalInChunk).toBe(3);
+    expect(result.categorized).toBe(2);
+    expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  test("handleChunkRetries enqueues another chunk when retries remain", async () => {
+    const sleep = jest.fn().mockResolvedValue(undefined);
+    const enqueueRemaining = jest.fn().mockResolvedValue(undefined);
+
+    await handleChunkRetries(
+      { userId: "user-1", remainingIds: ["tx-a", "tx-b"] },
+      { sleep, enqueueRemaining }
+    );
+
+    expect(sleep).toHaveBeenCalledWith("reenqueue-backoff-1", "5s");
+    expect(enqueueRemaining).toHaveBeenCalledWith({
+      userId: "user-1",
+      transactionIds: ["tx-a", "tx-b"],
+      retryCount: 1,
+    });
+  });
+
+  test("handleChunkRetries stops enqueuing when retry budget is exhausted", async () => {
+    const sleep = jest.fn();
+    const enqueueRemaining = jest.fn();
+
+    await handleChunkRetries(
+      {
+        userId: "user-1",
+        remainingIds: ["tx-a"],
+        retryCount: MAX_CHUNK_RETRIES,
+      },
+      { sleep, enqueueRemaining }
+    );
+
+    expect(sleep).not.toHaveBeenCalled();
+    expect(enqueueRemaining).not.toHaveBeenCalled();
+  });
+});

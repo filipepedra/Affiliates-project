@@ -1130,6 +1130,9 @@ export async function syncCreditCardTransactions(
             continue;
           }
 
+          const billIdExists =
+            !!apiTransaction.billId &&
+            card.billIds.includes(apiTransaction.billId);
           const data = {
             creditCardAccountId: card.creditCardAccountId,
             identificationNumber: apiTransaction.identificationNumber,
@@ -1146,7 +1149,8 @@ export async function syncCreditCardTransactions(
             transactionDateTime: new Date(apiTransaction.transactionDateTime),
             creditDebitType:
               apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
-            billId: apiTransaction.billId ?? null,
+            billId: billIdExists ? apiTransaction.billId : null,
+            billIdPlaceholder: apiTransaction.billId ?? null,
             userId: card.userId,
             feeType:
               apiTransaction.feeType as CreditCardTransactionFeeType | null,

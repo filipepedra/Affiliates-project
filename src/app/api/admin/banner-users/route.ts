@@ -8,6 +8,8 @@ import {
   formatInstitutionLabel,
 } from "@/lib/admin/banner-users";
 
+export const dynamic = "force-dynamic";
+
 type ConsentGroupAccumulator = {
   institutionNames: Set<string>;
   accountTypes: Set<string>;

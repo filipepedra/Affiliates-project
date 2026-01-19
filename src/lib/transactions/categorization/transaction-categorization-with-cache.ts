@@ -12,6 +12,7 @@ import {
  */
 export interface CategorizationOptions {
   verbose?: boolean; // Se true, exibe logs detalhados (para script manual). Default: false (para cron)
+  timeBudgetMs?: number; // Limite de tempo para processar o lote (em ms)
 }
 
 /**
@@ -32,6 +33,10 @@ export interface CategorizationStats {
 export interface CategorizationResult {
   categoryMap: Map<string, string | null>;
   stats: CategorizationStats;
+  meta?: {
+    timeBudgetExceeded: boolean;
+    processedTransactionIds: string[];
+  };
 }
 
 /**
@@ -55,14 +60,13 @@ export type CategorizableTransaction = {
   partieCnpjCpf?: string | null;
 };
 
-// Estatísticas de progresso (variável interna)
-let stats = {
-  total: 0,
-  processed: 0,
-  skipped: 0,
-  cacheHits: 0,
-  llmCalls: 0,
-  startTime: 0,
+type CategorizationStatsState = {
+  total: number;
+  processed: number;
+  skipped: number;
+  cacheHits: number;
+  llmCalls: number;
+  startTime: number;
 };
 
 /**
@@ -86,10 +90,6 @@ export async function getCachedCategory(
       },
     },
   });
-
-  if (cached?.category) {
-    stats.cacheHits++;
-  }
 
   return cached?.category || null;
 }
@@ -132,13 +132,18 @@ export async function saveCategoryToCache(
 export async function categorizeTransaction(
   tx: CategorizableTransaction,
   verbose = false,
-  cacheMap?: Map<string, string>
+  cacheMap?: Map<string, string>,
+  stats?: CategorizationStatsState
 ): Promise<string | null> {
-  stats.processed++;
+  if (stats) {
+    stats.processed++;
+  }
 
   // Regra 1: Verificar se deve pular categorização
   if (tx.isInvestment || tx.sameHolder || tx.isBillPayment) {
-    stats.skipped++;
+    if (stats) {
+      stats.skipped++;
+    }
 
     // ========== VERBOSE LOG: Transação pulada ==========
     if (verbose) {
@@ -166,7 +171,7 @@ export async function categorizeTransaction(
   if (cacheMap) {
     // Usar cacheMap fornecido (batch lookup)
     cachedCategory = cacheMap.get(cacheKey) || null;
-    if (cachedCategory) {
+    if (cachedCategory && stats) {
       stats.cacheHits++;
     }
   } else {
@@ -177,6 +182,9 @@ export async function categorizeTransaction(
       tx.creditDebitType,
       tx.partieCnpjCpf
     );
+    if (cachedCategory && stats) {
+      stats.cacheHits++;
+    }
   }
 
   if (cachedCategory) {
@@ -192,12 +200,15 @@ export async function categorizeTransaction(
   }
 
   // Regra 3: Categorizar baseado no sourceType
-  stats.llmCalls++;
+  if (stats) {
+    stats.llmCalls++;
+  }
 
   // ========== VERBOSE LOG: Chamada LLM ==========
   if (verbose) {
+    const llmCallCount = stats ? stats.llmCalls : 0;
     console.log(
-      `🤖 LLM #${stats.llmCalls}: Categorizing "${tx.transactionName}"...`
+      `🤖 LLM #${llmCallCount}: Categorizing "${tx.transactionName}"...`
     );
   }
   // ==============================================
@@ -262,13 +273,15 @@ export async function categorizeTransactionsBatch(
   transactions: CategorizableTransaction[],
   options: CategorizationOptions = {}
 ): Promise<CategorizationResult> {
-  const { verbose = false } = options;
+  const { verbose = false, timeBudgetMs } = options;
   const BATCH_SIZE = 400;
-  const CONCURRENT_LIMIT = 20; // Máximo de transações processadas simultaneamente (otimizado com batch operations, pool de 20 conexões)
+  const CONCURRENT_LIMIT = 2; // Máximo de transações processadas simultaneamente (reduz picos de latência)
   const categoryMap = new Map<string, string | null>();
+  const processedTransactionIds: string[] = [];
+  const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
 
-  // Inicializar estatísticas
-  stats = {
+  // Inicializar estatísticas (por execução)
+  const stats: CategorizationStatsState = {
     total: transactions.length,
     processed: 0,
     skipped: 0,
@@ -340,7 +353,12 @@ export async function categorizeTransactionsBatch(
   }
   // ====================================================
 
+  let timeBudgetExceeded = false;
   for (let i = 0; i < transactions.length; i += BATCH_SIZE) {
+    if (deadlineMs && Date.now() > deadlineMs) {
+      timeBudgetExceeded = true;
+      break;
+    }
     const batch = transactions.slice(i, i + BATCH_SIZE);
     const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
     const totalBatches = Math.ceil(transactions.length / BATCH_SIZE);
@@ -355,12 +373,21 @@ export async function categorizeTransactionsBatch(
     // ====================================================
 
     // Processar batch em chunks menores para limitar concorrência e evitar esgotar pool de conexões
-    const results = [];
     for (let j = 0; j < batch.length; j += CONCURRENT_LIMIT) {
+      if (deadlineMs && Date.now() > deadlineMs) {
+        timeBudgetExceeded = true;
+        break;
+      }
       const chunk = batch.slice(j, j + CONCURRENT_LIMIT);
       const chunkResults = await Promise.all(
         chunk.map(async tx => {
-          const category = await categorizeTransaction(tx, verbose, cacheMap);
+          const category = await categorizeTransaction(
+            tx,
+            verbose,
+            cacheMap,
+            stats
+          );
+          processedTransactionIds.push(tx.transactionId);
           const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(tx.partieCnpjCpf);
 
           // Se categoria foi encontrada e não está no cache, adicionar para salvar em batch
@@ -390,10 +417,16 @@ export async function categorizeTransactionsBatch(
           };
         })
       );
-      results.push(...chunkResults);
+      chunkResults.forEach(r => categoryMap.set(r.id, r.category));
+      if (deadlineMs && Date.now() > deadlineMs) {
+        timeBudgetExceeded = true;
+        break;
+      }
     }
 
-    results.forEach(r => categoryMap.set(r.id, r.category));
+    if (timeBudgetExceeded) {
+      break;
+    }
 
     // ========== VERBOSE LOG: Progresso do lote ==========
     if (verbose) {
@@ -417,6 +450,12 @@ export async function categorizeTransactionsBatch(
       );
     }
     // ====================================================
+  }
+
+  if (timeBudgetExceeded) {
+    console.log(
+      "⏱️  Time budget atingido; retornando restante para reenqueue."
+    );
   }
 
   // ========== BATCH SAVE TO CACHE: Salvar todas as novas categorias de uma vez ==========
@@ -478,6 +517,10 @@ export async function categorizeTransactionsBatch(
       cacheHits: stats.cacheHits,
       llmCalls: stats.llmCalls,
       duration: totalTime,
+    },
+    meta: {
+      timeBudgetExceeded,
+      processedTransactionIds,
     },
   };
 }
