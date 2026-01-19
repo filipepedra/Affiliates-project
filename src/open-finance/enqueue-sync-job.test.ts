@@ -169,7 +169,7 @@ describe("enqueueSyncJob", () => {
     expect(Sentry.captureException).toHaveBeenCalled();
   });
 
-  it("reuses pending job on concurrent requests", async () => {
+  it("retries queued job on concurrent requests", async () => {
     prisma.syncJob.findUnique
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
@@ -198,9 +198,9 @@ describe("enqueueSyncJob", () => {
     });
     expect(second).toEqual({
       jobId: "job-concurrent",
-      status: SyncJobStatus.QUEUED,
-      enqueued: false,
+      status: SyncJobStatus.PENDING,
+      enqueued: true,
     });
-    expect(inngest.send).toHaveBeenCalledTimes(1);
+    expect(inngest.send).toHaveBeenCalledTimes(2);
   });
 });

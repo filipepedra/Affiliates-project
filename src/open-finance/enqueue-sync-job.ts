@@ -16,7 +16,6 @@ export type EnqueueSyncJobResult = {
 };
 
 const pendingLikeStatuses: SyncJobStatus[] = [
-  SyncJobStatus.QUEUED,
   SyncJobStatus.PENDING,
   SyncJobStatus.RUNNING,
 ];
@@ -30,7 +29,9 @@ async function runSyncJobTransaction<T>(
   attempt = 0
 ): Promise<T> {
   try {
-    return await prisma.$transaction(fn, { isolationLevel: "Serializable" });
+    return await prisma.$transaction(fn, {
+      isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+    });
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
     if (retries > 0 && code && SERIALIZATION_RETRY_CODES.has(code)) {

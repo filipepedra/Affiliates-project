@@ -64,7 +64,7 @@ const STEP_PROGRESS: Record<SyncStep, number> = {
 };
 
 // Fatal steps are required for downstream processing; failures stop the pipeline.
-const FATAL_STEPS = new Set<SyncStep>(["consents"]);
+const FATAL_STEPS = new Set<SyncStep>(["consents", "unified"]);
 
 export interface SyncUserPipelineInput {
   jobId: string;
@@ -189,19 +189,7 @@ export async function syncUserPipeline({
   Sentry.setTag("sync.trigger", trigger);
 
   const user = await prisma.user.findUnique({ where: { id: userId } });
-  const cpfNumbers = user?.cpf ? user.cpf.replace(/\D/g, "") : null;
-  if (!cpfNumbers) {
-    Sentry.captureMessage("Sync job failed: missing CPF for user", {
-      level: "warning",
-      extra: { userId, jobId },
-    });
-    await updateJob(jobId, {
-      status: SyncJobStatus.ERROR,
-      error: "Usuário sem CPF cadastrado para sincronizar",
-      finishedAt: new Date(),
-    });
-    return;
-  }
+  const cpfNumbers = user?.cpf?.replace(/\D/g, "") ?? "";
 
   await updateJob(jobId, {
     status: SyncJobStatus.RUNNING,

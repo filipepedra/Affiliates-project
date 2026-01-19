@@ -400,8 +400,10 @@ model SyncJob {
   @@index([userId])
   @@index([status])
   @@index([userId, status])
+  @@index([dedupeKey, status])
   @@index([userId, trigger, createdAt])
   @@index([createdAt])
+  @@index([status, updatedAt])
 }
 
 model User {

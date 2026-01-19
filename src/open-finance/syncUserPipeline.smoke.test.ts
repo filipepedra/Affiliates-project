@@ -89,52 +89,6 @@ describe("syncUserPipeline (smoke)", () => {
     );
   });
 
-  it("marks job as ERROR and stops when CPF is missing", async () => {
-    prisma.user.findUnique.mockResolvedValueOnce({
-      id: "user-1",
-      cpf: null,
-    });
-
-    await expect(
-      syncUserPipeline({
-        jobId: "job-2",
-        userId: "user-1",
-        trigger: SyncTrigger.CLIENT,
-      })
-    ).resolves.not.toThrow();
-
-    expect(prisma.syncJob.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: "job-2" },
-        data: expect.objectContaining({ status: SyncJobStatus.ERROR }),
-      })
-    );
-    expect(syncConsentsForUser).not.toHaveBeenCalled();
-  });
-
-  it("marks job as ERROR when CPF has no digits", async () => {
-    prisma.user.findUnique.mockResolvedValueOnce({
-      id: "user-1",
-      cpf: "...",
-    });
-
-    await expect(
-      syncUserPipeline({
-        jobId: "job-3",
-        userId: "user-1",
-        trigger: SyncTrigger.CLIENT,
-      })
-    ).resolves.not.toThrow();
-
-    expect(prisma.syncJob.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: "job-3" },
-        data: expect.objectContaining({ status: SyncJobStatus.ERROR }),
-      })
-    );
-    expect(syncConsentsForUser).not.toHaveBeenCalled();
-  });
-
   it("marks job as ERROR and stops when consents step fails", async () => {
     syncConsentsForUser.mockRejectedValueOnce(new Error("consents down"));
 
