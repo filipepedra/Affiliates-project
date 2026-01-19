@@ -65,7 +65,7 @@ A função **Categorization Orchestrator** faz:
 ### Parâmetros atuais (orquestrador)
 
 - `FANOUT_LIMIT = 200`
-- `CHUNK_SIZE = 10`
+- `CHUNK_SIZE = 6`
 - Concurrency do orchestrator: `limit: 1` por `userId`
 
 ### Logs úteis do orchestrator

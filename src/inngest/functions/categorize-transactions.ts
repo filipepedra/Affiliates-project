@@ -5,6 +5,18 @@ import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/t
 const CHUNK_SIZE = 6; // Processar menos transações por vez para evitar timeout
 const TIME_BUDGET_MS = 35000; // Guardar margem maior antes do limite de 60s
 const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
+const MAX_CHUNK_RETRIES = 2;
+
+interface CategorizeRequestedPayload {
+  userId: string;
+  cursorId?: string;
+}
+
+interface CategorizeChunkPayload {
+  userId: string;
+  transactionIds?: string[];
+  retryCount?: number;
+}
 
 export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
   {
@@ -18,10 +30,7 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
   },
   { event: "transaction/categorize.requested" },
   async ({ event, step }) => {
-    const { userId, cursorId } = event.data as {
-      userId: string;
-      cursorId?: string;
-    };
+    const { userId, cursorId } = event.data as CategorizeRequestedPayload;
 
     const uncategorized = await step.run("fetch-uncategorized", async () =>
       prisma.unifiedTransactions.findMany({
@@ -95,12 +104,8 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   },
   { event: "transaction/categorize.chunk" },
   async ({ event, step }) => {
-    const { userId, transactionIds, retryCount } = event.data as {
-      userId: string;
-      transactionIds?: string[];
-      retryCount?: number;
-    };
-    const MAX_CHUNK_RETRIES = 2;
+    const { userId, transactionIds, retryCount } =
+      event.data as CategorizeChunkPayload;
 
     const result = await step.run("categorize-chunk", async () => {
       if (!transactionIds?.length) {
