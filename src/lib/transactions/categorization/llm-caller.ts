@@ -43,7 +43,25 @@ export async function callLLM(prompt: string): Promise<string> {
       // Dynamic import to avoid client-side execution
       const { langchainModel } = await import("@/lib/ai/langchain-gemini");
 
-      const response = await langchainModel.invoke(prompt);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+      let response;
+      try {
+        response = await (langchainModel as {
+          invoke: (
+            input: string,
+            options?: { signal?: AbortSignal }
+          ) => Promise<{ content?: unknown }>;
+        }).invoke(prompt, { signal: controller.signal });
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") {
+          throw new Error("Timeout: LLM levou mais de 15s");
+        }
+        throw error;
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       if (!response || !response.content) {
         throw new Error("LangChain model returned empty response");

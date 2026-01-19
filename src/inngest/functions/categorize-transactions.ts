@@ -14,7 +14,8 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   { event: "transaction/categorize.requested" },
   async ({ event, step }) => {
     const { userId } = event.data;
-    const CHUNK_SIZE = 50; // Processar 50 transações por vez (estimado ~15-20s, deixando margem dentro dos 60s)
+    const CHUNK_SIZE = 10; // Processar menos transações por vez para evitar timeout
+    const TIME_BUDGET_MS = 40000; // Guardar margem antes do limite de 60s
     const MAX_CONSECUTIVE_FAILURES = 3; // Máximo de chunks consecutivos sem categorização antes de parar
 
     const result = await step.run("categorize-chunk", async () => {
@@ -60,7 +61,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
       // Categorizar este chunk
       const categorizationResult = await categorizeTransactionsBatch(
         uncategorized,
-        { verbose: true }
+        { verbose: true, timeBudgetMs: TIME_BUDGET_MS }
       );
 
       // ========== BATCH UPDATES: Agrupar por categoria e atualizar em batch ==========

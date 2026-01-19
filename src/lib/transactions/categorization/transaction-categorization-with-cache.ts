@@ -12,6 +12,7 @@ import {
  */
 export interface CategorizationOptions {
   verbose?: boolean; // Se true, exibe logs detalhados (para script manual). Default: false (para cron)
+  timeBudgetMs?: number; // Limite de tempo para processar o lote (em ms)
 }
 
 /**
@@ -262,10 +263,11 @@ export async function categorizeTransactionsBatch(
   transactions: CategorizableTransaction[],
   options: CategorizationOptions = {}
 ): Promise<CategorizationResult> {
-  const { verbose = false } = options;
+  const { verbose = false, timeBudgetMs } = options;
   const BATCH_SIZE = 400;
-  const CONCURRENT_LIMIT = 20; // Máximo de transações processadas simultaneamente (otimizado com batch operations, pool de 20 conexões)
+  const CONCURRENT_LIMIT = 4; // Máximo de transações processadas simultaneamente (reduz picos de latência)
   const categoryMap = new Map<string, string | null>();
+  const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
 
   // Inicializar estatísticas
   stats = {
@@ -340,7 +342,12 @@ export async function categorizeTransactionsBatch(
   }
   // ====================================================
 
+  let timeBudgetExceeded = false;
   for (let i = 0; i < transactions.length; i += BATCH_SIZE) {
+    if (deadlineMs && Date.now() > deadlineMs) {
+      timeBudgetExceeded = true;
+      break;
+    }
     const batch = transactions.slice(i, i + BATCH_SIZE);
     const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
     const totalBatches = Math.ceil(transactions.length / BATCH_SIZE);
@@ -357,6 +364,10 @@ export async function categorizeTransactionsBatch(
     // Processar batch em chunks menores para limitar concorrência e evitar esgotar pool de conexões
     const results = [];
     for (let j = 0; j < batch.length; j += CONCURRENT_LIMIT) {
+      if (deadlineMs && Date.now() > deadlineMs) {
+        timeBudgetExceeded = true;
+        break;
+      }
       const chunk = batch.slice(j, j + CONCURRENT_LIMIT);
       const chunkResults = await Promise.all(
         chunk.map(async tx => {
@@ -395,6 +406,10 @@ export async function categorizeTransactionsBatch(
 
     results.forEach(r => categoryMap.set(r.id, r.category));
 
+    if (timeBudgetExceeded) {
+      break;
+    }
+
     // ========== VERBOSE LOG: Progresso do lote ==========
     if (verbose) {
       // Calcular progresso e tempo
@@ -417,6 +432,10 @@ export async function categorizeTransactionsBatch(
       );
     }
     // ====================================================
+  }
+
+  if (timeBudgetExceeded) {
+    console.log("⏱️  Time budget atingido; re-enfileirando o restante.");
   }
 
   // ========== BATCH SAVE TO CACHE: Salvar todas as novas categorias de uma vez ==========
