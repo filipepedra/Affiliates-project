@@ -4,9 +4,6 @@ import { auth } from "@clerk/nextjs/server";
 
 export const dynamic = "force-dynamic";
 
-
-
-
 const prisma = new PrismaClient();
 
 export async function GET(request: NextRequest) {

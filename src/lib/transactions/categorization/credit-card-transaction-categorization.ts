@@ -114,9 +114,8 @@ TRANSAÇÃO:
 
     const retryPrompt = `IMPORTANTE: Responda APENAS com JSON válido no formato exato solicitado (sem markdown, sem texto extra).\n\n${reasoningPrompt}`;
     const retryResponse = await callLLM(retryPrompt);
-    const retryParsed = parseJsonResponse<CreditCardDebitIdentifier>(
-      retryResponse
-    );
+    const retryParsed =
+      parseJsonResponse<CreditCardDebitIdentifier>(retryResponse);
 
     if (retryParsed) {
       console.log(

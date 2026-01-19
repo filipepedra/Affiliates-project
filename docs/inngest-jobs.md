@@ -1,7 +1,9 @@
 ## Overview
+
 Este documento descreve como as funções de categorização no Inngest se relacionam, quais eventos disparam o fluxo e como a orquestração por fanout funciona. O fluxo foi desenhado para evitar timeouts de 60s na Vercel, dividindo o trabalho em chunks pequenos e paralelos por usuário. Também documenta os pontos do código onde o job é enfileirado e como acompanhar a execução localmente.
 
 ## Diagram
+
 ```mermaid
 flowchart TD
   A[Sync pipeline / API] -->|transaction/categorize.requested| B[Categorization Orchestrator]
@@ -15,6 +17,7 @@ flowchart TD
 ```
 
 ## Funções registradas no Inngest
+
 As funções são registradas no endpoint de Inngest em `src/app/api/inngest/route.ts`:
 
 - **Categorization Orchestrator**
@@ -27,6 +30,7 @@ As funções são registradas no endpoint de Inngest em `src/app/api/inngest/rou
   Função de sync por usuário (não detalhada aqui, mas é quem dispara o evento inicial em alguns fluxos).
 
 ## Eventos e gatilhos
+
 Eventos usados no fluxo:
 
 - `transaction/categorize.requested`
@@ -36,36 +40,41 @@ Eventos usados no fluxo:
   **Evento interno** criado pelo orquestrador, contendo um subset de `transactionIds` para processamento.
 
 ## Onde o evento inicial é disparado
+
 O evento `transaction/categorize.requested` é enfileirado em dois pontos principais:
 
-1) **Pipeline de Sync Open Finance**
+1. **Pipeline de Sync Open Finance**
    Arquivo: `src/open-finance/syncUserPipeline.ts`
    Step: `categorization-enqueued`
 
-2) **Endpoint de Sync de Unified Transactions**
+2. **Endpoint de Sync de Unified Transactions**
    Arquivo: `src/app/api/unified-transactions/sync/route.ts`
    Quando `result.needsCategorization === true`
 
 ## Orquestração (Fanout)
+
 A função **Categorization Orchestrator** faz:
 
-1) Busca transações sem categoria (filtros: `category = null`, `isInvestment = false`, `sameHolder = false`, `isBillPayment = false`).
-2) Ordena por `transactionDateTime DESC` e `id DESC`.
-3) Limita a busca com `FANOUT_LIMIT`.
-4) Divide em chunks de `CHUNK_SIZE`.
-5) Enfileira um evento `transaction/categorize.chunk` por chunk.
-6) Se encontrou exatamente `FANOUT_LIMIT`, enfileira nova página com `cursorId`.
+1. Busca transações sem categoria (filtros: `category = null`, `isInvestment = false`, `sameHolder = false`, `isBillPayment = false`).
+2. Ordena por `transactionDateTime DESC` e `id DESC`.
+3. Limita a busca com `FANOUT_LIMIT`.
+4. Divide em chunks de `CHUNK_SIZE`.
+5. Enfileira um evento `transaction/categorize.chunk` por chunk.
+6. Se encontrou exatamente `FANOUT_LIMIT`, enfileira nova página com `cursorId`.
 
 ### Parâmetros atuais (orquestrador)
+
 - `FANOUT_LIMIT = 200`
 - `CHUNK_SIZE = 10`
 - Concurrency do orchestrator: `limit: 1` por `userId`
 
 ### Logs úteis do orchestrator
+
 - `📦 Fanout: found X uncategorized...`
 - `🚀 Fanout: enqueued Y chunks (Z transactions)...`
 
 ## Processamento de chunks
+
 A função **Categorization Chunk Worker** recebe:
 
 ```ts
@@ -77,23 +86,26 @@ A função **Categorization Chunk Worker** recebe:
 
 Fluxo:
 
-1) Busca apenas as transações do chunk (evita duplicidade).
-2) Chama `categorizeTransactionsBatch(...)` com `timeBudgetMs`.
-3) Atualiza as categorias em batch com `updateMany`.
-4) Loga IDs e resumo do chunk.
+1. Busca apenas as transações do chunk (evita duplicidade).
+2. Chama `categorizeTransactionsBatch(...)` com `timeBudgetMs`.
+3. Atualiza as categorias em batch com `updateMany`.
+4. Loga IDs e resumo do chunk.
 
 ### Parâmetros atuais (worker)
+
 - `TIME_BUDGET_MS = 40000`
 - Concurrency do worker: `limit: 4` por `userId`
 
 ## Por que isso evita timeout
+
 - Cada execução processa **poucas transações** (chunks).
 - O worker tem um **time budget** abaixo de 60s.
 - O fanout distribui o trabalho em **vários eventos paralelos**.
 
 ## Como testar localmente (Inngest Dev Server)
-1) Garanta que `http://localhost:3000/api/inngest` foi acessado (registro das funções).
-2) No Inngest Dev UI, envie:
+
+1. Garanta que `http://localhost:3000/api/inngest` foi acessado (registro das funções).
+2. No Inngest Dev UI, envie:
 
 ```json
 {
@@ -102,11 +114,13 @@ Fluxo:
 }
 ```
 
-3) Verifique na UI:
+3. Verifique na UI:
+
 - 1 run do **Categorization Orchestrator**
 - vários runs do **Categorization Chunk Worker**
 
-4) Logs do `npm run dev` devem mostrar:
+4. Logs do `npm run dev` devem mostrar:
+
 - `📦 Fanout: found ...`
 - `🚀 Fanout: enqueued ...`
 - `🏷️ Categorizando ... (chunk)`

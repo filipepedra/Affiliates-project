@@ -8,8 +8,6 @@ import {
 
 export const dynamic = "force-dynamic";
 
-
-
 export async function GET() {
   try {
     // Get current user from Clerk

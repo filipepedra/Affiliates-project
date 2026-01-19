@@ -5,9 +5,6 @@ import { AccessLevel } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
-
-
-
 interface AdminRoute {
   path: string;
   title: string;

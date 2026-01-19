@@ -446,7 +446,9 @@ export async function categorizeTransactionsBatch(
   }
 
   if (timeBudgetExceeded) {
-    console.log("⏱️  Time budget atingido; retornando restante para reenqueue.");
+    console.log(
+      "⏱️  Time budget atingido; retornando restante para reenqueue."
+    );
   }
 
   // ========== BATCH SAVE TO CACHE: Salvar todas as novas categorias de uma vez ==========

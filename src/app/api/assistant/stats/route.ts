@@ -99,7 +99,6 @@ export async function GET() {
     } catch (error) {
       console.error("Error fetching user from database:", error);
 
-
       return new NextResponse("Database error", { status: 500 });
     }
 

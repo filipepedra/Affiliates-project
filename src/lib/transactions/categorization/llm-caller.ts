@@ -48,12 +48,14 @@ export async function callLLM(prompt: string): Promise<string> {
 
       let response;
       try {
-        response = await (langchainModel as {
-          invoke: (
-            input: string,
-            options?: { signal?: AbortSignal }
-          ) => Promise<{ content?: unknown }>;
-        }).invoke(prompt, { signal: controller.signal });
+        response = await (
+          langchainModel as {
+            invoke: (
+              input: string,
+              options?: { signal?: AbortSignal }
+            ) => Promise<{ content?: unknown }>;
+          }
+        ).invoke(prompt, { signal: controller.signal });
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
           throw new Error("Timeout: LLM levou mais de 15s");

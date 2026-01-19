@@ -10,8 +10,6 @@ import {
 
 export const dynamic = "force-dynamic";
 
-
-
 type ConsentGroupAccumulator = {
   institutionNames: Set<string>;
   accountTypes: Set<string>;
