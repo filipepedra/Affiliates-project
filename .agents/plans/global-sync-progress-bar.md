@@ -16,11 +16,13 @@ After this change, a logged-in user will see a global sync progress bar that sta
 - [x] (2026-01-15 18:30Z) Move progress UI into a global layout component with shadcn Radial Chart (Text).
 - [x] (2026-01-15 18:30Z) Remove home-page direct sync orchestration and old progress logic.
 - [x] (2026-01-15 18:30Z) Add/update tests for new API route and sync hook behavior.
-- [ ] Validate behavior manually and run automated checks.
+- [x] (2026-01-18 10:45Z) Validate behavior manually and run automated checks.
 
 ## Surprises & Discoveries
 
-- None yet.
+- The global sync bar works as expected: appears automatically, shows progress/steps, and auto-hides.
+- Admin sync-all page works and shows local loading state.
+- "Radial Chart - Text" integration works well for the progress ring.
 
 ## Decision Log
 
