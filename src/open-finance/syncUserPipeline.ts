@@ -225,15 +225,15 @@ export async function syncUserPipeline({
     jobId,
     "consents",
     async () => {
-    const consentsResult = await syncConsentsForUser(cpfNumbers, userId);
-    const consents = consentsResult.consents.filter(
-      (consent): consent is SerializedConsent => Boolean(consent)
-    );
-    approvedConsents = consents.filter(c => c.status === "AUTHORISED");
-    await updateJob(jobId, {
-      message: `Consents synced: ${consentsResult.synced}`,
-      meta: { consentsSynced: consentsResult.synced },
-    });
+      const consentsResult = await syncConsentsForUser(cpfNumbers, userId);
+      const consents = consentsResult.consents.filter(
+        (consent): consent is SerializedConsent => Boolean(consent)
+      );
+      approvedConsents = consents.filter(c => c.status === "AUTHORISED");
+      await updateJob(jobId, {
+        message: `Consents synced: ${consentsResult.synced}`,
+        meta: { consentsSynced: consentsResult.synced },
+      });
     },
     { fatal: FATAL_STEPS.has("consents") }
   );
