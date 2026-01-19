@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
+import type { SyncStep } from "@/types/sync";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { PolarAngleAxis, RadialBar, RadialBarChart } from "recharts";
 
@@ -14,19 +15,6 @@ type SyncStatus =
   | "SUCCESS"
   | "ERROR"
   | "CANCELED"
-  | null;
-
-type SyncStep =
-  | "consents"
-  | "accounts-details"
-  | "accounts-balance"
-  | "account-transactions"
-  | "credit-cards-details"
-  | "bills"
-  | "credit-cards-limits"
-  | "card-transactions"
-  | "unified"
-  | "categorization-enqueued"
   | null;
 
 const stepLabels: Record<string, string> = {
@@ -51,7 +39,7 @@ const SUCCESS_LABEL = "Sincronização concluída";
 export type SyncProgressBarProps = {
   status: SyncStatus;
   progressPct: number;
-  step: SyncStep;
+  step: SyncStep | null;
   error: string | null;
   message: string | null;
   isVisible: boolean;

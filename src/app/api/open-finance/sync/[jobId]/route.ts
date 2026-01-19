@@ -2,6 +2,38 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 
+const SAFE_META_FIELDS = new Set([
+  "stepStatus",
+  "consentsSynced",
+  "accountsSynced",
+  "accountsSource",
+  "accountsTotalForWork",
+  "accountsFallbackMissingCount",
+  "accountBalancesSynced",
+  "accountBalancesFailed",
+  "accountTransactionsSynced",
+  "creditCardsSynced",
+  "creditCardsSource",
+  "creditCardsTotalForWork",
+  "billsSynced",
+  "creditCardLimitsSynced",
+  "creditCardLimitsFailed",
+  "creditCardTransactionsSynced",
+]);
+
+function sanitizeMeta(meta: unknown) {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
+    return null;
+  }
+  const safeMeta: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(meta)) {
+    if (SAFE_META_FIELDS.has(key)) {
+      safeMeta[key] = value;
+    }
+  }
+  return Object.keys(safeMeta).length > 0 ? safeMeta : null;
+}
+
 export async function GET(
   _request: Request,
   { params }: { params: { jobId: string } }
@@ -26,7 +58,7 @@ export async function GET(
     status: job.status,
     step: job.step,
     progressPct: job.progressPct,
-    meta: job.meta,
+    meta: sanitizeMeta(job.meta),
     error: job.error,
     message: job.message,
     startedAt: job.startedAt,

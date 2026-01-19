@@ -22,6 +22,7 @@ const pendingLikeStatuses: SyncJobStatus[] = [
 ];
 
 const SERIALIZATION_RETRY_CODES = new Set(["P2034", "40001"]);
+const ENQUEUE_RETRY_DELAYS_MS = [200, 600, 1200];
 
 async function runSyncJobTransaction<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -65,6 +66,26 @@ function logOutcome(
       status: data.status,
     },
   });
+}
+
+async function sendInngestWithRetry(payload: {
+  name: string;
+  data: { jobId: string; userId: string; trigger: SyncTrigger };
+}) {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < ENQUEUE_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      await inngest.send(payload);
+      return { ok: true, attempts: attempt + 1 };
+    } catch (error) {
+      lastError = error;
+      if (attempt < ENQUEUE_RETRY_DELAYS_MS.length - 1) {
+        const delayMs = ENQUEUE_RETRY_DELAYS_MS[attempt];
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+  return { ok: false, error: lastError, attempts: ENQUEUE_RETRY_DELAYS_MS.length };
 }
 
 /**
@@ -130,11 +151,12 @@ export async function enqueueSyncJob({
     return { jobId: job.id, status: job.status, enqueued: false };
   }
 
-  try {
-    await inngest.send({
-      name: "open-finance/sync.requested",
-      data: { jobId: job.id, userId, trigger },
-    });
+  const sendResult = await sendInngestWithRetry({
+    name: "open-finance/sync.requested",
+    data: { jobId: job.id, userId, trigger },
+  });
+
+  if (sendResult.ok) {
     await prisma.syncJob.update({
       where: { id: job.id },
       data: { status: SyncJobStatus.PENDING },
@@ -145,21 +167,31 @@ export async function enqueueSyncJob({
       jobId: job.id,
       status: SyncJobStatus.PENDING,
     });
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to enqueue";
-    Sentry.captureException(error, {
-      extra: { jobId: job.id, userId, trigger },
-    });
-    await prisma.syncJob.update({
-      where: { id: job.id },
-      data: {
-        status: SyncJobStatus.ERROR,
-        error: message,
-      },
-    });
-    throw error;
   }
 
-  return { jobId: job.id, status: SyncJobStatus.PENDING, enqueued: true };
+  const errorMessage =
+    sendResult.error instanceof Error
+      ? sendResult.error.message
+      : "Failed to enqueue";
+  console.warn(
+    `⚠️  Enqueue failed after ${sendResult.attempts} attempts for job ${job.id}: ${errorMessage}`
+  );
+  Sentry.captureException(sendResult.error, {
+    extra: {
+      jobId: job.id,
+      userId,
+      trigger,
+      attempts: sendResult.attempts,
+    },
+  });
+  await prisma.syncJob.update({
+    where: { id: job.id },
+    data: {
+      status: SyncJobStatus.QUEUED,
+      message: "Aguardando envio para processamento.",
+      error: null,
+    },
+  });
+
+  return { jobId: job.id, status: SyncJobStatus.QUEUED, enqueued: false };
 }

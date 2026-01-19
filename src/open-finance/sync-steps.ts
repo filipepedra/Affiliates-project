@@ -541,39 +541,53 @@ export async function syncAccountDetailsForUser(
 export async function syncAccountBalances(accounts: SyncedAccount[]) {
   let synced = 0;
   let failed = 0;
+  const BATCH_SIZE = 5;
 
-  for (const account of accounts) {
-    try {
-      const balance = await accountsApi.getBalance(
-        account.consentId,
-        account.accountId
-      );
+  for (let i = 0; i < accounts.length; i += BATCH_SIZE) {
+    const batch = accounts.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map(async account => {
+        try {
+          const balance = await accountsApi.getBalance(
+            account.consentId,
+            account.accountId
+          );
 
-      await prisma.account.update({
-        where: { accountId: account.accountId },
-        data: {
-          availableAmount: parseFloat(balance?.availableAmount?.amount ?? "0"),
-          availableAmountCurrency: balance?.availableAmount?.currency ?? "BRL",
-          blockedAmount: parseFloat(balance?.blockedAmount?.amount ?? "0"),
-          blockedAmountCurrency: balance?.blockedAmount?.currency ?? "BRL",
-          automaticallyInvestedAmount: parseFloat(
-            balance?.automaticallyInvestedAmount?.amount ?? "0"
-          ),
-          automaticallyInvestedAmountCurrency:
-            balance?.automaticallyInvestedAmount?.currency ?? "BRL",
-          balanceUpdateDateTime: balance?.updateDateTime
-            ? new Date(balance.updateDateTime)
-            : null,
-        },
-      });
+          await prisma.account.update({
+            where: { accountId: account.accountId },
+            data: {
+              availableAmount: parseFloat(balance?.availableAmount?.amount ?? "0"),
+              availableAmountCurrency: balance?.availableAmount?.currency ?? "BRL",
+              blockedAmount: parseFloat(balance?.blockedAmount?.amount ?? "0"),
+              blockedAmountCurrency: balance?.blockedAmount?.currency ?? "BRL",
+              automaticallyInvestedAmount: parseFloat(
+                balance?.automaticallyInvestedAmount?.amount ?? "0"
+              ),
+              automaticallyInvestedAmountCurrency:
+                balance?.automaticallyInvestedAmount?.currency ?? "BRL",
+              balanceUpdateDateTime: balance?.updateDateTime
+                ? new Date(balance.updateDateTime)
+                : null,
+            },
+          });
 
-      synced++;
-    } catch (error) {
-      logOpenFinanceError(
-        `Error fetching/updating balance for ID: ${account.accountId}`,
-        error
-      );
-      failed++;
+          return true;
+        } catch (error) {
+          logOpenFinanceError(
+            `Error fetching/updating balance for ID: ${account.accountId}`,
+            error
+          );
+          return false;
+        }
+      })
+    );
+
+    for (const result of results) {
+      if (result) {
+        synced++;
+      } else {
+        failed++;
+      }
     }
   }
 
@@ -925,6 +939,8 @@ export async function syncCreditCardLimits(
 ) {
   let synced = 0;
   let failed = 0;
+  const BATCH_SIZE = 4;
+  const LIMIT_BATCH_SIZE = 25;
 
   const limitsConsents = approvedConsents.filter(consent =>
     hasRequiredPermissions(consent, CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED)
@@ -935,64 +951,81 @@ export async function syncCreditCardLimits(
     return { synced, failed };
   }
 
-  for (const card of creditCards) {
-    if (!allowedConsentIds.has(card.consentId)) {
-      continue;
-    }
+  const cardsToSync = creditCards.filter(card =>
+    allowedConsentIds.has(card.consentId)
+  );
 
-    try {
-      const apiLimits = await creditCardsApi.getLimits(
-        card.consentId,
-        card.creditCardAccountId
-      );
-
-      for (const apiLimit of apiLimits) {
+  for (let i = 0; i < cardsToSync.length; i += BATCH_SIZE) {
+    const batch = cardsToSync.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map(async card => {
         try {
-          const data = {
-            creditLineLimitType: apiLimit.creditLineLimitType,
-            consolidationType: apiLimit.consolidationType,
-            identificationNumber: apiLimit.identificationNumber,
-            lineName: apiLimit.lineName ?? "NAO_INFORMADO",
-            lineNameAdditionalInfo: apiLimit.lineNameAdditionalInfo,
-            isLimitFlexible: apiLimit.isLimitFlexible,
-            limitAmount: parseFloat(apiLimit.limitAmount.amount),
-            limitAmountCurrency: apiLimit.limitAmount.currency,
-            limitAmountReason: apiLimit.limitAmount.limitAmountReason,
-            usedAmount: parseFloat(apiLimit.usedAmount.amount),
-            usedAmountCurrency: apiLimit.usedAmount.currency,
-            availableAmount: parseFloat(apiLimit.availableAmount.amount),
-            availableAmountCurrency: apiLimit.availableAmount.currency,
-            customizedLimitAmount: apiLimit.customizedLimitAmount
-              ? parseFloat(apiLimit.customizedLimitAmount.amount)
-              : undefined,
-            customizedLimitAmountCurrency:
-              apiLimit.customizedLimitAmount?.currency || undefined,
-          };
+          const apiLimits = await creditCardsApi.getLimits(
+            card.consentId,
+            card.creditCardAccountId
+          );
 
-          await prisma.creditCardLimits.upsert({
-            where: { identificationNumber: apiLimit.identificationNumber },
-            create: {
-              creditCardAccountId: card.creditCardAccountId,
-              ...data,
-            },
-            update: data,
-          });
+          for (let j = 0; j < apiLimits.length; j += LIMIT_BATCH_SIZE) {
+            const limitsBatch = apiLimits.slice(j, j + LIMIT_BATCH_SIZE);
+            const operations = limitsBatch.map(apiLimit => {
+              const data = {
+                creditLineLimitType: apiLimit.creditLineLimitType,
+                consolidationType: apiLimit.consolidationType,
+                identificationNumber: apiLimit.identificationNumber,
+                lineName: apiLimit.lineName ?? "NAO_INFORMADO",
+                lineNameAdditionalInfo: apiLimit.lineNameAdditionalInfo,
+                isLimitFlexible: apiLimit.isLimitFlexible,
+                limitAmount: parseFloat(apiLimit.limitAmount.amount),
+                limitAmountCurrency: apiLimit.limitAmount.currency,
+                limitAmountReason: apiLimit.limitAmount.limitAmountReason,
+                usedAmount: parseFloat(apiLimit.usedAmount.amount),
+                usedAmountCurrency: apiLimit.usedAmount.currency,
+                availableAmount: parseFloat(apiLimit.availableAmount.amount),
+                availableAmountCurrency: apiLimit.availableAmount.currency,
+                customizedLimitAmount: apiLimit.customizedLimitAmount
+                  ? parseFloat(apiLimit.customizedLimitAmount.amount)
+                  : undefined,
+                customizedLimitAmountCurrency:
+                  apiLimit.customizedLimitAmount?.currency || undefined,
+              };
 
-          synced++;
+              return prisma.creditCardLimits.upsert({
+                where: { identificationNumber: apiLimit.identificationNumber },
+                create: {
+                  creditCardAccountId: card.creditCardAccountId,
+                  ...data,
+                },
+                update: data,
+              });
+            });
+
+            try {
+              await prisma.$transaction(operations);
+              synced += limitsBatch.length;
+            } catch (error) {
+              console.error(
+                `Error saving limits batch for card ${card.creditCardAccountId}:`,
+                error
+              );
+              failed += limitsBatch.length;
+            }
+          }
+
+          return true;
         } catch (error) {
-          console.error(
-            `Error saving limit ${apiLimit.identificationNumber} for card ${card.creditCardAccountId}:`,
+          logOpenFinanceError(
+            `Error fetching limits for card ${card.creditCardAccountId}`,
             error
           );
-          failed++;
+          return false;
         }
+      })
+    );
+
+    for (const result of results) {
+      if (!result) {
+        failed++;
       }
-    } catch (error) {
-      logOpenFinanceError(
-        `Error fetching limits for card ${card.creditCardAccountId}`,
-        error
-      );
-      failed++;
     }
   }
 
@@ -1030,16 +1063,29 @@ export async function syncCreditCardTransactions(
   const fallbacks: Record<string, string> = {};
   let observedMode: SyncMode | null = null;
 
+  const cardsMissingBills = creditCards.filter(card => card.billIds.length === 0);
+  if (cardsMissingBills.length > 0) {
+    const billRows = await prisma.creditCardBill.findMany({
+      where: {
+        creditCardAccountId: {
+          in: cardsMissingBills.map(card => card.creditCardAccountId),
+        },
+      },
+      select: { creditCardAccountId: true, billId: true },
+    });
+    const billIdsByCard = new Map<string, string[]>();
+    for (const bill of billRows) {
+      const existing = billIdsByCard.get(bill.creditCardAccountId) ?? [];
+      existing.push(bill.billId);
+      billIdsByCard.set(bill.creditCardAccountId, existing);
+    }
+    for (const card of cardsMissingBills) {
+      card.billIds = billIdsByCard.get(card.creditCardAccountId) ?? [];
+    }
+  }
+
   for (const card of creditCards) {
     try {
-      if (card.billIds.length === 0) {
-        const dbBills = await prisma.creditCardBill.findMany({
-          where: { creditCardAccountId: card.creditCardAccountId },
-          select: { billId: true },
-        });
-        card.billIds = dbBills.map(b => b.billId);
-      }
-
       const fresh = isFresh(card.lastTransactionSync, freshnessDays);
       let modeUsed: string = fresh ? "incremental" : "full";
       let latestTransactionDateTimeMs = 0;

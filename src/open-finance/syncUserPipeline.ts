@@ -17,18 +17,7 @@ import {
   SyncedCreditCard,
 } from "@/open-finance/sync-steps";
 import type { SerializedConsent } from "@/lib/serializers";
-
-export type SyncStep =
-  | "consents"
-  | "accounts-details"
-  | "accounts-balance"
-  | "account-transactions"
-  | "credit-cards-details"
-  | "bills"
-  | "credit-cards-limits"
-  | "card-transactions"
-  | "unified"
-  | "categorization-enqueued";
+import type { SyncStep } from "@/types/sync";
 
 /**
  * Sync job metadata stored on the SyncJob record (JSON).
@@ -202,6 +191,10 @@ export async function syncUserPipeline({
   const user = await prisma.user.findUnique({ where: { id: userId } });
   const cpfNumbers = user?.cpf ? user.cpf.replace(/\D/g, "") : null;
   if (!cpfNumbers) {
+    Sentry.captureMessage("Sync job failed: missing CPF for user", {
+      level: "warning",
+      extra: { userId, jobId },
+    });
     await updateJob(jobId, {
       status: SyncJobStatus.ERROR,
       error: "Usuário sem CPF cadastrado para sincronizar",

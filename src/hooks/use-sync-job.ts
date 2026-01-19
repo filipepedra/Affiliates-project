@@ -187,10 +187,11 @@ export function useSyncJob() {
         // Avoid flashing old terminal states before starting a new sync.
         await start();
       } catch (err) {
+        console.error("Sync bootstrap failed:", err);
         setError("Não foi possível iniciar a sincronização.");
         setStatus("ERROR");
         updateVisibility("ERROR");
-        throw err;
+        return;
       }
     },
     [clearHideTimer, pollStatus, start, updateVisibility]

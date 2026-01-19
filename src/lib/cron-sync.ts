@@ -39,6 +39,7 @@ export async function markStaleSyncJobs() {
   const result = await prisma.syncJob.updateMany({
     where: {
       status: SyncJobStatus.RUNNING,
+      finishedAt: null,
       updatedAt: { lt: staleSince },
     },
     data: {
