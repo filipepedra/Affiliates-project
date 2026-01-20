@@ -1,4 +1,5 @@
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
+import { GEMINI_API_VERSION, GEMINI_MODEL } from "@/lib/ai/langchain-gemini";
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
@@ -12,10 +13,10 @@ if (!process.env.GOOGLE_API_KEY) {
 // Configurar o modelo LangChain com Gemini
 const llm = new ChatGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_API_KEY,
-  model: "gemini-3.0-flash",
+  model: GEMINI_MODEL,
   maxOutputTokens: 2048,
   temperature: 0.7, // Temperatura mais alta para análises criativas
-  apiVersion: "v1", // Usar versão estável v1 em vez de v1beta
+  apiVersion: GEMINI_API_VERSION,
 });
 
 export async function POST(request: Request) {

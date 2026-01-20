@@ -4,6 +4,9 @@ import { callLLM } from "./llm-caller";
 const mockStructuredInvoke = jest.fn();
 const mockLangchainModel = {
   invoke: jest.fn(),
+};
+const mockLangchainModelStructured = {
+  invoke: jest.fn(),
   withStructuredOutput: jest.fn(() => ({
     invoke: mockStructuredInvoke,
   })),
@@ -11,12 +14,14 @@ const mockLangchainModel = {
 
 jest.mock("@/lib/ai/langchain-gemini", () => ({
   langchainModel: mockLangchainModel,
+  langchainModelStructured: mockLangchainModelStructured,
 }));
 
 describe("LLM caller", () => {
   afterEach(() => {
     mockLangchainModel.invoke.mockReset();
-    mockLangchainModel.withStructuredOutput.mockClear();
+    mockLangchainModelStructured.invoke.mockReset();
+    mockLangchainModelStructured.withStructuredOutput.mockClear();
     mockStructuredInvoke.mockReset();
   });
 
@@ -39,7 +44,7 @@ describe("LLM caller", () => {
     mockLangchainModel.invoke.mockRejectedValue(abortError);
 
     await expect(callLLM("prompt")).rejects.toThrow(
-      "Timeout: LLM levou mais de 12s"
+      "Timeout: LLM levou mais de 20s"
     );
     expect(mockLangchainModel.invoke).toHaveBeenCalledTimes(1);
   });
@@ -51,8 +56,35 @@ describe("LLM caller", () => {
       schemaName: "classificationResult",
     });
 
-    expect(mockLangchainModel.withStructuredOutput).toHaveBeenCalledTimes(1);
+    expect(mockLangchainModelStructured.withStructuredOutput).toHaveBeenCalledTimes(
+      1
+    );
+    expect(mockLangchainModelStructured.withStructuredOutput).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        name: "classificationResult",
+        method: "functionCalling",
+      }
+    );
     expect(mockStructuredInvoke).toHaveBeenCalledTimes(1);
     expect(result).toBe(JSON.stringify({ categoryName: "X" }));
+  });
+
+  test("falls back to plain invoke when structured call times out", async () => {
+    const timeoutError = new Error("timeout");
+    timeoutError.name = "LLMTimeoutError";
+    mockStructuredInvoke.mockRejectedValue(timeoutError);
+    mockLangchainModel.invoke.mockResolvedValue({ content: "ok" });
+
+    const result = await callLLM("prompt", {
+      schemaName: "classificationResult",
+    });
+
+    expect(mockLangchainModelStructured.withStructuredOutput).toHaveBeenCalledTimes(
+      1
+    );
+    expect(mockStructuredInvoke).toHaveBeenCalledTimes(1);
+    expect(mockLangchainModel.invoke).toHaveBeenCalledTimes(1);
+    expect(result).toBe("ok");
   });
 });

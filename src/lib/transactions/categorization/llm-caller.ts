@@ -20,7 +20,7 @@ export async function callLLM(
   prompt: string,
   options: CallLLMOptions = {}
 ): Promise<string> {
-  const HARD_TIMEOUT_MS = 8000;
+  const HARD_TIMEOUT_MS = 20000;
 
   const buildTimeoutError = (timeoutMs: number) => {
     const seconds = Math.round(timeoutMs / 1000);
@@ -90,10 +90,10 @@ export async function callLLM(
       console.log("🖥️ LLM Caller: Usando langchainModel direto (server-side)");
 
       // Dynamic import to avoid client-side execution
-      const { langchainModel } = await import("@/lib/ai/langchain-gemini");
+      const { langchainModel, langchainModelStructured } = await import(
+        "@/lib/ai/langchain-gemini"
+      );
       const schemaName = options.schemaName;
-
-      const controller = new AbortController();
 
       type LangChainInvokeable = {
         invoke: (
@@ -102,7 +102,33 @@ export async function callLLM(
         ) => Promise<{ content?: unknown }>;
       };
 
-      let maybeInvokeable: unknown = langchainModel;
+      const invokeWithTimeout = async (
+        invokeable: LangChainInvokeable
+      ): Promise<unknown> => {
+        const controller = new AbortController();
+        const invokeFn = invokeable.invoke.bind(invokeable);
+        return await withHardTimeout(
+          async () => {
+            try {
+              return await invokeFn(prompt, { signal: controller.signal });
+            } catch (error) {
+              if (error instanceof Error && error.name === "AbortError") {
+                throw buildTimeoutError(HARD_TIMEOUT_MS);
+              }
+              if (error instanceof TypeError) {
+                return await invokeFn(prompt);
+              }
+              throw error;
+            }
+          },
+          HARD_TIMEOUT_MS,
+          () => controller.abort()
+        );
+      };
+
+      let maybeInvokeable: unknown = schemaName
+        ? langchainModelStructured
+        : langchainModel;
       if (schemaName) {
         const { categorizationSchemas } = await import("./llm-schemas");
         const schema = categorizationSchemas[schemaName];
@@ -110,7 +136,7 @@ export async function callLLM(
           throw new Error(`Unknown LLM schema: ${schemaName}`);
         }
         const modelWithSchema = (
-          langchainModel as {
+          langchainModelStructured as {
             withStructuredOutput?: (
               schema: unknown,
               options?: { name?: string; method?: string }
@@ -118,7 +144,7 @@ export async function callLLM(
           }
         ).withStructuredOutput?.(schema, {
           name: schemaName,
-          method: "jsonSchema",
+          method: "functionCalling",
         });
         if (!modelWithSchema) {
           throw new Error("LangChain model does not support structured output");
@@ -134,25 +160,26 @@ export async function callLLM(
       }
 
       const invokeable = maybeInvokeable as LangChainInvokeable;
-      const invokeFn = invokeable.invoke.bind(invokeable);
+      let response: unknown;
 
-      const response = await withHardTimeout(
-        async () => {
-          try {
-            return await invokeFn(prompt, { signal: controller.signal });
-          } catch (error) {
-            if (error instanceof Error && error.name === "AbortError") {
-              throw buildTimeoutError(HARD_TIMEOUT_MS);
-            }
-            if (error instanceof TypeError) {
-              return await invokeFn(prompt);
-            }
-            throw error;
-          }
-        },
-        HARD_TIMEOUT_MS,
-        () => controller.abort()
-      );
+      try {
+        response = await invokeWithTimeout(invokeable);
+      } catch (error) {
+        if (
+          schemaName &&
+          error instanceof Error &&
+          error.name === "LLMTimeoutError"
+        ) {
+          console.warn(
+            "⚠️ LLM Caller: Structured call timed out. Retrying without schema."
+          );
+          response = await invokeWithTimeout(
+            langchainModel as LangChainInvokeable
+          );
+        } else {
+          throw error;
+        }
+      }
 
       if (response && typeof response === "object") {
         const maybeMessage = response as { content?: unknown };

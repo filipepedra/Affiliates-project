@@ -2,6 +2,7 @@ import {
   createSqlDatabaseChain,
   validateSqlDatabaseConfig,
 } from "@/lib/ai/sql-database-chain";
+import { GEMINI_MODEL } from "@/lib/ai/langchain-gemini";
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       response: response.content || response,
-      model: "gemini-3.0-flash",
+      model: GEMINI_MODEL,
       framework: "langchain-sql",
       timestamp: new Date().toISOString(),
     });

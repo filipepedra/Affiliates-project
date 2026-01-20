@@ -1,5 +1,8 @@
 import {
+  GEMINI_MODEL,
+  GEMINI_STRUCTURED_MODEL,
   langchainModel,
+  langchainModelStructured,
   validateLangChainGeminiConfig,
 } from "@/lib/ai/langchain-gemini";
 import {
@@ -59,10 +62,13 @@ export async function POST(request: Request) {
     console.log("🤖 Categorize Transaction API: Processing categorization...");
 
     const modelToInvoke = schemaName
-      ? langchainModel.withStructuredOutput(categorizationSchemas[schemaName], {
-          name: schemaName,
-          method: "jsonSchema",
-        })
+      ? langchainModelStructured.withStructuredOutput(
+          categorizationSchemas[schemaName],
+          {
+            name: schemaName,
+            method: "functionCalling",
+          }
+        )
       : langchainModel;
 
     const response = await modelToInvoke.invoke(prompt);
@@ -80,7 +86,7 @@ export async function POST(request: Request) {
     return Response.json({
       success: true,
       response: responseText,
-      model: "gemini-3.0-flash",
+      model: schemaName ? GEMINI_STRUCTURED_MODEL : GEMINI_MODEL,
       framework: "langchain",
     });
   } catch (error) {
