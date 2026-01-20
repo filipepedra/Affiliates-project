@@ -10,10 +10,10 @@ After this change, the transaction categorization pipeline uses the Gemini API d
 
 ## Progress
 
-- [ ] (2026-01-20 00:00Z) Confirm current categorization call sites and build a direct Gemini API client wrapper used only by categorization.
-- [ ] (2026-01-20 00:00Z) Replace LangChain structured calls in categorization with direct Gemini API JSON schema calls.
-- [ ] (2026-01-20 00:00Z) Add logging for model/version/schema path and update tests for the new client.
-- [ ] (2026-01-20 00:00Z) Run categorization validation via Inngest event and confirm schema-based JSON outputs.
+- [x] (2026-01-20 18:10Z) Confirmed categorization call sites and built a direct Gemini API client wrapper used only by categorization.
+- [x] (2026-01-20 18:10Z) Replaced LangChain structured calls in categorization with direct Gemini API JSON schema calls.
+- [x] (2026-01-20 18:18Z) Added logging for model/version/schema path and updated tests for the new client.
+- [x] (2026-01-20 18:45Z) Ran categorization validation via Inngest event and confirmed schema-based JSON outputs.
 
 ## Surprises & Discoveries
 
@@ -27,16 +27,20 @@ After this change, the transaction categorization pipeline uses the Gemini API d
 - Decision: Migrate only categorization calls to the direct Gemini API and leave the rest of the app on LangChain.
   Rationale: The failures are isolated to categorization structured output; keeping the rest stable minimizes risk.
   Date/Author: 2026-01-20 / Codex
-- Decision: Use strict JSON schema via `responseMimeType=application/json` and `responseSchema` with no fallback to prompt-only JSON.
+- Decision: Use strict JSON schema via `responseMimeType=application/json` and `responseJsonSchema` with no fallback to prompt-only JSON.
   Rationale: The goal is to enforce schema reliably and reduce inconsistent output.
   Date/Author: 2026-01-20 / Codex
 - Decision: Use `gemini-3-flash-preview` with API version `v1beta` for both structured and non-structured categorization calls.
   Rationale: Gemini 3 is required; the preview model is the supported Gemini 3 id in the API.
   Date/Author: 2026-01-20 / Codex
+- Decision: Use `responseJsonSchema` in the Google Gen AI SDK for JSON-schema structured output.
+  Rationale: The SDK distinguishes between `responseSchema` (SDK Schema type) and `responseJsonSchema` (raw JSON schema), and our Zod conversion produces JSON schema.
+  Date/Author: 2026-01-20 / Codex
 
 ## Outcomes & Retrospective
 
-- Pending. This will be updated once the migration is implemented and validated.
+- Outcome: Categorization now uses the direct Gemini API with schema-enforced JSON output, validated via an Inngest run that logged `Gemini client` entries with `schema=true` and `apiVersion=v1beta` while categorizing uncategorized transactions.
+  Date/Author: 2026-01-20 / Codex
 
 ## Context and Orientation
 
@@ -64,7 +68,7 @@ This module should:
 - If `options.schema` is provided, call `ai.models.generateContent` with:
   - `model` set to `gemini-3-flash-preview` by default (overridable by env `GOOGLE_GENAI_MODEL` or `GOOGLE_GENAI_STRUCTURED_MODEL`).
   - `config.responseMimeType = "application/json"`.
-  - `config.responseSchema` set to the schema converted from Zod (see below).
+  - `config.responseJsonSchema` set to the schema converted from Zod (see below).
 - If no schema is provided, call `generateContent` without `responseMimeType/responseSchema` and return `response.text`.
 - Provide minimal logging helpers to print the model name, API version (`v1beta`), and whether schema mode was used.
 
@@ -73,7 +77,7 @@ This module should:
 Gemini responseSchema expects a JSON schema / OpenAPI-like schema. The simplest path is:
 
 - Use `zod-to-json-schema` to convert Zod schemas to JSON schema in `llm-schemas.ts` or in the client. If it is not currently a dependency, add it.
-- Ensure the schema is a plain JSON schema object (no references) for Gemini API. If needed, use `zodToJsonSchema(zodSchema, { target: "openApi3" })` and pass the resulting object to `responseSchema`.
+- Ensure the schema is a plain JSON schema object (no references) for Gemini API. If needed, use `zodToJsonSchema(zodSchema, { target: "openApi3", $refStrategy: "none" })` and pass the resulting object to `responseJsonSchema`.
 
 3) Update `src/lib/transactions/categorization/llm-caller.ts` to use the new Gemini client.
 
@@ -185,3 +189,4 @@ Example success log snippet:
 - Schema source: `src/lib/transactions/categorization/llm-schemas.ts`.
 
 Plan change note: initial version created for categorization-only Gemini API migration with strict schema output.
+Plan update note (2026-01-20): adjusted structured output to use `responseJsonSchema` for JSON schema compatibility and updated progress to reflect Gemini client/tests implementation.

@@ -1,90 +1,61 @@
 /** @jest-environment node */
 import { callLLM } from "./llm-caller";
 
-const mockStructuredInvoke = jest.fn();
-const mockLangchainModel = {
-  invoke: jest.fn(),
-};
-const mockLangchainModelStructured = {
-  invoke: jest.fn(),
-  withStructuredOutput: jest.fn(() => ({
-    invoke: mockStructuredInvoke,
-  })),
-};
+const mockGenerateGeminiText = jest.fn();
 
-jest.mock("@/lib/ai/langchain-gemini", () => ({
-  langchainModel: mockLangchainModel,
-  langchainModelStructured: mockLangchainModelStructured,
+jest.mock("@/lib/ai/gemini-client", () => ({
+  generateGeminiText: (...args: unknown[]) => mockGenerateGeminiText(...args),
 }));
 
 describe("LLM caller", () => {
   afterEach(() => {
-    mockLangchainModel.invoke.mockReset();
-    mockLangchainModelStructured.invoke.mockReset();
-    mockLangchainModelStructured.withStructuredOutput.mockClear();
-    mockStructuredInvoke.mockReset();
+    mockGenerateGeminiText.mockReset();
   });
 
-  test("falls back to signal-less invoke when signal is unsupported", async () => {
-    mockLangchainModel.invoke
-      .mockRejectedValueOnce(new TypeError("signal not supported"))
-      .mockResolvedValueOnce({ content: "ok" });
+  test("uses Gemini API for plain text calls", async () => {
+    mockGenerateGeminiText.mockResolvedValue("ok");
 
     const result = await callLLM("prompt");
 
     expect(result).toBe("ok");
-    expect(mockLangchainModel.invoke).toHaveBeenCalledTimes(2);
-    expect(mockLangchainModel.invoke.mock.calls[0][1]).toHaveProperty("signal");
-    expect(mockLangchainModel.invoke.mock.calls[1][1]).toBeUndefined();
+    expect(mockGenerateGeminiText).toHaveBeenCalledTimes(1);
+    expect(mockGenerateGeminiText).toHaveBeenCalledWith("prompt", {
+      schema: undefined,
+    });
   });
 
-  test("propagates abort errors as timeout messages", async () => {
-    const abortError = new Error("aborted");
-    abortError.name = "AbortError";
-    mockLangchainModel.invoke.mockRejectedValue(abortError);
+  test("passes schema when a schema name is provided", async () => {
+    mockGenerateGeminiText.mockResolvedValue('{\"categoryName\":\"X\"}');
 
-    await expect(callLLM("prompt")).rejects.toThrow(
+    const result = await callLLM("prompt", {
+      schemaName: "classificationResult",
+    });
+
+    expect(mockGenerateGeminiText).toHaveBeenCalledTimes(1);
+    const [, options] = mockGenerateGeminiText.mock.calls[0];
+    expect(options).toEqual(
+      expect.objectContaining({
+        schema: expect.any(Object),
+      })
+    );
+    expect(result).toBe('{\"categoryName\":\"X\"}');
+  });
+
+  test("times out when Gemini response exceeds the limit", async () => {
+    jest.useFakeTimers();
+    mockGenerateGeminiText.mockImplementation(
+      () => new Promise(() => undefined)
+    );
+
+    const promise = callLLM("prompt");
+    const expectation = expect(promise).rejects.toThrow(
       "Timeout: LLM levou mais de 20s"
     );
-    expect(mockLangchainModel.invoke).toHaveBeenCalledTimes(1);
-  });
+    await jest.advanceTimersByTimeAsync(20000);
 
-  test("uses structured output when a schema name is provided", async () => {
-    mockStructuredInvoke.mockResolvedValue({ categoryName: "X" });
+    await expectation;
+    expect(mockGenerateGeminiText).toHaveBeenCalledTimes(1);
 
-    const result = await callLLM("prompt", {
-      schemaName: "classificationResult",
-    });
-
-    expect(mockLangchainModelStructured.withStructuredOutput).toHaveBeenCalledTimes(
-      1
-    );
-    expect(mockLangchainModelStructured.withStructuredOutput).toHaveBeenCalledWith(
-      expect.anything(),
-      {
-        name: "classificationResult",
-        method: "functionCalling",
-      }
-    );
-    expect(mockStructuredInvoke).toHaveBeenCalledTimes(1);
-    expect(result).toBe(JSON.stringify({ categoryName: "X" }));
-  });
-
-  test("falls back to plain invoke when structured call times out", async () => {
-    const timeoutError = new Error("timeout");
-    timeoutError.name = "LLMTimeoutError";
-    mockStructuredInvoke.mockRejectedValue(timeoutError);
-    mockLangchainModel.invoke.mockResolvedValue({ content: "ok" });
-
-    const result = await callLLM("prompt", {
-      schemaName: "classificationResult",
-    });
-
-    expect(mockLangchainModelStructured.withStructuredOutput).toHaveBeenCalledTimes(
-      1
-    );
-    expect(mockStructuredInvoke).toHaveBeenCalledTimes(1);
-    expect(mockLangchainModel.invoke).toHaveBeenCalledTimes(1);
-    expect(result).toBe("ok");
+    jest.useRealTimers();
   });
 });
