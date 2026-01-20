@@ -20,7 +20,7 @@ export async function callLLM(
   prompt: string,
   options: CallLLMOptions = {}
 ): Promise<string> {
-  const HARD_TIMEOUT_MS = 12000;
+  const HARD_TIMEOUT_MS = 8000;
 
   const buildTimeoutError = (timeoutMs: number) => {
     const seconds = Math.round(timeoutMs / 1000);

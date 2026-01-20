@@ -3,8 +3,8 @@ import { inngest } from "../client";
 import { prisma } from "@/lib/prisma";
 import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
 
-const CHUNK_SIZE = 6; // Processar menos transações por vez para evitar timeout
-const TIME_BUDGET_MS = 35000; // Guardar margem maior antes do limite de 60s
+const CHUNK_SIZE = 3; // Processar menos transações por vez para evitar timeout
+const TIME_BUDGET_MS = 30000; // Guardar margem maior antes do limite de 60s
 const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
 export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execução

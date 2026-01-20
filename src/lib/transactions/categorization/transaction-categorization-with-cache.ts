@@ -275,7 +275,7 @@ export async function categorizeTransactionsBatch(
 ): Promise<CategorizationResult> {
   const { verbose = false, timeBudgetMs } = options;
   const BATCH_SIZE = 400;
-  const CONCURRENT_LIMIT = 2; // Máximo de transações processadas simultaneamente (reduz picos de latência)
+  const CONCURRENT_LIMIT = 1; // Máximo de transações processadas simultaneamente (reduz picos de latência)
   const categoryMap = new Map<string, string | null>();
   const processedTransactionIds: string[] = [];
   const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
