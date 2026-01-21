@@ -95,13 +95,15 @@ jest.mock("@prisma/client", () => {
 
 jest.mock("./account-transaction-categorization", () => ({
   accountTransactionCategorization: jest.fn(async () => ({
-    categoryName: "ACC_CAT",
+    status: "ok",
+    result: { categoryName: "ACC_CAT", confidence: 0.9, reasons: ["mock"] },
   })),
 }));
 
 jest.mock("./credit-card-transaction-categorization", () => ({
   creditCardTransactionCategorization: jest.fn(async () => ({
-    categoryName: "CC_CAT",
+    status: "ok",
+    result: { categoryName: "CC_CAT", confidence: 0.9, reasons: ["mock"] },
   })),
 }));
 

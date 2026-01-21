@@ -6,6 +6,14 @@ import {
   getPartieCnpjCpfKeyValue,
   normalizePartieCnpjCpf,
 } from "./cache-key";
+import PostHogClient from "@/lib/posthog";
+import {
+  CATEGORIZATION_EVENTS,
+  CATEGORIZATION_EVENT_PROPERTIES,
+} from "@/lib/analytics/categorization-events";
+
+const isProduction = process.env.NODE_ENV === "production";
+const posthog = isProduction ? PostHogClient() : null;
 
 /**
  * Opções de categorização
@@ -13,6 +21,8 @@ import {
 export interface CategorizationOptions {
   verbose?: boolean; // Se true, exibe logs detalhados (para script manual). Default: false (para cron)
   timeBudgetMs?: number; // Limite de tempo para processar o lote (em ms)
+  batchSize?: number; // Tamanho do batch para lookup em cache
+  concurrentLimit?: number; // Máximo de transações processadas simultaneamente
 }
 
 /**
@@ -236,7 +246,21 @@ export async function categorizeTransaction(
     );
   }
 
-  const category = result?.categoryName || null;
+  if (result?.status === "error" && posthog) {
+    posthog.capture({
+      distinctId: "server",
+      event: CATEGORIZATION_EVENTS.failed,
+      properties: {
+        [CATEGORIZATION_EVENT_PROPERTIES.sourceType]: tx.sourceType,
+        [CATEGORIZATION_EVENT_PROPERTIES.creditDebitType]:
+          tx.creditDebitType,
+        [CATEGORIZATION_EVENT_PROPERTIES.reason]: result.reason,
+      },
+    });
+  }
+
+  const category =
+    result && result.status === "ok" ? result.result.categoryName : null;
 
   // Não salvar no cache aqui - será feito em batch no final
   // Apenas retornar a categoria
@@ -274,8 +298,22 @@ export async function categorizeTransactionsBatch(
   options: CategorizationOptions = {}
 ): Promise<CategorizationResult> {
   const { verbose = false, timeBudgetMs } = options;
-  const BATCH_SIZE = 400;
-  const CONCURRENT_LIMIT = 2; // Máximo de transações processadas simultaneamente (reduz picos de latência)
+  const envBatchSize = Number.parseInt(
+    process.env.CATEGORIZATION_BATCH_SIZE ?? "",
+    10
+  );
+  const envConcurrentLimit = Number.parseInt(
+    process.env.CATEGORIZATION_CONCURRENT_LIMIT ?? "",
+    10
+  );
+  const BATCH_SIZE =
+    options.batchSize ??
+    (Number.isFinite(envBatchSize) ? envBatchSize : 400);
+  const CONCURRENT_LIMIT =
+    options.concurrentLimit ??
+    (Number.isFinite(envConcurrentLimit) ? envConcurrentLimit : 1);
+  const resolvedBatchSize = Math.max(1, BATCH_SIZE);
+  const resolvedConcurrentLimit = Math.max(1, CONCURRENT_LIMIT);
   const categoryMap = new Map<string, string | null>();
   const processedTransactionIds: string[] = [];
   const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
@@ -354,14 +392,16 @@ export async function categorizeTransactionsBatch(
   // ====================================================
 
   let timeBudgetExceeded = false;
-  for (let i = 0; i < transactions.length; i += BATCH_SIZE) {
+  for (let i = 0; i < transactions.length; i += resolvedBatchSize) {
     if (deadlineMs && Date.now() > deadlineMs) {
       timeBudgetExceeded = true;
       break;
     }
-    const batch = transactions.slice(i, i + BATCH_SIZE);
-    const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
-    const totalBatches = Math.ceil(transactions.length / BATCH_SIZE);
+    const batch = transactions.slice(i, i + resolvedBatchSize);
+    const batchNumber = Math.floor(i / resolvedBatchSize) + 1;
+    const totalBatches = Math.ceil(
+      transactions.length / resolvedBatchSize
+    );
 
     // ========== VERBOSE LOG: Cabeçalho do lote ==========
     if (verbose) {
@@ -373,12 +413,12 @@ export async function categorizeTransactionsBatch(
     // ====================================================
 
     // Processar batch em chunks menores para limitar concorrência e evitar esgotar pool de conexões
-    for (let j = 0; j < batch.length; j += CONCURRENT_LIMIT) {
+    for (let j = 0; j < batch.length; j += resolvedConcurrentLimit) {
       if (deadlineMs && Date.now() > deadlineMs) {
         timeBudgetExceeded = true;
         break;
       }
-      const chunk = batch.slice(j, j + CONCURRENT_LIMIT);
+      const chunk = batch.slice(j, j + resolvedConcurrentLimit);
       const chunkResults = await Promise.all(
         chunk.map(async tx => {
           const category = await categorizeTransaction(

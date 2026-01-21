@@ -1,8 +1,25 @@
 import { callLLM } from "./llm-caller";
 import { MCC_MAP, normalize, classifyByTransactionName } from "./utils";
-import type { CreditCardDebitIdentifier, ClassificationResult } from "../types";
+import * as Sentry from "@sentry/nextjs";
+import type {
+  CreditCardDebitIdentifier,
+  ClassificationResult,
+  CategorizationOutcome,
+} from "../types";
 import { parseJsonResponse } from "./llm-json";
 import creditCardDebitCategoriesExamples from "@/data/credit_card_debit_categories_examples.json";
+
+function captureCardCategorizationError(error: unknown, stage: string): Error {
+  const capturedError =
+    error instanceof Error ? error : new Error(String(error));
+  Sentry.captureException(capturedError, {
+    tags: {
+      "categorization.scope": "credit_card",
+      "categorization.stage": stage,
+    },
+  });
+  return capturedError;
+}
 
 /**
  * Credit Card Debit Identifier
@@ -98,7 +115,9 @@ TRANSAÇÃO:
       "🧠 CreditCardDebitIdentifier: Analyzing transaction (name, MCC, time, amount)..."
     );
 
-    const response = await callLLM(reasoningPrompt);
+    const response = await callLLM(reasoningPrompt, {
+      schemaName: "creditCardDebitIdentifier",
+    });
 
     const parsed = parseJsonResponse<CreditCardDebitIdentifier>(response);
     if (parsed) {
@@ -111,26 +130,19 @@ TRANSAÇÃO:
 
     console.error("❌ Error parsing CreditCardDebitIdentifier JSON");
     console.error("Response that failed to parse:", response);
+    const error = captureCardCategorizationError(
+      new Error("CreditCardDebitIdentifier parse failed"),
+      "creditCardDebitIdentifier.parse"
+    );
 
-    const retryPrompt = `IMPORTANTE: Responda APENAS com JSON válido no formato exato solicitado (sem markdown, sem texto extra).\n\n${reasoningPrompt}`;
-    const retryResponse = await callLLM(retryPrompt);
-    const retryParsed =
-      parseJsonResponse<CreditCardDebitIdentifier>(retryResponse);
-
-    if (retryParsed) {
-      console.log(
-        "✅ CreditCardDebitIdentifier retry parsed successfully:",
-        retryParsed
-      );
-      return retryParsed;
-    }
-
-    console.error("❌ CreditCardDebitIdentifier retry failed to parse JSON");
-    console.error("Response that failed to parse (retry):", retryResponse);
-    return undefined;
+    throw error;
   } catch (error) {
     console.error("❌ Error requesting CreditCardDebitIdentifier:", error);
-    return undefined;
+    const captured = captureCardCategorizationError(
+      error,
+      "creditCardDebitIdentifier.request"
+    );
+    throw captured;
   }
 }
 
@@ -377,7 +389,9 @@ export async function creditCardDebitClassifier(
 
     console.log(`🏷️ ${classifierName}: Classifying transaction...`);
 
-    const response = await callLLM(prompt);
+    const response = await callLLM(prompt, {
+      schemaName: "classificationResult",
+    });
 
     try {
       const parsed = parseJsonResponse<ClassificationResult>(response);
@@ -389,11 +403,19 @@ export async function creditCardDebitClassifier(
     } catch (parseError) {
       console.error("❌ Error parsing classification JSON:", parseError);
       console.error("Response that failed to parse:", response);
-      return undefined;
+      const captured = captureCardCategorizationError(
+        parseError,
+        "creditCardDebitClassifier.parse"
+      );
+      throw captured;
     }
   } catch (error) {
     console.error("❌ Error classifying card debit:", error);
-    return undefined;
+    const captured = captureCardCategorizationError(
+      error,
+      "creditCardDebitClassifier"
+    );
+    throw captured;
   }
 }
 
@@ -404,7 +426,7 @@ export async function creditCardDebitClassifier(
 export async function creditCardCreditClassifier(
   transactionName: string,
   transactionType: string
-): Promise<ClassificationResult | undefined> {
+): Promise<ClassificationResult> {
   try {
     const normalizedTransactionType = normalize(transactionType);
 
@@ -449,6 +471,7 @@ export async function creditCardCreditClassifier(
     };
   } catch (error) {
     console.error("❌ Error classifying card credit:", error);
+    captureCardCategorizationError(error, "creditCardCreditClassifier");
     return {
       categoryName: "Outros",
       confidence: 0.3,
@@ -468,7 +491,7 @@ export async function creditCardTransactionCategorization(
   mcc: number | null,
   creditDebitType: string,
   transactionType?: string
-): Promise<ClassificationResult | undefined> {
+): Promise<CategorizationOutcome> {
   try {
     // Verificar se é transação de CRÉDITO (entrada) ou DÉBITO (saída)
     if (creditDebitType === "CREDITO") {
@@ -477,10 +500,11 @@ export async function creditCardTransactionCategorization(
       // pois são categorizadas diretamente com base em regras determinísticas e palavras-chave
       console.log("💳 Categorizing CREDIT card transaction...");
 
-      return await creditCardCreditClassifier(
+      const result = await creditCardCreditClassifier(
         transactionName,
         transactionType || ""
       );
+      return { status: "ok", result };
     }
 
     // DÉBITO: Compras normais no cartão
@@ -497,7 +521,11 @@ export async function creditCardTransactionCategorization(
       console.error(
         "❌ CreditCardDebitIdentifier did not return a valid summary"
       );
-      return undefined;
+      const error = captureCardCategorizationError(
+        new Error("CreditCardDebitIdentifier did not return a valid summary"),
+        "creditCardTransactionCategorization.identifier"
+      );
+      return { status: "error", error, reason: "missing_summary" };
     }
 
     // 2. Depois, classificar usando creditCardDebitClassifier
@@ -506,9 +534,21 @@ export async function creditCardTransactionCategorization(
       transactionName
     );
 
-    return classificationResult;
+    if (!classificationResult) {
+      const error = captureCardCategorizationError(
+        new Error("CreditCardDebitClassifier did not return a valid result"),
+        "creditCardTransactionCategorization.classifier"
+      );
+      return { status: "error", error, reason: "missing_classification" };
+    }
+
+    return { status: "ok", result: classificationResult };
   } catch (error) {
     console.error("❌ Error categorizing transaction:", error);
-    return undefined;
+    const captured = captureCardCategorizationError(
+      error,
+      "creditCardTransactionCategorization"
+    );
+    return { status: "error", error: captured, reason: "unexpected_error" };
   }
 }

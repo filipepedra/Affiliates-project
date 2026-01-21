@@ -175,7 +175,10 @@ export default function TesteCategorizadorPage() {
               transaction.creditDebitType || "DEBITO",
               transaction.transactionType
             );
-          transaction.classificationResult = classificationResult;
+          transaction.classificationResult =
+            classificationResult.status === "ok"
+              ? classificationResult.result
+              : undefined;
 
           // Definir tipo do classificador baseado no creditDebitType e nome
           if (transaction.creditDebitType === "CREDITO") {
@@ -211,10 +214,11 @@ export default function TesteCategorizadorPage() {
           );
 
           // Armazenar resultado da classificação
-          transaction.classificationResult = result;
+          transaction.classificationResult =
+            result.status === "ok" ? result.result : undefined;
 
           // Definir tipo do classifier baseado no creditDebitType
-          if (result) {
+          if (result.status === "ok") {
             transaction.classifierType =
               transaction.creditDebitType === "CREDITO"
                 ? "AccountCreditClassifier"

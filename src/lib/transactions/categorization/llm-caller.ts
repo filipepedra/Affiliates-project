@@ -10,18 +10,68 @@
  * - Cron jobs
  * - Scripts
  */
-export async function callLLM(prompt: string): Promise<string> {
+import type { ZodTypeAny } from "zod";
+import type { CategorizationSchemaName } from "./llm-schemas";
+
+type CallLLMOptions = {
+  schemaName?: CategorizationSchemaName;
+};
+
+const buildTimeoutError = (timeoutMs: number) => {
+  const seconds = Math.round(timeoutMs / 1000);
+  const error = new Error(`Timeout: LLM levou mais de ${seconds}s`);
+  error.name = "LLMTimeoutError";
+  return error;
+};
+
+const withHardTimeout = async <T>(
+  fn: () => Promise<T>,
+  timeoutMs: number,
+  onTimeout?: () => void
+): Promise<T> => {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      if (onTimeout) {
+        onTimeout();
+      }
+      reject(buildTimeoutError(timeoutMs));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([fn(), timeoutPromise]);
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+  }
+};
+
+export async function callLLM(
+  prompt: string,
+  options: CallLLMOptions = {}
+): Promise<string> {
+  const HARD_TIMEOUT_MS = 20000;
+
   try {
     // Detect if we're in a browser environment
     if (typeof window !== "undefined") {
       // Client-side: use fetch to call API endpoint
       console.log("🌐 LLM Caller: Usando fetch (client-side)");
 
-      const res = await fetch("/api/categorize-transaction", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
-      });
+      const controller = new AbortController();
+      const res = await withHardTimeout(
+        () =>
+          fetch("/api/categorize-transaction", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt, schemaName: options.schemaName }),
+            signal: controller.signal,
+          }),
+        HARD_TIMEOUT_MS,
+        () => controller.abort()
+      );
 
       if (!res.ok) {
         throw new Error(
@@ -37,55 +87,58 @@ export async function callLLM(prompt: string): Promise<string> {
 
       return data.response;
     } else {
-      // Server-side: call langchainModel directly
-      console.log("🖥️ LLM Caller: Usando langchainModel direto (server-side)");
+      // Server-side: call Gemini API directly
+      console.log("🖥️ LLM Caller: Usando Gemini API direto (server-side)");
 
       // Dynamic import to avoid client-side execution
-      const { langchainModel } = await import("@/lib/ai/langchain-gemini");
+      const { generateGeminiText } = await import("@/lib/ai/gemini-client");
+      const schemaName = options.schemaName;
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
-
-      type LangChainInvokeable = {
-        invoke: (
-          input: string,
-          options?: { signal?: AbortSignal }
-        ) => Promise<{ content?: unknown }>;
-      };
-
-      const maybeInvokeable = langchainModel;
-      if (
-        typeof maybeInvokeable !== "object" ||
-        maybeInvokeable === null ||
-        typeof (maybeInvokeable as LangChainInvokeable).invoke !== "function"
-      ) {
-        throw new Error("LangChain model does not expose an invoke() method");
-      }
-
-      const invokeable = maybeInvokeable as LangChainInvokeable;
-      const invokeFn = invokeable.invoke.bind(invokeable);
-
-      let response;
-      try {
-        response = await invokeFn(prompt, { signal: controller.signal });
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
-          throw new Error("Timeout: LLM levou mais de 15s");
+      let schema: unknown;
+      let zodSchema: ZodTypeAny | null = null;
+      if (schemaName) {
+        const { categorizationSchemas } = await import("./llm-schemas");
+        zodSchema = categorizationSchemas[schemaName];
+        if (!zodSchema) {
+          throw new Error(`Unknown LLM schema: ${schemaName}`);
         }
-        if (error instanceof TypeError) {
-          response = await invokeFn(prompt);
-        } else {
-          throw error;
+        const { zodToJsonSchema } = await import("zod-to-json-schema");
+        schema = zodToJsonSchema(zodSchema, {
+          target: "openApi3",
+          $refStrategy: "none",
+        });
+      }
+
+      const response = await withHardTimeout(
+        () =>
+          generateGeminiText(prompt, {
+            schema,
+          }),
+        HARD_TIMEOUT_MS
+      );
+
+      if (typeof response === "string") {
+        if (zodSchema) {
+          const { parseJsonResponse } = await import("./llm-json");
+          const parsedResponse = parseJsonResponse<unknown>(response);
+          if (!parsedResponse) {
+            throw new Error("Gemini response is not valid JSON");
+          }
+          try {
+            zodSchema.parse(parsedResponse);
+          } catch (validationError) {
+            console.error(
+              "❌ LLM Caller: Schema validation failed:",
+              validationError
+            );
+            throw new Error("Gemini response failed schema validation");
+          }
         }
-      } finally {
-        clearTimeout(timeoutId);
+
+        return response;
       }
 
-      if (!response || typeof response.content !== "string") {
-        throw new Error("LangChain model returned empty response");
-      }
-
-      return response.content;
+      throw new Error("Gemini API retornou resposta vazia");
     }
   } catch (error) {
     console.error("❌ LLM Caller: Error calling LLM:", error);

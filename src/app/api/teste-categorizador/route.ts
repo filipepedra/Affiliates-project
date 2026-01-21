@@ -1,4 +1,5 @@
 import {
+  GEMINI_MODEL,
   langchainModel,
   validateLangChainGeminiConfig,
 } from "@/lib/ai/langchain-gemini";
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
     return Response.json({
       success: true,
       response: response.content,
-      model: "gemini-2.5-pro",
+      model: GEMINI_MODEL,
       framework: "langchain",
     });
   } catch (error) {

@@ -1,7 +1,30 @@
+import { generateGeminiText } from "@/lib/ai/gemini-client";
 import {
-  langchainModel,
+  GEMINI_MODEL,
+  GEMINI_STRUCTURED_MODEL,
   validateLangChainGeminiConfig,
 } from "@/lib/ai/langchain-gemini";
+import {
+  categorizationSchemas,
+  type CategorizationSchemaName,
+} from "@/lib/transactions/categorization/llm-schemas";
+import { zodToJsonSchema } from "zod-to-json-schema";
+
+function getResponseText(response: unknown): string {
+  if (typeof response === "string") {
+    return response;
+  }
+
+  if (response && typeof response === "object") {
+    const content = (response as { content?: unknown }).content;
+    if (typeof content === "string") {
+      return content;
+    }
+    return JSON.stringify(response);
+  }
+
+  return "";
+}
 
 /**
  * POST /api/categorize-transaction
@@ -27,7 +50,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const { prompt } = await request.json();
+    const { prompt, schemaName } = (await request.json()) as {
+      prompt?: string;
+      schemaName?: CategorizationSchemaName;
+    };
 
     if (!prompt) {
       return Response.json(
@@ -39,17 +65,37 @@ export async function POST(request: Request) {
       );
     }
 
+    if (schemaName && !(schemaName in categorizationSchemas)) {
+      return Response.json(
+        {
+          success: false,
+          error: "Schema inválido",
+        },
+        { status: 400 }
+      );
+    }
+
     console.log("🤖 Categorize Transaction API: Processing categorization...");
 
-    const response = await langchainModel.invoke(prompt);
+    let schema: unknown;
+    if (schemaName) {
+      const zodSchema = categorizationSchemas[schemaName];
+      schema = zodToJsonSchema(zodSchema, {
+        target: "openApi3",
+        $refStrategy: "none",
+      });
+    }
+
+    const response = await generateGeminiText(prompt, { schema });
+    const responseText = getResponseText(response);
 
     console.log("✅ Categorize Transaction API: LLM response received");
 
     return Response.json({
       success: true,
-      response: response.content,
-      model: "gemini-2.5-pro",
-      framework: "langchain",
+      response: responseText,
+      model: schemaName ? GEMINI_STRUCTURED_MODEL : GEMINI_MODEL,
+      framework: "gemini",
     });
   } catch (error) {
     console.error("❌ Categorize Transaction API: Error:", error);
