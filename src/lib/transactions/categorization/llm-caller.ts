@@ -10,6 +10,7 @@
  * - Cron jobs
  * - Scripts
  */
+import type { ZodTypeAny } from "zod";
 import type { CategorizationSchemaName } from "./llm-schemas";
 
 type CallLLMOptions = {
@@ -94,9 +95,10 @@ export async function callLLM(
       const schemaName = options.schemaName;
 
       let schema: unknown;
+      let zodSchema: ZodTypeAny | null = null;
       if (schemaName) {
         const { categorizationSchemas } = await import("./llm-schemas");
-        const zodSchema = categorizationSchemas[schemaName];
+        zodSchema = categorizationSchemas[schemaName];
         if (!zodSchema) {
           throw new Error(`Unknown LLM schema: ${schemaName}`);
         }
@@ -116,6 +118,23 @@ export async function callLLM(
       );
 
       if (typeof response === "string") {
+        if (zodSchema) {
+          const { parseJsonResponse } = await import("./llm-json");
+          const parsedResponse = parseJsonResponse<unknown>(response);
+          if (!parsedResponse) {
+            throw new Error("Gemini response is not valid JSON");
+          }
+          try {
+            zodSchema.parse(parsedResponse);
+          } catch (validationError) {
+            console.error(
+              "❌ LLM Caller: Schema validation failed:",
+              validationError
+            );
+            throw new Error("Gemini response failed schema validation");
+          }
+        }
+
         return response;
       }
 

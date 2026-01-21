@@ -25,7 +25,12 @@ describe("LLM caller", () => {
   });
 
   test("passes schema when a schema name is provided", async () => {
-    mockGenerateGeminiText.mockResolvedValue('{"categoryName":"X"}');
+    const payload = {
+      categoryName: "X",
+      confidence: 0.72,
+      reasons: ["match"],
+    };
+    mockGenerateGeminiText.mockResolvedValue(JSON.stringify(payload));
 
     const result = await callLLM("prompt", {
       schemaName: "classificationResult",
@@ -38,7 +43,7 @@ describe("LLM caller", () => {
         schema: expect.any(Object),
       })
     );
-    expect(result).toBe('{"categoryName":"X"}');
+    expect(result).toBe(JSON.stringify(payload));
   });
 
   test("times out when Gemini response exceeds the limit", async () => {

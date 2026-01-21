@@ -95,7 +95,7 @@ export async function POST(request: Request) {
       success: true,
       response: responseText,
       model: schemaName ? GEMINI_STRUCTURED_MODEL : GEMINI_MODEL,
-      framework: "langchain",
+      framework: "gemini",
     });
   } catch (error) {
     console.error("❌ Categorize Transaction API: Error:", error);
