@@ -138,19 +138,19 @@ TRANSAÇÃO DE CONTA:
         parseError
       );
       console.error("Response that failed to parse:", response);
-      captureAccountCategorizationError(
+      const captured = captureAccountCategorizationError(
         parseError,
         "accountDebitIdentifierGeneric.parse"
       );
-      return undefined;
+      throw captured;
     }
   } catch (error) {
     console.error("❌ Error requesting AccountDebitIdentifierGeneric:", error);
-    captureAccountCategorizationError(
+    const captured = captureAccountCategorizationError(
       error,
       "accountDebitIdentifierGeneric.request"
     );
-    return undefined;
+    throw captured;
   }
 }
 
@@ -253,19 +253,19 @@ ${empresaDataFormatted}`;
         parseError
       );
       console.error("Response that failed to parse:", response);
-      captureAccountCategorizationError(
+      const captured = captureAccountCategorizationError(
         parseError,
         "accountDebitIdentifierPJ.parse"
       );
-      return undefined;
+      throw captured;
     }
   } catch (error) {
     console.error("❌ Error requesting AccountDebitIdentifierPJ:", error);
-    captureAccountCategorizationError(
+    const captured = captureAccountCategorizationError(
       error,
       "accountDebitIdentifierPJ.request"
     );
-    return undefined;
+    throw captured;
   }
 }
 
@@ -361,19 +361,19 @@ TRANSAÇÃO DE CRÉDITO:
         parseError
       );
       console.error("Response that failed to parse:", response);
-      captureAccountCategorizationError(
+      const captured = captureAccountCategorizationError(
         parseError,
         "accountCreditIdentifierGeneric.parse"
       );
-      return undefined;
+      throw captured;
     }
   } catch (error) {
     console.error("❌ Error requesting AccountCreditIdentifierGeneric:", error);
-    captureAccountCategorizationError(
+    const captured = captureAccountCategorizationError(
       error,
       "accountCreditIdentifierGeneric.request"
     );
-    return undefined;
+    throw captured;
   }
 }
 
@@ -481,19 +481,19 @@ ${empresaDataFormatted}`;
         parseError
       );
       console.error("Response that failed to parse:", response);
-      captureAccountCategorizationError(
+      const captured = captureAccountCategorizationError(
         parseError,
         "accountCreditIdentifierPJ.parse"
       );
-      return undefined;
+      throw captured;
     }
   } catch (error) {
     console.error("❌ Error requesting AccountCreditIdentifierPJ:", error);
-    captureAccountCategorizationError(
+    const captured = captureAccountCategorizationError(
       error,
       "accountCreditIdentifierPJ.request"
     );
-    return undefined;
+    throw captured;
   }
 }
 
@@ -569,8 +569,11 @@ async function accountDebitIdentifier(
     }
   } catch (error) {
     console.error("❌ Error in accountDebitIdentifier:", error);
-    captureAccountCategorizationError(error, "accountDebitIdentifier");
-    return undefined;
+    const captured = captureAccountCategorizationError(
+      error,
+      "accountDebitIdentifier"
+    );
+    throw captured;
   }
 }
 
@@ -651,8 +654,11 @@ async function accountCreditIdentifier(
     }
   } catch (error) {
     console.error("❌ Error in accountCreditIdentifier:", error);
-    captureAccountCategorizationError(error, "accountCreditIdentifier");
-    return undefined;
+    const captured = captureAccountCategorizationError(
+      error,
+      "accountCreditIdentifier"
+    );
+    throw captured;
   }
 }
 
@@ -739,16 +745,19 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
         parseError
       );
       console.error("Response that failed to parse:", response);
-      captureAccountCategorizationError(
+      const captured = captureAccountCategorizationError(
         parseError,
         "accountDebitClassifier.parse"
       );
-      return undefined;
+      throw captured;
     }
   } catch (error) {
     console.error("❌ Error classifying debit transaction:", error);
-    captureAccountCategorizationError(error, "accountDebitClassifier");
-    return undefined;
+    const captured = captureAccountCategorizationError(
+      error,
+      "accountDebitClassifier"
+    );
+    throw captured;
   }
 }
 
@@ -839,16 +848,19 @@ CLASSIFIQUE A IDENTIFICAÇÃO ACIMA:`;
         parseError
       );
       console.error("Response that failed to parse:", response);
-      captureAccountCategorizationError(
+      const captured = captureAccountCategorizationError(
         parseError,
         "accountCreditClassifier.parse"
       );
-      return undefined;
+      throw captured;
     }
   } catch (error) {
     console.error("❌ Error classifying credit transaction:", error);
-    captureAccountCategorizationError(error, "accountCreditClassifier");
-    return undefined;
+    const captured = captureAccountCategorizationError(
+      error,
+      "accountCreditClassifier"
+    );
+    throw captured;
   }
 }
 
@@ -946,8 +958,11 @@ export async function accountIdentifier(
     }
   } catch (error) {
     console.error("❌ AccountIdentifier: Error processing transaction:", error);
-    captureAccountCategorizationError(error, "accountIdentifier");
-    return { result: undefined, type: "unknown" };
+    const captured = captureAccountCategorizationError(
+      error,
+      "accountIdentifier"
+    );
+    throw captured;
   }
 }
 
@@ -977,8 +992,11 @@ export async function accountClassifier(
     }
   } catch (error) {
     console.error("❌ AccountClassifier: Error classifying:", error);
-    captureAccountCategorizationError(error, "accountClassifier");
-    return { result: undefined, type: "unknown" };
+    const captured = captureAccountCategorizationError(
+      error,
+      "accountClassifier"
+    );
+    throw captured;
   }
 }
 

@@ -130,19 +130,19 @@ TRANSAÇÃO:
 
     console.error("❌ Error parsing CreditCardDebitIdentifier JSON");
     console.error("Response that failed to parse:", response);
-    captureCardCategorizationError(
+    const error = captureCardCategorizationError(
       new Error("CreditCardDebitIdentifier parse failed"),
       "creditCardDebitIdentifier.parse"
     );
 
-    return undefined;
+    throw error;
   } catch (error) {
     console.error("❌ Error requesting CreditCardDebitIdentifier:", error);
-    captureCardCategorizationError(
+    const captured = captureCardCategorizationError(
       error,
       "creditCardDebitIdentifier.request"
     );
-    return undefined;
+    throw captured;
   }
 }
 
@@ -403,16 +403,19 @@ export async function creditCardDebitClassifier(
     } catch (parseError) {
       console.error("❌ Error parsing classification JSON:", parseError);
       console.error("Response that failed to parse:", response);
-      captureCardCategorizationError(
+      const captured = captureCardCategorizationError(
         parseError,
         "creditCardDebitClassifier.parse"
       );
-      return undefined;
+      throw captured;
     }
   } catch (error) {
     console.error("❌ Error classifying card debit:", error);
-    captureCardCategorizationError(error, "creditCardDebitClassifier");
-    return undefined;
+    const captured = captureCardCategorizationError(
+      error,
+      "creditCardDebitClassifier"
+    );
+    throw captured;
   }
 }
 
