@@ -16,42 +16,42 @@ type CallLLMOptions = {
   schemaName?: CategorizationSchemaName;
 };
 
+const buildTimeoutError = (timeoutMs: number) => {
+  const seconds = Math.round(timeoutMs / 1000);
+  const error = new Error(`Timeout: LLM levou mais de ${seconds}s`);
+  error.name = "LLMTimeoutError";
+  return error;
+};
+
+const withHardTimeout = async <T>(
+  fn: () => Promise<T>,
+  timeoutMs: number,
+  onTimeout?: () => void
+): Promise<T> => {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      if (onTimeout) {
+        onTimeout();
+      }
+      reject(buildTimeoutError(timeoutMs));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([fn(), timeoutPromise]);
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+  }
+};
+
 export async function callLLM(
   prompt: string,
   options: CallLLMOptions = {}
 ): Promise<string> {
   const HARD_TIMEOUT_MS = 20000;
-
-  const buildTimeoutError = (timeoutMs: number) => {
-    const seconds = Math.round(timeoutMs / 1000);
-    const error = new Error(`Timeout: LLM levou mais de ${seconds}s`);
-    error.name = "LLMTimeoutError";
-    return error;
-  };
-
-  const withHardTimeout = async <T>(
-    fn: () => Promise<T>,
-    timeoutMs: number,
-    onTimeout?: () => void
-  ): Promise<T> => {
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(() => {
-        if (onTimeout) {
-          onTimeout();
-        }
-        reject(buildTimeoutError(timeoutMs));
-      }, timeoutMs);
-    });
-
-    try {
-      return await Promise.race([fn(), timeoutPromise]);
-    } finally {
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
-    }
-  };
 
   try {
     // Detect if we're in a browser environment

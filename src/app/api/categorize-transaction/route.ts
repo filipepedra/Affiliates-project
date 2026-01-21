@@ -1,14 +1,30 @@
+import { generateGeminiText } from "@/lib/ai/gemini-client";
 import {
   GEMINI_MODEL,
   GEMINI_STRUCTURED_MODEL,
-  langchainModel,
-  langchainModelStructured,
   validateLangChainGeminiConfig,
 } from "@/lib/ai/langchain-gemini";
 import {
   categorizationSchemas,
   type CategorizationSchemaName,
 } from "@/lib/transactions/categorization/llm-schemas";
+import { zodToJsonSchema } from "zod-to-json-schema";
+
+function getResponseText(response: unknown): string {
+  if (typeof response === "string") {
+    return response;
+  }
+
+  if (response && typeof response === "object") {
+    const content = (response as { content?: unknown }).content;
+    if (typeof content === "string") {
+      return content;
+    }
+    return JSON.stringify(response);
+  }
+
+  return "";
+}
 
 /**
  * POST /api/categorize-transaction
@@ -61,25 +77,17 @@ export async function POST(request: Request) {
 
     console.log("🤖 Categorize Transaction API: Processing categorization...");
 
-    const modelToInvoke = schemaName
-      ? langchainModelStructured.withStructuredOutput(
-          categorizationSchemas[schemaName],
-          {
-            name: schemaName,
-            method: "functionCalling",
-          }
-        )
-      : langchainModel;
+    let schema: unknown;
+    if (schemaName) {
+      const zodSchema = categorizationSchemas[schemaName];
+      schema = zodToJsonSchema(zodSchema, {
+        target: "openApi3",
+        $refStrategy: "none",
+      });
+    }
 
-    const response = await modelToInvoke.invoke(prompt);
-    const responseText =
-      typeof response === "string"
-        ? response
-        : response && typeof response === "object"
-          ? typeof (response as { content?: unknown }).content === "string"
-            ? (response as { content: string }).content
-            : JSON.stringify(response)
-          : "";
+    const response = await generateGeminiText(prompt, { schema });
+    const responseText = getResponseText(response);
 
     console.log("✅ Categorize Transaction API: LLM response received");
 
