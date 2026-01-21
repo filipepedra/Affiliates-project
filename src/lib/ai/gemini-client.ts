@@ -54,6 +54,20 @@ function getClient(): GoogleGenAI {
   return client;
 }
 
+type GeminiTextResponse = {
+  text: string;
+};
+
+function isGeminiTextResponse(value: unknown): value is GeminiTextResponse {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  return (
+    "text" in value && typeof (value as { text?: unknown }).text === "string"
+  );
+}
+
 export async function generateGeminiText(
   prompt: string,
   options: GenerateGeminiTextOptions = {}
@@ -93,7 +107,7 @@ export async function generateGeminiText(
     `✅ Gemini client: model=${modelName} apiVersion=${apiVersion} schema=${usesSchema} durationMs=${durationMs}`
   );
 
-  if (typeof response.text !== "string") {
+  if (!isGeminiTextResponse(response)) {
     throw new Error("Gemini API retornou resposta vazia");
   }
 

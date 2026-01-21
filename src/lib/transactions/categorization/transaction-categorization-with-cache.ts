@@ -6,6 +6,14 @@ import {
   getPartieCnpjCpfKeyValue,
   normalizePartieCnpjCpf,
 } from "./cache-key";
+import PostHogClient from "@/lib/posthog";
+import {
+  CATEGORIZATION_EVENTS,
+  CATEGORIZATION_EVENT_PROPERTIES,
+} from "@/lib/analytics/categorization-events";
+
+const isProduction = process.env.NODE_ENV === "production";
+const posthog = isProduction ? PostHogClient() : null;
 
 /**
  * Opções de categorização
@@ -236,7 +244,21 @@ export async function categorizeTransaction(
     );
   }
 
-  const category = result?.categoryName || null;
+  if (result?.status === "error" && posthog) {
+    posthog.capture({
+      distinctId: "server",
+      event: CATEGORIZATION_EVENTS.failed,
+      properties: {
+        [CATEGORIZATION_EVENT_PROPERTIES.sourceType]: tx.sourceType,
+        [CATEGORIZATION_EVENT_PROPERTIES.creditDebitType]:
+          tx.creditDebitType,
+        [CATEGORIZATION_EVENT_PROPERTIES.reason]: result.reason,
+      },
+    });
+  }
+
+  const category =
+    result && result.status === "ok" ? result.result.categoryName : null;
 
   // Não salvar no cache aqui - será feito em batch no final
   // Apenas retornar a categoria

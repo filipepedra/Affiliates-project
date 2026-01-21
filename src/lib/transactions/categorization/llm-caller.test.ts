@@ -46,6 +46,24 @@ describe("LLM caller", () => {
     expect(result).toBe(JSON.stringify(payload));
   });
 
+  test("throws when response is not valid JSON with schema", async () => {
+    mockGenerateGeminiText.mockResolvedValue("not-json");
+
+    await expect(
+      callLLM("prompt", { schemaName: "classificationResult" })
+    ).rejects.toThrow("Gemini response is not valid JSON");
+  });
+
+  test("throws when response fails schema validation", async () => {
+    mockGenerateGeminiText.mockResolvedValue(
+      JSON.stringify({ categoryName: "X" })
+    );
+
+    await expect(
+      callLLM("prompt", { schemaName: "classificationResult" })
+    ).rejects.toThrow("Gemini response failed schema validation");
+  });
+
   test("times out when Gemini response exceeds the limit", async () => {
     jest.useFakeTimers();
     mockGenerateGeminiText.mockImplementation(
