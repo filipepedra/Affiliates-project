@@ -186,6 +186,14 @@ Cursor updates:
 - `lastTransactionSync` always updates on success.
 - `lastTransactionUpdate` only advances if newer transactions arrived and `shouldAdvanceCursor` approves.
 
+Bill ID reconciliation:
+
+- After syncing credit card transactions, the pipeline reconciles missing `billId` values for existing rows.
+- It uses `billIdPlaceholder` (stored from Open Finance responses) and the current set of bills in the database to fill only rows where `billId` is still null.
+- This is idempotent and only touches bill ID fields; it avoids overwriting other transaction data.
+- After new bills are synced, the pipeline fetches bill transactions for those new bills and reconciles missing `billId` values by matching on `transactionId`, even when `billIdPlaceholder` is null.
+- This uses the bill-transactions endpoint (historical quota), so it is scoped to newly created bills to limit usage.
+
 ### Stage 9: unified
 
 - Generates unified transactions without categories (`syncNewUnifiedTransactionsWithoutCategories`).

@@ -2,6 +2,7 @@ import {
   syncAccountDetailsForUser,
   syncAccountTransactions,
   syncCreditCardDetailsForUser,
+  reconcileCreditCardBillTransactions,
   syncCreditCardTransactions,
 } from "./sync-steps";
 
@@ -26,6 +27,7 @@ jest.mock("@/lib/prisma", () => ({
     creditCardTransaction: {
       findMany: jest.fn(),
       upsert: jest.fn(),
+      updateMany: jest.fn(),
     },
     creditCardBill: {
       findMany: jest.fn(),
@@ -45,7 +47,9 @@ jest.mock("@/open-finance/api", () => ({
   creditCardsApi: {
     getAllCreditCards: jest.fn(),
     getCreditCardById: jest.fn(),
+    getBills: jest.fn(),
     getCurrentTransactions: jest.fn(),
+    getBillTransactions: jest.fn(),
     getAllTransactions: jest.fn(),
   },
 }));
@@ -369,6 +373,7 @@ describe("sync-steps credit card transactions pagination", () => {
     jest.clearAllMocks();
     prisma.creditCardBill.findMany.mockResolvedValue([]);
     prisma.creditCardTransaction.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
     prisma.creditCard.update.mockResolvedValue({});
   });
 
@@ -414,5 +419,102 @@ describe("sync-steps credit card transactions pagination", () => {
     expect(result.failed).toBe(1);
     expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(100);
     expect(prisma.creditCard.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("sync-steps credit card bill reconciliation", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.creditCardBill.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
+    prisma.creditCard.update.mockResolvedValue({});
+    creditCardsApi.getBillTransactions.mockResolvedValue([]);
+    creditCardsApi.getAllTransactions.mockResolvedValue({
+      data: [],
+      links: {},
+    });
+  });
+
+  it("reconciles billId using stored placeholders when bills are now present", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [],
+      links: {},
+    });
+    prisma.creditCardTransaction.findMany.mockResolvedValueOnce([
+      { transactionId: "tx-1", billIdPlaceholder: "bill-1" },
+    ]);
+    prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
+      count: 1,
+    });
+    prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
+      count: 0,
+    });
+
+    const result = await syncCreditCardTransactions([
+      {
+        creditCardAccountId: "card-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: null,
+        lastTransactionSync: new Date(),
+        userId: "user-1",
+        billIds: ["bill-1"],
+      },
+    ]);
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          transactionId: "tx-1",
+          creditCardAccountId: "card-1",
+          userId: "user-1",
+          billId: null,
+        }),
+        data: { billId: "bill-1" },
+      })
+    );
+  });
+});
+
+describe("sync-steps bill-transactions reconciliation", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
+  });
+
+  it("reconciles billId from bill transactions even when placeholder is null", async () => {
+    creditCardsApi.getBillTransactions.mockResolvedValueOnce([
+      { transactionId: "tx-10", billId: "bill-10" },
+    ]);
+    prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
+      count: 1,
+    });
+
+    const result = await reconcileCreditCardBillTransactions(
+      [
+        {
+          creditCardAccountId: "card-10",
+          consentId: "consent-10",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+          userId: "user-10",
+          billIds: [],
+        },
+      ],
+      new Map([["card-10", ["bill-10"]]])
+    );
+
+    expect(result.reconciledBillIds).toBe(1);
+    expect(prisma.creditCardTransaction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          transactionId: "tx-10",
+          creditCardAccountId: "card-10",
+          userId: "user-10",
+          billId: null,
+        }),
+        data: { billId: "bill-10" },
+      })
+    );
   });
 });

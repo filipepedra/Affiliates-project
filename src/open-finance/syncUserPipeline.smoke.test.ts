@@ -31,7 +31,12 @@ jest.mock("@/open-finance/sync-steps", () => ({
   syncCreditCardDetailsForUser: jest
     .fn()
     .mockResolvedValue({ creditCards: [], synced: 0 }),
-  syncCreditCardBills: jest.fn().mockResolvedValue({ synced: 0 }),
+  syncCreditCardBills: jest
+    .fn()
+    .mockResolvedValue({ synced: 0, newBillIdsByCard: new Map() }),
+  reconcileCreditCardBillTransactions: jest
+    .fn()
+    .mockResolvedValue({ reconciledBillIds: 0, reconciledBillPlaceholders: 0 }),
   syncCreditCardLimits: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
   syncCreditCardTransactions: jest
     .fn()
