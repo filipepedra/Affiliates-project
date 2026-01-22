@@ -2,7 +2,7 @@
   "title": "Codex Macros (Warp only)",
   "rules": [
     {
-      "description": "Warp only — ⌘⇧1 → / enter 3 1",
+      "description": "Warp only — ⌘⇧1 → / enter 4 1",
       "manipulators": [
         {
           "type": "basic",
@@ -25,7 +25,7 @@
             { "key_code": "slash" },
             { "key_code": "m" },
             { "key_code": "return_or_enter" },
-            { "key_code": "3" },
+            { "key_code": "4" },
             { "key_code": "1" },
             { "key_code": "delete_or_backspace" }
           ]
