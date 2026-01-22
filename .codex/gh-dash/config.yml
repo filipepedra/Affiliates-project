@@ -14,6 +14,8 @@ issuesSections:
       filters: is:open label:sync
     - title: PFM
       filters: is:open label:pfm
+    - title: Couples
+      filters: is:open label:couples
     - title: Dev
       filters: is:open label:dev
     - title: All
