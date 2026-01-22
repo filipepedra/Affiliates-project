@@ -6,7 +6,7 @@ prSections:
     - title: Involved
       filters: is:open involves:@me -author:@me
 issuesSections:
-    - title: Ready
+    - title: Todo
       filters: is:open assignee:@me
     - title: V1
       filters: is:open milestone:v1
@@ -14,9 +14,9 @@ issuesSections:
       filters: is:open label:sync
     - title: PFM
       filters: is:open label:pfm
-    - title: AI Coding
-      filters: is:open label:"ai coding""
-    - title: all
+    - title: Dev
+      filters: is:open label:dev
+    - title: All
       filters: is:open
 notificationsSections:
     - title: All
@@ -41,7 +41,7 @@ repo:
 defaults:
     preview:
         open: true
-        width: 70
+        width: 65
     prsLimit: 20
     prApproveComment: LGTM
     issuesLimit: 20
