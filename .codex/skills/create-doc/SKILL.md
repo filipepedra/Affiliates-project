@@ -20,6 +20,7 @@ metadata:
 - Use web-search if external standards, protocols, or public APIs are required
 - If something is unclear or missing, state it explicitly
 - Read the repository files necessary to document <CONTEXT>
+- The documentation must be in english
 
 ## Output Rules
 - Write in a simple, didactic, and clear way
