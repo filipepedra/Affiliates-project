@@ -37,24 +37,22 @@ gh issue view <number> --json body --jq .body
 
 #### Commands (example)
 
-1) Create the issue with title, labels, milestone, and associate to the project:
+Create the issue, attach it to the project, and set status to Backlog in one flow:
 
 ```bash
-gh issue create --title "<title>" --label "<label1>" --label "<label2>" --milestone "<milestone>" --project "teller"
-```
+# 1. Create the issue and capture the URL
+ISSUE_URL=$(gh issue create --title "<title>" --label "<label1>" --label "<label2>" --milestone "<milestone>" --project "teller" --json url --jq .url)
 
-2) Set the project item status to Backlog:
-
-```bash
-# 1. Find the project item associated with the issue
-ISSUE_URL="<issue-url>"
+# 2. Resolve project + item
 PROJECT_ID=$(gh project list --owner thomaspmach --format json --jq '.projects[] | select(.title=="teller") | .id')
 ITEM_ID=$(gh project item-list "$PROJECT_ID" --format json --jq '.items[] | select(.content.url=="'"$ISSUE_URL"'") | .id')
 
-# 2. Update the Status field to Backlog
-FIELD_ID=$(gh project field-list "$PROJECT_ID" --format json --jq '.fields[] | select(.name=="Status") | .id')
-OPTION_ID=$(gh project field-list "$PROJECT_ID" --format json --jq '.fields[] | select(.name=="Status") | .options[] | select(.name=="Backlog") | .id')
+# 3. Resolve Status field + Backlog option (single API call)
+FIELDS_JSON=$(gh project field-list "$PROJECT_ID" --format json)
+FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .id')
+OPTION_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .options[] | select(.name=="Backlog") | .id')
 
+# 4. Update item status
 gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$FIELD_ID" --single-select-option-id "$OPTION_ID"
 ```
 
