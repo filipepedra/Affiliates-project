@@ -13,15 +13,24 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 
 ## Instructions
 
+- Always verify that each requested label and milestone exists before creating or editing an issue.
+- If any label or milestone does not exist, ask the user whether to create it or replace it with an existing one, then proceed based on their choice.
+
+To check labels/milestones before editing or creating issue:
+```bash
+gh label list --json name | jq -r '.[].name'
+gh milestone list --json title | jq -r '.[].title'
+```
+
 ### Fetch issue content
 
 #### Expected Input
 - <number>: Issue's number.
 
-#### Commands (example)
+#### Commands
 
 ```bash
-gh issue view <number> --json body --jq .body
+gh issue view <number> --template "{{.body}}"
 ```
 
 ### Create issue
@@ -35,20 +44,22 @@ gh issue view <number> --json body --jq .body
 
 - Always create in the "teller" Project and set status to "Backlog".
 
-#### Commands (example)
+#### Commands
 
 Create the issue, attach it to the project, and set status to Backlog in one flow:
 
 ```bash
 # 1. Create the issue and capture the URL
-ISSUE_URL=$(gh issue create --title "<title>" --label "<label1>" --label "<label2>" --milestone "<milestone>" --project "teller" --json url --jq .url)
+ISSUE_URL=$(gh issue create --title "<title>" --label "<label1>" --label "<label2>" --milestone "<milestone>" --project "teller" --body "(auto)")
 
 # 2. Resolve project + item
-PROJECT_ID=$(gh project list --owner thomaspmach --format json --jq '.projects[] | select(.title=="teller") | .id')
-ITEM_ID=$(gh project item-list "$PROJECT_ID" --format json --jq '.items[] | select(.content.url=="'"$ISSUE_URL"'") | .id')
+PROJECT_JSON=$(gh project list --owner thomaspmach --format json)
+PROJECT_NUMBER=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .number')
+PROJECT_ID=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .id')
+ITEM_ID=$(gh project item-list "$PROJECT_NUMBER" --owner thomaspmach --format json --limit 200 | jq -r '.items[] | select(.content.url=="'"$ISSUE_URL"'") | .id')
 
 # 3. Resolve Status field + Backlog option (single API call)
-FIELDS_JSON=$(gh project field-list "$PROJECT_ID" --format json)
+FIELDS_JSON=$(gh project field-list "$PROJECT_NUMBER" --owner thomaspmach --format json)
 FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .id')
 OPTION_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .options[] | select(.name=="Backlog") | .id')
 
@@ -65,7 +76,7 @@ Notes:
 #### Expected Input
 - <number>: Issue's number.
 
-#### Commands (example)
+#### Commands
 
 - Edit title/labels/milestone:
 
@@ -85,7 +96,7 @@ There is no command to partially edit the body. You must **fetch the full body**
 
 1. Fetch the current body
 ```bash
-BODY=$(gh issue view <number> --json body --jq .body)
+BODY=$(gh issue view <number> --template "{{.body}}")
 ```
 
 2. Edit body
