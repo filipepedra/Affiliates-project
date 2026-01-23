@@ -26,7 +26,7 @@ gh issue view <number> --json body --jq .body
 
 ### Create issue
 
-### Expected Input
+#### Expected Input
 - <title>: Issue's title.
 - <label>: Issue's labels.
 - <milestone>: Issue's milestone (optional).
