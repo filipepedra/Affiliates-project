@@ -9,6 +9,7 @@ metadata:
 
 ## Expected input
 - <TITLE>: Title for the pull request.
+- <ISSUE_NUMBER>: Issue to be linked to the pull request.
 
 ## Objective
 Generate a complete summary of **all changes introduced in the current branch**, then open a GitHub Pull Request using that summary.
@@ -75,10 +76,15 @@ The agent **must**:
    - ## 🔍 Testing Recommendations
 
 4. Create a GitHub Pull Request using the REST API or GitHub CLI:
-   - title: <TITLE>
-   - body: generated summary
-   - base: detected base branch
-   - head: current branch
+
+```bash
+  gh pr create \
+    --title "<TITLE>" \
+    --body "<generated summary>" \
+    --base "<detected-base-branch>" \
+    --head "<current-branch>" \
+    --issue <ISSUE_NUMBER>
+```
 
 5. If a Pull Request already exists for this branch:
    - Update the existing PR body instead of creating a new one
@@ -86,8 +92,9 @@ The agent **must**:
 ## Output Rules
 
 The agent must return:
-
-- The final Pull Request body  
-- The link to the created/updated PR  
+- Link to the created/updated PR 
+- Pull request title
+- Final Pull Request body  
+- Issue's number
 - The detected base branch  
-- The list of commits included in the analysis  
+- The list of commits included in the analysis 
