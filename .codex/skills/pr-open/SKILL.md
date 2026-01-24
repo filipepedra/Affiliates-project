@@ -1,5 +1,5 @@
 ---
-name: open-pr
+name: pr-open
 description: Create or update a GitHub pull request from the current branch by summarizing changes since the base branch; use when the user asks to open or update a PR, generate a PR body, or publish a PR based on git diffs/commits.
 metadata:
   short-description: (TITLE) Open a pull request with a changes summary
