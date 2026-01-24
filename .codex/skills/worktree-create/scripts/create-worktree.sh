@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
-  echo "Usage: add-worktree.sh <name>" >&2
+  echo "Usage: create-worktree.sh <name>" >&2
   exit 1
 fi
 
@@ -83,7 +83,7 @@ npm ci
 if [[ -f "$root_dir/.env" ]]; then
   cp "$root_dir/.env" .env
 else
-  echo "Warning: $root_dir/.env not found; copy manually if needed." >&2
+  echo "Warning: $root_dir/.env not found; copy manually if needed." >&4
 fi
 
 popd >/dev/null
