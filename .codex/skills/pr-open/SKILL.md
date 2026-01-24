@@ -50,7 +50,7 @@ The agent **must**:
 
 0.1. Run $code-quality:
    - Invoke the $code-quality skill before any PR actions.
-   - If it fails, fix issues and stop the PR flow until checks pass.
+   - If it fails, fix and stop the PR flow until checks pass.
 
 1. Ensure commits are available on the remote:
    - Run `git push` to push the current branch and all commits to the remote.
