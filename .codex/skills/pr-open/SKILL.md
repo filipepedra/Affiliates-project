@@ -76,14 +76,20 @@ The agent **must**:
    - ## 🔍 Testing Recommendations
 
 4. Create a GitHub Pull Request using the REST API or GitHub CLI:
+   - Use `--body-file -` with a heredoc (or a temp file) to avoid shell interpolation when the body contains backticks or symbols.
+   - `gh pr create` does **not** support `--issue`; link issues by adding `Closes #<ISSUE_NUMBER>` in the PR body.
 
 ```bash
   gh pr create \
     --title "<TITLE>" \
-    --body "<generated summary>" \
+    --body-file - <<'EOF'
+<generated summary>
+
+Closes #<ISSUE_NUMBER>
+EOF
+    \
     --base "<detected-base-branch>" \
-    --head "<current-branch>" \
-    --issue <ISSUE_NUMBER>
+    --head "<current-branch>"
 ```
 
 5. If a Pull Request already exists for this branch:
