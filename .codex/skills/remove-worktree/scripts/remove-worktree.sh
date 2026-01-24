@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+  echo "Usage: remove-worktree.sh <name>" >&2
+  exit 1
+fi
+
+name="$1"
+
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "Error: run inside a git repository." >&2
+  exit 1
+fi
+
+main_worktree=""
+current_worktree=""
+while read -r key value; do
+  case "$key" in
+    worktree)
+      current_worktree="$value"
+      ;;
+    branch)
+      if [[ "$value" == "refs/heads/main" ]]; then
+        main_worktree="$current_worktree"
+        break
+      fi
+      ;;
+  esac
+done < <(git worktree list --porcelain)
+
+if [[ -z "$main_worktree" ]]; then
+  echo "Error: could not find the worktree for branch main." >&2
+  exit 1
+fi
+
+worktree_root="$(dirname "$main_worktree")/worktrees"
+worktree_dir="${worktree_root}/${name}"
+
+if [[ ! -e "$worktree_dir" ]]; then
+  echo "Error: path $worktree_dir does not exist." >&2
+  exit 1
+fi
+
+current_root="$(git rev-parse --show-toplevel)"
+if [[ "$current_root" == "$worktree_dir" ]]; then
+  echo "Error: cannot remove the current worktree. Run from another worktree." >&2
+  exit 1
+fi
+
+git -C "$main_worktree" worktree remove "$worktree_dir"
+git -C "$main_worktree" branch -D "$name"
+
+echo "Worktree removed at $worktree_dir"
