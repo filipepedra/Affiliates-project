@@ -1,5 +1,5 @@
 ---
-name: create-worktree
+name: worktree-create
 description: Create a new git worktree from origin/main and prepare its environment. Trigger when the user asks to create a new worktree.
 metadata:
   short-description: (NAME) Create a new worktree
@@ -28,7 +28,7 @@ Create a new worktree from the main branch and prepare the environment (push the
 
 - Run the script. The script runs: creates the worktree, pushes the branch, installs dependencies, and copies `.env`.
 ```bash
-.codex/skills/create-worktree/scripts/create-worktree.sh <NAME>
+  .codex/skills/worktree-create/scripts/create-worktree.sh <NAME>
 ```
 
 ## Output Rules

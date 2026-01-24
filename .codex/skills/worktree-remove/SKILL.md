@@ -1,5 +1,5 @@
 ---
-name: remove-worktree
+name: worktree-remove
 description: Remove a git worktree and delete its local branch. Trigger when the user asks to remove/delete a worktree and its branch.
 metadata:
   short-description: (NAME) Remove a worktree
@@ -27,7 +27,7 @@ Remove the worktree and delete its local branch.
 
 - Run the script. The script runs: removes the worktree and deletes the local branch.
 ```bash
-.codex/skills/remove-worktree/scripts/remove-worktree.sh <NAME>
+  .codex/skills/worktree-remove/scripts/remove-worktree.sh <NAME>
 ```
 
 ## Output Rules

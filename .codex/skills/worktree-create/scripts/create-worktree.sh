@@ -58,7 +58,7 @@ cleanup() {
 on_error() {
   local status=$?
   exec 1>&3 2>&4
-  echo "Error: create-worktree failed." >&2
+  echo "Error: worktree-create failed." >&2
   tail -n 20 "$log_file" >&2
   cleanup
   exit "$status"
