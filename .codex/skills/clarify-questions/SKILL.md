@@ -1,11 +1,11 @@
 ---
-name: ask-questions-if-underspecified
-description: Clarify requirements before implementing. Do not use automatically, only when invoked explicitly.
+name: clarify-questions
+description: If needed, AI ask question to clarify task requirements before implementing. Do not use automatically, only when invoked explicitly.
 metadata:
-  short-description: Clarify requirements before implementing
+  short-description: (TASK) If needed, AI ask question to clarify task requirements before implementing
 ---
 
-# Ask Questions If Underspecified
+# Clarify Questions
 
 ## Goal
 

@@ -1,5 +1,5 @@
 ---
-name: set-plan
+name: plan-implement
 description: Load an existing implementation plan and continue its execution only when the user explicitly asks to continue a specific plan implementation.
 metadata:
   short-description: (PLAN_PATH) Set the active plan context

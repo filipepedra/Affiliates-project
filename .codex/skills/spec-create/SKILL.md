@@ -1,5 +1,5 @@
 ---
-name: create-spec
+name: spec-create
 description: Draft specifications that strictly follow the .agents/SPECS.md template. Use when the user asks to create, update, or review a spec/PRD.
 metadata:
   short-description: (FEATURE, DESCRIPTION) Create a product specification

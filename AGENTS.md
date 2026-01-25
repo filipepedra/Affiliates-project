@@ -149,7 +149,7 @@
 - Keep new architecture notes in `docs/` under the appropriate subfolder
 - Update `docs/README.md` when introducing new subsystems.
 - Update this file (`AGENTS.md`) when creating new documentation.
-- Use $create-doc to create the documentation.
+- Use $doc-create to create the documentation.
 
 ## Documentation map
 

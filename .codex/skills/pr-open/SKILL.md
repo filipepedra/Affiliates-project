@@ -1,8 +1,8 @@
 ---
-name: open-pr
+name: pr-open
 description: Create or update a GitHub pull request from the current branch by summarizing changes since the base branch; use when the user asks to open or update a PR, generate a PR body, or publish a PR based on git diffs/commits.
 metadata:
-  short-description: (TITLE) Open a pull request with a changes summary
+  short-description: (TITLE, ISSUE) Open a pull request with a changes summary
 ---
 
 # Open Pull Request
@@ -50,7 +50,7 @@ The agent **must**:
 
 0.1. Run $code-quality:
    - Invoke the $code-quality skill before any PR actions.
-   - If it fails, fix issues and stop the PR flow until checks pass.
+   - If it fails, fix and stop the PR flow until checks pass.
 
 1. Ensure commits are available on the remote:
    - Run `git push` to push the current branch and all commits to the remote.
@@ -76,14 +76,19 @@ The agent **must**:
    - ## 🔍 Testing Recommendations
 
 4. Create a GitHub Pull Request using the REST API or GitHub CLI:
+   - Use `--body-file -` with a heredoc (or a temp file) to avoid shell interpolation when the body contains backticks or symbols.
+   - `gh pr create` does **not** support `--issue`; link issues by adding `Closes #<ISSUE_NUMBER>` in the PR body.
 
 ```bash
   gh pr create \
     --title "<TITLE>" \
-    --body "<generated summary>" \
     --base "<detected-base-branch>" \
     --head "<current-branch>" \
-    --issue <ISSUE_NUMBER>
+    --body-file - <<'EOF'
+<generated summary>
+
+Closes #<ISSUE_NUMBER>
+EOF
 ```
 
 5. If a Pull Request already exists for this branch:

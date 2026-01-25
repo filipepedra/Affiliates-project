@@ -1,5 +1,5 @@
 ---
-name: create-plan
+name: plan-create
 description: Create an implementation plan only when the user explicitly asks to create a plan for a feature
 metadata:
   short-description: (FEATURE, DESCRIPTION) Create an implementation plan

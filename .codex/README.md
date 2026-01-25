@@ -49,15 +49,15 @@ Press `$`, type the skill name, and press Enter.
 ### Skill list
 - `ask` — (question) Ask a question and get a complete answer
 - `commit` — Commit changes
-- `create-doc` — (filename, context) Create documentation in Markdown
-- `create-plan` — (feature, description) Create an implementation plan
-- `create-spec` — (feature, description) Create a product specification
-- `generate-tests` — Generate tests for all modified files in the branch
+- `doc-create` — (filename, context) Create documentation in Markdown
+- `plan-create` — (feature, description) Create an implementation plan
+- `spec-create` — (feature, description) Create a product specification
+- `tests-generate` — Generate tests for all modified files in the branch
 - `mermaid-diagram` — (context) Generate or open a mermaid diagram
-- `open-pr` — (title) Open a pull request with a changes summary
+- `pr-open` — (title) Open a pull request with a changes summary
 - `pr-comment-analysis` — (comments) Analyze PR review comments and suggest fixes
 - `security-check` — Codebase security check
-- `set-plan` — (planPath) Set the active plan context
+- `plan-implement` — (planPath) Set the active plan context
 
 ## How to use Karabiner macros
 Just press the shortcuts listed below.

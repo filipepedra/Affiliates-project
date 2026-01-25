@@ -1,5 +1,5 @@
 ---
-name: create-doc
+name: doc-create
 description: Create Markdown documentation files under docs/ for this repository, based on a provided relative filename and context. Use when the user asks to create or update internal project docs (architecture notes, feature guides, runbooks).
 metadata:
   short-description: (FILENAME, CONTEXT) Create documentation in Markdown

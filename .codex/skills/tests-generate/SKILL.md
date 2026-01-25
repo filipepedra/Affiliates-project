@@ -1,5 +1,5 @@
 ---
-name: generate-tests
+name: tests-generate
 description: Generate tests for all files modified in the current branch (relative to origin/main) and any uncommitted changes. Use when the user asks to add or expand automated tests for recent code changes
 metadata:
   short-description: Generate tests for all modified files in the branch

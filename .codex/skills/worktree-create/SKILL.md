@@ -1,0 +1,36 @@
+---
+name: worktree-create
+description: Create a new git worktree from origin/main and prepare its environment. Trigger when the user asks to create a new worktree.
+metadata:
+  short-description: (NAME) Create a new worktree
+---
+
+# Create Worktree
+
+## Expected input
+
+- <NAME>: worktree name
+
+## Objective
+
+Create a new worktree from the main branch and prepare the environment (push the branch, npm ci, and copy .env).
+
+## Instructions
+
+### 1) Validate the context
+
+- Run inside the correct repository (e.g., teller).
+- Ensure a worktree for branch `main` exists (the script auto-detects it).
+- Ensure the path `../worktrees/<NAME>` does not exist.
+- Ensure the local branch `<NAME>` does not already exist.
+
+### 2) Create and prepare the worktree
+
+- Run the script. The script runs: creates the worktree, pushes the branch, installs dependencies, and copies `.env`.
+```bash
+  .codex/skills/worktree-create/scripts/create-worktree.sh <NAME>
+```
+
+## Output Rules
+
+- Print the script output verbatim.
