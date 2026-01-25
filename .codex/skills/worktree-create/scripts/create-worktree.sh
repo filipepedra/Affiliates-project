@@ -38,6 +38,9 @@ root_dir="$main_worktree"
 worktree_root="$(dirname "$main_worktree")/worktrees"
 worktree_dir="${worktree_root}/${name}"
 
+worktree_created=false
+in_worktree=false
+
 mkdir -p "$worktree_root"
 
 if [[ -e "$worktree_dir" ]]; then
@@ -50,20 +53,37 @@ if git -C "$main_worktree" show-ref --verify --quiet "refs/heads/${name}"; then
   exit 1
 fi
 
+if ! git check-ref-format --branch "$name" >/dev/null 2>&1; then
+  echo "Error: '${name}' is not a valid branch name." >&2
+  exit 1
+fi
+
 log_file="$(mktemp)"
 exec 3>&1 4>&2
 cleanup() {
   rm -f "$log_file"
 }
-on_error() {
-  local status=$?
+cleanup_worktree_and_branch() {
+  if [[ "$worktree_created" == true ]]; then
+    git -C "$main_worktree" worktree remove "$worktree_dir" >/dev/null 2>&1 || true
+    git -C "$main_worktree" branch -D "$name" >/dev/null 2>&1 || true
+  fi
+}
+fail() {
+  local status=${1:-1}
+  local message=${2:-"worktree-create failed."}
+  trap - ERR
+  if [[ "$in_worktree" == true ]]; then
+    popd >/dev/null 2>&1 || true
+  fi
+  cleanup_worktree_and_branch
   exec 1>&3 2>&4
-  echo "Error: worktree-create failed." >&2
+  echo "Error: $message" >&2
   tail -n 20 "$log_file" >&2
   cleanup
   exit "$status"
 }
-trap on_error ERR
+trap 'fail "$?" "worktree-create failed."' ERR
 
 exec >"$log_file" 2>&1
 
@@ -73,12 +93,17 @@ if git -C "$main_worktree" remote get-url origin >/dev/null 2>&1; then
 fi
 
 git -C "$main_worktree" worktree add -b "$name" "$worktree_dir" origin/main
+worktree_created=true
 
 pushd "$worktree_dir" >/dev/null
+in_worktree=true
 
 git push -u origin "$name"
 
-npm ci
+if ! npm ci; then
+  npm_status=$?
+  fail "$npm_status" "npm ci failed while setting up the worktree."
+fi
 
 if [[ -f "$root_dir/.env" ]]; then
   cp "$root_dir/.env" .env
@@ -87,6 +112,7 @@ else
 fi
 
 popd >/dev/null
+in_worktree=false
 
 exec 1>&3 2>&4
 cleanup

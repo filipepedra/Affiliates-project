@@ -82,14 +82,13 @@ The agent **must**:
 ```bash
   gh pr create \
     --title "<TITLE>" \
+    --base "<detected-base-branch>" \
+    --head "<current-branch>" \
     --body-file - <<'EOF'
 <generated summary>
 
 Closes #<ISSUE_NUMBER>
 EOF
-    \
-    --base "<detected-base-branch>" \
-    --head "<current-branch>"
 ```
 
 5. If a Pull Request already exists for this branch:

@@ -51,4 +51,15 @@ fi
 git -C "$main_worktree" worktree remove "$worktree_dir"
 git -C "$main_worktree" branch -D "$name"
 
+remote="origin"
+if git -C "$main_worktree" remote get-url "$remote" >/dev/null 2>&1; then
+  if git -C "$main_worktree" ls-remote --exit-code --heads "$remote" "$name" >/dev/null 2>&1; then
+    if git -C "$main_worktree" push "$remote" --delete "$name" >/dev/null 2>&1; then
+      echo "Deleted remote branch $remote/$name"
+    else
+      echo "Warning: failed to delete remote branch $remote/$name" >&2
+    fi
+  fi
+fi
+
 echo "Worktree removed at $worktree_dir"
