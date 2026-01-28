@@ -30,7 +30,7 @@ gh milestone list --json title | jq -r '.[].title'
 #### Commands
 
 ```bash
-gh issue view <number> --template "{{.body}}"
+gh issue view <number> --json body --template "{{.body}}"
 ```
 
 ### Create issue
@@ -96,13 +96,15 @@ There is no command to partially edit the body. You must **fetch the full body**
 
 1. Fetch the current body
 ```bash
-BODY=$(gh issue view <number> --template "{{.body}}")
+BODY=$(gh issue view <number> --json body --template "{{.body}}")
 ```
 
 2. Edit body
-Follow what user asked to edit
+Create and edit a temporary file with the updated body content
 
 3. Re-send edited body
 ```bash
-gh issue edit <number> --body "<edited_body>"
+gh issue edit <number> --body-file "<path_to_edited_body_file>"
 ```
+
+4. Delete the temporary file after the edit completes
