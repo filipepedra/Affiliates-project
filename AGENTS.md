@@ -32,7 +32,6 @@
 - `npx tsc --noEmit` to type-check without emitting files (recommended before PRs because `next.config.mjs` may ignore TS/ESLint errors during build).
 - `npm run lint` and `npm run lint:fix` rely on Next.js’ bundled ESLint rules plus `eslint-config-prettier`; run before commits.
 - `npm run format` / `npm run format:check` use Prettier 3 to keep spacing and imports consistent.
-- **Note:** When `npm run lint:fix` or `npm run format` touches files that are already part of the current branch’s feature/fix, keep those edits (they can stay staged/committed). You may revert formatting-only changes in unrelated files to avoid sweeping diffs, but do not discard the formatting adjustments in files you intentionally modified.
 - `npm run test` invokes Jest with `ts-jest`—run it after touching shared logic.
 - Prisma helpers (`npm run db:generate`, `db:push`, `db:reset`, `db:studio`, `db:deploy`) and data scripts (`npm run db:dump-restore-local`, `sync:user`, `logdev`, etc.) belong to `scripts/`; run them with their descriptive names when updating the database layer.
 - Useful scripts:
