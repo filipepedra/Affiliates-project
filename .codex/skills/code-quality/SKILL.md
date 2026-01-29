@@ -31,15 +31,15 @@ Run code quality checks and fix issues.
 2. **Code changes in `.ts/.tsx/.js/.jsx` or lint/format config files**:
    - Run: `npm run lint:fix`
    - Run: `npm run format`
+   - Keep only the changes that touch files that are already part of the code changes
 
 3. **TypeScript changes** (any `.ts/.tsx` in app code, shared types, or Prisma types):
    - Run: `npx tsc --noEmit`
+   - Keep only the changes that touch files that are already part of the code changes
 
 4. **Business logic / validations / serializers / helpers / multi-layer changes**:
    - Run: `npm run test`
-
-### Failure handling
-- If any command fails, fix the issues and run the command again. Do not stop until all issues are resolved.
+   - If any test fails, fix the issues and run the command again. Do not stop until all tests pass.
 
 ## Output Rules
 - Report which checks ran and why.
