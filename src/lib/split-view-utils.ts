@@ -208,7 +208,7 @@ function groupSplitsByCategory(
   > = {};
 
   for (const split of splits) {
-    const category = split.category || "Outros";
+    const category = split.category || "Sem categoria";
 
     if (!result[category]) {
       result[category] = {
@@ -411,7 +411,7 @@ export function adjustCategoryMonthlyTotalsForSplitMode(
   }
 
   const splitsForCategory = splits.filter(
-    split => (split.category || "Outros") === categoryName
+    split => (split.category || "Sem categoria") === categoryName
   );
 
   if (splitsForCategory.length === 0) {
