@@ -129,7 +129,9 @@ export async function callLLM(
           } catch (validationError) {
             console.error(
               "❌ LLM Caller: Schema validation failed:",
-              validationError
+              validationError instanceof Error
+                ? validationError.message
+                : String(validationError)
             );
             throw new Error("Gemini response failed schema validation");
           }

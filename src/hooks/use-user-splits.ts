@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getUserSplits, UserSplitInfo, UserSplitsData } from "@/lib/api";
 
-const EMPTY_SPLITS_DATA: UserSplitsData = {
+export const EMPTY_SPLITS_DATA: UserSplitsData = {
   splits: [],
   byTransactionId: {},
 };

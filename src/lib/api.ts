@@ -797,6 +797,29 @@ export const getUserSplits = async (
   return response.data.data;
 };
 
+interface AdminUserSplitsResponse {
+  success: boolean;
+  data: UserSplitsData;
+  error?: string;
+}
+
+export const getAdminUserSplits = async (params: {
+  userId: string;
+  months?: number;
+}): Promise<UserSplitsData> => {
+  const query = buildQueryString({
+    userId: params.userId,
+    months: params.months,
+  });
+  const response = await api.get<AdminUserSplitsResponse>(
+    buildAdminEndpoint("/admin/user-splits", query)
+  );
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao buscar despesas divididas");
+  }
+  return response.data.data;
+};
+
 // Open Finance API functions (server-side only)
 
 export interface Institution {
