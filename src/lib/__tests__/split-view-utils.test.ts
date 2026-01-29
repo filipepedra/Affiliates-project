@@ -1,5 +1,6 @@
 import {
   adjustCategoryTotalsForSplitMode,
+  adjustCategoryMonthlyTotalsForSplitMode,
   adjustMonthlyTotalsForSplitMode,
   filterSplitsForMonth,
   getDisplayAmount,
@@ -152,6 +153,38 @@ describe("split-view-utils", () => {
       expect(result[0].total).toBe(0);
       expect(result[1].total).toBe(0);
     });
+
+    it("does not subtract splits paid by others in mine mode", () => {
+      const otherPaidSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-other-paid",
+        unifiedTransactionId: "txn-other-paid",
+        paidByCurrentUser: false,
+      };
+
+      const result = adjustMonthlyTotalsForSplitMode(
+        monthlyTotals,
+        [otherPaidSplit],
+        "mine"
+      );
+      expect(result[0].total).toBe(100);
+    });
+
+    it("adds user share for splits paid by others in mine-and-shared mode", () => {
+      const otherPaidSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-other-paid-2",
+        unifiedTransactionId: "txn-other-paid-2",
+        paidByCurrentUser: false,
+      };
+
+      const result = adjustMonthlyTotalsForSplitMode(
+        monthlyTotals,
+        [otherPaidSplit],
+        "mine-and-shared"
+      );
+      expect(result[0].total).toBe(120);
+    });
   });
 
   describe("adjustCategoryTotalsForSplitMode", () => {
@@ -170,13 +203,13 @@ describe("split-view-utils", () => {
       userShareAmountCents: 1000,
     };
 
-    const zeroSplit: UserSplitInfo = {
+    const ownedSplit: UserSplitInfo = {
       ...baseSplit,
       id: "split-3",
       unifiedTransactionId: "txn-3",
       category: "Zero",
       totalAmountCents: 1000,
-      userShareAmountCents: 0,
+      userShareAmountCents: 1000,
     };
 
     it("adjusts categories for shared mode and adds split-only categories", () => {
@@ -198,11 +231,69 @@ describe("split-view-utils", () => {
     it("filters out zero-value categories after adjustment", () => {
       const result = adjustCategoryTotalsForSplitMode(
         categories,
-        [zeroSplit],
-        "shared"
+        [ownedSplit],
+        "mine"
       );
 
       expect(result.find(item => item.name === "Zero")).toBeUndefined();
+    });
+
+    it("adds split-only categories in mine-and-shared mode using user share", () => {
+      const splitOnly: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-only",
+        unifiedTransactionId: "txn-split-only",
+        category: "Eventos",
+        totalAmountCents: 3000,
+        userShareAmountCents: 1500,
+        paidByCurrentUser: false,
+      };
+
+      const result = adjustCategoryTotalsForSplitMode(
+        categories,
+        [splitOnly],
+        "mine-and-shared"
+      );
+
+      const eventos = result.find(item => item.name === "Eventos");
+      expect(eventos?.value).toBe(15);
+    });
+  });
+
+  describe("adjustCategoryMonthlyTotalsForSplitMode", () => {
+    const monthlyTotals = [
+      { date: "2025-01-01T00:00:00.000Z", total: 80, label: "Jan" },
+      { date: "2025-02-01T00:00:00.000Z", total: 120, label: "Feb" },
+    ];
+
+    it("returns zeros for shared mode when no split exists in a month", () => {
+      const result = adjustCategoryMonthlyTotalsForSplitMode(
+        monthlyTotals,
+        [baseSplit],
+        "shared",
+        "Mercado"
+      );
+
+      expect(result[0].total).toBe(50);
+      expect(result[1].total).toBe(0);
+    });
+
+    it("adds user share for splits paid by others in mine-and-shared mode", () => {
+      const otherPaidSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-monthly-other",
+        unifiedTransactionId: "txn-monthly-other",
+        paidByCurrentUser: false,
+      };
+
+      const result = adjustCategoryMonthlyTotalsForSplitMode(
+        monthlyTotals,
+        [otherPaidSplit],
+        "mine-and-shared",
+        "Mercado"
+      );
+
+      expect(result[0].total).toBe(100);
     });
   });
 
