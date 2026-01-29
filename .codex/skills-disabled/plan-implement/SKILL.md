@@ -51,7 +51,7 @@ Use it as the reference frame for all assistance.
  
 ### 4. Test Phase
 
-- Run all tests included in the plan; for end-to-end tests, use $browser.
+- Run all tests included in the plan; for end-to-end tests, use $agent-browser.
 - Use test logs to identify failures and fix the code.
 
 **Iterate until all tests pass.**

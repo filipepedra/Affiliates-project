@@ -63,7 +63,7 @@ After my confirmation, generate the plan file and save it **exactly** as `.agent
  
 ### 6. Test Phase
 
-- Run all tests included in the plan; for end-to-end tests, use $browser.
+- Run all tests included in the plan; for end-to-end tests, use $agent-browser.
 - Use test logs to identify failures and fix the code.
 
 **Iterate until all tests pass.**
