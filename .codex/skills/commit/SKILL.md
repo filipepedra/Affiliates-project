@@ -23,8 +23,8 @@ The agent must automatically:
 1. Detect all relevant changes:
    - Use `git diff --staged` to read all staged changes and determine what changed and the nature of each modification.
 
-2. Create a commit message following the **Conventional Commits** specification:
-   - Types: `feat`, `fix`, `refactor`, `perf`, `chore`, `docs`, `test`, `ci`, `build`, `style`
+2. Create a commit message:
+   - Types: `feat`, `fix`, `refactor`, `perf`, `chore`, `docs`, `test`, `ci`, `build`, `style`, `agents`
    - Optional scope: `(module-name)`
    - Format: `type(scope?): message`
    - Use a body only when needed (explain *what* and *why*)
