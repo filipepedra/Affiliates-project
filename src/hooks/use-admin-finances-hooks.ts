@@ -4,6 +4,7 @@ import { useAdminAccounts } from "@/hooks/use-admin-accounts";
 import { useAdminAllTransactions } from "@/hooks/use-admin-all-transactions";
 import { useAdminCategoryTransactions } from "@/hooks/use-admin-category-transactions";
 import { useAdminCreditCards } from "@/hooks/use-admin-credit-cards";
+import { useAdminUserSplits } from "@/hooks/use-admin-user-splits";
 import {
   useAdminUnifiedTransactions,
   useAdminUnifiedTransactionsForMonth,
@@ -88,6 +89,7 @@ export function useAdminFinancesHooks(
           selectedUserId,
           selectedUserMonthStartDay
         ),
+      useUserSplits: () => useAdminUserSplits(selectedUserId),
     }),
     [selectedUserId, selectedUserMonthStartDay]
   );

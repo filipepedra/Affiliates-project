@@ -61,9 +61,12 @@ describe("LLM caller (browser)", () => {
     } as typeof AbortController;
 
     const promise = callLLM("prompt");
+    const expectation = expect(promise).rejects.toThrow(
+      "Timeout: LLM levou mais de 20s"
+    );
     await jest.advanceTimersByTimeAsync(20000);
 
-    await expect(promise).rejects.toThrow("Timeout: LLM levou mais de 20s");
+    await expectation;
     expect(abortSpy).toHaveBeenCalledTimes(1);
   });
 });

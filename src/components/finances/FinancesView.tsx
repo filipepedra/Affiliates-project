@@ -60,6 +60,7 @@ type UseCategoryTransactionsHook = (
   monthIndex: Parameters<typeof useCategoryTransactions>[1],
   categoryName: Parameters<typeof useCategoryTransactions>[2]
 ) => ReturnType<typeof useCategoryTransactions>;
+type UseUserSplitsHook = (months?: number) => ReturnType<typeof useUserSplits>;
 
 type ChartDataItem = {
   date: string;
@@ -74,6 +75,7 @@ export interface FinancesViewHooks {
   useUnifiedTransactions: UseUnifiedTransactionsHook;
   useUnifiedTransactionsForMonth: UseUnifiedTransactionsForMonthHook;
   useCategoryTransactions: UseCategoryTransactionsHook;
+  useUserSplits: UseUserSplitsHook;
 }
 
 const defaultHooks: FinancesViewHooks = {
@@ -83,6 +85,7 @@ const defaultHooks: FinancesViewHooks = {
   useUnifiedTransactions,
   useUnifiedTransactionsForMonth,
   useCategoryTransactions,
+  useUserSplits,
 };
 
 interface FinancesViewProps {
@@ -97,6 +100,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     useUnifiedTransactions: useUnifiedTransactionsHook,
     useUnifiedTransactionsForMonth: useUnifiedTransactionsForMonthHook,
     useCategoryTransactions: useCategoryTransactionsHook,
+    useUserSplits: useUserSplitsHook,
   } = {
     ...defaultHooks,
     ...hooks,
@@ -130,7 +134,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     splitsByTransactionId,
     isLoading: isSplitsLoading,
     hasSplits,
-  } = useUserSplits();
+  } = useUserSplitsHook();
 
   const { data: expenseData } = useUnifiedTransactionsHook("expenses");
   const { data: incomeData } = useUnifiedTransactionsHook("income");
