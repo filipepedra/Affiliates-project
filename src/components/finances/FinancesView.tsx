@@ -258,9 +258,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       selectedExpensePeriod.end
     )
       .filter(split => !split.paidByCurrentUser)
-      .filter(
-        split => (split.category || "Outros") === selectedExpenseCategory
-      )
+      .filter(split => (split.category || "Outros") === selectedExpenseCategory)
       .map(split => ({
         id: split.unifiedTransactionId,
         transactionName: split.transactionName,
