@@ -38,10 +38,13 @@ Load a plan from Github Issues and execute it
 - Use logs to identify failures and fix the code.
 
 #### E2E tests
-- Run all E2E tests included in the plan.
+- Start app using npm run dev.
+- Wait for the server to be "ready".
+- With $browser, access the dev server URL at the port provided in npm run dev.
+- Run all E2E tests included in the plan. 
 - Use logs to identify failures and fix the code.
-- You have $browser and $neon (developer-branch) to your disposal, use them if necessary.
+- You have access to database with $neon (developer-branch) ats your disposal, use if necessary.
 
-** Don't stop fixing until **
+**Don't stop fixing until**
 - All tests pass.
 - Acceptance criteria is satisfied.
