@@ -797,12 +797,6 @@ export const getUserSplits = async (
   return response.data.data;
 };
 
-interface AdminUserSplitsResponse {
-  success: boolean;
-  data: UserSplitsData;
-  error?: string;
-}
-
 export const getAdminUserSplits = async (params: {
   userId: string;
   months?: number;
@@ -811,7 +805,7 @@ export const getAdminUserSplits = async (params: {
     userId: params.userId,
     months: params.months,
   });
-  const response = await api.get<AdminUserSplitsResponse>(
+  const response = await api.get<UserSplitsResponse>(
     buildAdminEndpoint("/admin/user-splits", query)
   );
   if (!response.data.success) {

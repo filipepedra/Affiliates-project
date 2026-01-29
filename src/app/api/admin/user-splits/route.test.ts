@@ -59,7 +59,7 @@ describe("/api/admin/user-splits", () => {
 
   it("returns admin error responses", async () => {
     mockRequireAdmin.mockResolvedValue({
-      error: new NextResponse("NÃ£o autorizado", { status: 401 }),
+      error: new NextResponse("Não autorizado", { status: 401 }),
     });
 
     const response = await GET(
