@@ -14,7 +14,7 @@ metadata:
 Analyze and suggest fixes for each pull request review comment presented in <COMMENTS>.
 
 ## Instructions
-1. Determine whether the comment makes sense or not.
+1. Check the files changed and the codebase to determine whether the comment makes sense or not.
 2. Explain **why** the comment is valid, partially valid, or invalid.
 3. You **may suggest fixes or next steps**, but **must not generate or write code**.
 4. Do not modify any files.
