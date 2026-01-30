@@ -259,6 +259,75 @@ describe("split-view-utils", () => {
       const eventos = result.find(item => item.name === "Eventos");
       expect(eventos?.value).toBe(15);
     });
+
+    it("aggregates multiple splits for the same transaction", () => {
+      const duplicatedSplitA: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-dup-a",
+        unifiedTransactionId: "txn-dup",
+        category: "Mercado",
+        totalAmountCents: 1200,
+        userShareAmountCents: 600,
+      };
+
+      const duplicatedSplitB: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-dup-b",
+        unifiedTransactionId: "txn-dup",
+        category: "Mercado",
+        totalAmountCents: 800,
+        userShareAmountCents: 400,
+      };
+
+      const result = adjustCategoryTotalsForSplitMode(
+        categories,
+        [duplicatedSplitA, duplicatedSplitB],
+        "shared"
+      );
+
+      const mercado = result.find(item => item.name === "Mercado");
+      expect(mercado?.value).toBe(20);
+    });
+
+    it("filters out zero-total split categories in shared mode", () => {
+      const zeroSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-zero",
+        unifiedTransactionId: "txn-zero",
+        category: "Zero",
+        totalAmountCents: 0,
+        userShareAmountCents: 0,
+      };
+
+      const result = adjustCategoryTotalsForSplitMode(
+        categories,
+        [zeroSplit],
+        "shared"
+      );
+
+      expect(result.find(item => item.name === "Zero")).toBeUndefined();
+    });
+
+    it("handles userShareAmountCents larger than totalAmountCents", () => {
+      const invalidShareSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-invalid-share",
+        unifiedTransactionId: "txn-invalid-share",
+        category: "Mercado",
+        totalAmountCents: 1000,
+        userShareAmountCents: 2500,
+        paidByCurrentUser: false,
+      };
+
+      const result = adjustCategoryTotalsForSplitMode(
+        categories,
+        [invalidShareSplit],
+        "mine-and-shared"
+      );
+
+      const mercado = result.find(item => item.name === "Mercado");
+      expect(mercado?.value).toBe(125);
+    });
   });
 
   describe("adjustCategoryMonthlyTotalsForSplitMode", () => {
@@ -319,6 +388,50 @@ describe("split-view-utils", () => {
 
       expect(result).toHaveLength(1);
       expect(result[0].id).toBe("split-1");
+    });
+
+    it("includes splits on period boundaries", () => {
+      const startSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-start",
+        unifiedTransactionId: "txn-start",
+        transactionDate: "2025-01-01T00:00:00.000Z",
+        transactionDateTime: "2025-01-01T00:00:00.000Z",
+      };
+
+      const endSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-end",
+        unifiedTransactionId: "txn-end",
+        transactionDate: "2025-01-31T23:59:59.000Z",
+        transactionDateTime: "2025-01-31T23:59:59.000Z",
+      };
+
+      const result = filterSplitsForMonth(
+        [startSplit, endSplit],
+        new Date("2025-01-01T00:00:00.000Z"),
+        new Date("2025-01-31T23:59:59.000Z")
+      );
+
+      expect(result).toHaveLength(2);
+    });
+
+    it("excludes splits with missing dates", () => {
+      const missingDateSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-missing-date",
+        unifiedTransactionId: "txn-missing-date",
+        transactionDate: null,
+        transactionDateTime: null,
+      };
+
+      const result = filterSplitsForMonth(
+        [missingDateSplit],
+        new Date("2025-01-01T00:00:00.000Z"),
+        new Date("2025-01-31T23:59:59.000Z")
+      );
+
+      expect(result).toHaveLength(0);
     });
   });
 });

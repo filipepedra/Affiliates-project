@@ -24,7 +24,10 @@ import {
 import { useAccounts } from "@/hooks/use-accounts";
 import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
-import { useCategoryTransactions } from "@/hooks/use-category-transactions";
+import {
+  useCategoryTransactions,
+  type CategoryTransaction,
+} from "@/hooks/use-category-transactions";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
@@ -245,6 +248,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       }
     );
 
+    // Skip split merging for "mine" mode or when category/period is not selected.
     if (
       splitMode === "mine" ||
       !selectedExpenseCategory ||
@@ -253,24 +257,30 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       return filteredTransactions;
     }
 
-    const splitTransactions = filterSplitsForMonth(
-      splits,
-      selectedExpensePeriod.start,
-      selectedExpensePeriod.end
-    )
+    const splitTransactions = splitsForSelectedMonth
       .filter(split => !split.paidByCurrentUser)
       .filter(
         split => (split.category || UNCATEGORIZED_LABEL) === selectedExpenseCategory
       )
-      .map(split => ({
-        id: split.unifiedTransactionId,
-        transactionName: split.transactionName,
-        amount: split.totalAmountCents / 100,
-        dateTime: split.transactionDateTime || split.transactionDate,
-        transactionDateTime: split.transactionDateTime,
-        category: split.category,
-        creditDebitType: "DEBITO",
-      }));
+      .map(split => {
+        const dateTime = split.transactionDateTime || split.transactionDate;
+        if (!dateTime) {
+          return null;
+        }
+
+        return {
+          id: split.unifiedTransactionId,
+          transactionName: split.transactionName,
+          amount: split.totalAmountCents / 100,
+          dateTime,
+          transactionDateTime: split.transactionDateTime,
+          category: split.category,
+          creditDebitType: "DEBITO",
+        } satisfies CategoryTransaction;
+      })
+      .filter(
+        (transaction): transaction is CategoryTransaction => Boolean(transaction)
+      );
 
     const mergedTransactions = new Map(
       filteredTransactions.map(transaction => [transaction.id, transaction])
@@ -283,8 +293,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     }
 
     return Array.from(mergedTransactions.values()).sort((a, b) => {
-      const dateA = new Date(a.dateTime).getTime();
-      const dateB = new Date(b.dateTime).getTime();
+      const dateA = a.dateTime ? new Date(a.dateTime).getTime() : 0;
+      const dateB = b.dateTime ? new Date(b.dateTime).getTime() : 0;
       return dateB - dateA;
     });
   }, [
@@ -293,7 +303,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     splitMode,
     selectedExpenseCategory,
     selectedExpensePeriod,
-    splits,
+    splitsForSelectedMonth,
   ]);
 
   const {
