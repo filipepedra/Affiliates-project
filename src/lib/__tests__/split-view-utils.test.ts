@@ -9,6 +9,7 @@ import {
   type SplitViewMode,
 } from "@/lib/split-view-utils";
 import type { UserSplitInfo } from "@/lib/api";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 
 const baseSplit: UserSplitInfo = {
   id: "split-1",
@@ -198,7 +199,7 @@ describe("split-view-utils", () => {
       ...baseSplit,
       id: "split-2",
       unifiedTransactionId: "txn-2",
-      category: "Outros",
+      category: UNCATEGORIZED_LABEL,
       totalAmountCents: 1000,
       userShareAmountCents: 1000,
     };
@@ -220,7 +221,7 @@ describe("split-view-utils", () => {
       );
 
       const mercado = result.find(item => item.name === "Mercado");
-      const outros = result.find(item => item.name === "Outros");
+      const outros = result.find(item => item.name === UNCATEGORIZED_LABEL);
 
       expect(mercado?.value).toBe(50);
       expect(outros?.value).toBe(10);
