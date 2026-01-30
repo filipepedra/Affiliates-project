@@ -8,6 +8,7 @@ import type {
 } from "../types";
 import { parseJsonResponse } from "./llm-json";
 import creditCardDebitCategoriesExamples from "@/data/credit_card_debit_categories_examples.json";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 
 function captureCardCategorizationError(error: unknown, stage: string): Error {
   const capturedError =
@@ -212,7 +213,7 @@ EXEMPLOS DE MAPEAMENTO (a partir de summary):
    → Motivo: Taxa governamental sobre transação financeira
 
 8. Identificação: "Estabelecimento não identificado ou genérico"
-   → Categoria: "Outros"
+   → Categoria: "Sem categoria"
    → Motivo: Escolha a categoria mais próxima disponível; quando ambíguo, justifique sucintamente
 
 REGRAS ESPECIAIS PARA IFOOD:
@@ -354,7 +355,7 @@ EXEMPLOS DE MAPEAMENTO PARA APPLE:
    → Motivo: Serviço de streaming com assinatura
 
 4. Identificação: "Serviço de reparo de MacBook"
-   → Categoria: "Outros"
+   → Categoria: "Sem categoria"
    → Motivo: Serviço técnico/suporte
 
 Analise esta transação e retorne APENAS um JSON válido no formato:
@@ -463,7 +464,7 @@ export async function creditCardCreditClassifier(
 
     // 3) Se não conseguiu classificar
     return {
-      categoryName: "Outros",
+      categoryName: UNCATEGORIZED_LABEL,
       confidence: 0.5,
       reasons: [
         "Sem regra determinística e sem palavra-chave identificável no nome da transação",
@@ -473,7 +474,7 @@ export async function creditCardCreditClassifier(
     console.error("❌ Error classifying card credit:", error);
     captureCardCategorizationError(error, "creditCardCreditClassifier");
     return {
-      categoryName: "Outros",
+      categoryName: UNCATEGORIZED_LABEL,
       confidence: 0.3,
       reasons: ["Erro na classificação automática"],
     };

@@ -1,9 +1,11 @@
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+
 export const INCOME_CATEGORIES = [
   "Salário e renda",
   "Rendimentos",
   "Cashback e pontos",
   "Reembolsos e estornos",
-  "Outros",
+  UNCATEGORIZED_LABEL,
 ] as const;
 
 export type IncomeCategory = (typeof INCOME_CATEGORIES)[number];

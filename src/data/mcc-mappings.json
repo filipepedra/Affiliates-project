@@ -57,21 +57,21 @@
   },
   "2741": {
     "description": "Miscellaneous Publishing and Printing",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Publicação e impressão têm aplicações diversas e não se encaixam em uma categoria específica.",
     "verified": true
   },
   "2791": {
     "description": "Typesetting, Plate Making, & Related Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Serviços de composição tipográfica e produção de chapas são muito genéricos.",
     "verified": true
   },
   "2842": {
     "description": "Specialty Cleaning, Polishing, and Sanitation Preparations",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Preparação de produtos de limpeza tem um escopo amplo.",
     "verified": true
@@ -4845,7 +4845,7 @@
   },
   "3816": {
     "description": "",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Código MCC desconhecido, sem informações adicionais para categorizar.",
     "verified": true
@@ -4901,21 +4901,21 @@
   },
   "4214": {
     "description": "Motor Freight Carriers, Moving and Storage Companies, Trucking – Local/Long Distance, Delivery Services – Local",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.9,
     "reasoning": "Transportadoras de carga, empresas de mudanças e armazenamento, transporte rodoviário – local/longa distância, serviços de entrega – local, englobam serviços de transporte.",
     "verified": true
   },
   "4215": {
     "description": "Courier Services – Air or Ground, Freight forwarders",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Serviços de correio – aéreo ou terrestre, despachantes de cargas, apesar de abranger transporte, focam na entrega de pacotes.",
     "verified": true
   },
   "4225": {
     "description": "Public warehousing, Storage",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Armazenagem pública não se encaixa perfeitamente em nenhuma categoria.",
     "verified": true
@@ -4936,7 +4936,7 @@
   },
   "4468": {
     "description": "Marinas, Marine Service, and Supplies",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Marinas, serviços marítimos e suprimentos estão relacionados a viagens e atividades náuticas.",
     "verified": true
@@ -4985,35 +4985,35 @@
   },
   "4812": {
     "description": "Telecommunications Equipment including telephone sales",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Equipamentos de telecomunicações, incluindo vendas de telefones, é um ramo amplo.",
     "verified": true
   },
   "4814": {
     "description": "Fax services, Telecommunication Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Serviços de fax e telecomunicações são amplos e difíceis de categorizar.",
     "verified": true
   },
   "4815": {
     "description": "VisaPhone",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "VisaPhone é um serviço específico e não se encaixa claramente em nenhuma categoria.",
     "verified": true
   },
   "4816": {
     "description": "Computer Network Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Serviços de rede de computadores são muito amplos.",
     "verified": true
   },
   "4821": {
     "description": "Telegraph services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Serviços de telégrafo são obsoletos e não se encaixam facilmente em nenhuma categoria.",
     "verified": true
@@ -5076,7 +5076,7 @@
   },
   "5046": {
     "description": "Commercial Equipment, Not Elsewhere Classified",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Equipamentos comerciais diversos, sem categoria mais apropriada.",
     "verified": true
@@ -5090,14 +5090,14 @@
   },
   "5051": {
     "description": "Metal Service Centers and Offices",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Centros de serviço de metal são muito genéricos.",
     "verified": true
   },
   "5065": {
     "description": "Electrical Parts and Equipment",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Peças e equipamentos elétricos são muito genéricos.",
     "verified": true
@@ -5118,7 +5118,7 @@
   },
   "5085": {
     "description": "Industrial Supplies, Not Elsewhere Classified",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Suprimentos industriais são muito genéricos.",
     "verified": true
@@ -5174,14 +5174,14 @@
   },
   "5169": {
     "description": "Chemicals and Allied Products, Not Elsewhere Classified",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Químicos e produtos similares não se encaixam claramente em nenhuma categoria específica.",
     "verified": true
   },
   "5172": {
     "description": "Petroleum and Petroleum Products",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Petróleo e derivados são produtos industriais com aplicações diversas.",
     "verified": true
@@ -5349,7 +5349,7 @@
   },
   "5521": {
     "description": "Automobile and Truck Dealers (Used Only)",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Lojas de veículos usados também envolvem vendas, serviços e peças, sendo difícil classificá-las em uma única categoria.",
     "verified": true
@@ -5391,42 +5391,42 @@
   },
   "5551": {
     "description": "Boat Dealers",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Concessionárias de barcos são difíceis de categorizar em uma única categoria.",
     "verified": true
   },
   "5561": {
     "description": "Recreational and Utility Trailers, Camp Dealers",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Reboques e barracas de acampamento são difíceis de categorizar em uma única categoria.",
     "verified": true
   },
   "5571": {
     "description": "Motorcycle Dealers",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Concessionárias de motocicletas são difíceis de categorizar em uma única categoria.",
     "verified": true
   },
   "5592": {
     "description": "Motor Home Dealers",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Concessionárias de motorhomes são difíceis de categorizar em uma única categoria.",
     "verified": true
   },
   "5598": {
     "description": "Snowmobile Dealers",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Concessionárias de motos de neve são difíceis de categorizar em uma única categoria.",
     "verified": true
   },
   "5599": {
     "description": "Miscellaneous Auto Dealers ",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Outras concessionárias de veículos são difíceis de categorizar em uma única categoria.",
     "verified": true
@@ -5496,7 +5496,7 @@
   },
   "5697": {
     "description": "Tailors, Seamstress, Mending, and Alterations",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 1,
     "reasoning": "Serralheiros, costureiras, consertos e alterações são serviços relacionados a compras de vestuário.",
     "verified": true
@@ -5615,28 +5615,28 @@
   },
   "5815": {
     "description": "",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Código MCC sem descrição.",
     "verified": true
   },
   "5816": {
     "description": "",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Código MCC sem descrição.",
     "verified": true
   },
   "5817": {
     "description": "",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Código MCC sem descrição.",
     "verified": true
   },
   "5818": {
     "description": "",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Código MCC sem descrição.",
     "verified": true
@@ -5797,7 +5797,7 @@
   },
   "5963": {
     "description": "Door-to-Door Sales",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Vendas porta a porta são muito amplas e podem se encaixar em diversas categorias.",
     "verified": true
@@ -5818,14 +5818,14 @@
   },
   "5966": {
     "description": "Direct Marketing- Outbound Telemarketing Merchant",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Telemarketing de saída é muito amplo e pode se encaixar em diversas categorias.",
     "verified": true
   },
   "5967": {
     "description": "Direct Marketing – Inbound Teleservices Merchant",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Teleatendimento de entrada é muito amplo e pode se encaixar em diversas categorias.",
     "verified": true
@@ -5839,7 +5839,7 @@
   },
   "5969": {
     "description": "Direct Marketing – Not Elsewhere Classified",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Marketing direto não classificado em outro lugar é muito amplo.",
     "verified": true
@@ -5860,7 +5860,7 @@
   },
   "5972": {
     "description": "Stamp and Coin Stores – Philatelic and Numismatic Supplies",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Lojas de selos e moedas não se encaixam perfeitamente em nenhuma categoria.",
     "verified": true
@@ -5895,7 +5895,7 @@
   },
   "5978": {
     "description": "Typewriter Stores – Sales, Rental, Service",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Lojas de máquinas de escrever são obsoletas e não se encaixam em nenhuma categoria principal.",
     "verified": true
@@ -5951,14 +5951,14 @@
   },
   "5998": {
     "description": "Tent and Awning Shops",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Lojas de barracas e toldos não se encaixam em nenhuma categoria principal.",
     "verified": true
   },
   "5999": {
     "description": "Miscellaneous and Specialty Retail Stores",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Varejo diverso e especializado é muito amplo.",
     "verified": true
@@ -6056,21 +6056,21 @@
   },
   "7210": {
     "description": "Laundry, Cleaning, and Garment Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.9,
     "reasoning": "Serviços de lavanderia, limpeza e vestuário estão relacionados aos cuidados pessoais.",
     "verified": true
   },
   "7211": {
     "description": "Laundry – Family and Commercial",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.9,
     "reasoning": "Lavanderias familiares e comerciais estão relacionadas aos cuidados pessoais.",
     "verified": true
   },
   "7216": {
     "description": "Dry Cleaners",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.9,
     "reasoning": "Limpeza a seco está relacionada aos cuidados pessoais.",
     "verified": true
@@ -6084,7 +6084,7 @@
   },
   "7221": {
     "description": "Photographic Studios",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Estúdios fotográficos não se encaixam perfeitamente em nenhuma categoria específica.",
     "verified": true
@@ -6098,21 +6098,21 @@
   },
   "7251": {
     "description": "Shop Repair Shops and Shoe Shine Parlors, and Hat Cleaning Shops",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Consertos de sapatos e chapéus são serviços de cuidados pessoais.",
     "verified": true
   },
   "7261": {
     "description": "Funeral Service and Crematories",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Serviços funerários e crematórios não se encaixam perfeitamente em nenhuma categoria.",
     "verified": true
   },
   "7273": {
     "description": "Dating and Escort Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.6,
     "reasoning": "Serviços de encontros e escoltas são difíceis de categorizar.",
     "verified": true
@@ -6126,7 +6126,7 @@
   },
   "7277": {
     "description": "Counseling Service – Debt, Marriage, Personal",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Serviços de aconselhamento (dívidas, casamento, pessoal) são difíceis de categorizar.",
     "verified": true
@@ -6161,14 +6161,14 @@
   },
   "7299": {
     "description": "Miscellaneous Personal Services ( not elsewhere classifies)",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "A descrição é muito genérica para uma classificação precisa.",
     "verified": true
   },
   "7311": {
     "description": "Advertising Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Serviços de publicidade são difíceis de categorizar em uma única categoria.",
     "verified": true
@@ -6182,28 +6182,28 @@
   },
   "7332": {
     "description": "Blueprinting and Photocopying Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Serviços de impressão e fotocópia são muito amplos.",
     "verified": true
   },
   "7333": {
     "description": "Commercial Photography, Art and Graphics",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Fotografia comercial, arte e gráficos são serviços diversos.",
     "verified": true
   },
   "7338": {
     "description": "Quick Copy, Reproduction and Blueprinting Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Serviços de cópia rápida são semelhantes a 7332.",
     "verified": true
   },
   "7339": {
     "description": "Stenographic and Secretarial Support Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Serviços de apoio secretarial são muito amplos.",
     "verified": true
@@ -6224,63 +6224,63 @@
   },
   "7361": {
     "description": "Employment Agencies, Temporary Help Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Agências de emprego são difíceis de categorizar.",
     "verified": true
   },
   "7372": {
     "description": "Computer Programming, Integrated Systems Design and Data Processing Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Serviços de programação de computadores são muito amplos.",
     "verified": true
   },
   "7375": {
     "description": "Information Retrieval Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Serviços de recuperação de informações são genéricos.",
     "verified": true
   },
   "7379": {
     "description": "Computer Maintenance and Repair Services, Not Elsewhere Classified",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Manutenção e reparo de computadores são serviços diversos.",
     "verified": true
   },
   "7392": {
     "description": "Management, Consulting, and Public Relations Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Serviços de consultoria e relações públicas são muito amplos.",
     "verified": true
   },
   "7393": {
     "description": "Protective and Security Services – Including Armored Carsand Guard Dogs",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Serviços de proteção e segurança são difíceis de categorizar.",
     "verified": true
   },
   "7394": {
     "description": "Equipment Rental and Leasing Services, Tool Rental, Furniture Rental, and Appliance Rental",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Aluguel de equipamentos é muito amplo.",
     "verified": true
   },
   "7395": {
     "description": "Photofinishing Laboratories, Photo Developing",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Laboratórios de revelação de fotos são serviços diversos.",
     "verified": true
   },
   "7399": {
     "description": "Business Services, Not Elsewhere Classified",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Categoria muito ampla e genérica, sem informações suficientes para uma classificação mais precisa.",
     "verified": true
@@ -6364,7 +6364,7 @@
   },
   "7622": {
     "description": "Radio Repair Shops",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Reparo de rádios tem pouca relação com as categorias definidas.",
     "verified": true
@@ -6385,7 +6385,7 @@
   },
   "7631": {
     "description": "Watch, Clock, and Jewelry Repair",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Relacionado a reparos de joias, que podem ser considerados compras.",
     "verified": true
@@ -6399,21 +6399,21 @@
   },
   "7692": {
     "description": "Welding Repair",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Reparo de solda é muito genérico.",
     "verified": true
   },
   "7699": {
     "description": "Repair Shops and Related Services –Miscellaneous",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Categoria muito ampla e genérica.",
     "verified": true
   },
   "7800": {
     "description": "",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Código MCC incompleto ou inválido.",
     "verified": true
@@ -6644,7 +6644,7 @@
   },
   "8111": {
     "description": "Legal Services and Attorneys",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Serviços jurídicos não se encaixam perfeitamente em nenhuma categoria.",
     "verified": true
@@ -6707,14 +6707,14 @@
   },
   "8641": {
     "description": "Civic, Fraternal, and Social Associations",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Associações cívicas, fraternais e sociais têm um escopo amplo.",
     "verified": true
   },
   "8651": {
     "description": "Political Organizations",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Organizações políticas abrangem diversas atividades.",
     "verified": true
@@ -6728,7 +6728,7 @@
   },
   "8675": {
     "description": "Automobile Associations",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Associações automobilísticas podem ter diversas funções.",
     "verified": true
@@ -6742,7 +6742,7 @@
   },
   "8734": {
     "description": "Testing Laboratories ( non-medical)",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Laboratórios de testes não médicos têm um escopo amplo de serviços.",
     "verified": true
@@ -6756,14 +6756,14 @@
   },
   "8931": {
     "description": "Accounting, Auditing, and Bookkeeping Services",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Serviços de contabilidade, auditoria e escrituração estão relacionados a finanças.",
     "verified": true
   },
   "8999": {
     "description": "Professional Services ( Not Elsewhere Defined)",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Serviços profissionais não definidos em outros lugares são muito genéricos.",
     "verified": true
@@ -6819,28 +6819,28 @@
   },
   "9700": {
     "description": "Automated Referral Service ( For Visa Only)",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Serviço de encaminhamento automático (somente para Visa) é muito específico e pouco comum.",
     "verified": true
   },
   "9701": {
     "description": "Visa Credential Service ( For Visa Only)",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Serviço de credencial Visa (somente para Visa) é muito específico e pouco comum.",
     "verified": true
   },
   "9702": {
     "description": "GCAS Emergency Services ( For Visa Only)",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.5,
     "reasoning": "Serviços de emergência GCAS (somente para Visa) é muito específico e pouco comum.",
     "verified": true
   },
   "9950": {
     "description": "Intra – Company Purchases ( For Visa Only)",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.8,
     "reasoning": "Compras internas de uma empresa não se encaixam claramente em nenhuma das categorias fornecidas.  A descrição indica uma transação específica para Visa, sem detalhes sobre o tipo de compra.",
     "verified": true
@@ -6854,7 +6854,7 @@
   },
   "0763": {
     "description": "Agricultural Co-operatives",
-    "category": "Outros",
+    "category": "Sem categoria",
     "confidence": 0.7,
     "reasoning": "Cooperativas agrícolas têm um escopo amplo e não se encaixam perfeitamente em nenhuma categoria específica.",
     "verified": true

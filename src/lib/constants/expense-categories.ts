@@ -5,6 +5,8 @@
  * Qualquer mudança aqui será refletida automaticamente em todo o sistema.
  */
 
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+
 export const EXPENSE_CATEGORIES = [
   "Moradia",
   "Serviços financeiros",
@@ -22,7 +24,7 @@ export const EXPENSE_CATEGORIES = [
   "Assinaturas",
   "Viagens",
   "Tributos",
-  "Outros",
+  UNCATEGORIZED_LABEL,
 ] as const;
 
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
@@ -48,7 +50,7 @@ export const EXPENSE_CATEGORY_COLORS: Record<ExpenseCategory, string> = {
   Assinaturas: "bg-emerald-100 text-emerald-800 border-emerald-200",
   Viagens: "bg-teal-100 text-teal-800 border-teal-200",
   Tributos: "bg-zinc-100 text-zinc-800 border-zinc-200",
-  Outros: "bg-gray-100 text-gray-800 border-gray-200",
+  [UNCATEGORIZED_LABEL]: "bg-gray-100 text-gray-800 border-gray-200",
 };
 
 /**
@@ -71,7 +73,7 @@ export const EXPENSE_CATEGORY_COLORS_SIMPLE: Record<ExpenseCategory, string> = {
   Assinaturas: "bg-emerald-100 text-emerald-800",
   Viagens: "bg-teal-100 text-teal-800",
   Tributos: "bg-zinc-100 text-zinc-800",
-  Outros: "bg-gray-100 text-gray-800",
+  [UNCATEGORIZED_LABEL]: "bg-gray-100 text-gray-800",
 };
 
 /**
@@ -84,7 +86,7 @@ export const getCategoryColor = (
   const colors = withBorder
     ? EXPENSE_CATEGORY_COLORS
     : EXPENSE_CATEGORY_COLORS_SIMPLE;
-  return colors[category as ExpenseCategory] || colors["Outros"];
+  return colors[category as ExpenseCategory] || colors[UNCATEGORIZED_LABEL];
 };
 
 /**

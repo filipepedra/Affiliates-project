@@ -2,6 +2,7 @@ import { subDays, subMonths } from "date-fns";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import { getCustomMonthPeriods } from "./transactions/date-utils";
 
 type PrismaTransactionSelection = Pick<
@@ -453,7 +454,7 @@ export async function fetchUnifiedTransactions({
       const amount = Math.abs(
         transaction.brazilianAmount ?? transaction.amount
       );
-      const txnCategory = transaction.category || "Sem categoria";
+      const txnCategory = transaction.category || UNCATEGORIZED_LABEL;
 
       monthlyTotals[period.key] += amount;
 

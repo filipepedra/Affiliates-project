@@ -24,12 +24,16 @@ import {
 import { useAccounts } from "@/hooks/use-accounts";
 import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
-import { useCategoryTransactions } from "@/hooks/use-category-transactions";
+import {
+  useCategoryTransactions,
+  type CategoryTransaction,
+} from "@/hooks/use-category-transactions";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import { useUserSplits } from "@/hooks/use-user-splits";
 import { SplitModeToggle } from "@/components/finances/SplitModeToggle";
@@ -40,10 +44,12 @@ import {
 import {
   SplitViewMode,
   adjustMonthlyTotalsForSplitMode,
+  adjustCategoryMonthlyTotalsForSplitMode,
   adjustCategoryTotalsForSplitMode,
   filterSplitsForMonth,
   shouldShowTransaction,
 } from "@/lib/split-view-utils";
+import { calculateMonthlyAverage } from "@/hooks/unified-transactions-shared";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
@@ -126,7 +132,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
   const handleSplitModeChange = (newMode: SplitViewMode) => {
     setSplitMode(newMode);
-    setSelectedExpenseCategory(null);
   };
 
   const {
@@ -220,6 +225,70 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     );
   }, [rawSelectedExpenseCategories, splitsForSelectedMonth, splitMode]);
 
+  const splitTransactionsByCategory = useMemo(() => {
+    if (splitMode === "mine") {
+      return new Map<string, CategoryTransaction[]>();
+    }
+
+    const result = new Map<string, CategoryTransaction[]>();
+
+    for (const split of splitsForSelectedMonth) {
+      if (split.paidByCurrentUser) {
+        continue;
+      }
+
+      const category = split.category || UNCATEGORIZED_LABEL;
+      const dateTime = split.transactionDateTime || split.transactionDate;
+      if (!dateTime) {
+        console.warn(
+          "[FinancesView] Split missing transaction date, excluding from drilldown",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+            category: split.category,
+          }
+        );
+        continue;
+      }
+
+      const amountCents =
+        splitMode === "mine-and-shared"
+          ? split.userShareAmountCents
+          : split.totalAmountCents;
+
+      if (!Number.isFinite(amountCents)) {
+        console.warn(
+          "[FinancesView] Split missing/invalid amount, excluding from drilldown",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+            amountCents,
+          }
+        );
+        continue;
+      }
+
+      const transaction: CategoryTransaction = {
+        id: split.unifiedTransactionId,
+        transactionName: split.transactionName,
+        amount: amountCents / 100,
+        dateTime,
+        transactionDateTime: split.transactionDateTime ?? null,
+        category: split.category,
+        creditDebitType: "DEBITO",
+      };
+
+      const existing = result.get(category);
+      if (existing) {
+        existing.push(transaction);
+      } else {
+        result.set(category, [transaction]);
+      }
+    }
+
+    return result;
+  }, [splitsForSelectedMonth, splitMode]);
+
   const {
     transactions: rawExpenseCategoryTransactions,
     monthlyAverage: expenseCategoryAvg,
@@ -234,11 +303,50 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   // Filter transactions based on split mode
   const expenseCategoryTransactions = useMemo(() => {
     if (!rawExpenseCategoryTransactions) return [];
-    return rawExpenseCategoryTransactions.filter(transaction => {
-      const hasSplit = !!splitsByTransactionId[transaction.id];
-      return shouldShowTransaction(hasSplit, splitMode);
+
+    const filteredTransactions = rawExpenseCategoryTransactions.filter(
+      transaction => {
+        const hasSplit = !!splitsByTransactionId[transaction.id];
+        return shouldShowTransaction(hasSplit, splitMode);
+      }
+    );
+
+    // Skip split merging for "mine" mode because split transactions are already
+    // filtered out by shouldShowTransaction, or when category/period is not selected.
+    if (
+      splitMode === "mine" ||
+      !selectedExpenseCategory ||
+      !selectedExpensePeriod
+    ) {
+      return filteredTransactions;
+    }
+
+    const splitTransactions =
+      splitTransactionsByCategory.get(selectedExpenseCategory) ?? [];
+
+    const mergedTransactions = new Map(
+      filteredTransactions.map(transaction => [transaction.id, transaction])
+    );
+
+    for (const splitTransaction of splitTransactions) {
+      if (!mergedTransactions.has(splitTransaction.id)) {
+        mergedTransactions.set(splitTransaction.id, splitTransaction);
+      }
+    }
+
+    return Array.from(mergedTransactions.values()).sort((a, b) => {
+      const dateA = a.dateTime ? new Date(a.dateTime).getTime() : 0;
+      const dateB = b.dateTime ? new Date(b.dateTime).getTime() : 0;
+      return dateB - dateA;
     });
-  }, [rawExpenseCategoryTransactions, splitsByTransactionId, splitMode]);
+  }, [
+    rawExpenseCategoryTransactions,
+    splitsByTransactionId,
+    splitMode,
+    selectedExpenseCategory,
+    selectedExpensePeriod,
+    splitTransactionsByCategory,
+  ]);
 
   const {
     transactions: incomeCategoryTransactions,
@@ -308,9 +416,51 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     );
   }, [selectedExpenseCategories]);
 
+  const adjustedExpenseCategoryMonthlyData = useMemo(() => {
+    if (!selectedExpenseCategory) {
+      return expenseCategoryMonthlyData;
+    }
+    return adjustCategoryMonthlyTotalsForSplitMode(
+      expenseCategoryMonthlyData,
+      splits,
+      splitMode,
+      selectedExpenseCategory,
+      expenseMonthPeriods
+    );
+  }, [
+    expenseCategoryMonthlyData,
+    splits,
+    splitMode,
+    selectedExpenseCategory,
+    expenseMonthPeriods,
+  ]);
+
+  const adjustedExpenseCategoryMonthTotal = useMemo(() => {
+    if (!selectedExpenseCategory) {
+      return expenseCategoryMonthTotal;
+    }
+    return adjustedExpenseCategoryMonthlyData[expenseMonthIndex]?.total ?? 0;
+  }, [
+    selectedExpenseCategory,
+    expenseCategoryMonthTotal,
+    adjustedExpenseCategoryMonthlyData,
+    expenseMonthIndex,
+  ]);
+
+  const adjustedExpenseCategoryAverage = useMemo(() => {
+    if (!selectedExpenseCategory) {
+      return expenseCategoryAvg;
+    }
+    return calculateMonthlyAverage(adjustedExpenseCategoryMonthlyData);
+  }, [
+    selectedExpenseCategory,
+    expenseCategoryAvg,
+    adjustedExpenseCategoryMonthlyData,
+  ]);
+
   const hasExpenseChartData = useMemo(() => {
     const data = selectedExpenseCategory
-      ? expenseCategoryMonthlyData
+      ? adjustedExpenseCategoryMonthlyData
       : expenseChartData;
 
     if (!Array.isArray(data)) {
@@ -318,7 +468,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     }
 
     return data.some(item => item.total > 0);
-  }, [selectedExpenseCategory, expenseCategoryMonthlyData, expenseChartData]);
+  }, [
+    selectedExpenseCategory,
+    adjustedExpenseCategoryMonthlyData,
+    expenseChartData,
+  ]);
 
   // When no splits exist, both “shared” and “mine-and-shared” should fall back to the shared empty state,
   // but only after the splits hook has finished loading so we don't flash it while data is in flight.
@@ -545,7 +699,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                 <MonthlyAnalysis
                   expenses={
                     selectedExpenseCategory
-                      ? expenseCategoryMonthlyData
+                      ? adjustedExpenseCategoryMonthlyData
                       : expenseChartData
                   }
                   selectedMonth={expenseMonthIndex}
@@ -553,11 +707,13 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                     setSelectedExpenseMonth(monthIndex)
                   }
                   categoryMonthlyAverage={
-                    selectedExpenseCategory ? expenseCategoryAvg : undefined
+                    selectedExpenseCategory
+                      ? adjustedExpenseCategoryAverage
+                      : undefined
                   }
                   categoryMonthTotal={
                     selectedExpenseCategory
-                      ? expenseCategoryMonthTotal
+                      ? adjustedExpenseCategoryMonthTotal
                       : undefined
                   }
                   selectedCategoryColor={expenseCategoryColors?.progressColor}
@@ -576,7 +732,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                   <>
                     {selectedMonthExpenseTotal === 0 ? (
                       splitMode !== "mine" ? (
-                        splitEmptyState
+                        <div className="flex items-center justify-center py-12">
+                          <p className="text-muted-foreground">
+                            Nenhuma transação no mês selecionado
+                          </p>
+                        </div>
                       ) : (
                         <div className="flex items-center justify-center py-12">
                           <p className="text-muted-foreground">

@@ -28,6 +28,7 @@ import {
   ArrowBendUpLeft,
 } from "@phosphor-icons/react";
 import type { IconProps } from "@phosphor-icons/react";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 
 interface Category {
   name: string;
@@ -194,7 +195,7 @@ const expenseCategories: Category[] = [
     progressWidth: 12,
   },
   {
-    name: "Outros",
+    name: UNCATEGORIZED_LABEL,
     value: 159.52,
     percentage: 2,
     icon: GridNine,
@@ -269,7 +270,7 @@ const incomeCategories: Category[] = [
     progressWidth: 12,
   },
   {
-    name: "Outros",
+    name: UNCATEGORIZED_LABEL,
     value: 159.52,
     percentage: 2,
     icon: GridNine,
@@ -316,7 +317,7 @@ export const getCategoryIcon = (
     Assinaturas: ArrowsClockwise,
     Serviços: VideoConference,
     Saques: Money,
-    Outros: GridNine,
+    [UNCATEGORIZED_LABEL]: GridNine,
 
     // Entradas
     "Salário e renda": BuildingOffice,
@@ -427,7 +428,7 @@ export const getCategoryColors = (
       progressColor: "#95b787",
       progressWidth: 9, // Valor exato do Figma
     },
-    Outros: {
+    [UNCATEGORIZED_LABEL]: {
       backgroundColor: "#d9d9d9", // Cor correta do Figma
       progressColor: "#d9d9d9",
       progressWidth: 12, // Valor exato do Figma
@@ -454,7 +455,7 @@ export const getCategoryColors = (
       progressColor: "#C8D6C2",
       progressWidth: 12, // Valor exato do Figma
     },
-    // Nota: "Outros" e "Transferências" têm cores diferentes entre gastos e entradas
+    // Nota: "Sem categoria" e "Transferências" têm cores diferentes entre gastos e entradas
   };
 
   // Tratamento especial para "Transferências" baseado no tipo
@@ -474,8 +475,8 @@ export const getCategoryColors = (
     return transferenciasColors[type];
   }
 
-  // Tratamento especial para "Outros" baseado no tipo
-  if (categoryName === "Outros" && type) {
+  // Tratamento especial para "Sem categoria" baseado no tipo
+  if (categoryName === UNCATEGORIZED_LABEL && type) {
     const otrosColors = {
       expenses: {
         backgroundColor: "#d9d9d9",
