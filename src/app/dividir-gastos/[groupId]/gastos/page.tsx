@@ -54,6 +54,7 @@ import {
 } from "@/lib/analytics/expense-splitting-events";
 import { trackEvent } from "@/lib/analytics";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
+import { calculateShareBpsFromWeights } from "@/lib/transaction-splits";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
@@ -182,7 +183,7 @@ function GroupExpensesPage() {
   }, [activeMembers]);
   const memberCount = activeMembers.length;
   const memberLabel = memberCount === 1 ? "1 membro" : `${memberCount} membros`;
-  const hasCoupleMembers = activeMembers.length === 2;
+  const hasMinimumMembers = activeMembers.length >= 2;
   const splitBalances = useMemo(
     () =>
       buildSplitBalances({
@@ -259,15 +260,19 @@ function GroupExpensesPage() {
     if (!groupId) {
       return;
     }
-    if (!hasCoupleMembers) {
+    if (!hasMinimumMembers) {
       toast({
         title: "Grupo inválido",
         description:
-          "Para dividir 50/50, o grupo precisa ter 2 membros ativos.",
+          "Grupo precisa de pelo menos 2 membros ativos.",
         variant: "destructive",
       });
       return;
     }
+
+    const shareBps = calculateShareBpsFromWeights(
+      activeMembers.map(() => 1)
+    );
 
     const selected = Array.from(selectedIds);
     if (selected.length === 0) {
@@ -308,10 +313,10 @@ function GroupExpensesPage() {
         await createSplit({
           unifiedTransactionId,
           groupId,
-          participants: [
-            { userId: activeMembers[0].userId, shareBps: 5000 },
-            { userId: activeMembers[1].userId, shareBps: 5000 },
-          ],
+          participants: activeMembers.map((member, memberIndex) => ({
+            userId: member.userId,
+            shareBps: shareBps[memberIndex],
+          })),
         });
       } catch (error) {
         const message =
@@ -611,15 +616,6 @@ function GroupExpensesPage() {
         </div>
       </div>
 
-      {!hasCoupleMembers && !isLoadingGroup && (
-        <div className="mb-6">
-          <div className="px-6 py-6 text-sm text-muted-foreground">
-            Para dividir 50/50, este grupo precisa ter exatamente 2 membros
-            ativos.
-          </div>
-        </div>
-      )}
-
       {(isLoadingGroup || isLoadingGroupSplits) && (
         <>
           {balanceIndicatorSkeleton}
@@ -629,7 +625,7 @@ function GroupExpensesPage() {
               variant="ghost"
               className="text-primary"
               onClick={() => setDrawerOpen(true)}
-              disabled={!hasCoupleMembers}
+              disabled={!hasMinimumMembers}
             >
               + Adicionar gastos
             </Button>
@@ -658,7 +654,7 @@ function GroupExpensesPage() {
                 variant="ghost"
                 className="text-primary"
                 onClick={() => setDrawerOpen(true)}
-                disabled={!hasCoupleMembers}
+                disabled={!hasMinimumMembers}
               >
                 + Adicionar gastos
               </Button>
@@ -950,7 +946,7 @@ function GroupExpensesPage() {
                     className="w-full"
                     onClick={handleSplitSelected}
                     disabled={
-                      isCreating || selectedIds.size === 0 || !hasCoupleMembers
+                      isCreating || selectedIds.size === 0 || !hasMinimumMembers
                     }
                   >
                     {isCreating ? "Dividindo..." : "Adicionar selecionados"}
