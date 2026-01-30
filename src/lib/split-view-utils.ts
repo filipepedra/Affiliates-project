@@ -172,6 +172,17 @@ function groupSplitsByMonth(
     // Extract month from transactionDate (format: "YYYY-MM-DD" or ISO string)
     const date = getSplitDate(split);
     if (!date) {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(
+          "[groupSplitsByMonth] Split missing/invalid transaction date, excluding from monthly grouping",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+            transactionDate: split.transactionDate,
+            transactionDateTime: split.transactionDateTime,
+          }
+        );
+      }
       continue;
     }
     const monthKey = getMonthKeyForDate(date, periods);
@@ -435,6 +446,17 @@ export function filterSplitsForMonth(
   return splits.filter(split => {
     const splitDate = getSplitDate(split);
     if (!splitDate) {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(
+          "[filterSplitsForMonth] Split missing/invalid transaction date, excluding from month filter",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+            transactionDate: split.transactionDate,
+            transactionDateTime: split.transactionDateTime,
+          }
+        );
+      }
       return false;
     }
     return splitDate >= periodStart && splitDate <= periodEnd;

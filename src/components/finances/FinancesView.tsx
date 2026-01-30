@@ -258,45 +258,46 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       return filteredTransactions;
     }
 
-    const splitTransactions = splitsForSelectedMonth
-      .filter(split => !split.paidByCurrentUser)
-      .filter(
-        split =>
-          (split.category || UNCATEGORIZED_LABEL) === selectedExpenseCategory
-      )
-      .map<CategoryTransaction | null>(split => {
-        const dateTime = split.transactionDateTime || split.transactionDate;
-        if (!dateTime) {
-          console.warn(
-            "[FinancesView] Split missing transaction date, excluding from drilldown",
-            {
-              splitId: split.id,
-              transactionId: split.unifiedTransactionId,
-              category: split.category,
-            }
-          );
-          return null;
-        }
+    const splitTransactions: CategoryTransaction[] = [];
 
-        const amountCents =
-          splitMode === "mine-and-shared"
-            ? split.userShareAmountCents
-            : split.totalAmountCents;
+    for (const split of splitsForSelectedMonth) {
+      if (split.paidByCurrentUser) {
+        continue;
+      }
 
-        return {
-          id: split.unifiedTransactionId,
-          transactionName: split.transactionName,
-          amount: amountCents / 100,
-          dateTime,
-          transactionDateTime: split.transactionDateTime ?? null,
-          category: split.category,
-          creditDebitType: "DEBITO",
-        };
-      })
-      .filter(
-        (transaction): transaction is CategoryTransaction =>
-          transaction !== null
-      );
+      const category = split.category || UNCATEGORIZED_LABEL;
+      if (category !== selectedExpenseCategory) {
+        continue;
+      }
+
+      const dateTime = split.transactionDateTime || split.transactionDate;
+      if (!dateTime) {
+        console.warn(
+          "[FinancesView] Split missing transaction date, excluding from drilldown",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+            category: split.category,
+          }
+        );
+        continue;
+      }
+
+      const amountCents =
+        splitMode === "mine-and-shared"
+          ? split.userShareAmountCents
+          : split.totalAmountCents;
+
+      splitTransactions.push({
+        id: split.unifiedTransactionId,
+        transactionName: split.transactionName,
+        amount: amountCents / 100,
+        dateTime,
+        transactionDateTime: split.transactionDateTime ?? null,
+        category: split.category,
+        creditDebitType: "DEBITO",
+      });
+    }
 
     const mergedTransactions = new Map(
       filteredTransactions.map(transaction => [transaction.id, transaction])
