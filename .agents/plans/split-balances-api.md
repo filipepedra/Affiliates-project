@@ -2,11 +2,11 @@
 
 This plan is a living document. The sections `Progress`, `Surprises & Discoveries`, `Decision Log`, and `Outcomes & Retrospective` must be kept up to date as work proceeds.
 
-Follow the repository’s plan rules in `.agents/PLANS.md`. This document must be maintained in accordance with that file.
+Follow the repository's plan rules in `.agents/PLANS.md`. This document must be maintained in accordance with that file.
 
 ## Purpose / Big Picture
 
-After this change, the group expenses page will receive pre-calculated split balances directly from the API, so the client no longer needs to compute “you owe” / “owed to you.” This makes the business logic consistent across clients and reduces UI logic. You can see it working by loading a group’s “Gastos” page and confirming the balance section matches the API response from `GET /api/transaction-splits?groupId=<id>`.
+After this change, the group expenses page will receive pre-calculated split balances directly from the API, so the client no longer needs to compute "you owe" / "owed to you." This makes the business logic consistent across clients and reduces UI logic. You can see it working by loading a group's "Gastos" page and confirming the balance section matches the API response from `GET /api/transaction-splits?groupId=<id>`.
 
 ## Progress
 
@@ -17,7 +17,7 @@ After this change, the group expenses page will receive pre-calculated split bal
 
 ## Surprises & Discoveries
 
-- Observation: The current balance calculation uses the total transaction amount per participant, not each participant’s share.
+- Observation: The current balance calculation uses the total transaction amount per participant, not each participant's share.
   Evidence: `src/lib/expense-splitting/split-balances.ts` adds/subtracts the total transaction amount for each counterparty.
 
 ## Decision Log
@@ -39,9 +39,9 @@ To be completed after implementation.
 Balances are currently computed in the client using `buildSplitBalances` from `src/lib/expense-splitting/split-balances.ts` and rendered in `src/app/dividir-gastos/[groupId]/gastos/page.tsx`. The splits themselves are fetched by `GET /api/transaction-splits` in `src/app/api/transaction-splits/route.ts`, and the hook `src/hooks/use-transaction-splits.ts` exposes the splits to the page. The API client wrapper is in `src/lib/api.ts`.
 
 Key terms:
-- “Split” means a transaction divided among group participants.
-- “Balance” means the net amount one member owes the current user or is owed by the current user.
-- “Current user” is the authenticated user from `requireUser()`.
+- "Split" means a transaction divided among group participants.
+- "Balance" means the net amount one member owes the current user or is owed by the current user.
+- "Current user" is the authenticated user from `requireUser()`.
 
 ## Plan of Work
 
@@ -140,7 +140,7 @@ Add or update:
 
 - Run the app (`npm run dev`) and open a group expenses page.
 - Verify:
-  - The “Está devendo você” section appears with correct values.
+  - The "Esta devendo voce" section appears with correct values.
   - The browser network response for `/api/transaction-splits?groupId=<id>` includes `balances`.
 - Run `npm run test`; expect all tests to pass.
 - If balance values match the current production behavior (same numbers as before), the change is accepted.
