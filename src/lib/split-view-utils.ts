@@ -1,4 +1,5 @@
 import { isValid, parseISO } from "date-fns";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import type { UserSplitInfo } from "./api";
 
 type MonthPeriod = { start: Date; end: Date; key: string };
@@ -208,7 +209,7 @@ function groupSplitsByCategory(
   > = {};
 
   for (const split of splits) {
-    const category = split.category || "Sem categoria";
+    const category = split.category || UNCATEGORIZED_LABEL;
 
     if (!result[category]) {
       result[category] = {
@@ -403,59 +404,16 @@ export function adjustCategoryMonthlyTotalsForSplitMode(
     return baseMonthlyTotals;
   }
 
-  if (splits.length === 0) {
-    if (mode === "shared") {
-      return baseMonthlyTotals.map(month => ({ ...month, total: 0 }));
-    }
-    return baseMonthlyTotals;
-  }
-
   const splitsForCategory = splits.filter(
-    split => (split.category || "Sem categoria") === categoryName
+    split => (split.category || UNCATEGORIZED_LABEL) === categoryName
   );
 
-  if (splitsForCategory.length === 0) {
-    if (mode === "shared") {
-      return baseMonthlyTotals.map(month => ({ ...month, total: 0 }));
-    }
-    return baseMonthlyTotals;
-  }
-
-  const splitsByMonth = groupSplitsByMonth(splitsForCategory, periods);
-
-  return baseMonthlyTotals.map((monthData, index) => {
-    const periodKey = periods?.[index]?.key;
-    const monthKey = periodKey ?? getMonthKeyForDate(new Date(monthData.date));
-    const splitData = splitsByMonth[monthKey] || {
-      totalCents: 0,
-      userShareCents: 0,
-      ownedTotalCents: 0,
-    };
-
-    let newTotal: number;
-
-    switch (mode) {
-      case "mine":
-        newTotal = monthData.total - splitData.ownedTotalCents / 100;
-        break;
-      case "shared":
-        newTotal = splitData.totalCents / 100;
-        break;
-      case "mine-and-shared":
-        newTotal =
-          monthData.total -
-          splitData.ownedTotalCents / 100 +
-          splitData.userShareCents / 100;
-        break;
-      default:
-        newTotal = monthData.total;
-    }
-
-    return {
-      ...monthData,
-      total: Math.max(0, newTotal),
-    };
-  });
+  return adjustMonthlyTotalsForSplitMode(
+    baseMonthlyTotals,
+    splitsForCategory,
+    mode,
+    periods
+  );
 }
 
 /**

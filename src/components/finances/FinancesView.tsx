@@ -30,6 +30,7 @@ import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import { useUserSplits } from "@/hooks/use-user-splits";
 import { SplitModeToggle } from "@/components/finances/SplitModeToggle";
@@ -259,7 +260,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     )
       .filter(split => !split.paidByCurrentUser)
       .filter(
-        split => (split.category || "Sem categoria") === selectedExpenseCategory
+        split => (split.category || UNCATEGORIZED_LABEL) === selectedExpenseCategory
       )
       .map(split => ({
         id: split.unifiedTransactionId,
