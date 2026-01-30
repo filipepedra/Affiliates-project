@@ -856,4 +856,3 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 }
 
 export default FinancesView;
-
