@@ -279,7 +279,8 @@ export function adjustMonthlyTotalsForSplitMode(
     switch (mode) {
       case "mine":
         // Subtract only splits paid by the current user
-        newTotal = monthData.total - splitData.paidByCurrentUserTotalCents / 100;
+        newTotal =
+          monthData.total - splitData.paidByCurrentUserTotalCents / 100;
         break;
       case "shared":
         // Only show split totals
@@ -342,8 +343,7 @@ export function adjustCategoryTotalsForSplitMode(
     switch (mode) {
       case "mine":
         // Subtract only splits paid by the current user
-        newValue =
-          category.value - splitData.paidByCurrentUserTotalCents / 100;
+        newValue = category.value - splitData.paidByCurrentUserTotalCents / 100;
         break;
       case "shared":
         // Only show split totals for this category
