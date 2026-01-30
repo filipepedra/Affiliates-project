@@ -294,7 +294,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         };
       })
       .filter(
-        (transaction): transaction is CategoryTransaction => transaction !== null
+        (transaction): transaction is CategoryTransaction =>
+          transaction !== null
       );
 
     const mergedTransactions = new Map(

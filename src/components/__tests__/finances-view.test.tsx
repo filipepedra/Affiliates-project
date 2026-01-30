@@ -170,14 +170,11 @@ describe("FinancesView split transaction merging", () => {
       >,
     useCategoryTransactions: (type: "expenses" | "income") =>
       ({
-        transactions:
-          type === "expenses" ? rawExpenseCategoryTransactions : [],
+        transactions: type === "expenses" ? rawExpenseCategoryTransactions : [],
         monthlyAverage: 0,
         monthTotal: 0,
         monthlyData: [],
-      }) as unknown as ReturnType<
-        FinancesViewHooks["useCategoryTransactions"]
-      >,
+      }) as unknown as ReturnType<FinancesViewHooks["useCategoryTransactions"]>,
     useUserSplits: () =>
       ({
         splits,
