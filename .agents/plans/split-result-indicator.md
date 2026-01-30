@@ -13,7 +13,7 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
 - Avatar via Clerk persistido no banco (novo campo `User.imageUrl`).
 - Estado de loading: skeleton.
 - Se grupo tiver mais de 2 membros: listar todos.
-- Cálculo: net por pessoa (usuário deve vs. devem ao usuário).
+- Cálculo: net por pessoa usando o total da transação (não o split).
 
 ---
 
@@ -76,8 +76,9 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
   - **Regras:**
     - Para cada split:
       - `payerId = split.unifiedTransaction.userId`.
-      - Se `payerId === currentUserId`: cada participante (exceto currentUser) soma em `owedToYou`.
-      - Se `payerId !== currentUserId`: pega a participação do currentUser e soma em `youOwe` para o payer.
+      - `totalCents = (brazilianAmount ?? amount)` convertido para centavos (valor absoluto).
+      - Se `payerId === currentUserId`: para cada participante (exceto currentUser), soma **o total da transação** em `owedToYou`.
+      - Se `payerId !== currentUserId`: se o currentUser participa, soma **o total da transação** em `youOwe` para o payer.
     - Ignorar splits sem `currentUserId` ou sem participação do usuário.
     - Agregar por `userId` e ordenar desc por `amountCents`.
 
@@ -119,6 +120,7 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
     - Usuário não é payer → soma para `youOwe`.
     - Múltiplos splits com mesmo usuário → agrega corretamente.
     - Split sem participação do usuário → ignora.
+    - Netear para o mesmo usuário (não duplica em listas).
 
 2) **Página**
 - `src/app/dividir-gastos/[groupId]/gastos/page.test.tsx`
@@ -146,6 +148,10 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
 2) Validar UI com `$browser`:
    - Acessar `/dividir-gastos/[groupId]/gastos`.
    - Verificar indicador acima do botão, layout e responsivo mobile.
+
+**Status**
+- Implementado e testado.
+- Validação UI feita via agent-browser + CDP (desktop e mobile).
 
 ---
 
