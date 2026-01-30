@@ -260,9 +260,10 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     const splitTransactions = splitsForSelectedMonth
       .filter(split => !split.paidByCurrentUser)
       .filter(
-        split => (split.category || UNCATEGORIZED_LABEL) === selectedExpenseCategory
+        split =>
+          (split.category || UNCATEGORIZED_LABEL) === selectedExpenseCategory
       )
-      .map(split => {
+      .map<CategoryTransaction | null>(split => {
         const dateTime = split.transactionDateTime || split.transactionDate;
         if (!dateTime) {
           console.warn(
@@ -277,13 +278,13 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           transactionName: split.transactionName,
           amount: split.totalAmountCents / 100,
           dateTime,
-          transactionDateTime: split.transactionDateTime,
+          transactionDateTime: split.transactionDateTime ?? null,
           category: split.category,
           creditDebitType: "DEBITO",
-        } satisfies CategoryTransaction;
+        };
       })
       .filter(
-        (transaction): transaction is CategoryTransaction => Boolean(transaction)
+        (transaction): transaction is CategoryTransaction => transaction !== null
       );
 
     const mergedTransactions = new Map(

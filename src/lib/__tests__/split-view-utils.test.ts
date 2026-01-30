@@ -421,8 +421,8 @@ describe("split-view-utils", () => {
         ...baseSplit,
         id: "split-missing-date",
         unifiedTransactionId: "txn-missing-date",
-        transactionDate: null,
-        transactionDateTime: null,
+        transactionDate: "",
+        transactionDateTime: "",
       };
 
       const result = filterSplitsForMonth(
