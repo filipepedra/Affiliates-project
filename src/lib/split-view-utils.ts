@@ -251,6 +251,13 @@ export function adjustMonthlyTotalsForSplitMode(
     return monthlyTotals;
   }
 
+  if (periods && periods.length !== monthlyTotals.length) {
+    console.warn(
+      "[adjustMonthlyTotalsForSplitMode] Period/total length mismatch",
+      { periods: periods.length, totals: monthlyTotals.length }
+    );
+  }
+
   const splitsByMonth = groupSplitsByMonth(splits, periods);
 
   return monthlyTotals.map((monthData, index) => {

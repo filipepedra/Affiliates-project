@@ -248,7 +248,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       }
     );
 
-    // Skip split merging for "mine" mode or when category/period is not selected.
+    // Skip split merging for "mine" mode because split transactions are already
+    // filtered out by shouldShowTransaction, or when category/period is not selected.
     if (
       splitMode === "mine" ||
       !selectedExpenseCategory ||
@@ -268,15 +269,24 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         if (!dateTime) {
           console.warn(
             "[FinancesView] Split missing transaction date, excluding from drilldown",
-            split.id
+            {
+              splitId: split.id,
+              transactionId: split.unifiedTransactionId,
+              category: split.category,
+            }
           );
           return null;
         }
 
+        const amountCents =
+          splitMode === "mine-and-shared"
+            ? split.userShareAmountCents
+            : split.totalAmountCents;
+
         return {
           id: split.unifiedTransactionId,
           transactionName: split.transactionName,
-          amount: split.totalAmountCents / 100,
+          amount: amountCents / 100,
           dateTime,
           transactionDateTime: split.transactionDateTime ?? null,
           category: split.category,

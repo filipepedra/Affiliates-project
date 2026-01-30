@@ -225,7 +225,9 @@ describe("split-view-utils", () => {
 
       expect(mercado?.value).toBe(50);
       expect(outros?.value).toBe(10);
+      // (50 / (50 + 10)) * 100 = 83.33 → rounds to 83
       expect(mercado?.percentage).toBe(83);
+      // (10 / (50 + 10)) * 100 = 16.66 → rounds to 17
       expect(outros?.percentage).toBe(17);
     });
 
