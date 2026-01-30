@@ -413,6 +413,7 @@ model User {
   updatedAt             DateTime                @updatedAt
   email                 String                  @unique
   name                  String?
+  imageUrl              String?
   cpf                   String                  @unique
   accessLevel           AccessLevel             @default(USER)
   monthStartDay         Int                     @default(1)

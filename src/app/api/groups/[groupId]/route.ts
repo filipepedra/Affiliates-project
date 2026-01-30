@@ -36,7 +36,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     include: {
       members: {
         include: {
-          user: { select: { id: true, name: true, email: true } },
+          user: { select: { id: true, name: true, email: true, imageUrl: true } },
         },
       },
     },

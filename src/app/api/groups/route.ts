@@ -26,7 +26,7 @@ export async function GET() {
         where: { status: "ACTIVE" },
         include: {
           user: {
-            select: { id: true, name: true, email: true },
+            select: { id: true, name: true, email: true, imageUrl: true },
           },
         },
       },
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
       include: {
         members: {
           include: {
-            user: { select: { id: true, name: true, email: true } },
+            user: { select: { id: true, name: true, email: true, imageUrl: true } },
           },
         },
       },

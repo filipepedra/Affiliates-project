@@ -36,12 +36,15 @@ import { badgeVariants } from "@/components/ui/badge";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { CheckCircle, Receipt } from "lucide-react";
+import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { useTransactionSplits } from "@/hooks/use-transaction-splits";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
 import { useCreateTransactionSplit } from "@/hooks/use-create-transaction-split";
 import { useDeleteTransactionSplit } from "@/hooks/use-delete-transaction-split";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, formatCurrency } from "@/lib/utils";
 import { formatBrazilDate } from "@/lib/date-utils";
 import { useToast } from "@/hooks/use-toast";
@@ -51,6 +54,7 @@ import {
 } from "@/lib/analytics/expense-splitting-events";
 import { trackEvent } from "@/lib/analytics";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
+import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
 
@@ -118,6 +122,22 @@ async function hashString(str: string): Promise<string> {
   return Math.abs(hash).toString(16);
 }
 
+function getDisplayName(user?: { name?: string | null; email?: string | null }) {
+  return user?.name || user?.email || "Membro";
+}
+
+function getInitials(nameOrEmail: string) {
+  const cleaned = nameOrEmail.trim();
+  if (!cleaned) {
+    return "ME";
+  }
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
 function GroupExpensesPage() {
   const params = useParams();
   const router = useRouter();
@@ -128,6 +148,8 @@ function GroupExpensesPage() {
   const { toast } = useToast();
 
   const { group, isLoading: isLoadingGroup } = useGroup(groupId);
+  const { user: currentUser, isLoading: isLoadingCurrentUser } =
+    useCurrentUser();
   const { splits: groupSplits, isLoading: isLoadingGroupSplits } =
     useTransactionSplits(groupId);
   const { transactions, isLoading: isLoadingEligible } =
@@ -147,9 +169,31 @@ function GroupExpensesPage() {
     () => group?.members?.filter(member => member.status === "ACTIVE") ?? [],
     [group]
   );
+  const membersById = useMemo(() => {
+    return activeMembers.reduce<Record<string, typeof activeMembers[number]["user"]>>(
+      (acc, member) => {
+        if (member.user) {
+          acc[member.userId] = member.user;
+        }
+        return acc;
+      },
+      {}
+    );
+  }, [activeMembers]);
   const memberCount = activeMembers.length;
   const memberLabel = memberCount === 1 ? "1 membro" : `${memberCount} membros`;
   const hasCoupleMembers = activeMembers.length === 2;
+  const splitBalances = useMemo(
+    () =>
+      buildSplitBalances({
+        splits: groupSplits,
+        currentUserId: currentUser?.id,
+        membersById,
+      }),
+    [groupSplits, currentUser?.id, membersById]
+  );
+  const hasSplitBalances =
+    splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
 
   const splitTransactionIds = useMemo(
     () => new Set(groupSplits.map(split => split.unifiedTransactionId)),
@@ -457,6 +501,77 @@ function GroupExpensesPage() {
       <CheckCircle className="relative h-6 w-6 text-emerald-600" aria-hidden />
     </motion.div>
   );
+  const balanceIndicatorSkeleton = (
+    <div className="space-y-6 pb-6">
+      {Array.from({ length: 2 }).map((_, index) => (
+        <div key={`balance-skeleton-${index}`} className="space-y-3">
+          <div className="flex items-center justify-center gap-2">
+            <Skeleton className="h-5 w-5 rounded-full" />
+            <Skeleton className="h-4 w-32" />
+          </div>
+          <div className="flex h-14 items-center justify-between rounded-xl border bg-white px-3 py-2">
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-9 w-9 rounded-full" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+            <Skeleton className="h-4 w-16" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+  const balanceIndicator = hasSplitBalances ? (
+    <div className="space-y-6 pb-6">
+      {[
+        {
+          key: "you-owe",
+          label: "Você está devendo",
+          icon: HandArrowUp,
+          entries: splitBalances.youOwe,
+        },
+        {
+          key: "owed-to-you",
+          label: "Está devendo você",
+          icon: HandArrowDown,
+          entries: splitBalances.owedToYou,
+        },
+      ]
+        .filter(section => section.entries.length > 0)
+        .map(section => (
+          <div key={section.key} className="space-y-3">
+            <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+              <section.icon size={18} aria-hidden />
+              <span>{section.label}</span>
+            </div>
+            <div className="space-y-3">
+              {section.entries.map(entry => (
+                <div
+                  key={entry.userId}
+                  className="flex h-14 items-center justify-between rounded-xl border bg-white px-3 py-2"
+                >
+                  <div className="flex items-center gap-3">
+                    <Avatar className="h-9 w-9">
+                      {entry.imageUrl ? (
+                        <AvatarImage src={entry.imageUrl} alt={entry.name} />
+                      ) : null}
+                      <AvatarFallback>
+                        {getInitials(entry.name || entry.email || "Membro")}
+                      </AvatarFallback>
+                    </Avatar>
+                    <p className="text-sm font-medium">
+                      {getDisplayName(entry)}
+                    </p>
+                  </div>
+                  <p className="text-sm font-semibold">
+                    {formatCurrency(entry.amountCents / 100)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+    </div>
+  ) : null;
 
   return (
     <Layout>
@@ -507,6 +622,7 @@ function GroupExpensesPage() {
 
       {(isLoadingGroup || isLoadingGroupSplits) && (
         <>
+          {balanceIndicatorSkeleton}
           <div className="flex justify-center py-8">
             <Button
               type="button"
@@ -534,6 +650,7 @@ function GroupExpensesPage() {
 
       {!isLoadingGroupSplits && (
         <>
+          {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
           {groupSplits.length > 0 && (
             <div className="flex justify-center py-8">
               <Button

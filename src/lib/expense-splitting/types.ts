@@ -2,6 +2,7 @@ export type GroupMemberUser = {
   id: string;
   name: string | null;
   email: string | null;
+  imageUrl?: string | null;
 };
 
 export type GroupMember = {
@@ -44,6 +45,7 @@ export type TransactionSplit = {
   participants: TransactionSplitParticipant[];
   unifiedTransaction: {
     id: string;
+    userId: string;
     transactionName: string;
     amount: number;
     brazilianAmount: number | null;

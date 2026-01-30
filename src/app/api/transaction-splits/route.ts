@@ -47,12 +47,13 @@ export async function GET(request: NextRequest) {
       group: { select: { id: true, name: true, icon: true } },
       participants: {
         include: {
-          user: { select: { id: true, name: true, email: true } },
+          user: { select: { id: true, name: true, email: true, imageUrl: true } },
         },
       },
       unifiedTransaction: {
         select: {
           id: true,
+          userId: true,
           transactionName: true,
           amount: true,
           brazilianAmount: true,
@@ -312,12 +313,15 @@ export async function POST(request: Request) {
           group: { select: { id: true, name: true, icon: true } },
           participants: {
             include: {
-              user: { select: { id: true, name: true, email: true } },
+              user: {
+                select: { id: true, name: true, email: true, imageUrl: true },
+              },
             },
           },
           unifiedTransaction: {
             select: {
               id: true,
+              userId: true,
               transactionName: true,
               amount: true,
               brazilianAmount: true,

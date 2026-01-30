@@ -44,6 +44,7 @@ export async function POST(request: Request) {
     const data = {
       email: user.emailAddresses[0].emailAddress,
       name: user.fullName,
+      imageUrl: user.imageUrl ?? null,
       cpf: cpf,
       ...(validatedMonthStartDay !== undefined && {
         monthStartDay: validatedMonthStartDay,
