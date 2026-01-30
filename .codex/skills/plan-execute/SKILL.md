@@ -15,7 +15,8 @@ Load a plan from Github Issues and execute it
 
 ## General guidelines
 - Suggest ideas, improvements, and alternatives when helpful.
-- Help evolve the plan to better reflect reality as work progresses. 
+- Help evolve the plan to better reflect reality as work progresses.
+- Use the update_plan tool to track execution and set the plan steps.
 - Update the plan continuously as implementation and testing progresses.
 
 ## Instructions
@@ -30,6 +31,7 @@ Load a plan from Github Issues and execute it
 
 - Use the plan as guidance, not as strict law.
 - Refer to phases and steps when useful.
+- If there are Figma links in the plan, use $figma to check each detail and implement it as closely as possible.
  
 ### 3. Test, debug and fix
 
@@ -40,7 +42,7 @@ Load a plan from Github Issues and execute it
 #### E2E tests
 - Start app using npm run dev.
 - Wait for the server to be "ready".
-- With $browser, access the dev server URL at the port provided in npm run dev.
+- With $agent-browser, access the dev server URL at the port provided in npm run dev.
 - Run all E2E tests included in the plan. 
 - Use logs to identify failures and fix the code.
 - You have access to database with $neon (developer-branch) ats your disposal, use if necessary.
