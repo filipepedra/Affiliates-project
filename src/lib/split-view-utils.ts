@@ -400,12 +400,13 @@ export function adjustCategoryMonthlyTotalsForSplitMode(
   categoryName: string | null,
   periods?: MonthPeriod[]
 ): Array<{ date: string; total: number; label: string }> {
-  if (!categoryName) {
+  if (categoryName === null) {
     return baseMonthlyTotals;
   }
 
+  const normalizedCategoryName = categoryName;
   const splitsForCategory = splits.filter(
-    split => (split.category || UNCATEGORIZED_LABEL) === categoryName
+    split => (split.category || UNCATEGORIZED_LABEL) === normalizedCategoryName
   );
 
   return adjustMonthlyTotalsForSplitMode(

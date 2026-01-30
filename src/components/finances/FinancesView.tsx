@@ -265,6 +265,10 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       .map(split => {
         const dateTime = split.transactionDateTime || split.transactionDate;
         if (!dateTime) {
+          console.warn(
+            "[FinancesView] Split missing transaction date, excluding from drilldown",
+            split.id
+          );
           return null;
         }
 
