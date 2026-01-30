@@ -225,6 +225,70 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     );
   }, [rawSelectedExpenseCategories, splitsForSelectedMonth, splitMode]);
 
+  const splitTransactionsByCategory = useMemo(() => {
+    if (splitMode === "mine") {
+      return new Map<string, CategoryTransaction[]>();
+    }
+
+    const result = new Map<string, CategoryTransaction[]>();
+
+    for (const split of splitsForSelectedMonth) {
+      if (split.paidByCurrentUser) {
+        continue;
+      }
+
+      const category = split.category || UNCATEGORIZED_LABEL;
+      const dateTime = split.transactionDateTime || split.transactionDate;
+      if (!dateTime) {
+        console.warn(
+          "[FinancesView] Split missing transaction date, excluding from drilldown",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+            category: split.category,
+          }
+        );
+        continue;
+      }
+
+      const amountCents =
+        splitMode === "mine-and-shared"
+          ? split.userShareAmountCents
+          : split.totalAmountCents;
+
+      if (!Number.isFinite(amountCents)) {
+        console.warn(
+          "[FinancesView] Split missing/invalid amount, excluding from drilldown",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+            amountCents,
+          }
+        );
+        continue;
+      }
+
+      const transaction: CategoryTransaction = {
+        id: split.unifiedTransactionId,
+        transactionName: split.transactionName,
+        amount: amountCents / 100,
+        dateTime,
+        transactionDateTime: split.transactionDateTime ?? null,
+        category: split.category,
+        creditDebitType: "DEBITO",
+      };
+
+      const existing = result.get(category);
+      if (existing) {
+        existing.push(transaction);
+      } else {
+        result.set(category, [transaction]);
+      }
+    }
+
+    return result;
+  }, [splitsForSelectedMonth, splitMode]);
+
   const {
     transactions: rawExpenseCategoryTransactions,
     monthlyAverage: expenseCategoryAvg,
@@ -257,46 +321,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       return filteredTransactions;
     }
 
-    const splitTransactions: CategoryTransaction[] = [];
-
-    for (const split of splitsForSelectedMonth) {
-      if (split.paidByCurrentUser) {
-        continue;
-      }
-
-      const category = split.category || UNCATEGORIZED_LABEL;
-      if (category !== selectedExpenseCategory) {
-        continue;
-      }
-
-      const dateTime = split.transactionDateTime || split.transactionDate;
-      if (!dateTime) {
-        console.warn(
-          "[FinancesView] Split missing transaction date, excluding from drilldown",
-          {
-            splitId: split.id,
-            transactionId: split.unifiedTransactionId,
-            category: split.category,
-          }
-        );
-        continue;
-      }
-
-      const amountCents =
-        splitMode === "mine-and-shared"
-          ? split.userShareAmountCents
-          : split.totalAmountCents;
-
-      splitTransactions.push({
-        id: split.unifiedTransactionId,
-        transactionName: split.transactionName,
-        amount: amountCents / 100,
-        dateTime,
-        transactionDateTime: split.transactionDateTime ?? null,
-        category: split.category,
-        creditDebitType: "DEBITO",
-      });
-    }
+    const splitTransactions =
+      splitTransactionsByCategory.get(selectedExpenseCategory) ?? [];
 
     const mergedTransactions = new Map(
       filteredTransactions.map(transaction => [transaction.id, transaction])
@@ -319,7 +345,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     splitMode,
     selectedExpenseCategory,
     selectedExpensePeriod,
-    splitsForSelectedMonth,
+    splitTransactionsByCategory,
   ]);
 
   const {

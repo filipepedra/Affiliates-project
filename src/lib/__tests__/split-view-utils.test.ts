@@ -115,7 +115,7 @@ describe("split-view-utils", () => {
       { date: "2025-02-01T00:00:00.000Z", total: 200, label: "Feb" },
     ];
 
-    it("subtracts split totals in mine mode", () => {
+    it("subtracts split totals paid by the current user in mine mode", () => {
       const result = adjustMonthlyTotalsForSplitMode(
         monthlyTotals,
         [baseSplit],
