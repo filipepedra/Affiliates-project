@@ -132,7 +132,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
   const handleSplitModeChange = (newMode: SplitViewMode) => {
     setSplitMode(newMode);
-    setSelectedExpenseCategory(null);
   };
 
   const {
@@ -707,7 +706,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                   <>
                     {selectedMonthExpenseTotal === 0 ? (
                       splitMode !== "mine" ? (
-                        splitEmptyState
+                        <div className="flex items-center justify-center py-12">
+                          <p className="text-muted-foreground">
+                            Nenhuma transação no mês selecionado
+                          </p>
+                        </div>
                       ) : (
                         <div className="flex items-center justify-center py-12">
                           <p className="text-muted-foreground">
@@ -853,3 +856,4 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 }
 
 export default FinancesView;
+
