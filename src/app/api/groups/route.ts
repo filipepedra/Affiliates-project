@@ -74,7 +74,9 @@ export async function POST(request: Request) {
       include: {
         members: {
           include: {
-            user: { select: { id: true, name: true, email: true, imageUrl: true } },
+            user: {
+              select: { id: true, name: true, email: true, imageUrl: true },
+            },
           },
         },
       },

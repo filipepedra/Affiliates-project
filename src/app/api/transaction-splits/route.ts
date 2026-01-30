@@ -47,7 +47,9 @@ export async function GET(request: NextRequest) {
       group: { select: { id: true, name: true, icon: true } },
       participants: {
         include: {
-          user: { select: { id: true, name: true, email: true, imageUrl: true } },
+          user: {
+            select: { id: true, name: true, email: true, imageUrl: true },
+          },
         },
       },
       unifiedTransaction: {

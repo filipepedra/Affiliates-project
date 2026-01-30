@@ -123,7 +123,10 @@ async function hashString(str: string): Promise<string> {
   return Math.abs(hash).toString(16);
 }
 
-function getDisplayName(user?: { name?: string | null; email?: string | null }) {
+function getDisplayName(user?: {
+  name?: string | null;
+  email?: string | null;
+}) {
   return user?.name || user?.email || "Membro";
 }
 
@@ -171,15 +174,14 @@ function GroupExpensesPage() {
     [group]
   );
   const membersById = useMemo(() => {
-    return activeMembers.reduce<Record<string, typeof activeMembers[number]["user"]>>(
-      (acc, member) => {
-        if (member.user) {
-          acc[member.userId] = member.user;
-        }
-        return acc;
-      },
-      {}
-    );
+    return activeMembers.reduce<
+      Record<string, (typeof activeMembers)[number]["user"]>
+    >((acc, member) => {
+      if (member.user) {
+        acc[member.userId] = member.user;
+      }
+      return acc;
+    }, {});
   }, [activeMembers]);
   const memberCount = activeMembers.length;
   const memberLabel = memberCount === 1 ? "1 membro" : `${memberCount} membros`;
@@ -263,16 +265,13 @@ function GroupExpensesPage() {
     if (!hasMinimumMembers) {
       toast({
         title: "Grupo inválido",
-        description:
-          "Grupo precisa de pelo menos 2 membros ativos.",
+        description: "Grupo precisa de pelo menos 2 membros ativos.",
         variant: "destructive",
       });
       return;
     }
 
-    const shareBps = calculateShareBpsFromWeights(
-      activeMembers.map(() => 1)
-    );
+    const shareBps = calculateShareBpsFromWeights(activeMembers.map(() => 1));
 
     const selected = Array.from(selectedIds);
     if (selected.length === 0) {
