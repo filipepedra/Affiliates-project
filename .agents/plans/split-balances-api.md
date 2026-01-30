@@ -86,6 +86,11 @@ Key terms:
    - File: `src/lib/expense-splitting/split-balances.ts`
    - No behavior change needed; it remains the canonical logic used by the API.
 
+6) Update expense splitting documentation to reflect server-side balances.
+   - File: `docs/expense-splitting.md`
+   - Document that balances are now computed in the API response for transaction splits.
+   - Note the response field (`balances`) and that clients should not recompute balances.
+
 ### Product Analytics (optional)
 
 No changes required; balance display should continue to be a view-only rendering.
@@ -117,7 +122,8 @@ No Figma references.
 2) Edit `src/lib/api.ts` to parse `balances` and return `{ splits, balances }`.
 3) Edit `src/hooks/use-transaction-splits.ts` to surface `balances`.
 4) Edit `src/app/dividir-gastos/[groupId]/gastos/page.tsx` to use `balances` instead of computing locally.
-5) Update tests as described below.
+5) Update `docs/expense-splitting.md` to describe API-provided balances.
+6) Update tests as described below.
 
 Commands (from repo root):
 - `npx tsc --noEmit`
