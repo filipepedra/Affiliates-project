@@ -575,6 +575,10 @@ function GroupExpensesPage() {
           </div>
         ))}
     </div>
+  ) : groupSplits.length > 0 ? (
+    <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
+      Sem divisões pendentes
+    </div>
   ) : null;
 
   return (

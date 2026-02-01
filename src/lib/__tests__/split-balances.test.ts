@@ -59,15 +59,18 @@ function makeSplit({
 
 describe("buildSplitBalances", () => {
   it("adds participant shares to owedToYou when current user is payer", () => {
+    const user1ShareCents = 2000;
+    const user2ShareCents = 7980;
+    const totalCents = 15960;
     const splits = [
       makeSplit({
         id: "1",
         payerId: "user-1",
         participants: [
-          makeParticipant("user-1", 2000),
-          makeParticipant("user-2", 7980),
+          makeParticipant("user-1", user1ShareCents),
+          makeParticipant("user-2", user2ShareCents),
         ],
-        totalCents: 15960,
+        totalCents,
       }),
     ];
 
@@ -77,22 +80,25 @@ describe("buildSplitBalances", () => {
       membersById: baseMembers,
     });
 
-    expect(result.owedToYouTotalCents).toBe(7980);
+    expect(result.owedToYouTotalCents).toBe(user2ShareCents);
     expect(result.owedToYou).toHaveLength(1);
     expect(result.owedToYou[0].userId).toBe("user-2");
-    expect(result.owedToYou[0].amountCents).toBe(7980);
+    expect(result.owedToYou[0].amountCents).toBe(user2ShareCents);
   });
 
   it("adds current user share to youOwe when someone else is payer", () => {
+    const user1ShareCents = 2500;
+    const user2ShareCents = 2500;
+    const totalCents = 5000;
     const splits = [
       makeSplit({
         id: "2",
         payerId: "user-2",
         participants: [
-          makeParticipant("user-1", 2500),
-          makeParticipant("user-2", 2500),
+          makeParticipant("user-1", user1ShareCents),
+          makeParticipant("user-2", user2ShareCents),
         ],
-        totalCents: 5000,
+        totalCents,
       }),
     ];
 
@@ -102,20 +108,22 @@ describe("buildSplitBalances", () => {
       membersById: baseMembers,
     });
 
-    expect(result.youOweTotalCents).toBe(2500);
+    expect(result.youOweTotalCents).toBe(user1ShareCents);
     expect(result.youOwe).toHaveLength(1);
     expect(result.youOwe[0].userId).toBe("user-2");
-    expect(result.youOwe[0].amountCents).toBe(2500);
+    expect(result.youOwe[0].amountCents).toBe(user1ShareCents);
   });
 
   it("aggregates multiple splits for the same member", () => {
+    const firstShareCents = 1000;
+    const secondShareCents = 3000;
     const splits = [
       makeSplit({
         id: "3",
         payerId: "user-2",
         participants: [
-          makeParticipant("user-1", 1000),
-          makeParticipant("user-2", 1000),
+          makeParticipant("user-1", firstShareCents),
+          makeParticipant("user-2", firstShareCents),
         ],
         totalCents: 2000,
       }),
@@ -123,8 +131,8 @@ describe("buildSplitBalances", () => {
         id: "4",
         payerId: "user-2",
         participants: [
-          makeParticipant("user-1", 3000),
-          makeParticipant("user-2", 3000),
+          makeParticipant("user-1", secondShareCents),
+          makeParticipant("user-2", secondShareCents),
         ],
         totalCents: 6000,
       }),
@@ -136,19 +144,24 @@ describe("buildSplitBalances", () => {
       membersById: baseMembers,
     });
 
-    expect(result.youOweTotalCents).toBe(4000);
+    expect(result.youOweTotalCents).toBe(
+      firstShareCents + secondShareCents
+    );
     expect(result.youOwe).toHaveLength(1);
-    expect(result.youOwe[0].amountCents).toBe(4000);
+    expect(result.youOwe[0].amountCents).toBe(
+      firstShareCents + secondShareCents
+    );
   });
 
   it("ignores splits without current user participation", () => {
+    const shareCents = 1000;
     const splits = [
       makeSplit({
         id: "5",
         payerId: "user-2",
         participants: [
-          makeParticipant("user-2", 1000),
-          makeParticipant("user-3", 1000),
+          makeParticipant("user-2", shareCents),
+          makeParticipant("user-3", shareCents),
         ],
         totalCents: 2000,
       }),
@@ -167,13 +180,15 @@ describe("buildSplitBalances", () => {
   });
 
   it("nets balances so users appear only once", () => {
+    const firstShareCents = 1000;
+    const secondShareCents = 400;
     const splits = [
       makeSplit({
         id: "6",
         payerId: "user-1",
         participants: [
-          makeParticipant("user-1", 1000),
-          makeParticipant("user-2", 1000),
+          makeParticipant("user-1", firstShareCents),
+          makeParticipant("user-2", firstShareCents),
         ],
         totalCents: 2000,
       }),
@@ -181,8 +196,8 @@ describe("buildSplitBalances", () => {
         id: "7",
         payerId: "user-2",
         participants: [
-          makeParticipant("user-1", 400),
-          makeParticipant("user-2", 400),
+          makeParticipant("user-1", secondShareCents),
+          makeParticipant("user-2", secondShareCents),
         ],
         totalCents: 800,
       }),
@@ -197,6 +212,8 @@ describe("buildSplitBalances", () => {
     expect(result.youOwe).toHaveLength(0);
     expect(result.owedToYou).toHaveLength(1);
     expect(result.owedToYou[0].userId).toBe("user-2");
-    expect(result.owedToYou[0].amountCents).toBe(600);
+    expect(result.owedToYou[0].amountCents).toBe(
+      firstShareCents - secondShareCents
+    );
   });
 });

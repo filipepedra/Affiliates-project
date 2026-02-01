@@ -24,13 +24,6 @@ type BuildSplitBalancesArgs = {
   membersById: Record<string, GroupMemberUser | undefined>;
 };
 
-function getSplitTotalCents(split: TransactionSplit) {
-  const rawAmount =
-    split.unifiedTransaction.brazilianAmount ?? split.unifiedTransaction.amount;
-  const normalizedAmount = Number.isFinite(rawAmount) ? rawAmount : 0;
-  return Math.round(Math.abs(normalizedAmount) * 100);
-}
-
 function buildEntry(
   userId: string,
   amountCents: number,
@@ -64,12 +57,7 @@ export function buildSplitBalances({
 
   splits.forEach(split => {
     const payerId = split.unifiedTransaction.userId;
-    if (!payerId || split.participants.length === 0) {
-      return;
-    }
-
-    const totalCents = getSplitTotalCents(split);
-    if (totalCents === 0) {
+    if (split.participants.length === 0) {
       return;
     }
 
