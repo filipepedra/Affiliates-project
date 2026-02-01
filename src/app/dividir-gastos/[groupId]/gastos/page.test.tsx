@@ -101,14 +101,58 @@ jest.mock("framer-motion", () => {
     motion: new Proxy(
       {},
       {
-        get: () => (props: React.HTMLAttributes<HTMLDivElement>) => (
-          <div {...props} />
-        ),
+        get:
+          () =>
+          (
+            props: React.HTMLAttributes<HTMLDivElement> & {
+              layout?: boolean;
+              initial?: unknown;
+              animate?: unknown;
+              exit?: unknown;
+              transition?: unknown;
+              whileHover?: unknown;
+              whileTap?: unknown;
+            }
+          ) => {
+            const cleanedProps = { ...props } as Record<string, unknown>;
+            delete cleanedProps.layout;
+            delete cleanedProps.initial;
+            delete cleanedProps.animate;
+            delete cleanedProps.exit;
+            delete cleanedProps.transition;
+            delete cleanedProps.whileHover;
+            delete cleanedProps.whileTap;
+            return (
+              <div
+                {...(cleanedProps as React.HTMLAttributes<HTMLDivElement>)}
+              />
+            );
+          },
       }
     ),
     useReducedMotion: () => true,
   };
 });
+
+jest.mock("@/components/ui/avatar", () => ({
+  Avatar: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  AvatarImage: ({
+    src,
+    alt,
+  }: {
+    src?: string | undefined;
+    alt?: string | undefined;
+  }) =>
+    src ? (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt={alt} />
+    ) : null,
+  AvatarFallback: ({ children }: { children: React.ReactNode }) => (
+    <span>{children}</span>
+  ),
+}));
 
 describe("GroupExpensesPage drawer flow", () => {
   beforeEach(() => {

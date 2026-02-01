@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import { usePostHog } from "posthog-js/react";
@@ -151,11 +151,20 @@ function GroupExpensesPage() {
   const posthog = usePostHog();
   const { toast } = useToast();
 
-  const { group, isLoading: isLoadingGroup } = useGroup(groupId);
+  const {
+    group,
+    isLoading: isLoadingGroup,
+    error: groupError,
+    refetch: refetchGroup,
+  } = useGroup(groupId);
   const { user: currentUser, isLoading: isLoadingCurrentUser } =
     useCurrentUser();
-  const { splits: groupSplits, isLoading: isLoadingGroupSplits } =
-    useTransactionSplits(groupId);
+  const {
+    splits: groupSplits,
+    isLoading: isLoadingGroupSplits,
+    error: groupSplitsError,
+    refetch: refetchGroupSplits,
+  } = useTransactionSplits(groupId);
   const { transactions, isLoading: isLoadingEligible } =
     useEligibleUnifiedTransactions(30);
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
@@ -168,6 +177,40 @@ function GroupExpensesPage() {
   const [showEmptyState, setShowEmptyState] = useState(false);
   const [hasRenderedSplits, setHasRenderedSplits] = useState(false);
   const prefersReducedMotion = useReducedMotion();
+  const hasLoadError = Boolean(groupError || groupSplitsError);
+  const lastReportedErrorRef = useRef<string | null>(null);
+  const groupErrorMessage =
+    groupError instanceof Error ? groupError.message : String(groupError ?? "");
+  const groupSplitsErrorMessage =
+    groupSplitsError instanceof Error
+      ? groupSplitsError.message
+      : String(groupSplitsError ?? "");
+  const loadErrorSignature = `${groupErrorMessage}::${groupSplitsErrorMessage}`;
+
+  useEffect(() => {
+    if (!hasLoadError) {
+      lastReportedErrorRef.current = null;
+      return;
+    }
+    if (lastReportedErrorRef.current === loadErrorSignature) {
+      return;
+    }
+    lastReportedErrorRef.current = loadErrorSignature;
+    Sentry.captureMessage("Expense splitting: load group/splits failed", {
+      level: "error",
+      extra: {
+        groupId,
+        groupErrorMessage,
+        groupSplitsErrorMessage,
+      },
+    });
+  }, [
+    hasLoadError,
+    loadErrorSignature,
+    groupId,
+    groupErrorMessage,
+    groupSplitsErrorMessage,
+  ]);
 
   const activeMembers = useMemo(
     () => group?.members?.filter(member => member.status === "ACTIVE") ?? [],
@@ -619,7 +662,22 @@ function GroupExpensesPage() {
         </div>
       </div>
 
-      {(isLoadingGroup || isLoadingGroupSplits) && (
+      {hasLoadError && !isLoadingGroup && !isLoadingGroupSplits && (
+        <div className="py-8">
+          <EmptyState
+            icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
+            titleText="NÃ£o foi possÃ­vel carregar os gastos"
+            bodyText="Tente novamente agora ou volte mais tarde."
+            ctaText="Tentar novamente"
+            ctaFunction={() => {
+              refetchGroup();
+              refetchGroupSplits();
+            }}
+          />
+        </div>
+      )}
+
+      {!hasLoadError && (isLoadingGroup || isLoadingGroupSplits) && (
         <>
           {balanceIndicatorSkeleton}
           <div className="flex justify-center py-8">
@@ -647,7 +705,7 @@ function GroupExpensesPage() {
         </>
       )}
 
-      {!isLoadingGroupSplits && (
+      {!hasLoadError && !isLoadingGroupSplits && (
         <>
           {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
           {groupSplits.length > 0 && (

@@ -144,9 +144,7 @@ describe("buildSplitBalances", () => {
       membersById: baseMembers,
     });
 
-    expect(result.youOweTotalCents).toBe(
-      firstShareCents + secondShareCents
-    );
+    expect(result.youOweTotalCents).toBe(firstShareCents + secondShareCents);
     expect(result.youOwe).toHaveLength(1);
     expect(result.youOwe[0].amountCents).toBe(
       firstShareCents + secondShareCents
