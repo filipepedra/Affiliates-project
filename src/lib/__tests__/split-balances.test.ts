@@ -77,10 +77,10 @@ describe("buildSplitBalances", () => {
       membersById: baseMembers,
     });
 
-    expect(result.owedToYouTotalCents).toBe(15960);
+    expect(result.owedToYouTotalCents).toBe(7980);
     expect(result.owedToYou).toHaveLength(1);
     expect(result.owedToYou[0].userId).toBe("user-2");
-    expect(result.owedToYou[0].amountCents).toBe(15960);
+    expect(result.owedToYou[0].amountCents).toBe(7980);
   });
 
   it("adds current user share to youOwe when someone else is payer", () => {
@@ -102,10 +102,10 @@ describe("buildSplitBalances", () => {
       membersById: baseMembers,
     });
 
-    expect(result.youOweTotalCents).toBe(5000);
+    expect(result.youOweTotalCents).toBe(2500);
     expect(result.youOwe).toHaveLength(1);
     expect(result.youOwe[0].userId).toBe("user-2");
-    expect(result.youOwe[0].amountCents).toBe(5000);
+    expect(result.youOwe[0].amountCents).toBe(2500);
   });
 
   it("aggregates multiple splits for the same member", () => {
@@ -136,9 +136,9 @@ describe("buildSplitBalances", () => {
       membersById: baseMembers,
     });
 
-    expect(result.youOweTotalCents).toBe(8000);
+    expect(result.youOweTotalCents).toBe(4000);
     expect(result.youOwe).toHaveLength(1);
-    expect(result.youOwe[0].amountCents).toBe(8000);
+    expect(result.youOwe[0].amountCents).toBe(4000);
   });
 
   it("ignores splits without current user participation", () => {
@@ -197,6 +197,6 @@ describe("buildSplitBalances", () => {
     expect(result.youOwe).toHaveLength(0);
     expect(result.owedToYou).toHaveLength(1);
     expect(result.owedToYou[0].userId).toBe("user-2");
-    expect(result.owedToYou[0].amountCents).toBe(1200);
+    expect(result.owedToYou[0].amountCents).toBe(600);
   });
 });

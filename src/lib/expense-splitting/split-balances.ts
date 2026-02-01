@@ -78,8 +78,12 @@ export function buildSplitBalances({
         if (participant.userId === currentUserId) {
           return;
         }
+        const participantShareCents = participant.shareAmountCents ?? 0;
+        if (participantShareCents === 0) {
+          return;
+        }
         const prev = netByUserId.get(participant.userId) ?? 0;
-        netByUserId.set(participant.userId, prev + totalCents);
+        netByUserId.set(participant.userId, prev + participantShareCents);
       });
       return;
     }
@@ -92,8 +96,14 @@ export function buildSplitBalances({
       return;
     }
 
+    const currentParticipantShareCents =
+      split.participants[currentParticipantIndex]?.shareAmountCents ?? 0;
+    if (currentParticipantShareCents === 0) {
+      return;
+    }
+
     const prev = netByUserId.get(payerId) ?? 0;
-    netByUserId.set(payerId, prev - totalCents);
+    netByUserId.set(payerId, prev - currentParticipantShareCents);
   });
 
   const youOwe: SplitBalanceEntry[] = [];

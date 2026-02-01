@@ -17,14 +17,15 @@ After this change, the group expenses page will receive pre-calculated split bal
 
 ## Surprises & Discoveries
 
-- Observation: The current balance calculation uses the total transaction amount per participant, not each participant's share.
-  Evidence: `src/lib/expense-splitting/split-balances.ts` adds/subtracts the total transaction amount for each counterparty.
+- Observation: The current balance calculation used the total transaction amount per participant, not each participant's share.
+  Evidence: `src/lib/expense-splitting/split-balances.ts` previously added/subtracted the total transaction amount for each counterparty.
+  Update: The shared balance rule now uses each participant's `shareAmountCents` instead.
 
 ## Decision Log
 
-- Decision: Keep the existing balance rule (total transaction amount per counterparty) and move it to the API.
-  Rationale: Preserve current UI behavior while relocating business logic.
-  Date/Author: 2026-01-30 / Codex
+- Decision: Update the balance rule to use each participant's `shareAmountCents` and move it to the API.
+  Rationale: Supports proportional and non-proportional splits with correct per-participant balances.
+  Date/Author: 2026-01-31 / Codex
 
 - Decision: Add `balances` as a top-level field in the `GET /api/transaction-splits` response while keeping `data` as the split array.
   Rationale: Minimizes breakage for existing clients while enabling new clients to consume balances.
@@ -59,7 +60,7 @@ Key terms:
      - `data: data` (array of `TransactionSplit`)
      - `balances: SplitBalances | null` (only when groupId is present; otherwise null)
      - `pagination: { nextCursor, hasMore, limit }`
-   - Ensure this uses the same rule as the current client (total transaction amount), which is already encoded in `buildSplitBalances`.
+   - Ensure this uses the updated rule (per-participant `shareAmountCents`), which is encoded in `buildSplitBalances`.
 
 2) Update API types and client wrapper to expose balances.
    - File: `src/lib/api.ts`
@@ -84,7 +85,7 @@ Key terms:
 
 5) Keep `buildSplitBalances` as a shared library function.
    - File: `src/lib/expense-splitting/split-balances.ts`
-   - No behavior change needed; it remains the canonical logic used by the API.
+   - It remains the canonical logic used by the API and uses per-participant `shareAmountCents`.
 
 6) Update expense splitting documentation to reflect server-side balances.
    - File: `docs/expense-splitting.md`
@@ -137,7 +138,7 @@ Expected check (example):
 Add or update:
 - `src/app/api/transaction-splits/route.test.ts`:
   - Add a test to assert `balances` is included when `groupId` is provided.
-  - Construct splits with known totals; assert `balances.owedToYou`/`youOwe` matches the existing rule (total transaction amount per counterparty).
+  - Construct splits with known shares; assert `balances.owedToYou`/`youOwe` matches the per-participant `shareAmountCents` rule.
 - `src/app/dividir-gastos/[groupId]/gastos/page.test.tsx`:
   - Update mocks for `useTransactionSplits` to include `balances`.
   - Assert the UI renders balance rows from server-provided `balances`.
@@ -150,6 +151,7 @@ Add or update:
   - The browser network response for `/api/transaction-splits?groupId=<id>` includes `balances`.
 - Run `npm run test`; expect all tests to pass.
 - If balance values match the current production behavior (same numbers as before), the change is accepted.
+- If balance values match the per-participant share amounts for proportional and non-proportional splits, the change is accepted.
 
 ## Idempotence and Recovery
 
