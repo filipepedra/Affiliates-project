@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 1 ]]; then
-  echo "Usage: create-worktree.sh <name>" >&2
+if [[ $# -lt 1 || $# -gt 2 ]]; then
+  echo "Usage: create-worktree.sh <name> [base-branch]" >&2
   exit 1
 fi
 
 name="$1"
+base_branch="${2:-main}"
 
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "Error: run inside a git repository." >&2
   exit 1
 fi
 
-main_worktree=""
+base_worktree=""
 current_worktree=""
 while read -r key value; do
   case "$key" in
@@ -21,21 +22,27 @@ while read -r key value; do
       current_worktree="$value"
       ;;
     branch)
-      if [[ "$value" == "refs/heads/main" ]]; then
-        main_worktree="$current_worktree"
+      if [[ "$value" == "refs/heads/${base_branch}" ]]; then
+        base_worktree="$current_worktree"
         break
       fi
       ;;
   esac
 done < <(git worktree list --porcelain)
 
-if [[ -z "$main_worktree" ]]; then
-  echo "Error: could not find the worktree for branch main." >&2
+if [[ -z "$base_worktree" ]]; then
+  echo "Error: could not find the worktree for branch ${base_branch}." >&2
   exit 1
 fi
 
-root_dir="$main_worktree"
-worktree_root="$(dirname "$main_worktree")/worktrees"
+root_dir="$base_worktree"
+repo_root="$(git -C "$base_worktree" rev-parse --show-toplevel)"
+repo_parent="$(dirname "$repo_root")"
+if [[ "$(basename "$repo_parent")" == "worktrees" ]]; then
+  worktree_root="$repo_parent"
+else
+  worktree_root="${repo_parent}/worktrees"
+fi
 worktree_dir="${worktree_root}/${name}"
 
 worktree_created=false
@@ -48,7 +55,7 @@ if [[ -e "$worktree_dir" ]]; then
   exit 1
 fi
 
-if git -C "$main_worktree" show-ref --verify --quiet "refs/heads/${name}"; then
+if git -C "$base_worktree" show-ref --verify --quiet "refs/heads/${name}"; then
   echo "Error: local branch ${name} already exists." >&2
   exit 1
 fi
@@ -65,8 +72,8 @@ cleanup() {
 }
 cleanup_worktree_and_branch() {
   if [[ "$worktree_created" == true ]]; then
-    git -C "$main_worktree" worktree remove "$worktree_dir" >/dev/null 2>&1 || true
-    git -C "$main_worktree" branch -D "$name" >/dev/null 2>&1 || true
+    git -C "$base_worktree" worktree remove "$worktree_dir" >/dev/null 2>&1 || true
+    git -C "$base_worktree" branch -D "$name" >/dev/null 2>&1 || true
   fi
 }
 fail() {
@@ -88,11 +95,21 @@ trap 'fail "$?" "worktree-create failed."' ERR
 exec >"$log_file" 2>&1
 
 # Ensure origin/main is up to date
-if git -C "$main_worktree" remote get-url origin >/dev/null 2>&1; then
-  git -C "$main_worktree" fetch origin main --quiet
+base_ref="$base_branch"
+if git -C "$base_worktree" remote get-url origin >/dev/null 2>&1; then
+  git -C "$base_worktree" fetch origin "$base_branch" --quiet || true
+  if git -C "$base_worktree" show-ref --verify --quiet "refs/remotes/origin/${base_branch}"; then
+    base_ref="origin/${base_branch}"
+  fi
 fi
 
-git -C "$main_worktree" worktree add -b "$name" "$worktree_dir" origin/main
+if ! git -C "$base_worktree" show-ref --verify --quiet "refs/heads/${base_branch}" \
+  && ! git -C "$base_worktree" show-ref --verify --quiet "refs/remotes/origin/${base_branch}"; then
+  echo "Error: base branch ${base_branch} not found locally or on origin." >&2
+  exit 1
+fi
+
+git -C "$base_worktree" worktree add -b "$name" "$worktree_dir" "$base_ref"
 worktree_created=true
 
 pushd "$worktree_dir" >/dev/null
