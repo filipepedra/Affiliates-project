@@ -4,6 +4,10 @@ import GroupExpensesPage from "./page";
 import type React from "react";
 
 const createSplitMock = jest.fn().mockResolvedValue({});
+let mockSplits: Array<Record<string, unknown>> = [];
+let mockCurrentUser: { id: string } | null = { id: "user-1" };
+let mockIsLoadingCurrentUser = false;
+let mockGroupMembers: Array<Record<string, unknown>> = [];
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -29,38 +33,22 @@ jest.mock("@/hooks/use-group", () => ({
       icon: "GT",
       createdByUserId: "user-1",
       createdAt: new Date(),
-      members: [
-        {
-          id: "member-1",
-          userId: "user-1",
-          groupId: "group-1",
-          role: "OWNER",
-          status: "ACTIVE",
-          defaultWeight: 1,
-          joinedAt: null,
-          leftAt: null,
-          user: { id: "user-1", name: "Owner", email: "owner@test.com" },
-        },
-        {
-          id: "member-2",
-          userId: "user-2",
-          groupId: "group-1",
-          role: "MEMBER",
-          status: "ACTIVE",
-          defaultWeight: 1,
-          joinedAt: null,
-          leftAt: null,
-          user: { id: "user-2", name: "Member", email: "member@test.com" },
-        },
-      ],
+      members: mockGroupMembers,
     },
     isLoading: false,
   }),
 }));
 
+jest.mock("@/hooks/use-current-user", () => ({
+  useCurrentUser: () => ({
+    user: mockCurrentUser,
+    isLoading: mockIsLoadingCurrentUser,
+  }),
+}));
+
 jest.mock("@/hooks/use-transaction-splits", () => ({
   useTransactionSplits: () => ({
-    splits: [],
+    splits: mockSplits,
     isLoading: false,
   }),
 }));
@@ -113,16 +101,91 @@ jest.mock("framer-motion", () => {
     motion: new Proxy(
       {},
       {
-        get: () => (props: React.HTMLAttributes<HTMLDivElement>) => (
-          <div {...props} />
-        ),
+        get:
+          () =>
+          (
+            props: React.HTMLAttributes<HTMLDivElement> & {
+              layout?: boolean;
+              initial?: unknown;
+              animate?: unknown;
+              exit?: unknown;
+              transition?: unknown;
+              whileHover?: unknown;
+              whileTap?: unknown;
+            }
+          ) => {
+            const cleanedProps = { ...props } as Record<string, unknown>;
+            delete cleanedProps.layout;
+            delete cleanedProps.initial;
+            delete cleanedProps.animate;
+            delete cleanedProps.exit;
+            delete cleanedProps.transition;
+            delete cleanedProps.whileHover;
+            delete cleanedProps.whileTap;
+            return (
+              <div
+                {...(cleanedProps as React.HTMLAttributes<HTMLDivElement>)}
+              />
+            );
+          },
       }
     ),
     useReducedMotion: () => true,
   };
 });
 
+jest.mock("@/components/ui/avatar", () => ({
+  Avatar: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  AvatarImage: ({
+    src,
+    alt,
+  }: {
+    src?: string | undefined;
+    alt?: string | undefined;
+  }) =>
+    src ? (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt={alt} />
+    ) : null,
+  AvatarFallback: ({ children }: { children: React.ReactNode }) => (
+    <span>{children}</span>
+  ),
+}));
+
 describe("GroupExpensesPage drawer flow", () => {
+  beforeEach(() => {
+    mockSplits = [];
+    mockCurrentUser = { id: "user-1" };
+    mockIsLoadingCurrentUser = false;
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-2", name: "Member", email: "member@test.com" },
+      },
+    ];
+    createSplitMock.mockClear();
+  });
+
   it("opens the drawer and submits selected transactions", async () => {
     render(<GroupExpensesPage />);
 
@@ -133,5 +196,261 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Adicionar selecionados"));
 
     await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
+  });
+
+  it("shows the balance indicator when splits exist", () => {
+    mockSplits = [
+      {
+        id: "split-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-1",
+        createdByUserId: "user-1",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [
+          {
+            id: "participant-1",
+            userId: "user-1",
+            shareBps: 5000,
+            shareAmountCents: 2500,
+            user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+          },
+          {
+            id: "participant-2",
+            userId: "user-2",
+            shareBps: 5000,
+            shareAmountCents: 7980,
+            user: { id: "user-2", name: "Member", email: "member@test.com" },
+          },
+        ],
+        unifiedTransaction: {
+          id: "tx-1",
+          userId: "user-1",
+          transactionName: "Compra",
+          amount: 100,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date().toISOString(),
+          creditDebitType: "DEBITO",
+        },
+      },
+      {
+        id: "split-2",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-2",
+        createdByUserId: "user-2",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [
+          {
+            id: "participant-3",
+            userId: "user-1",
+            shareBps: 5000,
+            shareAmountCents: 2500,
+            user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+          },
+          {
+            id: "participant-4",
+            userId: "user-2",
+            shareBps: 5000,
+            shareAmountCents: 2500,
+            user: { id: "user-2", name: "Member", email: "member@test.com" },
+          },
+        ],
+        unifiedTransaction: {
+          id: "tx-2",
+          userId: "user-2",
+          transactionName: "Compra 2",
+          amount: 50,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date().toISOString(),
+          creditDebitType: "DEBITO",
+        },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.getByText("Está devendo você")).toBeInTheDocument();
+    expect(screen.queryByText("Você está devendo")).not.toBeInTheDocument();
+    expect(screen.getByText(/R\$\s?54,80/)).toBeInTheDocument();
+  });
+
+  it("renders avatar image and fallbacks based on member data", () => {
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: {
+          id: "user-2",
+          name: "Bia",
+          email: "bia@test.com",
+          imageUrl: "https://example.com/avatar.png",
+        },
+      },
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "", email: "" },
+      },
+    ];
+
+    mockSplits = [
+      {
+        id: "split-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-1",
+        createdByUserId: "user-1",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [
+          {
+            id: "participant-1",
+            userId: "user-1",
+            shareBps: 5000,
+            shareAmountCents: 2500,
+            user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+          },
+          {
+            id: "participant-2",
+            userId: "user-2",
+            shareBps: 5000,
+            shareAmountCents: 2500,
+            user: { id: "user-2", name: "Bia", email: "bia@test.com" },
+          },
+        ],
+        unifiedTransaction: {
+          id: "tx-1",
+          userId: "user-1",
+          transactionName: "Compra",
+          amount: 50,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date().toISOString(),
+          creditDebitType: "DEBITO",
+        },
+      },
+      {
+        id: "split-2",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-2",
+        createdByUserId: "user-3",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [
+          {
+            id: "participant-3",
+            userId: "user-1",
+            shareBps: 5000,
+            shareAmountCents: 2500,
+            user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+          },
+          {
+            id: "participant-4",
+            userId: "user-3",
+            shareBps: 5000,
+            shareAmountCents: 2500,
+            user: { id: "user-3", name: "", email: "" },
+          },
+        ],
+        unifiedTransaction: {
+          id: "tx-2",
+          userId: "user-3",
+          transactionName: "Compra 2",
+          amount: 50,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date().toISOString(),
+          creditDebitType: "DEBITO",
+        },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.getByAltText("Bia")).toBeInTheDocument();
+    expect(screen.getAllByText("ME").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Membro").length).toBeGreaterThan(0);
+  });
+
+  it("uses equal split weights for groups with 3+ members", async () => {
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-2", name: "Member 2", email: "m2@test.com" },
+      },
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("Compra no mercado"));
+    fireEvent.click(screen.getByText("Adicionar selecionados"));
+
+    await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
+
+    const firstCall = createSplitMock.mock.calls[0]?.[0];
+    expect(firstCall.participants).toEqual([
+      { userId: "user-1", shareBps: 3333 },
+      { userId: "user-2", shareBps: 3333 },
+      { userId: "user-3", shareBps: 3334 },
+    ]);
   });
 });

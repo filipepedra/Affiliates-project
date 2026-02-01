@@ -135,7 +135,7 @@
 - Add PostHog events for meaningful user actions; use centralized event/property names and include necessary properties.
 - Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
 - For frontend animations, use `framer-motion` library to maintain consistency.
-- Any UI implementation must be validated using $browser. Check basic responsiveness and the main flow.
+- Any UI implementation must be validated using $agent-browser. Check basic responsiveness and the main flow.
 
 # Documentation
 
