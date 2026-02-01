@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
-  echo "Usage: remove-worktree.sh <name>" >&2
+  echo "Usage: worktree-remove.sh <name>" >&2
   exit 1
 fi
 

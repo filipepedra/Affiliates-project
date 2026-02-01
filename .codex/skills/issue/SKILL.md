@@ -42,7 +42,7 @@ gh issue view <number> --json body --template "{{.body}}"
 
 #### Guidelines
 
-- Always create in the "teller" Project and set status to "Backlog".
+- Always create in the "Teller" Project and set status to "Backlog".
 
 #### Commands
 
@@ -50,7 +50,7 @@ Create the issue, attach it to the project, and set status to Backlog in one flo
 
 ```bash
 # 1. Create the issue and capture the URL
-ISSUE_URL=$(gh issue create --title "<title>" --label "<label1>" --label "<label2>" --milestone "<milestone>" --project "teller" --body "(auto)")
+ISSUE_URL=$(gh issue create --title "<title>" --label "<label1>" --label "<label2>" --milestone "<milestone>" --project "Teller" --body "(auto)")
 
 # 2. Resolve project + item
 PROJECT_JSON=$(gh project list --owner thomaspmach --format json)

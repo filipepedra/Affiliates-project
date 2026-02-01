@@ -28,7 +28,7 @@ Create a new worktree from a chosen base branch and prepare the environment (pus
 
 - Run the script. The script runs: creates the worktree, pushes the branch, installs dependencies, and copies `.env`.
 ```bash
-  .codex/skills/worktree-create/scripts/create-worktree.sh <NAME> <BASE_BRANCH>
+  .codex/skills/worktree-create/scripts/worktree-create.sh <NAME> <BASE_BRANCH>
 ```
 
 ## Output Rules
