@@ -407,6 +407,14 @@ function GroupExpensesPage() {
 
   const applyEvenSplit = (nextActiveIds: Set<string>) => {
     const activeIds = Array.from(nextActiveIds);
+    if (activeIds.length === 0) {
+      const nextShares: Record<string, number> = {};
+      activeMembers.forEach(member => {
+        nextShares[member.userId] = 0;
+      });
+      setShareBpsByUserId(nextShares);
+      return;
+    }
     const shares = calculateShareBpsFromWeights(activeIds.map(() => 1));
     const nextShares: Record<string, number> = {};
     activeMembers.forEach(member => {
@@ -438,7 +446,9 @@ function GroupExpensesPage() {
         return next;
       }
       const clamped = Math.min(parsed, TOTAL_BASIS_POINTS);
-      if (activeUserIds.size !== 2 || !activeUserIds.has(userId)) {
+      const isTwoActive =
+        activeUserIds.size === 2 && activeUserIds.has(userId);
+      if (!isTwoActive) {
         const remaining = Object.entries(prev).reduce((sum, [id, value]) => {
           if (id === userId) {
             return sum;
