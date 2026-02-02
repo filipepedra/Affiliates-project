@@ -151,8 +151,7 @@ function getInitials(nameOrEmail: string) {
 }
 
 function formatPercent(bps: number) {
-  const formatted = (bps / 100).toFixed(2);
-  return formatted.replace(".", ",");
+  return Math.round(bps / 100).toString();
 }
 
 type SplitMember = {
