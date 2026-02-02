@@ -46,6 +46,9 @@ export function useTransactionSplitIds(
       return getTransactionSplitIds(groupId, days);
     },
     enabled: Boolean(groupId),
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 
   return {

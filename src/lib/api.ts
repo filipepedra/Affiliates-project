@@ -716,7 +716,7 @@ export const getTransactionSplitIds = async (
   const ids = new Set<string>();
   let cursor: string | undefined = undefined;
   let hasMore = true;
-  const limit = 100;
+  const limit = 500;
 
   while (hasMore) {
     const query = buildQueryString({

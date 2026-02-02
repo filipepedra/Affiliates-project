@@ -862,7 +862,12 @@ function GroupExpensesPage() {
               className="flex justify-center pt-10 pb-6"
               aria-live="polite"
             >
-              {isFetchingNextPage ? <Spinner className="h-8 w-8" /> : null}
+              {isFetchingNextPage ? (
+                <Spinner
+                  className="h-8 w-8"
+                  aria-label="Carregando mais gastos"
+                />
+              ) : null}
             </div>
           )}
           <AnimatePresence initial={false} mode="wait">
