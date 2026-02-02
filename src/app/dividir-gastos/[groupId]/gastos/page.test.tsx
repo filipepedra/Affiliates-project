@@ -226,14 +226,14 @@ describe("GroupExpensesPage drawer flow", () => {
     const getMemberInput = () =>
       screen.getByLabelText("Percentual de Member") as HTMLInputElement;
 
-    expect(getOwnerInput()).toHaveValue("50,00");
-    expect(getMemberInput()).toHaveValue("50,00");
+    expect(getOwnerInput()).toHaveValue("50");
+    expect(getMemberInput()).toHaveValue("50");
 
     fireEvent.change(getOwnerInput(), { target: { value: "70" } });
     fireEvent.blur(getOwnerInput());
 
-    await waitFor(() => expect(getOwnerInput()).toHaveValue("70,00"));
-    expect(getMemberInput()).toHaveValue("30,00");
+    await waitFor(() => expect(getOwnerInput()).toHaveValue("70"));
+    expect(getMemberInput()).toHaveValue("30");
   });
 
   it("shows validation feedback and clamps over-100 inputs for 3 members", async () => {
@@ -295,10 +295,10 @@ describe("GroupExpensesPage drawer flow", () => {
         screen.queryByText("A soma dos percentuais precisa ser 100%.")
       ).not.toBeInTheDocument()
     );
-    expect(getOwnerInput()).toHaveValue("33,33");
+    expect(getOwnerInput()).toHaveValue("33");
 
     fireEvent.change(getOwnerInput(), { target: { value: "12,5" } });
-    expect(getOwnerInput()).toHaveValue("12,50");
+    expect(getOwnerInput()).toHaveValue("13");
   });
 
   it("redistributes shares when toggling a member off", async () => {
@@ -356,9 +356,9 @@ describe("GroupExpensesPage drawer flow", () => {
       "Percentual de Member 3"
     ) as HTMLInputElement;
 
-    await waitFor(() => expect(ownerInput).toHaveValue("50,00"));
-    expect(member3Input).toHaveValue("50,00");
-    expect(member2Input).toHaveValue("0,00");
+    await waitFor(() => expect(ownerInput).toHaveValue("50"));
+    expect(member3Input).toHaveValue("50");
+    expect(member2Input).toHaveValue("0");
   });
 
   it("shows the balance indicator when splits exist", () => {

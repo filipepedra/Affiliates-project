@@ -131,10 +131,12 @@ async function hashString(str: string): Promise<string> {
   return Math.abs(hash).toString(16);
 }
 
-function getDisplayName(user?: {
-  name?: string | null;
-  email?: string | null;
-} | null) {
+function getDisplayName(
+  user?: {
+    name?: string | null;
+    email?: string | null;
+  } | null
+) {
   return user?.name || user?.email || "Membro";
 }
 
@@ -518,8 +520,7 @@ function GroupExpensesPage() {
         return next;
       }
       const clamped = Math.min(parsed, TOTAL_BASIS_POINTS);
-      const isTwoActive =
-        activeUserIds.size === 2 && activeUserIds.has(userId);
+      const isTwoActive = activeUserIds.size === 2 && activeUserIds.has(userId);
       if (isTwoActive) {
         const [first, second] = Array.from(activeUserIds);
         const otherUserId = first === userId ? second : first;
