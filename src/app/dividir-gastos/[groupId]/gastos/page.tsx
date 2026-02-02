@@ -35,6 +35,7 @@ import {
 import { badgeVariants } from "@/components/ui/badge";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
+import { Spinner } from "@/components/ui/spinner";
 import { CheckCircle, Receipt } from "lucide-react";
 import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -187,6 +188,7 @@ function GroupExpensesPage() {
   const [showEmptyState, setShowEmptyState] = useState(false);
   const [hasRenderedSplits, setHasRenderedSplits] = useState(false);
   const prefersReducedMotion = useReducedMotion();
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const hasLoadError = Boolean(groupError || groupSplitsError);
   const lastReportedErrorRef = useRef<string | null>(null);
   const groupErrorMessage =
@@ -297,6 +299,30 @@ function GroupExpensesPage() {
     prefersReducedMotion,
     hasRenderedSplits,
   ]);
+
+  useEffect(() => {
+    if (!hasMore || isFetchingNextPage) {
+      return;
+    }
+    const target = loadMoreRef.current;
+    if (!target) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          fetchNextPage();
+        }
+      },
+      { rootMargin: "250px" }
+    );
+
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+    };
+  }, [fetchNextPage, hasMore, isFetchingNextPage]);
 
   const toggleSelection = (transactionId: string) => {
     setSelectedIds(prev => {
@@ -832,16 +858,12 @@ function GroupExpensesPage() {
             </AnimatePresence>
           </div>
           {groupSplits.length > 0 && hasMore && (
-            <div className="flex justify-center py-6">
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-primary"
-                onClick={() => fetchNextPage()}
-                disabled={isFetchingNextPage}
-              >
-                {isFetchingNextPage ? "Carregando..." : "Carregar mais"}
-              </Button>
+            <div
+              ref={loadMoreRef}
+              className="flex justify-center pt-10 pb-6"
+              aria-live="polite"
+            >
+              {isFetchingNextPage ? <Spinner className="h-8 w-8" /> : null}
             </div>
           )}
           <AnimatePresence initial={false} mode="wait">
