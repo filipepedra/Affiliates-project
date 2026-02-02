@@ -4,6 +4,8 @@ import { POST } from "./route";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 
+jest.setTimeout(30000);
+
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
 }));

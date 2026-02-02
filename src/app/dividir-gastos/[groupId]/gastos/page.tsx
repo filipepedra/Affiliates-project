@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import { usePostHog } from "posthog-js/react";
@@ -134,7 +134,7 @@ async function hashString(str: string): Promise<string> {
 function getDisplayName(user?: {
   name?: string | null;
   email?: string | null;
-}) {
+} | null) {
   return user?.name || user?.email || "Membro";
 }
 
@@ -170,10 +170,10 @@ type SplitMemberRowProps = {
   isActive: boolean;
   onToggle: (userId: string) => void;
   onShareChange: (userId: string, rawValue: string) => void;
-  onShareBlur: (userId: string, currentShare: number) => void;
+  onShareBlur: (userId: string, rawValue: string) => void;
 };
 
-const SplitMemberRow = memo(function SplitMemberRow({
+function SplitMemberRow({
   member,
   shareBps,
   isActive,
@@ -203,10 +203,8 @@ const SplitMemberRow = memo(function SplitMemberRow({
         <div className="flex items-center gap-1 rounded-lg bg-background pl-2 pr-0 py-1">
           <Input
             value={formatPercent(shareBps)}
-            onChange={event =>
-              onShareChange(member.userId, event.target.value)
-            }
-            onBlur={() => onShareBlur(member.userId, shareBps)}
+            onChange={event => onShareChange(member.userId, event.target.value)}
+            onBlur={event => onShareBlur(member.userId, event.target.value)}
             disabled={!isActive}
             inputMode="decimal"
             aria-label={`Percentual de ${displayName}`}
@@ -219,7 +217,7 @@ const SplitMemberRow = memo(function SplitMemberRow({
       </div>
     </div>
   );
-});
+}
 
 function GroupExpensesPage() {
   const params = useParams();
@@ -424,11 +422,14 @@ function GroupExpensesPage() {
     });
   };
 
-  const totalShareBps = useMemo(
-    () =>
-      Object.values(shareBpsByUserId).reduce((sum, value) => sum + value, 0),
-    [shareBpsByUserId]
-  );
+  const totalShareBps = useMemo(() => {
+    if (activeUserIds.size === 0) {
+      return 0;
+    }
+    return Array.from(activeUserIds).reduce((sum, userId) => {
+      return sum + (shareBpsByUserId[userId] ?? 0);
+    }, 0);
+  }, [activeUserIds, shareBpsByUserId]);
   const isShareValid = totalShareBps === TOTAL_BASIS_POINTS;
   // Two-member groups auto-balance on blur, so keep the error message quieter.
   const shouldShowShareError = !isShareValid && activeUserIds.size !== 2;
@@ -509,61 +510,60 @@ function GroupExpensesPage() {
     [applyEvenSplit]
   );
 
-  const handleShareChange = useCallback(
-    (userId: string, rawValue: string) => {
-      const parsed = parsePercentToBps(rawValue);
-      setShareBpsByUserId(prev => {
-        const next = { ...prev };
-        if (parsed === null) {
-          next[userId] = 0;
-          return next;
-        }
-        const clamped = Math.min(parsed, TOTAL_BASIS_POINTS);
-        const isTwoActive =
-          activeUserIds.size === 2 && activeUserIds.has(userId);
-        if (!isTwoActive) {
-          const remaining = Object.entries(prev).reduce((sum, [id, value]) => {
-            if (id === userId) {
-              return sum;
-            }
-            return sum + value;
-          }, 0);
-          const maxShare = Math.max(TOTAL_BASIS_POINTS - remaining, 0);
-          next[userId] = Math.min(clamped, maxShare);
-        } else {
-          next[userId] = clamped;
-        }
+  const handleShareChange = (userId: string, rawValue: string) => {
+    const parsed = parsePercentToBps(rawValue);
+    setShareBpsByUserId(prev => {
+      const next = { ...prev };
+      if (parsed === null) {
+        next[userId] = 0;
         return next;
-      });
-    },
-    [activeUserIds]
-  );
-
-  const handleShareBlur = useCallback(
-    (userId: string, currentShare: number) => {
-      if (currentShare !== 0) {
-        if (activeUserIds.size === 2 && activeUserIds.has(userId)) {
-          const [first, second] = Array.from(activeUserIds);
-          const otherUserId = first === userId ? second : first;
-          const otherShare = Math.max(TOTAL_BASIS_POINTS - currentShare, 0);
-          setShareBpsByUserId(prev => ({
-            ...prev,
-            [userId]: currentShare,
-            [otherUserId]: otherShare,
-          }));
+      }
+      const clamped = Math.min(parsed, TOTAL_BASIS_POINTS);
+      const isTwoActive =
+        activeUserIds.size === 2 && activeUserIds.has(userId);
+      if (isTwoActive) {
+        const [first, second] = Array.from(activeUserIds);
+        const otherUserId = first === userId ? second : first;
+        next[userId] = clamped;
+        next[otherUserId] = Math.max(TOTAL_BASIS_POINTS - clamped, 0);
+        return next;
+      }
+      const remaining = Object.entries(prev).reduce((sum, [id, value]) => {
+        if (id === userId || !activeUserIds.has(id)) {
+          return sum;
         }
-        return;
+        return sum + value;
+      }, 0);
+      const maxShare = Math.max(TOTAL_BASIS_POINTS - remaining, 0);
+      next[userId] = Math.min(clamped, maxShare);
+      return next;
+    });
+  };
+
+  const handleShareBlur = (userId: string, rawValue: string) => {
+    const parsed = parsePercentToBps(rawValue);
+    const currentShare = parsed ?? 0;
+    if (currentShare !== 0) {
+      if (activeUserIds.size === 2 && activeUserIds.has(userId)) {
+        const [first, second] = Array.from(activeUserIds);
+        const otherUserId = first === userId ? second : first;
+        const otherShare = Math.max(TOTAL_BASIS_POINTS - currentShare, 0);
+        setShareBpsByUserId(prev => ({
+          ...prev,
+          [userId]: currentShare,
+          [otherUserId]: otherShare,
+        }));
       }
-      if (!activeUserIds.has(userId)) {
-        return;
-      }
-      const next = new Set(activeUserIds);
-      next.delete(userId);
-      setActiveUserIds(next);
-      applyEvenSplit(next);
-    },
-    [activeUserIds, applyEvenSplit]
-  );
+      return;
+    }
+    if (!activeUserIds.has(userId)) {
+      return;
+    }
+    const next = new Set(activeUserIds);
+    next.delete(userId);
+    setActiveUserIds(next);
+    applyEvenSplit(next);
+  };
 
   const handleConfirmSplit = async () => {
     if (!groupId) {

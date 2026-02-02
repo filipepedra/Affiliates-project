@@ -221,21 +221,19 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
 
-    const ownerInput = screen.getByLabelText(
-      "Percentual de Owner"
-    ) as HTMLInputElement;
-    const memberInput = screen.getByLabelText(
-      "Percentual de Member"
-    ) as HTMLInputElement;
+    const getOwnerInput = () =>
+      screen.getByLabelText("Percentual de Owner") as HTMLInputElement;
+    const getMemberInput = () =>
+      screen.getByLabelText("Percentual de Member") as HTMLInputElement;
 
-    expect(ownerInput).toHaveValue("50,00");
-    expect(memberInput).toHaveValue("50,00");
+    expect(getOwnerInput()).toHaveValue("50,00");
+    expect(getMemberInput()).toHaveValue("50,00");
 
-    fireEvent.change(ownerInput, { target: { value: "70" } });
-    fireEvent.blur(ownerInput);
+    fireEvent.change(getOwnerInput(), { target: { value: "70" } });
+    fireEvent.blur(getOwnerInput());
 
-    await waitFor(() => expect(ownerInput).toHaveValue("70,00"));
-    expect(memberInput).toHaveValue("30,00");
+    await waitFor(() => expect(getOwnerInput()).toHaveValue("70,00"));
+    expect(getMemberInput()).toHaveValue("30,00");
   });
 
   it("shows validation feedback and clamps over-100 inputs for 3 members", async () => {
@@ -281,27 +279,26 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
 
-    const ownerInput = screen.getByLabelText(
-      "Percentual de Owner"
-    ) as HTMLInputElement;
+    const getOwnerInput = () =>
+      screen.getByLabelText("Percentual de Owner") as HTMLInputElement;
 
-    fireEvent.change(ownerInput, { target: { value: "" } });
+    fireEvent.change(getOwnerInput(), { target: { value: "" } });
 
     expect(
       screen.getByText("A soma dos percentuais precisa ser 100%.")
     ).toBeInTheDocument();
 
-    fireEvent.change(ownerInput, { target: { value: "80" } });
+    fireEvent.change(getOwnerInput(), { target: { value: "80" } });
 
     await waitFor(() =>
       expect(
         screen.queryByText("A soma dos percentuais precisa ser 100%.")
       ).not.toBeInTheDocument()
     );
-    expect(ownerInput).toHaveValue("33,33");
+    expect(getOwnerInput()).toHaveValue("33,33");
 
-    fireEvent.change(ownerInput, { target: { value: "12,5" } });
-    expect(ownerInput).toHaveValue("12,50");
+    fireEvent.change(getOwnerInput(), { target: { value: "12,5" } });
+    expect(getOwnerInput()).toHaveValue("12,50");
   });
 
   it("redistributes shares when toggling a member off", async () => {
