@@ -64,7 +64,7 @@ export const removeMemberSchema = z.object({
 
 export const transactionSplitParticipantSchema = z.object({
   userId: nonEmptyString,
-  shareBps: z.number().int().min(1).max(TOTAL_BASIS_POINTS).optional(),
+  shareBps: z.number().int().min(0).max(TOTAL_BASIS_POINTS).optional(),
 });
 
 export const createTransactionSplitSchema = z
