@@ -7,7 +7,10 @@ export function useDeleteTransactionSplit() {
   const mutation = useMutation({
     mutationFn: deleteTransactionSplit,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["transaction-splits"] });
+      queryClient.invalidateQueries({
+        queryKey: ["transaction-splits-infinite"],
+      });
+      queryClient.invalidateQueries({ queryKey: ["transaction-split-ids"] });
       queryClient.invalidateQueries({
         queryKey: ["eligible-unified-transactions"],
       });

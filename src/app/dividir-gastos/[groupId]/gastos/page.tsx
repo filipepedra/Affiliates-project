@@ -40,7 +40,10 @@ import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { useTransactionSplits } from "@/hooks/use-transaction-splits";
+import {
+  useTransactionSplitIds,
+  useTransactionSplitsInfinite,
+} from "@/hooks/use-transaction-splits";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
 import { useCreateTransactionSplit } from "@/hooks/use-create-transaction-split";
 import { useDeleteTransactionSplit } from "@/hooks/use-delete-transaction-split";
@@ -164,7 +167,14 @@ function GroupExpensesPage() {
     isLoading: isLoadingGroupSplits,
     error: groupSplitsError,
     refetch: refetchGroupSplits,
-  } = useTransactionSplits(groupId);
+    fetchNextPage,
+    hasMore,
+    isFetchingNextPage,
+  } = useTransactionSplitsInfinite(groupId);
+  const { splitIds, isLoading: isLoadingSplitIds } = useTransactionSplitIds(
+    groupId,
+    30
+  );
   const { transactions, isLoading: isLoadingEligible } =
     useEligibleUnifiedTransactions(30);
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
@@ -241,15 +251,14 @@ function GroupExpensesPage() {
   const hasSplitBalances =
     splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
 
-  const splitTransactionIds = useMemo(
-    () => new Set(groupSplits.map(split => split.unifiedTransactionId)),
-    [groupSplits]
-  );
+  const splitTransactionIds = useMemo(() => splitIds, [splitIds]);
 
   const eligibleTransactions = useMemo(
     () => transactions.filter(tx => !splitTransactionIds.has(tx.id)),
     [transactions, splitTransactionIds]
   );
+  const isLoadingEligibleTransactions =
+    isLoadingEligible || isLoadingSplitIds;
   useEffect(() => {
     if (drawerOpen) {
       trackEvent(EXPENSE_SPLITTING_EVENTS.drawerOpened, {
@@ -822,6 +831,19 @@ function GroupExpensesPage() {
               })}
             </AnimatePresence>
           </div>
+          {groupSplits.length > 0 && hasMore && (
+            <div className="flex justify-center py-6">
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-primary"
+                onClick={() => fetchNextPage()}
+                disabled={isFetchingNextPage}
+              >
+                {isFetchingNextPage ? "Carregando..." : "Carregar mais"}
+              </Button>
+            </div>
+          )}
           <AnimatePresence initial={false} mode="wait">
             {showEmptyState && groupSplits.length === 0 && (
               <motion.div
@@ -929,7 +951,7 @@ function GroupExpensesPage() {
                     </DrawerDescription>
                   </DrawerHeader>
                   <div className="pb-4">
-                    {isLoadingEligible && (
+                    {isLoadingEligibleTransactions && (
                       <div className="space-y-3">
                         {Array.from({ length: 4 }).map((_, index) => (
                           <div
@@ -942,7 +964,7 @@ function GroupExpensesPage() {
                         ))}
                       </div>
                     )}
-                    {!isLoadingEligible &&
+                    {!isLoadingEligibleTransactions &&
                       eligibleTransactions.length === 0 && (
                         <EmptyState
                           icon={
@@ -952,7 +974,8 @@ function GroupExpensesPage() {
                           bodyText="Você não tem nenhuma transação elegível para divisão"
                         />
                       )}
-                    {!isLoadingEligible && eligibleTransactions.length > 0 && (
+                    {!isLoadingEligibleTransactions &&
+                      eligibleTransactions.length > 0 && (
                       <div className="space-y-3">
                         {eligibleTransactions.map(transaction => {
                           const date = new Date(transaction.dateTime);
