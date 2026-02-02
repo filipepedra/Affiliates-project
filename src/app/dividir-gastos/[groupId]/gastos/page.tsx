@@ -17,6 +17,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1144,7 +1145,7 @@ function GroupExpensesPage() {
                 <EmptyState
                   icon={successIcon}
                   titleText="Gastos adicionados"
-                  bodyText="Adicione mais gastos quando quiser."
+                  bodyText="Adicione mais gastos quando quiser"
                 />
               </motion.div>
             ) : (
@@ -1341,13 +1342,20 @@ function GroupExpensesPage() {
                     </Button>
                   ) : (
                     <Button
-                      className="w-full"
+                      className="w-full flex items-center justify-center"
                       onClick={handleConfirmSplit}
                       disabled={
                         isCreating || selectedIds.size === 0 || !isShareValid
                       }
                     >
-                      {isCreating ? "Dividindo..." : "Confirmar"}
+                      {isCreating ? (
+                        <>
+                          <Spinner size="sm" className="text-white" />
+                          <span className="sr-only">Dividindo...</span>
+                        </>
+                      ) : (
+                        "Confirmar"
+                      )}
                     </Button>
                   )}
                 </div>
