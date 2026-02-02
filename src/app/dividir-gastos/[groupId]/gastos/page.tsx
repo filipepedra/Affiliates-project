@@ -1127,12 +1127,12 @@ function GroupExpensesPage() {
       )}
 
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <DrawerContent className="max-h-[90vh] overflow-hidden after:hidden px-6 [&>div:first-child]:shrink-0">
+        <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0">
           <AnimatePresence mode="wait" initial={false}>
             {drawerStep === "success" ? (
               <motion.div
                 key="drawer-success"
-                className="relative pt-6 pb-8"
+                className="relative px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]"
                 initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
                 animate={{ opacity: 1, y: 0, transition: contentTransition }}
                 exit={{
@@ -1160,7 +1160,8 @@ function GroupExpensesPage() {
                 }}
               >
                 <div className="flex-1 overflow-y-auto pb-24">
-                  {drawerStep === "list" ? (
+                  <div className="px-6 md:px-[10%] lg:px-[30%]">
+                    {drawerStep === "list" ? (
                     <>
                       <DrawerHeader className="px-0 pt-10 pb-6 text-center">
                         <DrawerTitle className="text-center">
@@ -1275,7 +1276,6 @@ function GroupExpensesPage() {
                                   aria-label={`Ativar ${getDisplayName(
                                     member.user
                                   )}`}
-                                  className="h-5 w-5 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
                                 />
                                 <Avatar className="h-9 w-9">
                                   {member.user?.imageUrl ? (
@@ -1327,7 +1327,8 @@ function GroupExpensesPage() {
                         </p>
                       )}
                     </>
-                  )}
+                    )}
+                  </div>
                 </div>
                 <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">
                   {drawerStep === "list" ? (
