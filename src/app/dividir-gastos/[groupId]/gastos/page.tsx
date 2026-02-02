@@ -701,8 +701,8 @@ function GroupExpensesPage() {
         <div className="py-8">
           <EmptyState
             icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
-            titleText="NÃ£o foi possÃ­vel carregar os gastos"
-            bodyText="Tente novamente agora ou volte mais tarde."
+            titleText="Não foi possível carregar os gastos"
+            bodyText="Tente novamente mais tarde."
             ctaText="Tentar novamente"
             ctaFunction={() => {
               refetchGroup();
