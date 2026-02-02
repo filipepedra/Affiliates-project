@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { SerializedTransaction } from "@/lib/serializers/transactions";
+import type { SerializedTransaction } from "@/lib/serializers/transaction";
 import { createTransactionSplit } from "@/lib/api";
 
 export function useCreateTransactionSplit() {
@@ -38,9 +38,7 @@ export function useCreateTransactionSplit() {
       queryClient.setQueriesData<SerializedTransaction[]>(
         { queryKey: ["eligible-unified-transactions"] },
         data =>
-          (data ?? []).filter(
-            item => item.id !== payload.unifiedTransactionId
-          )
+          (data ?? []).filter(item => item.id !== payload.unifiedTransactionId)
       );
 
       return { previousSplitIds, previousEligible };
