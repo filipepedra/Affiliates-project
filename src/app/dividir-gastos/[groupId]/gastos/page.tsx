@@ -573,11 +573,6 @@ function GroupExpensesPage() {
       return;
     }
     if (!isShareValid) {
-      toast({
-        title: "Divisão inválida",
-        description: "A soma dos percentuais precisa ser 100%.",
-        variant: "destructive",
-      });
       return;
     }
 
