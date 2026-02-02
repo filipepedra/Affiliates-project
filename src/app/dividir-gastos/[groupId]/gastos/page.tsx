@@ -259,8 +259,7 @@ function GroupExpensesPage() {
     () => transactions.filter(tx => !splitTransactionIds.has(tx.id)),
     [transactions, splitTransactionIds]
   );
-  const isLoadingEligibleTransactions =
-    isLoadingEligible || isLoadingSplitIds;
+  const isLoadingEligibleTransactions = isLoadingEligible || isLoadingSplitIds;
   useEffect(() => {
     if (drawerOpen) {
       trackEvent(EXPENSE_SPLITTING_EVENTS.drawerOpened, {
@@ -998,53 +997,56 @@ function GroupExpensesPage() {
                       )}
                     {!isLoadingEligibleTransactions &&
                       eligibleTransactions.length > 0 && (
-                      <div className="space-y-3">
-                        {eligibleTransactions.map(transaction => {
-                          const date = new Date(transaction.dateTime);
-                          const amount = formatCurrency(
-                            transaction.amount ?? 0
-                          );
-                          const isSelected = selectedIds.has(transaction.id);
-                          return (
-                            <div
-                              key={transaction.id}
-                              role="button"
-                              tabIndex={0}
-                              className="flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-left transition hover:bg-muted/40"
-                              onClick={() => toggleSelection(transaction.id)}
-                              onKeyDown={event => {
-                                if (
-                                  event.key === "Enter" ||
-                                  event.key === " "
-                                ) {
-                                  event.preventDefault();
-                                  toggleSelection(transaction.id);
-                                }
-                              }}
-                            >
-                              <Checkbox
-                                checked={isSelected}
-                                onCheckedChange={() =>
-                                  toggleSelection(transaction.id)
-                                }
-                                onClick={event => event.stopPropagation()}
-                              />
-                              <div className="flex-1">
-                                <p className="text-sm font-medium">
-                                  {transaction.name}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
-                                </p>
+                        <div className="space-y-3">
+                          {eligibleTransactions.map(transaction => {
+                            const date = new Date(transaction.dateTime);
+                            const amount = formatCurrency(
+                              transaction.amount ?? 0
+                            );
+                            const isSelected = selectedIds.has(transaction.id);
+                            return (
+                              <div
+                                key={transaction.id}
+                                role="button"
+                                tabIndex={0}
+                                className="flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-left transition hover:bg-muted/40"
+                                onClick={() => toggleSelection(transaction.id)}
+                                onKeyDown={event => {
+                                  if (
+                                    event.key === "Enter" ||
+                                    event.key === " "
+                                  ) {
+                                    event.preventDefault();
+                                    toggleSelection(transaction.id);
+                                  }
+                                }}
+                              >
+                                <Checkbox
+                                  checked={isSelected}
+                                  onCheckedChange={() =>
+                                    toggleSelection(transaction.id)
+                                  }
+                                  onClick={event => event.stopPropagation()}
+                                />
+                                <div className="flex-1">
+                                  <p className="text-sm font-medium">
+                                    {transaction.name}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {formatBrazilDate(
+                                      date,
+                                      "dd 'de' MMM, HH:mm"
+                                    )}
+                                  </p>
+                                </div>
+                                <span className="text-sm font-semibold">
+                                  {amount}
+                                </span>
                               </div>
-                              <span className="text-sm font-semibold">
-                                {amount}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                            );
+                          })}
+                        </div>
+                      )}
                   </div>
                 </div>
                 <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">

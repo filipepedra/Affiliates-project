@@ -913,4 +913,3 @@ export const getConsentToken = async (): Promise<ConsentTokenResponse> => {
   );
   return response.data;
 };
-

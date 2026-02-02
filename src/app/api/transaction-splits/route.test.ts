@@ -573,11 +573,11 @@ describe("POST /api/transaction-splits", () => {
     expect(payloadPage2.pagination.hasMore).toBe(false);
 
     const returnedIds = [
-      ...payloadPage1.data.map((item: { unifiedTransactionId: string }) =>
-        item.unifiedTransactionId
+      ...payloadPage1.data.map(
+        (item: { unifiedTransactionId: string }) => item.unifiedTransactionId
       ),
-      ...payloadPage2.data.map((item: { unifiedTransactionId: string }) =>
-        item.unifiedTransactionId
+      ...payloadPage2.data.map(
+        (item: { unifiedTransactionId: string }) => item.unifiedTransactionId
       ),
     ];
     expect(returnedIds).toEqual([

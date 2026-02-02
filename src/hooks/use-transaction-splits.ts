@@ -1,8 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import {
-  getTransactionSplitIds,
-  getTransactionSplits,
-} from "@/lib/api";
+import { getTransactionSplitIds, getTransactionSplits } from "@/lib/api";
 
 export function useTransactionSplitsInfinite(groupId: string | undefined) {
   const query = useInfiniteQuery({
