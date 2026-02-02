@@ -199,12 +199,19 @@ describe("GroupExpensesPage drawer flow", () => {
     render(<GroupExpensesPage />);
 
     fireEvent.click(screen.getByText("+ Adicionar gastos"));
-    expect(screen.getByText("Adicionar selecionados")).toBeInTheDocument();
+    expect(screen.getByText("Adicionar")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Compra no mercado"));
-    fireEvent.click(screen.getByText("Adicionar selecionados"));
+    fireEvent.click(screen.getByText("Adicionar"));
+    expect(screen.getByText("Defina como dividir")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
+    const firstCall = createSplitMock.mock.calls[0]?.[0];
+    expect(firstCall.participants).toEqual([
+      { userId: "user-1", shareBps: 5000 },
+      { userId: "user-2", shareBps: 5000 },
+    ]);
   });
 
   it("shows the balance indicator when splits exist", () => {
@@ -451,7 +458,8 @@ describe("GroupExpensesPage drawer flow", () => {
 
     fireEvent.click(screen.getByText("+ Adicionar gastos"));
     fireEvent.click(screen.getByText("Compra no mercado"));
-    fireEvent.click(screen.getByText("Adicionar selecionados"));
+    fireEvent.click(screen.getByText("Adicionar"));
+    fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
 

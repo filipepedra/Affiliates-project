@@ -68,6 +68,19 @@ describe("createTransactionSplitSchema", () => {
     expect(parsed.success).toBe(true);
   });
 
+  it("accepts shareBps with zero when total is 10000", () => {
+    const parsed = createTransactionSplitSchema.safeParse({
+      unifiedTransactionId: "tx",
+      groupId: "group",
+      participants: [
+        { userId: "user-1", shareBps: 0 },
+        { userId: "user-2", shareBps: 10000 },
+      ],
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
   it("rejects shareBps that do not sum to 10000", () => {
     const parsed = createTransactionSplitSchema.safeParse({
       unifiedTransactionId: "tx",

@@ -13,9 +13,9 @@ import {
   DrawerContent,
   DrawerHeader,
   DrawerTitle,
-  DrawerDescription,
 } from "@/components/ui/drawer";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -58,7 +58,10 @@ import {
 } from "@/lib/analytics/expense-splitting-events";
 import { trackEvent } from "@/lib/analytics";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
-import { calculateShareBpsFromWeights } from "@/lib/transaction-splits";
+import {
+  calculateShareBpsFromWeights,
+  TOTAL_BASIS_POINTS,
+} from "@/lib/transaction-splits";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
@@ -172,21 +175,27 @@ function GroupExpensesPage() {
     hasMore,
     isFetchingNextPage,
   } = useTransactionSplitsInfinite(groupId);
-  const { splitIds, isLoading: isLoadingSplitIds } = useTransactionSplitIds(
-    groupId,
-    30
-  );
+  const { splitIds } = useTransactionSplitIds(groupId, 30);
   const { transactions, isLoading: isLoadingEligible } =
     useEligibleUnifiedTransactions(30);
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
   const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerStep, setDrawerStep] = useState<"list" | "success">("list");
+  const [drawerStep, setDrawerStep] = useState<"list" | "split" | "success">(
+    "list"
+  );
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingSplitId, setPendingSplitId] = useState<string | null>(null);
   const [showEmptyState, setShowEmptyState] = useState(false);
   const [hasRenderedSplits, setHasRenderedSplits] = useState(false);
+  const [activeUserIds, setActiveUserIds] = useState<Set<string>>(new Set());
+  const [shareBpsByUserId, setShareBpsByUserId] = useState<
+    Record<string, number>
+  >({});
+  const [lastActiveShareBpsByUserId, setLastActiveShareBpsByUserId] = useState<
+    Record<string, number>
+  >({});
   const prefersReducedMotion = useReducedMotion();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const hasLoadError = Boolean(groupError || groupSplitsError);
@@ -228,6 +237,16 @@ function GroupExpensesPage() {
     () => group?.members?.filter(member => member.status === "ACTIVE") ?? [],
     [group]
   );
+  const defaultShareBpsByUserId = useMemo(() => {
+    if (activeMembers.length === 0) {
+      return {};
+    }
+    const weights = activeMembers.map(member => member.defaultWeight ?? 1);
+    const shares = calculateShareBpsFromWeights(weights);
+    return Object.fromEntries(
+      activeMembers.map((member, index) => [member.userId, shares[index]])
+    );
+  }, [activeMembers]);
   const membersById = useMemo(() => {
     return activeMembers.reduce<
       Record<string, (typeof activeMembers)[number]["user"]>
@@ -259,7 +278,6 @@ function GroupExpensesPage() {
     () => transactions.filter(tx => !splitTransactionIds.has(tx.id)),
     [transactions, splitTransactionIds]
   );
-  const isLoadingEligibleTransactions = isLoadingEligible || isLoadingSplitIds;
   useEffect(() => {
     if (drawerOpen) {
       trackEvent(EXPENSE_SPLITTING_EVENTS.drawerOpened, {
@@ -279,6 +297,9 @@ function GroupExpensesPage() {
     if (!drawerOpen) {
       setSelectedIds(new Set());
       setDrawerStep("list");
+      setActiveUserIds(new Set());
+      setShareBpsByUserId({});
+      setLastActiveShareBpsByUserId({});
     }
   }, [drawerOpen]);
 
@@ -335,24 +356,198 @@ function GroupExpensesPage() {
     });
   };
 
-  const handleSplitSelected = async () => {
+  const totalShareBps = useMemo(
+    () =>
+      Object.values(shareBpsByUserId).reduce(
+        (sum, value) => sum + value,
+        0
+      ),
+    [shareBpsByUserId]
+  );
+  const isShareValid = totalShareBps === TOTAL_BASIS_POINTS;
+  const shouldShowShareError = !isShareValid && activeUserIds.size !== 2;
+
+  const formatPercent = (bps: number) => {
+    const formatted = (bps / 100).toFixed(2);
+    const trimmed = formatted
+      .replace(/\.00$/, "")
+      .replace(/(\.\d)0$/, "$1");
+    return trimmed.replace(".", ",");
+  };
+
+  const parsePercentToBps = (rawValue: string) => {
+    const cleaned = rawValue.replace("%", "").trim();
+    if (!cleaned) {
+      return null;
+    }
+    const normalized = cleaned.replace(",", ".");
+    const parsed = Number(normalized);
+    if (Number.isNaN(parsed)) {
+      return null;
+    }
+    const clamped = Math.min(Math.max(parsed, 0), 100);
+    return Math.round(clamped * 100);
+  };
+
+  const handleProceedToSplit = () => {
     if (!groupId) {
       return;
     }
     if (!hasMinimumMembers) {
       toast({
         title: "Grupo inválido",
-        description: "Grupo precisa de pelo menos 2 membros ativos.",
+        description:
+          "Para dividir gastos, o grupo precisa ter pelo menos 2 membros ativos.",
         variant: "destructive",
       });
       return;
     }
 
-    const shareBps = calculateShareBpsFromWeights(activeMembers.map(() => 1));
-
     const selected = Array.from(selectedIds);
     if (selected.length === 0) {
       return;
+    }
+
+    setShareBpsByUserId(defaultShareBpsByUserId);
+    setLastActiveShareBpsByUserId(defaultShareBpsByUserId);
+    setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
+    setDrawerStep("split");
+  };
+
+  const applyEvenSplit = (nextActiveIds: Set<string>) => {
+    const activeIds = Array.from(nextActiveIds);
+    const shares = calculateShareBpsFromWeights(activeIds.map(() => 1));
+    const nextShares: Record<string, number> = {};
+    activeMembers.forEach(member => {
+      const index = activeIds.indexOf(member.userId);
+      nextShares[member.userId] = index >= 0 ? shares[index] : 0;
+    });
+    setShareBpsByUserId(nextShares);
+    setLastActiveShareBpsByUserId(nextShares);
+  };
+
+  const handleToggleMember = (userId: string) => {
+    setActiveUserIds(prev => {
+      const next = new Set(prev);
+      if (next.has(userId)) {
+        next.delete(userId);
+      } else {
+        next.add(userId);
+      }
+      applyEvenSplit(next);
+      return next;
+    });
+  };
+
+  const handleShareChange = (userId: string, rawValue: string) => {
+    const parsed = parsePercentToBps(rawValue);
+    setShareBpsByUserId(prev => {
+      const next = { ...prev };
+      if (parsed === null) {
+        next[userId] = 0;
+        return next;
+      }
+      const clamped = Math.min(parsed, TOTAL_BASIS_POINTS);
+      if (activeUserIds.size !== 2 || !activeUserIds.has(userId)) {
+        const remaining = Object.entries(prev).reduce((sum, [id, value]) => {
+          if (id === userId) {
+            return sum;
+          }
+          return sum + value;
+        }, 0);
+        const maxShare = Math.max(TOTAL_BASIS_POINTS - remaining, 0);
+        next[userId] = Math.min(clamped, maxShare);
+      } else {
+        next[userId] = clamped;
+      }
+      if (next[userId] > 0) {
+        setLastActiveShareBpsByUserId(last => ({
+          ...last,
+          [userId]: next[userId],
+        }));
+      }
+      return next;
+    });
+  };
+
+  const handleShareBlur = (userId: string) => {
+    const currentShare = shareBpsByUserId[userId] ?? 0;
+    if (currentShare !== 0) {
+      if (activeUserIds.size === 2 && activeUserIds.has(userId)) {
+        const [first, second] = Array.from(activeUserIds);
+        const otherUserId = first === userId ? second : first;
+        const otherShare = Math.max(
+          TOTAL_BASIS_POINTS - currentShare,
+          0
+        );
+        setShareBpsByUserId(prev => ({
+          ...prev,
+          [userId]: currentShare,
+          [otherUserId]: otherShare,
+        }));
+        setLastActiveShareBpsByUserId(last => ({
+          ...last,
+          [userId]: currentShare,
+          [otherUserId]: otherShare,
+        }));
+      }
+      return;
+    }
+    if (!activeUserIds.has(userId)) {
+      return;
+    }
+    const next = new Set(activeUserIds);
+    next.delete(userId);
+    setActiveUserIds(next);
+    applyEvenSplit(next);
+  };
+
+  const handleConfirmSplit = async () => {
+    if (!groupId) {
+      return;
+    }
+    const selected = Array.from(selectedIds);
+    if (selected.length === 0) {
+      return;
+    }
+    if (!isShareValid) {
+      toast({
+        title: "Divisão inválida",
+        description: "A soma dos percentuais precisa ser 100%.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const participants = activeMembers.map(member => ({
+      userId: member.userId,
+      shareBps: shareBpsByUserId[member.userId] ?? 0,
+    }));
+    const changedMemberCount = activeMembers.reduce((sum, member) => {
+      const currentShare = shareBpsByUserId[member.userId] ?? 0;
+      const defaultShare = defaultShareBpsByUserId[member.userId] ?? 0;
+      return currentShare !== defaultShare ? sum + 1 : sum;
+    }, 0);
+    const hasCustomSplit = changedMemberCount > 0;
+    const hasZeroShare = activeMembers.some(
+      member => (shareBpsByUserId[member.userId] ?? 0) === 0
+    );
+
+    if (hasCustomSplit) {
+      trackEvent(EXPENSE_SPLITTING_EVENTS.customSplitSet, {
+        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+        [EXPENSE_SPLITTING_PROPERTIES.memberCount]: activeMembers.length,
+        [EXPENSE_SPLITTING_PROPERTIES.totalShareBps]: TOTAL_BASIS_POINTS,
+        [EXPENSE_SPLITTING_PROPERTIES.hasZeroShare]: hasZeroShare,
+        [EXPENSE_SPLITTING_PROPERTIES.changedMemberCount]: changedMemberCount,
+      });
+      posthog?.capture(EXPENSE_SPLITTING_EVENTS.customSplitSet, {
+        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+        [EXPENSE_SPLITTING_PROPERTIES.memberCount]: activeMembers.length,
+        [EXPENSE_SPLITTING_PROPERTIES.totalShareBps]: TOTAL_BASIS_POINTS,
+        [EXPENSE_SPLITTING_PROPERTIES.hasZeroShare]: hasZeroShare,
+        [EXPENSE_SPLITTING_PROPERTIES.changedMemberCount]: changedMemberCount,
+      });
     }
 
     Sentry.addBreadcrumb({
@@ -389,10 +584,7 @@ function GroupExpensesPage() {
         await createSplit({
           unifiedTransactionId,
           groupId,
-          participants: activeMembers.map((member, memberIndex) => ({
-            userId: member.userId,
-            shareBps: shareBps[memberIndex],
-          })),
+          participants,
         });
       } catch (error) {
         const message =
@@ -957,7 +1149,7 @@ function GroupExpensesPage() {
               </motion.div>
             ) : (
               <motion.div
-                key="drawer-list"
+                key={`drawer-${drawerStep}`}
                 className="flex max-h-[90vh] flex-col"
                 initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
                 animate={{ opacity: 1, y: 0, transition: contentTransition }}
@@ -968,102 +1160,195 @@ function GroupExpensesPage() {
                 }}
               >
                 <div className="flex-1 overflow-y-auto pb-24">
-                  <DrawerHeader className="px-0 pt-10 pb-8 text-center">
-                    <DrawerTitle className="text-center">
-                      Adicionar gastos
-                    </DrawerTitle>
-                    <DrawerDescription className="text-center">
-                      Selecione as transações para dividir no grupo.
-                    </DrawerDescription>
-                  </DrawerHeader>
-                  <div className="pb-4">
-                    {isLoadingEligibleTransactions && (
-                      <div className="space-y-3">
-                        {Array.from({ length: 4 }).map((_, index) => (
-                          <div
-                            key={`eligible-skeleton-${index}`}
-                            className="flex items-center gap-3"
-                          >
-                            <Skeleton className="h-4 w-4 rounded" />
-                            <Skeleton className="h-4 w-48" />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {!isLoadingEligibleTransactions &&
-                      eligibleTransactions.length === 0 && (
-                        <EmptyState
-                          icon={
-                            <Receipt className="h-6 w-6 text-muted-foreground" />
-                          }
-                          titleText="Sem transações"
-                          bodyText="Você não tem nenhuma transação elegível para divisão"
-                        />
-                      )}
-                    {!isLoadingEligibleTransactions &&
-                      eligibleTransactions.length > 0 && (
-                        <div className="space-y-3">
-                          {eligibleTransactions.map(transaction => {
-                            const date = new Date(transaction.dateTime);
-                            const amount = formatCurrency(
-                              transaction.amount ?? 0
-                            );
-                            const isSelected = selectedIds.has(transaction.id);
-                            return (
+                  {drawerStep === "list" ? (
+                    <>
+                      <DrawerHeader className="px-0 pt-10 pb-6 text-center">
+                        <DrawerTitle className="text-center">
+                          Adicionar gastos
+                        </DrawerTitle>
+                      </DrawerHeader>
+                      <div className="pb-4">
+                        {isLoadingEligible && (
+                          <div className="space-y-3">
+                            {Array.from({ length: 4 }).map((_, index) => (
                               <div
-                                key={transaction.id}
-                                role="button"
-                                tabIndex={0}
-                                className="flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-left transition hover:bg-muted/40"
-                                onClick={() => toggleSelection(transaction.id)}
-                                onKeyDown={event => {
-                                  if (
-                                    event.key === "Enter" ||
-                                    event.key === " "
-                                  ) {
-                                    event.preventDefault();
-                                    toggleSelection(transaction.id);
-                                  }
-                                }}
+                                key={`eligible-skeleton-${index}`}
+                                className="flex items-center gap-3"
                               >
-                                <Checkbox
-                                  checked={isSelected}
-                                  onCheckedChange={() =>
-                                    toggleSelection(transaction.id)
-                                  }
-                                  onClick={event => event.stopPropagation()}
-                                />
-                                <div className="flex-1">
-                                  <p className="text-sm font-medium">
-                                    {transaction.name}
-                                  </p>
-                                  <p className="text-xs text-muted-foreground">
-                                    {formatBrazilDate(
-                                      date,
-                                      "dd 'de' MMM, HH:mm"
-                                    )}
-                                  </p>
-                                </div>
-                                <span className="text-sm font-semibold">
-                                  {amount}
-                                </span>
+                                <Skeleton className="h-4 w-4 rounded" />
+                                <Skeleton className="h-4 w-48" />
                               </div>
-                            );
-                          })}
-                        </div>
+                            ))}
+                          </div>
+                        )}
+                        {!isLoadingEligible &&
+                          eligibleTransactions.length === 0 && (
+                            <EmptyState
+                              icon={
+                                <Receipt className="h-6 w-6 text-muted-foreground" />
+                              }
+                              titleText="Sem transações"
+                              bodyText="Você não tem nenhuma transação elegível para divisão"
+                            />
+                          )}
+                        {!isLoadingEligible &&
+                          eligibleTransactions.length > 0 && (
+                            <div className="space-y-3">
+                              {eligibleTransactions.map(transaction => {
+                                const date = new Date(transaction.dateTime);
+                                const amount = formatCurrency(
+                                  transaction.amount ?? 0
+                                );
+                                const isSelected = selectedIds.has(
+                                  transaction.id
+                                );
+                                return (
+                                  <div
+                                    key={transaction.id}
+                                    role="button"
+                                    tabIndex={0}
+                                    className="flex w-full cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40"
+                                    onClick={() =>
+                                      toggleSelection(transaction.id)
+                                    }
+                                    onKeyDown={event => {
+                                      if (
+                                        event.key === "Enter" ||
+                                        event.key === " "
+                                      ) {
+                                        event.preventDefault();
+                                        toggleSelection(transaction.id);
+                                      }
+                                    }}
+                                  >
+                                    <Checkbox
+                                      checked={isSelected}
+                                      onCheckedChange={() =>
+                                        toggleSelection(transaction.id)
+                                      }
+                                      onClick={event => event.stopPropagation()}
+                                    />
+                                    <div className="flex-1">
+                                      <p className="text-sm font-medium">
+                                        {transaction.name}
+                                      </p>
+                                      <p className="text-xs text-muted-foreground">
+                                        {formatBrazilDate(
+                                          date,
+                                          "dd 'de' MMM, HH:mm"
+                                        )}
+                                      </p>
+                                    </div>
+                                    <span className="text-sm font-semibold">
+                                      {amount}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <DrawerHeader className="px-0 pt-10 pb-6 text-center">
+                        <DrawerTitle className="text-center">
+                          Defina como dividir
+                        </DrawerTitle>
+                      </DrawerHeader>
+                      <div className="space-y-3 pb-2">
+                        {activeMembers.map(member => {
+                          const shareBps =
+                            shareBpsByUserId[member.userId] ?? 0;
+                          const isActive = activeUserIds.has(member.userId);
+                          return (
+                            <div
+                              key={member.userId}
+                              className="flex items-center justify-between rounded-xl border bg-white px-3 py-2"
+                            >
+                              <div className="flex items-center gap-3">
+                                <Checkbox
+                                  checked={isActive}
+                                  onCheckedChange={() =>
+                                    handleToggleMember(member.userId)
+                                  }
+                                  aria-label={`Ativar ${getDisplayName(
+                                    member.user
+                                  )}`}
+                                  className="h-5 w-5 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+                                />
+                                <Avatar className="h-9 w-9">
+                                  {member.user?.imageUrl ? (
+                                    <AvatarImage
+                                      src={member.user.imageUrl}
+                                      alt={getDisplayName(member.user)}
+                                    />
+                                  ) : null}
+                                  <AvatarFallback>
+                                    {getInitials(
+                                      getDisplayName(member.user)
+                                    )}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <p className="text-sm font-medium">
+                                  {getDisplayName(member.user)}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1 rounded-lg bg-background pl-2 pr-0 py-1">
+                                  <Input
+                                    value={formatPercent(shareBps)}
+                                    onChange={event =>
+                                      handleShareChange(
+                                        member.userId,
+                                        event.target.value
+                                      )
+                                    }
+                                    onBlur={() => handleShareBlur(member.userId)}
+                                    disabled={!isActive}
+                                    inputMode="decimal"
+                                    aria-label={`Percentual de ${getDisplayName(
+                                      member.user
+                                    )}`}
+                                    className="h-7 w-7 border-0 bg-transparent p-0 text-right text-base font-semibold focus-visible:ring-0"
+                                  />
+                                  <span className="text-base font-semibold text-muted-foreground">
+                                    %
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {shouldShowShareError && (
+                        <p className="pt-2 text-center text-sm text-destructive">
+                          A soma dos percentuais precisa ser 100%.
+                        </p>
                       )}
-                  </div>
+                    </>
+                  )}
                 </div>
                 <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">
-                  <Button
-                    className="w-full"
-                    onClick={handleSplitSelected}
-                    disabled={
-                      isCreating || selectedIds.size === 0 || !hasMinimumMembers
-                    }
-                  >
-                    {isCreating ? "Dividindo..." : "Adicionar selecionados"}
-                  </Button>
+                  {drawerStep === "list" ? (
+                    <Button
+                      className="w-full"
+                      onClick={handleProceedToSplit}
+                      disabled={selectedIds.size === 0 || !hasMinimumMembers}
+                    >
+                      Adicionar
+                    </Button>
+                  ) : (
+                    <Button
+                      className="w-full"
+                      onClick={handleConfirmSplit}
+                      disabled={
+                        isCreating || selectedIds.size === 0 || !isShareValid
+                      }
+                    >
+                      {isCreating ? "Dividindo..." : "Confirmar"}
+                    </Button>
+                  )}
                 </div>
               </motion.div>
             )}
@@ -1075,3 +1360,5 @@ function GroupExpensesPage() {
 }
 
 export default withAuth(GroupExpensesPage);
+
+
