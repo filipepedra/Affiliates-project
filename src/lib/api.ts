@@ -600,6 +600,27 @@ interface GroupResponse {
 interface TransactionSplitsResponse {
   success: boolean;
   data: TransactionSplit[];
+  pagination: {
+    nextCursor: string | null;
+    hasMore: boolean;
+    limit: number;
+  };
+  error?: string;
+  code?: string;
+}
+
+interface TransactionSplitIdsResponse {
+  success: boolean;
+  data: Array<{
+    id: string;
+    unifiedTransactionId: string;
+    unifiedTransaction: { transactionDateTime: string };
+  }>;
+  pagination: {
+    nextCursor: string | null;
+    hasMore: boolean;
+    limit: number;
+  };
   error?: string;
   code?: string;
 }
@@ -668,15 +689,62 @@ export const getGroup = async (groupId: string): Promise<Group> => {
 };
 
 export const getTransactionSplits = async (
-  groupId: string
-): Promise<TransactionSplit[]> => {
+  groupId: string,
+  params?: { limit?: number; cursor?: string }
+): Promise<{
+  data: TransactionSplit[];
+  pagination: TransactionSplitsResponse["pagination"];
+}> => {
+  const query = buildQueryString({
+    groupId,
+    limit: params?.limit,
+    cursor: params?.cursor,
+  });
   const response = await api.get<TransactionSplitsResponse>(
-    `/transaction-splits?groupId=${groupId}`
+    `/transaction-splits?${query}`
   );
   if (!response.data.success) {
     throw new Error(response.data.error || "Erro ao buscar divisões");
   }
-  return response.data.data;
+  return { data: response.data.data, pagination: response.data.pagination };
+};
+
+export const getTransactionSplitIds = async (
+  groupId: string,
+  days: number = 30
+): Promise<Set<string>> => {
+  const ids = new Set<string>();
+  let cursor: string | undefined = undefined;
+  let hasMore = true;
+  const limit = 500;
+
+  while (hasMore) {
+    const query = buildQueryString({
+      groupId,
+      limit,
+      cursor,
+      view: "ids",
+      days,
+    });
+    const response = await api.get<TransactionSplitIdsResponse>(
+      `/transaction-splits?${query}`
+    );
+    if (!response.data.success) {
+      throw new Error(response.data.error || "Erro ao buscar divisões");
+    }
+
+    response.data.data.forEach(split => {
+      ids.add(split.unifiedTransactionId);
+    });
+
+    hasMore = response.data.pagination.hasMore;
+    cursor = response.data.pagination.nextCursor ?? undefined;
+    if (!hasMore || !cursor) {
+      break;
+    }
+  }
+
+  return ids;
 };
 
 export const createTransactionSplit = async (payload: {

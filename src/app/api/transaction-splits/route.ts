@@ -25,6 +25,9 @@ export async function GET(request: NextRequest) {
   const { user } = authResult;
   const { searchParams } = new URL(request.url);
   const groupId = searchParams.get("groupId") ?? undefined;
+  const daysParam = searchParams.get("days");
+  const days = daysParam ? parseInt(daysParam, 10) : undefined;
+  const view = searchParams.get("view") === "ids" ? "ids" : "full";
 
   // Pagination parameters
   const limit = Math.min(
@@ -33,38 +36,63 @@ export async function GET(request: NextRequest) {
   );
   const cursor = searchParams.get("cursor") ?? undefined;
 
-  const splits = await prisma.transactionSplit.findMany({
-    where: {
-      voidedAt: null,
-      ...(groupId ? { groupId } : {}),
-      group: {
-        members: {
-          some: { userId: user.id, status: "ACTIVE" },
-        },
+  const where: Prisma.TransactionSplitWhereInput = {
+    voidedAt: null,
+    ...(groupId ? { groupId } : {}),
+    group: {
+      members: {
+        some: { userId: user.id, status: "ACTIVE" },
       },
     },
-    include: {
-      group: { select: { id: true, name: true, icon: true } },
-      participants: {
-        include: {
-          user: {
-            select: { id: true, name: true, email: true, imageUrl: true },
+  };
+
+  if (Number.isFinite(days) && days && days > 0) {
+    const windowStart = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    where.unifiedTransaction = {
+      transactionDateTime: { gte: windowStart },
+    };
+  }
+
+  const include =
+    view === "full"
+      ? {
+          group: { select: { id: true, name: true, icon: true } },
+          participants: {
+            include: {
+              user: {
+                select: { id: true, name: true, email: true, imageUrl: true },
+              },
+            },
           },
-        },
-      },
-      unifiedTransaction: {
-        select: {
+          unifiedTransaction: {
+            select: {
+              id: true,
+              userId: true,
+              transactionName: true,
+              amount: true,
+              brazilianAmount: true,
+              currency: true,
+              transactionDateTime: true,
+              creditDebitType: true,
+            },
+          },
+        }
+      : undefined;
+  const select =
+    view === "ids"
+      ? {
           id: true,
-          userId: true,
-          transactionName: true,
-          amount: true,
-          brazilianAmount: true,
-          currency: true,
-          transactionDateTime: true,
-          creditDebitType: true,
-        },
-      },
-    },
+          unifiedTransactionId: true,
+          unifiedTransaction: {
+            select: { transactionDateTime: true },
+          },
+        }
+      : undefined;
+
+  const splits = await prisma.transactionSplit.findMany({
+    where,
+    ...(include ? { include } : {}),
+    ...(select ? { select } : {}),
     orderBy: [
       {
         unifiedTransaction: {

@@ -35,12 +35,16 @@ import {
 import { badgeVariants } from "@/components/ui/badge";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
+import { Spinner } from "@/components/ui/spinner";
 import { CheckCircle, Receipt } from "lucide-react";
 import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { useTransactionSplits } from "@/hooks/use-transaction-splits";
+import {
+  useTransactionSplitIds,
+  useTransactionSplitsInfinite,
+} from "@/hooks/use-transaction-splits";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
 import { useCreateTransactionSplit } from "@/hooks/use-create-transaction-split";
 import { useDeleteTransactionSplit } from "@/hooks/use-delete-transaction-split";
@@ -164,7 +168,14 @@ function GroupExpensesPage() {
     isLoading: isLoadingGroupSplits,
     error: groupSplitsError,
     refetch: refetchGroupSplits,
-  } = useTransactionSplits(groupId);
+    fetchNextPage,
+    hasMore,
+    isFetchingNextPage,
+  } = useTransactionSplitsInfinite(groupId);
+  const { splitIds, isLoading: isLoadingSplitIds } = useTransactionSplitIds(
+    groupId,
+    30
+  );
   const { transactions, isLoading: isLoadingEligible } =
     useEligibleUnifiedTransactions(30);
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
@@ -177,6 +188,7 @@ function GroupExpensesPage() {
   const [showEmptyState, setShowEmptyState] = useState(false);
   const [hasRenderedSplits, setHasRenderedSplits] = useState(false);
   const prefersReducedMotion = useReducedMotion();
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const hasLoadError = Boolean(groupError || groupSplitsError);
   const lastReportedErrorRef = useRef<string | null>(null);
   const groupErrorMessage =
@@ -241,15 +253,13 @@ function GroupExpensesPage() {
   const hasSplitBalances =
     splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
 
-  const splitTransactionIds = useMemo(
-    () => new Set(groupSplits.map(split => split.unifiedTransactionId)),
-    [groupSplits]
-  );
+  const splitTransactionIds = useMemo(() => splitIds, [splitIds]);
 
   const eligibleTransactions = useMemo(
     () => transactions.filter(tx => !splitTransactionIds.has(tx.id)),
     [transactions, splitTransactionIds]
   );
+  const isLoadingEligibleTransactions = isLoadingEligible || isLoadingSplitIds;
   useEffect(() => {
     if (drawerOpen) {
       trackEvent(EXPENSE_SPLITTING_EVENTS.drawerOpened, {
@@ -288,6 +298,30 @@ function GroupExpensesPage() {
     prefersReducedMotion,
     hasRenderedSplits,
   ]);
+
+  useEffect(() => {
+    if (!hasMore || isFetchingNextPage) {
+      return;
+    }
+    const target = loadMoreRef.current;
+    if (!target) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          fetchNextPage();
+        }
+      },
+      { rootMargin: "250px" }
+    );
+
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+    };
+  }, [fetchNextPage, hasMore, isFetchingNextPage]);
 
   const toggleSelection = (transactionId: string) => {
     setSelectedIds(prev => {
@@ -666,8 +700,8 @@ function GroupExpensesPage() {
         <div className="py-8">
           <EmptyState
             icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
-            titleText="NÃ£o foi possÃ­vel carregar os gastos"
-            bodyText="Tente novamente agora ou volte mais tarde."
+            titleText="Não foi possível carregar os gastos"
+            bodyText="Tente novamente mais tarde."
             ctaText="Tentar novamente"
             ctaFunction={() => {
               refetchGroup();
@@ -822,6 +856,20 @@ function GroupExpensesPage() {
               })}
             </AnimatePresence>
           </div>
+          {groupSplits.length > 0 && hasMore && (
+            <div
+              ref={loadMoreRef}
+              className="flex justify-center pt-10 pb-6"
+              aria-live="polite"
+            >
+              {isFetchingNextPage ? (
+                <Spinner
+                  className="h-8 w-8"
+                  aria-label="Carregando mais gastos"
+                />
+              ) : null}
+            </div>
+          )}
           <AnimatePresence initial={false} mode="wait">
             {showEmptyState && groupSplits.length === 0 && (
               <motion.div
@@ -929,7 +977,7 @@ function GroupExpensesPage() {
                     </DrawerDescription>
                   </DrawerHeader>
                   <div className="pb-4">
-                    {isLoadingEligible && (
+                    {isLoadingEligibleTransactions && (
                       <div className="space-y-3">
                         {Array.from({ length: 4 }).map((_, index) => (
                           <div
@@ -942,7 +990,7 @@ function GroupExpensesPage() {
                         ))}
                       </div>
                     )}
-                    {!isLoadingEligible &&
+                    {!isLoadingEligibleTransactions &&
                       eligibleTransactions.length === 0 && (
                         <EmptyState
                           icon={
@@ -952,54 +1000,58 @@ function GroupExpensesPage() {
                           bodyText="Você não tem nenhuma transação elegível para divisão"
                         />
                       )}
-                    {!isLoadingEligible && eligibleTransactions.length > 0 && (
-                      <div className="space-y-3">
-                        {eligibleTransactions.map(transaction => {
-                          const date = new Date(transaction.dateTime);
-                          const amount = formatCurrency(
-                            transaction.amount ?? 0
-                          );
-                          const isSelected = selectedIds.has(transaction.id);
-                          return (
-                            <div
-                              key={transaction.id}
-                              role="button"
-                              tabIndex={0}
-                              className="flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-left transition hover:bg-muted/40"
-                              onClick={() => toggleSelection(transaction.id)}
-                              onKeyDown={event => {
-                                if (
-                                  event.key === "Enter" ||
-                                  event.key === " "
-                                ) {
-                                  event.preventDefault();
-                                  toggleSelection(transaction.id);
-                                }
-                              }}
-                            >
-                              <Checkbox
-                                checked={isSelected}
-                                onCheckedChange={() =>
-                                  toggleSelection(transaction.id)
-                                }
-                                onClick={event => event.stopPropagation()}
-                              />
-                              <div className="flex-1">
-                                <p className="text-sm font-medium">
-                                  {transaction.name}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
-                                </p>
+                    {!isLoadingEligibleTransactions &&
+                      eligibleTransactions.length > 0 && (
+                        <div className="space-y-3">
+                          {eligibleTransactions.map(transaction => {
+                            const date = new Date(transaction.dateTime);
+                            const amount = formatCurrency(
+                              transaction.amount ?? 0
+                            );
+                            const isSelected = selectedIds.has(transaction.id);
+                            return (
+                              <div
+                                key={transaction.id}
+                                role="button"
+                                tabIndex={0}
+                                className="flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-left transition hover:bg-muted/40"
+                                onClick={() => toggleSelection(transaction.id)}
+                                onKeyDown={event => {
+                                  if (
+                                    event.key === "Enter" ||
+                                    event.key === " "
+                                  ) {
+                                    event.preventDefault();
+                                    toggleSelection(transaction.id);
+                                  }
+                                }}
+                              >
+                                <Checkbox
+                                  checked={isSelected}
+                                  onCheckedChange={() =>
+                                    toggleSelection(transaction.id)
+                                  }
+                                  onClick={event => event.stopPropagation()}
+                                />
+                                <div className="flex-1">
+                                  <p className="text-sm font-medium">
+                                    {transaction.name}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {formatBrazilDate(
+                                      date,
+                                      "dd 'de' MMM, HH:mm"
+                                    )}
+                                  </p>
+                                </div>
+                                <span className="text-sm font-semibold">
+                                  {amount}
+                                </span>
                               </div>
-                              <span className="text-sm font-semibold">
-                                {amount}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                            );
+                          })}
+                        </div>
+                      )}
                   </div>
                 </div>
                 <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">

@@ -19,6 +19,65 @@ type SeedContext = {
   participantUserId: string;
 };
 
+async function createTransactionWithSplit({
+  userId,
+  participantUserId,
+  groupId,
+  transactionName,
+  transactionDateTime,
+}: {
+  userId: string;
+  participantUserId: string;
+  groupId: string;
+  transactionName: string;
+  transactionDateTime: Date;
+}) {
+  const transaction = await prisma.unifiedTransactions.create({
+    data: {
+      sourceType: "TEST",
+      transactionId: `tx-${Date.now()}-${Math.random()}`,
+      transactionName,
+      amount: 50.0,
+      brazilianAmount: 50.0,
+      currency: "BRL",
+      transactionDate: new Date(transactionDateTime),
+      transactionDateTime,
+      creditDebitType: "DEBITO",
+      userId,
+      monthYear: "2025-12",
+      dayOfWeek: 1,
+      amountAbs: 50.0,
+      isInstallment: false,
+      isBillPayment: false,
+      isInvestment: false,
+    },
+  });
+
+  const split = await prisma.transactionSplit.create({
+    data: {
+      unifiedTransactionId: transaction.id,
+      groupId,
+      createdByUserId: userId,
+      participants: {
+        create: [
+          {
+            userId,
+            shareBps: 5000,
+            shareAmountCents: 2500,
+          },
+          {
+            userId: participantUserId,
+            shareBps: 5000,
+            shareAmountCents: 2500,
+          },
+        ],
+      },
+    },
+  });
+
+  return { transaction, split };
+}
+
 const seedContext: SeedContext = {
   userId: "",
   clerkId: "",
@@ -378,6 +437,175 @@ describe("POST /api/transaction-splits", () => {
     });
     await prisma.unifiedTransactions.deleteMany({
       where: { id: { in: [tx1.id, tx2.id, tx3.id] } },
+    });
+  });
+
+  it("returns minimal payload for view=ids", async () => {
+    const { transaction, split } = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Transaction IDs View",
+      transactionDateTime: new Date("2025-12-22T10:00:00Z"),
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=ids`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data).toHaveLength(1);
+    expect(payload.data[0]).toEqual(
+      expect.objectContaining({
+        id: split.id,
+        unifiedTransactionId: transaction.id,
+        unifiedTransaction: expect.objectContaining({
+          transactionDateTime: expect.anything(),
+        }),
+      })
+    );
+    expect(payload.data[0]).not.toHaveProperty("participants");
+    expect(payload.data[0]).not.toHaveProperty("group");
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: { transactionSplitId: split.id },
+    });
+    await prisma.transactionSplit.deleteMany({ where: { id: split.id } });
+    await prisma.unifiedTransactions.deleteMany({
+      where: { id: transaction.id },
+    });
+  });
+
+  it("filters by days window when provided", async () => {
+    const recentDate = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+    const oldDate = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+
+    const recent = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Recent transaction",
+      transactionDateTime: recentDate,
+    });
+    const old = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Old transaction",
+      transactionDateTime: oldDate,
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&days=30&view=ids`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data).toHaveLength(1);
+    expect(payload.data[0].unifiedTransactionId).toBe(recent.transaction.id);
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: {
+        transactionSplitId: { in: [recent.split.id, old.split.id] },
+      },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: { in: [recent.split.id, old.split.id] } },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: { id: { in: [recent.transaction.id, old.transaction.id] } },
+    });
+  });
+
+  it("paginates results with cursor", async () => {
+    const first = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Page 1",
+      transactionDateTime: new Date("2025-12-25T10:00:00Z"),
+    });
+    const second = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Page 2",
+      transactionDateTime: new Date("2025-12-24T10:00:00Z"),
+    });
+    const third = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Page 3",
+      transactionDateTime: new Date("2025-12-23T10:00:00Z"),
+    });
+
+    const requestPage1 = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&limit=2`
+    );
+    const responsePage1 = await GET(requestPage1);
+    if (!responsePage1) throw new Error("No response from GET");
+    const payloadPage1 = await responsePage1.json();
+
+    expect(responsePage1.status).toBe(200);
+    expect(payloadPage1.success).toBe(true);
+    expect(payloadPage1.data).toHaveLength(2);
+    expect(payloadPage1.pagination.hasMore).toBe(true);
+    expect(payloadPage1.pagination.nextCursor).toBeTruthy();
+
+    const requestPage2 = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&limit=2&cursor=${payloadPage1.pagination.nextCursor}`
+    );
+    const responsePage2 = await GET(requestPage2);
+    if (!responsePage2) throw new Error("No response from GET");
+    const payloadPage2 = await responsePage2.json();
+
+    expect(responsePage2.status).toBe(200);
+    expect(payloadPage2.success).toBe(true);
+    expect(payloadPage2.data).toHaveLength(1);
+    expect(payloadPage2.pagination.hasMore).toBe(false);
+
+    const returnedIds = [
+      ...payloadPage1.data.map(
+        (item: { unifiedTransactionId: string }) => item.unifiedTransactionId
+      ),
+      ...payloadPage2.data.map(
+        (item: { unifiedTransactionId: string }) => item.unifiedTransactionId
+      ),
+    ];
+    expect(returnedIds).toEqual([
+      first.transaction.id,
+      second.transaction.id,
+      third.transaction.id,
+    ]);
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: {
+        transactionSplitId: {
+          in: [first.split.id, second.split.id, third.split.id],
+        },
+      },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: { in: [first.split.id, second.split.id, third.split.id] } },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: {
+        id: {
+          in: [
+            first.transaction.id,
+            second.transaction.id,
+            third.transaction.id,
+          ],
+        },
+      },
     });
   });
 });

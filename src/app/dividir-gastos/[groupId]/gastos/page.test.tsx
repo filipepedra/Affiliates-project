@@ -47,8 +47,17 @@ jest.mock("@/hooks/use-current-user", () => ({
 }));
 
 jest.mock("@/hooks/use-transaction-splits", () => ({
-  useTransactionSplits: () => ({
+  useTransactionSplitsInfinite: () => ({
     splits: mockSplits,
+    isLoading: false,
+    hasMore: false,
+    isFetchingNextPage: false,
+    fetchNextPage: jest.fn(),
+  }),
+  useTransactionSplitIds: () => ({
+    splitIds: new Set(
+      mockSplits.map(split => split.unifiedTransactionId as string)
+    ),
     isLoading: false,
   }),
 }));
