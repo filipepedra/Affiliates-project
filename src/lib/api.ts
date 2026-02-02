@@ -1,4 +1,4 @@
-﻿import axios from "axios";
+import axios from "axios";
 import {
   SerializedAccount,
   SerializedConsent,
@@ -348,10 +348,10 @@ export const getTransactions = async (
 export const syncTransactions = async (
   accountId: string,
   params?: {
-    fromBookingDate?: string; // Data inicial para filtrar transaÃ§Ãµes (formato YYYY-MM-DD).
-    toBookingDate?: string; // Data final para filtrar transaÃ§Ãµes (formato YYYY-MM-DD).
-    page?: number; //nÃºmero da pÃ¡gina de resultados (quando a paginaÃ§Ã£o Ã© baseada em pÃ¡ginas).
-    pageSize?: number; //quantidade mÃ¡xima de registros por pÃ¡gina (geralmente atÃ© 50).
+    fromBookingDate?: string; // Data inicial para filtrar transações (formato YYYY-MM-DD).
+    toBookingDate?: string; // Data final para filtrar transações (formato YYYY-MM-DD).
+    page?: number; //número da página de resultados (quando a paginação é baseada em páginas).
+    pageSize?: number; //quantidade máxima de registros por página (geralmente até 50).
     paginationKey?: string;
     next?: string;
   }
@@ -430,10 +430,10 @@ export interface SyncCreditCardTransactionsResponse {
 export const syncCreditCardTransactions = async (
   accountId: string,
   params?: {
-    fromBookingDate?: string; // Data inicial para filtrar transaÃ§Ãµes (formato YYYY-MM-DD).
-    toBookingDate?: string; // Data final para filtrar transaÃ§Ãµes (formato YYYY-MM-DD).
-    page?: number; // nÃºmero da pÃ¡gina de resultados (quando a paginaÃ§Ã£o Ã© baseada em pÃ¡ginas).
-    pageSize?: number; // quantidade mÃ¡xima de registros por pÃ¡gina (geralmente atÃ© 50).
+    fromBookingDate?: string; // Data inicial para filtrar transações (formato YYYY-MM-DD).
+    toBookingDate?: string; // Data final para filtrar transações (formato YYYY-MM-DD).
+    page?: number; // número da página de resultados (quando a paginação é baseada em páginas).
+    pageSize?: number; // quantidade máxima de registros por página (geralmente até 50).
     paginationKey?: string;
     next?: string;
   }
@@ -704,7 +704,7 @@ export const getTransactionSplits = async (
     `/transaction-splits?${query}`
   );
   if (!response.data.success) {
-    throw new Error(response.data.error || "Erro ao buscar divisÃµes");
+    throw new Error(response.data.error || "Erro ao buscar divisões");
   }
   return { data: response.data.data, pagination: response.data.pagination };
 };
@@ -730,7 +730,7 @@ export const getTransactionSplitIds = async (
       `/transaction-splits?${query}`
     );
     if (!response.data.success) {
-      throw new Error(response.data.error || "Erro ao buscar divisÃµes");
+      throw new Error(response.data.error || "Erro ao buscar divisões");
     }
 
     response.data.data.forEach(split => {
@@ -759,7 +759,7 @@ export const createTransactionSplit = async (payload: {
     );
     if (!response.data.success) {
       throw buildApiError(
-        response.data.error || "Erro ao criar divisÃ£o",
+        response.data.error || "Erro ao criar divisão",
         response.data.code
       );
     }
@@ -780,7 +780,7 @@ export const deleteTransactionSplit = async (splitId: string) => {
     );
     if (!response.data.success) {
       throw buildApiError(
-        response.data.error || "Erro ao desfazer divisÃ£o",
+        response.data.error || "Erro ao desfazer divisão",
         response.data.code
       );
     }
@@ -801,7 +801,7 @@ export const getEligibleUnifiedTransactions = async (
     `/unified-transactions?view=transactions&type=DEBITO&days=${days}&eligibleOnly=1&limit=500`
   );
   if (!response.data.success) {
-    throw new Error(response.data.error || "Erro ao buscar transaÃ§Ãµes");
+    throw new Error(response.data.error || "Erro ao buscar transações");
   }
   return response.data.data.transactions;
 };

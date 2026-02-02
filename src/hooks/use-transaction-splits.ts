@@ -6,7 +6,7 @@ export function useTransactionSplitsInfinite(groupId: string | undefined) {
     queryKey: ["transaction-splits-infinite", groupId],
     queryFn: ({ pageParam }) => {
       if (!groupId) {
-        throw new Error("Grupo invÃ¡lido");
+        throw new Error("Grupo inválido");
       }
       return getTransactionSplits(groupId, {
         cursor: pageParam,
@@ -41,7 +41,7 @@ export function useTransactionSplitIds(
     queryKey: ["transaction-split-ids", groupId, days],
     queryFn: () => {
       if (!groupId) {
-        throw new Error("Grupo invÃ¡lido");
+        throw new Error("Grupo inválido");
       }
       return getTransactionSplitIds(groupId, days);
     },
