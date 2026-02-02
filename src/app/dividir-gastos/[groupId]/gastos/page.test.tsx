@@ -214,6 +214,156 @@ describe("GroupExpensesPage drawer flow", () => {
     ]);
   });
 
+  it("allows editing shares and auto-balances for two members", async () => {
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("Compra no mercado"));
+    fireEvent.click(screen.getByText("Adicionar"));
+
+    const ownerInput = screen.getByLabelText(
+      "Percentual de Owner"
+    ) as HTMLInputElement;
+    const memberInput = screen.getByLabelText(
+      "Percentual de Member"
+    ) as HTMLInputElement;
+
+    expect(ownerInput).toHaveValue("50,00");
+    expect(memberInput).toHaveValue("50,00");
+
+    fireEvent.change(ownerInput, { target: { value: "70" } });
+    fireEvent.blur(ownerInput);
+
+    await waitFor(() => expect(ownerInput).toHaveValue("70,00"));
+    expect(memberInput).toHaveValue("30,00");
+  });
+
+  it("shows validation feedback and clamps over-100 inputs for 3 members", async () => {
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-2", name: "Member 2", email: "m2@test.com" },
+      },
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("Compra no mercado"));
+    fireEvent.click(screen.getByText("Adicionar"));
+
+    const ownerInput = screen.getByLabelText(
+      "Percentual de Owner"
+    ) as HTMLInputElement;
+
+    fireEvent.change(ownerInput, { target: { value: "" } });
+
+    expect(
+      screen.getByText("A soma dos percentuais precisa ser 100%.")
+    ).toBeInTheDocument();
+
+    fireEvent.change(ownerInput, { target: { value: "80" } });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText("A soma dos percentuais precisa ser 100%.")
+      ).not.toBeInTheDocument()
+    );
+    expect(ownerInput).toHaveValue("33,33");
+
+    fireEvent.change(ownerInput, { target: { value: "12,5" } });
+    expect(ownerInput).toHaveValue("12,50");
+  });
+
+  it("redistributes shares when toggling a member off", async () => {
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-2", name: "Member 2", email: "m2@test.com" },
+      },
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("Compra no mercado"));
+    fireEvent.click(screen.getByText("Adicionar"));
+
+    fireEvent.click(screen.getByLabelText("Ativar Member 2"));
+
+    const ownerInput = screen.getByLabelText(
+      "Percentual de Owner"
+    ) as HTMLInputElement;
+    const member2Input = screen.getByLabelText(
+      "Percentual de Member 2"
+    ) as HTMLInputElement;
+    const member3Input = screen.getByLabelText(
+      "Percentual de Member 3"
+    ) as HTMLInputElement;
+
+    await waitFor(() => expect(ownerInput).toHaveValue("50,00"));
+    expect(member3Input).toHaveValue("50,00");
+    expect(member2Input).toHaveValue("0,00");
+  });
+
   it("shows the balance indicator when splits exist", () => {
     mockSplits = [
       {

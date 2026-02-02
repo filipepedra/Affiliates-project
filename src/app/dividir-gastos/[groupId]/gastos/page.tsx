@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import { usePostHog } from "posthog-js/react";
@@ -149,6 +149,77 @@ function getInitials(nameOrEmail: string) {
   }
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
+
+function formatPercent(bps: number) {
+  const formatted = (bps / 100).toFixed(2);
+  return formatted.replace(".", ",");
+}
+
+type SplitMember = {
+  userId: string;
+  user?: {
+    name?: string | null;
+    email?: string | null;
+    imageUrl?: string | null;
+  } | null;
+};
+
+type SplitMemberRowProps = {
+  member: SplitMember;
+  shareBps: number;
+  isActive: boolean;
+  onToggle: (userId: string) => void;
+  onShareChange: (userId: string, rawValue: string) => void;
+  onShareBlur: (userId: string, currentShare: number) => void;
+};
+
+const SplitMemberRow = memo(function SplitMemberRow({
+  member,
+  shareBps,
+  isActive,
+  onToggle,
+  onShareChange,
+  onShareBlur,
+}: SplitMemberRowProps) {
+  const displayName = getDisplayName(member.user);
+
+  return (
+    <div className="flex items-center justify-between rounded-xl border bg-white px-3 py-2">
+      <div className="flex items-center gap-3">
+        <Checkbox
+          checked={isActive}
+          onCheckedChange={() => onToggle(member.userId)}
+          aria-label={`Ativar ${displayName}`}
+        />
+        <Avatar className="h-9 w-9">
+          {member.user?.imageUrl ? (
+            <AvatarImage src={member.user.imageUrl} alt={displayName} />
+          ) : null}
+          <AvatarFallback>{getInitials(displayName)}</AvatarFallback>
+        </Avatar>
+        <p className="text-sm font-medium">{displayName}</p>
+      </div>
+      <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 rounded-lg bg-background pl-2 pr-0 py-1">
+          <Input
+            value={formatPercent(shareBps)}
+            onChange={event =>
+              onShareChange(member.userId, event.target.value)
+            }
+            onBlur={() => onShareBlur(member.userId, shareBps)}
+            disabled={!isActive}
+            inputMode="decimal"
+            aria-label={`Percentual de ${displayName}`}
+            className="h-7 w-7 border-0 bg-transparent p-0 text-right text-base font-semibold focus-visible:ring-0"
+          />
+          <span className="text-base font-semibold text-muted-foreground">
+            %
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+});
 
 function GroupExpensesPage() {
   const params = useParams();
@@ -359,13 +430,8 @@ function GroupExpensesPage() {
     [shareBpsByUserId]
   );
   const isShareValid = totalShareBps === TOTAL_BASIS_POINTS;
+  // Two-member groups auto-balance on blur, so keep the error message quieter.
   const shouldShowShareError = !isShareValid && activeUserIds.size !== 2;
-
-  const formatPercent = (bps: number) => {
-    const formatted = (bps / 100).toFixed(2);
-    const trimmed = formatted.replace(/\.00$/, "").replace(/(\.\d)0$/, "$1");
-    return trimmed.replace(".", ",");
-  };
 
   const parsePercentToBps = (rawValue: string) => {
     const cleaned = rawValue.replace("%", "").trim();
@@ -405,88 +471,99 @@ function GroupExpensesPage() {
     setDrawerStep("split");
   };
 
-  const applyEvenSplit = (nextActiveIds: Set<string>) => {
-    const activeIds = Array.from(nextActiveIds);
-    if (activeIds.length === 0) {
+  const applyEvenSplit = useCallback(
+    (nextActiveIds: Set<string>) => {
+      const activeIds = Array.from(nextActiveIds);
+      if (activeIds.length === 0) {
+        const nextShares: Record<string, number> = {};
+        activeMembers.forEach(member => {
+          nextShares[member.userId] = 0;
+        });
+        setShareBpsByUserId(nextShares);
+        return;
+      }
+      const shares = calculateShareBpsFromWeights(activeIds.map(() => 1));
       const nextShares: Record<string, number> = {};
       activeMembers.forEach(member => {
-        nextShares[member.userId] = 0;
+        const index = activeIds.indexOf(member.userId);
+        nextShares[member.userId] = index >= 0 ? shares[index] : 0;
       });
       setShareBpsByUserId(nextShares);
-      return;
-    }
-    const shares = calculateShareBpsFromWeights(activeIds.map(() => 1));
-    const nextShares: Record<string, number> = {};
-    activeMembers.forEach(member => {
-      const index = activeIds.indexOf(member.userId);
-      nextShares[member.userId] = index >= 0 ? shares[index] : 0;
-    });
-    setShareBpsByUserId(nextShares);
-  };
+    },
+    [activeMembers]
+  );
 
-  const handleToggleMember = (userId: string) => {
-    setActiveUserIds(prev => {
-      const next = new Set(prev);
-      if (next.has(userId)) {
-        next.delete(userId);
-      } else {
-        next.add(userId);
-      }
-      applyEvenSplit(next);
-      return next;
-    });
-  };
-
-  const handleShareChange = (userId: string, rawValue: string) => {
-    const parsed = parsePercentToBps(rawValue);
-    setShareBpsByUserId(prev => {
-      const next = { ...prev };
-      if (parsed === null) {
-        next[userId] = 0;
+  const handleToggleMember = useCallback(
+    (userId: string) => {
+      setActiveUserIds(prev => {
+        const next = new Set(prev);
+        if (next.has(userId)) {
+          next.delete(userId);
+        } else {
+          next.add(userId);
+        }
+        applyEvenSplit(next);
         return next;
-      }
-      const clamped = Math.min(parsed, TOTAL_BASIS_POINTS);
-      const isTwoActive =
-        activeUserIds.size === 2 && activeUserIds.has(userId);
-      if (!isTwoActive) {
-        const remaining = Object.entries(prev).reduce((sum, [id, value]) => {
-          if (id === userId) {
-            return sum;
-          }
-          return sum + value;
-        }, 0);
-        const maxShare = Math.max(TOTAL_BASIS_POINTS - remaining, 0);
-        next[userId] = Math.min(clamped, maxShare);
-      } else {
-        next[userId] = clamped;
-      }
-      return next;
-    });
-  };
+      });
+    },
+    [applyEvenSplit]
+  );
 
-  const handleShareBlur = (userId: string) => {
-    const currentShare = shareBpsByUserId[userId] ?? 0;
-    if (currentShare !== 0) {
-      if (activeUserIds.size === 2 && activeUserIds.has(userId)) {
-        const [first, second] = Array.from(activeUserIds);
-        const otherUserId = first === userId ? second : first;
-        const otherShare = Math.max(TOTAL_BASIS_POINTS - currentShare, 0);
-        setShareBpsByUserId(prev => ({
-          ...prev,
-          [userId]: currentShare,
-          [otherUserId]: otherShare,
-        }));
+  const handleShareChange = useCallback(
+    (userId: string, rawValue: string) => {
+      const parsed = parsePercentToBps(rawValue);
+      setShareBpsByUserId(prev => {
+        const next = { ...prev };
+        if (parsed === null) {
+          next[userId] = 0;
+          return next;
+        }
+        const clamped = Math.min(parsed, TOTAL_BASIS_POINTS);
+        const isTwoActive =
+          activeUserIds.size === 2 && activeUserIds.has(userId);
+        if (!isTwoActive) {
+          const remaining = Object.entries(prev).reduce((sum, [id, value]) => {
+            if (id === userId) {
+              return sum;
+            }
+            return sum + value;
+          }, 0);
+          const maxShare = Math.max(TOTAL_BASIS_POINTS - remaining, 0);
+          next[userId] = Math.min(clamped, maxShare);
+        } else {
+          next[userId] = clamped;
+        }
+        return next;
+      });
+    },
+    [activeUserIds]
+  );
+
+  const handleShareBlur = useCallback(
+    (userId: string, currentShare: number) => {
+      if (currentShare !== 0) {
+        if (activeUserIds.size === 2 && activeUserIds.has(userId)) {
+          const [first, second] = Array.from(activeUserIds);
+          const otherUserId = first === userId ? second : first;
+          const otherShare = Math.max(TOTAL_BASIS_POINTS - currentShare, 0);
+          setShareBpsByUserId(prev => ({
+            ...prev,
+            [userId]: currentShare,
+            [otherUserId]: otherShare,
+          }));
+        }
+        return;
       }
-      return;
-    }
-    if (!activeUserIds.has(userId)) {
-      return;
-    }
-    const next = new Set(activeUserIds);
-    next.delete(userId);
-    setActiveUserIds(next);
-    applyEvenSplit(next);
-  };
+      if (!activeUserIds.has(userId)) {
+        return;
+      }
+      const next = new Set(activeUserIds);
+      next.delete(userId);
+      setActiveUserIds(next);
+      applyEvenSplit(next);
+    },
+    [activeUserIds, applyEvenSplit]
+  );
 
   const handleConfirmSplit = async () => {
     if (!groupId) {
@@ -1251,61 +1328,15 @@ function GroupExpensesPage() {
                               shareBpsByUserId[member.userId] ?? 0;
                             const isActive = activeUserIds.has(member.userId);
                             return (
-                              <div
+                              <SplitMemberRow
                                 key={member.userId}
-                                className="flex items-center justify-between rounded-xl border bg-white px-3 py-2"
-                              >
-                                <div className="flex items-center gap-3">
-                                  <Checkbox
-                                    checked={isActive}
-                                    onCheckedChange={() =>
-                                      handleToggleMember(member.userId)
-                                    }
-                                    aria-label={`Ativar ${getDisplayName(
-                                      member.user
-                                    )}`}
-                                  />
-                                  <Avatar className="h-9 w-9">
-                                    {member.user?.imageUrl ? (
-                                      <AvatarImage
-                                        src={member.user.imageUrl}
-                                        alt={getDisplayName(member.user)}
-                                      />
-                                    ) : null}
-                                    <AvatarFallback>
-                                      {getInitials(getDisplayName(member.user))}
-                                    </AvatarFallback>
-                                  </Avatar>
-                                  <p className="text-sm font-medium">
-                                    {getDisplayName(member.user)}
-                                  </p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <div className="flex items-center gap-1 rounded-lg bg-background pl-2 pr-0 py-1">
-                                    <Input
-                                      value={formatPercent(shareBps)}
-                                      onChange={event =>
-                                        handleShareChange(
-                                          member.userId,
-                                          event.target.value
-                                        )
-                                      }
-                                      onBlur={() =>
-                                        handleShareBlur(member.userId)
-                                      }
-                                      disabled={!isActive}
-                                      inputMode="decimal"
-                                      aria-label={`Percentual de ${getDisplayName(
-                                        member.user
-                                      )}`}
-                                      className="h-7 w-7 border-0 bg-transparent p-0 text-right text-base font-semibold focus-visible:ring-0"
-                                    />
-                                    <span className="text-base font-semibold text-muted-foreground">
-                                      %
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
+                                member={member}
+                                shareBps={shareBps}
+                                isActive={isActive}
+                                onToggle={handleToggleMember}
+                                onShareChange={handleShareChange}
+                                onShareBlur={handleShareBlur}
+                              />
                             );
                           })}
                         </div>
