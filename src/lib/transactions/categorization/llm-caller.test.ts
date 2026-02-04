@@ -61,6 +61,24 @@ describe("LLM caller", () => {
     ).rejects.toThrow("Gemini response is not valid JSON");
   });
 
+  test("retries once when structured response is invalid JSON", async () => {
+    const payload = {
+      categoryName: "Compras",
+      confidence: 0.8,
+      reasons: ["ok"],
+    };
+    mockGenerateGeminiText
+      .mockResolvedValueOnce("not-json")
+      .mockResolvedValueOnce(JSON.stringify(payload));
+
+    const result = await callLLM("prompt", {
+      schemaName: "classificationResult",
+    });
+
+    expect(result).toBe(JSON.stringify(payload));
+    expect(mockGenerateGeminiText).toHaveBeenCalledTimes(2);
+  });
+
   test("throws when response fails schema validation", async () => {
     mockGenerateGeminiText.mockResolvedValue(
       JSON.stringify({ categoryName: "X" })

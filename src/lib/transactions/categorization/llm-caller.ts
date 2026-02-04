@@ -18,6 +18,14 @@ type CallLLMOptions = {
   schemaName?: CategorizationSchemaName;
 };
 
+const buildResponsePreview = (response: string, maxChars = 240): string => {
+  const condensed = response
+    .replace(/\s+/g, " ")
+    .replace(/\d/g, "X")
+    .trim();
+  return condensed.slice(0, maxChars);
+};
+
 const buildTimeoutError = (timeoutMs: number) => {
   const seconds = timeoutMs / 1000;
   const secondsLabel = Number.isInteger(seconds)
@@ -64,6 +72,10 @@ export async function callLLM(
   const HARD_TIMEOUT_MS = parsePositiveIntEnv(
     process.env.CATEGORIZATION_HARD_TIMEOUT_MS,
     120000
+  );
+  const STRUCTURED_RESPONSE_RETRIES = parsePositiveIntEnv(
+    process.env.CATEGORIZATION_STRUCTURED_PARSE_RETRIES,
+    1
   );
 
   try {
@@ -132,20 +144,56 @@ export async function callLLM(
       if (typeof response === "string") {
         if (zodSchema) {
           const { parseJsonResponse } = await import("./llm-json");
-          const parsedResponse = parseJsonResponse<unknown>(response);
-          if (!parsedResponse) {
-            throw new Error("Gemini response is not valid JSON");
-          }
-          try {
-            zodSchema.parse(parsedResponse);
-          } catch (validationError) {
-            console.error(
-              "❌ LLM Caller: Schema validation failed:",
-              validationError instanceof Error
-                ? validationError.message
-                : String(validationError)
-            );
-            throw new Error("Gemini response failed schema validation");
+          const maxAttempts = STRUCTURED_RESPONSE_RETRIES + 1;
+          let structuredResponse = response;
+
+          for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+            const parsedResponse = parseJsonResponse<unknown>(structuredResponse);
+            if (!parsedResponse) {
+              console.warn(
+                `⚠️ LLM Caller: Invalid JSON for schema "${schemaName}" (attempt ${attempt}/${maxAttempts}, length=${structuredResponse.length}, preview="${buildResponsePreview(structuredResponse)}")`
+              );
+
+              if (attempt === maxAttempts) {
+                throw new Error("Gemini response is not valid JSON");
+              }
+
+              structuredResponse = await withHardTimeout(
+                () =>
+                  generateGeminiText(prompt, {
+                    schema,
+                  }),
+                HARD_TIMEOUT_MS
+              );
+              continue;
+            }
+
+            try {
+              zodSchema.parse(parsedResponse);
+              return structuredResponse;
+            } catch (validationError) {
+              console.warn(
+                `⚠️ LLM Caller: Schema validation failed for "${schemaName}" (attempt ${attempt}/${maxAttempts}, length=${structuredResponse.length}, preview="${buildResponsePreview(structuredResponse)}")`
+              );
+              console.error(
+                "❌ LLM Caller: Schema validation error:",
+                validationError instanceof Error
+                  ? validationError.message
+                  : String(validationError)
+              );
+
+              if (attempt === maxAttempts) {
+                throw new Error("Gemini response failed schema validation");
+              }
+
+              structuredResponse = await withHardTimeout(
+                () =>
+                  generateGeminiText(prompt, {
+                    schema,
+                  }),
+                HARD_TIMEOUT_MS
+              );
+            }
           }
         }
 

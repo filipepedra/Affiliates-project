@@ -1,6 +1,6 @@
 function stripJsonCodeFences(response: string): string {
   return response
-    .replace(/```json\\s*/gi, "")
+    .replace(/```json\s*/gi, "")
     .replace(/```/g, "")
     .trim();
 }
