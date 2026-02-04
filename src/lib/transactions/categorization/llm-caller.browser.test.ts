@@ -69,7 +69,7 @@ describe("LLM caller (browser)", () => {
 
     const promise = callLLM("prompt");
     const expectation = expect(promise).rejects.toThrow(
-      "Timeout: LLM levou mais de 35s"
+      "Timeout: LLM took longer than 35s"
     );
     await jest.advanceTimersByTimeAsync(35000);
 
