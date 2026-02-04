@@ -1,6 +1,6 @@
 ## Overview
 
-Este documento descreve como as funções de categorização no Inngest se relacionam, quais eventos disparam o fluxo e como a orquestração por fanout funciona. O fluxo foi desenhado para aproveitar o limite de 300s do Fluid Compute com margem de segurança, dividindo o trabalho em chunks pequenos e paralelos por usuário. Também documenta os pontos do código onde o job é enfileirado e como acompanhar a execução localmente.
+This document explains how Inngest categorization jobs are wired, which events drive the flow, and how fanout orchestration works. The pipeline is designed to stay within the 300s Fluid Compute limit by splitting work into small user-scoped chunks and processing them in parallel. It also maps where jobs are enqueued in the codebase and how to validate the behavior locally. This version includes timeout and retry tuning guidance for LLM calls and chunk budgets.
 
 ## Diagram
 
@@ -16,66 +16,66 @@ flowchart TD
   H -->|transaction/categorize.requested| B
 ```
 
-## Funções registradas no Inngest
+## Functions Registered in Inngest
 
-As funções são registradas no endpoint de Inngest em `src/app/api/inngest/route.ts`:
+Functions are registered in `src/app/api/inngest/route.ts`:
 
-- **Categorization Orchestrator**
-  Função de fanout. Escuta o evento `transaction/categorize.requested` e orquestra a criação de chunks.
+- **Categorization Orchestrator**  
+  Fanout function. Listens to `transaction/categorize.requested` and orchestrates chunk creation.
 
-- **Categorization Chunk Worker**
-  Função worker. Escuta o evento `transaction/categorize.chunk` e executa a categorização do lote.
+- **Categorization Chunk Worker**  
+  Worker function. Listens to `transaction/categorize.chunk` and processes each batch.
 
-- **Open Finance Sync User**
-  Função de sync por usuário (não detalhada aqui, mas é quem dispara o evento inicial em alguns fluxos).
+- **Open Finance Sync User**  
+  User sync function (not detailed here) that triggers the initial event in some flows.
 
-## Eventos e gatilhos
+## Events and Triggers
 
-Eventos usados no fluxo:
+Events used in the flow:
 
-- `transaction/categorize.requested`
-  **Evento de entrada** para o orquestrador. Disparado quando existem transações sem categoria para um usuário.
+- `transaction/categorize.requested`  
+  Entry event for the orchestrator. Triggered when a user has uncategorized transactions.
 
-- `transaction/categorize.chunk`
-  **Evento interno** criado pelo orquestrador, contendo um subset de `transactionIds` para processamento.
+- `transaction/categorize.chunk`  
+  Internal event emitted by the orchestrator with a subset of `transactionIds` for processing.
 
-## Onde o evento inicial é disparado
+## Where the Initial Event Is Enqueued
 
-O evento `transaction/categorize.requested` é enfileirado em dois pontos principais:
+`transaction/categorize.requested` is enqueued in two main places:
 
-1. **Pipeline de Sync Open Finance**
-   Arquivo: `src/open-finance/syncUserPipeline.ts`
+1. **Open Finance Sync Pipeline**  
+   File: `src/open-finance/syncUserPipeline.ts`  
    Step: `categorization-enqueued`
 
-2. **Endpoint de Sync de Unified Transactions**
-   Arquivo: `src/app/api/unified-transactions/sync/route.ts`
-   Quando `result.needsCategorization === true`
+2. **Unified Transactions Sync Endpoint**  
+   File: `src/app/api/unified-transactions/sync/route.ts`  
+   When `result.needsCategorization === true`
 
-## Orquestração (Fanout)
+## Orchestration (Fanout)
 
-A função **Categorization Orchestrator** faz:
+The **Categorization Orchestrator** does:
 
-1. Busca transações sem categoria (filtros: `category = null`, `isInvestment = false`, `sameHolder = false`, `isBillPayment = false`).
-2. Ordena por `transactionDateTime DESC` e `id DESC`.
-3. Limita a busca com `FANOUT_LIMIT`.
-4. Divide em chunks de `CHUNK_SIZE`.
-5. Enfileira um evento `transaction/categorize.chunk` por chunk.
-6. Se encontrou exatamente `FANOUT_LIMIT`, enfileira nova página com `cursorId`.
+1. Fetches uncategorized transactions (`category = null`, `isInvestment = false`, `sameHolder = false`, `isBillPayment = false`).
+2. Orders by `transactionDateTime DESC` and `id DESC`.
+3. Limits the fetch using `FANOUT_LIMIT`.
+4. Splits into chunks using `CHUNK_SIZE`.
+5. Enqueues one `transaction/categorize.chunk` event per chunk.
+6. If it fetched exactly `FANOUT_LIMIT`, enqueues the next page with `cursorId`.
 
-### Parâmetros atuais (orquestrador)
+### Current Parameters (Orchestrator)
 
 - `FANOUT_LIMIT = 200`
-- `CHUNK_SIZE = 5` (aumenta throughput por execução mantendo chunk controlado)
-- Concurrency do orchestrator: `limit: 1` por `userId`
+- `CHUNK_SIZE = 5` (higher throughput while keeping chunks controlled)
+- Orchestrator concurrency: `limit: 1` per `userId`
 
-### Logs úteis do orchestrator
+### Useful Orchestrator Logs
 
-- `📦 Fanout: found X uncategorized...`
-- `🚀 Fanout: enqueued Y chunks (Z transactions)...`
+- `Fanout: found X uncategorized...`
+- `Fanout: enqueued Y chunks (Z transactions)...`
 
-## Processamento de chunks
+## Chunk Processing
 
-A função **Categorization Chunk Worker** recebe:
+The **Categorization Chunk Worker** receives:
 
 ```ts
 {
@@ -84,82 +84,85 @@ A função **Categorization Chunk Worker** recebe:
 }
 ```
 
-Fluxo:
+Flow:
 
-1. Busca apenas as transações do chunk (evita duplicidade).
-2. Chama `categorizeTransactionsBatch(...)` com `timeBudgetMs`.
-3. Atualiza as categorias em batch com `updateMany`.
-4. Loga IDs e resumo do chunk.
+1. Fetches only transactions for that chunk (avoids duplicate work).
+2. Calls `categorizeTransactionsBatch(...)` with `timeBudgetMs`.
+3. Updates categories in batch with `updateMany`.
+4. Logs IDs and chunk summary.
 
-### Parâmetros atuais (worker)
+### Current Parameters (Worker)
 
 - `TIME_BUDGET_MS = 200000`
-- Concurrency do worker: `limit: 4` por `userId`
-- `CONCURRENT_LIMIT = 1` dentro do `categorizeTransactionsBatch` (limite de chamadas LLM simultâneas por worker)
+- Worker concurrency: `limit: 4` per `userId`
+- `CONCURRENT_LIMIT = 1` inside `categorizeTransactionsBatch` (max simultaneous LLM calls per worker)
 
-### Concorrência efetiva de LLM
+### Effective LLM Concurrency
 
-- Cada worker processa até `CONCURRENT_LIMIT = 1` chamada LLM em paralelo.
-- Com `limit: 4` por `userId`, o teto por usuário fica em **até 4 chamadas LLM simultâneas**.
-- `CHUNK_SIZE = 5` define o tamanho do lote, mas o paralelismo real dentro do chunk é controlado por `CONCURRENT_LIMIT`.
+- Each worker processes up to `CONCURRENT_LIMIT = 1` LLM call in parallel.
+- With worker `limit: 4` per `userId`, the per-user ceiling is **up to 4 simultaneous LLM calls**.
+- `CHUNK_SIZE = 5` controls batch size; real parallelism inside each chunk is controlled by `CONCURRENT_LIMIT`.
 
-## ⚙️ Parâmetros de execução (categorização)
+## Runtime Parameters (Categorization)
 
-### Fanout / Orquestração (Inngest)
+### Fanout / Orchestration (Inngest)
 
-Arquivo: `src/inngest/functions/categorize-transactions.ts`
+File: `src/inngest/functions/categorize-transactions.ts`
 
-- `CHUNK_SIZE = 5` (tamanho do chunk por evento)
-- `TIME_BUDGET_MS = 200000` (budget por chunk antes de reenqueue)
-- `FANOUT_LIMIT = 200` (máx de transações buscadas por página no fanout)
-- `FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1` (fetch extra para saber se há mais)
-- `MAX_FANOUT_PAGES = 10` (limite de páginas de fanout por execução)
-- `MAX_CHUNK_RETRIES = 2` (retries de chunk remanescente)
-- `retries: 3` na função `categorize-uncategorized-transactions-fanout`
-- `concurrency: { limit: 1, key: "event.data.userId" }` no fanout (1 por usuário)
-- `retries: 3` na função `categorize-uncategorized-transactions` (worker de chunk)
-- `concurrency: { limit: 4, key: "event.data.userId" }` no worker (até 4 chunks por usuário)
-- Backoff do retry: `Math.min(30, 5 * 2 ** (retry - 1))` segundos
+- `CHUNK_SIZE = 5` (chunk size per event)
+- `TIME_BUDGET_MS = 200000` (chunk budget before reenqueue)
+- `FANOUT_LIMIT = 200` (max transactions fetched per fanout page)
+- `FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1` (extra record to detect next page)
+- `MAX_FANOUT_PAGES = 10` (max fanout depth per execution)
+- `MAX_CHUNK_RETRIES = 2` (remaining chunk retries)
+- `retries: 3` on `categorize-uncategorized-transactions-fanout`
+- `concurrency: { limit: 1, key: "event.data.userId" }` on fanout
+- `retries: 3` on `categorize-uncategorized-transactions` (chunk worker)
+- `concurrency: { limit: 4, key: "event.data.userId" }` on worker
+- Retry backoff: `Math.min(30, 5 * 2 ** (retry - 1))` seconds
 
-### Variáveis de ambiente (defaults)
+### Environment Variables (Defaults)
 
-- `CATEGORIZATION_CHUNK_SIZE=5`
-- `CATEGORIZATION_TIME_BUDGET_MS=200000`
-- `CATEGORIZATION_CONCURRENT_LIMIT=1`
-- `CATEGORIZATION_HARD_TIMEOUT_MS=40000`
+- `CATEGORIZATION_CHUNK_SIZE=6`
+- `CATEGORIZATION_TIME_BUDGET_MS=240000`
+- `CATEGORIZATION_CONCURRENT_LIMIT=2`
+- `CATEGORIZATION_HARD_TIMEOUT_MS=120000`
+- `CATEGORIZATION_STRUCTURED_PARSE_RETRIES=1`
+- `CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS` default is computed as `HARD_TIMEOUT_MS * (STRUCTURED_PARSE_RETRIES + 1)`
 - `OPEN_FINANCE_TOKEN_MANAGER_TTL_MS=3600000`
 
-### Batching interno da categorização
+### Internal Categorization Batching
 
-Arquivo: `src/lib/transactions/categorization/transaction-categorization-with-cache.ts`
+File: `src/lib/transactions/categorization/transaction-categorization-with-cache.ts`
 
-- `BATCH_SIZE = 400` (lote de transações processado por vez)
-- `CONCURRENT_LIMIT = 1` (processamento paralelo dentro do batch)
-- `CATEGORY_UPDATE_CONCURRENCY = 3` (concurrency dos `updateMany` por categoria)
-- `timeBudgetMs` (recebido do job; usado para cortar e reenqueue)
+- `BATCH_SIZE = 400` (transactions processed per pass)
+- `CONCURRENT_LIMIT = 1` (parallel processing inside the batch)
+- `CATEGORY_UPDATE_CONCURRENCY = 3` (`updateMany` concurrency by category)
+- `timeBudgetMs` (received from job; used to stop and reenqueue)
 
-### Timeout de chamada LLM
+### LLM Call Timeout
 
-Arquivo: `src/lib/transactions/categorization/llm-caller.ts`
+File: `src/lib/transactions/categorization/llm-caller.ts`
 
-- `HARD_TIMEOUT_MS = 40000` (40s por chamada LLM)
+- `HARD_TIMEOUT_MS = 120000` (120s per LLM attempt)
+- `STRUCTURED_TOTAL_TIMEOUT_MS` limits total time across structured retries for one call
 
-### Timeout do endpoint Inngest (Vercel)
+### Inngest Endpoint Timeout (Vercel)
 
-Arquivo: `src/app/api/inngest/route.ts`
+File: `src/app/api/inngest/route.ts`
 
-- `export const maxDuration = 300` (limite 300s por execução de função)
+- `export const maxDuration = 300` (300s limit per function execution)
 
-## Por que isso evita timeout
+## Why This Avoids Timeouts
 
-- Cada execução processa **poucas transações** (chunks).
-- O worker tem um **time budget** abaixo de 300s.
-- O fanout distribui o trabalho em **vários eventos paralelos**.
+- Each execution handles a small chunk.
+- The worker has a time budget below 300s.
+- Fanout spreads work across multiple parallel events.
 
-## Como testar localmente (Inngest Dev Server)
+## How to Test Locally (Inngest Dev Server)
 
-1. Garanta que `http://localhost:3000/api/inngest` foi acessado (registro das funções).
-2. No Inngest Dev UI, envie:
+1. Ensure `http://localhost:3000/api/inngest` has been hit at least once (function registration).
+2. In Inngest Dev UI, send:
 
 ```json
 {
@@ -168,51 +171,110 @@ Arquivo: `src/app/api/inngest/route.ts`
 }
 ```
 
-3. Verifique na UI:
+3. Check in the UI:
 
-- 1 run do **Categorization Orchestrator**
-- vários runs do **Categorization Chunk Worker**
+- 1 **Categorization Orchestrator** run
+- Multiple **Categorization Chunk Worker** runs
 
-4.  Logs do `npm run dev` devem mostrar:
+4. `npm run dev` logs should include:
 
-- `📦 Fanout: found ...`
-- `🚀 Fanout: enqueued ...`
-- `🏷️ Categorizando ... (chunk)`
+- `Fanout: found ...`
+- `Fanout: enqueued ...`
+- `Categorizing ... (chunk)`
 
-## Observabilidade e volume esperado
+## Observability and Expected Volume
 
-O orquestrador agora registra o evento `[Fanout Metrics]` em `console.info` e adiciona uma `Sentry.addBreadcrumb` com `category: "categorization.fanout"`. Esses registros incluem `userId`, quantos chunks foram enviados (`chunks`), quantas transações foram colocadas em fila (`transactions`) e se há uma próxima página (`hasNextPage`), então acompanhe-os para monitorar o volume real de eventos.
+The orchestrator logs `[Fanout Metrics]` using `console.info` and adds a `Sentry.addBreadcrumb` with `category: "categorization.fanout"`. These records include `userId`, number of enqueued chunks (`chunks`), enqueued transactions (`transactions`), and `hasNextPage`. Use them to track real queue volume.
 
-Com `FANOUT_LIMIT = 200`, `CHUNK_SIZE = 5` e `MAX_CHUNK_RETRIES = 2`, cada página com 200 transações gera:
+With `FANOUT_LIMIT = 200`, `CHUNK_SIZE = 5`, and `MAX_CHUNK_RETRIES = 2`, each page of 200 transactions produces:
 
-- 1 orchestrador (`transaction/categorize.requested`)
-- ~40 eventos de chunk (`transaction/categorize.chunk`) por página (200 / 5 arredondado para cima)
-- Até 2 tentativas extras por chunk em caso de `timeBudgetExceeded`
+- 1 orchestrator event (`transaction/categorize.requested`)
+- About 40 chunk events (`transaction/categorize.chunk`) per page (`200 / 5`, rounded up)
+- Up to 2 extra attempts per chunk when `timeBudgetExceeded`
 
-Isso significa que 100 usuários com 1.000 transações cada podem gerar cerca de 34.000 eventos Inngest em uma única execução (~5 orchestradores + ~335 chunk events por usuário), logo vale monitorar uso e ajustar `CHUNK_SIZE`/`FANOUT_LIMIT` se a fila começar a saturar.
+This means 100 users with 1,000 transactions each can produce roughly 34,000 Inngest events in one execution cycle (about 5 orchestrators + about 335 chunk events per user). Monitor usage and tune `CHUNK_SIZE` and `FANOUT_LIMIT` if queue saturation starts.
 
-## Troubleshooting e dashboards recomendados
+## Troubleshooting
 
-### O que fazer se a categorização parar de progredir?
+### What to Do if Categorization Stops Progressing
 
-1. Verifique o console (dev/local) ou os logs de produção em busca do evento `[Fanout Metrics]` e dos breadcrumbs `categorization.fanout`. Eles mostram quantos chunks foram enfileirados e se há página seguinte.
-2. Olhe para os runs de `transaction/categorize.chunk` na UI do Inngest: runs em erro ou sem progresso indicam que o chunk está preso.
-3. Busque os logs `⚠️`, `🔁` e `🛑` do chunk worker, especialmente o `🛑 Skipping ...`, para entender se o budget de retries foi atingido.
-4. Consulte o Sentry (breadcrumb + exceção) para pegar o stack/erro e aproximar o problema da fonte (LLM, banco ou validação).
+1. Check logs for `[Fanout Metrics]` and breadcrumbs in `categorization.fanout`.
+2. Inspect `transaction/categorize.chunk` runs in Inngest UI for failures or stalled progress.
+3. Search for chunk worker logs with warning/retry/skip markers, especially `Skipping ...`.
+4. Check Sentry breadcrumbs and exceptions to identify whether the source is LLM, DB, or validation.
 
-### O que significa esgotar o orçamento de retries?
+### What Retry Budget Exhaustion Means
 
-O worker só tenta reenfileirar os mesmos IDs por `MAX_CHUNK_RETRIES = 2` vezes. Assim que o `retryCount` chega a 2, aparece a mensagem `🛑 Skipping ...` e as transações são deixadas em aberto. Monitorar essa mensagem (logs ou alertas) ajuda a decidir se o `CHUNK_SIZE`, o `TIME_BUDGET_MS` ou o comportamento do LLM deve ser ajustado para evitar faltas.
+The worker requeues the same IDs only up to `MAX_CHUNK_RETRIES = 2`. Once `retryCount` reaches 2, `Skipping ...` is logged and remaining transactions stay uncategorized. Monitor this signal to decide whether to tune `CHUNK_SIZE`, `TIME_BUDGET_MS`, or LLM behavior.
 
-### Métricas e dashboards recomendados
+### Timeout Hierarchy and Relationship
 
-- Capture os `[Fanout Metrics]` para entender quantos dados são divididos por página e por usuário, e correlacione com as quotas do Inngest.
-- Crie painéis que contem `transaction/categorize.chunk` (sucesso x erro), `chunk retry` e `time_budget_exceeded` para observar retrocessos ou regressões no tempo de execução.
-- Acompanhe o número de `transaction/categorize.requested` e `transaction/categorize.chunk` por segundo para garantir que o aumento de tráfego não exploda sua cota de eventos.
-- Use os breadcrumbs `category: "categorization.fanout"` no Sentry para relacionar rapidamente um erro a um batch específico.
+These timeouts operate at different scopes:
 
-## Notas de configuração
+- `CATEGORIZATION_TIME_BUDGET_MS`  
+  Scope: per chunk worker execution.  
+  Purpose: stop the chunk before hitting platform limits and reenqueue remaining transactions.
 
-### Time budget
+- `CATEGORIZATION_HARD_TIMEOUT_MS`  
+  Scope: per LLM attempt.  
+  Purpose: cap one call attempt to Gemini.
 
-O valor `TIME_BUDGET_MS = 200000` deixa ~100 segundos de margem antes do limite de 300s do Fluid Compute, então cada chunk tenta terminar em até ~200s. Ajuste esse número com cuidado (e atualize esta documentação) se precisar de mais throughput, mas acompanhe métricas para garantir que as chamadas às LLMs ainda respeitem o limite.
+- `CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS`  
+  Scope: per structured LLM call (across retries).  
+  Purpose: cap total structured parse/validation retry time for one transaction classification call.
+
+Practical relationship:
+
+- `HARD_TIMEOUT_MS` controls single-attempt latency.
+- `STRUCTURED_TOTAL_TIMEOUT_MS` controls worst-case latency for one structured call with retries.
+- `TIME_BUDGET_MS` must still leave room for multiple LLM calls, DB updates, and overhead inside one chunk.
+
+### When to Increase `HARD_TIMEOUT_MS` vs `STRUCTURED_TOTAL_TIMEOUT_MS`
+
+Increase `CATEGORIZATION_HARD_TIMEOUT_MS` when:
+
+- Calls often fail with hard timeout even on first attempt.
+- Model responses are valid but frequently arrive just after the current per-attempt limit.
+
+Increase `CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS` when:
+
+- First attempts often return malformed JSON or schema-invalid payloads.
+- Retries succeed, but total timeout expires before retries finish.
+
+Do not increase both blindly. If only retries are timing out, increase total structured timeout first. If first attempts are timing out, increase hard timeout first.
+
+### Cost and Throughput Impact of Retry Configuration
+
+`CATEGORIZATION_STRUCTURED_PARSE_RETRIES` increases potential LLM invocations per structured call.
+
+- Best case: no extra cost (first attempt succeeds).
+- Worst case: each structured call performs up to `retries + 1` attempts.
+- Operational effect: higher retries can improve success rate but increase latency, token usage, and total spend under unstable output quality.
+
+Tune retries conservatively and monitor both success rate and event volume.
+
+### How to Read Retry and Timeout Warning Logs
+
+- `LLM Caller: Invalid JSON ... (attempt X/Y)`  
+  Gemini returned output that `parseJsonResponse` could not parse as JSON.
+
+- `LLM Caller: Schema validation failed ... (attempt X/Y)`  
+  JSON parsed, but does not satisfy the requested schema.
+
+- `LLM Caller: CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS (...) is lower than CATEGORIZATION_HARD_TIMEOUT_MS (...)`  
+  Structured total timeout is constraining each attempt. The total timeout becomes the effective cap and may cut retries earlier than expected.
+
+If warning frequency rises, review prompt/schema quality before increasing timeouts.
+
+### Recommended Metrics and Dashboards
+
+- Capture `[Fanout Metrics]` to track split volume by page and user, then correlate with Inngest quotas.
+- Build dashboards for `transaction/categorize.chunk` success vs failure, `chunk retry`, and `time_budget_exceeded`.
+- Track `transaction/categorize.requested` and `transaction/categorize.chunk` per second to catch quota pressure early.
+- Use Sentry breadcrumbs with `category: "categorization.fanout"` to connect failures to specific fanout batches.
+
+## Configuration Notes
+
+### Time Budget
+
+`TIME_BUDGET_MS = 200000` leaves about 100 seconds of margin before the 300s Fluid Compute limit, so each chunk should finish within about 200s. Adjust carefully if you need more throughput, and monitor metrics to confirm LLM calls still stay within reliable limits.

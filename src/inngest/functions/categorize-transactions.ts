@@ -6,15 +6,15 @@ import { parsePositiveIntEnv } from "@/lib/env-utils";
 
 const CHUNK_SIZE = parsePositiveIntEnv(
   process.env.CATEGORIZATION_CHUNK_SIZE,
-  5
+  6
 );
 const TIME_BUDGET_MS = parsePositiveIntEnv(
   process.env.CATEGORIZATION_TIME_BUDGET_MS,
-  200000
+  240000
 );
 const CONCURRENT_LIMIT = parsePositiveIntEnv(
   process.env.CATEGORIZATION_CONCURRENT_LIMIT,
-  1
+  2
 );
 const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
