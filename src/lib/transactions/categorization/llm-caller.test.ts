@@ -89,6 +89,26 @@ describe("LLM caller", () => {
     ).rejects.toThrow("Gemini response failed schema validation");
   });
 
+  test("retries once when structured response fails schema validation", async () => {
+    const invalidPayload = { categoryName: "X" };
+    const validPayload = {
+      categoryName: "Compras",
+      confidence: 0.8,
+      reasons: ["ok"],
+    };
+
+    mockGenerateGeminiText
+      .mockResolvedValueOnce(JSON.stringify(invalidPayload))
+      .mockResolvedValueOnce(JSON.stringify(validPayload));
+
+    const result = await callLLM("prompt", {
+      schemaName: "classificationResult",
+    });
+
+    expect(result).toBe(JSON.stringify(validPayload));
+    expect(mockGenerateGeminiText).toHaveBeenCalledTimes(2);
+  });
+
   test("times out when Gemini response exceeds the limit", async () => {
     jest.useFakeTimers();
     process.env.CATEGORIZATION_HARD_TIMEOUT_MS = "35000";
