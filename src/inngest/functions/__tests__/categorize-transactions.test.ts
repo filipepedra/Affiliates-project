@@ -10,6 +10,11 @@ import {
 import { prisma } from "@/lib/prisma";
 import type { categorizeTransactionsBatch as categorizeTransactionsBatchType } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
 
+jest.mock("@sentry/nextjs", () => ({
+  captureException: jest.fn(),
+  addBreadcrumb: jest.fn(),
+}));
+
 describe("categorize transactions helpers", () => {
   test("planFanoutPage respects the fetch limit and cursor", () => {
     const limit = 200;
@@ -104,6 +109,40 @@ describe("categorize transactions helpers", () => {
     expect(result.totalInChunk).toBe(3);
     expect(result.categorized).toBe(2);
     expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  test("categorizeChunkBody propagates LLM errors to fail the chunk", async () => {
+    const mockPrisma = {
+      unifiedTransactions: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: "db-1", transactionId: "tx-1" },
+        ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const llmError = new Error(
+      "LLM categorization failed (unexpected_error)"
+    );
+    llmError.name = "LLMCategorizationError";
+
+    const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
+      typeof categorizeTransactionsBatchType
+    >;
+    categorizeTransactionsBatch.mockRejectedValue(llmError);
+
+    await expect(
+      categorizeChunkBody(
+        { userId: "user-1", transactionIds: ["tx-1"] },
+        {
+          prisma: mockPrisma as unknown as typeof prisma,
+          categorizeTransactionsBatch,
+          timeBudgetMs: 12345,
+        }
+      )
+    ).rejects.toThrow(/LLM categorization failed/);
+
+    expect(mockPrisma.unifiedTransactions.updateMany).not.toHaveBeenCalled();
   });
 
   test("handleChunkRetries enqueues another chunk when retries remain", async () => {

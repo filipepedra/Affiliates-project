@@ -236,145 +236,171 @@ export async function categorizeChunkBody(
     };
   }
 
-  // Buscar transações específicas do chunk (evita duplicidade entre chunks)
-  const uncategorized = await deps.prisma.unifiedTransactions.findMany({
-    where: {
-      userId,
-      transactionId: { in: transactionIds },
-      category: null,
-      isInvestment: false,
-      sameHolder: false,
-      isBillPayment: false,
-    },
-  });
+  try {
+    // Buscar transações específicas do chunk (evita duplicidade entre chunks)
+    const uncategorized = await deps.prisma.unifiedTransactions.findMany({
+      where: {
+        userId,
+        transactionId: { in: transactionIds },
+        category: null,
+        isInvestment: false,
+        sameHolder: false,
+        isBillPayment: false,
+      },
+    });
 
-  if (uncategorized.length === 0) {
-    console.log(
-      `✅ Nenhuma transação pendente no chunk para usuário ${userId}`
-    );
-    return {
-      categorized: 0,
-      hasMore: false,
-      remainingCount: 0,
-      totalInChunk: 0,
-      remainingIds: [],
-    };
-  }
-
-  console.log(
-    `🏷️ Categorizando ${uncategorized.length} transações (chunk) para usuário ${userId}...`
-  );
-
-  // Log IDs das transações sendo processadas para diagnóstico
-  const chunkTransactionIds = uncategorized.map(tx => tx.transactionId);
-  console.log(
-    `📋 IDs das transações neste chunk: ${chunkTransactionIds
-      .slice(0, 5)
-      .join(
-        ", "
-      )}${chunkTransactionIds.length > 5 ? `... (+${chunkTransactionIds.length - 5} mais)` : ""}`
-  );
-
-  // Categorizar este chunk
-  const categorizationResult = await deps.categorizeTransactionsBatch(
-    uncategorized,
-    {
-      verbose: true,
-      timeBudgetMs: deps.timeBudgetMs,
-      concurrentLimit: CONCURRENT_LIMIT,
-    }
-  );
-  const processedTransactionIds = new Set(
-    categorizationResult.meta?.processedTransactionIds ?? []
-  );
-  const timeBudgetExceeded =
-    categorizationResult.meta?.timeBudgetExceeded ?? false;
-
-  // ========== BATCH UPDATES: Agrupar por categoria e atualizar em batch ==========
-  const updatesByCategory = new Map<string, string[]>();
-  const uncategorizedInChunk: string[] = [];
-  const failureReasonCounts = new Map<string, number>();
-  const failureReasonSamples = new Map<string, string[]>();
-
-  uncategorized.forEach(tx => {
-    const category = categorizationResult.categoryMap.get(tx.transactionId);
-    if (category) {
-      if (!updatesByCategory.has(category)) {
-        updatesByCategory.set(category, []);
-      }
-      updatesByCategory.get(category)!.push(tx.transactionId);
-    } else {
-      // Registrar transações que não foram categorizadas
-      const wasProcessed = processedTransactionIds.has(tx.transactionId);
-      const reason =
-        !wasProcessed && timeBudgetExceeded
-          ? "time_budget_exceeded"
-          : wasProcessed
-            ? "no_category"
-            : "not_processed";
-      failureReasonCounts.set(
-        reason,
-        (failureReasonCounts.get(reason) ?? 0) + 1
+    if (uncategorized.length === 0) {
+      console.log(
+        `✅ Nenhuma transação pendente no chunk para usuário ${userId}`
       );
-      const samples = failureReasonSamples.get(reason) ?? [];
-      if (samples.length < 5) {
-        samples.push(tx.transactionId);
-        failureReasonSamples.set(reason, samples);
-      }
-      uncategorizedInChunk.push(tx.transactionId);
+      return {
+        categorized: 0,
+        hasMore: false,
+        remainingCount: 0,
+        totalInChunk: 0,
+        remainingIds: [],
+      };
     }
-  });
 
-  // Processar updates em batch, limitando a simultaneidade para evitar pico de conexões
-  const CATEGORY_UPDATE_CONCURRENCY = 3;
-  const categories = Array.from(updatesByCategory.entries());
-  let updated = 0;
-
-  for (let i = 0; i < categories.length; i += CATEGORY_UPDATE_CONCURRENCY) {
-    const batch = categories.slice(i, i + CATEGORY_UPDATE_CONCURRENCY);
-    await Promise.all(
-      batch.map(([category, transactionIds]) =>
-        deps.prisma.unifiedTransactions.updateMany({
-          where: {
-            userId,
-            transactionId: { in: transactionIds },
-          },
-          data: { category },
-        })
-      )
-    );
-    // Atualiza o contador de forma segura após o batch ser concluído
-    updated += batch.reduce((acc, [, ids]) => acc + ids.length, 0);
-  }
-
-  console.log(`✅ ${updated} transactions categorized in this chunk`);
-
-  // Log transações que não foram categorizadas para diagnóstico
-  if (uncategorizedInChunk.length > 0) {
-    const reasonSummary = Array.from(failureReasonCounts.entries())
-      .map(([reason, count]) => `${reason}=${count}`)
-      .join(", ");
     console.log(
-      `${uncategorizedInChunk.length} transações não foram categorizadas neste chunk (${reasonSummary}): ${uncategorizedInChunk
+      `🏷️ Categorizando ${uncategorized.length} transações (chunk) para usuário ${userId}...`
+    );
+
+    // Log IDs das transações sendo processadas para diagnóstico
+    const chunkTransactionIds = uncategorized.map(tx => tx.transactionId);
+    console.log(
+      `📋 IDs das transações neste chunk: ${chunkTransactionIds
         .slice(0, 5)
         .join(
           ", "
-        )}${uncategorizedInChunk.length > 5 ? `... (+${uncategorizedInChunk.length - 5} mais)` : ""}`
+        )}${chunkTransactionIds.length > 5 ? `... (+${chunkTransactionIds.length - 5} mais)` : ""}`
     );
-    failureReasonSamples.forEach((samples, reason) => {
-      console.log(`   ↳ ${reason} sample: ${samples.join(", ")}`);
-    });
-  }
-  // ==============================================================================
 
-  // Verificar se ainda há mais transações para processar (sem usar count)
-  return {
-    categorized: updated,
-    hasMore: false,
-    remainingCount: 0,
-    totalInChunk: uncategorized.length,
-    remainingIds: uncategorizedInChunk,
-  };
+    // Categorizar este chunk
+    const categorizationResult = await deps.categorizeTransactionsBatch(
+      uncategorized,
+      {
+        verbose: true,
+        timeBudgetMs: deps.timeBudgetMs,
+        concurrentLimit: CONCURRENT_LIMIT,
+        throwOnLLMError: true,
+      }
+    );
+    const processedTransactionIds = new Set(
+      categorizationResult.meta?.processedTransactionIds ?? []
+    );
+    const timeBudgetExceeded =
+      categorizationResult.meta?.timeBudgetExceeded ?? false;
+
+    // ========== BATCH UPDATES: Agrupar por categoria e atualizar em batch ==========
+    const updatesByCategory = new Map<string, string[]>();
+    const uncategorizedInChunk: string[] = [];
+    const failureReasonCounts = new Map<string, number>();
+    const failureReasonSamples = new Map<string, string[]>();
+
+    uncategorized.forEach(tx => {
+      const category = categorizationResult.categoryMap.get(tx.transactionId);
+      if (category) {
+        if (!updatesByCategory.has(category)) {
+          updatesByCategory.set(category, []);
+        }
+        updatesByCategory.get(category)!.push(tx.transactionId);
+      } else {
+        // Registrar transações que não foram categorizadas
+        const wasProcessed = processedTransactionIds.has(tx.transactionId);
+        const reason =
+          !wasProcessed && timeBudgetExceeded
+            ? "time_budget_exceeded"
+            : wasProcessed
+              ? "no_category"
+              : "not_processed";
+        failureReasonCounts.set(
+          reason,
+          (failureReasonCounts.get(reason) ?? 0) + 1
+        );
+        const samples = failureReasonSamples.get(reason) ?? [];
+        if (samples.length < 5) {
+          samples.push(tx.transactionId);
+          failureReasonSamples.set(reason, samples);
+        }
+        uncategorizedInChunk.push(tx.transactionId);
+      }
+    });
+
+    // Processar updates em batch, limitando a simultaneidade para evitar pico de conexões
+    const CATEGORY_UPDATE_CONCURRENCY = 3;
+    const categories = Array.from(updatesByCategory.entries());
+    let updated = 0;
+
+    for (let i = 0; i < categories.length; i += CATEGORY_UPDATE_CONCURRENCY) {
+      const batch = categories.slice(i, i + CATEGORY_UPDATE_CONCURRENCY);
+      await Promise.all(
+        batch.map(([category, transactionIds]) =>
+          deps.prisma.unifiedTransactions.updateMany({
+            where: {
+              userId,
+              transactionId: { in: transactionIds },
+            },
+            data: { category },
+          })
+        )
+      );
+      // Atualiza o contador de forma segura após o batch ser concluído
+      updated += batch.reduce((acc, [, ids]) => acc + ids.length, 0);
+    }
+
+    console.log(`✅ ${updated} transactions categorized in this chunk`);
+
+    // Log transações que não foram categorizadas para diagnóstico
+    if (uncategorizedInChunk.length > 0) {
+      const reasonSummary = Array.from(failureReasonCounts.entries())
+        .map(([reason, count]) => `${reason}=${count}`)
+        .join(", ");
+      console.log(
+        `${uncategorizedInChunk.length} transações não foram categorizadas neste chunk (${reasonSummary}): ${uncategorizedInChunk
+          .slice(0, 5)
+          .join(
+            ", "
+          )}${uncategorizedInChunk.length > 5 ? `... (+${uncategorizedInChunk.length - 5} mais)` : ""}`
+      );
+      failureReasonSamples.forEach((samples, reason) => {
+        console.log(`   ↳ ${reason} sample: ${samples.join(", ")}`);
+      });
+    }
+    // ==============================================================================
+
+    // Verificar se ainda há mais transações para processar (sem usar count)
+    return {
+      categorized: updated,
+      hasMore: false,
+      remainingCount: 0,
+      totalInChunk: uncategorized.length,
+      remainingIds: uncategorizedInChunk,
+    };
+  } catch (error) {
+    const captured =
+      error instanceof Error ? error : new Error(String(error));
+    if (captured.name === "LLMCategorizationError") {
+      console.error(
+        `Inngest chunk failed due to LLM error; failing attempt for user ${userId}.`
+      );
+    } else {
+      console.error(
+        `Inngest chunk failed due to unexpected error; failing attempt for user ${userId}.`
+      );
+    }
+    Sentry.captureException(captured, {
+      tags: {
+        "categorization.scope": "chunk",
+        "categorization.stage": "categorizeChunkBody",
+      },
+      extra: {
+        userId,
+        transactionCount: transactionIds.length,
+      },
+    });
+    throw captured;
+  }
 }
 
 export async function handleChunkRetries(

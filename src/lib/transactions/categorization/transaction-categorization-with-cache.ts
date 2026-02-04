@@ -23,6 +23,7 @@ export interface CategorizationOptions {
   timeBudgetMs?: number; // Limite de tempo para processar o lote (em ms)
   batchSize?: number; // Tamanho do batch para lookup em cache
   concurrentLimit?: number; // Máximo de transações processadas simultaneamente
+  throwOnLLMError?: boolean; // Se true, propaga erros de LLM (uso no Inngest)
 }
 
 /**
@@ -143,7 +144,8 @@ export async function categorizeTransaction(
   tx: CategorizableTransaction,
   verbose = false,
   cacheMap?: Map<string, string>,
-  stats?: CategorizationStatsState
+  stats?: CategorizationStatsState,
+  throwOnLLMError = false
 ): Promise<string | null> {
   if (stats) {
     stats.processed++;
@@ -259,6 +261,19 @@ export async function categorizeTransaction(
     });
   }
 
+  if (result?.status === "error" && throwOnLLMError) {
+    console.error(
+      `LLM categorization failed for transaction ${tx.transactionId} (${result.reason}); aborting batch.`
+    );
+    const llmError = new Error(
+      `LLM categorization failed (${result.reason})`
+    );
+    llmError.name = "LLMCategorizationError";
+    (llmError as Error & { originalError?: Error }).originalError =
+      result.error;
+    throw llmError;
+  }
+
   const category =
     result && result.status === "ok" ? result.result.categoryName : null;
 
@@ -297,7 +312,7 @@ export async function categorizeTransactionsBatch(
   transactions: CategorizableTransaction[],
   options: CategorizationOptions = {}
 ): Promise<CategorizationResult> {
-  const { verbose = false, timeBudgetMs } = options;
+  const { verbose = false, timeBudgetMs, throwOnLLMError = false } = options;
   const envBatchSize = Number.parseInt(
     process.env.CATEGORIZATION_BATCH_SIZE ?? "",
     10
@@ -425,7 +440,8 @@ export async function categorizeTransactionsBatch(
             tx,
             verbose,
             cacheMap,
-            stats
+            stats,
+            throwOnLLMError
           );
           processedTransactionIds.push(tx.transactionId);
           const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(tx.partieCnpjCpf);

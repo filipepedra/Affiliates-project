@@ -111,6 +111,11 @@ jest.mock("./credit-card-transaction-categorization", () => ({
 const { __store } = jest.requireMock("@prisma/client") as {
   __store: CacheKeyRecord[];
 };
+const { creditCardTransactionCategorization } = jest.requireMock(
+  "./credit-card-transaction-categorization"
+) as {
+  creditCardTransactionCategorization: jest.Mock;
+};
 
 // Import after mocks
 import { categorizeTransactionsBatch } from "./transaction-categorization-with-cache";
@@ -158,5 +163,30 @@ describe("transaction-categorization-with-cache", () => {
     expect(fourPart).toBeTruthy();
     expect(threePart?.transactionName).toBe("PADARIA");
     expect(fourPart?.transactionName).toBe("PADARIA");
+  });
+
+  it("throws when throwOnLLMError is enabled and LLM returns error", async () => {
+    creditCardTransactionCategorization.mockResolvedValueOnce({
+      status: "error",
+      error: new Error("LLM down"),
+      reason: "unexpected_error",
+    });
+
+    const now = new Date();
+    const transactions = [
+      {
+        transactionId: "tx-llm-1",
+        transactionName: "TEST STORE",
+        amount: 123,
+        transactionDateTime: now,
+        creditDebitType: "DEBITO",
+        sourceType: "credit_card",
+        payeeMcc: null,
+      },
+    ];
+
+    await expect(
+      categorizeTransactionsBatch(transactions, { throwOnLLMError: true })
+    ).rejects.toThrow(/LLM categorization failed/);
   });
 });
