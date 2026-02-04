@@ -111,7 +111,7 @@ describe("categorize transactions helpers", () => {
     expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledTimes(2);
   });
 
-  test("categorizeChunkBody propagates LLM errors to fail the chunk", async () => {
+  test("categorizeChunkBody requeues retryable LLM errors without failing the chunk", async () => {
     const mockPrisma = {
       unifiedTransactions: {
         findMany: jest
@@ -121,25 +121,36 @@ describe("categorize transactions helpers", () => {
       },
     };
 
-    const llmError = new Error("LLM categorization failed (unexpected_error)");
-    llmError.name = "LLMCategorizationError";
-
     const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
       typeof categorizeTransactionsBatchType
     >;
-    categorizeTransactionsBatch.mockRejectedValue(llmError);
+    categorizeTransactionsBatch.mockResolvedValue({
+      categoryMap: new Map(),
+      stats: {
+        total: 1,
+        processed: 1,
+        skipped: 0,
+        cacheHits: 0,
+        llmCalls: 1,
+        duration: 123,
+      },
+      meta: {
+        processedTransactionIds: [],
+        timeBudgetExceeded: false,
+        failedTransactionIds: ["tx-1"],
+      },
+    });
 
-    await expect(
-      categorizeChunkBody(
-        { userId: "user-1", transactionIds: ["tx-1"] },
-        {
-          prisma: mockPrisma as unknown as typeof prisma,
-          categorizeTransactionsBatch,
-          timeBudgetMs: 12345,
-        }
-      )
-    ).rejects.toThrow(/LLM categorization failed/);
+    const result = await categorizeChunkBody(
+      { userId: "user-1", transactionIds: ["tx-1"] },
+      {
+        prisma: mockPrisma as unknown as typeof prisma,
+        categorizeTransactionsBatch,
+        timeBudgetMs: 12345,
+      }
+    );
 
+    expect(result.remainingIds).toEqual(["tx-1"]);
     expect(mockPrisma.unifiedTransactions.updateMany).not.toHaveBeenCalled();
   });
 

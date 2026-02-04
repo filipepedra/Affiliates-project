@@ -3,6 +3,7 @@ import { inngest } from "../client";
 import { prisma } from "@/lib/prisma";
 import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
 import { parsePositiveIntEnv } from "@/lib/env-utils";
+import { LLMCategorizationError } from "@/lib/errors/llm-categorization-error";
 
 const CHUNK_SIZE = parsePositiveIntEnv(
   process.env.CATEGORIZATION_CHUNK_SIZE,
@@ -289,6 +290,9 @@ export async function categorizeChunkBody(
     const processedTransactionIds = new Set(
       categorizationResult.meta?.processedTransactionIds ?? []
     );
+    const failedTransactionIds = new Set(
+      categorizationResult.meta?.failedTransactionIds ?? []
+    );
     const timeBudgetExceeded =
       categorizationResult.meta?.timeBudgetExceeded ?? false;
 
@@ -308,12 +312,15 @@ export async function categorizeChunkBody(
       } else {
         // Registrar transações que não foram categorizadas
         const wasProcessed = processedTransactionIds.has(tx.transactionId);
+        const hasRetryableError = failedTransactionIds.has(tx.transactionId);
         const reason =
-          !wasProcessed && timeBudgetExceeded
-            ? "time_budget_exceeded"
-            : wasProcessed
-              ? "no_category"
-              : "not_processed";
+          hasRetryableError
+            ? "llm_retryable_error"
+            : !wasProcessed && timeBudgetExceeded
+              ? "time_budget_exceeded"
+              : wasProcessed
+                ? "no_category"
+                : "not_processed";
         failureReasonCounts.set(
           reason,
           (failureReasonCounts.get(reason) ?? 0) + 1
@@ -379,7 +386,10 @@ export async function categorizeChunkBody(
     };
   } catch (error) {
     const captured = error instanceof Error ? error : new Error(String(error));
-    if (captured.name === "LLMCategorizationError") {
+    if (
+      captured instanceof LLMCategorizationError ||
+      captured.name === "LLMCategorizationError"
+    ) {
       console.error(
         `Inngest chunk failed due to LLM error; failing attempt for user ${userId}.`
       );
