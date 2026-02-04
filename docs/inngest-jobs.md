@@ -1,6 +1,6 @@
 ## Overview
 
-Este documento descreve como as funções de categorização no Inngest se relacionam, quais eventos disparam o fluxo e como a orquestração por fanout funciona. O fluxo foi desenhado para evitar timeouts de 60s na Vercel, dividindo o trabalho em chunks pequenos e paralelos por usuário. Também documenta os pontos do código onde o job é enfileirado e como acompanhar a execução localmente.
+Este documento descreve como as funções de categorização no Inngest se relacionam, quais eventos disparam o fluxo e como a orquestração por fanout funciona. O fluxo foi desenhado para aproveitar o limite de 300s do Fluid Compute com margem de segurança, dividindo o trabalho em chunks pequenos e paralelos por usuário. Também documenta os pontos do código onde o job é enfileirado e como acompanhar a execução localmente.
 
 ## Diagram
 
@@ -65,7 +65,7 @@ A função **Categorization Orchestrator** faz:
 ### Parâmetros atuais (orquestrador)
 
 - `FANOUT_LIMIT = 200`
-- `CHUNK_SIZE = 3` (reduz tempo por chunk para evitar timeout)
+- `CHUNK_SIZE = 5` (aumenta throughput por execução mantendo chunk controlado)
 - Concurrency do orchestrator: `limit: 1` por `userId`
 
 ### Logs úteis do orchestrator
@@ -93,7 +93,7 @@ Fluxo:
 
 ### Parâmetros atuais (worker)
 
-- `TIME_BUDGET_MS = 30000`
+- `TIME_BUDGET_MS = 200000`
 - Concurrency do worker: `limit: 4` por `userId`
 - `CONCURRENT_LIMIT = 1` dentro do `categorizeTransactionsBatch` (limite de chamadas LLM simultâneas por worker)
 
@@ -101,7 +101,7 @@ Fluxo:
 
 - Cada worker processa até `CONCURRENT_LIMIT = 1` chamada LLM em paralelo.
 - Com `limit: 4` por `userId`, o teto por usuário fica em **até 4 chamadas LLM simultâneas**.
-- `CHUNK_SIZE = 3` define o tamanho do lote, mas o paralelismo real dentro do chunk é controlado por `CONCURRENT_LIMIT`.
+- `CHUNK_SIZE = 5` define o tamanho do lote, mas o paralelismo real dentro do chunk é controlado por `CONCURRENT_LIMIT`.
 
 ## ⚙️ Parâmetros de execução (categorização)
 
@@ -109,8 +109,8 @@ Fluxo:
 
 Arquivo: `src/inngest/functions/categorize-transactions.ts`
 
-- `CHUNK_SIZE = 3` (tamanho do chunk por evento)
-- `TIME_BUDGET_MS = 30000` (budget por chunk antes de reenqueue)
+- `CHUNK_SIZE = 5` (tamanho do chunk por evento)
+- `TIME_BUDGET_MS = 200000` (budget por chunk antes de reenqueue)
 - `FANOUT_LIMIT = 200` (máx de transações buscadas por página no fanout)
 - `FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1` (fetch extra para saber se há mais)
 - `MAX_FANOUT_PAGES = 10` (limite de páginas de fanout por execução)
@@ -120,6 +120,14 @@ Arquivo: `src/inngest/functions/categorize-transactions.ts`
 - `retries: 3` na função `categorize-uncategorized-transactions` (worker de chunk)
 - `concurrency: { limit: 4, key: "event.data.userId" }` no worker (até 4 chunks por usuário)
 - Backoff do retry: `Math.min(30, 5 * 2 ** (retry - 1))` segundos
+
+### Variáveis de ambiente (defaults)
+
+- `CATEGORIZATION_CHUNK_SIZE=5`
+- `CATEGORIZATION_TIME_BUDGET_MS=200000`
+- `CATEGORIZATION_CONCURRENT_LIMIT=1`
+- `CATEGORIZATION_HARD_TIMEOUT_MS=40000`
+- `OPEN_FINANCE_TOKEN_MANAGER_TTL_MS=3600000`
 
 ### Batching interno da categorização
 
@@ -134,18 +142,18 @@ Arquivo: `src/lib/transactions/categorization/transaction-categorization-with-ca
 
 Arquivo: `src/lib/transactions/categorization/llm-caller.ts`
 
-- `HARD_TIMEOUT_MS = 20000` (20s por chamada LLM)
+- `HARD_TIMEOUT_MS = 40000` (40s por chamada LLM)
 
 ### Timeout do endpoint Inngest (Vercel)
 
 Arquivo: `src/app/api/inngest/route.ts`
 
-- `export const maxDuration = 60` (limite 60s por execução de função)
+- `export const maxDuration = 300` (limite 300s por execução de função)
 
 ## Por que isso evita timeout
 
 - Cada execução processa **poucas transações** (chunks).
-- O worker tem um **time budget** abaixo de 60s.
+- O worker tem um **time budget** abaixo de 300s.
 - O fanout distribui o trabalho em **vários eventos paralelos**.
 
 ## Como testar localmente (Inngest Dev Server)
@@ -175,10 +183,10 @@ Arquivo: `src/app/api/inngest/route.ts`
 
 O orquestrador agora registra o evento `[Fanout Metrics]` em `console.info` e adiciona uma `Sentry.addBreadcrumb` com `category: "categorization.fanout"`. Esses registros incluem `userId`, quantos chunks foram enviados (`chunks`), quantas transações foram colocadas em fila (`transactions`) e se há uma próxima página (`hasNextPage`), então acompanhe-os para monitorar o volume real de eventos.
 
-Com `FANOUT_LIMIT = 200`, `CHUNK_SIZE = 3` e `MAX_CHUNK_RETRIES = 2`, cada página com 200 transações gera:
+Com `FANOUT_LIMIT = 200`, `CHUNK_SIZE = 5` e `MAX_CHUNK_RETRIES = 2`, cada página com 200 transações gera:
 
 - 1 orchestrador (`transaction/categorize.requested`)
-- ~67 eventos de chunk (`transaction/categorize.chunk`) por página (200 / 3 arredondado para cima)
+- ~40 eventos de chunk (`transaction/categorize.chunk`) por página (200 / 5 arredondado para cima)
 - Até 2 tentativas extras por chunk em caso de `timeBudgetExceeded`
 
 Isso significa que 100 usuários com 1.000 transações cada podem gerar cerca de 34.000 eventos Inngest em uma única execução (~5 orchestradores + ~335 chunk events por usuário), logo vale monitorar uso e ajustar `CHUNK_SIZE`/`FANOUT_LIMIT` se a fila começar a saturar.
@@ -207,4 +215,4 @@ O worker só tenta reenfileirar os mesmos IDs por `MAX_CHUNK_RETRIES = 2` vezes.
 
 ### Time budget
 
-O valor `TIME_BUDGET_MS = 30000` deixa ~30 segundos de margem antes do limite padrão de 60s da Vercel, então cada chunk tenta terminar em até 30s. Ajuste esse número com cuidado (e atualize esta documentação) se precisar de mais throughput, mas acompanhe métricas para garantir que as chamadas às LLMs ainda respeitem o limite.
+O valor `TIME_BUDGET_MS = 200000` deixa ~100 segundos de margem antes do limite de 300s do Fluid Compute, então cada chunk tenta terminar em até ~200s. Ajuste esse número com cuidado (e atualize esta documentação) se precisar de mais throughput, mas acompanhe métricas para garantir que as chamadas às LLMs ainda respeitem o limite.

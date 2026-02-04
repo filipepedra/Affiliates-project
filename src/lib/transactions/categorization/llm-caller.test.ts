@@ -8,8 +8,15 @@ jest.mock("@/lib/ai/gemini-client", () => ({
 }));
 
 describe("LLM caller", () => {
+  const originalHardTimeout = process.env.CATEGORIZATION_HARD_TIMEOUT_MS;
+
   afterEach(() => {
     mockGenerateGeminiText.mockReset();
+    if (originalHardTimeout === undefined) {
+      delete process.env.CATEGORIZATION_HARD_TIMEOUT_MS;
+    } else {
+      process.env.CATEGORIZATION_HARD_TIMEOUT_MS = originalHardTimeout;
+    }
   });
 
   test("uses Gemini API for plain text calls", async () => {
@@ -66,15 +73,16 @@ describe("LLM caller", () => {
 
   test("times out when Gemini response exceeds the limit", async () => {
     jest.useFakeTimers();
+    process.env.CATEGORIZATION_HARD_TIMEOUT_MS = "35000";
     mockGenerateGeminiText.mockImplementation(
       () => new Promise(() => undefined)
     );
 
     const promise = callLLM("prompt");
     const expectation = expect(promise).rejects.toThrow(
-      "Timeout: LLM levou mais de 20s"
+      "Timeout: LLM levou mais de 35s"
     );
-    await jest.advanceTimersByTimeAsync(20000);
+    await jest.advanceTimersByTimeAsync(35000);
 
     await expectation;
     expect(mockGenerateGeminiText).toHaveBeenCalledTimes(1);

@@ -2,9 +2,20 @@ import * as Sentry from "@sentry/nextjs";
 import { inngest } from "../client";
 import { prisma } from "@/lib/prisma";
 import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
+import { parsePositiveIntEnv } from "@/lib/env-utils";
 
-const CHUNK_SIZE = 3; // Processar menos transações por vez para evitar timeout
-const TIME_BUDGET_MS = 30000; // Guardar margem maior antes do limite de 60s
+const CHUNK_SIZE = parsePositiveIntEnv(
+  process.env.CATEGORIZATION_CHUNK_SIZE,
+  5
+);
+const TIME_BUDGET_MS = parsePositiveIntEnv(
+  process.env.CATEGORIZATION_TIME_BUDGET_MS,
+  200000
+);
+const CONCURRENT_LIMIT = parsePositiveIntEnv(
+  process.env.CATEGORIZATION_CONCURRENT_LIMIT,
+  1
+);
 const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
 export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execução
@@ -214,7 +225,7 @@ export async function categorizeChunkBody(
 ): Promise<CategorizeChunkResult> {
   if (!transactionIds?.length) {
     console.log(
-      `⚠️ Chunk vazio recebido para usuário ${userId}; nada para categorizar.`
+      `Chunk vazio recebido para usuário ${userId}; nada para categorizar.`
     );
     return {
       categorized: 0,
@@ -270,6 +281,7 @@ export async function categorizeChunkBody(
     {
       verbose: true,
       timeBudgetMs: deps.timeBudgetMs,
+      concurrentLimit: CONCURRENT_LIMIT,
     }
   );
   const processedTransactionIds = new Set(
@@ -343,7 +355,7 @@ export async function categorizeChunkBody(
       .map(([reason, count]) => `${reason}=${count}`)
       .join(", ");
     console.log(
-      `⚠️ ${uncategorizedInChunk.length} transações não foram categorizadas neste chunk (${reasonSummary}): ${uncategorizedInChunk
+      `${uncategorizedInChunk.length} transações não foram categorizadas neste chunk (${reasonSummary}): ${uncategorizedInChunk
         .slice(0, 5)
         .join(
           ", "

@@ -4,10 +4,16 @@ import { callLLM } from "./llm-caller";
 describe("LLM caller (browser)", () => {
   const originalFetch = global.fetch;
   const originalAbortController = global.AbortController;
+  const originalHardTimeout = process.env.CATEGORIZATION_HARD_TIMEOUT_MS;
 
   afterEach(() => {
     global.fetch = originalFetch;
     global.AbortController = originalAbortController;
+    if (originalHardTimeout === undefined) {
+      delete process.env.CATEGORIZATION_HARD_TIMEOUT_MS;
+    } else {
+      process.env.CATEGORIZATION_HARD_TIMEOUT_MS = originalHardTimeout;
+    }
     jest.clearAllMocks();
     jest.useRealTimers();
   });
@@ -53,6 +59,7 @@ describe("LLM caller (browser)", () => {
 
   test("aborts and times out when fetch hangs", async () => {
     jest.useFakeTimers();
+    process.env.CATEGORIZATION_HARD_TIMEOUT_MS = "35000";
     const abortSpy = jest.fn();
     global.fetch = jest.fn(() => new Promise(() => undefined)) as typeof fetch;
     global.AbortController = class MockAbortController {
@@ -62,9 +69,9 @@ describe("LLM caller (browser)", () => {
 
     const promise = callLLM("prompt");
     const expectation = expect(promise).rejects.toThrow(
-      "Timeout: LLM levou mais de 20s"
+      "Timeout: LLM levou mais de 35s"
     );
-    await jest.advanceTimersByTimeAsync(20000);
+    await jest.advanceTimersByTimeAsync(35000);
 
     await expectation;
     expect(abortSpy).toHaveBeenCalledTimes(1);

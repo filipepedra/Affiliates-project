@@ -1,4 +1,4 @@
-﻿import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
+import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 import type {
   GroupMemberUser,
   TransactionSplit,

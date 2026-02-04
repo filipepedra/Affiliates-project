@@ -11,6 +11,7 @@
  * - Scripts
  */
 import type { ZodTypeAny } from "zod";
+import { parsePositiveIntEnv } from "@/lib/env-utils";
 import type { CategorizationSchemaName } from "./llm-schemas";
 
 type CallLLMOptions = {
@@ -18,9 +19,17 @@ type CallLLMOptions = {
 };
 
 const buildTimeoutError = (timeoutMs: number) => {
-  const seconds = Math.round(timeoutMs / 1000);
-  const error = new Error(`Timeout: LLM levou mais de ${seconds}s`);
+  const seconds = timeoutMs / 1000;
+  const secondsLabel = Number.isInteger(seconds)
+    ? String(seconds)
+    : seconds.toFixed(1);
+  const error = new Error(`Timeout: LLM levou mais de ${secondsLabel}s`);
   error.name = "LLMTimeoutError";
+  (error as Error & { timeoutMs?: number; timeoutSeconds?: number }).timeoutMs =
+    timeoutMs;
+  (
+    error as Error & { timeoutMs?: number; timeoutSeconds?: number }
+  ).timeoutSeconds = seconds;
   return error;
 };
 
@@ -52,7 +61,10 @@ export async function callLLM(
   prompt: string,
   options: CallLLMOptions = {}
 ): Promise<string> {
-  const HARD_TIMEOUT_MS = 20000;
+  const HARD_TIMEOUT_MS = parsePositiveIntEnv(
+    process.env.CATEGORIZATION_HARD_TIMEOUT_MS,
+    40000
+  );
 
   try {
     // Detect if we're in a browser environment
