@@ -135,7 +135,7 @@ describe("LLM caller", () => {
 
     const promise = callLLM("prompt");
     const expectation = expect(promise).rejects.toThrow(
-      "Timeout: LLM levou mais de 35s"
+      "Timeout: LLM took longer than 35s"
     );
     await jest.advanceTimersByTimeAsync(35000);
 
@@ -158,7 +158,7 @@ describe("LLM caller", () => {
       schemaName: "classificationResult",
     });
     const expectation = expect(promise).rejects.toThrow(
-      "Timeout: LLM levou mais de 35s"
+      "Timeout: LLM took longer than 35s"
     );
     await jest.advanceTimersByTimeAsync(35000);
 
@@ -180,7 +180,7 @@ describe("LLM caller", () => {
       schemaName: "classificationResult",
     });
     const expectation = expect(promise).rejects.toThrow(
-      "Timeout: LLM levou mais de 1s"
+      "Timeout: LLM took longer than 1s"
     );
     await jest.advanceTimersByTimeAsync(1000);
 

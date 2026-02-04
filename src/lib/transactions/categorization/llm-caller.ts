@@ -25,7 +25,7 @@ const buildTimeoutError = (timeoutMs: number) => {
   const secondsLabel = Number.isInteger(seconds)
     ? String(seconds)
     : seconds.toFixed(1);
-  const error = new Error(`Timeout: LLM levou mais de ${secondsLabel}s`);
+  const error = new Error(`Timeout: LLM took longer than ${secondsLabel}s`);
   error.name = "LLMTimeoutError";
   (error as Error & { timeoutMs?: number; timeoutSeconds?: number }).timeoutMs =
     timeoutMs;
@@ -108,7 +108,7 @@ export async function callLLM(
     // Detect if we're in a browser environment
     if (typeof window !== "undefined") {
       // Client-side: use fetch to call API endpoint
-      console.log("🌐 LLM Caller: Usando fetch (client-side)");
+      console.log("🌐 LLM Caller: Using fetch (client-side)");
 
       const controller = new AbortController();
       const res = await withHardTimeout(
@@ -138,7 +138,7 @@ export async function callLLM(
       return data.response;
     } else {
       // Server-side: call Gemini API directly
-      console.log("🖥️ LLM Caller: Usando Gemini API direto (server-side)");
+      console.log("🖥️ LLM Caller: Using Gemini API directly (server-side)");
 
       // Dynamic import to avoid client-side execution
       const { generateGeminiText } = await import("@/lib/ai/gemini-client");
@@ -174,12 +174,16 @@ export async function callLLM(
 
         return Math.min(HARD_TIMEOUT_MS, remainingMs);
       };
+      const requestGeminiText = (timeoutMs: number) =>
+        withHardTimeout(
+          () =>
+            generateGeminiText(prompt, {
+              schema,
+            }),
+          timeoutMs
+        );
 
-      const response = await withHardTimeout(
-        () =>
-          generateGeminiText(prompt, {
-            schema,
-          }),
+      const response = await requestGeminiText(
         zodSchema ? resolveStructuredTimeoutMs() : HARD_TIMEOUT_MS
       );
 
@@ -221,11 +225,7 @@ export async function callLLM(
               }
             }
 
-            structuredResponse = await withHardTimeout(
-              () =>
-                generateGeminiText(prompt, {
-                  schema,
-                }),
+            structuredResponse = await requestGeminiText(
               resolveStructuredTimeoutMs()
             );
           }
@@ -234,7 +234,7 @@ export async function callLLM(
         return response;
       }
 
-      throw new Error("Gemini API retornou resposta vazia");
+      throw new Error("Gemini API returned an empty response");
     }
   } catch (error) {
     console.error("❌ LLM Caller: Error calling LLM:", error);
