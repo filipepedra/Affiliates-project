@@ -9,6 +9,10 @@ jest.mock("@/lib/ai/gemini-client", () => ({
 
 describe("LLM caller", () => {
   const originalHardTimeout = process.env.CATEGORIZATION_HARD_TIMEOUT_MS;
+  const originalStructuredTotalTimeout =
+    process.env.CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS;
+  const originalStructuredRetries =
+    process.env.CATEGORIZATION_STRUCTURED_PARSE_RETRIES;
 
   afterEach(() => {
     mockGenerateGeminiText.mockReset();
@@ -17,6 +21,19 @@ describe("LLM caller", () => {
     } else {
       process.env.CATEGORIZATION_HARD_TIMEOUT_MS = originalHardTimeout;
     }
+    if (originalStructuredTotalTimeout === undefined) {
+      delete process.env.CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS;
+    } else {
+      process.env.CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS =
+        originalStructuredTotalTimeout;
+    }
+    if (originalStructuredRetries === undefined) {
+      delete process.env.CATEGORIZATION_STRUCTURED_PARSE_RETRIES;
+    } else {
+      process.env.CATEGORIZATION_STRUCTURED_PARSE_RETRIES =
+        originalStructuredRetries;
+    }
+    jest.useRealTimers();
   });
 
   test("uses Gemini API for plain text calls", async () => {
@@ -124,7 +141,50 @@ describe("LLM caller", () => {
 
     await expectation;
     expect(mockGenerateGeminiText).toHaveBeenCalledTimes(1);
+  });
 
-    jest.useRealTimers();
+  test("times out while retry call is in progress", async () => {
+    jest.useFakeTimers();
+    process.env.CATEGORIZATION_HARD_TIMEOUT_MS = "35000";
+
+    const validButInvalidForSchema = JSON.stringify({
+      categoryName: "OnlyOne",
+    });
+    mockGenerateGeminiText
+      .mockResolvedValueOnce(validButInvalidForSchema)
+      .mockImplementationOnce(() => new Promise(() => undefined));
+
+    const promise = callLLM("prompt", {
+      schemaName: "classificationResult",
+    });
+    const expectation = expect(promise).rejects.toThrow(
+      "Timeout: LLM levou mais de 35s"
+    );
+    await jest.advanceTimersByTimeAsync(35000);
+
+    await expectation;
+    expect(mockGenerateGeminiText).toHaveBeenCalledTimes(2);
+  });
+
+  test("applies structured total timeout across retry attempts", async () => {
+    jest.useFakeTimers();
+    process.env.CATEGORIZATION_HARD_TIMEOUT_MS = "35000";
+    process.env.CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS = "1000";
+    process.env.CATEGORIZATION_STRUCTURED_PARSE_RETRIES = "1";
+
+    mockGenerateGeminiText
+      .mockResolvedValueOnce("not-json")
+      .mockImplementationOnce(() => new Promise(() => undefined));
+
+    const promise = callLLM("prompt", {
+      schemaName: "classificationResult",
+    });
+    const expectation = expect(promise).rejects.toThrow(
+      "Timeout: LLM levou mais de 1s"
+    );
+    await jest.advanceTimersByTimeAsync(1000);
+
+    await expectation;
+    expect(mockGenerateGeminiText).toHaveBeenCalledTimes(2);
   });
 });

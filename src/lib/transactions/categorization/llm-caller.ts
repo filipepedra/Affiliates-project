@@ -18,6 +18,8 @@ type CallLLMOptions = {
   schemaName?: CategorizationSchemaName;
 };
 
+const RESPONSE_PREVIEW_MAX_CHARS = 240;
+
 const buildTimeoutError = (timeoutMs: number) => {
   const seconds = timeoutMs / 1000;
   const secondsLabel = Number.isInteger(seconds)
@@ -32,6 +34,34 @@ const buildTimeoutError = (timeoutMs: number) => {
   ).timeoutSeconds = seconds;
   return error;
 };
+
+const buildResponsePreview = (
+  response: string,
+  maxChars = RESPONSE_PREVIEW_MAX_CHARS
+): string => {
+  const condensed = response
+    .replace(/\s+/g, " ")
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[EMAIL]")
+    .replace(
+      /\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?\d{4,5}[-.\s]?\d{4}\b/g,
+      "[PHONE]"
+    )
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[CPF]")
+    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, "[CNPJ]")
+    .replace(/\d/g, "X")
+    .trim();
+
+  return condensed.slice(0, maxChars);
+};
+
+const shouldLogStructuredPreview =
+  process.env.CATEGORIZATION_LOG_RESPONSE_PREVIEW === "true" &&
+  process.env.NODE_ENV !== "production";
+
+const getStructuredPreviewLog = (response: string) =>
+  shouldLogStructuredPreview
+    ? `, preview="${buildResponsePreview(response)}"`
+    : "";
 
 const withHardTimeout = async <T>(
   fn: () => Promise<T>,
@@ -68,6 +98,10 @@ export async function callLLM(
   const STRUCTURED_RESPONSE_RETRIES = parsePositiveIntEnv(
     process.env.CATEGORIZATION_STRUCTURED_PARSE_RETRIES,
     1
+  );
+  const STRUCTURED_TOTAL_TIMEOUT_MS = parsePositiveIntEnv(
+    process.env.CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS,
+    HARD_TIMEOUT_MS * (STRUCTURED_RESPONSE_RETRIES + 1)
   );
 
   try {
@@ -125,12 +159,28 @@ export async function callLLM(
         });
       }
 
+      const structuredDeadlineMs = zodSchema
+        ? Date.now() + STRUCTURED_TOTAL_TIMEOUT_MS
+        : null;
+      const resolveStructuredTimeoutMs = () => {
+        if (!structuredDeadlineMs) {
+          return HARD_TIMEOUT_MS;
+        }
+
+        const remainingMs = structuredDeadlineMs - Date.now();
+        if (remainingMs <= 0) {
+          throw buildTimeoutError(STRUCTURED_TOTAL_TIMEOUT_MS);
+        }
+
+        return Math.min(HARD_TIMEOUT_MS, remainingMs);
+      };
+
       const response = await withHardTimeout(
         () =>
           generateGeminiText(prompt, {
             schema,
           }),
-        HARD_TIMEOUT_MS
+        zodSchema ? resolveStructuredTimeoutMs() : HARD_TIMEOUT_MS
       );
 
       if (typeof response === "string") {
@@ -144,7 +194,7 @@ export async function callLLM(
               parseJsonResponse<unknown>(structuredResponse);
             if (!parsedResponse) {
               console.warn(
-                `⚠️ LLM Caller: Invalid JSON for schema "${schemaName}" (attempt ${attempt}/${maxAttempts}, length=${structuredResponse.length})`
+                `⚠️ LLM Caller: Invalid JSON for schema "${schemaName}" (attempt ${attempt}/${maxAttempts}, length=${structuredResponse.length}${getStructuredPreviewLog(structuredResponse)})`
               );
 
               if (attempt === maxAttempts) {
@@ -156,7 +206,7 @@ export async function callLLM(
                 return structuredResponse;
               } catch (validationError) {
                 console.warn(
-                  `⚠️ LLM Caller: Schema validation failed for "${schemaName}" (attempt ${attempt}/${maxAttempts}, length=${structuredResponse.length})`
+                  `⚠️ LLM Caller: Schema validation failed for "${schemaName}" (attempt ${attempt}/${maxAttempts}, length=${structuredResponse.length}${getStructuredPreviewLog(structuredResponse)})`
                 );
                 console.error(
                   "❌ LLM Caller: Schema validation error:",
@@ -176,7 +226,7 @@ export async function callLLM(
                 generateGeminiText(prompt, {
                   schema,
                 }),
-              HARD_TIMEOUT_MS
+              resolveStructuredTimeoutMs()
             );
           }
         }
