@@ -254,8 +254,7 @@ export async function categorizeTransaction(
       event: CATEGORIZATION_EVENTS.failed,
       properties: {
         [CATEGORIZATION_EVENT_PROPERTIES.sourceType]: tx.sourceType,
-        [CATEGORIZATION_EVENT_PROPERTIES.creditDebitType]:
-          tx.creditDebitType,
+        [CATEGORIZATION_EVENT_PROPERTIES.creditDebitType]: tx.creditDebitType,
         [CATEGORIZATION_EVENT_PROPERTIES.reason]: result.reason,
       },
     });
@@ -265,9 +264,7 @@ export async function categorizeTransaction(
     console.error(
       `LLM categorization failed for transaction ${tx.transactionId} (${result.reason}); aborting batch.`
     );
-    const llmError = new Error(
-      `LLM categorization failed (${result.reason})`
-    );
+    const llmError = new Error(`LLM categorization failed (${result.reason})`);
     llmError.name = "LLMCategorizationError";
     (llmError as Error & { originalError?: Error }).originalError =
       result.error;
@@ -322,8 +319,7 @@ export async function categorizeTransactionsBatch(
     10
   );
   const BATCH_SIZE =
-    options.batchSize ??
-    (Number.isFinite(envBatchSize) ? envBatchSize : 400);
+    options.batchSize ?? (Number.isFinite(envBatchSize) ? envBatchSize : 400);
   const CONCURRENT_LIMIT =
     options.concurrentLimit ??
     (Number.isFinite(envConcurrentLimit) ? envConcurrentLimit : 1);
@@ -414,9 +410,7 @@ export async function categorizeTransactionsBatch(
     }
     const batch = transactions.slice(i, i + resolvedBatchSize);
     const batchNumber = Math.floor(i / resolvedBatchSize) + 1;
-    const totalBatches = Math.ceil(
-      transactions.length / resolvedBatchSize
-    );
+    const totalBatches = Math.ceil(transactions.length / resolvedBatchSize);
 
     // ========== VERBOSE LOG: Cabeçalho do lote ==========
     if (verbose) {

@@ -378,8 +378,7 @@ export async function categorizeChunkBody(
       remainingIds: uncategorizedInChunk,
     };
   } catch (error) {
-    const captured =
-      error instanceof Error ? error : new Error(String(error));
+    const captured = error instanceof Error ? error : new Error(String(error));
     if (captured.name === "LLMCategorizationError") {
       console.error(
         `Inngest chunk failed due to LLM error; failing attempt for user ${userId}.`

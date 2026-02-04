@@ -114,16 +114,14 @@ describe("categorize transactions helpers", () => {
   test("categorizeChunkBody propagates LLM errors to fail the chunk", async () => {
     const mockPrisma = {
       unifiedTransactions: {
-        findMany: jest.fn().mockResolvedValue([
-          { id: "db-1", transactionId: "tx-1" },
-        ]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: "db-1", transactionId: "tx-1" }]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
 
-    const llmError = new Error(
-      "LLM categorization failed (unexpected_error)"
-    );
+    const llmError = new Error("LLM categorization failed (unexpected_error)");
     llmError.name = "LLMCategorizationError";
 
     const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
