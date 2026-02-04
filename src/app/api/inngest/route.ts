@@ -1,4 +1,4 @@
-import { serve } from "inngest/next";
+﻿import { serve } from "inngest/next";
 import type { NextRequest } from "next/server";
 import { inngest } from "@/inngest/client";
 import {
@@ -7,8 +7,8 @@ import {
   syncUser,
 } from "@/inngest/functions";
 
-// Configurar timeout de 1 minuto para funções Inngest (máximo permitido na Vercel)
-export const maxDuration = 60;
+// Fluid Compute allows longer execution time for Inngest handlers
+export const maxDuration = 300;
 
 const handlers = serve({
   client: inngest,

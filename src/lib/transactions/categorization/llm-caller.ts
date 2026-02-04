@@ -17,6 +17,17 @@ type CallLLMOptions = {
   schemaName?: CategorizationSchemaName;
 };
 
+const parsePositiveIntEnv = (
+  rawValue: string | undefined,
+  fallback: number
+): number => {
+  const parsed = Number.parseInt(rawValue ?? "", 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return fallback;
+  }
+  return parsed;
+};
+
 const buildTimeoutError = (timeoutMs: number) => {
   const seconds = Math.round(timeoutMs / 1000);
   const error = new Error(`Timeout: LLM levou mais de ${seconds}s`);
@@ -52,7 +63,10 @@ export async function callLLM(
   prompt: string,
   options: CallLLMOptions = {}
 ): Promise<string> {
-  const HARD_TIMEOUT_MS = 20000;
+  const HARD_TIMEOUT_MS = parsePositiveIntEnv(
+    process.env.CATEGORIZATION_HARD_TIMEOUT_MS,
+    40000
+  );
 
   try {
     // Detect if we're in a browser environment

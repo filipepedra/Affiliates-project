@@ -72,9 +72,9 @@ describe("LLM caller", () => {
 
     const promise = callLLM("prompt");
     const expectation = expect(promise).rejects.toThrow(
-      "Timeout: LLM levou mais de 20s"
+      "Timeout: LLM levou mais de 40s"
     );
-    await jest.advanceTimersByTimeAsync(20000);
+    await jest.advanceTimersByTimeAsync(40000);
 
     await expectation;
     expect(mockGenerateGeminiText).toHaveBeenCalledTimes(1);

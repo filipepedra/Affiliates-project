@@ -11,6 +11,7 @@ const mockedRequestToken = requestOpenFinanceToken as jest.MockedFunction<
 
 describe("OpenFinanceTokenManager", () => {
   const originalSetTimeout = global.setTimeout;
+  const originalTokenManagerTtl = process.env.OPEN_FINANCE_TOKEN_MANAGER_TTL_MS;
 
   beforeAll(() => {
     (global as unknown as { setTimeout: jest.Mock }).setTimeout = jest
@@ -23,6 +24,11 @@ describe("OpenFinanceTokenManager", () => {
 
   afterAll(() => {
     global.setTimeout = originalSetTimeout;
+    if (originalTokenManagerTtl === undefined) {
+      delete process.env.OPEN_FINANCE_TOKEN_MANAGER_TTL_MS;
+    } else {
+      process.env.OPEN_FINANCE_TOKEN_MANAGER_TTL_MS = originalTokenManagerTtl;
+    }
   });
 
   beforeEach(() => {
@@ -175,5 +181,23 @@ describe("OpenFinanceTokenManager", () => {
     expect(status.lastError).toBeNull();
     expect(status.isRefreshing).toBe(false);
     expect(status.consentScope).toBe("scope-status");
+  });
+
+  it("evicts stale instances based on TTL when requesting a new instance", () => {
+    process.env.OPEN_FINANCE_TOKEN_MANAGER_TTL_MS = "1000";
+    let now = 1_000;
+    const nowSpy = jest.spyOn(Date, "now").mockImplementation(() => now);
+
+    openFinanceTokenManager.getInstance("scope-stale");
+    now = 2_500;
+    openFinanceTokenManager.getInstance("scope-fresh");
+
+    const statuses = openFinanceTokenManager.getAllStatus();
+    const scopes = statuses.map(status => status.consentScope);
+
+    expect(scopes).toContain("scope-fresh");
+    expect(scopes).not.toContain("scope-stale");
+
+    nowSpy.mockRestore();
   });
 });

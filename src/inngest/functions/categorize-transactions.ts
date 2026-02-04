@@ -1,13 +1,34 @@
-import * as Sentry from "@sentry/nextjs";
+﻿import * as Sentry from "@sentry/nextjs";
 import { inngest } from "../client";
 import { prisma } from "@/lib/prisma";
 import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
 
-const CHUNK_SIZE = 3; // Processar menos transações por vez para evitar timeout
-const TIME_BUDGET_MS = 30000; // Guardar margem maior antes do limite de 60s
-const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
+const parsePositiveIntEnv = (
+  rawValue: string | undefined,
+  fallback: number
+): number => {
+  const parsed = Number.parseInt(rawValue ?? "", 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return fallback;
+  }
+  return parsed;
+};
+
+const CHUNK_SIZE = parsePositiveIntEnv(
+  process.env.CATEGORIZATION_CHUNK_SIZE,
+  5
+);
+const TIME_BUDGET_MS = parsePositiveIntEnv(
+  process.env.CATEGORIZATION_TIME_BUDGET_MS,
+  200000
+);
+const CONCURRENT_LIMIT = parsePositiveIntEnv(
+  process.env.CATEGORIZATION_CONCURRENT_LIMIT,
+  1
+);
+const FANOUT_LIMIT = 200; // MÃ¡ximo de transaÃ§Ãµes buscadas por fanout
 const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
-export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execução
+export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execuÃ§Ã£o
 export const MAX_CHUNK_RETRIES = 2;
 
 export interface FanoutRecord {
@@ -141,12 +162,12 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
     });
 
     console.log(
-      `📦 Fanout: fetched ${fetchedUncategorized.length} uncategorized transactions for user ${userId}${cursorId ? ` (cursorId=${cursorId})` : ""} and enqueuing ${fanoutPlan.enqueuedCount}`
+      `ðŸ“¦ Fanout: fetched ${fetchedUncategorized.length} uncategorized transactions for user ${userId}${cursorId ? ` (cursorId=${cursorId})` : ""} and enqueuing ${fanoutPlan.enqueuedCount}`
     );
 
     if (fanoutPlan.enqueuedCount === 0) {
       console.log(
-        `✅ Todas as transações já foram categorizadas para usuário ${userId}`
+        `âœ… Todas as transaÃ§Ãµes jÃ¡ foram categorizadas para usuÃ¡rio ${userId}`
       );
       return { enqueued: 0, hasMore: false };
     }
@@ -174,7 +195,7 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
     });
 
     console.log(
-      `🚀 Fanout: enqueued ${fanoutPlan.chunks.length} chunks (${fanoutPlan.transactionIds.length} transactions) for user ${userId}`
+      `ðŸš€ Fanout: enqueued ${fanoutPlan.chunks.length} chunks (${fanoutPlan.transactionIds.length} transactions) for user ${userId}`
     );
 
     const shouldEnqueueNextPage = shouldEnqueueNextFanoutPage({
@@ -197,7 +218,7 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
       });
     } else if (fanoutPlan.hasMore && fanoutPlan.nextCursorId) {
       console.warn(
-        `⚠️ Fanout pagination cap reached for user ${userId} (page=${currentPage}, max=${MAX_FANOUT_PAGES}).`
+        `Fanout pagination cap reached for user ${userId} (page=${currentPage}, max=${MAX_FANOUT_PAGES}).`
       );
     }
 
@@ -214,7 +235,7 @@ export async function categorizeChunkBody(
 ): Promise<CategorizeChunkResult> {
   if (!transactionIds?.length) {
     console.log(
-      `⚠️ Chunk vazio recebido para usuário ${userId}; nada para categorizar.`
+      `Chunk vazio recebido para usuÃ¡rio ${userId}; nada para categorizar.`
     );
     return {
       categorized: 0,
@@ -225,7 +246,7 @@ export async function categorizeChunkBody(
     };
   }
 
-  // Buscar transações específicas do chunk (evita duplicidade entre chunks)
+  // Buscar transaÃ§Ãµes especÃ­ficas do chunk (evita duplicidade entre chunks)
   const uncategorized = await deps.prisma.unifiedTransactions.findMany({
     where: {
       userId,
@@ -239,7 +260,7 @@ export async function categorizeChunkBody(
 
   if (uncategorized.length === 0) {
     console.log(
-      `✅ Nenhuma transação pendente no chunk para usuário ${userId}`
+      `âœ… Nenhuma transaÃ§Ã£o pendente no chunk para usuÃ¡rio ${userId}`
     );
     return {
       categorized: 0,
@@ -251,13 +272,13 @@ export async function categorizeChunkBody(
   }
 
   console.log(
-    `🏷️ Categorizando ${uncategorized.length} transações (chunk) para usuário ${userId}...`
+    `ðŸ·ï¸ Categorizando ${uncategorized.length} transaÃ§Ãµes (chunk) para usuÃ¡rio ${userId}...`
   );
 
-  // Log IDs das transações sendo processadas para diagnóstico
+  // Log IDs das transaÃ§Ãµes sendo processadas para diagnÃ³stico
   const chunkTransactionIds = uncategorized.map(tx => tx.transactionId);
   console.log(
-    `📋 IDs das transações neste chunk: ${chunkTransactionIds
+    `ðŸ“‹ IDs das transaÃ§Ãµes neste chunk: ${chunkTransactionIds
       .slice(0, 5)
       .join(
         ", "
@@ -270,6 +291,7 @@ export async function categorizeChunkBody(
     {
       verbose: true,
       timeBudgetMs: deps.timeBudgetMs,
+      concurrentLimit: CONCURRENT_LIMIT,
     }
   );
   const processedTransactionIds = new Set(
@@ -292,7 +314,7 @@ export async function categorizeChunkBody(
       }
       updatesByCategory.get(category)!.push(tx.transactionId);
     } else {
-      // Registrar transações que não foram categorizadas
+      // Registrar transaÃ§Ãµes que nÃ£o foram categorizadas
       const wasProcessed = processedTransactionIds.has(tx.transactionId);
       const reason =
         !wasProcessed && timeBudgetExceeded
@@ -313,7 +335,7 @@ export async function categorizeChunkBody(
     }
   });
 
-  // Processar updates em batch, limitando a simultaneidade para evitar pico de conexões
+  // Processar updates em batch, limitando a simultaneidade para evitar pico de conexÃµes
   const CATEGORY_UPDATE_CONCURRENCY = 3;
   const categories = Array.from(updatesByCategory.entries());
   let updated = 0;
@@ -331,31 +353,31 @@ export async function categorizeChunkBody(
         })
       )
     );
-    // Atualiza o contador de forma segura após o batch ser concluído
+    // Atualiza o contador de forma segura apÃ³s o batch ser concluÃ­do
     updated += batch.reduce((acc, [, ids]) => acc + ids.length, 0);
   }
 
-  console.log(`✅ ${updated} transactions categorized in this chunk`);
+  console.log(`âœ… ${updated} transactions categorized in this chunk`);
 
-  // Log transações que não foram categorizadas para diagnóstico
+  // Log transaÃ§Ãµes que nÃ£o foram categorizadas para diagnÃ³stico
   if (uncategorizedInChunk.length > 0) {
     const reasonSummary = Array.from(failureReasonCounts.entries())
       .map(([reason, count]) => `${reason}=${count}`)
       .join(", ");
     console.log(
-      `⚠️ ${uncategorizedInChunk.length} transações não foram categorizadas neste chunk (${reasonSummary}): ${uncategorizedInChunk
+      `${uncategorizedInChunk.length} transaÃ§Ãµes nÃ£o foram categorizadas neste chunk (${reasonSummary}): ${uncategorizedInChunk
         .slice(0, 5)
         .join(
           ", "
         )}${uncategorizedInChunk.length > 5 ? `... (+${uncategorizedInChunk.length - 5} mais)` : ""}`
     );
     failureReasonSamples.forEach((samples, reason) => {
-      console.log(`   ↳ ${reason} sample: ${samples.join(", ")}`);
+      console.log(`   â†³ ${reason} sample: ${samples.join(", ")}`);
     });
   }
   // ==============================================================================
 
-  // Verificar se ainda há mais transações para processar (sem usar count)
+  // Verificar se ainda hÃ¡ mais transaÃ§Ãµes para processar (sem usar count)
   return {
     categorized: updated,
     hasMore: false,
@@ -392,11 +414,11 @@ export async function handleChunkRetries(
       retryCount: nextRetry,
     });
     console.log(
-      `🔁 Reenqueued ${remainingIds.length} remaining transactions for user ${userId} (retry ${nextRetry}/${MAX_CHUNK_RETRIES}, backoff ${backoffSeconds}s)`
+      `ðŸ” Reenqueued ${remainingIds.length} remaining transactions for user ${userId} (retry ${nextRetry}/${MAX_CHUNK_RETRIES}, backoff ${backoffSeconds}s)`
     );
   } else {
     console.warn(
-      `🛑 Skipping ${remainingIds.length} remaining transactions for user ${userId} after ${MAX_CHUNK_RETRIES} retries`
+      `ðŸ›‘ Skipping ${remainingIds.length} remaining transactions for user ${userId} after ${MAX_CHUNK_RETRIES} retries`
     );
   }
 }
@@ -407,7 +429,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
     name: "Categorization Chunk Worker",
     retries: 3,
     concurrency: {
-      limit: 4, // Processar até 4 chunks por usuário simultaneamente
+      limit: 4, // Processar atÃ© 4 chunks por usuÃ¡rio simultaneamente
       key: "event.data.userId",
     },
   },
