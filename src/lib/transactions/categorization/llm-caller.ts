@@ -19,9 +19,17 @@ type CallLLMOptions = {
 };
 
 const buildTimeoutError = (timeoutMs: number) => {
-  const seconds = Math.round(timeoutMs / 1000);
-  const error = new Error(`Timeout: LLM levou mais de ${seconds}s`);
+  const seconds = timeoutMs / 1000;
+  const secondsLabel = Number.isInteger(seconds)
+    ? String(seconds)
+    : seconds.toFixed(1);
+  const error = new Error(`Timeout: LLM levou mais de ${secondsLabel}s`);
   error.name = "LLMTimeoutError";
+  (error as Error & { timeoutMs?: number; timeoutSeconds?: number }).timeoutMs =
+    timeoutMs;
+  (
+    error as Error & { timeoutMs?: number; timeoutSeconds?: number }
+  ).timeoutSeconds = seconds;
   return error;
 };
 
