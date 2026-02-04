@@ -57,6 +57,8 @@ const buildResponsePreview = (
 const shouldLogStructuredPreview =
   process.env.CATEGORIZATION_LOG_RESPONSE_PREVIEW === "true" &&
   process.env.NODE_ENV !== "production";
+const shouldWarnTimeoutMisconfiguration = process.env.NODE_ENV !== "production";
+let hasWarnedTimeoutMisconfiguration = false;
 
 const getStructuredPreviewLog = (response: string) =>
   shouldLogStructuredPreview
@@ -103,6 +105,16 @@ export async function callLLM(
     process.env.CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS,
     HARD_TIMEOUT_MS * (STRUCTURED_RESPONSE_RETRIES + 1)
   );
+  if (
+    shouldWarnTimeoutMisconfiguration &&
+    !hasWarnedTimeoutMisconfiguration &&
+    STRUCTURED_TOTAL_TIMEOUT_MS < HARD_TIMEOUT_MS
+  ) {
+    hasWarnedTimeoutMisconfiguration = true;
+    console.warn(
+      `⚠️ LLM Caller: CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS (${STRUCTURED_TOTAL_TIMEOUT_MS}ms) is lower than CATEGORIZATION_HARD_TIMEOUT_MS (${HARD_TIMEOUT_MS}ms). Structured total timeout will cap each attempt timeout.`
+    );
+  }
 
   try {
     // Detect if we're in a browser environment
