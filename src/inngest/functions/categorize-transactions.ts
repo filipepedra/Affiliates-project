@@ -17,6 +17,7 @@ const CONCURRENT_LIMIT = parsePositiveIntEnv(
   process.env.CATEGORIZATION_CONCURRENT_LIMIT,
   2
 );
+const CATEGORY_UPDATE_CONCURRENCY = 3;
 const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
 export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execução
@@ -335,7 +336,6 @@ export async function categorizeChunkBody(
     });
 
     // Processar updates em batch, limitando a simultaneidade para evitar pico de conexões
-    const CATEGORY_UPDATE_CONCURRENCY = 3;
     const categories = Array.from(updatesByCategory.entries());
     let updated = 0;
 
@@ -386,6 +386,15 @@ export async function categorizeChunkBody(
     };
   } catch (error) {
     const captured = error instanceof Error ? error : new Error(String(error));
+    Sentry.addBreadcrumb({
+      category: "categorization",
+      message: "categorizeChunkBody failed",
+      level: "error",
+      data: {
+        userId,
+        transactionCount: transactionIds.length,
+      },
+    });
     if (
       captured instanceof LLMCategorizationError ||
       captured.name === "LLMCategorizationError"

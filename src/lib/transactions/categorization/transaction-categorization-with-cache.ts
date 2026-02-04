@@ -495,7 +495,7 @@ export async function categorizeTransactionsBatch(
             processedTransactionIds.push(tx.transactionId);
             const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(tx.partieCnpjCpf);
 
-            // Se categoria foi encontrada e nÃ£o estÃ¡ no cache, adicionar para salvar em batch
+            // Se categoria foi encontrada e não está no cache, adicionar para salvar em batch
             if (category) {
               const cacheKey = buildCategoryKey(
                 tx.transactionName,

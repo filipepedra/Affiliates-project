@@ -111,7 +111,7 @@ describe("categorize transactions helpers", () => {
     expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledTimes(2);
   });
 
-  test("categorizeChunkBody requeues retryable LLM errors without failing the chunk", async () => {
+  test("categorizeChunkBody collects failed transaction IDs for retryable LLM errors", async () => {
     const mockPrisma = {
       unifiedTransactions: {
         findMany: jest
