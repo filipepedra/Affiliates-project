@@ -241,6 +241,10 @@ export async function callLLM(
               resolveStructuredTimeoutMs()
             );
           }
+
+          throw new Error(
+            "Unexpected: structured retry loop completed without resolution"
+          );
         }
 
         return response;
