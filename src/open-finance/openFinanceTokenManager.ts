@@ -3,6 +3,7 @@ import { parsePositiveIntEnv } from "@/lib/env-utils";
 import { OpenFinanceTokenResponse, requestOpenFinanceToken } from "./helper";
 
 const DEFAULT_TOKEN_MANAGER_TTL_MS = 60 * 60 * 1000;
+const MAX_TOKEN_MANAGER_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface TokenManagerStatus {
   hasToken: boolean;
@@ -224,10 +225,19 @@ class OpenFinanceTokenManager {
 class OpenFinanceTokenManagerFactory {
   private static instances: Map<string, OpenFinanceTokenManager> = new Map();
   private static getTtlMs(): number {
-    return parsePositiveIntEnv(
+    const ttlMs = parsePositiveIntEnv(
       process.env.OPEN_FINANCE_TOKEN_MANAGER_TTL_MS,
       DEFAULT_TOKEN_MANAGER_TTL_MS
     );
+
+    if (ttlMs > MAX_TOKEN_MANAGER_TTL_MS) {
+      console.warn(
+        `[TokenManagerFactory] OPEN_FINANCE_TOKEN_MANAGER_TTL_MS (${ttlMs}) exceeds max (${MAX_TOKEN_MANAGER_TTL_MS}); clamping.`
+      );
+      return MAX_TOKEN_MANAGER_TTL_MS;
+    }
+
+    return ttlMs;
   }
 
   private static evictExpired(): void {

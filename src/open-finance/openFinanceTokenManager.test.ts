@@ -200,4 +200,87 @@ describe("OpenFinanceTokenManager", () => {
 
     nowSpy.mockRestore();
   });
+
+  it("does not evict instances at the exact TTL boundary", () => {
+    process.env.OPEN_FINANCE_TOKEN_MANAGER_TTL_MS = "1000";
+    let now = 1_000;
+    const nowSpy = jest.spyOn(Date, "now").mockImplementation(() => now);
+
+    openFinanceTokenManager.getInstance("scope-boundary");
+    now = 2_000; // exactly TTL distance
+    openFinanceTokenManager.getInstance("scope-trigger");
+
+    const scopes = openFinanceTokenManager
+      .getAllStatus()
+      .map(status => status.consentScope);
+
+    expect(scopes).toContain("scope-boundary");
+    expect(scopes).toContain("scope-trigger");
+
+    nowSpy.mockRestore();
+  });
+
+  it("uses fallback TTL when env value is not a strict integer", () => {
+    process.env.OPEN_FINANCE_TOKEN_MANAGER_TTL_MS = "1000.5";
+    let now = 1_000;
+    const nowSpy = jest.spyOn(Date, "now").mockImplementation(() => now);
+
+    openFinanceTokenManager.getInstance("scope-fallback");
+    now = 2_500;
+    openFinanceTokenManager.getInstance("scope-trigger");
+
+    const scopes = openFinanceTokenManager
+      .getAllStatus()
+      .map(status => status.consentScope);
+
+    expect(scopes).toContain("scope-fallback");
+    expect(scopes).toContain("scope-trigger");
+
+    nowSpy.mockRestore();
+  });
+
+  it("clamps oversized TTL values to 24 hours", () => {
+    process.env.OPEN_FINANCE_TOKEN_MANAGER_TTL_MS = "999999999";
+    let now = 0;
+    const nowSpy = jest.spyOn(Date, "now").mockImplementation(() => now);
+
+    openFinanceTokenManager.getInstance("scope-clamped");
+    now = 86_400_001; // 24h + 1ms
+    openFinanceTokenManager.getInstance("scope-trigger");
+
+    const scopes = openFinanceTokenManager
+      .getAllStatus()
+      .map(status => status.consentScope);
+
+    expect(scopes).not.toContain("scope-clamped");
+    expect(scopes).toContain("scope-trigger");
+
+    nowSpy.mockRestore();
+  });
+
+  it("evicts only stale scopes when multiple instances exist", () => {
+    process.env.OPEN_FINANCE_TOKEN_MANAGER_TTL_MS = "1000";
+    let now = 0;
+    const nowSpy = jest.spyOn(Date, "now").mockImplementation(() => now);
+
+    openFinanceTokenManager.getInstance("scope-oldest"); // lastUsedAt=0
+    now = 500;
+    openFinanceTokenManager.getInstance("scope-middle"); // lastUsedAt=500
+    now = 900;
+    openFinanceTokenManager.getInstance("scope-newest"); // lastUsedAt=900
+
+    now = 1_600;
+    openFinanceTokenManager.getInstance("scope-trigger");
+
+    const scopes = openFinanceTokenManager
+      .getAllStatus()
+      .map(status => status.consentScope);
+
+    expect(scopes).not.toContain("scope-oldest");
+    expect(scopes).not.toContain("scope-middle");
+    expect(scopes).toContain("scope-newest");
+    expect(scopes).toContain("scope-trigger");
+
+    nowSpy.mockRestore();
+  });
 });
