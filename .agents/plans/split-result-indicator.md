@@ -1,4 +1,4 @@
-﻿**Plano: Indicador de saldos em /dividir-gastos alinhado ao Figma**
+**Plano: Indicador de saldos em /dividir-gastos alinhado ao Figma**
 
 **Objetivo**
 Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seções (“Você está devendo” e “Está devendo você”), com ícones Phosphor `HandArrowUp`/`HandArrowDown` e cards por pessoa, calculando os saldos a partir dos splits do grupo, e com avatar via `imageUrl` persistido no banco (Clerk).

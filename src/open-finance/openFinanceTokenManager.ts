@@ -1,18 +1,8 @@
 import type { AxiosError } from "axios";
+import { parsePositiveIntEnv } from "@/lib/env-utils";
 import { OpenFinanceTokenResponse, requestOpenFinanceToken } from "./helper";
 
 const DEFAULT_TOKEN_MANAGER_TTL_MS = 60 * 60 * 1000;
-
-function parsePositiveIntEnv(
-  rawValue: string | undefined,
-  fallback: number
-): number {
-  const parsed = Number.parseInt(rawValue ?? "", 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    return fallback;
-  }
-  return parsed;
-}
 
 export interface TokenManagerStatus {
   hasToken: boolean;
@@ -244,15 +234,12 @@ class OpenFinanceTokenManagerFactory {
     const now = Date.now();
     const ttlMs = this.getTtlMs();
 
-    for (const [consentScope, instance] of Array.from(
-      this.instances.entries()
-    )) {
-      if (now - instance.getLastUsedAt() <= ttlMs) {
-        continue;
+    this.instances.forEach((instance, consentScope) => {
+      if (now - instance.getLastUsedAt() > ttlMs) {
+        instance.cleanup();
+        this.instances.delete(consentScope);
       }
-      instance.cleanup();
-      this.instances.delete(consentScope);
-    }
+    });
   }
 
   public static getInstance(consentScope: string): OpenFinanceTokenManager {

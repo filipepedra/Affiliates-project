@@ -1,4 +1,4 @@
-﻿<proposed_plan>
+<proposed_plan>
 
 # Plano: TTL no OpenFinanceTokenManager + Ajustes Inngest para 300s
 

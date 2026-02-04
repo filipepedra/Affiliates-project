@@ -1,18 +1,8 @@
-﻿import * as Sentry from "@sentry/nextjs";
+import * as Sentry from "@sentry/nextjs";
 import { inngest } from "../client";
 import { prisma } from "@/lib/prisma";
 import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
-
-const parsePositiveIntEnv = (
-  rawValue: string | undefined,
-  fallback: number
-): number => {
-  const parsed = Number.parseInt(rawValue ?? "", 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    return fallback;
-  }
-  return parsed;
-};
+import { parsePositiveIntEnv } from "@/lib/env-utils";
 
 const CHUNK_SIZE = parsePositiveIntEnv(
   process.env.CATEGORIZATION_CHUNK_SIZE,
@@ -26,9 +16,9 @@ const CONCURRENT_LIMIT = parsePositiveIntEnv(
   process.env.CATEGORIZATION_CONCURRENT_LIMIT,
   1
 );
-const FANOUT_LIMIT = 200; // MÃ¡ximo de transaÃ§Ãµes buscadas por fanout
+const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
-export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execuÃ§Ã£o
+export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execução
 export const MAX_CHUNK_RETRIES = 2;
 
 export interface FanoutRecord {
@@ -162,12 +152,12 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
     });
 
     console.log(
-      `ðŸ“¦ Fanout: fetched ${fetchedUncategorized.length} uncategorized transactions for user ${userId}${cursorId ? ` (cursorId=${cursorId})` : ""} and enqueuing ${fanoutPlan.enqueuedCount}`
+      `📦 Fanout: fetched ${fetchedUncategorized.length} uncategorized transactions for user ${userId}${cursorId ? ` (cursorId=${cursorId})` : ""} and enqueuing ${fanoutPlan.enqueuedCount}`
     );
 
     if (fanoutPlan.enqueuedCount === 0) {
       console.log(
-        `âœ… Todas as transaÃ§Ãµes jÃ¡ foram categorizadas para usuÃ¡rio ${userId}`
+        `✅ Todas as transações já foram categorizadas para usuário ${userId}`
       );
       return { enqueued: 0, hasMore: false };
     }
@@ -195,7 +185,7 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
     });
 
     console.log(
-      `ðŸš€ Fanout: enqueued ${fanoutPlan.chunks.length} chunks (${fanoutPlan.transactionIds.length} transactions) for user ${userId}`
+      `🚀 Fanout: enqueued ${fanoutPlan.chunks.length} chunks (${fanoutPlan.transactionIds.length} transactions) for user ${userId}`
     );
 
     const shouldEnqueueNextPage = shouldEnqueueNextFanoutPage({
@@ -218,7 +208,7 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
       });
     } else if (fanoutPlan.hasMore && fanoutPlan.nextCursorId) {
       console.warn(
-        `Fanout pagination cap reached for user ${userId} (page=${currentPage}, max=${MAX_FANOUT_PAGES}).`
+        `⚠️ Fanout pagination cap reached for user ${userId} (page=${currentPage}, max=${MAX_FANOUT_PAGES}).`
       );
     }
 
@@ -235,7 +225,7 @@ export async function categorizeChunkBody(
 ): Promise<CategorizeChunkResult> {
   if (!transactionIds?.length) {
     console.log(
-      `Chunk vazio recebido para usuÃ¡rio ${userId}; nada para categorizar.`
+      `Chunk vazio recebido para usuário ${userId}; nada para categorizar.`
     );
     return {
       categorized: 0,
@@ -246,7 +236,7 @@ export async function categorizeChunkBody(
     };
   }
 
-  // Buscar transaÃ§Ãµes especÃ­ficas do chunk (evita duplicidade entre chunks)
+  // Buscar transações específicas do chunk (evita duplicidade entre chunks)
   const uncategorized = await deps.prisma.unifiedTransactions.findMany({
     where: {
       userId,
@@ -260,7 +250,7 @@ export async function categorizeChunkBody(
 
   if (uncategorized.length === 0) {
     console.log(
-      `âœ… Nenhuma transaÃ§Ã£o pendente no chunk para usuÃ¡rio ${userId}`
+      `✅ Nenhuma transação pendente no chunk para usuário ${userId}`
     );
     return {
       categorized: 0,
@@ -272,13 +262,13 @@ export async function categorizeChunkBody(
   }
 
   console.log(
-    `ðŸ·ï¸ Categorizando ${uncategorized.length} transaÃ§Ãµes (chunk) para usuÃ¡rio ${userId}...`
+    `🏷️ Categorizando ${uncategorized.length} transações (chunk) para usuário ${userId}...`
   );
 
-  // Log IDs das transaÃ§Ãµes sendo processadas para diagnÃ³stico
+  // Log IDs das transações sendo processadas para diagnóstico
   const chunkTransactionIds = uncategorized.map(tx => tx.transactionId);
   console.log(
-    `ðŸ“‹ IDs das transaÃ§Ãµes neste chunk: ${chunkTransactionIds
+    `📋 IDs das transações neste chunk: ${chunkTransactionIds
       .slice(0, 5)
       .join(
         ", "
@@ -314,7 +304,7 @@ export async function categorizeChunkBody(
       }
       updatesByCategory.get(category)!.push(tx.transactionId);
     } else {
-      // Registrar transaÃ§Ãµes que nÃ£o foram categorizadas
+      // Registrar transações que não foram categorizadas
       const wasProcessed = processedTransactionIds.has(tx.transactionId);
       const reason =
         !wasProcessed && timeBudgetExceeded
@@ -335,7 +325,7 @@ export async function categorizeChunkBody(
     }
   });
 
-  // Processar updates em batch, limitando a simultaneidade para evitar pico de conexÃµes
+  // Processar updates em batch, limitando a simultaneidade para evitar pico de conexões
   const CATEGORY_UPDATE_CONCURRENCY = 3;
   const categories = Array.from(updatesByCategory.entries());
   let updated = 0;
@@ -353,31 +343,31 @@ export async function categorizeChunkBody(
         })
       )
     );
-    // Atualiza o contador de forma segura apÃ³s o batch ser concluÃ­do
+    // Atualiza o contador de forma segura após o batch ser concluído
     updated += batch.reduce((acc, [, ids]) => acc + ids.length, 0);
   }
 
-  console.log(`âœ… ${updated} transactions categorized in this chunk`);
+  console.log(`✅ ${updated} transactions categorized in this chunk`);
 
-  // Log transaÃ§Ãµes que nÃ£o foram categorizadas para diagnÃ³stico
+  // Log transações que não foram categorizadas para diagnóstico
   if (uncategorizedInChunk.length > 0) {
     const reasonSummary = Array.from(failureReasonCounts.entries())
       .map(([reason, count]) => `${reason}=${count}`)
       .join(", ");
     console.log(
-      `${uncategorizedInChunk.length} transaÃ§Ãµes nÃ£o foram categorizadas neste chunk (${reasonSummary}): ${uncategorizedInChunk
+      `${uncategorizedInChunk.length} transações não foram categorizadas neste chunk (${reasonSummary}): ${uncategorizedInChunk
         .slice(0, 5)
         .join(
           ", "
         )}${uncategorizedInChunk.length > 5 ? `... (+${uncategorizedInChunk.length - 5} mais)` : ""}`
     );
     failureReasonSamples.forEach((samples, reason) => {
-      console.log(`   â†³ ${reason} sample: ${samples.join(", ")}`);
+      console.log(`   ↳ ${reason} sample: ${samples.join(", ")}`);
     });
   }
   // ==============================================================================
 
-  // Verificar se ainda hÃ¡ mais transaÃ§Ãµes para processar (sem usar count)
+  // Verificar se ainda há mais transações para processar (sem usar count)
   return {
     categorized: updated,
     hasMore: false,
@@ -414,11 +404,11 @@ export async function handleChunkRetries(
       retryCount: nextRetry,
     });
     console.log(
-      `ðŸ” Reenqueued ${remainingIds.length} remaining transactions for user ${userId} (retry ${nextRetry}/${MAX_CHUNK_RETRIES}, backoff ${backoffSeconds}s)`
+      `🔁 Reenqueued ${remainingIds.length} remaining transactions for user ${userId} (retry ${nextRetry}/${MAX_CHUNK_RETRIES}, backoff ${backoffSeconds}s)`
     );
   } else {
     console.warn(
-      `ðŸ›‘ Skipping ${remainingIds.length} remaining transactions for user ${userId} after ${MAX_CHUNK_RETRIES} retries`
+      `🛑 Skipping ${remainingIds.length} remaining transactions for user ${userId} after ${MAX_CHUNK_RETRIES} retries`
     );
   }
 }
@@ -429,7 +419,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
     name: "Categorization Chunk Worker",
     retries: 3,
     concurrency: {
-      limit: 4, // Processar atÃ© 4 chunks por usuÃ¡rio simultaneamente
+      limit: 4, // Processar até 4 chunks por usuário simultaneamente
       key: "event.data.userId",
     },
   },

@@ -11,21 +11,11 @@
  * - Scripts
  */
 import type { ZodTypeAny } from "zod";
+import { parsePositiveIntEnv } from "@/lib/env-utils";
 import type { CategorizationSchemaName } from "./llm-schemas";
 
 type CallLLMOptions = {
   schemaName?: CategorizationSchemaName;
-};
-
-const parsePositiveIntEnv = (
-  rawValue: string | undefined,
-  fallback: number
-): number => {
-  const parsed = Number.parseInt(rawValue ?? "", 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    return fallback;
-  }
-  return parsed;
 };
 
 const buildTimeoutError = (timeoutMs: number) => {

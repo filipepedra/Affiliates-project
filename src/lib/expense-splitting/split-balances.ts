@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   GroupMemberUser,
   TransactionSplit,
 } from "@/lib/expense-splitting/types";
