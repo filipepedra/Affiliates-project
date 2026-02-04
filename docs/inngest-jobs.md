@@ -126,7 +126,7 @@ Arquivo: `src/inngest/functions/categorize-transactions.ts`
 - `CATEGORIZATION_CHUNK_SIZE=5`
 - `CATEGORIZATION_TIME_BUDGET_MS=200000`
 - `CATEGORIZATION_CONCURRENT_LIMIT=1`
-- `CATEGORIZATION_HARD_TIMEOUT_MS=40000`
+- `CATEGORIZATION_HARD_TIMEOUT_MS=120000`
 - `OPEN_FINANCE_TOKEN_MANAGER_TTL_MS=3600000`
 
 ### Batching interno da categorização
@@ -142,7 +142,7 @@ Arquivo: `src/lib/transactions/categorization/transaction-categorization-with-ca
 
 Arquivo: `src/lib/transactions/categorization/llm-caller.ts`
 
-- `HARD_TIMEOUT_MS = 40000` (40s por chamada LLM)
+- `HARD_TIMEOUT_MS = 120000` (120s por chamada LLM)
 
 ### Timeout do endpoint Inngest (Vercel)
 

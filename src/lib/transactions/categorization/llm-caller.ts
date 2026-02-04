@@ -63,7 +63,7 @@ export async function callLLM(
 ): Promise<string> {
   const HARD_TIMEOUT_MS = parsePositiveIntEnv(
     process.env.CATEGORIZATION_HARD_TIMEOUT_MS,
-    40000
+    120000
   );
 
   try {
