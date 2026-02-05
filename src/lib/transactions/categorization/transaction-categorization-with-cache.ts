@@ -521,7 +521,8 @@ export async function categorizeTransactionsBatch(
               category: category,
             };
           } catch (error) {
-            const captured = error instanceof Error ? error : new Error(String(error));
+            const captured =
+              error instanceof Error ? error : new Error(String(error));
             if (
               throwOnLLMError &&
               (captured instanceof LLMCategorizationError ||

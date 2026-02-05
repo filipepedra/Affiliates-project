@@ -314,14 +314,13 @@ export async function categorizeChunkBody(
         // Registrar transações que não foram categorizadas
         const wasProcessed = processedTransactionIds.has(tx.transactionId);
         const hasRetryableError = failedTransactionIds.has(tx.transactionId);
-        const reason =
-          hasRetryableError
-            ? "llm_retryable_error"
-            : !wasProcessed && timeBudgetExceeded
-              ? "time_budget_exceeded"
-              : wasProcessed
-                ? "no_category"
-                : "not_processed";
+        const reason = hasRetryableError
+          ? "llm_retryable_error"
+          : !wasProcessed && timeBudgetExceeded
+            ? "time_budget_exceeded"
+            : wasProcessed
+              ? "no_category"
+              : "not_processed";
         failureReasonCounts.set(
           reason,
           (failureReasonCounts.get(reason) ?? 0) + 1
