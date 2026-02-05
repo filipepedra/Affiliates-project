@@ -111,6 +111,16 @@ jest.mock("./credit-card-transaction-categorization", () => ({
 const { __store } = jest.requireMock("@prisma/client") as {
   __store: CacheKeyRecord[];
 };
+const { creditCardTransactionCategorization } = jest.requireMock(
+  "./credit-card-transaction-categorization"
+) as {
+  creditCardTransactionCategorization: jest.Mock;
+};
+const { accountTransactionCategorization } = jest.requireMock(
+  "./account-transaction-categorization"
+) as {
+  accountTransactionCategorization: jest.Mock;
+};
 
 // Import after mocks
 import { categorizeTransactionsBatch } from "./transaction-categorization-with-cache";
@@ -158,5 +168,59 @@ describe("transaction-categorization-with-cache", () => {
     expect(fourPart).toBeTruthy();
     expect(threePart?.transactionName).toBe("PADARIA");
     expect(fourPart?.transactionName).toBe("PADARIA");
+  });
+
+  it("collects retryable LLM errors when throwOnLLMError is enabled", async () => {
+    creditCardTransactionCategorization.mockResolvedValueOnce({
+      status: "error",
+      error: new Error("LLM down"),
+      reason: "unexpected_error",
+    });
+
+    const now = new Date();
+    const transactions = [
+      {
+        transactionId: "tx-llm-1",
+        transactionName: "TEST STORE",
+        amount: 123,
+        transactionDateTime: now,
+        creditDebitType: "DEBITO",
+        sourceType: "credit_card",
+        payeeMcc: null,
+      },
+    ];
+
+    const result = await categorizeTransactionsBatch(transactions, {
+      throwOnLLMError: true,
+    });
+
+    expect(result.meta?.failedTransactionIds).toEqual(["tx-llm-1"]);
+  });
+
+  it("does not throw for non-retryable LLM errors", async () => {
+    accountTransactionCategorization.mockResolvedValueOnce({
+      status: "error",
+      error: new Error("Invalid credit/debit type"),
+      reason: "unsupported_credit_debit_type",
+    });
+
+    const now = new Date();
+    const transactions = [
+      {
+        transactionId: "tx-llm-2",
+        transactionName: "TEST ACCOUNT",
+        amount: 50,
+        transactionDateTime: now,
+        creditDebitType: "UNKNOWN",
+        sourceType: "account",
+        partieCnpjCpf: null,
+      },
+    ];
+
+    const result = await categorizeTransactionsBatch(transactions, {
+      throwOnLLMError: true,
+    });
+
+    expect(result.meta?.failedTransactionIds).toEqual([]);
   });
 });

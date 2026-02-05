@@ -11,9 +11,52 @@ import {
   CATEGORIZATION_EVENTS,
   CATEGORIZATION_EVENT_PROPERTIES,
 } from "@/lib/analytics/categorization-events";
+import { LLMCategorizationError } from "@/lib/errors/llm-categorization-error";
 
 const isProduction = process.env.NODE_ENV === "production";
 const posthog = isProduction ? PostHogClient() : null;
+const NON_RETRYABLE_LLM_REASONS = new Set([
+  "unsupported_credit_debit_type",
+  "missing_summary",
+  "missing_classification",
+]);
+const NON_RETRYABLE_MESSAGE_PATTERNS = [
+  /status 400\b/i,
+  /status 401\b/i,
+  /status 403\b/i,
+  /invalid api key/i,
+  /api key/i,
+];
+const RETRYABLE_MESSAGE_PATTERNS = [
+  /status 429\b/i,
+  /rate limit/i,
+  /status 5\d\d\b/i,
+];
+
+const isRetryableLLMError = (reason: string, error?: Error): boolean => {
+  if (NON_RETRYABLE_LLM_REASONS.has(reason)) {
+    return false;
+  }
+
+  if (!error) {
+    return true;
+  }
+
+  if (error.name === "LLMTimeoutError") {
+    return true;
+  }
+
+  const message = error.message ?? "";
+  if (NON_RETRYABLE_MESSAGE_PATTERNS.some(pattern => pattern.test(message))) {
+    return false;
+  }
+
+  if (RETRYABLE_MESSAGE_PATTERNS.some(pattern => pattern.test(message))) {
+    return true;
+  }
+
+  return true;
+};
 
 /**
  * Opções de categorização
@@ -23,6 +66,7 @@ export interface CategorizationOptions {
   timeBudgetMs?: number; // Limite de tempo para processar o lote (em ms)
   batchSize?: number; // Tamanho do batch para lookup em cache
   concurrentLimit?: number; // Máximo de transações processadas simultaneamente
+  throwOnLLMError?: boolean; // Se true, captura erros retryable da LLM para reenqueue (uso no Inngest)
 }
 
 /**
@@ -46,6 +90,7 @@ export interface CategorizationResult {
   meta?: {
     timeBudgetExceeded: boolean;
     processedTransactionIds: string[];
+    failedTransactionIds?: string[];
   };
 }
 
@@ -143,7 +188,8 @@ export async function categorizeTransaction(
   tx: CategorizableTransaction,
   verbose = false,
   cacheMap?: Map<string, string>,
-  stats?: CategorizationStatsState
+  stats?: CategorizationStatsState,
+  throwOnLLMError = false
 ): Promise<string | null> {
   if (stats) {
     stats.processed++;
@@ -252,11 +298,30 @@ export async function categorizeTransaction(
       event: CATEGORIZATION_EVENTS.failed,
       properties: {
         [CATEGORIZATION_EVENT_PROPERTIES.sourceType]: tx.sourceType,
-        [CATEGORIZATION_EVENT_PROPERTIES.creditDebitType]:
-          tx.creditDebitType,
+        [CATEGORIZATION_EVENT_PROPERTIES.creditDebitType]: tx.creditDebitType,
         [CATEGORIZATION_EVENT_PROPERTIES.reason]: result.reason,
       },
     });
+  }
+
+  if (result?.status === "error" && throwOnLLMError) {
+    const retryable = isRetryableLLMError(result.reason, result.error);
+    if (retryable) {
+      console.error(
+        `LLM categorization failed for transaction ${tx.transactionId} (${result.reason}); marking for retry.`
+      );
+      throw new LLMCategorizationError(
+        `LLM categorization failed (${result.reason})`,
+        {
+          originalError: result.error,
+          reason: result.reason,
+          retryable,
+        }
+      );
+    }
+    console.warn(
+      `LLM categorization failed for transaction ${tx.transactionId} (${result.reason}); not retrying.`
+    );
   }
 
   const category =
@@ -297,7 +362,7 @@ export async function categorizeTransactionsBatch(
   transactions: CategorizableTransaction[],
   options: CategorizationOptions = {}
 ): Promise<CategorizationResult> {
-  const { verbose = false, timeBudgetMs } = options;
+  const { verbose = false, timeBudgetMs, throwOnLLMError = false } = options;
   const envBatchSize = Number.parseInt(
     process.env.CATEGORIZATION_BATCH_SIZE ?? "",
     10
@@ -307,8 +372,7 @@ export async function categorizeTransactionsBatch(
     10
   );
   const BATCH_SIZE =
-    options.batchSize ??
-    (Number.isFinite(envBatchSize) ? envBatchSize : 400);
+    options.batchSize ?? (Number.isFinite(envBatchSize) ? envBatchSize : 400);
   const CONCURRENT_LIMIT =
     options.concurrentLimit ??
     (Number.isFinite(envConcurrentLimit) ? envConcurrentLimit : 1);
@@ -316,6 +380,7 @@ export async function categorizeTransactionsBatch(
   const resolvedConcurrentLimit = Math.max(1, CONCURRENT_LIMIT);
   const categoryMap = new Map<string, string | null>();
   const processedTransactionIds: string[] = [];
+  const failedTransactionIds: string[] = [];
   const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
 
   // Inicializar estatísticas (por execução)
@@ -399,9 +464,7 @@ export async function categorizeTransactionsBatch(
     }
     const batch = transactions.slice(i, i + resolvedBatchSize);
     const batchNumber = Math.floor(i / resolvedBatchSize) + 1;
-    const totalBatches = Math.ceil(
-      transactions.length / resolvedBatchSize
-    );
+    const totalBatches = Math.ceil(transactions.length / resolvedBatchSize);
 
     // ========== VERBOSE LOG: Cabeçalho do lote ==========
     if (verbose) {
@@ -421,40 +484,64 @@ export async function categorizeTransactionsBatch(
       const chunk = batch.slice(j, j + resolvedConcurrentLimit);
       const chunkResults = await Promise.all(
         chunk.map(async tx => {
-          const category = await categorizeTransaction(
-            tx,
-            verbose,
-            cacheMap,
-            stats
-          );
-          processedTransactionIds.push(tx.transactionId);
-          const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(tx.partieCnpjCpf);
-
-          // Se categoria foi encontrada e não está no cache, adicionar para salvar em batch
-          if (category) {
-            const cacheKey = buildCategoryKey(
-              tx.transactionName,
-              tx.sourceType,
-              tx.creditDebitType,
-              tx.partieCnpjCpf
+          try {
+            const category = await categorizeTransaction(
+              tx,
+              verbose,
+              cacheMap,
+              stats,
+              throwOnLLMError
             );
-            if (!cacheMap.has(cacheKey)) {
-              newCacheEntries.push({
-                transactionName: tx.transactionName,
-                sourceType: tx.sourceType,
-                creditDebitType: tx.creditDebitType,
-                category: category,
-                partieCnpjCpf: partieCnpjCpfKey,
-              });
-              // Adicionar ao cacheMap para evitar duplicatas
-              cacheMap.set(cacheKey, category);
-            }
-          }
+            processedTransactionIds.push(tx.transactionId);
+            const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(tx.partieCnpjCpf);
 
-          return {
-            id: tx.transactionId,
-            category: category,
-          };
+            // Se categoria foi encontrada e não está no cache, adicionar para salvar em batch
+            if (category) {
+              const cacheKey = buildCategoryKey(
+                tx.transactionName,
+                tx.sourceType,
+                tx.creditDebitType,
+                tx.partieCnpjCpf
+              );
+              if (!cacheMap.has(cacheKey)) {
+                newCacheEntries.push({
+                  transactionName: tx.transactionName,
+                  sourceType: tx.sourceType,
+                  creditDebitType: tx.creditDebitType,
+                  category: category,
+                  partieCnpjCpf: partieCnpjCpfKey,
+                });
+                // Adicionar ao cacheMap para evitar duplicatas
+                cacheMap.set(cacheKey, category);
+              }
+            }
+
+            return {
+              id: tx.transactionId,
+              category: category,
+            };
+          } catch (error) {
+            const captured =
+              error instanceof Error ? error : new Error(String(error));
+            if (
+              throwOnLLMError &&
+              (captured instanceof LLMCategorizationError ||
+                captured.name === "LLMCategorizationError")
+            ) {
+              const retryable =
+                captured instanceof LLMCategorizationError
+                  ? captured.retryable
+                  : true;
+              if (retryable) {
+                failedTransactionIds.push(tx.transactionId);
+                return {
+                  id: tx.transactionId,
+                  category: null,
+                };
+              }
+            }
+            throw captured;
+          }
         })
       );
       chunkResults.forEach(r => categoryMap.set(r.id, r.category));
@@ -561,6 +648,9 @@ export async function categorizeTransactionsBatch(
     meta: {
       timeBudgetExceeded,
       processedTransactionIds,
+      failedTransactionIds: failedTransactionIds.length
+        ? Array.from(new Set(failedTransactionIds))
+        : [],
     },
   };
 }
