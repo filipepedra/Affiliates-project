@@ -7,37 +7,12 @@ import type {
   CategorizationOutcome,
 } from "../types";
 import { parseJsonResponse } from "./llm-json";
+import { buildResponseDiagnostics } from "./response-diagnostics";
 import creditCardDebitCategoriesExamples from "@/data/credit_card_debit_categories_examples.json";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 
 type CategorizationErrorContext = {
   response?: string;
-};
-
-const RESPONSE_PREVIEW_MAX_CHARS = 200;
-
-const buildResponsePreview = (response: string): string => {
-  return response
-    .replace(/\s+/g, " ")
-    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[EMAIL]")
-    .replace(
-      /\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?\d{4,5}[-.\s]?\d{4}\b/g,
-      "[PHONE]"
-    )
-    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[CPF]")
-    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/\d{4}-?\d{2}\b/g, "[CNPJ]")
-    .replace(/\d/g, "X")
-    .trim()
-    .slice(0, RESPONSE_PREVIEW_MAX_CHARS);
-};
-
-const buildResponseDiagnostics = (response: string) => {
-  return {
-    responseLength: response.length,
-    responsePreview: buildResponsePreview(response),
-    hasMarkdownCodeFence: /```/g.test(response),
-    hasCurlyQuotes: /[\u201C\u201D\u2018\u2019]/g.test(response),
-  };
 };
 
 function captureCardCategorizationError(
@@ -59,7 +34,7 @@ function captureCardCategorizationError(
   return capturedError;
 }
 
-const STRICT_JSON_FORMAT_RULES = `
+export const STRICT_JSON_FORMAT_RULES = `
 STRICT JSON FORMAT RULES:
 - Reply with ONE valid JSON object only (nothing before/after).
 - Use ASCII double quotes (") only. No curly quotes.
@@ -117,7 +92,7 @@ EXEMPLOS CONTRASTIVOS:
 - "Smiles * Ubercredit" → known (produto: créditos Uber - precedência sobre plataforma Smiles)
 
 2) Depois, escreva explicações curtas para cada fator: name, mcc, time, amount.
-3) Não use markdown, não inclua texto fora do JSON e não chame ferramentas externas.
+3) Não chame ferramentas externas. Siga estritamente as STRICT JSON FORMAT RULES abaixo.
 
 ${STRICT_JSON_FORMAT_RULES}
 - Nao use quebras de linha dentro de strings. Se precisar, use \\n.

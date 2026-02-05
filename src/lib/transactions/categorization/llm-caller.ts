@@ -13,12 +13,11 @@
 import type { ZodTypeAny } from "zod";
 import { parsePositiveIntEnv } from "@/lib/env-utils";
 import type { CategorizationSchemaName } from "./llm-schemas";
+import { buildResponsePreview } from "./response-diagnostics";
 
 type CallLLMOptions = {
   schemaName?: CategorizationSchemaName;
 };
-
-const RESPONSE_PREVIEW_MAX_CHARS = 240;
 
 const buildTimeoutError = (timeoutMs: number) => {
   const seconds = timeoutMs / 1000;
@@ -33,25 +32,6 @@ const buildTimeoutError = (timeoutMs: number) => {
     error as Error & { timeoutMs?: number; timeoutSeconds?: number }
   ).timeoutSeconds = seconds;
   return error;
-};
-
-const buildResponsePreview = (
-  response: string,
-  maxChars = RESPONSE_PREVIEW_MAX_CHARS
-): string => {
-  const condensed = response
-    .replace(/\s+/g, " ")
-    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[EMAIL]")
-    .replace(
-      /\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?\d{4,5}[-.\s]?\d{4}\b/g,
-      "[PHONE]"
-    )
-    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[CPF]")
-    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, "[CNPJ]")
-    .replace(/\d/g, "X")
-    .trim();
-
-  return condensed.slice(0, maxChars);
 };
 
 const shouldLogStructuredPreview =

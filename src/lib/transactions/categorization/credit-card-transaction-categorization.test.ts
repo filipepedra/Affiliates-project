@@ -4,6 +4,7 @@ import {
   creditCardDebitClassifierGeneric,
   creditCardDebitClassifierIfood,
   creditCardDebitIdentifier,
+  STRICT_JSON_FORMAT_RULES,
 } from "./credit-card-transaction-categorization";
 import { callLLM } from "./llm-caller";
 import * as Sentry from "@sentry/nextjs";
@@ -54,9 +55,7 @@ describe("creditCardDebitIdentifier", () => {
     });
 
     const prompt = mockCallLLM.mock.calls[0][0] as string;
-    expect(prompt).toContain("STRICT JSON FORMAT RULES");
-    expect(prompt).toContain("No curly quotes");
-    expect(prompt).toContain("No JavaScript comments");
+    expect(prompt).toContain(STRICT_JSON_FORMAT_RULES);
   });
 
   test("captures diagnostics when JSON parsing fails", async () => {
@@ -94,6 +93,21 @@ describe("creditCardDebitIdentifier", () => {
     );
     expect(typeof extras.responsePreview).toBe("string");
   });
+
+  test("rejects JSON responses with JavaScript comments", async () => {
+    const badResponse = '{"knowledge_level": "known" /* comment */}';
+    mockCallLLM.mockResolvedValue(badResponse);
+
+    await expect(
+      creditCardDebitIdentifier(
+        "Test Merchant",
+        10,
+        "2024-10-01T10:00:00Z",
+        1234,
+        "DEBITO"
+      )
+    ).rejects.toThrow("CreditCardDebitIdentifier parse failed");
+  });
 });
 
 describe("classifier prompts", () => {
@@ -103,9 +117,7 @@ describe("classifier prompts", () => {
     const apple = creditCardDebitClassifierApple("summary");
 
     for (const prompt of [generic, ifood, apple]) {
-      expect(prompt).toContain("STRICT JSON FORMAT RULES");
-      expect(prompt).toContain("No curly quotes");
-      expect(prompt).toContain("No JavaScript comments");
+      expect(prompt).toContain(STRICT_JSON_FORMAT_RULES);
     }
   });
 });
