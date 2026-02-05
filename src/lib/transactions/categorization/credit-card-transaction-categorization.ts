@@ -7,10 +7,19 @@ import type {
   CategorizationOutcome,
 } from "../types";
 import { parseJsonResponse } from "./llm-json";
+import { buildResponseDiagnostics } from "./response-diagnostics";
 import creditCardDebitCategoriesExamples from "@/data/credit_card_debit_categories_examples.json";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 
-function captureCardCategorizationError(error: unknown, stage: string): Error {
+type CategorizationErrorContext = {
+  response?: string;
+};
+
+function captureCardCategorizationError(
+  error: unknown,
+  stage: string,
+  context: CategorizationErrorContext = {}
+): Error {
   const capturedError =
     error instanceof Error ? error : new Error(String(error));
   Sentry.captureException(capturedError, {
@@ -18,9 +27,21 @@ function captureCardCategorizationError(error: unknown, stage: string): Error {
       "categorization.scope": "credit_card",
       "categorization.stage": stage,
     },
+    extras: context.response
+      ? buildResponseDiagnostics(context.response)
+      : undefined,
   });
   return capturedError;
 }
+
+export const STRICT_JSON_FORMAT_RULES = `
+STRICT JSON FORMAT RULES:
+- Reply with ONE valid JSON object only (nothing before/after).
+- Use ASCII double quotes (") only. No curly quotes.
+- All keys MUST be quoted with double quotes.
+- No JavaScript comments or trailing comments.
+- Do not wrap the JSON in markdown or code fences.
+`;
 
 /**
  * Credit Card Debit Identifier
@@ -71,7 +92,10 @@ EXEMPLOS CONTRASTIVOS:
 - "Smiles * Ubercredit" → known (produto: créditos Uber - precedência sobre plataforma Smiles)
 
 2) Depois, escreva explicações curtas para cada fator: name, mcc, time, amount.
-3) Não use JSON de identificação, não chame ferramentas externas.
+3) Não chame ferramentas externas. Siga estritamente as STRICT JSON FORMAT RULES abaixo.
+
+${STRICT_JSON_FORMAT_RULES}
+- Nao use quebras de linha dentro de strings. Se precisar, use \\n.
 
 Política de decisão para construir o summary:
 - Decisão ÚNICA obrigatória: o summary deve conter uma decisão única, sem usar "ou". Não escreva disjunções.
@@ -133,7 +157,8 @@ TRANSAÇÃO:
     console.error("Response that failed to parse:", response);
     const error = captureCardCategorizationError(
       new Error("CreditCardDebitIdentifier parse failed"),
-      "creditCardDebitIdentifier.parse"
+      "creditCardDebitIdentifier.parse",
+      { response }
     );
 
     throw error;
@@ -220,6 +245,8 @@ REGRAS ESPECIAIS PARA IFOOD:
 - Se a identificação menciona "iFood" ou "Ifd", NUNCA retorne "ABSTAIN"
 - Se não conseguir determinar o tipo específico, use "Delivery de comida"
 
+${STRICT_JSON_FORMAT_RULES}
+
 Analise esta transação e retorne APENAS um JSON válido no formato:
 {"categoryName": "categoria_exata_da_lista", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
 
@@ -299,6 +326,8 @@ REGRAS ESPECIAIS PARA IFD:
 - Cafeterias, restaurantes, bares, lanchonetes no iFood = "Delivery de comida" (não "Restaurantes e bares")
 - Qualquer estabelecimento de comida no iFood = "Delivery de comida"
 
+${STRICT_JSON_FORMAT_RULES}
+
 Analise esta transação e retorne APENAS um JSON válido no formato:
 {"categoryName": "categoria_exata_da_lista", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
 
@@ -358,6 +387,8 @@ EXEMPLOS DE MAPEAMENTO PARA APPLE:
    → Categoria: "Sem categoria"
    → Motivo: Serviço técnico/suporte
 
+${STRICT_JSON_FORMAT_RULES}
+
 Analise esta transação e retorne APENAS um JSON válido no formato:
 {"categoryName": "categoria_exata_da_lista", "confidence": 0.0_a_1.0, "reasons": ["motivo1", "motivo2", "motivo3"]}
 
@@ -406,7 +437,8 @@ export async function creditCardDebitClassifier(
       console.error("Response that failed to parse:", response);
       const captured = captureCardCategorizationError(
         parseError,
-        "creditCardDebitClassifier.parse"
+        "creditCardDebitClassifier.parse",
+        { response }
       );
       throw captured;
     }
