@@ -18,7 +18,7 @@ Load a plan from Github Issues and execute it
 - Help evolve the plan to better reflect reality as work progresses.
 - Use the update_plan tool to track execution and testing. 
 - Be specific when setting the plan steps in update_plan tool so the user understands what you are doing.
-- After completing each step, mark it as done in update_plan tool
+- After completing each step, mark it as done in update_plan tool.
 
 ## Instructions
 
