@@ -1,10 +1,14 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
+import { getHttpsImageUrlOrNull } from "@/lib/user-image-url";
 import { monthStartDaySchema } from "@/lib/validations/user";
 
 export const dynamic = "force-dynamic";
+
+const IMAGE_URL_SYNC_TTL_DAYS = 7;
+const SYNC_TTL_MS = IMAGE_URL_SYNC_TTL_DAYS * 24 * 60 * 60 * 1000;
 
 export async function GET() {
   try {
@@ -14,7 +18,7 @@ export async function GET() {
       return new NextResponse("Não autorizado", { status: 401 });
     }
 
-    const user = await prisma.user.findUnique({
+    let user = await prisma.user.findUnique({
       where: {
         clerkId: userId,
       },
@@ -22,6 +26,33 @@ export async function GET() {
 
     if (!user) {
       return new NextResponse("Usuário não encontrado", { status: 404 });
+    }
+
+    const shouldSyncImage =
+      !user.imageUrlSyncedAt ||
+      Date.now() - user.imageUrlSyncedAt.getTime() > SYNC_TTL_MS;
+
+    if (shouldSyncImage) {
+      try {
+        const clerkUser = await clerkClient.users.getUser(userId);
+        const imageUrl = getHttpsImageUrlOrNull(clerkUser.imageUrl);
+
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            imageUrl,
+            imageUrlSyncedAt: new Date(),
+          },
+        });
+      } catch (error) {
+        console.error(
+          "[USERS_GET_IMAGE_SYNC] Failed to sync imageUrl from Clerk",
+          {
+            userId: user.id,
+            error: error instanceof Error ? error.message : String(error),
+          }
+        );
+      }
     }
 
     return NextResponse.json(serializeUser(user));

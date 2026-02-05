@@ -2,6 +2,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
+import { getHttpsImageUrlOrNull } from "@/lib/user-image-url";
 import { optionalMonthStartDaySchema } from "@/lib/validations/user";
 
 export async function POST(request: Request) {
@@ -41,14 +42,13 @@ export async function POST(request: Request) {
       validatedMonthStartDay = validationResult.data;
     }
 
-    const imageUrl =
-      user.imageUrl && user.imageUrl.startsWith("https://")
-        ? user.imageUrl
-        : null;
+    const imageUrl = getHttpsImageUrlOrNull(user.imageUrl);
+    const imageUrlSyncedAt = imageUrl ? new Date() : null;
     const data = {
       email: user.emailAddresses[0].emailAddress,
       name: user.fullName,
       imageUrl,
+      imageUrlSyncedAt,
       cpf: cpf,
       ...(validatedMonthStartDay !== undefined && {
         monthStartDay: validatedMonthStartDay,
