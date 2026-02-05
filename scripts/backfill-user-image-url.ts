@@ -52,7 +52,11 @@ function buildOptions(args: string[]): ScriptOptions {
     dryRun: parseBooleanFlag(args, "dry-run", DEFAULT_OPTIONS.dryRun),
     limit: parseNumberFlag(args, "limit", DEFAULT_OPTIONS.limit),
     batch: parseNumberFlag(args, "batch", DEFAULT_OPTIONS.batch),
-    concurrency: parseNumberFlag(args, "concurrency", DEFAULT_OPTIONS.concurrency),
+    concurrency: parseNumberFlag(
+      args,
+      "concurrency",
+      DEFAULT_OPTIONS.concurrency
+    ),
     refreshMissingOnly: parseBooleanFlag(
       args,
       "refresh-missing-only",
@@ -97,12 +101,16 @@ async function main() {
   });
 
   let cursor: string | undefined;
+  let hasMore = true;
 
-  while (true) {
+  while (hasMore) {
     const remaining = options.limit > 0 ? options.limit - counts.scanned : null;
-    if (remaining !== null && remaining <= 0) break;
+    if (remaining !== null && remaining <= 0) {
+      break;
+    }
 
-    const take = remaining !== null ? Math.min(options.batch, remaining) : options.batch;
+    const take =
+      remaining !== null ? Math.min(options.batch, remaining) : options.batch;
     const whereClause = options.refreshMissingOnly
       ? { imageUrl: null }
       : undefined;
@@ -119,7 +127,10 @@ async function main() {
       },
     });
 
-    if (users.length === 0) break;
+    if (users.length === 0) {
+      hasMore = false;
+      break;
+    }
 
     await runWithConcurrency(users, options.concurrency, async user => {
       counts.scanned += 1;
