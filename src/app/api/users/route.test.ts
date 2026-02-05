@@ -14,6 +14,10 @@ jest.mock("@clerk/nextjs/server", () => ({
 }));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const IMAGE_URL_SYNC_TTL_DAYS = 7;
+const SYNC_TTL_MS = IMAGE_URL_SYNC_TTL_DAYS * DAY_MS;
+const FRESH_SYNC_OFFSET_MS = 2 * DAY_MS; // Within 7-day TTL.
+const STALE_SYNC_OFFSET_MS = SYNC_TTL_MS + 3 * DAY_MS; // Beyond 7-day TTL.
 const FIXED_NOW = new Date("2026-02-05T12:00:00Z");
 const TEST_WORKER_ID = process.env.JEST_WORKER_ID ?? "0";
 
@@ -64,7 +68,7 @@ describe("GET /api/users imageUrl sync", () => {
   it("returns user without syncing when imageUrl is fresh", async () => {
     const user = await createUser({
       imageUrl: "https://example.com/avatar.png",
-      imageUrlSyncedAt: new Date(FIXED_NOW.getTime() - 2 * DAY_MS),
+      imageUrlSyncedAt: new Date(FIXED_NOW.getTime() - FRESH_SYNC_OFFSET_MS),
     });
 
     (auth as jest.Mock).mockResolvedValue({ userId: user.clerkId });
@@ -104,7 +108,7 @@ describe("GET /api/users imageUrl sync", () => {
   it("syncs when imageUrl is stale", async () => {
     const user = await createUser({
       imageUrl: "https://example.com/old.png",
-      imageUrlSyncedAt: new Date(FIXED_NOW.getTime() - 10 * DAY_MS),
+      imageUrlSyncedAt: new Date(FIXED_NOW.getTime() - STALE_SYNC_OFFSET_MS),
     });
 
     (auth as jest.Mock).mockResolvedValue({ userId: user.clerkId });
@@ -129,7 +133,7 @@ describe("GET /api/users imageUrl sync", () => {
   it("does not sync when imageUrl is null but sync timestamp is fresh", async () => {
     const user = await createUser({
       imageUrl: null,
-      imageUrlSyncedAt: new Date(FIXED_NOW.getTime() - 2 * DAY_MS),
+      imageUrlSyncedAt: new Date(FIXED_NOW.getTime() - FRESH_SYNC_OFFSET_MS),
     });
 
     (auth as jest.Mock).mockResolvedValue({ userId: user.clerkId });
