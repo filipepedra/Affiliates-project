@@ -2,6 +2,7 @@ import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
+import { getHttpsImageUrlOrNull } from "@/lib/user-image-url";
 import { monthStartDaySchema } from "@/lib/validations/user";
 
 export const dynamic = "force-dynamic";
@@ -28,17 +29,13 @@ export async function GET() {
     }
 
     const shouldSyncImage =
-      !user.imageUrl ||
       !user.imageUrlSyncedAt ||
       Date.now() - user.imageUrlSyncedAt.getTime() > SYNC_TTL_MS;
 
     if (shouldSyncImage) {
       try {
         const clerkUser = await clerkClient.users.getUser(userId);
-        const imageUrl =
-          clerkUser.imageUrl && clerkUser.imageUrl.startsWith("https://")
-            ? clerkUser.imageUrl
-            : null;
+        const imageUrl = getHttpsImageUrlOrNull(clerkUser.imageUrl);
 
         user = await prisma.user.update({
           where: { id: user.id },

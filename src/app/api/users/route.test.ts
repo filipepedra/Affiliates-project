@@ -15,6 +15,7 @@ jest.mock("@clerk/nextjs/server", () => ({
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FIXED_NOW = new Date("2026-02-05T12:00:00Z");
+const TEST_WORKER_ID = process.env.JEST_WORKER_ID ?? "0";
 
 const createdUserIds: string[] = [];
 
@@ -22,11 +23,15 @@ async function createUser(overrides?: {
   imageUrl?: string | null;
   imageUrlSyncedAt?: Date | null;
 }) {
+  const sequence = createdUserIds.length + 1;
+  const suffix = `${TEST_WORKER_ID}_${sequence}`;
+  const cpfSuffix = sequence.toString().padStart(2, "0");
+
   const user = await prisma.user.create({
     data: {
-      clerkId: `clerk_${Date.now()}_${Math.random()}`,
-      email: `user-${Date.now()}-${Math.random()}@example.com`,
-      cpf: `000000000${Math.floor(Math.random() * 1000)}`,
+      clerkId: `clerk_test_${suffix}`,
+      email: `user-test-${suffix}@example.com`,
+      cpf: `000.000.000-${cpfSuffix}`,
       name: "Test User",
       imageUrl: overrides?.imageUrl ?? null,
       imageUrlSyncedAt: overrides?.imageUrlSyncedAt ?? null,
@@ -119,6 +124,23 @@ describe("GET /api/users imageUrl sync", () => {
     });
     expect(updatedUser?.imageUrl).toBe("https://example.com/new.png");
     expect(updatedUser?.imageUrlSyncedAt).toBeInstanceOf(Date);
+  });
+
+  it("does not sync when imageUrl is null but sync timestamp is fresh", async () => {
+    const user = await createUser({
+      imageUrl: null,
+      imageUrlSyncedAt: new Date(FIXED_NOW.getTime() - 2 * DAY_MS),
+    });
+
+    (auth as jest.Mock).mockResolvedValue({ userId: user.clerkId });
+
+    const response = await GET();
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.imageUrl).toBeNull();
+    expect(clerkClient.users.getUser).not.toHaveBeenCalled();
   });
 
   it("stores null when Clerk returns non-https imageUrl", async () => {

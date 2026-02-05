@@ -2,6 +2,7 @@ import "./load-env";
 
 import { clerkClient } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { getHttpsImageUrlOrNull } from "@/lib/user-image-url";
 
 type ScriptOptions = {
   dryRun: boolean;
@@ -63,10 +64,6 @@ function buildOptions(args: string[]): ScriptOptions {
       DEFAULT_OPTIONS.refreshMissingOnly
     ),
   };
-}
-
-function isHttpsImageUrl(imageUrl: string | null | undefined) {
-  return Boolean(imageUrl && imageUrl.startsWith("https://"));
 }
 
 async function runWithConcurrency<T>(
@@ -137,9 +134,7 @@ async function main() {
 
       try {
         const clerkUser = await clerkClient.users.getUser(user.clerkId);
-        const imageUrl = isHttpsImageUrl(clerkUser.imageUrl)
-          ? clerkUser.imageUrl
-          : null;
+        const imageUrl = getHttpsImageUrlOrNull(clerkUser.imageUrl);
 
         if (!options.dryRun) {
           await prisma.user.update({
