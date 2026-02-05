@@ -45,10 +45,13 @@ export async function GET() {
           },
         });
       } catch (error) {
-        console.error("[USERS_GET_IMAGE_SYNC] Failed to sync imageUrl from Clerk", {
-          userId: user.id,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        console.error(
+          "[USERS_GET_IMAGE_SYNC] Failed to sync imageUrl from Clerk",
+          {
+            userId: user.id,
+            error: error instanceof Error ? error.message : String(error),
+          }
+        );
       }
     }
 
