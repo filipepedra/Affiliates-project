@@ -414,6 +414,7 @@ model User {
   email                 String                  @unique
   name                  String?
   imageUrl              String?
+  imageUrlSyncedAt      DateTime?
   cpf                   String                  @unique
   accessLevel           AccessLevel             @default(USER)
   monthStartDay         Int                     @default(1)

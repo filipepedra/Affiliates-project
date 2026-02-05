@@ -45,10 +45,12 @@ export async function POST(request: Request) {
       user.imageUrl && user.imageUrl.startsWith("https://")
         ? user.imageUrl
         : null;
+    const imageUrlSyncedAt = imageUrl ? new Date() : null;
     const data = {
       email: user.emailAddresses[0].emailAddress,
       name: user.fullName,
       imageUrl,
+      imageUrlSyncedAt,
       cpf: cpf,
       ...(validatedMonthStartDay !== undefined && {
         monthStartDay: validatedMonthStartDay,
