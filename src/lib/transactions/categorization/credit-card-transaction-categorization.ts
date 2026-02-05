@@ -71,7 +71,12 @@ EXEMPLOS CONTRASTIVOS:
 - "Smiles * Ubercredit" → known (produto: créditos Uber - precedência sobre plataforma Smiles)
 
 2) Depois, escreva explicações curtas para cada fator: name, mcc, time, amount.
-3) Não use JSON de identificação, não chame ferramentas externas.
+3) Não use markdown, não inclua texto fora do JSON e não chame ferramentas externas.
+
+REGRAS RÍGIDAS DE FORMATO:
+- Responda com um ÚNICO objeto JSON válido (nada antes/depois).
+- Use apenas aspas duplas ASCII (").
+- Não use quebras de linha dentro de strings. Se precisar, use \\n.
 
 Política de decisão para construir o summary:
 - Decisão ÚNICA obrigatória: o summary deve conter uma decisão única, sem usar "ou". Não escreva disjunções.
