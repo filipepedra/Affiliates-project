@@ -11,6 +11,7 @@ import {
   syncAccountTransactions,
   syncCreditCardDetailsForUser,
   syncCreditCardBills,
+  reconcileCreditCardBillTransactions,
   syncCreditCardLimits,
   syncCreditCardTransactions,
   SyncedAccount,
@@ -43,6 +44,8 @@ export type SyncJobMeta = Prisma.JsonObject & {
   creditCardsSource?: "api" | "db_fallback";
   creditCardsTotalForWork?: number;
   billsSynced?: number;
+  billTransactionsReconciled?: number;
+  billPlaceholdersReconciled?: number;
   creditCardLimitsSynced?: number;
   creditCardLimitsFailed?: number;
   creditCardTransactionsSynced?: number;
@@ -356,10 +359,26 @@ export async function syncUserPipeline({
 
   await withStep(jobId, "bills", async () => {
     const billsResult = await syncCreditCardBills(creditCardsForWork);
+    const reconciliationResult = await reconcileCreditCardBillTransactions(
+      creditCardsForWork,
+      billsResult.newBillIdsByCard
+    );
     await updateJob(jobId, {
       message: `Bills synced: ${billsResult.synced}`,
       meta: { billsSynced: billsResult.synced },
     });
+    if (
+      reconciliationResult.reconciledBillIds > 0 ||
+      reconciliationResult.reconciledBillPlaceholders > 0
+    ) {
+      await updateJob(jobId, {
+        meta: {
+          billTransactionsReconciled: reconciliationResult.reconciledBillIds,
+          billPlaceholdersReconciled:
+            reconciliationResult.reconciledBillPlaceholders,
+        },
+      });
+    }
   });
 
   await withStep(jobId, "credit-cards-limits", async () => {

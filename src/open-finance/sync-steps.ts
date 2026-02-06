@@ -27,6 +27,10 @@ import {
   getLatestTransactionTimestampMs,
   shouldAdvanceCursor,
 } from "@/lib/sync-cursor";
+import {
+  reconcileCreditCardBillIds,
+  type BillIdCandidate,
+} from "@/open-finance/credit-card-bill-reconciliation";
 
 export type SyncedAccount = {
   accountId: string;
@@ -70,6 +74,20 @@ const CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED = [
 ] as const;
 
 const MAX_TRANSACTION_PAGES = 100;
+
+type BillIdReconciliationLogSource = "new_bills" | "card_transactions";
+
+type BillIdReconciliationLogPayload = {
+  event: "billId_reconciliation";
+  source: BillIdReconciliationLogSource;
+  reconciledBillIds: number;
+  reconciledBillPlaceholders: number;
+  creditCardAccountId?: string;
+};
+
+function logBillIdReconciliation(payload: BillIdReconciliationLogPayload) {
+  console.log(JSON.stringify(payload));
+}
 
 function startOfUtcDay(date: Date) {
   return new Date(
@@ -887,9 +905,16 @@ export async function syncCreditCardDetailsForUser(
 export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
   let synced = 0;
   let failed = 0;
+  const newBillIdsByCard = new Map<string, string[]>();
 
   for (const card of creditCards) {
     try {
+      const existingBills = await prisma.creditCardBill.findMany({
+        where: { creditCardAccountId: card.creditCardAccountId },
+        select: { billId: true },
+      });
+      const existingBillIds = new Set(existingBills.map(bill => bill.billId));
+
       const billsResp = await creditCardsApi.getBills(
         card.consentId,
         card.creditCardAccountId
@@ -918,6 +943,17 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
               isInstalment: bill.isInstalment,
             },
           });
+
+          if (!existingBillIds.has(bill.billId)) {
+            const current =
+              newBillIdsByCard.get(card.creditCardAccountId) ?? [];
+            if (!current.includes(bill.billId)) {
+              current.push(bill.billId);
+              newBillIdsByCard.set(card.creditCardAccountId, current);
+            }
+            existingBillIds.add(bill.billId);
+          }
+
           synced++;
         } catch (error) {
           console.error(`Error saving bill ${bill.billId}:`, error);
@@ -933,7 +969,88 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
     }
   }
 
-  return { synced, failed };
+  return { synced, failed, newBillIdsByCard };
+}
+
+export async function reconcileCreditCardBillTransactions(
+  creditCards: SyncedCreditCard[],
+  newBillIdsByCard: Map<string, string[]>
+) {
+  let reconciledBillIds = 0;
+  let reconciledBillPlaceholders = 0;
+
+  for (const card of creditCards) {
+    const queuedBillIds = newBillIdsByCard.get(card.creditCardAccountId) ?? [];
+    if (queuedBillIds.length === 0) {
+      continue;
+    }
+
+    const persistedBills = await prisma.creditCardBill.findMany({
+      where: {
+        creditCardAccountId: card.creditCardAccountId,
+        billId: { in: queuedBillIds },
+      },
+      select: { billId: true },
+    });
+    const billIds = Array.from(
+      new Set(persistedBills.map(bill => bill.billId))
+    );
+    if (billIds.length === 0) {
+      continue;
+    }
+
+    const candidates: BillIdCandidate[] = [];
+
+    for (const billId of billIds) {
+      try {
+        const transactions = await creditCardsApi.getBillTransactions(
+          card.consentId,
+          card.creditCardAccountId,
+          billId
+        );
+        for (const transaction of transactions) {
+          if (!transaction.billId) {
+            continue;
+          }
+          candidates.push({
+            transactionId: transaction.transactionId,
+            billId: transaction.billId,
+          });
+        }
+      } catch (error) {
+        console.warn(
+          `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
+          error
+        );
+      }
+    }
+
+    if (candidates.length === 0) {
+      continue;
+    }
+
+    const result = await reconcileCreditCardBillIds(
+      {
+        creditCardAccountId: card.creditCardAccountId,
+        userId: card.userId,
+        billIds,
+      },
+      candidates
+    );
+    reconciledBillIds += result.billIdUpdated;
+    reconciledBillPlaceholders += result.billIdPlaceholderUpdated;
+  }
+
+  if (reconciledBillIds > 0 || reconciledBillPlaceholders > 0) {
+    logBillIdReconciliation({
+      event: "billId_reconciliation",
+      source: "new_bills",
+      reconciledBillIds,
+      reconciledBillPlaceholders,
+    });
+  }
+
+  return { reconciledBillIds, reconciledBillPlaceholders };
 }
 
 export async function syncCreditCardLimits(
@@ -1095,6 +1212,8 @@ export async function syncCreditCardTransactions(
       let modeUsed: string = fresh ? "incremental" : "full";
       let latestTransactionDateTimeMs = 0;
       let newTransactionsCount = 0;
+      let reconciledBillIds = 0;
+      let reconciledBillPlaceholders = 0;
 
       const processTransactions = async (
         transactions: ApiCreditCardTransaction[]
@@ -1133,7 +1252,7 @@ export async function syncCreditCardTransactions(
           const billIdExists =
             !!apiTransaction.billId &&
             card.billIds.includes(apiTransaction.billId);
-          const data = {
+          const baseData = {
             creditCardAccountId: card.creditCardAccountId,
             identificationNumber: apiTransaction.identificationNumber,
             transactionName: apiTransaction.transactionName,
@@ -1149,8 +1268,6 @@ export async function syncCreditCardTransactions(
             transactionDateTime: new Date(apiTransaction.transactionDateTime),
             creditDebitType:
               apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
-            billId: billIdExists ? apiTransaction.billId : null,
-            billIdPlaceholder: apiTransaction.billId ?? null,
             userId: card.userId,
             feeType:
               apiTransaction.feeType as CreditCardTransactionFeeType | null,
@@ -1162,14 +1279,26 @@ export async function syncCreditCardTransactions(
               ? (apiTransaction.transactionType as CreditCardTransactionTransactionType)
               : CreditCardTransactionTransactionType.OUTROS,
           };
+          const createData = {
+            ...baseData,
+            billId: billIdExists ? apiTransaction.billId : null,
+            billIdPlaceholder: apiTransaction.billId ?? null,
+          };
+          const updateData = {
+            ...baseData,
+            ...(billIdExists ? { billId: apiTransaction.billId } : {}),
+            ...(apiTransaction.billId
+              ? { billIdPlaceholder: apiTransaction.billId }
+              : {}),
+          };
 
           await prisma.creditCardTransaction.upsert({
             where: { transactionId: apiTransaction.transactionId },
             create: {
               transactionId: apiTransaction.transactionId,
-              ...data,
+              ...createData,
             },
-            update: data,
+            update: updateData,
           });
 
           synced++;
@@ -1276,6 +1405,41 @@ export async function syncCreditCardTransactions(
             : {}),
         },
       });
+
+      const placeholderCandidates = await prisma.creditCardTransaction.findMany(
+        {
+          where: {
+            creditCardAccountId: card.creditCardAccountId,
+            userId: card.userId,
+            billId: null,
+            billIdPlaceholder: { in: card.billIds },
+          },
+          select: { transactionId: true, billIdPlaceholder: true },
+        }
+      );
+
+      if (placeholderCandidates.length > 0) {
+        const placeholderResult = await reconcileCreditCardBillIds(
+          card,
+          placeholderCandidates.map(candidate => ({
+            transactionId: candidate.transactionId,
+            billId: candidate.billIdPlaceholder,
+          }))
+        );
+        reconciledBillIds += placeholderResult.billIdUpdated;
+        reconciledBillPlaceholders +=
+          placeholderResult.billIdPlaceholderUpdated;
+      }
+
+      if (reconciledBillIds > 0 || reconciledBillPlaceholders > 0) {
+        logBillIdReconciliation({
+          event: "billId_reconciliation",
+          source: "card_transactions",
+          creditCardAccountId: card.creditCardAccountId,
+          reconciledBillIds,
+          reconciledBillPlaceholders,
+        });
+      }
 
       modes[card.creditCardAccountId] = modeUsed;
       if (!observedMode || modeUsed.includes("full")) {

@@ -25,6 +25,7 @@
     "db:log-unified-transactions": "tsx scripts/log-unified-transactions.ts",
     "db:status": "tsx scripts/db-utils.ts status",
     "db:backfill-brazilian-amount": "tsx scripts/backfill-brazilian-amount.ts",
+    "db:backfill-credit-card-bill-ids": "tsx scripts/backfill-credit-card-bill-ids.ts",
     "mcc:categorize": "tsx scripts/categorize-mcc-codes.ts",
     "db:delete-transaction-category": "tsx scripts/delete-transaction-category.ts",
     "db:populate-partie-cnpj-cpf": "tsx scripts/populate-partie-cnpj-cpf.ts",
