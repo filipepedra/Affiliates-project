@@ -8,13 +8,15 @@ export type CreditCardBillReconciliationCard = {
 
 export type BillIdCandidate = {
   transactionId: string;
-  billId: string;
+  billId?: string | null;
 };
 
 export type BillIdReconciliationResult = {
   billIdUpdated: number;
   billIdPlaceholderUpdated: number;
 };
+
+const RECONCILIATION_TRANSACTION_BATCH_SIZE = 500;
 
 export async function reconcileCreditCardBillIds(
   card: CreditCardBillReconciliationCard,
@@ -47,47 +49,61 @@ export async function reconcileCreditCardBillIds(
     transactionIdsByBillId.set(billId, groupedTransactionIds);
   });
 
-  const TRANSACTION_BATCH_SIZE = 500;
+  try {
+    await prisma.$transaction(async tx => {
+      const groupedEntries = Array.from(transactionIdsByBillId.entries());
+      for (const [billId, transactionIds] of groupedEntries) {
+        for (
+          let i = 0;
+          i < transactionIds.length;
+          i += RECONCILIATION_TRANSACTION_BATCH_SIZE
+        ) {
+          const transactionBatch = transactionIds.slice(
+            i,
+            i + RECONCILIATION_TRANSACTION_BATCH_SIZE
+          );
 
-  await prisma.$transaction(async tx => {
-    const groupedEntries = Array.from(transactionIdsByBillId.entries());
-    for (const [billId, transactionIds] of groupedEntries) {
-      for (let i = 0; i < transactionIds.length; i += TRANSACTION_BATCH_SIZE) {
-        const transactionBatch = transactionIds.slice(
-          i,
-          i + TRANSACTION_BATCH_SIZE
-        );
+          if (existingBillIds.has(billId)) {
+            const result = await tx.creditCardTransaction.updateMany({
+              where: {
+                transactionId: { in: transactionBatch },
+                creditCardAccountId: card.creditCardAccountId,
+                userId: card.userId,
+                billId: null,
+              },
+              data: {
+                billId,
+              },
+            });
+            billIdUpdated += result.count;
+          }
 
-        if (existingBillIds.has(billId)) {
-          const result = await tx.creditCardTransaction.updateMany({
+          const placeholderResult = await tx.creditCardTransaction.updateMany({
             where: {
               transactionId: { in: transactionBatch },
               creditCardAccountId: card.creditCardAccountId,
               userId: card.userId,
-              billId: null,
+              billIdPlaceholder: null,
             },
             data: {
-              billId,
+              billIdPlaceholder: billId,
             },
           });
-          billIdUpdated += result.count;
+          billIdPlaceholderUpdated += placeholderResult.count;
         }
-
-        const placeholderResult = await tx.creditCardTransaction.updateMany({
-          where: {
-            transactionId: { in: transactionBatch },
-            creditCardAccountId: card.creditCardAccountId,
-            userId: card.userId,
-            billIdPlaceholder: null,
-          },
-          data: {
-            billIdPlaceholder: billId,
-          },
-        });
-        billIdPlaceholderUpdated += placeholderResult.count;
       }
-    }
-  });
+    });
+  } catch (error) {
+    console.error(
+      `[reconciliation] Failed for card ${card.creditCardAccountId} (user ${card.userId})`,
+      { candidateCount: candidates.length },
+      error
+    );
+    throw new Error(
+      `Failed to reconcile credit card bill IDs for card ${card.creditCardAccountId}`,
+      { cause: error }
+    );
+  }
 
   return { billIdUpdated, billIdPlaceholderUpdated };
 }

@@ -75,6 +75,20 @@ const CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED = [
 
 const MAX_TRANSACTION_PAGES = 100;
 
+type BillIdReconciliationLogSource = "new_bills" | "card_transactions";
+
+type BillIdReconciliationLogPayload = {
+  event: "billId_reconciliation";
+  source: BillIdReconciliationLogSource;
+  reconciledBillIds: number;
+  reconciledBillPlaceholders: number;
+  creditCardAccountId?: string;
+};
+
+function logBillIdReconciliation(payload: BillIdReconciliationLogPayload) {
+  console.log(JSON.stringify(payload));
+}
+
 function startOfUtcDay(date: Date) {
   return new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
@@ -1028,9 +1042,12 @@ export async function reconcileCreditCardBillTransactions(
   }
 
   if (reconciledBillIds > 0 || reconciledBillPlaceholders > 0) {
-    console.log(
-      `[sync] Reconciled bill IDs from new bills: ${reconciledBillIds} transactions updated (placeholders updated: ${reconciledBillPlaceholders})`
-    );
+    logBillIdReconciliation({
+      event: "billId_reconciliation",
+      source: "new_bills",
+      reconciledBillIds,
+      reconciledBillPlaceholders,
+    });
   }
 
   return { reconciledBillIds, reconciledBillPlaceholders };
@@ -1406,7 +1423,7 @@ export async function syncCreditCardTransactions(
           card,
           placeholderCandidates.map(candidate => ({
             transactionId: candidate.transactionId,
-            billId: candidate.billIdPlaceholder ?? "",
+            billId: candidate.billIdPlaceholder,
           }))
         );
         reconciledBillIds += placeholderResult.billIdUpdated;
@@ -1415,9 +1432,13 @@ export async function syncCreditCardTransactions(
       }
 
       if (reconciledBillIds > 0 || reconciledBillPlaceholders > 0) {
-        console.log(
-          `[sync] Reconciled bill IDs for ${reconciledBillIds} transactions on card ${card.creditCardAccountId} (placeholders updated: ${reconciledBillPlaceholders})`
-        );
+        logBillIdReconciliation({
+          event: "billId_reconciliation",
+          source: "card_transactions",
+          creditCardAccountId: card.creditCardAccountId,
+          reconciledBillIds,
+          reconciledBillPlaceholders,
+        });
       }
 
       modes[card.creditCardAccountId] = modeUsed;

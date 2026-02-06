@@ -10,6 +10,9 @@ import {
 } from "@/open-finance/credit-card-bill-reconciliation";
 import { requireConfirmation } from "./utils/confirm-action";
 
+// API pagination safeguard for this script (distinct from DB update batch sizes).
+const DEFAULT_MAX_PAGES = 100;
+
 const usage = () => {
   console.error(
     "Usage: npm run db:backfill-credit-card-bill-ids -- <user-id-or-email> [--card <creditCardAccountId>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [--max-pages <number>] [--dry-run] [--yes]"
@@ -73,7 +76,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const maxPages = maxPagesArg ? Number(maxPagesArg) : 100;
+  const maxPages = maxPagesArg ? Number(maxPagesArg) : DEFAULT_MAX_PAGES;
   if (Number.isNaN(maxPages) || !Number.isInteger(maxPages) || maxPages < 1) {
     console.error("Invalid --max-pages value. Use a positive integer.");
     process.exit(1);
@@ -299,7 +302,11 @@ async function main(): Promise<void> {
     totalNullMatchesSeen += cardNullMatchesSeen;
     totalCandidatesWithBillId += cardCandidatesWithBillId;
 
-    const uniqueCandidateBillIds = new Set(candidates.map(c => c.billId));
+    const uniqueCandidateBillIds = new Set(
+      candidates
+        .map(candidate => candidate.billId)
+        .filter((billId): billId is string => !!billId)
+    );
     const missingBillIdsInDb = Array.from(uniqueCandidateBillIds).filter(
       billId => !billIdsInDb.includes(billId)
     );
