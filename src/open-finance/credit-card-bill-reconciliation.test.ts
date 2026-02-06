@@ -1,0 +1,155 @@
+import { reconcileCreditCardBillIds } from "./credit-card-bill-reconciliation";
+
+type MockRow = {
+  transactionId: string;
+  creditCardAccountId: string;
+  userId: string;
+  billId: string | null;
+  billIdPlaceholder: string | null;
+};
+
+const matchesWhere = (
+  row: MockRow,
+  where: {
+    transactionId?: { in: string[] };
+    creditCardAccountId?: string;
+    userId?: string;
+    billId?: string | null;
+    billIdPlaceholder?: string | null;
+  }
+) => {
+  if (where.transactionId && !where.transactionId.in.includes(row.transactionId)) {
+    return false;
+  }
+  if (
+    where.creditCardAccountId !== undefined &&
+    row.creditCardAccountId !== where.creditCardAccountId
+  ) {
+    return false;
+  }
+  if (where.userId !== undefined && row.userId !== where.userId) {
+    return false;
+  }
+  if (where.billId !== undefined && row.billId !== where.billId) {
+    return false;
+  }
+  if (
+    where.billIdPlaceholder !== undefined &&
+    row.billIdPlaceholder !== where.billIdPlaceholder
+  ) {
+    return false;
+  }
+  return true;
+};
+
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    $transaction: jest.fn(),
+  },
+}));
+
+const { prisma } = jest.requireMock("@/lib/prisma");
+
+describe("credit-card-bill-reconciliation transactions", () => {
+  let rows: MockRow[];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    rows = [
+      {
+        transactionId: "tx-1",
+        creditCardAccountId: "card-1",
+        userId: "user-1",
+        billId: null,
+        billIdPlaceholder: null,
+      },
+    ];
+  });
+
+  it("updates billId and placeholder when transaction succeeds", async () => {
+    prisma.$transaction.mockImplementation(async (callback: (tx: any) => any) => {
+      const tx = {
+        creditCardTransaction: {
+          updateMany: jest.fn(async ({ where, data }) => {
+            let count = 0;
+            rows = rows.map(row => {
+              if (!matchesWhere(row, where)) {
+                return row;
+              }
+              count += 1;
+              return { ...row, ...data };
+            });
+            return { count };
+          }),
+        },
+      };
+      return callback(tx);
+    });
+
+    const result = await reconcileCreditCardBillIds(
+      {
+        creditCardAccountId: "card-1",
+        userId: "user-1",
+        billIds: ["bill-1"],
+      },
+      [{ transactionId: "tx-1", billId: "bill-1" }]
+    );
+
+    expect(result).toEqual({ billIdUpdated: 1, billIdPlaceholderUpdated: 1 });
+    expect(rows[0]).toMatchObject({
+      billId: "bill-1",
+      billIdPlaceholder: "bill-1",
+    });
+  });
+
+  it("rolls back in-memory updates when transaction callback throws", async () => {
+    prisma.$transaction.mockImplementation(async (callback: (tx: any) => any) => {
+      const originalRows = rows.map(row => ({ ...row }));
+      const tx = {
+        creditCardTransaction: {
+          updateMany: jest.fn(async ({ where, data }) => {
+            let count = 0;
+            rows = rows.map(row => {
+              if (!matchesWhere(row, where)) {
+                return row;
+              }
+              count += 1;
+              return { ...row, ...data };
+            });
+
+            if (where.billIdPlaceholder === null) {
+              throw new Error("placeholder update failed");
+            }
+
+            return { count };
+          }),
+        },
+      };
+
+      try {
+        return await callback(tx);
+      } catch (error) {
+        rows = originalRows;
+        throw error;
+      }
+    });
+
+    await expect(
+      reconcileCreditCardBillIds(
+        {
+          creditCardAccountId: "card-1",
+          userId: "user-1",
+          billIds: ["bill-1"],
+        },
+        [{ transactionId: "tx-1", billId: "bill-1" }]
+      )
+    ).rejects.toThrow(
+      "Failed to reconcile credit card bill IDs for card card-1"
+    );
+
+    expect(rows[0]).toMatchObject({
+      billId: null,
+      billIdPlaceholder: null,
+    });
+  });
+});

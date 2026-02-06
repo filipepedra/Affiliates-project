@@ -184,6 +184,7 @@ model CreditCardTransaction {
   user                        User                                   @relation(fields: [userId], references: [id])
 
   @@index([userId, transactionDateTime])
+  @@index([creditCardAccountId, userId, billId, billIdPlaceholder])
 }
 
 model PaymentMethod {

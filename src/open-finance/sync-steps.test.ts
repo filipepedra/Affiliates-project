@@ -612,4 +612,52 @@ describe("sync-steps bill-transactions reconciliation", () => {
       "bill-10"
     );
   });
+
+  it("keeps existing placeholder when bill-transactions returns a different billId", async () => {
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      { billId: "bill-B" },
+    ]);
+    creditCardsApi.getBillTransactions.mockResolvedValueOnce([
+      { transactionId: "tx-20", billId: "bill-B" },
+    ]);
+    prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
+      count: 1,
+    });
+    prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
+      count: 0,
+    });
+
+    const result = await reconcileCreditCardBillTransactions(
+      [
+        {
+          creditCardAccountId: "card-20",
+          consentId: "consent-20",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+          userId: "user-20",
+          billIds: [],
+        },
+      ],
+      new Map([["card-20", ["bill-B"]]])
+    );
+
+    expect(result.reconciledBillIds).toBe(1);
+    expect(prisma.creditCardTransaction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          billId: null,
+        }),
+        data: { billId: "bill-B" },
+      })
+    );
+    expect(prisma.creditCardTransaction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          billIdPlaceholder: null,
+        }),
+        data: { billIdPlaceholder: "bill-B" },
+      })
+    );
+    expect(result.reconciledBillPlaceholders).toBe(0);
+  });
 });
