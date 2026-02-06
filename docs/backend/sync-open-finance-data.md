@@ -155,6 +155,7 @@ Cursor updates:
 ### Stages 5-7: credit-cards-details, bills, limits
 
 - Syncs cards (details), bills, and limits.
+- Bill ID reconciliation also starts here when new bills are created. See `Bill ID reconciliation (cross-stage)`.
 
 #### Listing-link fallback (LINK_NAO_ENCONTRADO)
 
@@ -185,14 +186,32 @@ Cursor updates:
 
 - `lastTransactionSync` always updates on success.
 - `lastTransactionUpdate` only advances if newer transactions arrived and `shouldAdvanceCursor` approves.
+- This stage also runs placeholder-based Bill ID reconciliation. See `Bill ID reconciliation (cross-stage)`.
 
-Bill ID reconciliation:
+## Bill ID reconciliation (cross-stage)
 
-- After syncing credit card transactions, the pipeline reconciles missing `billId` values for existing rows.
-- It uses `billIdPlaceholder` (stored from Open Finance responses) and the current set of bills in the database to fill only rows where `billId` is still null.
-- This is idempotent and only touches bill ID fields; it avoids overwriting other transaction data.
-- After new bills are synced, the pipeline fetches bill transactions for those new bills and reconciles missing `billId` values by matching on `transactionId`, even when `billIdPlaceholder` is null.
-- This uses the bill-transactions endpoint (historical quota), so it is scoped to newly created bills to limit usage.
+In Open Finance, the bills endpoint (`/bills`) only returns a bill after it is closed.
+This creates a timing gap: in some institutions, the credit card transactions endpoint (`/credit-cards-accounts/.../transactions`) already returns a `billId` before that bill exists in our local `CreditCardBill` table.
+
+The `billId` column in `CreditCardTransaction` references `CreditCardBill.billId` (database relation).
+Because of that, we cannot persist every `billId` received from the API while the corresponding bill does not yet exist locally.
+
+To avoid losing this early signal, we use `billIdPlaceholder`:
+
+- `billIdPlaceholder` stores the API `billId` even when the bill does not yet exist in the bills table.
+- `billId` is only set when that `billId` already exists in `CreditCardBill`.
+
+Reconciliation happens through two complementary paths:
+
+1. Bill-transactions reconciliation (after new bills sync, stages 5-7):
+   - When new bills are created during `/bills` sync, we fetch `/bills/{billId}/transactions` for those new bills.
+   - Using that response, we reconcile by `transactionId` and fill `billId` even when `billIdPlaceholder` was null (common in some institutions).
+
+2. Placeholder-based reconciliation (after transaction sync, stage 8):
+   - After syncing transactions, we look for rows with `billId = null` and a known `billIdPlaceholder`.
+   - When the matching bill already exists in `CreditCardBill`, we promote `billIdPlaceholder` into `billId`.
+
+This process is idempotent and only updates bill-identification fields, without overwriting other transaction data.
 
 ### Stage 9: unified
 
