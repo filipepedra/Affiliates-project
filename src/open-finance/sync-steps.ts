@@ -908,13 +908,6 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
 
       for (const bill of billsResp) {
         try {
-          if (!existingBillIds.has(bill.billId)) {
-            const current =
-              newBillIdsByCard.get(card.creditCardAccountId) ?? [];
-            current.push(bill.billId);
-            newBillIdsByCard.set(card.creditCardAccountId, current);
-          }
-
           await prisma.creditCardBill.upsert({
             where: { billId: bill.billId },
             create: {
@@ -936,6 +929,17 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
               isInstalment: bill.isInstalment,
             },
           });
+
+          if (!existingBillIds.has(bill.billId)) {
+            const current =
+              newBillIdsByCard.get(card.creditCardAccountId) ?? [];
+            if (!current.includes(bill.billId)) {
+              current.push(bill.billId);
+              newBillIdsByCard.set(card.creditCardAccountId, current);
+            }
+            existingBillIds.add(bill.billId);
+          }
+
           synced++;
         } catch (error) {
           console.error(`Error saving bill ${bill.billId}:`, error);
@@ -962,7 +966,21 @@ export async function reconcileCreditCardBillTransactions(
   let reconciledBillPlaceholders = 0;
 
   for (const card of creditCards) {
-    const billIds = newBillIdsByCard.get(card.creditCardAccountId) ?? [];
+    const queuedBillIds = newBillIdsByCard.get(card.creditCardAccountId) ?? [];
+    if (queuedBillIds.length === 0) {
+      continue;
+    }
+
+    const persistedBills = await prisma.creditCardBill.findMany({
+      where: {
+        creditCardAccountId: card.creditCardAccountId,
+        billId: { in: queuedBillIds },
+      },
+      select: { billId: true },
+    });
+    const billIds = Array.from(
+      new Set(persistedBills.map(bill => bill.billId))
+    );
     if (billIds.length === 0) {
       continue;
     }
@@ -1203,8 +1221,6 @@ export async function syncCreditCardTransactions(
           ).length;
         }
 
-        const reconciliationCandidates: BillIdCandidate[] = [];
-
         for (const apiTransaction of transactions) {
           if (
             !apiTransaction.amount ||
@@ -1219,12 +1235,6 @@ export async function syncCreditCardTransactions(
           const billIdExists =
             !!apiTransaction.billId &&
             card.billIds.includes(apiTransaction.billId);
-          if (apiTransaction.billId) {
-            reconciliationCandidates.push({
-              transactionId: apiTransaction.transactionId,
-              billId: apiTransaction.billId,
-            });
-          }
           const baseData = {
             creditCardAccountId: card.creditCardAccountId,
             identificationNumber: apiTransaction.identificationNumber,
@@ -1276,14 +1286,6 @@ export async function syncCreditCardTransactions(
 
           synced++;
         }
-
-        const reconciliationResult = await reconcileCreditCardBillIds(
-          card,
-          reconciliationCandidates
-        );
-        reconciledBillIds += reconciliationResult.billIdUpdated;
-        reconciledBillPlaceholders +=
-          reconciliationResult.billIdPlaceholderUpdated;
       };
 
       if (fresh) {

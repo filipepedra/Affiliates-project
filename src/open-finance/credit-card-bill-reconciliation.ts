@@ -40,14 +40,28 @@ export async function reconcileCreditCardBillIds(
   let billIdUpdated = 0;
   let billIdPlaceholderUpdated = 0;
 
-  const updates: Promise<void>[] = [];
+  const transactionIdsByBillId = new Map<string, string[]>();
   billIdsByTransaction.forEach((billId, transactionId) => {
-    updates.push(
-      (async () => {
+    const groupedTransactionIds = transactionIdsByBillId.get(billId) ?? [];
+    groupedTransactionIds.push(transactionId);
+    transactionIdsByBillId.set(billId, groupedTransactionIds);
+  });
+
+  const TRANSACTION_BATCH_SIZE = 500;
+
+  await prisma.$transaction(async tx => {
+    const groupedEntries = Array.from(transactionIdsByBillId.entries());
+    for (const [billId, transactionIds] of groupedEntries) {
+      for (let i = 0; i < transactionIds.length; i += TRANSACTION_BATCH_SIZE) {
+        const transactionBatch = transactionIds.slice(
+          i,
+          i + TRANSACTION_BATCH_SIZE
+        );
+
         if (existingBillIds.has(billId)) {
-          const result = await prisma.creditCardTransaction.updateMany({
+          const result = await tx.creditCardTransaction.updateMany({
             where: {
-              transactionId,
+              transactionId: { in: transactionBatch },
               creditCardAccountId: card.creditCardAccountId,
               userId: card.userId,
               billId: null,
@@ -59,25 +73,21 @@ export async function reconcileCreditCardBillIds(
           billIdUpdated += result.count;
         }
 
-        const placeholderResult = await prisma.creditCardTransaction.updateMany(
-          {
-            where: {
-              transactionId,
-              creditCardAccountId: card.creditCardAccountId,
-              userId: card.userId,
-              billIdPlaceholder: null,
-            },
-            data: {
-              billIdPlaceholder: billId,
-            },
-          }
-        );
+        const placeholderResult = await tx.creditCardTransaction.updateMany({
+          where: {
+            transactionId: { in: transactionBatch },
+            creditCardAccountId: card.creditCardAccountId,
+            userId: card.userId,
+            billIdPlaceholder: null,
+          },
+          data: {
+            billIdPlaceholder: billId,
+          },
+        });
         billIdPlaceholderUpdated += placeholderResult.count;
-      })()
-    );
+      }
+    }
   });
-
-  await Promise.all(updates);
 
   return { billIdUpdated, billIdPlaceholderUpdated };
 }
