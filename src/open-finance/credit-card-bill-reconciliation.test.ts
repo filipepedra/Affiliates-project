@@ -8,17 +8,34 @@ type MockRow = {
   billIdPlaceholder: string | null;
 };
 
-const matchesWhere = (
-  row: MockRow,
-  where: {
-    transactionId?: { in: string[] };
-    creditCardAccountId?: string;
-    userId?: string;
-    billId?: string | null;
-    billIdPlaceholder?: string | null;
-  }
-) => {
-  if (where.transactionId && !where.transactionId.in.includes(row.transactionId)) {
+type TransactionWhere = {
+  transactionId?: { in: string[] };
+  creditCardAccountId?: string;
+  userId?: string;
+  billId?: string | null;
+  billIdPlaceholder?: string | null;
+};
+
+type UpdateManyArgs = {
+  where: TransactionWhere;
+  data: Partial<Pick<MockRow, "billId" | "billIdPlaceholder">>;
+};
+
+type MockTransactionClient = {
+  creditCardTransaction: {
+    updateMany: (args: UpdateManyArgs) => Promise<{ count: number }>;
+  };
+};
+
+type TransactionCallback = (
+  tx: MockTransactionClient
+) => Promise<unknown> | unknown;
+
+const matchesWhere = (row: MockRow, where: TransactionWhere) => {
+  if (
+    where.transactionId &&
+    !where.transactionId.in.includes(row.transactionId)
+  ) {
     return false;
   }
   if (
@@ -67,24 +84,26 @@ describe("credit-card-bill-reconciliation transactions", () => {
   });
 
   it("updates billId and placeholder when transaction succeeds", async () => {
-    prisma.$transaction.mockImplementation(async (callback: (tx: any) => any) => {
-      const tx = {
-        creditCardTransaction: {
-          updateMany: jest.fn(async ({ where, data }) => {
-            let count = 0;
-            rows = rows.map(row => {
-              if (!matchesWhere(row, where)) {
-                return row;
-              }
-              count += 1;
-              return { ...row, ...data };
-            });
-            return { count };
-          }),
-        },
-      };
-      return callback(tx);
-    });
+    prisma.$transaction.mockImplementation(
+      async (callback: TransactionCallback) => {
+        const tx = {
+          creditCardTransaction: {
+            updateMany: jest.fn(async ({ where, data }: UpdateManyArgs) => {
+              let count = 0;
+              rows = rows.map(row => {
+                if (!matchesWhere(row, where)) {
+                  return row;
+                }
+                count += 1;
+                return { ...row, ...data };
+              });
+              return { count };
+            }),
+          },
+        };
+        return callback(tx);
+      }
+    );
 
     const result = await reconcileCreditCardBillIds(
       {
@@ -103,36 +122,38 @@ describe("credit-card-bill-reconciliation transactions", () => {
   });
 
   it("rolls back in-memory updates when transaction callback throws", async () => {
-    prisma.$transaction.mockImplementation(async (callback: (tx: any) => any) => {
-      const originalRows = rows.map(row => ({ ...row }));
-      const tx = {
-        creditCardTransaction: {
-          updateMany: jest.fn(async ({ where, data }) => {
-            let count = 0;
-            rows = rows.map(row => {
-              if (!matchesWhere(row, where)) {
-                return row;
+    prisma.$transaction.mockImplementation(
+      async (callback: TransactionCallback) => {
+        const originalRows = rows.map(row => ({ ...row }));
+        const tx = {
+          creditCardTransaction: {
+            updateMany: jest.fn(async ({ where, data }: UpdateManyArgs) => {
+              let count = 0;
+              rows = rows.map(row => {
+                if (!matchesWhere(row, where)) {
+                  return row;
+                }
+                count += 1;
+                return { ...row, ...data };
+              });
+
+              if (where.billIdPlaceholder === null) {
+                throw new Error("placeholder update failed");
               }
-              count += 1;
-              return { ...row, ...data };
-            });
 
-            if (where.billIdPlaceholder === null) {
-              throw new Error("placeholder update failed");
-            }
+              return { count };
+            }),
+          },
+        };
 
-            return { count };
-          }),
-        },
-      };
-
-      try {
-        return await callback(tx);
-      } catch (error) {
-        rows = originalRows;
-        throw error;
+        try {
+          return await callback(tx);
+        } catch (error) {
+          rows = originalRows;
+          throw error;
+        }
       }
-    });
+    );
 
     await expect(
       reconcileCreditCardBillIds(
