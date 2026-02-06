@@ -909,7 +909,8 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
       for (const bill of billsResp) {
         try {
           if (!existingBillIds.has(bill.billId)) {
-            const current = newBillIdsByCard.get(card.creditCardAccountId) ?? [];
+            const current =
+              newBillIdsByCard.get(card.creditCardAccountId) ?? [];
             current.push(bill.billId);
             newBillIdsByCard.set(card.creditCardAccountId, current);
           }
@@ -1386,8 +1387,8 @@ export async function syncCreditCardTransactions(
         },
       });
 
-      const placeholderCandidates =
-        await prisma.creditCardTransaction.findMany({
+      const placeholderCandidates = await prisma.creditCardTransaction.findMany(
+        {
           where: {
             creditCardAccountId: card.creditCardAccountId,
             userId: card.userId,
@@ -1395,7 +1396,8 @@ export async function syncCreditCardTransactions(
             billIdPlaceholder: { in: card.billIds },
           },
           select: { transactionId: true, billIdPlaceholder: true },
-        });
+        }
+      );
 
       if (placeholderCandidates.length > 0) {
         const placeholderResult = await reconcileCreditCardBillIds(

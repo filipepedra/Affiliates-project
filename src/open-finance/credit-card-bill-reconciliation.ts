@@ -40,35 +40,44 @@ export async function reconcileCreditCardBillIds(
   let billIdUpdated = 0;
   let billIdPlaceholderUpdated = 0;
 
-  for (const [transactionId, billId] of billIdsByTransaction.entries()) {
-    if (existingBillIds.has(billId)) {
-      const result = await prisma.creditCardTransaction.updateMany({
-        where: {
-          transactionId,
-          creditCardAccountId: card.creditCardAccountId,
-          userId: card.userId,
-          billId: null,
-        },
-        data: {
-          billId,
-        },
-      });
-      billIdUpdated += result.count;
-    }
+  const updates: Promise<void>[] = [];
+  billIdsByTransaction.forEach((billId, transactionId) => {
+    updates.push(
+      (async () => {
+        if (existingBillIds.has(billId)) {
+          const result = await prisma.creditCardTransaction.updateMany({
+            where: {
+              transactionId,
+              creditCardAccountId: card.creditCardAccountId,
+              userId: card.userId,
+              billId: null,
+            },
+            data: {
+              billId,
+            },
+          });
+          billIdUpdated += result.count;
+        }
 
-    const placeholderResult = await prisma.creditCardTransaction.updateMany({
-      where: {
-        transactionId,
-        creditCardAccountId: card.creditCardAccountId,
-        userId: card.userId,
-        billIdPlaceholder: null,
-      },
-      data: {
-        billIdPlaceholder: billId,
-      },
-    });
-    billIdPlaceholderUpdated += placeholderResult.count;
-  }
+        const placeholderResult = await prisma.creditCardTransaction.updateMany(
+          {
+            where: {
+              transactionId,
+              creditCardAccountId: card.creditCardAccountId,
+              userId: card.userId,
+              billIdPlaceholder: null,
+            },
+            data: {
+              billIdPlaceholder: billId,
+            },
+          }
+        );
+        billIdPlaceholderUpdated += placeholderResult.count;
+      })()
+    );
+  });
+
+  await Promise.all(updates);
 
   return { billIdUpdated, billIdPlaceholderUpdated };
 }
