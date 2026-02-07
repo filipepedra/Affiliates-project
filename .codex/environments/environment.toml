@@ -4,7 +4,6 @@ name = "teller"
 
 [setup]
 script = '''
-git push -u origin HEAD
 npm ci &&
 cp $OLDPWD/.env .env
 '''
