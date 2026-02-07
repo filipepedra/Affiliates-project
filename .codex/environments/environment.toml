@@ -5,5 +5,6 @@ name = "teller"
 [setup]
 script = '''
 npm ci &&
-cp $OLDPWD/.env .env
+repo_root="$(dirname "$(git rev-parse --git-common-dir)")" &&
+[ -f "$repo_root/.env" ] && cp "$repo_root/.env" .env || echo "Warning: .env not found in $repo_root"
 '''
