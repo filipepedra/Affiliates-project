@@ -12,10 +12,11 @@ import { requireConfirmation } from "./utils/confirm-action";
 
 // API pagination safeguard for this script (distinct from DB update batch sizes).
 const DEFAULT_MAX_PAGES = 100;
+type BackfillSource = "transactions" | "bills";
 
 const usage = () => {
   console.error(
-    "Usage: npm run db:backfill-credit-card-bill-ids -- <user-id-or-email> [--card <creditCardAccountId>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [--max-pages <number>] [--dry-run] [--yes]"
+    "Usage: npm run db:backfill-credit-card-bill-ids -- <user-id-or-email> [--card <creditCardAccountId>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [--max-pages <number>] [--source <transactions|bills>] [--via-bills] [--dry-run] [--yes]"
   );
   console.error(
     "Example: npm run db:backfill-credit-card-bill-ids -- user@example.com --from 2026-01-01 --max-pages 20"
@@ -52,7 +53,9 @@ async function main(): Promise<void> {
   const fromArg = getFlagValue("--from");
   const toArg = getFlagValue("--to");
   const maxPagesArg = getFlagValue("--max-pages");
+  const sourceArg = getFlagValue("--source");
   const legacyMaxBillsArg = getFlagValue("--max-bills");
+  const viaBills = process.argv.includes("--via-bills");
   const dryRun = process.argv.includes("--dry-run");
   const assumeYes = process.argv.includes("--yes");
 
@@ -64,6 +67,16 @@ async function main(): Promise<void> {
   if (legacyMaxBillsArg) {
     console.error(
       "The --max-bills flag is no longer supported. This backfill now uses /transactions pagination only."
+    );
+    process.exit(1);
+  }
+
+  const source = (
+    viaBills ? "bills" : sourceArg ?? "transactions"
+  ) as BackfillSource;
+  if (!["transactions", "bills"].includes(source)) {
+    console.error(
+      "Invalid --source value. Use one of: transactions, bills."
     );
     process.exit(1);
   }
@@ -205,12 +218,14 @@ async function main(): Promise<void> {
   }
 
   await requireConfirmation(
-    `Confirm billId backfill via /transactions for ${user.email ?? user.id}?`,
+    `Confirm billId backfill via /${
+      source === "bills" ? "bills/{billId}/transactions" : "transactions"
+    } for ${user.email ?? user.id}?`,
     { assumeYes }
   );
 
   let totalCardsProcessed = 0;
-  let totalPagesFetched = 0;
+  let totalRequestUnitsFetched = 0;
   let totalTransactionsFetched = 0;
   let totalNullMatchesSeen = 0;
   let totalCandidatesWithBillId = 0;
@@ -242,62 +257,101 @@ async function main(): Promise<void> {
     const nullIds = new Set(nullTransactions.map(tx => tx.transactionId));
     const candidates: BillIdCandidate[] = [];
 
-    let pageCount = 0;
-    let hasMore = true;
-    let nextLink: string | undefined = undefined;
+    let requestUnits = 0;
     let cardTransactionsFetched = 0;
     let cardNullMatchesSeen = 0;
     let cardCandidatesWithBillId = 0;
 
-    while (hasMore) {
-      if (pageCount >= maxPages) {
-        console.warn(
-          `Reached --max-pages=${maxPages} for card ${card.creditCardAccountId}.`
+    if (source === "transactions") {
+      let hasMore = true;
+      let nextLink: string | undefined = undefined;
+
+      while (hasMore) {
+        if (requestUnits >= maxPages) {
+          console.warn(
+            `Reached --max-pages=${maxPages} for card ${card.creditCardAccountId}.`
+          );
+          break;
+        }
+
+        requestUnits += 1;
+        const searchParams = !nextLink
+          ? new URLSearchParams({
+              fromBookingDate: formatDate(plan.from),
+              toBookingDate: formatDate(plan.to),
+            })
+          : undefined;
+
+        const response = await creditCardsApi.getAllTransactions(
+          card.consentId,
+          card.creditCardAccountId,
+          searchParams,
+          nextLink
         );
-        break;
-      }
 
-      pageCount += 1;
-      const searchParams = !nextLink
-        ? new URLSearchParams({
-            fromBookingDate: formatDate(plan.from),
-            toBookingDate: formatDate(plan.to),
-          })
-        : undefined;
+        const transactions = response.data ?? [];
+        cardTransactionsFetched += transactions.length;
 
-      const response = await creditCardsApi.getAllTransactions(
-        card.consentId,
-        card.creditCardAccountId,
-        searchParams,
-        nextLink
-      );
+        for (const transaction of transactions) {
+          if (!nullIds.has(transaction.transactionId)) {
+            continue;
+          }
 
-      const transactions = response.data ?? [];
-      cardTransactionsFetched += transactions.length;
+          cardNullMatchesSeen += 1;
+          if (!transaction.billId) {
+            continue;
+          }
 
-      for (const transaction of transactions) {
-        if (!nullIds.has(transaction.transactionId)) {
-          continue;
+          cardCandidatesWithBillId += 1;
+          candidates.push({
+            transactionId: transaction.transactionId,
+            billId: transaction.billId,
+          });
         }
 
-        cardNullMatchesSeen += 1;
-        if (!transaction.billId) {
-          continue;
-        }
-
-        cardCandidatesWithBillId += 1;
-        candidates.push({
-          transactionId: transaction.transactionId,
-          billId: transaction.billId,
-        });
+        nextLink = response.links?.next;
+        hasMore = !!nextLink;
       }
+    } else {
+      for (const billId of billIdsInDb) {
+        requestUnits += 1;
+        const billTransactions = await creditCardsApi.getBillTransactions(
+          card.consentId,
+          card.creditCardAccountId,
+          billId
+        );
 
-      nextLink = response.links?.next;
-      hasMore = !!nextLink;
+        for (const transaction of billTransactions) {
+          const transactionDate = new Date(transaction.transactionDateTime);
+          if (
+            transactionDate <
+              new Date(`${formatDate(plan.from)}T00:00:00Z`) ||
+            transactionDate > new Date(`${formatDate(plan.to)}T23:59:59Z`)
+          ) {
+            continue;
+          }
+
+          cardTransactionsFetched += 1;
+          if (!nullIds.has(transaction.transactionId)) {
+            continue;
+          }
+
+          cardNullMatchesSeen += 1;
+          if (!transaction.billId) {
+            continue;
+          }
+
+          cardCandidatesWithBillId += 1;
+          candidates.push({
+            transactionId: transaction.transactionId,
+            billId: transaction.billId,
+          });
+        }
+      }
     }
 
     totalCardsProcessed += 1;
-    totalPagesFetched += pageCount;
+    totalRequestUnitsFetched += requestUnits;
     totalTransactionsFetched += cardTransactionsFetched;
     totalNullMatchesSeen += cardNullMatchesSeen;
     totalCandidatesWithBillId += cardCandidatesWithBillId;
@@ -327,12 +381,12 @@ async function main(): Promise<void> {
     }
 
     console.log(
-      `card=${card.creditCardAccountId} pages=${pageCount} apiTx=${cardTransactionsFetched} nullMatches=${cardNullMatchesSeen} candidatesWithBillId=${cardCandidatesWithBillId} missingBillIdsInDb=${missingBillIdsInDb.length}`
+      `card=${card.creditCardAccountId} source=${source} units=${requestUnits} apiTx=${cardTransactionsFetched} nullMatches=${cardNullMatchesSeen} candidatesWithBillId=${cardCandidatesWithBillId} missingBillIdsInDb=${missingBillIdsInDb.length}`
     );
   }
 
   console.log(
-    `Backfill complete. cardsProcessed=${totalCardsProcessed}, pagesFetched=${totalPagesFetched}, transactionsFetched=${totalTransactionsFetched}, nullMatches=${totalNullMatchesSeen}, candidatesWithBillId=${totalCandidatesWithBillId}`
+    `Backfill complete (${source}). cardsProcessed=${totalCardsProcessed}, requestUnitsFetched=${totalRequestUnitsFetched}, transactionsFetched=${totalTransactionsFetched}, nullMatches=${totalNullMatchesSeen}, candidatesWithBillId=${totalCandidatesWithBillId}`
   );
   console.log(
     `Updated billId on ${totalBillIdUpdated} transactions (placeholders updated: ${totalPlaceholderUpdated}, candidateBillIdsMissingInDb=${totalCandidatesMissingBillInDb}).`
