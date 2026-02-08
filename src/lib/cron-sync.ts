@@ -130,9 +130,14 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
               error: error instanceof Error ? error.message : "enqueue failed",
             });
             Sentry.captureException(error, {
-              extra: { userId: user.id, tags: logTags },
+              tags: {
+                domain: "sync",
+                stage: "enqueueDailyOpenFinanceSync.user",
+                severity: "non-fatal",
+              },
+              extra: { userId: user.id, logTags },
             });
-            console.error(
+            console.debug(
               `❌ ${logTags} user=${user.id} enqueue failed:`,
               error
             );
@@ -153,7 +158,14 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
       `❌ ${logTags} fatal error while enqueueing daily job:`,
       error
     );
-    Sentry.captureException(error);
+    Sentry.captureException(error, {
+      tags: {
+        domain: "sync",
+        stage: "enqueueDailyOpenFinanceSync.fatal",
+        severity: "fatal",
+      },
+      extra: { logTags },
+    });
     return {
       status: "error",
       duration: `${Date.now() - startTime}ms`,
@@ -194,10 +206,14 @@ export async function syncUnifiedTransactionsForUsers(
         error: error instanceof Error ? error.message : "Unknown error",
       });
       Sentry.captureException(error, {
+        tags: {
+          domain: "sync",
+          stage: "syncUnifiedTransactionsForUsers",
+          severity: "non-fatal",
+        },
         extra: {
           userId,
-          tags: logTags,
-          stage: "syncUnifiedTransactionsForUsers",
+          logTags,
         },
       });
     }

@@ -222,8 +222,9 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
     } catch (error) {
       Sentry.captureException(error, {
         tags: {
-          "categorization.scope": "fanout",
-          "categorization.stage": "orchestrator",
+          domain: "categorization",
+          stage: "orchestrator",
+          severity: "fatal",
         },
         extra: { userId, cursorId, currentPage },
       });
@@ -409,18 +410,19 @@ export async function categorizeChunkBody(
       captured instanceof LLMCategorizationError ||
       captured.name === "LLMCategorizationError"
     ) {
-      console.error(
+      console.debug(
         `Inngest chunk failed due to LLM error; failing attempt for user ${userId}.`
       );
     } else {
-      console.error(
+      console.debug(
         `Inngest chunk failed due to unexpected error; failing attempt for user ${userId}.`
       );
     }
     Sentry.captureException(captured, {
       tags: {
-        "categorization.scope": "chunk",
-        "categorization.stage": "categorizeChunkBody",
+        domain: "categorization",
+        stage: "categorizeChunkBody",
+        severity: "fatal",
       },
       extra: {
         userId,
@@ -464,8 +466,9 @@ export async function handleChunkRetries(
     Sentry.captureMessage("categorization chunk retries exhausted", {
       level: "warning",
       tags: {
-        "categorization.scope": "chunk",
-        "categorization.stage": "retry-exhausted",
+        domain: "categorization",
+        stage: "retry-exhausted",
+        severity: "warning",
       },
       extra: {
         userId,
@@ -473,7 +476,7 @@ export async function handleChunkRetries(
         remainingCount: remainingIds.length,
       },
     });
-    console.warn(
+    console.debug(
       `🛑 Skipping ${remainingIds.length} remaining transactions for user ${userId} after ${MAX_CHUNK_RETRIES} retries`
     );
   }

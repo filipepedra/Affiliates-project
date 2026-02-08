@@ -33,9 +33,18 @@ export async function POST() {
     }
   } catch (error) {
     Sentry.captureException(error, {
-      extra: { route: "/api/cron/sync-open-finance-manual", step: "auth" },
+      tags: {
+        domain: "sync",
+        stage: "manual-cron-auth",
+        severity: "non-fatal",
+      },
+      extra: {
+        route: "/api/cron/sync-open-finance-manual",
+        step: "auth",
+        hasSessionUserId: Boolean(session?.userId),
+      },
     });
-    console.error("Error authenticating user:", error);
+    console.debug("Error authenticating user:", error);
     return new NextResponse("Erro de autenticação", { status: 401 });
   }
 
@@ -48,13 +57,18 @@ export async function POST() {
       await markStaleSyncJobs();
     } catch (error) {
       Sentry.captureException(error, {
+        tags: {
+          domain: "sync",
+          stage: "manual-cron-markStaleSyncJobs",
+          severity: "non-fatal",
+        },
         extra: {
           route: "/api/cron/sync-open-finance-manual",
           step: "markStaleSyncJobs",
           triggeredBy: session.userId,
         },
       });
-      console.error("⚠️ Failed to mark stale sync jobs:", error);
+      console.debug("⚠️ Failed to mark stale sync jobs:", error);
     }
 
     const summary = await enqueueDailyOpenFinanceSync();
@@ -100,6 +114,11 @@ export async function POST() {
     });
   } catch (error) {
     Sentry.captureException(error, {
+      tags: {
+        domain: "sync",
+        stage: "manual-cron-fatal",
+        severity: "fatal",
+      },
       extra: {
         route: "/api/cron/sync-open-finance-manual",
         step: "fatal",

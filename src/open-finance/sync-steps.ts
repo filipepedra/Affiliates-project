@@ -86,6 +86,8 @@ type BillIdReconciliationLogPayload = {
   creditCardAccountId?: string;
 };
 
+type SyncSeverity = "fatal" | "non-fatal" | "warning";
+
 function logBillIdReconciliation(payload: BillIdReconciliationLogPayload) {
   console.log(JSON.stringify(payload));
 }
@@ -93,15 +95,20 @@ function logBillIdReconciliation(payload: BillIdReconciliationLogPayload) {
 function captureSyncStepError(
   error: unknown,
   stage: string,
-  extra?: Record<string, unknown>
+  extra?: Record<string, unknown>,
+  severity: SyncSeverity = "non-fatal"
 ) {
+  const errorType = error instanceof Error ? error.constructor.name : typeof error;
   Sentry.captureException(error, {
     tags: {
-      "sync.scope": "open-finance-step",
-      "sync.stage": stage,
-      "sync.severity": "non-fatal",
+      domain: "sync",
+      stage,
+      severity,
     },
-    extra,
+    extra: {
+      ...extra,
+      errorType,
+    },
   });
 }
 
@@ -222,7 +229,7 @@ async function syncAccountsFromResources(
         userId,
         resourceId: resource.resourceId,
       });
-      console.warn(
+      console.debug(
         `Account details unavailable for resource ${resource.resourceId} under consent ${consentId}.`,
         error
       );
@@ -321,7 +328,7 @@ async function syncCreditCardsFromResources(
         userId,
         resourceId: resource.resourceId,
       });
-      console.warn(
+      console.debug(
         `Credit card details unavailable for resource ${resource.resourceId} under consent ${consentId}.`,
         error
       );
@@ -529,7 +536,7 @@ export async function syncAccountDetailsForUser(
             consentId: consent.consentId,
             accountId: apiAccount.accountId,
           });
-          console.error(
+          console.debug(
             `Error syncing account ${apiAccount.accountId}:`,
             error
           );
@@ -837,7 +844,7 @@ export async function syncAccountTransactions(
         userId: account.userId,
         consentId: account.consentId,
       });
-      console.error(
+      console.debug(
         `Error syncing transactions for account ${account.accountId}:`,
         error
       );
@@ -926,7 +933,7 @@ export async function syncCreditCardDetailsForUser(
             consentId: consent.consentId,
             creditCardAccountId: apiCard.creditCardAccountId,
           });
-          console.error(
+          console.debug(
             `Error syncing credit card ${apiCard.creditCardAccountId}:`,
             error
           );
@@ -1043,7 +1050,7 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
             userId: card.userId,
             billId: bill.billId,
           });
-          console.error(`Error saving bill ${bill.billId}:`, error);
+          console.debug(`Error saving bill ${bill.billId}:`, error);
           failed++;
         }
       }
@@ -1052,7 +1059,7 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
         creditCardAccountId: card.creditCardAccountId,
         userId: card.userId,
       });
-      console.error(
+      console.debug(
         `Error fetching bills for card ${card.creditCardAccountId}:`,
         error
       );
@@ -1118,7 +1125,7 @@ export async function reconcileCreditCardBillTransactions(
             billId,
           }
         );
-        console.warn(
+        console.debug(
           `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
           error
         );
@@ -1228,7 +1235,7 @@ export async function syncCreditCardLimits(
                 userId: card.userId,
                 batchSize: limitsBatch.length,
               });
-              console.error(
+              console.debug(
                 `Error saving limits batch for card ${card.creditCardAccountId}:`,
                 error
               );
@@ -1279,7 +1286,7 @@ async function fetchBillTransactions(card: SyncedCreditCard) {
         consentId: card.consentId,
         billId,
       });
-      console.warn(
+      console.debug(
         `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
         error
       );
@@ -1450,7 +1457,7 @@ export async function syncCreditCardTransactions(
             }
           );
           fallbacks[card.creditCardAccountId] = "current_error";
-          console.warn(
+          console.debug(
             `transactions-current failed for card ${card.creditCardAccountId}, trying bills/full`,
             error
           );
@@ -1578,7 +1585,7 @@ export async function syncCreditCardTransactions(
         userId: card.userId,
         consentId: card.consentId,
       });
-      console.error(
+      console.debug(
         `Error syncing credit card transactions for account ${card.creditCardAccountId}:`,
         error
       );
