@@ -51,6 +51,7 @@ export type SyncJobMeta = Prisma.JsonObject & {
   creditCardTransactionsSynced?: number;
   creditCardTransactionModes?: Record<string, string>;
   creditCardFallbacks?: Record<string, string>;
+  categorizationTotal?: number;
 };
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
@@ -420,6 +421,20 @@ export async function syncUserPipeline({
   });
 
   await withStep(jobId, "categorization-enqueued", async () => {
+    const categorizationTotal = await prisma.unifiedTransactions.count({
+      where: {
+        userId,
+        category: null,
+        isInvestment: false,
+        sameHolder: false,
+        isBillPayment: false,
+      },
+    });
+
+    await updateJob(jobId, {
+      meta: { categorizationTotal },
+    });
+
     await inngest.send({
       name: "transaction/categorize.requested",
       data: { userId },

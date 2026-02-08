@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { projectSyncJobForClient } from "@/lib/sync-job-progress";
 
 const SAFE_META_FIELDS = new Set([
   "stepStatus",
@@ -19,6 +20,7 @@ const SAFE_META_FIELDS = new Set([
   "creditCardLimitsSynced",
   "creditCardLimitsFailed",
   "creditCardTransactionsSynced",
+  "categorizationTotal",
 ]);
 
 function sanitizeMeta(meta: unknown) {
@@ -53,14 +55,32 @@ export async function GET(
     return new NextResponse("Forbidden", { status: 403 });
   }
 
+  const remainingCategorizationCount =
+    job.step === "categorization-enqueued"
+      ? await prisma.unifiedTransactions.count({
+          where: {
+            userId: user.id,
+            category: null,
+            isInvestment: false,
+            sameHolder: false,
+            isBillPayment: false,
+          },
+        })
+      : 0;
+
+  const projectedJob = projectSyncJobForClient({
+    job,
+    remainingCategorizationCount,
+  });
+
   return NextResponse.json({
     jobId: job.id,
-    status: job.status,
-    step: job.step,
-    progressPct: job.progressPct,
+    status: projectedJob.status,
+    step: projectedJob.step,
+    progressPct: projectedJob.progressPct,
     meta: sanitizeMeta(job.meta),
     error: job.error,
-    message: job.message,
+    message: projectedJob.message,
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
   });

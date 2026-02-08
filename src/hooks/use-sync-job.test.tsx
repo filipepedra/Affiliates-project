@@ -211,4 +211,69 @@ describe("useSyncJob", () => {
 
     expect(mockedAxios.get).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps polling during projected categorization and stops on final SUCCESS", async () => {
+    mockedAxios.get
+      .mockResolvedValueOnce({
+        data: {
+          job: {
+            jobId: "job-8",
+            status: "RUNNING",
+            step: "categorization-enqueued",
+            progressPct: 92,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            finishedAt: null,
+            error: null,
+            message: "Categorizando transações...",
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          status: "RUNNING",
+          step: "categorization-enqueued",
+          progressPct: 96,
+          error: null,
+          message: "Categorizando transações...",
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          status: "SUCCESS",
+          step: "categorization-enqueued",
+          progressPct: 100,
+          error: null,
+          message: "Sync completed",
+        },
+      });
+
+    const { result } = renderHook(() => useSyncJob());
+
+    await act(async () => {
+      await result.current.bootstrap(true);
+    });
+
+    await waitFor(() => {
+      expect(result.current.status).toBe("RUNNING");
+      expect(result.current.progressPct).toBe(92);
+    });
+
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+
+    await waitFor(() => {
+      expect(result.current.progressPct).toBe(96);
+    });
+
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+
+    await waitFor(() => {
+      expect(result.current.status).toBe("SUCCESS");
+      expect(result.current.progressPct).toBe(100);
+    });
+  });
 });

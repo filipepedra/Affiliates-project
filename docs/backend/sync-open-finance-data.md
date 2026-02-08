@@ -226,7 +226,11 @@ This process is idempotent and only updates bill-identification fields, without 
 - The frontend uses the `useSyncJob` hook, which starts the sync via `POST /api/open-finance/sync`.
 - The hook polls every 2s at `GET /api/open-finance/sync/:jobId` to read `status`, `step`, and `progressPct`.
 - The `progressPct` field is set by the backend at each stage. Values come from the `STEP_PROGRESS` map in `syncUserPipeline`.
-- The progress bar reflects `progressPct` directly; polling stops when status becomes `SUCCESS/ERROR/CANCELED`.
+- At `categorization-enqueued`, the API projects progress based on remaining uncategorized transactions for the user:
+  - while pending categorization exists, response status is projected as `RUNNING`;
+  - progress is projected in the final range `90..99`;
+  - completion (`SUCCESS` + `100%`) is only returned when pending categorization reaches `0`.
+- Polling stops when the projected status becomes `SUCCESS/ERROR/CANCELED`.
 
 ## lastTransactionSync x lastTransactionUpdate
 
