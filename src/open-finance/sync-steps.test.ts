@@ -60,10 +60,14 @@ jest.mock("@/open-finance/api", () => ({
 jest.mock("@/open-finance/helper", () => ({
   logOpenFinanceError: jest.fn(),
 }));
+jest.mock("@sentry/nextjs", () => ({
+  captureException: jest.fn(),
+}));
 
 const { prisma } = jest.requireMock("@/lib/prisma");
 const { accountsApi, creditCardsApi, getAvailableResources } =
   jest.requireMock("@/open-finance/api");
+const Sentry = jest.requireMock("@sentry/nextjs");
 
 beforeEach(() => {
   prisma.$transaction.mockImplementation(
@@ -354,6 +358,7 @@ describe("sync-steps transactions pagination", () => {
     expect(result.failed).toBe(1);
     expect(accountsApi.getTransactions).toHaveBeenCalledTimes(100);
     expect(prisma.account.update).not.toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalled();
   });
 
   it("stops after first page when account pagination has no next link", async () => {

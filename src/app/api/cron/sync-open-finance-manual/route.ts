@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import * as Sentry from "@sentry/nextjs";
 import {
   enqueueDailyOpenFinanceSync,
   markStaleSyncJobs,
@@ -31,6 +32,9 @@ export async function POST() {
       return new NextResponse("Não autorizado", { status: 401 });
     }
   } catch (error) {
+    Sentry.captureException(error, {
+      extra: { route: "/api/cron/sync-open-finance-manual", step: "auth" },
+    });
     console.error("Error authenticating user:", error);
     return new NextResponse("Erro de autenticação", { status: 401 });
   }
@@ -43,6 +47,13 @@ export async function POST() {
     try {
       await markStaleSyncJobs();
     } catch (error) {
+      Sentry.captureException(error, {
+        extra: {
+          route: "/api/cron/sync-open-finance-manual",
+          step: "markStaleSyncJobs",
+          triggeredBy: session.userId,
+        },
+      });
       console.error("⚠️ Failed to mark stale sync jobs:", error);
     }
 
@@ -88,6 +99,13 @@ export async function POST() {
       type: "manual",
     });
   } catch (error) {
+    Sentry.captureException(error, {
+      extra: {
+        route: "/api/cron/sync-open-finance-manual",
+        step: "fatal",
+        triggeredBy: session.userId,
+      },
+    });
     console.error("❌ Fatal error in manual sync endpoint:", error);
     return NextResponse.json(
       {

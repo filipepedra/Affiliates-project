@@ -31,6 +31,7 @@ import {
   reconcileCreditCardBillIds,
   type BillIdCandidate,
 } from "@/open-finance/credit-card-bill-reconciliation";
+import * as Sentry from "@sentry/nextjs";
 
 export type SyncedAccount = {
   accountId: string;
@@ -87,6 +88,21 @@ type BillIdReconciliationLogPayload = {
 
 function logBillIdReconciliation(payload: BillIdReconciliationLogPayload) {
   console.log(JSON.stringify(payload));
+}
+
+function captureSyncStepError(
+  error: unknown,
+  stage: string,
+  extra?: Record<string, unknown>
+) {
+  Sentry.captureException(error, {
+    tags: {
+      "sync.scope": "open-finance-step",
+      "sync.stage": stage,
+      "sync.severity": "non-fatal",
+    },
+    extra,
+  });
 }
 
 function startOfUtcDay(date: Date) {
@@ -201,6 +217,11 @@ async function syncAccountsFromResources(
         });
       }
     } catch (error) {
+      captureSyncStepError(error, "syncAccountsFromResources.getAccountById", {
+        consentId,
+        userId,
+        resourceId: resource.resourceId,
+      });
       console.warn(
         `Account details unavailable for resource ${resource.resourceId} under consent ${consentId}.`,
         error
@@ -295,6 +316,11 @@ async function syncCreditCardsFromResources(
         });
       }
     } catch (error) {
+      captureSyncStepError(error, "syncCreditCardsFromResources.getCardById", {
+        consentId,
+        userId,
+        resourceId: resource.resourceId,
+      });
       console.warn(
         `Credit card details unavailable for resource ${resource.resourceId} under consent ${consentId}.`,
         error
@@ -498,6 +524,11 @@ export async function syncAccountDetailsForUser(
           });
           totalSynced++;
         } catch (error) {
+          captureSyncStepError(error, "syncAccountDetailsForUser.upsert", {
+            userId,
+            consentId: consent.consentId,
+            accountId: apiAccount.accountId,
+          });
           console.error(
             `Error syncing account ${apiAccount.accountId}:`,
             error
@@ -529,6 +560,14 @@ export async function syncAccountDetailsForUser(
             totalFailed++;
           }
         } catch (fallbackError) {
+          captureSyncStepError(
+            fallbackError,
+            "syncAccountDetailsForUser.resourcesFallback",
+            {
+              userId,
+              consentId: consent.consentId,
+            }
+          );
           await handlePotentiallyUnhealthyConsent(
             consent,
             fallbackError,
@@ -537,6 +576,10 @@ export async function syncAccountDetailsForUser(
           totalFailed++;
         }
       } else {
+        captureSyncStepError(error, "syncAccountDetailsForUser.getAllAccounts", {
+          userId,
+          consentId: consent.consentId,
+        });
         await handlePotentiallyUnhealthyConsent(
           consent,
           error,
@@ -594,6 +637,11 @@ export async function syncAccountBalances(accounts: SyncedAccount[]) {
 
           return true;
         } catch (error) {
+          captureSyncStepError(error, "syncAccountBalances.getBalanceOrUpdate", {
+            accountId: account.accountId,
+            userId: account.userId,
+            consentId: account.consentId,
+          });
           logOpenFinanceError(
             `Error fetching/updating balance for ID: ${account.accountId}`,
             error
@@ -776,6 +824,11 @@ export async function syncAccountTransactions(
           : SyncMode.INCREMENTAL;
       }
     } catch (error) {
+      captureSyncStepError(error, "syncAccountTransactions.account", {
+        accountId: account.accountId,
+        userId: account.userId,
+        consentId: account.consentId,
+      });
       console.error(
         `Error syncing transactions for account ${account.accountId}:`,
         error
@@ -860,6 +913,11 @@ export async function syncCreditCardDetailsForUser(
           });
           totalSynced++;
         } catch (error) {
+          captureSyncStepError(error, "syncCreditCardDetailsForUser.upsert", {
+            userId,
+            consentId: consent.consentId,
+            creditCardAccountId: apiCard.creditCardAccountId,
+          });
           console.error(
             `Error syncing credit card ${apiCard.creditCardAccountId}:`,
             error
@@ -881,6 +939,14 @@ export async function syncCreditCardDetailsForUser(
             totalFailed++;
           }
         } catch (fallbackError) {
+          captureSyncStepError(
+            fallbackError,
+            "syncCreditCardDetailsForUser.resourcesFallback",
+            {
+              userId,
+              consentId: consent.consentId,
+            }
+          );
           await handlePotentiallyUnhealthyConsent(
             consent,
             fallbackError,
@@ -889,6 +955,14 @@ export async function syncCreditCardDetailsForUser(
           totalFailed++;
         }
       } else {
+        captureSyncStepError(
+          error,
+          "syncCreditCardDetailsForUser.getAllCreditCards",
+          {
+            userId,
+            consentId: consent.consentId,
+          }
+        );
         await handlePotentiallyUnhealthyConsent(
           consent,
           error,
@@ -956,11 +1030,20 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
 
           synced++;
         } catch (error) {
+          captureSyncStepError(error, "syncCreditCardBills.upsert", {
+            creditCardAccountId: card.creditCardAccountId,
+            userId: card.userId,
+            billId: bill.billId,
+          });
           console.error(`Error saving bill ${bill.billId}:`, error);
           failed++;
         }
       }
     } catch (error) {
+      captureSyncStepError(error, "syncCreditCardBills.fetch", {
+        creditCardAccountId: card.creditCardAccountId,
+        userId: card.userId,
+      });
       console.error(
         `Error fetching bills for card ${card.creditCardAccountId}:`,
         error
@@ -1018,6 +1101,15 @@ export async function reconcileCreditCardBillTransactions(
           });
         }
       } catch (error) {
+        captureSyncStepError(
+          error,
+          "reconcileCreditCardBillTransactions.fetchBillTransactions",
+          {
+            creditCardAccountId: card.creditCardAccountId,
+            userId: card.userId,
+            billId,
+          }
+        );
         console.warn(
           `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
           error
@@ -1123,6 +1215,15 @@ export async function syncCreditCardLimits(
               await prisma.$transaction(operations);
               synced += limitsBatch.length;
             } catch (error) {
+              captureSyncStepError(
+                error,
+                "syncCreditCardLimits.persistBatch",
+                {
+                  creditCardAccountId: card.creditCardAccountId,
+                  userId: card.userId,
+                  batchSize: limitsBatch.length,
+                }
+              );
               console.error(
                 `Error saving limits batch for card ${card.creditCardAccountId}:`,
                 error
@@ -1133,6 +1234,11 @@ export async function syncCreditCardLimits(
 
           return true;
         } catch (error) {
+          captureSyncStepError(error, "syncCreditCardLimits.fetch", {
+            creditCardAccountId: card.creditCardAccountId,
+            userId: card.userId,
+            consentId: card.consentId,
+          });
           logOpenFinanceError(
             `Error fetching limits for card ${card.creditCardAccountId}`,
             error
@@ -1163,6 +1269,12 @@ async function fetchBillTransactions(card: SyncedCreditCard) {
       );
       billTransactions.push(...txs);
     } catch (error) {
+      captureSyncStepError(error, "fetchBillTransactions.fetch", {
+        creditCardAccountId: card.creditCardAccountId,
+        userId: card.userId,
+        consentId: card.consentId,
+        billId,
+      });
       console.warn(
         `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
         error
@@ -1324,6 +1436,15 @@ export async function syncCreditCardTransactions(
             await processTransactions(currentTransactions);
           }
         } catch (error) {
+          captureSyncStepError(
+            error,
+            "syncCreditCardTransactions.currentTransactions",
+            {
+              creditCardAccountId: card.creditCardAccountId,
+              userId: card.userId,
+              consentId: card.consentId,
+            }
+          );
           fallbacks[card.creditCardAccountId] = "current_error";
           console.warn(
             `transactions-current failed for card ${card.creditCardAccountId}, trying bills/full`,
@@ -1448,6 +1569,11 @@ export async function syncCreditCardTransactions(
           : SyncMode.INCREMENTAL;
       }
     } catch (error) {
+      captureSyncStepError(error, "syncCreditCardTransactions.card", {
+        creditCardAccountId: card.creditCardAccountId,
+        userId: card.userId,
+        consentId: card.consentId,
+      });
       console.error(
         `Error syncing credit card transactions for account ${card.creditCardAccountId}:`,
         error

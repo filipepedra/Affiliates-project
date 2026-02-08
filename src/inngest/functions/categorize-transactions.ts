@@ -129,95 +129,106 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
       event.data as CategorizeRequestedPayload;
     const currentPage = getFanoutPageCount(pageCount);
 
-    const fetchedUncategorized = await step.run(
-      "fetch-uncategorized",
-      async () =>
-        prisma.unifiedTransactions.findMany({
-          where: {
-            userId,
-            category: null,
-            isInvestment: false,
-            sameHolder: false,
-            isBillPayment: false,
-          },
-          orderBy: [{ transactionDateTime: "desc" }, { id: "desc" }],
-          take: FANOUT_FETCH_LIMIT,
-          ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
-          select: { id: true, transactionId: true },
-        })
-    );
+    try {
+      const fetchedUncategorized = await step.run(
+        "fetch-uncategorized",
+        async () =>
+          prisma.unifiedTransactions.findMany({
+            where: {
+              userId,
+              category: null,
+              isInvestment: false,
+              sameHolder: false,
+              isBillPayment: false,
+            },
+            orderBy: [{ transactionDateTime: "desc" }, { id: "desc" }],
+            take: FANOUT_FETCH_LIMIT,
+            ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+            select: { id: true, transactionId: true },
+          })
+      );
 
-    const fanoutPlan = planFanoutPage({
-      fetched: fetchedUncategorized,
-      limit: FANOUT_LIMIT,
-      chunkSize: CHUNK_SIZE,
-    });
+      const fanoutPlan = planFanoutPage({
+        fetched: fetchedUncategorized,
+        limit: FANOUT_LIMIT,
+        chunkSize: CHUNK_SIZE,
+      });
 
-    console.log(
-      `📦 Fanout: fetched ${fetchedUncategorized.length} uncategorized transactions for user ${userId}${cursorId ? ` (cursorId=${cursorId})` : ""} and enqueuing ${fanoutPlan.enqueuedCount}`
-    );
-
-    if (fanoutPlan.enqueuedCount === 0) {
       console.log(
-        `✅ Todas as transações já foram categorizadas para usuário ${userId}`
+        `📦 Fanout: fetched ${fetchedUncategorized.length} uncategorized transactions for user ${userId}${cursorId ? ` (cursorId=${cursorId})` : ""} and enqueuing ${fanoutPlan.enqueuedCount}`
       );
-      return { enqueued: 0, hasMore: false };
-    }
 
-    await step.run("enqueue-chunks", async () => {
-      for (const chunk of fanoutPlan.chunks) {
-        await inngest.send({
-          name: "transaction/categorize.chunk",
-          data: { userId, transactionIds: chunk },
-        });
+      if (fanoutPlan.enqueuedCount === 0) {
+        console.log(
+          `✅ Todas as transações já foram categorizadas para usuário ${userId}`
+        );
+        return { enqueued: 0, hasMore: false };
       }
-      const fanoutMetrics = {
-        userId,
-        chunks: fanoutPlan.chunks.length,
-        transactions: fanoutPlan.transactionIds.length,
-        hasNextPage: fanoutPlan.hasMore,
-      };
-      console.info("[Fanout Metrics]", fanoutMetrics);
-      Sentry.addBreadcrumb({
-        category: "categorization.fanout",
-        message: "queued chunk events",
-        level: "info",
-        data: fanoutMetrics,
-      });
-    });
 
-    console.log(
-      `🚀 Fanout: enqueued ${fanoutPlan.chunks.length} chunks (${fanoutPlan.transactionIds.length} transactions) for user ${userId}`
-    );
-
-    const shouldEnqueueNextPage = shouldEnqueueNextFanoutPage({
-      hasMore: fanoutPlan.hasMore,
-      nextCursorId: fanoutPlan.nextCursorId,
-      currentPage,
-      maxPages: MAX_FANOUT_PAGES,
-    });
-
-    if (shouldEnqueueNextPage) {
-      await step.run("enqueue-next-page", async () => {
-        await inngest.send({
-          name: "transaction/categorize.requested",
-          data: {
-            userId,
-            cursorId: fanoutPlan.nextCursorId,
-            pageCount: currentPage,
-          },
+      await step.run("enqueue-chunks", async () => {
+        for (const chunk of fanoutPlan.chunks) {
+          await inngest.send({
+            name: "transaction/categorize.chunk",
+            data: { userId, transactionIds: chunk },
+          });
+        }
+        const fanoutMetrics = {
+          userId,
+          chunks: fanoutPlan.chunks.length,
+          transactions: fanoutPlan.transactionIds.length,
+          hasNextPage: fanoutPlan.hasMore,
+        };
+        console.info("[Fanout Metrics]", fanoutMetrics);
+        Sentry.addBreadcrumb({
+          category: "categorization.fanout",
+          message: "queued chunk events",
+          level: "info",
+          data: fanoutMetrics,
         });
       });
-    } else if (fanoutPlan.hasMore && fanoutPlan.nextCursorId) {
-      console.warn(
-        `⚠️ Fanout pagination cap reached for user ${userId} (page=${currentPage}, max=${MAX_FANOUT_PAGES}).`
-      );
-    }
 
-    return {
-      enqueued: fanoutPlan.enqueuedCount,
-      hasMore: shouldEnqueueNextPage,
-    };
+      console.log(
+        `🚀 Fanout: enqueued ${fanoutPlan.chunks.length} chunks (${fanoutPlan.transactionIds.length} transactions) for user ${userId}`
+      );
+
+      const shouldEnqueueNextPage = shouldEnqueueNextFanoutPage({
+        hasMore: fanoutPlan.hasMore,
+        nextCursorId: fanoutPlan.nextCursorId,
+        currentPage,
+        maxPages: MAX_FANOUT_PAGES,
+      });
+
+      if (shouldEnqueueNextPage) {
+        await step.run("enqueue-next-page", async () => {
+          await inngest.send({
+            name: "transaction/categorize.requested",
+            data: {
+              userId,
+              cursorId: fanoutPlan.nextCursorId,
+              pageCount: currentPage,
+            },
+          });
+        });
+      } else if (fanoutPlan.hasMore && fanoutPlan.nextCursorId) {
+        console.warn(
+          `⚠️ Fanout pagination cap reached for user ${userId} (page=${currentPage}, max=${MAX_FANOUT_PAGES}).`
+        );
+      }
+
+      return {
+        enqueued: fanoutPlan.enqueuedCount,
+        hasMore: shouldEnqueueNextPage,
+      };
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          "categorization.scope": "fanout",
+          "categorization.stage": "orchestrator",
+        },
+        extra: { userId, cursorId, currentPage },
+      });
+      throw error;
+    }
   }
 );
 
@@ -450,6 +461,18 @@ export async function handleChunkRetries(
       `🔁 Reenqueued ${remainingIds.length} remaining transactions for user ${userId} (retry ${nextRetry}/${MAX_CHUNK_RETRIES}, backoff ${backoffSeconds}s)`
     );
   } else {
+    Sentry.captureMessage("categorization chunk retries exhausted", {
+      level: "warning",
+      tags: {
+        "categorization.scope": "chunk",
+        "categorization.stage": "retry-exhausted",
+      },
+      extra: {
+        userId,
+        retryCount: effectiveRetryCount,
+        remainingCount: remainingIds.length,
+      },
+    });
     console.warn(
       `🛑 Skipping ${remainingIds.length} remaining transactions for user ${userId} after ${MAX_CHUNK_RETRIES} retries`
     );

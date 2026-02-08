@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import * as Sentry from "@sentry/nextjs";
 import {
   enqueueDailyOpenFinanceSync,
   markStaleSyncJobs,
@@ -31,6 +32,9 @@ export async function GET(request: Request) {
     try {
       await markStaleSyncJobs();
     } catch (error) {
+      Sentry.captureException(error, {
+        extra: { route: "/api/cron/sync-open-finance", step: "markStaleSyncJobs" },
+      });
       console.error("⚠️ Failed to mark stale sync jobs:", error);
     }
 
@@ -64,6 +68,9 @@ export async function GET(request: Request) {
       unifiedTransactions: unifiedTransactionsSummary,
     });
   } catch (error) {
+    Sentry.captureException(error, {
+      extra: { route: "/api/cron/sync-open-finance", step: "fatal" },
+    });
     console.error("❌ Fatal error in cron endpoint:", error);
     return NextResponse.json(
       {

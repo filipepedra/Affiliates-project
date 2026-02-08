@@ -193,6 +193,9 @@ export async function syncUnifiedTransactionsForUsers(
         userId,
         error: error instanceof Error ? error.message : "Unknown error",
       });
+      Sentry.captureException(error, {
+        extra: { userId, tags: logTags, stage: "syncUnifiedTransactionsForUsers" },
+      });
     }
   }
 

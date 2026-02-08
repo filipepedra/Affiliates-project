@@ -12,8 +12,14 @@ import type { categorizeTransactionsBatch as categorizeTransactionsBatchType } f
 
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
+  captureMessage: jest.fn(),
   addBreadcrumb: jest.fn(),
 }));
+const Sentry = jest.requireMock("@sentry/nextjs");
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
 
 describe("categorize transactions helpers", () => {
   test("planFanoutPage respects the fetch limit and cursor", () => {
@@ -186,5 +192,15 @@ describe("categorize transactions helpers", () => {
 
     expect(sleep).not.toHaveBeenCalled();
     expect(enqueueRemaining).not.toHaveBeenCalled();
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      "categorization chunk retries exhausted",
+      expect.objectContaining({
+        level: "warning",
+        extra: expect.objectContaining({
+          userId: "user-1",
+          remainingCount: 1,
+        }),
+      })
+    );
   });
 });

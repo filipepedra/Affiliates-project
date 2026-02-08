@@ -1,10 +1,21 @@
-import { enqueueDailyOpenFinanceSync, markStaleSyncJobs } from "../cron-sync";
+import {
+  enqueueDailyOpenFinanceSync,
+  markStaleSyncJobs,
+  syncUnifiedTransactionsForUsers,
+} from "../cron-sync";
 import { SyncTrigger } from "@prisma/client";
 
 jest.mock("@/open-finance/enqueue-sync-job", () => ({
   enqueueSyncJob: jest.fn(),
 }));
 const { enqueueSyncJob } = jest.requireMock("@/open-finance/enqueue-sync-job");
+
+jest.mock("../sync-new-unified-transactions", () => ({
+  syncNewUnifiedTransactionsWithoutCategories: jest.fn(),
+}));
+const { syncNewUnifiedTransactionsWithoutCategories } = jest.requireMock(
+  "../sync-new-unified-transactions"
+);
 
 jest.mock("../prisma", () => ({
   prisma: {
@@ -116,5 +127,22 @@ describe("enqueueDailyOpenFinanceSync", () => {
       })
     );
     expect(result.updated).toBe(2);
+  });
+
+  it("captures per-user errors when unified transactions sync fails", async () => {
+    syncNewUnifiedTransactionsWithoutCategories.mockRejectedValue(
+      new Error("sync failed")
+    );
+
+    const result = await syncUnifiedTransactionsForUsers(["u1"]);
+
+    expect(result.usersFailed).toBe(1);
+    expect(result.errors).toEqual([{ userId: "u1", error: "sync failed" }]);
+    expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error), {
+      extra: expect.objectContaining({
+        userId: "u1",
+        stage: "syncUnifiedTransactionsForUsers",
+      }),
+    });
   });
 });
