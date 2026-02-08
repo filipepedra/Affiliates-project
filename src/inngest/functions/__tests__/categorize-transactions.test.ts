@@ -196,6 +196,7 @@ describe("categorize transactions helpers", () => {
       "categorization chunk retries exhausted",
       expect.objectContaining({
         level: "warning",
+        fingerprint: ["categorization", "retry-exhausted"],
         tags: {
           domain: "categorization",
           stage: "retry-exhausted",

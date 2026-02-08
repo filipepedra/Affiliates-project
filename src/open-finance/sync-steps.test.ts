@@ -358,7 +358,26 @@ describe("sync-steps transactions pagination", () => {
     expect(result.failed).toBe(1);
     expect(accountsApi.getTransactions).toHaveBeenCalledTimes(100);
     expect(prisma.account.update).not.toHaveBeenCalled();
-    expect(Sentry.captureException).toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          domain: "sync",
+          stage: "syncAccountTransactions.account",
+          severity: "non-fatal",
+        }),
+        extra: expect.objectContaining({
+          accountId: "acc-1",
+          userId: "user-1",
+          consentId: "consent-1",
+          errorType: "Error",
+          errorMessage: expect.stringContaining(
+            "pagination exceeded 100 pages"
+          ),
+          timestamp: expect.any(String),
+        }),
+      })
+    );
   });
 
   it("stops after first page when account pagination has no next link", async () => {

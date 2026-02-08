@@ -465,6 +465,7 @@ export async function handleChunkRetries(
   } else {
     Sentry.captureMessage("categorization chunk retries exhausted", {
       level: "warning",
+      fingerprint: ["categorization", "retry-exhausted"],
       tags: {
         domain: "categorization",
         stage: "retry-exhausted",
