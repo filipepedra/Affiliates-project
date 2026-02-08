@@ -139,9 +139,14 @@ describe("enqueueDailyOpenFinanceSync", () => {
     expect(result.usersFailed).toBe(1);
     expect(result.errors).toEqual([{ userId: "u1", error: "sync failed" }]);
     expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error), {
+      tags: {
+        domain: "sync",
+        stage: "syncUnifiedTransactionsForUsers",
+        severity: "non-fatal",
+      },
       extra: expect.objectContaining({
         userId: "u1",
-        stage: "syncUnifiedTransactionsForUsers",
+        logTags: "action=enqueue trigger=cron scope=open_finance",
       }),
     });
   });

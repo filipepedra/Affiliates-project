@@ -98,7 +98,8 @@ function captureSyncStepError(
   extra?: Record<string, unknown>,
   severity: SyncSeverity = "non-fatal"
 ) {
-  const errorType = error instanceof Error ? error.constructor.name : typeof error;
+  const errorType =
+    error instanceof Error ? error.constructor.name : typeof error;
   Sentry.captureException(error, {
     tags: {
       domain: "sync",
