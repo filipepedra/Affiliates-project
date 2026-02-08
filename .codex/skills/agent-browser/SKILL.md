@@ -18,10 +18,11 @@ agent-browser close             # Close browser
 
 ## Core workflow
 
-1. Navigate: `agent-browser open <url>`
-2. Snapshot: `agent-browser snapshot -i` (returns elements with refs like `@e1`, `@e2`)
-3. Interact using refs from the snapshot
-4. Re-snapshot after navigation or significant DOM changes
+1. Auth: `agent-browser state load ~/.agent-browser/teller/auth.json`
+2. Navigate: `agent-browser open <url>`
+3. Snapshot: `agent-browser snapshot -i` (returns elements with refs like `@e1`, `@e2`)
+4. Interact using refs from the snapshot
+5. Re-snapshot after navigation or significant DOM changes
 
 ## Commands
 
