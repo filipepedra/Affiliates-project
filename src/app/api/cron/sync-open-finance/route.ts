@@ -33,7 +33,10 @@ export async function GET(request: Request) {
       await markStaleSyncJobs();
     } catch (error) {
       Sentry.captureException(error, {
-        extra: { route: "/api/cron/sync-open-finance", step: "markStaleSyncJobs" },
+        extra: {
+          route: "/api/cron/sync-open-finance",
+          step: "markStaleSyncJobs",
+        },
       });
       console.error("⚠️ Failed to mark stale sync jobs:", error);
     }

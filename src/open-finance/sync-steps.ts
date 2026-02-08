@@ -576,10 +576,14 @@ export async function syncAccountDetailsForUser(
           totalFailed++;
         }
       } else {
-        captureSyncStepError(error, "syncAccountDetailsForUser.getAllAccounts", {
-          userId,
-          consentId: consent.consentId,
-        });
+        captureSyncStepError(
+          error,
+          "syncAccountDetailsForUser.getAllAccounts",
+          {
+            userId,
+            consentId: consent.consentId,
+          }
+        );
         await handlePotentiallyUnhealthyConsent(
           consent,
           error,
@@ -637,11 +641,15 @@ export async function syncAccountBalances(accounts: SyncedAccount[]) {
 
           return true;
         } catch (error) {
-          captureSyncStepError(error, "syncAccountBalances.getBalanceOrUpdate", {
-            accountId: account.accountId,
-            userId: account.userId,
-            consentId: account.consentId,
-          });
+          captureSyncStepError(
+            error,
+            "syncAccountBalances.getBalanceOrUpdate",
+            {
+              accountId: account.accountId,
+              userId: account.userId,
+              consentId: account.consentId,
+            }
+          );
           logOpenFinanceError(
             `Error fetching/updating balance for ID: ${account.accountId}`,
             error
@@ -1215,15 +1223,11 @@ export async function syncCreditCardLimits(
               await prisma.$transaction(operations);
               synced += limitsBatch.length;
             } catch (error) {
-              captureSyncStepError(
-                error,
-                "syncCreditCardLimits.persistBatch",
-                {
-                  creditCardAccountId: card.creditCardAccountId,
-                  userId: card.userId,
-                  batchSize: limitsBatch.length,
-                }
-              );
+              captureSyncStepError(error, "syncCreditCardLimits.persistBatch", {
+                creditCardAccountId: card.creditCardAccountId,
+                userId: card.userId,
+                batchSize: limitsBatch.length,
+              });
               console.error(
                 `Error saving limits batch for card ${card.creditCardAccountId}:`,
                 error

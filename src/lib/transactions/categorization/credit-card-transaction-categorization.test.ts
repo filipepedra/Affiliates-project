@@ -73,11 +73,9 @@ describe("creditCardDebitIdentifier", () => {
       )
     ).rejects.toThrow("CreditCardDebitIdentifier parse failed");
 
-    const extrasCall = mockCaptureException.mock.calls.find(
-      call => call[1]?.extras
-    );
+    const extrasCall = mockCaptureException.mock.calls.find(call => call[1]?.extra);
     expect(extrasCall).toBeDefined();
-    const extras = extrasCall?.[1]?.extras as {
+    const extras = extrasCall?.[1]?.extra as {
       responseLength: number;
       responsePreview: string;
       hasMarkdownCodeFence: boolean;
