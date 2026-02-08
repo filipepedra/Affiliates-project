@@ -100,8 +100,7 @@ function captureSyncStepError(
 ) {
   const errorType =
     (error as { constructor?: { name?: string } } | null)?.constructor?.name ??
-    typeof error ??
-    "unknown";
+    typeof error;
   const errorMessage =
     error instanceof Error
       ? error.message
