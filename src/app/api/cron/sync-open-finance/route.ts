@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import * as Sentry from "@sentry/nextjs";
 import {
   enqueueDailyOpenFinanceSync,
   markStaleSyncJobs,
@@ -10,12 +11,117 @@ import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 // Force dynamic route generation
 export const dynamic = "force-dynamic";
 
+type CronHeartbeatStatus =
+  | "started"
+  | "unauthorized"
+  | "misconfigured"
+  | "completed"
+  | "failed";
+
+function captureCronHeartbeat(params: {
+  status: CronHeartbeatStatus;
+  vercelRequestId: string | null;
+  userAgent: string | null;
+  httpStatus?: number;
+  durationMs?: number;
+  usersAttempted?: number;
+  usersSucceeded?: number;
+  usersFailed?: number;
+  unifiedUsersProcessed?: number;
+}) {
+  const {
+    status,
+    vercelRequestId,
+    userAgent,
+    httpStatus,
+    durationMs,
+    usersAttempted,
+    usersSucceeded,
+    usersFailed,
+    unifiedUsersProcessed,
+  } = params;
+
+  const triggerSource =
+    userAgent?.includes("vercel-cron") || userAgent?.includes("vercel")
+      ? "vercel-cron"
+      : "other";
+
+  Sentry.captureMessage(`cron.sync-open-finance.${status}`, {
+    level:
+      status === "failed"
+        ? "error"
+        : status === "misconfigured"
+          ? "fatal"
+          : "info",
+    tags: {
+      feature: "cron-sync-open-finance",
+      trigger: "cron",
+      heartbeat_status: status,
+      trigger_source: triggerSource,
+    },
+    extra: {
+      vercelRequestId,
+      userAgent,
+      httpStatus,
+      durationMs,
+      usersAttempted,
+      usersSucceeded,
+      usersFailed,
+      unifiedUsersProcessed,
+    },
+  });
+}
+
 export async function GET(request: Request) {
-  // Verify this is a cron request (Vercel adds this header)
+  const requestStartedAt = Date.now();
+  const userAgent = request.headers.get("user-agent");
   const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  const vercelRequestId = request.headers.get("x-vercel-id");
+  const cronSecret = process.env.CRON_SECRET;
+
+  if (!cronSecret) {
+    console.error(
+      "❌ action=enqueue trigger=cron scope=open_finance reason=missing_cron_secret"
+    );
+    captureCronHeartbeat({
+      status: "misconfigured",
+      vercelRequestId,
+      userAgent,
+      httpStatus: 500,
+    });
+    return new NextResponse("Erro de configuração do servidor", {
+      status: 500,
+    });
+  }
+
+  // Verify this is an authorized cron request.
+  if (authHeader !== `Bearer ${cronSecret}`) {
+    console.warn(
+      "⚠️ action=enqueue trigger=cron scope=open_finance reason=unauthorized_request",
+      {
+        hasAuthorizationHeader: Boolean(authHeader),
+        userAgent,
+        vercelRequestId,
+      }
+    );
+    captureCronHeartbeat({
+      status: "unauthorized",
+      vercelRequestId,
+      userAgent,
+      httpStatus: 401,
+    });
     return new NextResponse("Não autorizado", { status: 401 });
   }
+
+  console.log("🔄 action=enqueue trigger=cron scope=open_finance request", {
+    userAgent,
+    vercelRequestId,
+  });
+  captureCronHeartbeat({
+    status: "started",
+    vercelRequestId,
+    userAgent,
+  });
 
   // Default unified transactions summary to avoid duplication
   const defaultUnifiedTransactionsSummary: UnifiedTransactionsSyncSummary = {
@@ -47,6 +153,16 @@ export async function GET(request: Request) {
     const summary = await enqueueDailyOpenFinanceSync();
 
     if (summary.status === "error") {
+      captureCronHeartbeat({
+        status: "failed",
+        vercelRequestId,
+        userAgent,
+        httpStatus: 500,
+        durationMs: Date.now() - requestStartedAt,
+        usersAttempted: summary.results.length,
+        usersSucceeded: summary.results.filter(result => result.success).length,
+        usersFailed: summary.results.filter(result => !result.success).length,
+      });
       return NextResponse.json(
         {
           ...summary,
@@ -69,6 +185,18 @@ export async function GET(request: Request) {
       );
     }
 
+    captureCronHeartbeat({
+      status: "completed",
+      vercelRequestId,
+      userAgent,
+      httpStatus: 200,
+      durationMs: Date.now() - requestStartedAt,
+      usersAttempted: summary.results.length,
+      usersSucceeded: summary.results.filter(result => result.success).length,
+      usersFailed: summary.results.filter(result => !result.success).length,
+      unifiedUsersProcessed: unifiedTransactionsSummary.usersProcessed,
+    });
+
     return NextResponse.json({
       ...summary,
       unifiedTransactions: unifiedTransactionsSummary,
@@ -81,6 +209,13 @@ export async function GET(request: Request) {
       "fatal"
     );
     console.error("❌ Fatal error in cron endpoint:", error);
+    captureCronHeartbeat({
+      status: "failed",
+      vercelRequestId,
+      userAgent,
+      httpStatus: 500,
+      durationMs: Date.now() - requestStartedAt,
+    });
     return NextResponse.json(
       {
         status: "error",
