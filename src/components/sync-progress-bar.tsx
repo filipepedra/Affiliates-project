@@ -26,8 +26,8 @@ const stepLabels: Record<string, string> = {
   bills: "Sincronizando cartões",
   "credit-cards-limits": "Sincronizando cartões",
   "card-transactions": "Sincronizando cartões",
-  unified: "Analisando transações",
-  "categorization-enqueued": "Analisando transações",
+  unified: "Categorizando transações",
+  "categorization-enqueued": "Categorizando transações",
 };
 
 const ANIMATED_DOT_SEQUENCE = ["", ".", "..", "..."];
@@ -35,6 +35,8 @@ const FALLBACK_LABEL = "Sincronizando dados";
 const QUEUED_LABEL = "Sincronização na fila";
 const ERROR_LABEL = "Erro na sincronização";
 const SUCCESS_LABEL = "Concluído";
+const CATEGORIZING_LABEL = "Categorizando transações";
+const ANALYZING_LABEL = "Analisando transações";
 const MIN_PROGRESS_ANIMATION_MS = 900;
 const MAX_PROGRESS_ANIMATION_MS = 1400;
 const PROGRESS_MS_PER_PERCENT = 35;
@@ -139,13 +141,25 @@ export function SyncProgressBar({
     };
   }, [clampedProgress, shouldReduceMotion]);
 
+  const projectedMessageLabel = useMemo(() => {
+    const normalizedMessage = message?.trim();
+    if (!normalizedMessage) return null;
+    if (normalizedMessage.startsWith(CATEGORIZING_LABEL)) {
+      return CATEGORIZING_LABEL;
+    }
+    if (normalizedMessage.startsWith(ANALYZING_LABEL)) {
+      return ANALYZING_LABEL;
+    }
+    return null;
+  }, [message]);
+
   const baseLabel = isError
     ? ERROR_LABEL
     : isSuccess
       ? SUCCESS_LABEL
       : status === "QUEUED"
         ? QUEUED_LABEL
-        : stepLabels[step ?? ""] || FALLBACK_LABEL;
+        : projectedMessageLabel || stepLabels[step ?? ""] || FALLBACK_LABEL;
   const animatedEllipsisRaw = ANIMATED_DOT_SEQUENCE[dotPhase];
   const animatedEllipsis = shouldAnimateDots ? animatedEllipsisRaw : "";
   const fullLabel = `${baseLabel}${animatedEllipsis}`;

@@ -105,7 +105,7 @@ describe("GET /api/open-finance/sync/latest", () => {
     expect(response.status).toBe(200);
     expect(data.job.status).toBe("RUNNING");
     expect(data.job.step).toBe("categorization-enqueued");
-    expect(data.job.progressPct).toBe(92);
+    expect(data.job.progressPct).toBe(90);
     expect(data.job.message).toBe("Analisando transações...");
   });
 

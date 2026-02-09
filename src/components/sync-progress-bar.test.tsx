@@ -85,6 +85,40 @@ describe("SyncProgressBar labels", () => {
     expect(screen.getByText("45%")).toBeInTheDocument();
   });
 
+  it("shows categorization split labels for unified and second-half categorization", () => {
+    const { rerender } = render(
+      <SyncProgressBar
+        status="RUNNING"
+        progressPct={60}
+        step="unified"
+        error={null}
+        message={null}
+        isVisible
+      />
+    );
+
+    expect(
+      screen.getAllByText("Categorizando transações").length
+    ).toBeGreaterThan(0);
+    expect(screen.getByText("60%")).toBeInTheDocument();
+
+    rerender(
+      <SyncProgressBar
+        status="RUNNING"
+        progressPct={91}
+        step="categorization-enqueued"
+        error={null}
+        message="Analisando transações..."
+        isVisible
+      />
+    );
+
+    expect(screen.getAllByText("Analisando transações").length).toBeGreaterThan(
+      0
+    );
+    expect(screen.getByText("91%")).toBeInTheDocument();
+  });
+
   it("shows concluding and queued status labels", () => {
     const { rerender } = render(
       <SyncProgressBar

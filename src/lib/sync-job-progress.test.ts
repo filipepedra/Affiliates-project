@@ -38,7 +38,7 @@ describe("projectSyncJobForClient", () => {
     expect(projected.progressPct).toBe(100);
   });
 
-  it("projects categorization progress to 70..99 while pending", () => {
+  it("projects categorization progress to 61..99 while pending", () => {
     const projected = projectSyncJobForClient({
       job: makeJob({
         status: SyncJobStatus.SUCCESS,
@@ -51,8 +51,24 @@ describe("projectSyncJobForClient", () => {
     });
 
     expect(projected.status).toBe(SyncJobStatus.RUNNING);
-    expect(projected.progressPct).toBe(93);
+    expect(projected.progressPct).toBe(91);
     expect(projected.message).toBe("Analisando transações...");
+  });
+
+  it("keeps first half of categorization under 'Categorizando transações'", () => {
+    const projected = projectSyncJobForClient({
+      job: makeJob({
+        status: SyncJobStatus.RUNNING,
+        step: "categorization-enqueued",
+        progressPct: 100,
+        meta: { categorizationTotal: 20 },
+      }),
+      remainingCategorizationCount: 13,
+    });
+
+    expect(projected.status).toBe(SyncJobStatus.RUNNING);
+    expect(projected.progressPct).toBe(74);
+    expect(projected.message).toBe("Categorizando transações...");
   });
 
   it("returns 100 when categorization is finished", () => {
