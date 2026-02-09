@@ -4,6 +4,7 @@ import {
   enqueueDailyOpenFinanceSync,
   markStaleSyncJobs,
   syncUnifiedTransactionsForUsers,
+  type SyncSummary,
   type UnifiedTransactionsSyncSummary,
 } from "@/lib/cron-sync";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
@@ -17,6 +18,19 @@ type CronHeartbeatStatus =
   | "misconfigured"
   | "completed"
   | "failed";
+
+function getSummaryMetrics(summary: Pick<SyncSummary, "results">) {
+  const usersAttempted = summary.results.length;
+  const usersSucceeded = summary.results.filter(
+    result => result.success
+  ).length;
+
+  return {
+    usersAttempted,
+    usersSucceeded,
+    usersFailed: usersAttempted - usersSucceeded,
+  };
+}
 
 function captureCronHeartbeat(params: {
   status: CronHeartbeatStatus;
@@ -41,10 +55,9 @@ function captureCronHeartbeat(params: {
     unifiedUsersProcessed,
   } = params;
 
-  const triggerSource =
-    userAgent?.includes("vercel-cron") || userAgent?.includes("vercel")
-      ? "vercel-cron"
-      : "other";
+  const triggerSource = userAgent?.match(/vercel[-_]cron/i)
+    ? "vercel-cron"
+    : "other";
 
   Sentry.captureMessage(`cron.sync-open-finance.${status}`, {
     level:
@@ -151,6 +164,7 @@ export async function GET(request: Request) {
     }
 
     const summary = await enqueueDailyOpenFinanceSync();
+    const summaryMetrics = getSummaryMetrics(summary);
 
     if (summary.status === "error") {
       captureCronHeartbeat({
@@ -159,9 +173,7 @@ export async function GET(request: Request) {
         userAgent,
         httpStatus: 500,
         durationMs: Date.now() - requestStartedAt,
-        usersAttempted: summary.results.length,
-        usersSucceeded: summary.results.filter(result => result.success).length,
-        usersFailed: summary.results.filter(result => !result.success).length,
+        ...summaryMetrics,
       });
       return NextResponse.json(
         {
@@ -191,9 +203,7 @@ export async function GET(request: Request) {
       userAgent,
       httpStatus: 200,
       durationMs: Date.now() - requestStartedAt,
-      usersAttempted: summary.results.length,
-      usersSucceeded: summary.results.filter(result => result.success).length,
-      usersFailed: summary.results.filter(result => !result.success).length,
+      ...summaryMetrics,
       unifiedUsersProcessed: unifiedTransactionsSummary.usersProcessed,
     });
 
