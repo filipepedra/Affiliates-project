@@ -1,5 +1,9 @@
 import React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
 import { render, waitFor } from "@testing-library/react";
 import { SyncJobProvider } from "./sync-job-context";
 
@@ -27,6 +31,27 @@ function TestTree() {
       <div>content</div>
     </SyncJobProvider>
   );
+}
+
+function TestTreeWithConsentsQuery({
+  queryFn,
+}: {
+  queryFn: () => Promise<[]>;
+}) {
+  return (
+    <SyncJobProvider>
+      <ConsentsObserver queryFn={queryFn} />
+    </SyncJobProvider>
+  );
+}
+
+function ConsentsObserver({ queryFn }: { queryFn: () => Promise<[]> }) {
+  useQuery({
+    queryKey: ["consents"],
+    queryFn,
+  });
+
+  return null;
 }
 
 describe("SyncJobProvider cache invalidation", () => {
@@ -250,5 +275,42 @@ describe("SyncJobProvider cache invalidation", () => {
 
     expect(predicate({ queryKey: ["unknown-key"] })).toBe(false);
     expect(predicate({ queryKey: [123] })).toBe(false);
+  });
+
+  it("refetches active consents query after sync job SUCCESS", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const fetchSpy = jest
+      .fn<Promise<[]>, []>()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <TestTreeWithConsentsQuery queryFn={fetchSpy} />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-refetch",
+      status: "SUCCESS",
+      progressPct: 100,
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTreeWithConsentsQuery queryFn={fetchSpy} />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
   });
 });
