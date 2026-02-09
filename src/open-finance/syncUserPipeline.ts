@@ -52,6 +52,8 @@ export type SyncJobMeta = Prisma.JsonObject & {
   creditCardTransactionModes?: Record<string, string>;
   creditCardFallbacks?: Record<string, string>;
   categorizationTotal?: number;
+  categorizationRetriesExhausted?: boolean;
+  categorizationRetriesExhaustedAt?: string;
 };
 
 const STEP_PROGRESS: Record<SyncStep, number> = {

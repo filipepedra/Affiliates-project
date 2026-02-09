@@ -25,6 +25,13 @@ type ProjectedSyncJob = {
   message: string | null;
 };
 
+function readCategorizationRetriesExhausted(meta: unknown): boolean {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
+  const raw = (meta as Record<string, unknown>).categorizationRetriesExhausted;
+  if (typeof raw === "boolean") return raw;
+  return false;
+}
+
 function readCategorizationTotal(meta: unknown): number | null {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return null;
   const raw = (meta as Record<string, unknown>).categorizationTotal;
@@ -68,6 +75,15 @@ export function projectSyncJobForClient({
   }
 
   if (remainingCategorizationCount <= 0) {
+    return {
+      status: job.status,
+      step: job.step,
+      progressPct: 100,
+      message: job.message,
+    };
+  }
+
+  if (readCategorizationRetriesExhausted(job.meta)) {
     return {
       status: job.status,
       step: job.step,

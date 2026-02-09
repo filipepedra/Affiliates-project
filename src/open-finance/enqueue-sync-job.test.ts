@@ -150,7 +150,7 @@ describe("enqueueSyncJob", () => {
   });
 
   it("re-enqueues when running job is stale", async () => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-02-08T20:30:00.000Z"));
+    jest.useFakeTimers().setSystemTime(new Date("2026-02-08T20:36:00.000Z"));
     try {
       prisma.syncJob.findUnique.mockResolvedValue({
         id: "job-running-stale",

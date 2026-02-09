@@ -132,4 +132,31 @@ describe("GET /api/open-finance/sync/latest", () => {
     expect(data.job.progressPct).toBe(100);
     expect(data.job.message).toBe("Sync completed");
   });
+
+  it("keeps SUCCESS when categorization retries are exhausted", async () => {
+    prisma.syncJob.findFirst.mockResolvedValue({
+      id: "job-4",
+      status: "SUCCESS",
+      step: "categorization-enqueued",
+      progressPct: 100,
+      meta: {
+        categorizationTotal: 20,
+        categorizationRetriesExhausted: true,
+      },
+      createdAt: new Date("2026-01-15T14:30:00.000Z"),
+      updatedAt: new Date("2026-01-15T14:35:00.000Z"),
+      finishedAt: new Date("2026-01-15T14:35:00.000Z"),
+      error: null,
+      message: "Sync completed",
+    });
+    prisma.unifiedTransactions.count.mockResolvedValue(5);
+
+    const response = await GET();
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.job.status).toBe("SUCCESS");
+    expect(data.job.progressPct).toBe(100);
+    expect(data.job.message).toBe("Sync completed");
+  });
 });

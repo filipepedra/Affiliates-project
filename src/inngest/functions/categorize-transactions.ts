@@ -127,6 +127,53 @@ function buildCategorizationFingerprint(parts: Array<string | number | null>) {
   return ["categorization", ...parts.map(part => String(part ?? "none"))];
 }
 
+async function markCategorizationRetriesExhausted(
+  userId: string,
+  remainingCount: number
+) {
+  try {
+    const dedupeKey = `${userId}:sync`;
+    const syncJob = await prisma.syncJob.findUnique({
+      where: { dedupeKey },
+      select: { id: true, status: true, step: true, meta: true },
+    });
+
+    if (
+      !syncJob ||
+      syncJob.status !== "SUCCESS" ||
+      syncJob.step !== "categorization-enqueued"
+    ) {
+      return;
+    }
+
+    const currentMeta =
+      syncJob.meta && typeof syncJob.meta === "object" && !Array.isArray(syncJob.meta)
+        ? (syncJob.meta as Record<string, unknown>)
+        : {};
+
+    await prisma.syncJob.update({
+      where: { id: syncJob.id },
+      data: {
+        meta: {
+          ...currentMeta,
+          categorizationRetriesExhausted: true,
+          categorizationRetriesExhaustedAt: new Date().toISOString(),
+          categorizationRemainingAfterRetries: remainingCount,
+        },
+      },
+    });
+  } catch (error) {
+    Sentry.captureException(error, {
+      tags: { "categorization.scope": "chunk" },
+      extra: { userId, remainingCount },
+    });
+    console.error(
+      `Failed to mark categorization retries exhausted for user ${userId}.`,
+      error
+    );
+  }
+}
+
 export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
   {
     id: "categorize-uncategorized-transactions-fanout",
@@ -512,6 +559,7 @@ export async function handleChunkRetries(
     console.warn(
       `🛑 Skipping ${remainingIds.length} remaining transactions for user ${userId} after ${MAX_CHUNK_RETRIES} retries`
     );
+    await markCategorizationRetriesExhausted(userId, remainingIds.length);
   }
 }
 
