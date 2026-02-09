@@ -4,15 +4,31 @@ import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useSyncJob } from "@/hooks/use-sync-job";
 import { AccessLevel } from "@prisma/client";
+import { useQueryClient } from "@tanstack/react-query";
 
 type SyncJobContextValue = ReturnType<typeof useSyncJob>;
 
 const SyncJobContext = createContext<SyncJobContextValue | null>(null);
+const SYNC_INVALIDATION_ROOT_KEYS = new Set([
+  "consents",
+  "accounts",
+  "transactions",
+  "credit-cards",
+  "credit-card-transactions",
+  "unified-transactions",
+  "category-transactions",
+  "eligible-unified-transactions",
+]);
 
 export function SyncJobProvider({ children }: { children: React.ReactNode }) {
   const syncJob = useSyncJob();
+  const { jobId, status } = syncJob;
   const { user, isFetched } = useCurrentUser();
+  const queryClient = useQueryClient();
   const didBootstrapRef = useRef(false);
+  // Tracks the last successful job invalidated to prevent duplicate invalidations
+  // without introducing re-renders.
+  const didInvalidateForJobRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (didBootstrapRef.current) return;
@@ -28,6 +44,26 @@ export function SyncJobProvider({ children }: { children: React.ReactNode }) {
     didBootstrapRef.current = true;
     void syncJob.bootstrap(true);
   }, [isFetched, syncJob, user]);
+
+  useEffect(() => {
+    if (status !== "SUCCESS" || !jobId) {
+      return;
+    }
+    if (didInvalidateForJobRef.current === jobId) {
+      return;
+    }
+
+    didInvalidateForJobRef.current = jobId;
+    void queryClient.invalidateQueries({
+      predicate: query => {
+        const rootKey = query.queryKey[0];
+        return (
+          typeof rootKey === "string" &&
+          SYNC_INVALIDATION_ROOT_KEYS.has(rootKey)
+        );
+      },
+    });
+  }, [jobId, queryClient, status]);
 
   const value = useMemo(() => syncJob, [syncJob]);
 
