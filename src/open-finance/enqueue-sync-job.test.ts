@@ -81,6 +81,8 @@ describe("enqueueSyncJob", () => {
     prisma.syncJob.findUnique.mockResolvedValue({
       id: "job-existing",
       status: SyncJobStatus.PENDING,
+      startedAt: new Date("2026-02-08T19:00:00.000Z"),
+      updatedAt: new Date("2026-02-08T19:01:00.000Z"),
     });
 
     const result = await enqueueSyncJob({ userId, trigger });
@@ -99,6 +101,98 @@ describe("enqueueSyncJob", () => {
         }),
       })
     );
+  });
+
+  it("re-enqueues when pending job is stale", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-02-08T19:10:00.000Z"));
+    try {
+      prisma.syncJob.findUnique.mockResolvedValue({
+        id: "job-stale",
+        status: SyncJobStatus.PENDING,
+        startedAt: null,
+        updatedAt: new Date("2026-02-08T19:00:00.000Z"),
+      });
+      prisma.syncJob.update
+        .mockResolvedValueOnce({
+          id: "job-stale",
+          status: SyncJobStatus.QUEUED,
+        })
+        .mockResolvedValueOnce({
+          id: "job-stale",
+          status: SyncJobStatus.PENDING,
+        });
+      inngest.send.mockResolvedValue(undefined);
+
+      const result = await enqueueSyncJob({ userId, trigger });
+
+      expect(prisma.syncJob.update).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          where: { dedupeKey: `${userId}:sync` },
+          data: expect.objectContaining({
+            status: SyncJobStatus.QUEUED,
+            trigger,
+          }),
+        })
+      );
+      expect(inngest.send).toHaveBeenCalledWith({
+        name: "open-finance/sync.requested",
+        data: { jobId: "job-stale", userId, trigger },
+      });
+      expect(result).toEqual({
+        jobId: "job-stale",
+        status: SyncJobStatus.PENDING,
+        enqueued: true,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("re-enqueues when running job is stale", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-02-08T20:36:00.000Z"));
+    try {
+      prisma.syncJob.findUnique.mockResolvedValue({
+        id: "job-running-stale",
+        status: SyncJobStatus.RUNNING,
+        startedAt: new Date("2026-02-08T20:00:00.000Z"),
+        updatedAt: new Date("2026-02-08T20:00:00.000Z"),
+      });
+      prisma.syncJob.update
+        .mockResolvedValueOnce({
+          id: "job-running-stale",
+          status: SyncJobStatus.QUEUED,
+        })
+        .mockResolvedValueOnce({
+          id: "job-running-stale",
+          status: SyncJobStatus.PENDING,
+        });
+      inngest.send.mockResolvedValue(undefined);
+
+      const result = await enqueueSyncJob({ userId, trigger });
+
+      expect(prisma.syncJob.update).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          where: { dedupeKey: `${userId}:sync` },
+          data: expect.objectContaining({
+            status: SyncJobStatus.QUEUED,
+            trigger,
+          }),
+        })
+      );
+      expect(inngest.send).toHaveBeenCalledWith({
+        name: "open-finance/sync.requested",
+        data: { jobId: "job-running-stale", userId, trigger },
+      });
+      expect(result).toEqual({
+        jobId: "job-running-stale",
+        status: SyncJobStatus.PENDING,
+        enqueued: true,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("updates completed job and enqueues", async () => {

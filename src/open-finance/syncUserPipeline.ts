@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
 import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
+import { getUncategorizedTransactionsWhere } from "@/lib/sync-job-progress";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 import {
@@ -51,6 +52,9 @@ export type SyncJobMeta = Prisma.JsonObject & {
   creditCardTransactionsSynced?: number;
   creditCardTransactionModes?: Record<string, string>;
   creditCardFallbacks?: Record<string, string>;
+  categorizationTotal?: number;
+  categorizationRetriesExhausted?: boolean;
+  categorizationRetriesExhaustedAt?: string;
 };
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
@@ -420,6 +424,14 @@ export async function syncUserPipeline({
   });
 
   await withStep(jobId, "categorization-enqueued", async () => {
+    const categorizationTotal = await prisma.unifiedTransactions.count({
+      where: getUncategorizedTransactionsWhere(userId),
+    });
+
+    await updateJob(jobId, {
+      meta: { categorizationTotal },
+    });
+
     await inngest.send({
       name: "transaction/categorize.requested",
       data: { userId },

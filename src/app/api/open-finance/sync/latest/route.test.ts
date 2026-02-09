@@ -11,6 +11,9 @@ jest.mock("@/lib/prisma", () => ({
     syncJob: {
       findFirst: jest.fn(),
     },
+    unifiedTransactions: {
+      count: jest.fn(),
+    },
   },
 }));
 const { prisma } = jest.requireMock("@/lib/prisma");
@@ -26,6 +29,7 @@ describe("GET /api/open-finance/sync/latest", () => {
     jest.clearAllMocks();
     auth.mockResolvedValue({ userId: "clerk-1" });
     prisma.user.findUnique.mockResolvedValue({ id: "user-1" });
+    prisma.unifiedTransactions.count.mockResolvedValue(0);
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -78,5 +82,81 @@ describe("GET /api/open-finance/sync/latest", () => {
         message: null,
       },
     });
+  });
+
+  it("projects RUNNING while categorization is still pending", async () => {
+    prisma.syncJob.findFirst.mockResolvedValue({
+      id: "job-2",
+      status: "SUCCESS",
+      step: "categorization-enqueued",
+      progressPct: 100,
+      meta: { categorizationTotal: 20 },
+      createdAt: new Date("2026-01-15T14:30:00.000Z"),
+      updatedAt: new Date("2026-01-15T14:35:00.000Z"),
+      finishedAt: new Date("2026-01-15T14:35:00.000Z"),
+      error: null,
+      message: "Sync completed",
+    });
+    prisma.unifiedTransactions.count.mockResolvedValue(5);
+
+    const response = await GET();
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.job.status).toBe("RUNNING");
+    expect(data.job.step).toBe("categorization-enqueued");
+    expect(data.job.progressPct).toBe(98);
+    expect(data.job.message).toBe("Categorizando transações...");
+  });
+
+  it("keeps SUCCESS when categorization queue is empty", async () => {
+    prisma.syncJob.findFirst.mockResolvedValue({
+      id: "job-3",
+      status: "SUCCESS",
+      step: "categorization-enqueued",
+      progressPct: 100,
+      meta: { categorizationTotal: 7 },
+      createdAt: new Date("2026-01-15T14:30:00.000Z"),
+      updatedAt: new Date("2026-01-15T14:35:00.000Z"),
+      finishedAt: new Date("2026-01-15T14:35:00.000Z"),
+      error: null,
+      message: "Sync completed",
+    });
+    prisma.unifiedTransactions.count.mockResolvedValue(0);
+
+    const response = await GET();
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.job.status).toBe("SUCCESS");
+    expect(data.job.progressPct).toBe(100);
+    expect(data.job.message).toBe("Sync completed");
+  });
+
+  it("keeps SUCCESS when categorization retries are exhausted", async () => {
+    prisma.syncJob.findFirst.mockResolvedValue({
+      id: "job-4",
+      status: "SUCCESS",
+      step: "categorization-enqueued",
+      progressPct: 100,
+      meta: {
+        categorizationTotal: 20,
+        categorizationRetriesExhausted: true,
+      },
+      createdAt: new Date("2026-01-15T14:30:00.000Z"),
+      updatedAt: new Date("2026-01-15T14:35:00.000Z"),
+      finishedAt: new Date("2026-01-15T14:35:00.000Z"),
+      error: null,
+      message: "Sync completed",
+    });
+    prisma.unifiedTransactions.count.mockResolvedValue(5);
+
+    const response = await GET();
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.job.status).toBe("SUCCESS");
+    expect(data.job.progressPct).toBe(100);
+    expect(data.job.message).toBe("Sync completed");
   });
 });

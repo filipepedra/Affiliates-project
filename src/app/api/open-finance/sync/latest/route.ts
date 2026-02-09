@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
+import {
+  getUncategorizedTransactionsWhere,
+  projectSyncJobForClient,
+} from "@/lib/sync-job-progress";
 
 export async function GET() {
   const session = await auth();
@@ -26,17 +30,29 @@ export async function GET() {
       return NextResponse.json({ job: null });
     }
 
+    const remainingCategorizationCount =
+      job.step === "categorization-enqueued"
+        ? await prisma.unifiedTransactions.count({
+            where: getUncategorizedTransactionsWhere(dbUser.id),
+          })
+        : 0;
+
+    const projectedJob = projectSyncJobForClient({
+      job,
+      remainingCategorizationCount,
+    });
+
     return NextResponse.json({
       job: {
         jobId: job.id,
-        status: job.status,
-        step: job.step,
-        progressPct: job.progressPct,
+        status: projectedJob.status,
+        step: projectedJob.step,
+        progressPct: projectedJob.progressPct,
         createdAt: job.createdAt,
         updatedAt: job.updatedAt,
         finishedAt: job.finishedAt,
         error: job.error,
-        message: job.message,
+        message: projectedJob.message,
       },
     });
   } catch (error) {

@@ -8,3 +8,18 @@ npm ci &&
 repo_root="$(dirname "$(git rev-parse --git-common-dir)")" &&
 [ -f "$repo_root/.env" ] && cp "$repo_root/.env" .env || echo "Warning: .env not found in $repo_root"
 '''
+
+[[actions]]
+name = "Inngest"
+icon = "tool"
+command = "npx inngest-cli@latest dev -u http://localhost:3000/api/inngest"
+
+[[actions]]
+name = "Start app"
+icon = "tool"
+command = "npm run dev"
+
+[[actions]]
+name = "Start expo"
+icon = "run"
+command = "npx expo start"

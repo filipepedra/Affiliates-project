@@ -34,7 +34,7 @@ model Account {
   lastTransactionSync                 DateTime?
   consent                             Consent       @relation(fields: [consentId], references: [consentId])
   user                                User          @relation(fields: [userId], references: [id])
-  transactions                         Transaction[]
+  transactions                        Transaction[]
 }
 
 model Consent {
@@ -57,10 +57,10 @@ model Consent {
   organizationLogo     String?
   consentTerm          Int?
   consentTermUnit      String?
-  accounts              Account[]
+  accounts             Account[]
   user                 User           @relation(fields: [userId], references: [id])
-  creditCards           CreditCard[]
-  resources             Resource[]
+  creditCards          CreditCard[]
+  resources            Resource[]
 
   @@unique([userId, consentId])
 }
@@ -83,28 +83,28 @@ model CreditCard {
   consentId             String
   consent               Consent                 @relation(fields: [consentId], references: [consentId])
   user                  User                    @relation(fields: [userId], references: [id])
-  bills        CreditCardBill[]
-  limits      CreditCardLimits[]
-  transactions CreditCardTransaction[]
+  bills                 CreditCardBill[]
+  limits                CreditCardLimits[]
+  transactions          CreditCardTransaction[]
   paymentMethod         PaymentMethod[]
 }
 
 model CreditCardBill {
-  id                          String                        @id @default(cuid())
-  billId                      String                        @unique
-  createdAt                   DateTime                      @default(now())
-  updatedAt                   DateTime                      @updatedAt
-  dueDate                     DateTime
-  billTotalAmount             Float
-  billTotalAmountCurrency     String                        @default("BRL")
-  billMinimumAmount           Float
-  billMinimumAmountCurrency   String                        @default("BRL")
-  isInstalment                Boolean
-  creditCardAccountId         String
-  creditCard                  CreditCard                    @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
-  financeCharges CreditCardBillFinanceCharge[]
-  payments       CreditCardBillPayment[]
-  transactions       CreditCardTransaction[]
+  id                        String                        @id @default(cuid())
+  billId                    String                        @unique
+  createdAt                 DateTime                      @default(now())
+  updatedAt                 DateTime                      @updatedAt
+  dueDate                   DateTime
+  billTotalAmount           Float
+  billTotalAmountCurrency   String                        @default("BRL")
+  billMinimumAmount         Float
+  billMinimumAmountCurrency String                        @default("BRL")
+  isInstalment              Boolean
+  creditCardAccountId       String
+  creditCard                CreditCard                    @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  financeCharges            CreditCardBillFinanceCharge[]
+  payments                  CreditCardBillPayment[]
+  transactions              CreditCardTransaction[]
 }
 
 model CreditCardBillFinanceCharge {
@@ -250,13 +250,13 @@ model TransactionCategory {
 }
 
 model UnifiedTransactions {
-  id                  String   @id @default(cuid())
+  id                  String             @id @default(cuid())
   sourceType          String
   transactionId       String
   transactionName     String
   brazilianAmount     Float?
   amount              Float
-  currency            String   @default("BRL")
+  currency            String             @default("BRL")
   transactionDate     DateTime
   transactionDateTime DateTime
   creditDebitType     String
@@ -267,18 +267,18 @@ model UnifiedTransactions {
   chargeIdentificator Int?
   otherCreditsType    String?
   feeType             String?
-  isInstallment       Boolean  @default(false)
+  isInstallment       Boolean            @default(false)
   userId              String
   accountId           String?
   monthYear           String
   dayOfWeek           Int
   amountAbs           Float
   bankName            String?
-  sameHolder          Boolean  @default(false)
+  sameHolder          Boolean            @default(false)
   partiePersonType    String?
   partieCnpjCpf       String?
-  isBillPayment       Boolean  @default(false)
-  isInvestment        Boolean  @default(false)
+  isBillPayment       Boolean            @default(false)
+  isInvestment        Boolean            @default(false)
   category            String?
   transactionSplits   TransactionSplit[] @relation("UnifiedTransactionSplit")
 
@@ -290,6 +290,7 @@ model UnifiedTransactions {
   @@index([payeeMcc])
   @@index([paymentType])
   @@index([sameHolder])
+  @@index([userId, category, isInvestment, sameHolder, isBillPayment])
   @@index([userId, monthYear])
   @@index([userId, transactionDate])
   @@index([userId, creditDebitType, transactionDate])
@@ -349,17 +350,17 @@ model GroupInvitation {
 }
 
 model TransactionSplit {
-  id                   String                     @id @default(cuid())
+  id                   String                        @id @default(cuid())
   unifiedTransactionId String
   groupId              String
   createdByUserId      String
-  createdAt            DateTime                   @default(now())
-  updatedAt            DateTime                   @updatedAt
+  createdAt            DateTime                      @default(now())
+  updatedAt            DateTime                      @updatedAt
   voidedAt             DateTime?
-  group                Group                      @relation(fields: [groupId], references: [id])
-  createdBy            User                       @relation("TransactionSplitCreatedBy", fields: [createdByUserId], references: [id])
+  group                Group                         @relation(fields: [groupId], references: [id])
+  createdBy            User                          @relation("TransactionSplitCreatedBy", fields: [createdByUserId], references: [id])
   participants         TransactionSplitParticipant[]
-  unifiedTransaction   UnifiedTransactions        @relation("UnifiedTransactionSplit", fields: [unifiedTransactionId], references: [id])
+  unifiedTransaction   UnifiedTransactions           @relation("UnifiedTransactionSplit", fields: [unifiedTransactionId], references: [id])
 
   @@index([groupId])
   @@index([createdByUserId])
@@ -381,22 +382,22 @@ model TransactionSplitParticipant {
 }
 
 model SyncJob {
-  id          String         @id
+  id          String        @id
   userId      String
-  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   status      SyncJobStatus
   step        String?
-  progressPct Int            @default(0)
-  mode        SyncMode       @default(AUTO)
-  trigger     SyncTrigger    @default(CLIENT)
-  dedupeKey   String         @unique
+  progressPct Int           @default(0)
+  mode        SyncMode      @default(AUTO)
+  trigger     SyncTrigger   @default(CLIENT)
+  dedupeKey   String        @unique
   message     String?
   error       String?
-  meta        Json?          @default("{}")
+  meta        Json?         @default("{}")
   startedAt   DateTime?
   finishedAt  DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   @@index([userId])
   @@index([status])
@@ -408,27 +409,27 @@ model SyncJob {
 }
 
 model User {
-  id                    String                  @id @default(cuid())
-  clerkId               String                  @unique
-  createdAt             DateTime                @default(now())
-  updatedAt             DateTime                @updatedAt
-  email                 String                  @unique
-  name                  String?
-  imageUrl              String?
-  imageUrlSyncedAt      DateTime?
-  cpf                   String                  @unique
-  accessLevel           AccessLevel             @default(USER)
-  monthStartDay         Int                     @default(1)
-  accounts              Account[]
-  consents              Consent[]
-  creditCards           CreditCard[]
-  creditCardTransactions CreditCardTransaction[]
-  transactions          Transaction[]
-  syncJobs              SyncJob[]
-  groupsCreated         Group[]                 @relation("GroupCreatedBy")
-  groupMemberships      GroupMember[]
-  groupInvitationsSent  GroupInvitation[]       @relation("GroupInvitationInvitedBy")
-  transactionSplitsCreated TransactionSplit[]   @relation("TransactionSplitCreatedBy")
+  id                           String                        @id @default(cuid())
+  clerkId                      String                        @unique
+  createdAt                    DateTime                      @default(now())
+  updatedAt                    DateTime                      @updatedAt
+  email                        String                        @unique
+  name                         String?
+  imageUrl                     String?
+  imageUrlSyncedAt             DateTime?
+  cpf                          String                        @unique
+  accessLevel                  AccessLevel                   @default(USER)
+  monthStartDay                Int                           @default(1)
+  accounts                     Account[]
+  consents                     Consent[]
+  creditCards                  CreditCard[]
+  creditCardTransactions       CreditCardTransaction[]
+  transactions                 Transaction[]
+  syncJobs                     SyncJob[]
+  groupsCreated                Group[]                       @relation("GroupCreatedBy")
+  groupMemberships             GroupMember[]
+  groupInvitationsSent         GroupInvitation[]             @relation("GroupInvitationInvitedBy")
+  transactionSplitsCreated     TransactionSplit[]            @relation("TransactionSplitCreatedBy")
   transactionSplitParticipants TransactionSplitParticipant[]
 }
 
