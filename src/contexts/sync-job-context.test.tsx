@@ -13,7 +13,9 @@ jest.mock("@/hooks/use-current-user", () => ({
   })),
 }));
 
-let mockSyncJobValue: ReturnType<typeof import("@/hooks/use-sync-job").useSyncJob>;
+let mockSyncJobValue: ReturnType<
+  typeof import("@/hooks/use-sync-job").useSyncJob
+>;
 
 jest.mock("@/hooks/use-sync-job", () => ({
   useSyncJob: jest.fn(() => mockSyncJobValue),
@@ -225,8 +227,11 @@ describe("SyncJobProvider cache invalidation", () => {
     const options = invalidateSpy.mock.calls[0]?.[0] as
       | { predicate?: (query: { queryKey: unknown[] }) => boolean }
       | undefined;
-    expect(options?.predicate).toBeDefined();
-    const predicate = options?.predicate!;
+    const predicate = options?.predicate;
+    expect(predicate).toBeDefined();
+    if (!predicate) {
+      throw new Error("Expected invalidateQueries predicate to be defined");
+    }
 
     const expectedRoots = [
       "consents",
