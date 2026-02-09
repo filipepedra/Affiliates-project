@@ -20,6 +20,8 @@ const pendingLikeStatuses: SyncJobStatus[] = [
   SyncJobStatus.PENDING,
   SyncJobStatus.RUNNING,
 ];
+const PENDING_STALE_THRESHOLD_MS = 5 * 60 * 1000;
+const RUNNING_STALE_THRESHOLD_MS = 15 * 60 * 1000;
 
 const SERIALIZATION_RETRY_CODES = new Set(["P2034", "40001"]);
 const ENQUEUE_RETRY_DELAYS_MS = [200, 600, 1200];
@@ -97,6 +99,32 @@ async function sendInngestWithRetry(payload: {
   };
 }
 
+function isStalePendingJob(
+  existing: {
+    status: SyncJobStatus;
+    startedAt: Date | null;
+    updatedAt: Date;
+  },
+  nowMs: number
+) {
+  if (existing.status !== SyncJobStatus.PENDING) return false;
+  if (existing.startedAt) return false;
+  const updatedAtMs = existing.updatedAt.getTime();
+  return nowMs - updatedAtMs >= PENDING_STALE_THRESHOLD_MS;
+}
+
+function isStaleRunningJob(
+  existing: {
+    status: SyncJobStatus;
+    updatedAt: Date;
+  },
+  nowMs: number
+) {
+  if (existing.status !== SyncJobStatus.RUNNING) return false;
+  const updatedAtMs = existing.updatedAt.getTime();
+  return nowMs - updatedAtMs >= RUNNING_STALE_THRESHOLD_MS;
+}
+
 /**
  * Enqueue or reuse a sync job for a user and trigger background processing.
  *
@@ -109,10 +137,16 @@ export async function enqueueSyncJob({
   trigger,
 }: EnqueueSyncJobParams): Promise<EnqueueSyncJobResult> {
   const dedupeKey = `${userId}:sync`;
+  const nowMs = Date.now();
 
   const { job, enqueued } = await runSyncJobTransaction(async tx => {
     const existing = await tx.syncJob.findUnique({ where: { dedupeKey } });
-    if (existing && pendingLikeStatuses.includes(existing.status)) {
+    if (
+      existing &&
+      pendingLikeStatuses.includes(existing.status) &&
+      !isStalePendingJob(existing, nowMs) &&
+      !isStaleRunningJob(existing, nowMs)
+    ) {
       return { job: existing, enqueued: false };
     }
 
