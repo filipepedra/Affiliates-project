@@ -4,6 +4,7 @@ const CATEGORIZATION_STEP = "categorization-enqueued";
 const CATEGORIZATION_LABEL = "Categorizando transações...";
 const CATEGORIZATION_PROGRESS_START = 90;
 const CATEGORIZATION_PROGRESS_MAX = 99;
+const CATEGORIZATION_PROGRESS_PROJECTED_SPAN = 10;
 
 type SyncJobLike = {
   status: SyncJobStatus;
@@ -57,7 +58,10 @@ function getCategorizationProgressPct(
 ): number {
   const safeTotal = Math.max(total, remaining, 1);
   const ratio = (safeTotal - remaining) / safeTotal;
-  const projected = Math.round(CATEGORIZATION_PROGRESS_START + ratio * 10);
+  const projected = Math.round(
+    CATEGORIZATION_PROGRESS_START +
+      ratio * CATEGORIZATION_PROGRESS_PROJECTED_SPAN
+  );
   return Math.min(
     CATEGORIZATION_PROGRESS_MAX,
     Math.max(CATEGORIZATION_PROGRESS_START, projected)

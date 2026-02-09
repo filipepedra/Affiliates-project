@@ -32,6 +32,7 @@ const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
 export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execução
 export const MAX_CHUNK_RETRIES = 2;
+const MAX_RETRIES_EXHAUSTED_META_UPDATE_ATTEMPTS = 3;
 
 export interface FanoutRecord {
   id: string;
@@ -133,37 +134,74 @@ async function markCategorizationRetriesExhausted(
 ) {
   try {
     const dedupeKey = `${userId}:sync`;
-    const syncJob = await prisma.syncJob.findUnique({
-      where: { dedupeKey },
-      select: { id: true, status: true, step: true, meta: true },
-    });
-
-    if (
-      !syncJob ||
-      syncJob.status !== "SUCCESS" ||
-      syncJob.step !== "categorization-enqueued"
+    for (
+      let attempt = 1;
+      attempt <= MAX_RETRIES_EXHAUSTED_META_UPDATE_ATTEMPTS;
+      attempt += 1
     ) {
-      return;
+      const syncJob = await prisma.syncJob.findUnique({
+        where: { dedupeKey },
+        select: {
+          id: true,
+          status: true,
+          step: true,
+          meta: true,
+          updatedAt: true,
+        },
+      });
+
+      if (
+        !syncJob ||
+        syncJob.status !== "SUCCESS" ||
+        syncJob.step !== "categorization-enqueued"
+      ) {
+        return;
+      }
+
+      const currentMeta =
+        syncJob.meta &&
+        typeof syncJob.meta === "object" &&
+        !Array.isArray(syncJob.meta)
+          ? (syncJob.meta as Record<string, unknown>)
+          : {};
+
+      if (currentMeta.categorizationRetriesExhausted === true) {
+        return;
+      }
+
+      const updateResult = await prisma.syncJob.updateMany({
+        where: {
+          id: syncJob.id,
+          updatedAt: syncJob.updatedAt,
+          status: "SUCCESS",
+          step: "categorization-enqueued",
+        },
+        data: {
+          meta: {
+            ...currentMeta,
+            categorizationRetriesExhausted: true,
+            categorizationRetriesExhaustedAt: new Date().toISOString(),
+            categorizationRemainingAfterRetries: remainingCount,
+          },
+        },
+      });
+
+      if (updateResult.count === 1) {
+        return;
+      }
     }
 
-    const currentMeta =
-      syncJob.meta &&
-      typeof syncJob.meta === "object" &&
-      !Array.isArray(syncJob.meta)
-        ? (syncJob.meta as Record<string, unknown>)
-        : {};
-
-    await prisma.syncJob.update({
-      where: { id: syncJob.id },
-      data: {
-        meta: {
-          ...currentMeta,
-          categorizationRetriesExhausted: true,
-          categorizationRetriesExhaustedAt: new Date().toISOString(),
-          categorizationRemainingAfterRetries: remainingCount,
-        },
-      },
-    });
+    Sentry.captureMessage(
+      "categorization retries exhausted meta update conflict",
+      {
+        level: SENTRY_LEVEL_BY_SEVERITY.warning,
+        tags: { "categorization.scope": "chunk" },
+        extra: { userId, remainingCount },
+      }
+    );
+    console.warn(
+      `Could not mark categorization retries exhausted for user ${userId} due to concurrent updates.`
+    );
   } catch (error) {
     Sentry.captureException(error, {
       tags: { "categorization.scope": "chunk" },
