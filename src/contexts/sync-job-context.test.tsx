@@ -103,4 +103,147 @@ describe("SyncJobProvider cache invalidation", () => {
       expect(invalidateSpy).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("does not invalidate for non-SUCCESS statuses", async () => {
+    const queryClient = new QueryClient();
+    const invalidateSpy = jest.spyOn(queryClient, "invalidateQueries");
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-error",
+      status: "ERROR",
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-canceled",
+      status: "CANCELED",
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-success",
+      status: "SUCCESS",
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("invalidates once when status transitions from RUNNING to SUCCESS", async () => {
+    const queryClient = new QueryClient();
+    const invalidateSpy = jest.spyOn(queryClient, "invalidateQueries");
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-1",
+      status: "RUNNING",
+      progressPct: 20,
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-1",
+      status: "SUCCESS",
+      progressPct: 100,
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("invalidates only expected root query keys", async () => {
+    const queryClient = new QueryClient();
+    const invalidateSpy = jest.spyOn(queryClient, "invalidateQueries");
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-keys",
+      status: "SUCCESS",
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const options = invalidateSpy.mock.calls[0]?.[0] as
+      | { predicate?: (query: { queryKey: unknown[] }) => boolean }
+      | undefined;
+    expect(options?.predicate).toBeDefined();
+    const predicate = options?.predicate!;
+
+    const expectedRoots = [
+      "consents",
+      "accounts",
+      "transactions",
+      "credit-cards",
+      "credit-card-transactions",
+      "unified-transactions",
+      "category-transactions",
+      "eligible-unified-transactions",
+    ];
+
+    for (const root of expectedRoots) {
+      expect(predicate({ queryKey: [root] })).toBe(true);
+    }
+
+    expect(predicate({ queryKey: ["unknown-key"] })).toBe(false);
+    expect(predicate({ queryKey: [123] })).toBe(false);
+  });
 });

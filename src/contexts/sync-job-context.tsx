@@ -22,9 +22,12 @@ const SYNC_INVALIDATION_ROOT_KEYS = new Set([
 
 export function SyncJobProvider({ children }: { children: React.ReactNode }) {
   const syncJob = useSyncJob();
+  const { jobId, status } = syncJob;
   const { user, isFetched } = useCurrentUser();
   const queryClient = useQueryClient();
   const didBootstrapRef = useRef(false);
+  // Tracks the last successful job invalidated to prevent duplicate invalidations
+  // without introducing re-renders.
   const didInvalidateForJobRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -43,7 +46,6 @@ export function SyncJobProvider({ children }: { children: React.ReactNode }) {
   }, [isFetched, syncJob, user]);
 
   useEffect(() => {
-    const { jobId, status } = syncJob;
     if (status !== "SUCCESS" || !jobId) {
       return;
     }
@@ -61,7 +63,7 @@ export function SyncJobProvider({ children }: { children: React.ReactNode }) {
         );
       },
     });
-  }, [queryClient, syncJob]);
+  }, [jobId, queryClient, status]);
 
   const value = useMemo(() => syncJob, [syncJob]);
 
