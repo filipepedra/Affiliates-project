@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import { projectSyncJobForClient } from "@/lib/sync-job-progress";
+import {
+  getUncategorizedTransactionsWhere,
+  projectSyncJobForClient,
+} from "@/lib/sync-job-progress";
 
 const SAFE_META_FIELDS = new Set([
   "stepStatus",
@@ -58,13 +61,7 @@ export async function GET(
   const remainingCategorizationCount =
     job.step === "categorization-enqueued"
       ? await prisma.unifiedTransactions.count({
-          where: {
-            userId: user.id,
-            category: null,
-            isInvestment: false,
-            sameHolder: false,
-            isBillPayment: false,
-          },
+          where: getUncategorizedTransactionsWhere(user.id),
         })
       : 0;
 

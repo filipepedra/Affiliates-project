@@ -1,4 +1,4 @@
-import { SyncJobStatus } from "@prisma/client";
+import { Prisma, SyncJobStatus } from "@prisma/client";
 
 const CATEGORIZATION_STEP = "categorization-enqueued";
 const CATEGORIZATION_LABEL = "Categorizando transações...";
@@ -24,6 +24,18 @@ type ProjectedSyncJob = {
   progressPct: number;
   message: string | null;
 };
+
+export function getUncategorizedTransactionsWhere(
+  userId: string
+): Prisma.UnifiedTransactionsWhereInput {
+  return {
+    userId,
+    category: null,
+    isInvestment: false,
+    sameHolder: false,
+    isBillPayment: false,
+  };
+}
 
 function readCategorizationRetriesExhausted(meta: unknown): boolean {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;

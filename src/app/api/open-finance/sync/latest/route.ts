@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
-import { projectSyncJobForClient } from "@/lib/sync-job-progress";
+import {
+  getUncategorizedTransactionsWhere,
+  projectSyncJobForClient,
+} from "@/lib/sync-job-progress";
 
 export async function GET() {
   const session = await auth();
@@ -30,13 +33,7 @@ export async function GET() {
     const remainingCategorizationCount =
       job.step === "categorization-enqueued"
         ? await prisma.unifiedTransactions.count({
-            where: {
-              userId: dbUser.id,
-              category: null,
-              isInvestment: false,
-              sameHolder: false,
-              isBillPayment: false,
-            },
+            where: getUncategorizedTransactionsWhere(dbUser.id),
           })
         : 0;
 

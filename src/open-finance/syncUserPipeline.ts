@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
 import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
+import { getUncategorizedTransactionsWhere } from "@/lib/sync-job-progress";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 import {
@@ -424,13 +425,7 @@ export async function syncUserPipeline({
 
   await withStep(jobId, "categorization-enqueued", async () => {
     const categorizationTotal = await prisma.unifiedTransactions.count({
-      where: {
-        userId,
-        category: null,
-        isInvestment: false,
-        sameHolder: false,
-        isBillPayment: false,
-      },
+      where: getUncategorizedTransactionsWhere(userId),
     });
 
     await updateJob(jobId, {
