@@ -1,10 +1,22 @@
 import { Prisma, SyncJobStatus } from "@prisma/client";
 
 const CATEGORIZATION_STEP = "categorization-enqueued";
-const CATEGORIZATION_LABEL = "Categorizando transações...";
-const CATEGORIZATION_PROGRESS_START = 90;
+const CATEGORIZATION_LABEL = "Analisando transações...";
+const CATEGORIZATION_PROGRESS_START = 70;
 const CATEGORIZATION_PROGRESS_MAX = 99;
-const CATEGORIZATION_PROGRESS_PROJECTED_SPAN = 10;
+const CATEGORIZATION_PROGRESS_PROJECTED_SPAN = 29;
+
+const STEP_PROGRESS_TARGETS: Record<string, number> = {
+  consents: 0,
+  "accounts-details": 20,
+  "accounts-balance": 27,
+  "account-transactions": 33,
+  "credit-cards-details": 40,
+  bills: 45,
+  "credit-cards-limits": 50,
+  "card-transactions": 55,
+  unified: 60,
+};
 
 type SyncJobLike = {
   status: SyncJobStatus;
@@ -68,15 +80,27 @@ function getCategorizationProgressPct(
   );
 }
 
+function getProjectedProgressByStep(step: string | null, fallback: number) {
+  if (!step) return fallback;
+  const projected = STEP_PROGRESS_TARGETS[step];
+  return typeof projected === "number" ? projected : fallback;
+}
+
 export function projectSyncJobForClient({
   job,
   remainingCategorizationCount,
 }: ProjectSyncJobInput): ProjectedSyncJob {
+  const projectedStepProgress = getProjectedProgressByStep(
+    job.step,
+    job.progressPct
+  );
+
   if (job.step !== CATEGORIZATION_STEP) {
     return {
       status: job.status,
       step: job.step,
-      progressPct: job.progressPct,
+      progressPct:
+        job.status === SyncJobStatus.SUCCESS ? 100 : projectedStepProgress,
       message: job.message,
     };
   }
@@ -88,7 +112,7 @@ export function projectSyncJobForClient({
     return {
       status: job.status,
       step: job.step,
-      progressPct: job.progressPct,
+      progressPct: projectedStepProgress,
       message: job.message,
     };
   }

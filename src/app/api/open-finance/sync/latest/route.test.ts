@@ -74,7 +74,7 @@ describe("GET /api/open-finance/sync/latest", () => {
         jobId: "job-1",
         status: "RUNNING",
         step: "accounts-details",
-        progressPct: 40,
+        progressPct: 20,
         createdAt: new Date("2026-01-15T14:30:00.000Z"),
         updatedAt: new Date("2026-01-15T14:35:00.000Z"),
         finishedAt: null,
@@ -105,8 +105,8 @@ describe("GET /api/open-finance/sync/latest", () => {
     expect(response.status).toBe(200);
     expect(data.job.status).toBe("RUNNING");
     expect(data.job.step).toBe("categorization-enqueued");
-    expect(data.job.progressPct).toBe(98);
-    expect(data.job.message).toBe("Categorizando transações...");
+    expect(data.job.progressPct).toBe(92);
+    expect(data.job.message).toBe("Analisando transações...");
   });
 
   it("keeps SUCCESS when categorization queue is empty", async () => {

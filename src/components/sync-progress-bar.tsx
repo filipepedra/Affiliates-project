@@ -20,21 +20,24 @@ type SyncStatus =
 const stepLabels: Record<string, string> = {
   consents: "Sincronizando conexões",
   "accounts-details": "Sincronizando contas",
-  "accounts-balance": "Atualizando saldos",
-  "account-transactions": "Sincronizando transações",
+  "accounts-balance": "Sincronizando contas",
+  "account-transactions": "Sincronizando contas",
   "credit-cards-details": "Sincronizando cartões",
-  bills: "Sincronizando faturas",
-  "credit-cards-limits": "Atualizando limites",
-  "card-transactions": "Sincronizando transações do cartão",
-  unified: "Unificando transações",
-  "categorization-enqueued": "Categorizando transações",
+  bills: "Sincronizando cartões",
+  "credit-cards-limits": "Sincronizando cartões",
+  "card-transactions": "Sincronizando cartões",
+  unified: "Analisando transações",
+  "categorization-enqueued": "Analisando transações",
 };
 
 const ANIMATED_DOT_SEQUENCE = ["", ".", "..", "..."];
 const FALLBACK_LABEL = "Sincronizando dados";
 const QUEUED_LABEL = "Sincronização na fila";
 const ERROR_LABEL = "Erro na sincronização";
-const SUCCESS_LABEL = "Sincronização concluída";
+const SUCCESS_LABEL = "Concluído";
+const MIN_PROGRESS_ANIMATION_MS = 900;
+const MAX_PROGRESS_ANIMATION_MS = 1400;
+const PROGRESS_MS_PER_PERCENT = 35;
 
 export type SyncProgressBarProps = {
   status: SyncStatus;
@@ -57,10 +60,15 @@ export function SyncProgressBar({
   const isError = status === "ERROR";
   const isSuccess = status === "SUCCESS";
   const [dotPhase, setDotPhase] = useState(0);
+  const [displayProgressPct, setDisplayProgressPct] = useState(clampedProgress);
   const shouldAnimateDots = !isError && !isSuccess;
   const shouldReduceMotion = useReducedMotion();
-  const didMountRef = useRef(false);
-  const lastProgressRef = useRef(clampedProgress);
+  const progressAnimationFrameRef = useRef<number | null>(null);
+  const displayProgressRef = useRef(clampedProgress);
+
+  useEffect(() => {
+    displayProgressRef.current = displayProgressPct;
+  }, [displayProgressPct]);
 
   useEffect(() => {
     if (!shouldAnimateDots) {
@@ -76,16 +84,60 @@ export function SyncProgressBar({
   }, [shouldAnimateDots]);
 
   useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      lastProgressRef.current = clampedProgress;
+    if (progressAnimationFrameRef.current !== null) {
+      cancelAnimationFrame(progressAnimationFrameRef.current);
+      progressAnimationFrameRef.current = null;
+    }
+
+    if (shouldReduceMotion) {
+      displayProgressRef.current = clampedProgress;
+      setDisplayProgressPct(clampedProgress);
       return;
     }
 
-    if (lastProgressRef.current !== clampedProgress) {
-      lastProgressRef.current = clampedProgress;
+    const startValue = displayProgressRef.current;
+    const delta = clampedProgress - startValue;
+    if (Math.abs(delta) < 0.1) {
+      displayProgressRef.current = clampedProgress;
+      setDisplayProgressPct(clampedProgress);
+      return;
     }
-  }, [clampedProgress]);
+
+    const duration = Math.min(
+      MAX_PROGRESS_ANIMATION_MS,
+      Math.max(
+        MIN_PROGRESS_ANIMATION_MS,
+        Math.round(Math.abs(delta) * PROGRESS_MS_PER_PERCENT)
+      )
+    );
+    const startTime = performance.now();
+
+    const animate = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const nextValue = startValue + delta * eased;
+      displayProgressRef.current = nextValue;
+      setDisplayProgressPct(nextValue);
+
+      if (progress < 1) {
+        progressAnimationFrameRef.current = requestAnimationFrame(animate);
+      } else {
+        displayProgressRef.current = clampedProgress;
+        setDisplayProgressPct(clampedProgress);
+        progressAnimationFrameRef.current = null;
+      }
+    };
+
+    progressAnimationFrameRef.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (progressAnimationFrameRef.current !== null) {
+        cancelAnimationFrame(progressAnimationFrameRef.current);
+        progressAnimationFrameRef.current = null;
+      }
+    };
+  }, [clampedProgress, shouldReduceMotion]);
 
   const baseLabel = isError
     ? ERROR_LABEL
@@ -111,15 +163,10 @@ export function SyncProgressBar({
   const chartData = [
     {
       name: "progress",
-      value: clampedProgress,
+      value: displayProgressPct,
       fill: "var(--color-progress)",
     },
   ];
-
-  const shouldAnimateProgress =
-    !shouldReduceMotion &&
-    didMountRef.current &&
-    lastProgressRef.current !== clampedProgress;
 
   const labelWidth = useMemo(() => {
     const labelCandidates = [
@@ -205,13 +252,12 @@ export function SyncProgressBar({
                     dataKey="value"
                     background
                     cornerRadius={10}
-                    isAnimationActive={shouldAnimateProgress}
-                    animationDuration={350}
+                    isAnimationActive={false}
                   />
                 </RadialBarChart>
               </ChartContainer>
               <span className="absolute text-[10px] font-semibold tabular-nums text-foreground">
-                {clampedProgress}%
+                {Math.round(displayProgressPct)}%
               </span>
             </div>
           </div>
