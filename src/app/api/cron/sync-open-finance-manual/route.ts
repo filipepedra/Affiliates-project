@@ -8,6 +8,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { AccessLevel, ConsentStatus } from "@prisma/client";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
+import { randomUUID } from "node:crypto";
 
 export async function POST() {
   // Verify user is authenticated (for manual testing)
@@ -51,6 +52,8 @@ export async function POST() {
   );
 
   try {
+    const runId = randomUUID();
+
     try {
       await markStaleSyncJobs();
     } catch (error) {
@@ -68,6 +71,10 @@ export async function POST() {
     }
 
     const summary = await enqueueDailyOpenFinanceSync();
+    const jobIds = summary.results
+      .map(result => result.jobId)
+      .filter((jobId): jobId is string => Boolean(jobId));
+    const usersTotal = summary.results.length;
 
     let unifiedTransactions;
 
@@ -104,6 +111,9 @@ export async function POST() {
 
     return NextResponse.json({
       ...summary,
+      runId,
+      jobIds,
+      usersTotal,
       unifiedTransactions,
       triggeredBy: session.userId,
       type: "manual",
@@ -133,6 +143,9 @@ export async function POST() {
           accountsTransactions: 0,
         },
         results: [],
+        runId: null,
+        jobIds: [],
+        usersTotal: 0,
         triggeredBy: session.userId,
         type: "manual",
       },

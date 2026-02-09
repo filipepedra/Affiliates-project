@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -9,88 +9,236 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { RefreshCw, CheckCircle2, Clock } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import { RefreshCw, CheckCircle2, Clock, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { syncAllAccounts, api, SyncAllAccountsResponse } from "@/lib/api";
 
-interface SyncStatus {
+const MAX_POLLING_ATTEMPTS = 200; // 200 * 3s = 10 minutos máximo
+const POLLING_INTERVAL_MS = 3000;
+const ACTIVE_ADMIN_RUN_STORAGE_KEY = "admin-sync-all-active-run";
+
+type AdminSyncRun = {
+  runId: string;
+  jobIds: string[];
+};
+
+type AdminSyncStatusResponse = {
+  runId: string | null;
   isProcessing: boolean;
-  uncategorizedCount: number;
-  usersWithUncategorized: number;
+  sync: {
+    totalJobs: number;
+    finishedJobs: number;
+    runningJobs: number;
+    failedJobs: number;
+    progressPct: number;
+  };
+  categorization: {
+    phase: "waiting" | "running" | "done";
+    totalDiscovered: number;
+    remaining: number;
+    progressPct: number;
+  };
+  updatedAt: string;
+};
+
+function loadPersistedRun(): AdminSyncRun | null {
+  if (typeof window === "undefined") return null;
+
+  try {
+    const rawValue = window.localStorage.getItem(ACTIVE_ADMIN_RUN_STORAGE_KEY);
+    if (!rawValue) return null;
+
+    const parsed = JSON.parse(rawValue) as Partial<AdminSyncRun>;
+    if (
+      !parsed ||
+      typeof parsed.runId !== "string" ||
+      !Array.isArray(parsed.jobIds) ||
+      parsed.jobIds.some(jobId => typeof jobId !== "string")
+    ) {
+      window.localStorage.removeItem(ACTIVE_ADMIN_RUN_STORAGE_KEY);
+      return null;
+    }
+
+    if (parsed.jobIds.length === 0) {
+      window.localStorage.removeItem(ACTIVE_ADMIN_RUN_STORAGE_KEY);
+      return null;
+    }
+
+    return {
+      runId: parsed.runId,
+      jobIds: parsed.jobIds,
+    };
+  } catch {
+    window.localStorage.removeItem(ACTIVE_ADMIN_RUN_STORAGE_KEY);
+    return null;
+  }
 }
 
-const MAX_POLLING_ATTEMPTS = 200; // 200 * 3s = 10 minutos máximo
+function persistRun(run: AdminSyncRun) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(
+    ACTIVE_ADMIN_RUN_STORAGE_KEY,
+    JSON.stringify(run)
+  );
+}
+
+function clearPersistedRun() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(ACTIVE_ADMIN_RUN_STORAGE_KEY);
+}
 
 export default function SyncAllPage() {
   const { toast } = useToast();
   const [syncing, setSyncing] = useState(false);
-  const [categorizationInProgress, setCategorizationInProgress] =
-    useState(false);
-  const [categorizationStatus, setCategorizationStatus] =
-    useState<SyncStatus | null>(null);
+  const [activeRun, setActiveRun] = useState<AdminSyncRun | null>(null);
+  const [syncStatus, setSyncStatus] = useState<AdminSyncStatusResponse | null>(
+    null
+  );
   const [syncResult, setSyncResult] = useState<SyncAllAccountsResponse | null>(
     null
   );
+  const [lastRunFailedJobs, setLastRunFailedJobs] = useState<number>(0);
 
-  // Polling para verificar status de categorização
+  const pollingAttemptsRef = useRef(0);
+  const didNotifyCompletionRef = useRef(false);
+  const syncProgressMaxRef = useRef(0);
+  const categorizationProgressMaxRef = useRef(0);
+
   useEffect(() => {
-    if (!categorizationInProgress) return;
+    const persistedRun = loadPersistedRun();
+    if (!persistedRun) return;
+    setActiveRun(persistedRun);
+  }, []);
 
-    let attempts = 0; // Variável local para contar tentativas
+  useEffect(() => {
+    if (!activeRun) return;
+
     let intervalId: NodeJS.Timeout | null = null;
 
     const pollStatus = async () => {
       try {
-        // Verificar timeout
-        if (attempts >= MAX_POLLING_ATTEMPTS) {
-          setCategorizationInProgress(false);
+        if (pollingAttemptsRef.current >= MAX_POLLING_ATTEMPTS) {
           if (intervalId) clearInterval(intervalId);
+          clearPersistedRun();
+          setActiveRun(null);
+          setSyncStatus(null);
           toast({
-            title: "⚠️ Timeout de categorização",
+            title: "⚠️ Timeout de sincronização",
             description:
-              "A categorização está demorando mais que o esperado (>10 minutos). Verifique o dashboard do Inngest.",
+              "O processamento demorou mais que o esperado (>10 minutos). Verifique o dashboard do Inngest.",
             variant: "destructive",
           });
           return;
         }
 
-        const response = await api.get<SyncStatus>("/admin/sync-status");
-        setCategorizationStatus(response.data);
+        const response = await api.post<AdminSyncStatusResponse>(
+          "/admin/sync-status",
+          {
+            runId: activeRun.runId,
+            jobIds: activeRun.jobIds,
+          }
+        );
 
-        // Parar polling quando não houver mais transações
-        if (!response.data.isProcessing) {
-          setCategorizationInProgress(false);
-          if (intervalId) clearInterval(intervalId);
-          toast({
-            title: "✅ Categorização concluída!",
-            description: "Todas as transações foram categorizadas.",
-            variant: "default",
-          });
-        } else {
-          attempts++; // Incrementar contador local
+        const nextStatus = response.data;
+
+        syncProgressMaxRef.current = Math.max(
+          syncProgressMaxRef.current,
+          nextStatus.sync.progressPct
+        );
+
+        if (nextStatus.categorization.phase !== "waiting") {
+          categorizationProgressMaxRef.current = Math.max(
+            categorizationProgressMaxRef.current,
+            nextStatus.categorization.progressPct
+          );
         }
+
+        const normalizedStatus: AdminSyncStatusResponse = {
+          ...nextStatus,
+          sync: {
+            ...nextStatus.sync,
+            progressPct: syncProgressMaxRef.current,
+          },
+          categorization: {
+            ...nextStatus.categorization,
+            progressPct:
+              nextStatus.categorization.phase === "waiting"
+                ? nextStatus.categorization.progressPct
+                : categorizationProgressMaxRef.current,
+          },
+        };
+
+        setSyncStatus(normalizedStatus);
+
+        if (!normalizedStatus.isProcessing) {
+          if (intervalId) clearInterval(intervalId);
+          clearPersistedRun();
+          setActiveRun(null);
+          setLastRunFailedJobs(normalizedStatus.sync.failedJobs);
+
+          if (!didNotifyCompletionRef.current) {
+            didNotifyCompletionRef.current = true;
+            if (normalizedStatus.sync.failedJobs > 0) {
+              toast({
+                title: "⚠️ Sincronização concluída com avisos",
+                description: `${normalizedStatus.sync.failedJobs} job(s) falharam durante o processamento.`,
+                variant: "destructive",
+              });
+            } else {
+              toast({
+                title: "✅ Sincronização concluída!",
+                description:
+                  "Todos os jobs do lote foram processados com sucesso.",
+                variant: "default",
+              });
+            }
+          }
+
+          pollingAttemptsRef.current = 0;
+          return;
+        }
+
+        pollingAttemptsRef.current += 1;
       } catch (error) {
-        console.error("Error checking categorization status:", error);
-        setCategorizationInProgress(false);
+        console.error("Error checking admin sync status:", error);
+
         if (intervalId) clearInterval(intervalId);
+        clearPersistedRun();
+        setActiveRun(null);
+
+        toast({
+          title: "Erro ao atualizar status da sincronização",
+          description:
+            "Não foi possível consultar o progresso atual. Tente novamente.",
+          variant: "destructive",
+        });
       }
     };
 
-    pollStatus(); // Primeira chamada imediata
-    intervalId = setInterval(pollStatus, 3000); // Poll a cada 3s
+    void pollStatus();
+    intervalId = setInterval(() => {
+      void pollStatus();
+    }, POLLING_INTERVAL_MS);
 
     return () => {
       if (intervalId) clearInterval(intervalId);
     };
-  }, [categorizationInProgress, toast]);
+  }, [activeRun, toast]);
 
   const handleSyncAllAccounts = async () => {
     try {
       setSyncing(true);
+      didNotifyCompletionRef.current = false;
+      pollingAttemptsRef.current = 0;
+      syncProgressMaxRef.current = 0;
+      categorizationProgressMaxRef.current = 0;
+      setLastRunFailedJobs(0);
+
       const response = await syncAllAccounts();
+      setSyncResult(response);
 
       if (response.status === "completed") {
-        setSyncResult(response);
         const accounts = response.accounts ?? {
           total: 0,
           successful: 0,
@@ -101,34 +249,37 @@ export default function SyncAllPage() {
           successful: 0,
           failed: 0,
         };
-        const accountSummary = `${accounts.successful}/${accounts.total} contas`;
-        const creditCardSummary = `${creditCards.successful}/${creditCards.total} cartões`;
-        const unifiedSummary = `${response.unifiedTransactions?.totalTransactions ?? 0} transações unificadas processadas`;
-        const categorizationQueued =
-          response.unifiedTransactions?.categorizationQueued ?? 0;
-
-        const unifiedUsersProcessed =
-          response.unifiedTransactions?.usersProcessed ?? 0;
-        const unifiedUsersFailed =
-          response.unifiedTransactions?.usersFailed ?? 0;
-        const unifiedUsersSummary =
-          unifiedUsersFailed > 0
-            ? `${unifiedUsersProcessed} usuários processados com sucesso, ${unifiedUsersFailed} falharam`
-            : `${unifiedUsersProcessed} usuários processados com sucesso`;
 
         toast({
-          title: "✅ Sincronização de contas concluída",
-          description: `${accountSummary}, ${creditCardSummary}, ${unifiedSummary}. ${unifiedUsersSummary}.`,
+          title: "✅ Lote de sincronização iniciado",
+          description: `${accounts.successful}/${accounts.total} contas e ${creditCards.successful}/${creditCards.total} cartões enfileirados para processamento.`,
         });
 
-        // Se há transações para categorizar, iniciar polling
-        if (categorizationQueued > 0) {
-          setCategorizationInProgress(true);
-          setCategorizationStatus({
+        if (response.runId && response.jobIds.length > 0) {
+          const nextRun: AdminSyncRun = {
+            runId: response.runId,
+            jobIds: response.jobIds,
+          };
+          persistRun(nextRun);
+          setActiveRun(nextRun);
+
+          setSyncStatus({
+            runId: response.runId,
             isProcessing: true,
-            uncategorizedCount:
-              response.unifiedTransactions?.totalTransactions ?? 0,
-            usersWithUncategorized: categorizationQueued,
+            sync: {
+              totalJobs: response.usersTotal || response.jobIds.length,
+              finishedJobs: 0,
+              runningJobs: response.jobIds.length,
+              failedJobs: 0,
+              progressPct: 0,
+            },
+            categorization: {
+              phase: "waiting",
+              totalDiscovered: 0,
+              remaining: 0,
+              progressPct: 0,
+            },
+            updatedAt: new Date().toISOString(),
           });
         }
       } else {
@@ -151,10 +302,29 @@ export default function SyncAllPage() {
     }
   };
 
+  const isRunActive = Boolean(activeRun);
+  const shouldShowStatusCard = isRunActive && syncStatus;
+  const isCategorizationWaiting =
+    syncStatus?.categorization.phase === "waiting" || false;
+
+  const syncLabel = useMemo(() => {
+    if (!syncStatus) return "Aguardando dados...";
+    return `${syncStatus.sync.finishedJobs}/${syncStatus.sync.totalJobs} jobs finalizados`;
+  }, [syncStatus]);
+
+  const categorizationLabel = useMemo(() => {
+    if (!syncStatus) return "Aguardando dados...";
+
+    if (syncStatus.categorization.phase === "waiting") {
+      return "Aguardando início da categorização";
+    }
+
+    return `${syncStatus.categorization.remaining} restante(s) de ${syncStatus.categorization.totalDiscovered}`;
+  }, [syncStatus]);
+
   return (
     <div className="container mx-auto p-8">
       <div className="max-w-4xl mx-auto space-y-8">
-        {/* Header */}
         <div className="space-y-4">
           <div className="text-center">
             <h1 className="text-4xl font-bold">🔄 Sincronização Geral</h1>
@@ -164,7 +334,6 @@ export default function SyncAllPage() {
           </div>
         </div>
 
-        {/* Main Card */}
         <Card className="border-green-200 bg-green-50">
           <CardHeader>
             <CardTitle>Sincronização de Todas as Contas</CardTitle>
@@ -188,70 +357,110 @@ export default function SyncAllPage() {
               </ul>
             </div>
 
+            {lastRunFailedJobs > 0 && !isRunActive && (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-amber-800">
+                    A última sincronização foi concluída com avisos.
+                  </p>
+                  <p className="text-sm text-amber-700">
+                    {lastRunFailedJobs} job(s) falharam durante o processamento.
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="flex justify-center">
               <Button
                 onClick={handleSyncAllAccounts}
-                disabled={syncing}
+                disabled={syncing || isRunActive}
                 size="lg"
                 className="bg-green-600 hover:bg-green-700 text-white min-w-48"
               >
                 <RefreshCw
-                  className={`w-5 h-5 mr-2 ${syncing ? "animate-spin" : ""}`}
+                  className={`w-5 h-5 mr-2 ${syncing || isRunActive ? "animate-spin" : ""}`}
                 />
-                {syncing ? "Sincronizando..." : "Sincronizar"}
+                {syncing
+                  ? "Iniciando..."
+                  : isRunActive
+                    ? "Sincronização em andamento"
+                    : "Sincronizar"}
               </Button>
             </div>
 
-            {syncing && (
-              <div className="text-center">
-                <p className="text-sm text-gray-600">
-                  Sincronização em andamento... Isso pode levar alguns minutos.
-                </p>
-              </div>
-            )}
-
-            {categorizationInProgress && categorizationStatus && (
+            {shouldShowStatusCard && (
               <Card className="border-blue-200 bg-blue-50">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <Clock className="w-5 h-5 text-blue-600" />
-                    Categorização em andamento...
+                    Progresso do lote atual
                   </CardTitle>
+                  <CardDescription>
+                    Atualização automática a cada 3 segundos.
+                  </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-6">
                   <div className="space-y-2">
                     <div className="flex justify-between text-sm">
-                      <span>Transações a categorizar</span>
-                      <span className="font-semibold">
-                        {categorizationStatus.uncategorizedCount} transações
-                      </span>
+                      <span className="font-medium">Sync por usuários</span>
+                      <span className="font-semibold">{syncLabel}</span>
                     </div>
-                    <div className="flex justify-between text-sm">
-                      <span>Usuários com categorização em andamento</span>
-                      <span className="font-semibold">
-                        {categorizationStatus.usersWithUncategorized}
-                      </span>
+                    <Progress
+                      value={syncStatus.sync.progressPct}
+                      className="h-2 bg-blue-100"
+                    />
+                    <div className="flex justify-between text-xs text-blue-700">
+                      <span>{syncStatus.sync.progressPct}%</span>
+                      <span>{syncStatus.sync.failedJobs} falha(s)</span>
                     </div>
                   </div>
 
-                  <div className="text-center">
-                    <p className="text-xs text-blue-600">
-                      Aguardando conclusão da categorização...
-                    </p>
-                    <div className="mt-2 flex justify-center">
-                      <RefreshCw className="w-4 h-4 text-blue-600 animate-spin" />
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span className="font-medium">Categorização</span>
+                      <span className="font-semibold">
+                        {categorizationLabel}
+                      </span>
+                    </div>
+
+                    {isCategorizationWaiting ? (
+                      <div className="h-2 rounded-full bg-blue-100 overflow-hidden">
+                        <div className="h-full w-1/3 bg-blue-500/70 animate-pulse" />
+                      </div>
+                    ) : (
+                      <Progress
+                        value={syncStatus.categorization.progressPct}
+                        className="h-2 bg-blue-100"
+                      />
+                    )}
+
+                    <div className="flex justify-between text-xs text-blue-700">
+                      <span>
+                        {isCategorizationWaiting
+                          ? "Sem base suficiente para calcular progresso ainda"
+                          : `${syncStatus.categorization.progressPct}%`}
+                      </span>
+                      <span>
+                        Fase:{" "}
+                        {syncStatus.categorization.phase === "waiting"
+                          ? "aguardando"
+                          : syncStatus.categorization.phase === "running"
+                            ? "em andamento"
+                            : "concluída"}
+                      </span>
                     </div>
                   </div>
                 </CardContent>
               </Card>
             )}
 
-            {!syncing && !categorizationInProgress && syncResult && (
+            {!syncing && !isRunActive && syncResult && (
               <Card className="border-green-200 bg-green-50">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <CheckCircle2 className="w-5 h-5 text-green-600" />
-                    Sincronização concluída com sucesso!
+                    Lote enviado com sucesso!
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -278,25 +487,32 @@ export default function SyncAllPage() {
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Transações categorizadas:</span>
-                      <span className="font-semibold">
-                        {syncResult.unifiedTransactions?.categorizedCount ?? 0}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
                       <span>Usuários processados:</span>
                       <span className="font-semibold">
                         {syncResult.unifiedTransactions?.usersProcessed ?? 0}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Jobs de categorização enfileirados:</span>
+                      <span>Jobs enfileirados:</span>
                       <span className="font-semibold">
-                        {syncResult.unifiedTransactions?.categorizationQueued ??
-                          0}
+                        {syncResult.jobIds?.length ?? 0}
                       </span>
                     </div>
                   </div>
+
+                  {lastRunFailedJobs > 0 && (
+                    <div className="pt-2">
+                      <Button
+                        type="button"
+                        onClick={handleSyncAllAccounts}
+                        disabled={syncing || isRunActive}
+                        variant="outline"
+                        className="w-full"
+                      >
+                        Executar novamente
+                      </Button>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             )}

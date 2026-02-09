@@ -81,8 +81,8 @@ describe("enqueueDailyOpenFinanceSync", () => {
     });
     expect(summary.status).toBe("completed");
     expect(summary.results).toEqual([
-      { userId: "u1", userName: "User 1", success: true },
-      { userId: "u2", userName: "User 2", success: true },
+      { userId: "u1", userName: "User 1", success: true, jobId: "job-1" },
+      { userId: "u2", userName: "User 2", success: true, jobId: "job-2" },
     ]);
   });
 
