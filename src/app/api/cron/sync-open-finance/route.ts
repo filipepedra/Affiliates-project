@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import * as Sentry from "@sentry/nextjs";
 import {
   enqueueDailyOpenFinanceSync,
   markStaleSyncJobs,
   syncUnifiedTransactionsForUsers,
   type UnifiedTransactionsSyncSummary,
 } from "@/lib/cron-sync";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 
 // Force dynamic route generation
 export const dynamic = "force-dynamic";
@@ -32,12 +32,15 @@ export async function GET(request: Request) {
     try {
       await markStaleSyncJobs();
     } catch (error) {
-      Sentry.captureException(error, {
-        extra: {
+      SyncTelemetry.captureStepError(
+        "cron-markStaleSyncJobs",
+        error,
+        {
           route: "/api/cron/sync-open-finance",
           step: "markStaleSyncJobs",
         },
-      });
+        "non-fatal"
+      );
       console.error("⚠️ Failed to mark stale sync jobs:", error);
     }
 
@@ -71,9 +74,12 @@ export async function GET(request: Request) {
       unifiedTransactions: unifiedTransactionsSummary,
     });
   } catch (error) {
-    Sentry.captureException(error, {
-      extra: { route: "/api/cron/sync-open-finance", step: "fatal" },
-    });
+    SyncTelemetry.captureStepError(
+      "cron-fatal",
+      error,
+      { route: "/api/cron/sync-open-finance", step: "fatal" },
+      "fatal"
+    );
     console.error("❌ Fatal error in cron endpoint:", error);
     return NextResponse.json(
       {

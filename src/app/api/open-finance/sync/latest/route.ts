@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import * as Sentry from "@sentry/nextjs";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 
 export async function GET() {
   const session = await auth();
@@ -41,7 +41,12 @@ export async function GET() {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to load";
-    Sentry.captureException(error, { extra: { userId: session.userId } });
+    SyncTelemetry.captureUserError(
+      session.userId,
+      error,
+      { stage: "api-open-finance-sync-latest" },
+      "non-fatal"
+    );
     return NextResponse.json(
       { error: "Latest sync job unavailable" },
       { status: 503, statusText: message }

@@ -31,7 +31,7 @@ import {
   reconcileCreditCardBillIds,
   type BillIdCandidate,
 } from "@/open-finance/credit-card-bill-reconciliation";
-import * as Sentry from "@sentry/nextjs";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 
 export type SyncedAccount = {
   accountId: string;
@@ -86,103 +86,17 @@ type BillIdReconciliationLogPayload = {
   creditCardAccountId?: string;
 };
 
-type SyncSeverity = "fatal" | "non-fatal" | "warning";
-type SentryLevel = "error" | "warning" | "info" | "debug";
-const SENTRY_LEVEL_BY_SEVERITY: Record<SyncSeverity, SentryLevel> = {
-  fatal: "error",
-  "non-fatal": "warning",
-  warning: "warning",
-};
-const SENSITIVE_EXTRA_KEY =
-  /(cpf|cnpj|document|token|secret|authorization|password|number|checkdigit|branchcode|partie|identification|transactionname)/i;
-const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
-const CPF_PATTERN = /\b\d{11}\b/g;
-const CNPJ_PATTERN = /\b\d{14}\b/g;
-const LONG_DIGIT_PATTERN = /\b\d{8,}\b/g;
-const MAX_SANITIZED_LENGTH = 500;
-
 function logBillIdReconciliation(payload: BillIdReconciliationLogPayload) {
   console.log(JSON.stringify(payload));
-}
-
-function sanitizeTelemetryString(value: string) {
-  const sanitized = value
-    .replace(EMAIL_PATTERN, "[REDACTED_EMAIL]")
-    .replace(CPF_PATTERN, "[REDACTED_CPF]")
-    .replace(CNPJ_PATTERN, "[REDACTED_CNPJ]")
-    .replace(LONG_DIGIT_PATTERN, "[REDACTED_NUMBER]");
-  if (sanitized.length <= MAX_SANITIZED_LENGTH) {
-    return sanitized;
-  }
-  return `${sanitized.slice(0, MAX_SANITIZED_LENGTH)}...[TRUNCATED]`;
-}
-
-function sanitizeTelemetryExtra(value: unknown, key = "", depth = 0): unknown {
-  if (depth > 4) {
-    return "[TRUNCATED_DEPTH]";
-  }
-
-  if (typeof value === "string") {
-    return SENSITIVE_EXTRA_KEY.test(key)
-      ? "[REDACTED]"
-      : sanitizeTelemetryString(value);
-  }
-
-  if (typeof value === "number") {
-    return SENSITIVE_EXTRA_KEY.test(key) ? "[REDACTED]" : value;
-  }
-
-  if (Array.isArray(value)) {
-    return value.map(item => sanitizeTelemetryExtra(item, key, depth + 1));
-  }
-
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [
-        k,
-        sanitizeTelemetryExtra(v, k, depth + 1),
-      ])
-    );
-  }
-
-  return value;
 }
 
 function captureSyncStepError(
   error: unknown,
   stage: string,
   extra?: Record<string, unknown>,
-  severity: SyncSeverity = "non-fatal"
+  severity: "fatal" | "non-fatal" | "warning" = "non-fatal"
 ) {
-  const errorType =
-    (error as { constructor?: { name?: string } } | null)?.constructor?.name ??
-    typeof error;
-  const errorMessage =
-    error instanceof Error
-      ? error.message
-      : typeof error === "string"
-        ? error
-        : String(error);
-  const safeErrorMessage = sanitizeTelemetryString(errorMessage);
-  const capturedError = new Error(safeErrorMessage);
-  if (error instanceof Error && error.stack) {
-    capturedError.stack = sanitizeTelemetryString(error.stack);
-  }
-  const sanitizedExtra = sanitizeTelemetryExtra(extra ?? {});
-  Sentry.captureException(capturedError, {
-    level: SENTRY_LEVEL_BY_SEVERITY[severity],
-    tags: {
-      domain: "sync",
-      stage,
-      severity,
-    },
-    extra: {
-      ...(sanitizedExtra as Record<string, unknown>),
-      errorType,
-      errorMessage: safeErrorMessage,
-      timestamp: new Date().toISOString(),
-    },
-  });
+  SyncTelemetry.captureStepError(stage, error, extra, severity);
 }
 
 function startOfUtcDay(date: Date) {

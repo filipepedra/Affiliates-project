@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
-import * as Sentry from "@sentry/nextjs";
 import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 import {
   syncConsentsForUser,
   syncAccountDetailsForUser,
@@ -147,9 +147,7 @@ async function withStep(
     return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
-    Sentry.captureException(error, {
-      extra: { jobId, step },
-    });
+    SyncTelemetry.captureStepError(step, error, { jobId, step });
     await updateJob(jobId, {
       message: `Step ${step} failed: ${message}`,
       meta: {
@@ -187,9 +185,11 @@ export async function syncUserPipeline({
   userId,
   trigger = SyncTrigger.CLIENT,
 }: SyncUserPipelineInput) {
-  Sentry.setTag("sync.jobId", jobId);
-  Sentry.setTag("sync.userId", userId);
-  Sentry.setTag("sync.trigger", trigger);
+  SyncTelemetry.setContextTags({
+    jobId,
+    userId,
+    trigger,
+  });
 
   const user = await prisma.user.findUnique({ where: { id: userId } });
   const cpfNumbers = user?.cpf?.replace(/\D/g, "") ?? "";
@@ -293,7 +293,7 @@ export async function syncUserPipeline({
     observedMode = txResult.observedMode;
     if (observedMode) {
       await updateJob(jobId, { mode: observedMode });
-      Sentry.setTag("sync.mode", observedMode);
+      SyncTelemetry.setContextTags({ mode: observedMode });
     }
     await updateJob(jobId, {
       message: `Account transactions synced: ${txResult.synced}`,
@@ -403,7 +403,7 @@ export async function syncUserPipeline({
         : (observedMode ?? txResult.observedMode);
     if (observedMode) {
       await updateJob(jobId, { mode: observedMode });
-      Sentry.setTag("sync.mode", observedMode);
+      SyncTelemetry.setContextTags({ mode: observedMode });
     }
     await updateJob(jobId, {
       message: `Card transactions synced: ${txResult.synced}`,

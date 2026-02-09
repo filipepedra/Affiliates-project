@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { SyncJobStatus, SyncMode, SyncTrigger, Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { randomUUID } from "node:crypto";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 
 export type EnqueueSyncJobParams = {
   userId: string;
@@ -185,14 +186,17 @@ export async function enqueueSyncJob({
   console.warn(
     `⚠️  Enqueue failed after ${sendResult.attempts} attempts for job ${job.id}: ${errorMessage}`
   );
-  Sentry.captureException(sendResult.error, {
-    extra: {
+  SyncTelemetry.captureUserError(
+    userId,
+    sendResult.error,
+    {
+      stage: "enqueueSyncJob.sendInngestWithRetry",
       jobId: job.id,
-      userId,
       trigger,
       attempts: sendResult.attempts,
     },
-  });
+    "non-fatal"
+  );
   await prisma.syncJob.update({
     where: { id: job.id },
     data: {

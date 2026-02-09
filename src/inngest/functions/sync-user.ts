@@ -2,7 +2,7 @@ import { inngest } from "../client";
 import { syncUserPipeline } from "@/open-finance/syncUserPipeline";
 import { prisma } from "@/lib/prisma";
 import { SyncJobStatus, SyncTrigger } from "@prisma/client";
-import * as Sentry from "@sentry/nextjs";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 
 type SyncRequestedEvent = {
   name: "open-finance/sync.requested";
@@ -31,9 +31,11 @@ export const syncUser = inngest.createFunction(
     const data = (event as SyncRequestedEvent).data;
     const { jobId, userId, trigger } = data;
 
-    Sentry.setTag("sync.jobId", jobId);
-    Sentry.setTag("sync.userId", userId);
-    Sentry.setTag("sync.trigger", trigger ?? SyncTrigger.CLIENT);
+    SyncTelemetry.setContextTags({
+      jobId,
+      userId,
+      trigger: trigger ?? SyncTrigger.CLIENT,
+    });
 
     try {
       await syncUserPipeline({
@@ -44,9 +46,16 @@ export const syncUser = inngest.createFunction(
 
       return { ok: true };
     } catch (error) {
-      Sentry.captureException(error, {
-        extra: { jobId, userId, trigger: trigger ?? SyncTrigger.CLIENT },
-      });
+      SyncTelemetry.captureUserError(
+        userId,
+        error,
+        {
+          stage: "inngest-sync-user-failed",
+          jobId,
+          trigger: trigger ?? SyncTrigger.CLIENT,
+        },
+        "fatal"
+      );
       try {
         await prisma.syncJob.update({
           where: { id: jobId },
@@ -58,9 +67,15 @@ export const syncUser = inngest.createFunction(
           },
         });
       } catch (updateError) {
-        Sentry.captureException(updateError, {
-          extra: { jobId, userId },
-        });
+        SyncTelemetry.captureUserError(
+          userId,
+          updateError,
+          {
+            stage: "inngest-sync-user-update-job-failed",
+            jobId,
+          },
+          "non-fatal"
+        );
       }
       throw error;
     }
