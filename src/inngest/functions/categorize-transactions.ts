@@ -1,5 +1,15 @@
 import * as Sentry from "@sentry/nextjs";
 import { inngest } from "../client";
+
+type SeverityTag = "fatal" | "non-fatal" | "warning";
+const SENTRY_LEVEL_BY_SEVERITY: Record<
+  SeverityTag,
+  "error" | "warning" | "info" | "debug"
+> = {
+  fatal: "error",
+  "non-fatal": "warning",
+  warning: "warning",
+};
 import { prisma } from "@/lib/prisma";
 import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
 import { parsePositiveIntEnv } from "@/lib/env-utils";
@@ -220,7 +230,11 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
         hasMore: shouldEnqueueNextPage,
       };
     } catch (error) {
+      // We capture context-rich diagnostics here, then rethrow so Inngest can
+      // keep the run status/retry semantics. If platform-level capture is also
+      // enabled, deduplication should rely on tags/fingerprint.
       Sentry.captureException(error, {
+        level: SENTRY_LEVEL_BY_SEVERITY.fatal,
         tags: {
           domain: "categorization",
           stage: "orchestrator",
@@ -410,15 +424,16 @@ export async function categorizeChunkBody(
       captured instanceof LLMCategorizationError ||
       captured.name === "LLMCategorizationError"
     ) {
-      console.debug(
+      console.warn(
         `Inngest chunk failed due to LLM error; failing attempt for user ${userId}.`
       );
     } else {
-      console.debug(
+      console.warn(
         `Inngest chunk failed due to unexpected error; failing attempt for user ${userId}.`
       );
     }
     Sentry.captureException(captured, {
+      level: SENTRY_LEVEL_BY_SEVERITY.fatal,
       tags: {
         domain: "categorization",
         stage: "categorizeChunkBody",
@@ -464,7 +479,7 @@ export async function handleChunkRetries(
     );
   } else {
     Sentry.captureMessage("categorization chunk retries exhausted", {
-      level: "warning",
+      level: SENTRY_LEVEL_BY_SEVERITY.warning,
       fingerprint: ["categorization", "retry-exhausted"],
       tags: {
         domain: "categorization",
@@ -477,7 +492,7 @@ export async function handleChunkRetries(
         remainingCount: remainingIds.length,
       },
     });
-    console.debug(
+    console.warn(
       `🛑 Skipping ${remainingIds.length} remaining transactions for user ${userId} after ${MAX_CHUNK_RETRIES} retries`
     );
   }

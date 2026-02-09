@@ -130,6 +130,7 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
               error: error instanceof Error ? error.message : "enqueue failed",
             });
             Sentry.captureException(error, {
+              level: "warning",
               tags: {
                 domain: "sync",
                 stage: "enqueueDailyOpenFinanceSync.user",
@@ -159,6 +160,7 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
       error
     );
     Sentry.captureException(error, {
+      level: "error",
       tags: {
         domain: "sync",
         stage: "enqueueDailyOpenFinanceSync.fatal",
@@ -206,6 +208,7 @@ export async function syncUnifiedTransactionsForUsers(
         error: error instanceof Error ? error.message : "Unknown error",
       });
       Sentry.captureException(error, {
+        level: "warning",
         tags: {
           domain: "sync",
           stage: "syncUnifiedTransactionsForUsers",

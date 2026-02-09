@@ -87,9 +87,65 @@ type BillIdReconciliationLogPayload = {
 };
 
 type SyncSeverity = "fatal" | "non-fatal" | "warning";
+type SentryLevel = "error" | "warning" | "info" | "debug";
+const SENTRY_LEVEL_BY_SEVERITY: Record<SyncSeverity, SentryLevel> = {
+  fatal: "error",
+  "non-fatal": "warning",
+  warning: "warning",
+};
+const SENSITIVE_EXTRA_KEY =
+  /(cpf|cnpj|document|token|secret|authorization|password|number|checkdigit|branchcode|partie|identification|transactionname)/i;
+const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+const CPF_PATTERN = /\b\d{11}\b/g;
+const CNPJ_PATTERN = /\b\d{14}\b/g;
+const LONG_DIGIT_PATTERN = /\b\d{8,}\b/g;
+const MAX_SANITIZED_LENGTH = 500;
 
 function logBillIdReconciliation(payload: BillIdReconciliationLogPayload) {
   console.log(JSON.stringify(payload));
+}
+
+function sanitizeTelemetryString(value: string) {
+  const sanitized = value
+    .replace(EMAIL_PATTERN, "[REDACTED_EMAIL]")
+    .replace(CPF_PATTERN, "[REDACTED_CPF]")
+    .replace(CNPJ_PATTERN, "[REDACTED_CNPJ]")
+    .replace(LONG_DIGIT_PATTERN, "[REDACTED_NUMBER]");
+  if (sanitized.length <= MAX_SANITIZED_LENGTH) {
+    return sanitized;
+  }
+  return `${sanitized.slice(0, MAX_SANITIZED_LENGTH)}...[TRUNCATED]`;
+}
+
+function sanitizeTelemetryExtra(value: unknown, key = "", depth = 0): unknown {
+  if (depth > 4) {
+    return "[TRUNCATED_DEPTH]";
+  }
+
+  if (typeof value === "string") {
+    return SENSITIVE_EXTRA_KEY.test(key)
+      ? "[REDACTED]"
+      : sanitizeTelemetryString(value);
+  }
+
+  if (typeof value === "number") {
+    return SENSITIVE_EXTRA_KEY.test(key) ? "[REDACTED]" : value;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(item => sanitizeTelemetryExtra(item, key, depth + 1));
+  }
+
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+        k,
+        sanitizeTelemetryExtra(v, k, depth + 1),
+      ])
+    );
+  }
+
+  return value;
 }
 
 function captureSyncStepError(
@@ -107,16 +163,23 @@ function captureSyncStepError(
       : typeof error === "string"
         ? error
         : String(error);
-  Sentry.captureException(error, {
+  const safeErrorMessage = sanitizeTelemetryString(errorMessage);
+  const capturedError = new Error(safeErrorMessage);
+  if (error instanceof Error && error.stack) {
+    capturedError.stack = sanitizeTelemetryString(error.stack);
+  }
+  const sanitizedExtra = sanitizeTelemetryExtra(extra ?? {});
+  Sentry.captureException(capturedError, {
+    level: SENTRY_LEVEL_BY_SEVERITY[severity],
     tags: {
       domain: "sync",
       stage,
       severity,
     },
     extra: {
-      ...extra,
+      ...(sanitizedExtra as Record<string, unknown>),
       errorType,
-      errorMessage,
+      errorMessage: safeErrorMessage,
       timestamp: new Date().toISOString(),
     },
   });
@@ -239,7 +302,7 @@ async function syncAccountsFromResources(
         userId,
         resourceId: resource.resourceId,
       });
-      console.debug(
+      console.warn(
         `Account details unavailable for resource ${resource.resourceId} under consent ${consentId}.`,
         error
       );
@@ -338,7 +401,7 @@ async function syncCreditCardsFromResources(
         userId,
         resourceId: resource.resourceId,
       });
-      console.debug(
+      console.warn(
         `Credit card details unavailable for resource ${resource.resourceId} under consent ${consentId}.`,
         error
       );
@@ -1135,7 +1198,7 @@ export async function reconcileCreditCardBillTransactions(
             billId,
           }
         );
-        console.debug(
+        console.warn(
           `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
           error
         );
@@ -1296,7 +1359,7 @@ async function fetchBillTransactions(card: SyncedCreditCard) {
         consentId: card.consentId,
         billId,
       });
-      console.debug(
+      console.warn(
         `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
         error
       );
@@ -1467,7 +1530,7 @@ export async function syncCreditCardTransactions(
             }
           );
           fallbacks[card.creditCardAccountId] = "current_error";
-          console.debug(
+          console.warn(
             `transactions-current failed for card ${card.creditCardAccountId}, trying bills/full`,
             error
           );
