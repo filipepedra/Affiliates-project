@@ -123,6 +123,10 @@ interface CategorizeChunkPayload {
   retryCount?: number;
 }
 
+function buildCategorizationFingerprint(parts: Array<string | number | null>) {
+  return ["categorization", ...parts.map(part => String(part ?? "none"))];
+}
+
 export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
   {
     id: "categorize-uncategorized-transactions-fanout",
@@ -235,10 +239,17 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
       // enabled, deduplication should rely on tags/fingerprint.
       Sentry.captureException(error, {
         level: SENTRY_LEVEL_BY_SEVERITY.fatal,
+        fingerprint: buildCategorizationFingerprint([
+          "orchestrator-fatal",
+          userId,
+          cursorId ?? "initial",
+          currentPage,
+        ]),
         tags: {
           domain: "categorization",
           stage: "orchestrator",
           severity: "fatal",
+          dedupe_key: "orchestrator-fatal",
         },
         extra: { userId, cursorId, currentPage },
       });
@@ -434,10 +445,16 @@ export async function categorizeChunkBody(
     }
     Sentry.captureException(captured, {
       level: SENTRY_LEVEL_BY_SEVERITY.fatal,
+      fingerprint: buildCategorizationFingerprint([
+        "chunk-fatal",
+        userId,
+        transactionIds.length,
+      ]),
       tags: {
         domain: "categorization",
         stage: "categorizeChunkBody",
         severity: "fatal",
+        dedupe_key: "chunk-fatal",
       },
       extra: {
         userId,

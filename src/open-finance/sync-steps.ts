@@ -676,14 +676,16 @@ export async function syncAccountTransactions(
   let observedMode: SyncMode | null = null;
 
   for (const account of accounts) {
+    const fresh = isFresh(account.lastTransactionSync, freshnessDays);
+    let modeUsed: "incremental" | "full" | "fallback_full" = fresh
+      ? "incremental"
+      : "full";
+    let latestTransactionDateTimeMs = 0;
+    let newTransactionsCount = 0;
+    let fromBookingDateUsed: string | null = null;
+    let toBookingDateUsed: string | null = null;
+    let pageCountUsed = 0;
     try {
-      const fresh = isFresh(account.lastTransactionSync, freshnessDays);
-      let modeUsed: "incremental" | "full" | "fallback_full" = fresh
-        ? "incremental"
-        : "full";
-      let latestTransactionDateTimeMs = 0;
-      let newTransactionsCount = 0;
-
       const processTransactions = async (
         transactions: ApiAccountTransaction[]
       ) => {
@@ -770,6 +772,8 @@ export async function syncAccountTransactions(
         const toDate = new Date();
         const fromBookingDate = format(fromDate, "yyyy-MM-dd");
         const toBookingDate = format(toDate, "yyyy-MM-dd");
+        fromBookingDateUsed = fromBookingDate;
+        toBookingDateUsed = toBookingDate;
 
         let nextLink: string | undefined = undefined;
         let hasMore = true;
@@ -797,6 +801,7 @@ export async function syncAccountTransactions(
           nextLink = response.links?.next;
           hasMore = !!nextLink;
         }
+        pageCountUsed = pageCount;
         if (modeUsed === "incremental") {
           modeUsed = "full";
         }
@@ -830,6 +835,12 @@ export async function syncAccountTransactions(
         accountId: account.accountId,
         userId: account.userId,
         consentId: account.consentId,
+        syncMode: modeUsed,
+        fromBookingDate: fromBookingDateUsed,
+        toBookingDate: toBookingDateUsed,
+        pageCount: pageCountUsed,
+        newTransactionsCount,
+        latestTransactionTimestampMs: latestTransactionDateTimeMs,
       });
       console.debug(
         `Error syncing transactions for account ${account.accountId}:`,
