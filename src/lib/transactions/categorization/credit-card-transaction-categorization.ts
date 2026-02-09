@@ -27,7 +27,7 @@ function captureCardCategorizationError(
       "categorization.scope": "credit_card",
       "categorization.stage": stage,
     },
-    extras: context.response
+    extra: context.response
       ? buildResponseDiagnostics(context.response)
       : undefined,
   });

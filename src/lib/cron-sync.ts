@@ -1,8 +1,8 @@
 import { prisma } from "./prisma";
 import { ConsentStatus, SyncJobStatus, SyncTrigger } from "@prisma/client";
-import * as Sentry from "@sentry/nextjs";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 
 export interface SyncResult {
   userId: string;
@@ -129,10 +129,16 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
               success: false,
               error: error instanceof Error ? error.message : "enqueue failed",
             });
-            Sentry.captureException(error, {
-              extra: { userId: user.id, tags: logTags },
-            });
-            console.error(
+            SyncTelemetry.captureUserError(
+              user.id,
+              error,
+              {
+                stage: "enqueueDailyOpenFinanceSync.user",
+                logTags,
+              },
+              "non-fatal"
+            );
+            console.debug(
               `❌ ${logTags} user=${user.id} enqueue failed:`,
               error
             );
@@ -153,7 +159,12 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
       `❌ ${logTags} fatal error while enqueueing daily job:`,
       error
     );
-    Sentry.captureException(error);
+    SyncTelemetry.captureStepError(
+      "enqueueDailyOpenFinanceSync.fatal",
+      error,
+      { logTags },
+      "fatal"
+    );
     return {
       status: "error",
       duration: `${Date.now() - startTime}ms`,
@@ -193,6 +204,15 @@ export async function syncUnifiedTransactionsForUsers(
         userId,
         error: error instanceof Error ? error.message : "Unknown error",
       });
+      SyncTelemetry.captureUserError(
+        userId,
+        error,
+        {
+          stage: "syncUnifiedTransactionsForUsers",
+          logTags,
+        },
+        "non-fatal"
+      );
     }
   }
 

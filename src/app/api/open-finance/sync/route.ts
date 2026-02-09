@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { SyncTrigger } from "@prisma/client";
-import * as Sentry from "@sentry/nextjs";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 
 const SYNC_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const SYNC_RATE_LIMIT_MAX = 3;
@@ -72,13 +72,16 @@ export async function POST() {
       userId: dbUser.id,
       error: errorPayload,
     });
-    Sentry.captureException(error, {
-      extra: {
-        userId: dbUser.id,
+    SyncTelemetry.captureUserError(
+      dbUser.id,
+      error,
+      {
+        stage: "api-open-finance-sync-enqueue",
         trigger: SyncTrigger.CLIENT,
         reason: error instanceof Error ? error.message : "Failed to enqueue",
       },
-    });
+      "non-fatal"
+    );
     return NextResponse.json(
       { error: "Sincronização indisponível." },
       { status: 503 }

@@ -7,6 +7,7 @@ import {
 } from "@/lib/cron-sync";
 import { prisma } from "@/lib/prisma";
 import { AccessLevel, ConsentStatus } from "@prisma/client";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 
 export async function POST() {
   // Verify user is authenticated (for manual testing)
@@ -31,7 +32,17 @@ export async function POST() {
       return new NextResponse("Não autorizado", { status: 401 });
     }
   } catch (error) {
-    console.error("Error authenticating user:", error);
+    SyncTelemetry.captureStepError(
+      "manual-cron-auth",
+      error,
+      {
+        route: "/api/cron/sync-open-finance-manual",
+        step: "auth",
+        hasSessionUserId: Boolean(session?.userId),
+      },
+      "non-fatal"
+    );
+    console.warn("Error authenticating user:", error);
     return new NextResponse("Erro de autenticação", { status: 401 });
   }
 
@@ -43,7 +54,17 @@ export async function POST() {
     try {
       await markStaleSyncJobs();
     } catch (error) {
-      console.error("⚠️ Failed to mark stale sync jobs:", error);
+      SyncTelemetry.captureStepError(
+        "manual-cron-markStaleSyncJobs",
+        error,
+        {
+          route: "/api/cron/sync-open-finance-manual",
+          step: "markStaleSyncJobs",
+          triggeredBy: session.userId,
+        },
+        "non-fatal"
+      );
+      console.warn("⚠️ Failed to mark stale sync jobs:", error);
     }
 
     const summary = await enqueueDailyOpenFinanceSync();
@@ -88,6 +109,16 @@ export async function POST() {
       type: "manual",
     });
   } catch (error) {
+    SyncTelemetry.captureStepError(
+      "manual-cron-fatal",
+      error,
+      {
+        route: "/api/cron/sync-open-finance-manual",
+        step: "fatal",
+        triggeredBy: session.userId,
+      },
+      "fatal"
+    );
     console.error("❌ Fatal error in manual sync endpoint:", error);
     return NextResponse.json(
       {
