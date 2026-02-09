@@ -51,7 +51,10 @@ function readCategorizationTotal(meta: unknown): number | null {
   return Math.floor(raw);
 }
 
-function getCategorizationProgressPct(total: number, remaining: number): number {
+function getCategorizationProgressPct(
+  total: number,
+  remaining: number
+): number {
   const safeTotal = Math.max(total, remaining, 1);
   const ratio = (safeTotal - remaining) / safeTotal;
   const projected = Math.round(CATEGORIZATION_PROGRESS_START + ratio * 10);

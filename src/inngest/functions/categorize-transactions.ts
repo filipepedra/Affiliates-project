@@ -147,7 +147,9 @@ async function markCategorizationRetriesExhausted(
     }
 
     const currentMeta =
-      syncJob.meta && typeof syncJob.meta === "object" && !Array.isArray(syncJob.meta)
+      syncJob.meta &&
+      typeof syncJob.meta === "object" &&
+      !Array.isArray(syncJob.meta)
         ? (syncJob.meta as Record<string, unknown>)
         : {};
 
