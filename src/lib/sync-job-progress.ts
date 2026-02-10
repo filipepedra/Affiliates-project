@@ -1,4 +1,5 @@
 import { Prisma, SyncJobStatus } from "@prisma/client";
+import type { CategorizationPhase } from "@/types/sync";
 
 const CATEGORIZATION_STEP = "categorization-enqueued";
 const CATEGORIZATION_PHASE_ONE_LABEL = "Categorizando transações...";
@@ -39,6 +40,7 @@ type ProjectedSyncJob = {
   step: string | null;
   progressPct: number;
   message: string | null;
+  categorizationPhase: CategorizationPhase | null;
 };
 
 export function getUncategorizedTransactionsWhere(
@@ -71,6 +73,7 @@ function getCategorizationProgressPct(
   total: number,
   remaining: number
 ): number {
+  // Ensure safeTotal >= 1 to avoid division by zero when totals are absent or inconsistent.
   const safeTotal = Math.max(total, remaining, 1);
   const ratio = (safeTotal - remaining) / safeTotal;
   const projected = Math.round(
@@ -83,8 +86,16 @@ function getCategorizationProgressPct(
   );
 }
 
-function getCategorizationLabel(progressPct: number) {
+function getCategorizationPhase(progressPct: number): CategorizationPhase {
   if (progressPct <= CATEGORIZATION_PHASE_SPLIT_PROGRESS) {
+    return "categorizing";
+  }
+
+  return "analyzing";
+}
+
+function getCategorizationLabel(phase: CategorizationPhase) {
+  if (phase === "categorizing") {
     return CATEGORIZATION_PHASE_ONE_LABEL;
   }
 
@@ -113,6 +124,7 @@ export function projectSyncJobForClient({
       progressPct:
         job.status === SyncJobStatus.SUCCESS ? 100 : projectedStepProgress,
       message: job.message,
+      categorizationPhase: null,
     };
   }
 
@@ -125,6 +137,7 @@ export function projectSyncJobForClient({
       step: job.step,
       progressPct: projectedStepProgress,
       message: job.message,
+      categorizationPhase: null,
     };
   }
 
@@ -134,6 +147,7 @@ export function projectSyncJobForClient({
       step: job.step,
       progressPct: 100,
       message: job.message,
+      categorizationPhase: null,
     };
   }
 
@@ -143,6 +157,7 @@ export function projectSyncJobForClient({
       step: job.step,
       progressPct: 100,
       message: job.message,
+      categorizationPhase: null,
     };
   }
 
@@ -152,11 +167,15 @@ export function projectSyncJobForClient({
     categorizationTotal,
     remainingCategorizationCount
   );
+  const categorizationPhase = getCategorizationPhase(
+    projectedCategorizationProgress
+  );
 
   return {
     status: SyncJobStatus.RUNNING,
     step: job.step,
     progressPct: projectedCategorizationProgress,
-    message: getCategorizationLabel(projectedCategorizationProgress),
+    message: getCategorizationLabel(categorizationPhase),
+    categorizationPhase,
   };
 }

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
-import type { SyncStep } from "@/types/sync";
+import type { CategorizationPhase, SyncStep } from "@/types/sync";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { PolarAngleAxis, RadialBar, RadialBarChart } from "recharts";
 
@@ -40,6 +40,13 @@ const ANALYZING_LABEL = "Analisando transações";
 const MIN_PROGRESS_ANIMATION_MS = 900;
 const MAX_PROGRESS_ANIMATION_MS = 1400;
 const PROGRESS_MS_PER_PERCENT = 35;
+const LABEL_WIDTH_CH = Math.max(
+  ERROR_LABEL.length,
+  SUCCESS_LABEL.length,
+  FALLBACK_LABEL.length,
+  QUEUED_LABEL.length,
+  ...Object.values(stepLabels).map(label => label.length)
+);
 
 export type SyncProgressBarProps = {
   status: SyncStatus;
@@ -47,6 +54,7 @@ export type SyncProgressBarProps = {
   step: SyncStep | null;
   error: string | null;
   message: string | null;
+  categorizationPhase: CategorizationPhase | null;
   isVisible: boolean;
 };
 
@@ -56,6 +64,7 @@ export function SyncProgressBar({
   step,
   error,
   message,
+  categorizationPhase,
   isVisible,
 }: SyncProgressBarProps) {
   const clampedProgress = Math.min(100, Math.max(0, progressPct || 0));
@@ -67,10 +76,6 @@ export function SyncProgressBar({
   const shouldReduceMotion = useReducedMotion();
   const progressAnimationFrameRef = useRef<number | null>(null);
   const displayProgressRef = useRef(clampedProgress);
-
-  useEffect(() => {
-    displayProgressRef.current = displayProgressPct;
-  }, [displayProgressPct]);
 
   useEffect(() => {
     if (!shouldAnimateDots) {
@@ -99,6 +104,12 @@ export function SyncProgressBar({
 
     const startValue = displayProgressRef.current;
     const delta = clampedProgress - startValue;
+    if (delta < 0) {
+      displayProgressRef.current = clampedProgress;
+      setDisplayProgressPct(clampedProgress);
+      return;
+    }
+
     if (Math.abs(delta) < 0.1) {
       displayProgressRef.current = clampedProgress;
       setDisplayProgressPct(clampedProgress);
@@ -141,17 +152,12 @@ export function SyncProgressBar({
     };
   }, [clampedProgress, shouldReduceMotion]);
 
-  const projectedMessageLabel = useMemo(() => {
-    const normalizedMessage = message?.trim();
-    if (!normalizedMessage) return null;
-    if (normalizedMessage.startsWith(CATEGORIZING_LABEL)) {
-      return CATEGORIZING_LABEL;
-    }
-    if (normalizedMessage.startsWith(ANALYZING_LABEL)) {
-      return ANALYZING_LABEL;
-    }
-    return null;
-  }, [message]);
+  const phaseLabel =
+    categorizationPhase === "categorizing"
+      ? CATEGORIZING_LABEL
+      : categorizationPhase === "analyzing"
+        ? ANALYZING_LABEL
+        : null;
 
   const baseLabel = isError
     ? ERROR_LABEL
@@ -159,7 +165,7 @@ export function SyncProgressBar({
       ? SUCCESS_LABEL
       : status === "QUEUED"
         ? QUEUED_LABEL
-        : projectedMessageLabel || stepLabels[step ?? ""] || FALLBACK_LABEL;
+        : phaseLabel || stepLabels[step ?? ""] || FALLBACK_LABEL;
   const animatedEllipsisRaw = ANIMATED_DOT_SEQUENCE[dotPhase];
   const animatedEllipsis = shouldAnimateDots ? animatedEllipsisRaw : "";
   const fullLabel = `${baseLabel}${animatedEllipsis}`;
@@ -182,18 +188,6 @@ export function SyncProgressBar({
     },
   ];
 
-  const labelWidth = useMemo(() => {
-    const labelCandidates = [
-      ERROR_LABEL,
-      SUCCESS_LABEL,
-      FALLBACK_LABEL,
-      QUEUED_LABEL,
-      ...Object.values(stepLabels),
-    ];
-
-    return Math.max(...labelCandidates.map(label => label.length));
-  }, []);
-
   return (
     <AnimatePresence initial={false}>
       {isVisible ? (
@@ -214,7 +208,7 @@ export function SyncProgressBar({
               >
                 <span
                   className="relative inline-block whitespace-nowrap"
-                  style={{ width: `${labelWidth + 3}ch` }}
+                  style={{ width: `${LABEL_WIDTH_CH + 3}ch` }}
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.span

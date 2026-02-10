@@ -62,6 +62,7 @@ describe("SyncJobProvider cache invalidation", () => {
       progressPct: 0,
       step: null,
       message: null,
+      categorizationPhase: null,
       error: null,
       isRunning: false,
       isVisible: false,

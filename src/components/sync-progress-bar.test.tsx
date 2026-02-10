@@ -2,6 +2,8 @@ import React from "react";
 import { render, screen } from "@testing-library/react";
 import { SyncProgressBar } from "./sync-progress-bar";
 
+let mockShouldReduceMotion = true;
+
 jest.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
@@ -33,7 +35,7 @@ jest.mock("framer-motion", () => ({
         },
     }
   ),
-  useReducedMotion: () => true,
+  useReducedMotion: () => mockShouldReduceMotion,
 }));
 
 jest.mock("@/components/ui/chart", () => ({
@@ -51,6 +53,10 @@ jest.mock("recharts", () => ({
 }));
 
 describe("SyncProgressBar labels", () => {
+  beforeEach(() => {
+    mockShouldReduceMotion = true;
+  });
+
   it("shows macro labels for account and card internal steps", () => {
     const { rerender } = render(
       <SyncProgressBar
@@ -59,6 +65,7 @@ describe("SyncProgressBar labels", () => {
         step="accounts-balance"
         error={null}
         message={null}
+        categorizationPhase={null}
         isVisible
       />
     );
@@ -75,6 +82,7 @@ describe("SyncProgressBar labels", () => {
         step="bills"
         error={null}
         message={null}
+        categorizationPhase={null}
         isVisible
       />
     );
@@ -93,6 +101,7 @@ describe("SyncProgressBar labels", () => {
         step="unified"
         error={null}
         message={null}
+        categorizationPhase={null}
         isVisible
       />
     );
@@ -109,6 +118,7 @@ describe("SyncProgressBar labels", () => {
         step="categorization-enqueued"
         error={null}
         message="Analisando transações..."
+        categorizationPhase="analyzing"
         isVisible
       />
     );
@@ -127,6 +137,7 @@ describe("SyncProgressBar labels", () => {
         step="categorization-enqueued"
         error={null}
         message="Sync completed"
+        categorizationPhase={null}
         isVisible
       />
     );
@@ -141,6 +152,7 @@ describe("SyncProgressBar labels", () => {
         step={null}
         error={null}
         message={null}
+        categorizationPhase={null}
         isVisible
       />
     );
@@ -148,5 +160,40 @@ describe("SyncProgressBar labels", () => {
     expect(screen.getAllByText("Sincronização na fila").length).toBeGreaterThan(
       0
     );
+  });
+
+  it("snaps immediately when progress decreases", () => {
+    mockShouldReduceMotion = false;
+    const rafSpy = jest.spyOn(globalThis, "requestAnimationFrame");
+    const { rerender } = render(
+      <SyncProgressBar
+        status="RUNNING"
+        progressPct={100}
+        step="categorization-enqueued"
+        error={null}
+        message={null}
+        categorizationPhase="analyzing"
+        isVisible
+      />
+    );
+
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    rafSpy.mockClear();
+
+    rerender(
+      <SyncProgressBar
+        status="RUNNING"
+        progressPct={0}
+        step="consents"
+        error={null}
+        message={null}
+        categorizationPhase={null}
+        isVisible
+      />
+    );
+
+    expect(screen.getByText("0%")).toBeInTheDocument();
+    expect(rafSpy).not.toHaveBeenCalled();
+    rafSpy.mockRestore();
   });
 });

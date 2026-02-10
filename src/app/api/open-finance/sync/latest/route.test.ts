@@ -80,6 +80,7 @@ describe("GET /api/open-finance/sync/latest", () => {
         finishedAt: null,
         error: null,
         message: null,
+        categorizationPhase: null,
       },
     });
   });
@@ -107,6 +108,7 @@ describe("GET /api/open-finance/sync/latest", () => {
     expect(data.job.step).toBe("categorization-enqueued");
     expect(data.job.progressPct).toBe(90);
     expect(data.job.message).toBe("Analisando transações...");
+    expect(data.job.categorizationPhase).toBe("analyzing");
   });
 
   it("keeps SUCCESS when categorization queue is empty", async () => {
@@ -131,6 +133,7 @@ describe("GET /api/open-finance/sync/latest", () => {
     expect(data.job.status).toBe("SUCCESS");
     expect(data.job.progressPct).toBe(100);
     expect(data.job.message).toBe("Sync completed");
+    expect(data.job.categorizationPhase).toBeNull();
   });
 
   it("keeps SUCCESS when categorization retries are exhausted", async () => {
@@ -158,5 +161,6 @@ describe("GET /api/open-finance/sync/latest", () => {
     expect(data.job.status).toBe("SUCCESS");
     expect(data.job.progressPct).toBe(100);
     expect(data.job.message).toBe("Sync completed");
+    expect(data.job.categorizationPhase).toBeNull();
   });
 });

@@ -78,6 +78,7 @@ export async function GET(
     meta: sanitizeMeta(job.meta),
     error: job.error,
     message: projectedJob.message,
+    categorizationPhase: projectedJob.categorizationPhase,
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
   });

@@ -31,6 +31,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
         step={syncJob.step}
         error={syncJob.error}
         message={syncJob.message}
+        categorizationPhase={syncJob.categorizationPhase}
         isVisible={shouldShowSyncBar}
       />
       <header

@@ -23,6 +23,7 @@ describe("projectSyncJobForClient", () => {
 
     expect(projected.status).toBe(SyncJobStatus.RUNNING);
     expect(projected.progressPct).toBe(33);
+    expect(projected.categorizationPhase).toBeNull();
   });
 
   it("returns 100 for SUCCESS on non-categorization steps", () => {
@@ -36,6 +37,7 @@ describe("projectSyncJobForClient", () => {
     });
 
     expect(projected.progressPct).toBe(100);
+    expect(projected.categorizationPhase).toBeNull();
   });
 
   it("projects categorization progress to 61..99 while pending", () => {
@@ -53,6 +55,7 @@ describe("projectSyncJobForClient", () => {
     expect(projected.status).toBe(SyncJobStatus.RUNNING);
     expect(projected.progressPct).toBe(91);
     expect(projected.message).toBe("Analisando transações...");
+    expect(projected.categorizationPhase).toBe("analyzing");
   });
 
   it("keeps first half of categorization under 'Categorizando transações'", () => {
@@ -69,6 +72,7 @@ describe("projectSyncJobForClient", () => {
     expect(projected.status).toBe(SyncJobStatus.RUNNING);
     expect(projected.progressPct).toBe(74);
     expect(projected.message).toBe("Categorizando transações...");
+    expect(projected.categorizationPhase).toBe("categorizing");
   });
 
   it("returns 100 when categorization is finished", () => {
@@ -83,6 +87,7 @@ describe("projectSyncJobForClient", () => {
 
     expect(projected.status).toBe(SyncJobStatus.SUCCESS);
     expect(projected.progressPct).toBe(100);
+    expect(projected.categorizationPhase).toBeNull();
   });
 
   it("returns 100 when categorization retries are exhausted", () => {
@@ -98,5 +103,6 @@ describe("projectSyncJobForClient", () => {
 
     expect(projected.status).toBe(SyncJobStatus.SUCCESS);
     expect(projected.progressPct).toBe(100);
+    expect(projected.categorizationPhase).toBeNull();
   });
 });
