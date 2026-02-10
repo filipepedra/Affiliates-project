@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
-import type { SyncStep } from "@/types/sync";
+import type { CategorizationPhase, SyncStep } from "@/types/sync";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { PolarAngleAxis, RadialBar, RadialBarChart } from "recharts";
 
@@ -20,13 +20,13 @@ type SyncStatus =
 const stepLabels: Record<string, string> = {
   consents: "Sincronizando conexões",
   "accounts-details": "Sincronizando contas",
-  "accounts-balance": "Atualizando saldos",
-  "account-transactions": "Sincronizando transações",
+  "accounts-balance": "Sincronizando contas",
+  "account-transactions": "Sincronizando contas",
   "credit-cards-details": "Sincronizando cartões",
-  bills: "Sincronizando faturas",
-  "credit-cards-limits": "Atualizando limites",
-  "card-transactions": "Sincronizando transações do cartão",
-  unified: "Unificando transações",
+  bills: "Sincronizando cartões",
+  "credit-cards-limits": "Sincronizando cartões",
+  "card-transactions": "Sincronizando cartões",
+  unified: "Categorizando transações",
   "categorization-enqueued": "Categorizando transações",
 };
 
@@ -34,7 +34,19 @@ const ANIMATED_DOT_SEQUENCE = ["", ".", "..", "..."];
 const FALLBACK_LABEL = "Sincronizando dados";
 const QUEUED_LABEL = "Sincronização na fila";
 const ERROR_LABEL = "Erro na sincronização";
-const SUCCESS_LABEL = "Sincronização concluída";
+const SUCCESS_LABEL = "Concluído";
+const CATEGORIZING_LABEL = "Categorizando transações";
+const ANALYZING_LABEL = "Analisando transações";
+const MIN_PROGRESS_ANIMATION_MS = 900;
+const MAX_PROGRESS_ANIMATION_MS = 1400;
+const PROGRESS_MS_PER_PERCENT = 35;
+const LABEL_WIDTH_CH = Math.max(
+  ERROR_LABEL.length,
+  SUCCESS_LABEL.length,
+  FALLBACK_LABEL.length,
+  QUEUED_LABEL.length,
+  ...Object.values(stepLabels).map(label => label.length)
+);
 
 export type SyncProgressBarProps = {
   status: SyncStatus;
@@ -42,6 +54,7 @@ export type SyncProgressBarProps = {
   step: SyncStep | null;
   error: string | null;
   message: string | null;
+  categorizationPhase: CategorizationPhase | null;
   isVisible: boolean;
 };
 
@@ -51,16 +64,18 @@ export function SyncProgressBar({
   step,
   error,
   message,
+  categorizationPhase,
   isVisible,
 }: SyncProgressBarProps) {
   const clampedProgress = Math.min(100, Math.max(0, progressPct || 0));
   const isError = status === "ERROR";
   const isSuccess = status === "SUCCESS";
   const [dotPhase, setDotPhase] = useState(0);
+  const [displayProgressPct, setDisplayProgressPct] = useState(clampedProgress);
   const shouldAnimateDots = !isError && !isSuccess;
   const shouldReduceMotion = useReducedMotion();
-  const didMountRef = useRef(false);
-  const lastProgressRef = useRef(clampedProgress);
+  const progressAnimationFrameRef = useRef<number | null>(null);
+  const displayProgressRef = useRef(clampedProgress);
 
   useEffect(() => {
     if (!shouldAnimateDots) {
@@ -76,16 +91,73 @@ export function SyncProgressBar({
   }, [shouldAnimateDots]);
 
   useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      lastProgressRef.current = clampedProgress;
+    if (progressAnimationFrameRef.current !== null) {
+      cancelAnimationFrame(progressAnimationFrameRef.current);
+      progressAnimationFrameRef.current = null;
+    }
+
+    if (shouldReduceMotion) {
+      displayProgressRef.current = clampedProgress;
+      setDisplayProgressPct(clampedProgress);
       return;
     }
 
-    if (lastProgressRef.current !== clampedProgress) {
-      lastProgressRef.current = clampedProgress;
+    const startValue = displayProgressRef.current;
+    const delta = clampedProgress - startValue;
+    if (delta < 0) {
+      displayProgressRef.current = clampedProgress;
+      setDisplayProgressPct(clampedProgress);
+      return;
     }
-  }, [clampedProgress]);
+
+    if (Math.abs(delta) < 0.1) {
+      displayProgressRef.current = clampedProgress;
+      setDisplayProgressPct(clampedProgress);
+      return;
+    }
+
+    const duration = Math.min(
+      MAX_PROGRESS_ANIMATION_MS,
+      Math.max(
+        MIN_PROGRESS_ANIMATION_MS,
+        Math.round(Math.abs(delta) * PROGRESS_MS_PER_PERCENT)
+      )
+    );
+    const startTime = performance.now();
+
+    const animate = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const nextValue = startValue + delta * eased;
+      displayProgressRef.current = nextValue;
+      setDisplayProgressPct(nextValue);
+
+      if (progress < 1) {
+        progressAnimationFrameRef.current = requestAnimationFrame(animate);
+      } else {
+        displayProgressRef.current = clampedProgress;
+        setDisplayProgressPct(clampedProgress);
+        progressAnimationFrameRef.current = null;
+      }
+    };
+
+    progressAnimationFrameRef.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (progressAnimationFrameRef.current !== null) {
+        cancelAnimationFrame(progressAnimationFrameRef.current);
+        progressAnimationFrameRef.current = null;
+      }
+    };
+  }, [clampedProgress, shouldReduceMotion]);
+
+  const phaseLabel =
+    categorizationPhase === "categorizing"
+      ? CATEGORIZING_LABEL
+      : categorizationPhase === "analyzing"
+        ? ANALYZING_LABEL
+        : null;
 
   const baseLabel = isError
     ? ERROR_LABEL
@@ -93,7 +165,7 @@ export function SyncProgressBar({
       ? SUCCESS_LABEL
       : status === "QUEUED"
         ? QUEUED_LABEL
-        : stepLabels[step ?? ""] || FALLBACK_LABEL;
+        : phaseLabel || stepLabels[step ?? ""] || FALLBACK_LABEL;
   const animatedEllipsisRaw = ANIMATED_DOT_SEQUENCE[dotPhase];
   const animatedEllipsis = shouldAnimateDots ? animatedEllipsisRaw : "";
   const fullLabel = `${baseLabel}${animatedEllipsis}`;
@@ -111,27 +183,10 @@ export function SyncProgressBar({
   const chartData = [
     {
       name: "progress",
-      value: clampedProgress,
+      value: displayProgressPct,
       fill: "var(--color-progress)",
     },
   ];
-
-  const shouldAnimateProgress =
-    !shouldReduceMotion &&
-    didMountRef.current &&
-    lastProgressRef.current !== clampedProgress;
-
-  const labelWidth = useMemo(() => {
-    const labelCandidates = [
-      ERROR_LABEL,
-      SUCCESS_LABEL,
-      FALLBACK_LABEL,
-      QUEUED_LABEL,
-      ...Object.values(stepLabels),
-    ];
-
-    return Math.max(...labelCandidates.map(label => label.length));
-  }, []);
 
   return (
     <AnimatePresence initial={false}>
@@ -153,7 +208,7 @@ export function SyncProgressBar({
               >
                 <span
                   className="relative inline-block whitespace-nowrap"
-                  style={{ width: `${labelWidth + 3}ch` }}
+                  style={{ width: `${LABEL_WIDTH_CH + 3}ch` }}
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.span
@@ -205,13 +260,12 @@ export function SyncProgressBar({
                     dataKey="value"
                     background
                     cornerRadius={10}
-                    isAnimationActive={shouldAnimateProgress}
-                    animationDuration={350}
+                    isAnimationActive={false}
                   />
                 </RadialBarChart>
               </ChartContainer>
               <span className="absolute text-[10px] font-semibold tabular-nums text-foreground">
-                {clampedProgress}%
+                {Math.round(displayProgressPct)}%
               </span>
             </div>
           </div>

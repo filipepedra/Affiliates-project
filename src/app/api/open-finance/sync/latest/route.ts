@@ -53,6 +53,7 @@ export async function GET() {
         finishedAt: job.finishedAt,
         error: job.error,
         message: projectedJob.message,
+        categorizationPhase: projectedJob.categorizationPhase,
       },
     });
   } catch (error) {

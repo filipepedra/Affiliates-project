@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
+import type { CategorizationPhase } from "@/types/sync";
 
 type SyncStatus =
   | "QUEUED"
@@ -30,6 +31,8 @@ export function useSyncJob() {
   const [progressPct, setProgressPct] = useState<number>(0);
   const [step, setStep] = useState<SyncStep>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [categorizationPhase, setCategorizationPhase] =
+    useState<CategorizationPhase | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const pollingRef = useRef<NodeJS.Timeout | null>(null);
@@ -92,6 +95,7 @@ export function useSyncJob() {
           setStep((data.step as SyncStep) ?? null);
           setError(data.error ?? null);
           setMessage(data.message ?? null);
+          setCategorizationPhase(data.categorizationPhase ?? null);
           updateVisibility(data.status ?? null);
 
           if (
@@ -121,6 +125,7 @@ export function useSyncJob() {
       setProgressPct(0);
       setStep(null);
       setMessage(null);
+      setCategorizationPhase(null);
       setError(null);
       updateVisibility(initialStatus ?? null);
       pollStatus(id);
@@ -168,6 +173,7 @@ export function useSyncJob() {
         setStep((latestJob.step as SyncStep) ?? null);
         setError(latestJob.error ?? null);
         setMessage(latestJob.message ?? null);
+        setCategorizationPhase(latestJob.categorizationPhase ?? null);
         if (
           latestStatus === "QUEUED" ||
           latestStatus === "PENDING" ||
@@ -210,6 +216,7 @@ export function useSyncJob() {
     progressPct,
     step,
     message,
+    categorizationPhase,
     error,
     isRunning:
       status === "QUEUED" || status === "PENDING" || status === "RUNNING",

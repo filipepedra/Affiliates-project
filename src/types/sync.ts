@@ -9,3 +9,5 @@ export type SyncStep =
   | "card-transactions"
   | "unified"
   | "categorization-enqueued";
+
+export type CategorizationPhase = "categorizing" | "analyzing";
