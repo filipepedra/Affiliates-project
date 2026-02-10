@@ -237,4 +237,37 @@ describe("SyncAllPage", () => {
       );
     });
   });
+
+  it("prevents duplicate sync starts on rapid repeated click", async () => {
+    let resolveSync: ((value: unknown) => void) | null = null;
+    mockSyncAllAccounts.mockImplementation(
+      () =>
+        new Promise(resolve => {
+          resolveSync = resolve;
+        })
+    );
+
+    render(<SyncAllPage />);
+
+    const syncButton = screen.getByRole("button", { name: "Sincronizar" });
+    fireEvent.click(syncButton);
+    fireEvent.click(syncButton);
+
+    expect(mockSyncAllAccounts).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveSync?.({
+        status: "error",
+        message: "failed",
+        results: [],
+        usersWithNewTransactions: [],
+        duration: "0ms",
+        runId: null,
+        jobIds: [],
+        usersTotal: 0,
+        triggeredBy: "clerk-admin",
+        type: "manual",
+      });
+    });
+  });
 });

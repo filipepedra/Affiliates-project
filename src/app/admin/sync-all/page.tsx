@@ -114,12 +114,22 @@ export default function SyncAllPage() {
   useEffect(() => {
     if (!activeRun) return;
 
-    let intervalId: NodeJS.Timeout | null = null;
+    let timeoutId: NodeJS.Timeout | null = null;
+    let cancelled = false;
+
+    const scheduleNextPoll = () => {
+      if (cancelled) return;
+      timeoutId = setTimeout(() => {
+        void pollStatus();
+      }, POLLING_INTERVAL_MS);
+    };
 
     const pollStatus = async () => {
+      if (cancelled) return;
+
       try {
         if (pollingAttemptsRef.current >= MAX_POLLING_ATTEMPTS) {
-          if (intervalId) clearInterval(intervalId);
+          if (timeoutId) clearTimeout(timeoutId);
           clearPersistedRun();
           setActiveRun(null);
           setSyncStatus(null);
@@ -141,6 +151,7 @@ export default function SyncAllPage() {
         );
 
         const nextStatus = response.data;
+        if (cancelled) return;
 
         syncProgressMaxRef.current = Math.max(
           syncProgressMaxRef.current,
@@ -172,7 +183,7 @@ export default function SyncAllPage() {
         setSyncStatus(normalizedStatus);
 
         if (!normalizedStatus.isProcessing) {
-          if (intervalId) clearInterval(intervalId);
+          if (timeoutId) clearTimeout(timeoutId);
           clearPersistedRun();
           setActiveRun(null);
           setLastRunFailedJobs(normalizedStatus.sync.failedJobs);
@@ -200,10 +211,12 @@ export default function SyncAllPage() {
         }
 
         pollingAttemptsRef.current += 1;
+        scheduleNextPoll();
       } catch (error) {
+        if (cancelled) return;
         console.error("Error checking admin sync status:", error);
 
-        if (intervalId) clearInterval(intervalId);
+        if (timeoutId) clearTimeout(timeoutId);
         clearPersistedRun();
         setActiveRun(null);
 
@@ -217,16 +230,16 @@ export default function SyncAllPage() {
     };
 
     void pollStatus();
-    intervalId = setInterval(() => {
-      void pollStatus();
-    }, POLLING_INTERVAL_MS);
 
     return () => {
-      if (intervalId) clearInterval(intervalId);
+      cancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
     };
   }, [activeRun, toast]);
 
   const handleSyncAllAccounts = async () => {
+    if (syncing || isRunActive) return;
+
     try {
       setSyncing(true);
       didNotifyCompletionRef.current = false;

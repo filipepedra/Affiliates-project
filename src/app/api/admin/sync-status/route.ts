@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { AccessLevel, SyncJobStatus } from "@prisma/client";
+import { projectSyncJobForClient } from "@/lib/sync-job-progress";
 import {
-  getUncategorizedTransactionsWhere,
-  projectSyncJobForClient,
-} from "@/lib/sync-job-progress";
+  readCategorizationRetriesExhausted,
+  readCategorizationTotal,
+} from "@/lib/sync-job-meta";
 
 export const dynamic = "force-dynamic";
 
@@ -14,12 +15,8 @@ type SyncStatusRequestBody = {
   jobIds?: string[];
 };
 
-function readCategorizationTotal(meta: unknown): number | null {
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return null;
-  const raw = (meta as Record<string, unknown>).categorizationTotal;
-  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) return null;
-  return Math.floor(raw);
-}
+const MAX_JOB_IDS_PER_BATCH = 1000;
+const SAFE_ID_PATTERN = /^[A-Za-z0-9:_-]{1,128}$/;
 
 export async function POST(request: Request) {
   try {
@@ -48,6 +45,39 @@ export async function POST(request: Request) {
           (jobId): jobId is string => typeof jobId === "string"
         )
       : [];
+
+    if (
+      runId !== null &&
+      (runId.length === 0 || runId.length > 128 || !SAFE_ID_PATTERN.test(runId))
+    ) {
+      return NextResponse.json(
+        { error: "Invalid runId format" },
+        { status: 400 }
+      );
+    }
+
+    if (jobIds.length > MAX_JOB_IDS_PER_BATCH) {
+      return NextResponse.json(
+        {
+          error: `jobIds array too large (max ${MAX_JOB_IDS_PER_BATCH})`,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (
+      jobIds.some(
+        jobId =>
+          jobId.length === 0 ||
+          jobId.length > 128 ||
+          !SAFE_ID_PATTERN.test(jobId)
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Invalid jobIds format" },
+        { status: 400 }
+      );
+    }
 
     if (!runId || jobIds.length === 0) {
       return NextResponse.json(
@@ -115,24 +145,50 @@ export async function POST(request: Request) {
       );
     }
 
-    const remainingByUserId = await Promise.all(
-      jobs.map(async job => {
-        if (job.step !== "categorization-enqueued") {
-          return { jobId: job.id, remaining: 0 };
-        }
-        const remaining = await prisma.unifiedTransactions.count({
-          where: getUncategorizedTransactionsWhere(job.userId),
-        });
-        return { jobId: job.id, remaining };
-      })
+    const categorizationUserIds = Array.from(
+      new Set(
+        jobs
+          .filter(job => job.step === "categorization-enqueued")
+          .map(job => job.userId)
+      )
     );
 
+    const remainingByUserId = new Map<string, number>();
+
+    if (categorizationUserIds.length > 0) {
+      const groupedRemaining = await prisma.unifiedTransactions.groupBy({
+        by: ["userId"],
+        where: {
+          userId: { in: categorizationUserIds },
+          category: null,
+          isInvestment: false,
+          sameHolder: false,
+          isBillPayment: false,
+        },
+        _count: {
+          _all: true,
+        },
+      });
+
+      groupedRemaining.forEach(item => {
+        remainingByUserId.set(item.userId, item._count._all);
+      });
+    }
+
     const remainingByJobId = new Map(
-      remainingByUserId.map(item => [item.jobId, item.remaining])
+      jobs.map(job => [
+        job.id,
+        job.step === "categorization-enqueued"
+          ? (remainingByUserId.get(job.userId) ?? 0)
+          : 0,
+      ])
     );
 
     const projectedJobs = jobs.map(job => {
       const remaining = remainingByJobId.get(job.id) ?? 0;
+      const categorizationRetriesExhausted = readCategorizationRetriesExhausted(
+        job.meta
+      );
       const projected = projectSyncJobForClient({
         job: {
           status: job.status,
@@ -148,6 +204,7 @@ export async function POST(request: Request) {
         ...job,
         projected,
         remainingCategorizationCount: remaining,
+        categorizationRetriesExhausted,
       };
     });
 
@@ -193,8 +250,13 @@ export async function POST(request: Request) {
       0
     );
 
+    const actionableRemaining = projectedJobs.reduce((sum, job) => {
+      if (job.categorizationRetriesExhausted) return sum;
+      return sum + job.remainingCategorizationCount;
+    }, 0);
+
     const categorizationPhase: "waiting" | "running" | "done" =
-      remaining > 0
+      actionableRemaining > 0
         ? "running"
         : finishedJobs < totalJobs && totalDiscovered === 0
           ? "waiting"
@@ -210,7 +272,8 @@ export async function POST(request: Request) {
             Math.max(
               0,
               Math.round(
-                ((totalDiscovered - remaining) / totalDiscovered) * 100
+                ((totalDiscovered - actionableRemaining) / totalDiscovered) *
+                  100
               )
             )
           );

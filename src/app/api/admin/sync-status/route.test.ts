@@ -12,7 +12,7 @@ jest.mock("@/lib/prisma", () => ({
       findMany: jest.fn(),
     },
     unifiedTransactions: {
-      count: jest.fn(),
+      groupBy: jest.fn(),
     },
   },
 }));
@@ -39,7 +39,7 @@ describe("POST /api/admin/sync-status", () => {
       accessLevel: "ADMIN",
     });
     prisma.syncJob.findMany.mockResolvedValue([]);
-    prisma.unifiedTransactions.count.mockResolvedValue(0);
+    prisma.unifiedTransactions.groupBy.mockResolvedValue([]);
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -73,6 +73,39 @@ describe("POST /api/admin/sync-status", () => {
     expect(data.categorization.phase).toBe("done");
   });
 
+  it("returns 400 when runId has invalid format", async () => {
+    const response = await POST(
+      buildRequest({ runId: "run id with spaces", jobIds: ["job-1"] })
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(data.error).toBe("Invalid runId format");
+  });
+
+  it("returns 400 when jobIds array is too large", async () => {
+    const response = await POST(
+      buildRequest({
+        runId: "run-1",
+        jobIds: Array.from({ length: 1001 }, (_, index) => `job-${index}`),
+      })
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(data.error).toBe("jobIds array too large (max 1000)");
+  });
+
+  it("returns 400 when a jobId has invalid format", async () => {
+    const response = await POST(
+      buildRequest({ runId: "run-1", jobIds: ["job-1", "bad job"] })
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(data.error).toBe("Invalid jobIds format");
+  });
+
   it("returns processing metrics while batch is running", async () => {
     prisma.syncJob.findMany.mockResolvedValue([
       {
@@ -96,7 +129,9 @@ describe("POST /api/admin/sync-status", () => {
         updatedAt: new Date("2026-02-09T10:01:00.000Z"),
       },
     ]);
-    prisma.unifiedTransactions.count.mockResolvedValueOnce(4);
+    prisma.unifiedTransactions.groupBy.mockResolvedValueOnce([
+      { userId: "user-2", _count: { _all: 4 } },
+    ]);
 
     const response = await POST(
       buildRequest({ runId: "run-1", jobIds: ["job-1", "job-2"] })
@@ -112,6 +147,7 @@ describe("POST /api/admin/sync-status", () => {
     expect(data.categorization.phase).toBe("running");
     expect(data.categorization.totalDiscovered).toBe(10);
     expect(data.categorization.remaining).toBe(4);
+    expect(prisma.unifiedTransactions.groupBy).toHaveBeenCalledTimes(1);
   });
 
   it("returns done state when all jobs finish successfully", async () => {
@@ -127,7 +163,7 @@ describe("POST /api/admin/sync-status", () => {
         updatedAt: new Date("2026-02-09T11:00:00.000Z"),
       },
     ]);
-    prisma.unifiedTransactions.count.mockResolvedValueOnce(0);
+    prisma.unifiedTransactions.groupBy.mockResolvedValueOnce([]);
 
     const response = await POST(
       buildRequest({ runId: "run-1", jobIds: ["job-1"] })
@@ -165,7 +201,7 @@ describe("POST /api/admin/sync-status", () => {
         updatedAt: new Date("2026-02-09T11:02:00.000Z"),
       },
     ]);
-    prisma.unifiedTransactions.count.mockResolvedValueOnce(0);
+    prisma.unifiedTransactions.groupBy.mockResolvedValueOnce([]);
 
     const response = await POST(
       buildRequest({ runId: "run-2", jobIds: ["job-1", "job-2"] })
@@ -177,5 +213,37 @@ describe("POST /api/admin/sync-status", () => {
     expect(data.sync.progressPct).toBe(100);
     expect(data.sync.failedJobs).toBe(1);
     expect(data.categorization.phase).toBe("done");
+  });
+
+  it("stops processing when categorization retries are exhausted", async () => {
+    prisma.syncJob.findMany.mockResolvedValue([
+      {
+        id: "job-1",
+        userId: "user-1",
+        status: "SUCCESS",
+        step: "categorization-enqueued",
+        progressPct: 100,
+        message: "Sync completed with warnings",
+        meta: {
+          categorizationTotal: 10,
+          categorizationRetriesExhausted: true,
+        },
+        updatedAt: new Date("2026-02-09T12:00:00.000Z"),
+      },
+    ]);
+    prisma.unifiedTransactions.groupBy.mockResolvedValueOnce([
+      { userId: "user-1", _count: { _all: 6 } },
+    ]);
+
+    const response = await POST(
+      buildRequest({ runId: "run-3", jobIds: ["job-1"] })
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.isProcessing).toBe(false);
+    expect(data.categorization.phase).toBe("done");
+    expect(data.categorization.remaining).toBe(6);
+    expect(data.categorization.progressPct).toBe(100);
   });
 });
