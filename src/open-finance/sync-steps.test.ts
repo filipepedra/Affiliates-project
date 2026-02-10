@@ -1,6 +1,7 @@
 import {
   syncAccountDetailsForUser,
   syncAccountTransactions,
+  syncConsentsForUser,
   syncCreditCardDetailsForUser,
   syncCreditCardBills,
   reconcileCreditCardBillTransactions,
@@ -35,6 +36,10 @@ jest.mock("@/lib/prisma", () => ({
       findMany: jest.fn(),
       upsert: jest.fn(),
     },
+    consent: {
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+    },
   },
 }));
 
@@ -60,12 +65,15 @@ jest.mock("@/open-finance/api", () => ({
 jest.mock("@/open-finance/helper", () => ({
   logOpenFinanceError: jest.fn(),
 }));
+jest.mock("@/lib/serializers", () => ({
+  serializeConsent: jest.fn(consent => consent),
+}));
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
 }));
 
 const { prisma } = jest.requireMock("@/lib/prisma");
-const { accountsApi, creditCardsApi, getAvailableResources } =
+const { accountsApi, creditCardsApi, getAvailableResources, getConsentList } =
   jest.requireMock("@/open-finance/api");
 const Sentry = jest.requireMock("@sentry/nextjs");
 
@@ -79,6 +87,69 @@ beforeEach(() => {
 describe("sync-steps consent updates", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("preserves stored expirationDateTime when API omits the field", async () => {
+    const existingExpiration = new Date("2025-03-20T00:00:00Z");
+    getConsentList.mockResolvedValue([
+      {
+        id: "consent-1",
+        consentId: "urn:consent-1",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        statusUpdateDateTime: "2025-08-20T00:00:00Z",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-1",
+        clientId: "client-1",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+    ]);
+
+    prisma.consent.findUnique.mockResolvedValueOnce({
+      status: "AUTHORISED",
+      statusUpdateDateTime: new Date("2025-08-19T00:00:00Z"),
+      expirationDateTime: existingExpiration,
+    });
+    prisma.consent.upsert.mockResolvedValueOnce({
+      id: "db-1",
+      userId: "user-1",
+      consentId: "consent-1",
+      consentIdUrn: "urn:consent-1",
+      status: "AUTHORISED",
+      statusUpdateDateTime: new Date("2025-08-20T00:00:00Z"),
+      permissions: ["ACCOUNTS_READ"],
+      creationDateTime: new Date("2024-03-20T00:00:00Z"),
+      expirationDateTime: existingExpiration,
+      loggedUserDocumentId: "12345678900",
+      loggedUserRel: "CPF",
+      kind: "CONSENT",
+      brandId: "brand-1",
+      clientId: "client-1",
+      organizationName: "Org",
+      organizationLogo: "logo",
+      consentTerm: 1,
+      consentTermUnit: "YEAR",
+    });
+
+    await syncConsentsForUser("12345678900", "user-1");
+
+    expect(prisma.consent.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.not.objectContaining({
+          expirationDateTime: expect.anything(),
+        }),
+      })
+    );
   });
 
   it("updates account consentId on upsert update", async () => {
