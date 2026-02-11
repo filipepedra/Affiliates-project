@@ -113,13 +113,6 @@
 
 - **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$mermaid-diagram`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
 
-## Commit & Pull Request Guidelines
-
-- Never run commits without explicit permission from the user in the current session. Always confirm with the user before executing `git commit`, even if the command was approved earlier.
-- Commits follow short action phrases—past history shows verbs like `sync`, `add`, `update`, `remove` (e.g., `sync user data script`). Match that tone and keep the subject line to ~50 chars.
-- Pull requests should include a clear summary, linked issue or Jira reference when applicable, and a short testing list (commands run locally).
-- Attach screenshots or recordings only when UI changes require validation; mention backend migrations or script runs in the description so reviewers can reproduce.
-
 ## Plans
 
 - When writing complex features or significant refactors, write an execution plan (as described in `.agents/PLANS.md`) from design to implementation.
