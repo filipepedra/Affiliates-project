@@ -31,7 +31,6 @@ Generate a complete summary of **all changes introduced in the current branch**,
   - The user is inside the correct repository
   - The repository has a configured remote
   - There are no unresolved merge conflicts
-  - $code-quality has run and passed (abort PR flow on failure)
 
 ### Safety
 
@@ -42,22 +41,18 @@ Generate a complete summary of **all changes introduced in the current branch**,
 
 The agent **must**:
 
-0. Ask user if he has already run $code-quality:
-   - If not, stop the execution.   
-   - If yes, continue.
-
-1. Validate repository state (before any git operations):
+0. Validate repository state (before any git operations):
    - Confirm the branch exists locally
    - Ensure the user is in the correct repository
    - Verify a remote is configured
    - Check for and resolve any merge conflicts
 
-2. Ensure commits are available on the remote:
+1. Ensure commits are available on the remote:
    - Run `git push` to push the current branch and all commits to the remote.
    - If the remote branch does not exist, create it with:  
      `git push -u origin <current-branch>`
 
-3. Run:
+2. Run:
    - `git fetch --all`
    - Auto-detect the base branch (prefer `main`, fallback `master`)
    - Use the *remote-tracking* base branch for comparisons (`origin/<base>`) so comparisons are up-to-date after fetch
@@ -67,7 +62,7 @@ The agent **must**:
      - File changes as shown by a GitHub PR (merge-base comparison):  
        `git diff --name-status origin/<base-branch>...HEAD`
 
-4. Generate a **structured summary** containing:
+3. Generate a **structured summary** containing:
    - ## 🛰️ Overview
    - ## 📝 Summary of Changes
    - ## 🛠️ Technical Details
@@ -75,7 +70,7 @@ The agent **must**:
    - ## ⚠️ Potential Risks
    - ## 🔍 Testing Recommendations
 
-5. Create a GitHub Pull Request using the REST API or GitHub CLI:
+4. Create a GitHub Pull Request using the REST API or GitHub CLI:
    - Use `--body-file -` with a heredoc (or a temp file) to avoid shell interpolation when the body contains backticks or symbols.
    - `gh pr create` does **not** support `--issue`; link issues by adding `Closes #<ISSUE_NUMBER>` in the PR body.
 
@@ -91,7 +86,7 @@ Closes #<ISSUE_NUMBER>
 EOF
 ```
 
-6. If a Pull Request already exists for this branch:
+5. If a Pull Request already exists for this branch:
    - Update the existing PR body instead of creating a new one
 
 ## Output Rules
