@@ -1,52 +1,75 @@
 ---
-name: neon
-description: Instructions to use Neon MCP. Trigger when working on Neon MCP tasks such as connections, commands, or environment descriptions for the Neon database.
+name: neoncli
+description: Instructions to use Neon CLI. Trigger when working with database tasks such as connections, commands, or environment descriptions for the Neon database.
 metadata:
   short-description: (BRANCH, TASK) Control Neon database
 ---
 
-# Neon MCP
-
-## Expected input
-
-- <BRANCH>: Neon database branch to execute the task
-- <TASK>: what to do in Neon database
+# Neon
 
 ## Objective
 
-Control Neon database using Neon MCP
+Control Neon database using Neon CLI
 
-## Instructions
-
-### Default database details
+## General guidelines
 
 - project ID: bold-meadow-81105506
 - project: teller-open-banking
 - database name: teller
 - production database/branch: main
 
-### Operating Rules
+## List branches
 
-#### Read
+### Command
 
-- You may execute without asking for permission.
+`neon branches list --project-id bold-meadow-81105506`
 
-#### Write (database)
+## Create child branch
 
-- If the branch is main: ask for permission before executing.
-- If the branch is any other branch: you may execute without asking for permission.
+### Expected input
 
-#### Infrastructure operations
+- <CHILD_BRANCH>: new Neon database branch name.
+- <PARENT_BRANCH>: parent database branch name.
 
-- Always ask for permission before executing.
+### Command
 
+`neon branches create \
+--project-id bold-meadow-81105506 \
+--name <CHILD_BRANCH> \
+--parent <PARENT_BRANCH>`
 
-### Write Operations guidance
+## Delete branch
 
-- For any write (INSERT/UPDATE/DELETE/DDL) on non-main branches:
-  1. Prefer run_sql_transaction.
-  2. Always prepend the transaction with: SET LOCAL transaction_read_only = off;
-  3. If it fails due to read-only, retry once with the same transaction wrapper.
-  4. If it is still read-only, run SHOW transaction_read_only; and list_branch_computes to confirm a read_write compute is active.
+### Expected input
 
+- <BRANCH>: name of the branch to be deleted.
 
+### Instructions
+
+- If <BRANCH> is `main`: you are not allowed to delete it.
+
+### Command
+
+`neon branches delete <BRANCH> --project-id bold-meadow-81105506`
+
+## Query DB
+
+### Expected input
+
+- <TASK>: what to do in Neon database.
+- <BRANCH>: Neon database branch name to execute the task
+
+### Instructions
+- Build <QUERY> from <TASK>.
+- Read operations: 
+  - You may execute without asking for permission.
+- Write operations:
+  - If <BRANCH> is `main`: ask for permission before executing.
+  - Otherwise: you may execute without asking for permission.
+
+### Command
+`psql "$(neon connection-string <BRANCH> \
+--project-id bold-meadow-81105506 \
+--database-name teller \
+--role-name neondb_owner)" \
+-c "<QUERY>"`
