@@ -60,20 +60,25 @@ Control Neon database using Neon CLI
 - <TASK>: what to do in Neon database.
 - <BRANCH>: Neon database branch name to execute the task (optional; default: developer-branch).
 
+
 ### Instructions
 
-- Build <QUERY> from <TASK>.
-- Read operations: 
+- Build `<QUERY>` from `<TASK>`.
+- Read operations:
   - You may execute without asking for permission.
 - Write operations:
-  - If <BRANCH> is `main`: ask for permission before executing.
+  - If `<BRANCH>` is `main`: ask for permission before executing.
   - Otherwise: you may execute without asking for permission.
+- Do not interpolate SQL directly in `psql -c "<QUERY>"`.
+- Execute SQL via stdin (heredoc) to avoid shell escaping issues with quotes/special characters.
 
 ### Command
 
-`neon connection-string \
+`CONNECTION_STRING="$(neon connection-string \
 --project-id bold-meadow-81105506 \
 --branch <BRANCH> \
 --database-name teller \
---role neondb_owner \
-| xargs -I {} psql {} -c "<QUERY>"`
+--role neondb_owner)" && \
+psql "$CONNECTION_STRING" -v ON_ERROR_STOP=1 <<'SQL'
+<QUERY>
+SQL`

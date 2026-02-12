@@ -12,29 +12,37 @@ Do the correct procedure to merge a GitHub pull request from the current branch 
 
 ## General Guidelines
 - Only go to the next step after finishing the current one.
+- When this workflow calls `$commit`, override `$commit` confirmation prompts and proceed automatically.
+
 
 ## Instructions
 
 1. Run `$code-quality`.
 
-2. Run `$commit`.
-- Don't ask for any user's confirmation.
-- Use the generated commit message.
-- Push branch.
+2. Commit/push only if local changes exist.
+- Check for local changes:
+  - `git diff --quiet && git diff --staged --quiet`
+- If there are no local changes, skip commit/push and continue.
+- If there are local changes:
+  - Run `$commit` in non-interactive override mode.
+  - Use the generated commit message directly.
+  - Push branch automatically.
 
 3. Get PR info from current branch.
 - Run:
   - `gh pr view --json number,title,mergeable,mergeStateStatus,headRefName,baseRefName,closingIssuesReferences --jq '.'`
   - If `gh pr view` fails, stop execution and report: "No open PR found for the current branch."
-- Save:
-  - PR number
-  - PR title
-  - head branch name
-  - base branch name
-  - linked closing issues (`closingIssuesReferences`)
 - From `closingIssuesReferences`, collect for each issue:
   - issue number
-  - issue title
+- For each collected issue, fetch the issue title with:
+  - `gh issue view <issue-number> --json title --jq '.title'`
+- Save for output:
+  - PR number
+  - PR title
+  - Head branch name
+  - Base branch name
+  - Issue numbers
+  - Issue titles
 
 4. Check mergeability status (GitHub-like pre-check).
 - Re-check mergeability up to 6 times (5s interval):
@@ -49,8 +57,10 @@ Do the correct procedure to merge a GitHub pull request from the current branch 
 5. Merge PR using `--merge`.
 - `gh pr merge <pr-number> --merge`
 
-6. Delete remote branch (current local branch name).
-- `git push origin --delete "$(git branch --show-current)"`
+6. Delete remote PR head branch.
+- Use the PR head branch captured in step 3 (`headRefName`).
+- Run:
+  - `git push origin --delete "<head-branch>"`
 
 ## Output Rules
 
@@ -69,4 +79,4 @@ Return exactly this structure:
   - `No linked closing issues`
 
 **Branch Cleanup**
-- Remote branch deleted: `<branch-name>`
+- Remote branch deleted: <head-branch>
