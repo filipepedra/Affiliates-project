@@ -1,5 +1,5 @@
 ---
-name: neoncli
+name: neon
 description: Instructions to use Neon CLI. Trigger when working with database tasks such as connections, commands, or environment descriptions for the Neon database.
 metadata:
   short-description: (BRANCH, TASK) Control Neon database
@@ -17,6 +17,7 @@ Control Neon database using Neon CLI
 - project: teller-open-banking
 - database name: teller
 - production database/branch: main
+- developer database/branch: developer-branch
 
 ## List branches
 
@@ -57,9 +58,10 @@ Control Neon database using Neon CLI
 ### Expected input
 
 - <TASK>: what to do in Neon database.
-- <BRANCH>: Neon database branch name to execute the task
+- <BRANCH>: Neon database branch name to execute the task (optional; default: developer-branch).
 
 ### Instructions
+
 - Build <QUERY> from <TASK>.
 - Read operations: 
   - You may execute without asking for permission.
@@ -68,8 +70,10 @@ Control Neon database using Neon CLI
   - Otherwise: you may execute without asking for permission.
 
 ### Command
-`psql "$(neon connection-string <BRANCH> \
+
+`neon connection-string \
 --project-id bold-meadow-81105506 \
+--branch <BRANCH> \
 --database-name teller \
---role-name neondb_owner)" \
--c "<QUERY>"`
+--role neondb_owner \
+| xargs -I {} psql {} -c "<QUERY>"`
