@@ -13,17 +13,16 @@ Control Neon database using Neon CLI
 
 ## General guidelines
 
-- project ID: bold-meadow-81105506
-- project: teller-open-banking
-- database name: teller
-- production database/branch: main
-- developer database/branch: developer-branch
+- <PROJECT_ID>: bold-meadow-81105506.
+- <DATABASE_NAME>: teller.
+- <PRODUCTION_BRANCH>: main.
+- <DEFAULT_BRANCH>: developer-branch.
 
 ## List branches
 
 ### Command
 
-`neon branches list --project-id bold-meadow-81105506`
+`neon branches list --project-id <PROJECT_ID>`
 
 ## Create child branch
 
@@ -35,7 +34,7 @@ Control Neon database using Neon CLI
 ### Command
 
 `neon branches create \
---project-id bold-meadow-81105506 \
+--project-id <PROJECT_ID> \
 --name <CHILD_BRANCH> \
 --parent <PARENT_BRANCH>`
 
@@ -47,18 +46,18 @@ Control Neon database using Neon CLI
 
 ### Instructions
 
-- If <BRANCH> is `main`: you are not allowed to delete it.
+- If <BRANCH> is `<PRODUCTION_BRANCH>`: you are not allowed to delete it.
 
 ### Command
 
-`neon branches delete <BRANCH> --project-id bold-meadow-81105506`
+`neon branches delete <BRANCH> --project-id <PROJECT_ID>`
 
 ## Query DB
 
 ### Expected input
 
 - <TASK>: what to do in Neon database.
-- <BRANCH>: Neon database branch name to execute the task (optional; default: developer-branch).
+- <BRANCH>: Neon database branch name to execute the task (optional; default: <DEFAULT_BRANCH>).
 
 
 ### Instructions
@@ -67,7 +66,7 @@ Control Neon database using Neon CLI
 - Read operations:
   - You may execute without asking for permission.
 - Write operations:
-  - If `<BRANCH>` is `main`: ask for permission before executing.
+  - If `<BRANCH>` is `<PRODUCTION_BRANCH>`: ask for permission before executing.
   - Otherwise: you may execute without asking for permission.
 - Do not interpolate SQL directly in `psql -c "<QUERY>"`.
 - Execute SQL via stdin (heredoc) to avoid shell escaping issues with quotes/special characters.
@@ -75,9 +74,9 @@ Control Neon database using Neon CLI
 ### Command
 
 `CONNECTION_STRING="$(neon connection-string \
---project-id bold-meadow-81105506 \
+--project-id <PROJECT_ID> \
 --branch <BRANCH> \
---database-name teller \
+--database-name <DATABASE_NAME> \
 --role neondb_owner)" && \
 psql "$CONNECTION_STRING" -v ON_ERROR_STOP=1 <<'SQL'
 <QUERY>
