@@ -452,7 +452,7 @@ export async function categorizeChunkBody(
         const hasRetryableError = failedTransactionIds.has(tx.transactionId);
         const retryableReason = failedTransactionReasons[tx.transactionId];
         const reason = hasRetryableError
-          ? retryableReason ?? "llm_retryable_error"
+          ? (retryableReason ?? "llm_retryable_error")
           : !wasProcessed && timeBudgetExceeded
             ? "time_budget_exceeded"
             : wasProcessed

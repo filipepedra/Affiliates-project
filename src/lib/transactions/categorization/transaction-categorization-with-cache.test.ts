@@ -173,7 +173,9 @@ describe("transaction-categorization-with-cache", () => {
   it("collects retryable LLM errors when throwOnLLMError is enabled", async () => {
     creditCardTransactionCategorization.mockResolvedValueOnce({
       status: "error",
-      error: new Error("429 RESOURCE_EXHAUSTED: You exceeded your current quota"),
+      error: new Error(
+        "429 RESOURCE_EXHAUSTED: You exceeded your current quota"
+      ),
       reason: "unexpected_error",
     });
 
