@@ -173,7 +173,9 @@ describe("transaction-categorization-with-cache", () => {
   it("collects retryable LLM errors when throwOnLLMError is enabled", async () => {
     creditCardTransactionCategorization.mockResolvedValueOnce({
       status: "error",
-      error: new Error("LLM down"),
+      error: new Error(
+        "429 RESOURCE_EXHAUSTED: You exceeded your current quota"
+      ),
       reason: "unexpected_error",
     });
 
@@ -195,6 +197,12 @@ describe("transaction-categorization-with-cache", () => {
     });
 
     expect(result.meta?.failedTransactionIds).toEqual(["tx-llm-1"]);
+    expect(result.meta?.failedTransactionReasons).toEqual({
+      "tx-llm-1": "quota_exceeded",
+    });
+    expect(result.meta?.failedReasonCounts).toEqual({
+      quota_exceeded: 1,
+    });
   });
 
   it("does not throw for non-retryable LLM errors", async () => {
@@ -222,5 +230,34 @@ describe("transaction-categorization-with-cache", () => {
     });
 
     expect(result.meta?.failedTransactionIds).toEqual([]);
+  });
+
+  it("does not classify unrelated reason text as quota_exceeded", async () => {
+    creditCardTransactionCategorization.mockResolvedValueOnce({
+      status: "error",
+      error: new Error("Transient upstream issue"),
+      reason: "quotation_issue",
+    });
+
+    const now = new Date();
+    const transactions = [
+      {
+        transactionId: "tx-llm-3",
+        transactionName: "TEST STORE 2",
+        amount: 100,
+        transactionDateTime: now,
+        creditDebitType: "DEBITO",
+        sourceType: "credit_card",
+        payeeMcc: null,
+      },
+    ];
+
+    const result = await categorizeTransactionsBatch(transactions, {
+      throwOnLLMError: true,
+    });
+
+    expect(result.meta?.failedTransactionReasons).toEqual({
+      "tx-llm-3": "llm_retryable_error",
+    });
   });
 });

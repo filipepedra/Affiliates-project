@@ -33,6 +33,15 @@ const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
 export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execução
 export const MAX_CHUNK_RETRIES = 2;
 const MAX_RETRIES_EXHAUSTED_META_UPDATE_ATTEMPTS = 3;
+const FAILURE_REASON_PRIORITY = [
+  "quota_exceeded",
+  "rate_limited",
+  "timeout",
+  "provider_unavailable",
+] as const;
+type RetryableFailureReason =
+  | (typeof FAILURE_REASON_PRIORITY)[number]
+  | "llm_retryable_error";
 
 export interface FanoutRecord {
   id: string;
@@ -418,6 +427,9 @@ export async function categorizeChunkBody(
     const failedTransactionIds = new Set(
       categorizationResult.meta?.failedTransactionIds ?? []
     );
+    const failedTransactionReasons =
+      categorizationResult.meta?.failedTransactionReasons ?? {};
+    const failedReasonCounts = categorizationResult.meta?.failedReasonCounts;
     const timeBudgetExceeded =
       categorizationResult.meta?.timeBudgetExceeded ?? false;
 
@@ -438,8 +450,9 @@ export async function categorizeChunkBody(
         // Registrar transações que não foram categorizadas
         const wasProcessed = processedTransactionIds.has(tx.transactionId);
         const hasRetryableError = failedTransactionIds.has(tx.transactionId);
+        const retryableReason = failedTransactionReasons[tx.transactionId];
         const reason = hasRetryableError
-          ? "llm_retryable_error"
+          ? (retryableReason ?? "llm_retryable_error")
           : !wasProcessed && timeBudgetExceeded
             ? "time_budget_exceeded"
             : wasProcessed
@@ -497,6 +510,25 @@ export async function categorizeChunkBody(
         console.log(`   ↳ ${reason} sample: ${samples.join(", ")}`);
       });
     }
+
+    if (failedTransactionIds.size > 0) {
+      const dominantReason = FAILURE_REASON_PRIORITY.reduce<
+        (typeof FAILURE_REASON_PRIORITY)[number] | null
+      >((current, reason) => {
+        const reasonCount = failedReasonCounts?.[reason] ?? 0;
+        const currentCount = current ? (failedReasonCounts?.[current] ?? 0) : 0;
+        return reasonCount > currentCount ? reason : current;
+      }, null);
+      const failureReason: RetryableFailureReason =
+        dominantReason ?? "llm_retryable_error";
+      throw new LLMCategorizationError(
+        `Retryable LLM failures in chunk (${failedTransactionIds.size}/${uncategorized.length} transactions)`,
+        {
+          reason: failureReason,
+          retryable: true,
+        }
+      );
+    }
     // ==============================================================================
 
     // Verificar se ainda há mais transações para processar (sem usar count)
@@ -509,6 +541,10 @@ export async function categorizeChunkBody(
     };
   } catch (error) {
     const captured = error instanceof Error ? error : new Error(String(error));
+    const llmErrorReason =
+      captured instanceof LLMCategorizationError && captured.reason
+        ? String(captured.reason)
+        : undefined;
     Sentry.addBreadcrumb({
       category: "categorization",
       message: "categorizeChunkBody failed",
@@ -523,7 +559,7 @@ export async function categorizeChunkBody(
       captured.name === "LLMCategorizationError"
     ) {
       console.warn(
-        `Inngest chunk failed due to LLM error; failing attempt for user ${userId}.`
+        `Inngest chunk failed due to LLM error (${llmErrorReason ?? "unknown"}); failing attempt for user ${userId}.`
       );
     } else {
       console.warn(
@@ -542,10 +578,12 @@ export async function categorizeChunkBody(
         stage: "categorizeChunkBody",
         severity: "fatal",
         dedupe_key: "chunk-fatal",
+        llm_error_reason: llmErrorReason ?? "none",
       },
       extra: {
         userId,
         transactionCount: transactionIds.length,
+        llmErrorReason,
       },
     });
     throw captured;
