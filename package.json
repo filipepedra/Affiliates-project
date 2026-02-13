@@ -38,6 +38,7 @@
     "revoke-specific-consent": "tsx scripts/revoke-specific-consent.ts",
     "get-consent-details": "tsx scripts/get-consent-details.ts",
     "sync:consents": "tsx scripts/sync-consents/sync-user-consents.ts",
+    "consents:backfill-expiration": "tsx scripts/sync-consents/backfill-consent-expiration.ts",
     "sync:user": "tsx scripts/sync-user-data.ts",
     "clear:tokens": "tsx scripts/clear-consent-tokens.ts"
   },

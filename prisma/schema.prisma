@@ -57,6 +57,7 @@ model Consent {
   organizationLogo     String?
   consentTerm          Int?
   consentTermUnit      String?
+  expirationDateTime   DateTime?
   accounts             Account[]
   user                 User           @relation(fields: [userId], references: [id])
   creditCards          CreditCard[]

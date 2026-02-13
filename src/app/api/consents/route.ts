@@ -89,6 +89,9 @@ export async function POST(request: Request) {
             statusUpdateDateTime: new Date(apiConsent.statusUpdateDateTime),
             permissions: apiConsent.permissions,
             creationDateTime: new Date(apiConsent.creationDateTime),
+            expirationDateTime: apiConsent.expirationDateTime
+              ? new Date(apiConsent.expirationDateTime)
+              : null,
             loggedUserDocumentId: apiConsent.loggedUser.document.identification,
             loggedUserRel: apiConsent.loggedUser.document.rel,
             kind: apiConsent.kind,

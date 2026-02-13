@@ -106,6 +106,7 @@ export async function createConsentDirectly(
 export type Consent = {
   permissions: string[];
   creationDateTime: string;
+  expirationDateTime?: string | null;
   // TODO: add additional status when known
   status: "AUTHORISED" | "AWAITING_AUTHORIZATION";
   statusUpdateDateTime: string;
