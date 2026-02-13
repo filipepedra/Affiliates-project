@@ -795,7 +795,7 @@ export async function syncAccountTransactions(
             ? new URLSearchParams({ fromBookingDate, toBookingDate })
             : undefined;
 
-          const response = await accountsApi.getTransactions(
+          const response = await accountsApi.getAllTransactions(
             account.consentId,
             account.accountId,
             searchParams,
