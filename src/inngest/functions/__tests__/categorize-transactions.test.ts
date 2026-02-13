@@ -211,6 +211,53 @@ describe("categorize transactions helpers", () => {
     });
   });
 
+  test("categorizeChunkBody uses dominant reason when multiple retryable reasons exist", async () => {
+    const mockPrisma = {
+      unifiedTransactions: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: "db-1", transactionId: "tx-1" }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
+      typeof categorizeTransactionsBatchType
+    >;
+    categorizeTransactionsBatch.mockResolvedValue({
+      categoryMap: new Map(),
+      stats: {
+        total: 1,
+        processed: 1,
+        skipped: 0,
+        cacheHits: 0,
+        llmCalls: 1,
+        duration: 123,
+      },
+      meta: {
+        processedTransactionIds: [],
+        timeBudgetExceeded: false,
+        failedTransactionIds: ["tx-1"],
+        failedReasonCounts: { quota_exceeded: 1, rate_limited: 2 },
+      },
+    });
+
+    await expect(
+      categorizeChunkBody(
+        { userId: "user-1", transactionIds: ["tx-1"] },
+        {
+          prisma: mockPrisma as unknown as typeof prisma,
+          categorizeTransactionsBatch,
+          timeBudgetMs: 12345,
+        }
+      )
+    ).rejects.toMatchObject({
+      name: "LLMCategorizationError",
+      reason: "rate_limited",
+      retryable: true,
+    });
+  });
+
   test("handleChunkRetries enqueues another chunk when retries remain", async () => {
     const sleep = jest.fn().mockResolvedValue(undefined);
     const enqueueRemaining = jest.fn().mockResolvedValue(undefined);

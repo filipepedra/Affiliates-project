@@ -33,9 +33,13 @@ const RETRYABLE_MESSAGE_PATTERNS = [
   /status 5\d\d\b/i,
 ];
 const QUOTA_EXCEEDED_MESSAGE_PATTERNS = [
-  /quota/i,
-  /resource[_\s-]?exhausted/i,
+  /\bquota\b/i,
+  /\bresource[_\s-]?exhausted\b/i,
   /exceeded your current quota/i,
+];
+const QUOTA_EXCEEDED_REASON_PATTERNS = [
+  /\bquota\b/,
+  /\bresource[_\s-]?exhausted\b/,
 ];
 
 export type RetryableLLMFailureReason =
@@ -71,8 +75,9 @@ const classifyRetryableLLMFailure = (
   const normalizedReason = reason.toLowerCase();
   const message = error?.message ?? "";
   if (
-    normalizedReason.includes("quota") ||
-    normalizedReason.includes("resource_exhausted") ||
+    QUOTA_EXCEEDED_REASON_PATTERNS.some(pattern =>
+      pattern.test(normalizedReason)
+    ) ||
     QUOTA_EXCEEDED_MESSAGE_PATTERNS.some(pattern => pattern.test(message))
   ) {
     return "quota_exceeded";

@@ -503,15 +503,20 @@ export async function categorizeChunkBody(
     }
 
     if (failedTransactionIds.size > 0) {
-      const failureReason = failedReasonCounts?.quota_exceeded
-        ? "quota_exceeded"
-        : failedReasonCounts?.rate_limited
-          ? "rate_limited"
-          : failedReasonCounts?.timeout
-            ? "timeout"
-            : failedReasonCounts?.provider_unavailable
-              ? "provider_unavailable"
-              : "llm_retryable_error";
+      const prioritizedReasons = [
+        "quota_exceeded",
+        "rate_limited",
+        "timeout",
+        "provider_unavailable",
+      ] as const;
+      const dominantReason = prioritizedReasons.reduce<
+        (typeof prioritizedReasons)[number] | null
+      >((current, reason) => {
+        const reasonCount = failedReasonCounts?.[reason] ?? 0;
+        const currentCount = current ? (failedReasonCounts?.[current] ?? 0) : 0;
+        return reasonCount > currentCount ? reason : current;
+      }, null);
+      const failureReason = dominantReason ?? "llm_retryable_error";
       throw new LLMCategorizationError(
         `Retryable LLM failures in chunk (${failedTransactionIds.size}/${uncategorized.length} transactions)`,
         {
