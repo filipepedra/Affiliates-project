@@ -418,6 +418,9 @@ export async function categorizeChunkBody(
     const failedTransactionIds = new Set(
       categorizationResult.meta?.failedTransactionIds ?? []
     );
+    const failedTransactionReasons =
+      categorizationResult.meta?.failedTransactionReasons ?? {};
+    const failedReasonCounts = categorizationResult.meta?.failedReasonCounts;
     const timeBudgetExceeded =
       categorizationResult.meta?.timeBudgetExceeded ?? false;
 
@@ -438,8 +441,9 @@ export async function categorizeChunkBody(
         // Registrar transações que não foram categorizadas
         const wasProcessed = processedTransactionIds.has(tx.transactionId);
         const hasRetryableError = failedTransactionIds.has(tx.transactionId);
+        const retryableReason = failedTransactionReasons[tx.transactionId];
         const reason = hasRetryableError
-          ? "llm_retryable_error"
+          ? retryableReason ?? "llm_retryable_error"
           : !wasProcessed && timeBudgetExceeded
             ? "time_budget_exceeded"
             : wasProcessed
@@ -497,6 +501,25 @@ export async function categorizeChunkBody(
         console.log(`   ↳ ${reason} sample: ${samples.join(", ")}`);
       });
     }
+
+    if (failedTransactionIds.size > 0) {
+      const failureReason = failedReasonCounts?.quota_exceeded
+        ? "quota_exceeded"
+        : failedReasonCounts?.rate_limited
+          ? "rate_limited"
+          : failedReasonCounts?.timeout
+            ? "timeout"
+            : failedReasonCounts?.provider_unavailable
+              ? "provider_unavailable"
+              : "llm_retryable_error";
+      throw new LLMCategorizationError(
+        `Retryable LLM failures in chunk (${failedTransactionIds.size}/${uncategorized.length} transactions)`,
+        {
+          reason: failureReason,
+          retryable: true,
+        }
+      );
+    }
     // ==============================================================================
 
     // Verificar se ainda há mais transações para processar (sem usar count)
@@ -523,7 +546,7 @@ export async function categorizeChunkBody(
       captured.name === "LLMCategorizationError"
     ) {
       console.warn(
-        `Inngest chunk failed due to LLM error; failing attempt for user ${userId}.`
+        `Inngest chunk failed due to LLM error (${captured.reason ?? "unknown"}); failing attempt for user ${userId}.`
       );
     } else {
       console.warn(
@@ -542,10 +565,18 @@ export async function categorizeChunkBody(
         stage: "categorizeChunkBody",
         severity: "fatal",
         dedupe_key: "chunk-fatal",
+        llm_error_reason:
+          captured instanceof LLMCategorizationError
+            ? String(captured.reason ?? "none")
+            : "none",
       },
       extra: {
         userId,
         transactionCount: transactionIds.length,
+        llmErrorReason:
+          captured instanceof LLMCategorizationError
+            ? captured.reason
+            : undefined,
       },
     });
     throw captured;

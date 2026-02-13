@@ -32,6 +32,73 @@ const RETRYABLE_MESSAGE_PATTERNS = [
   /rate limit/i,
   /status 5\d\d\b/i,
 ];
+const QUOTA_EXCEEDED_MESSAGE_PATTERNS = [
+  /quota/i,
+  /resource[_\s-]?exhausted/i,
+  /exceeded your current quota/i,
+];
+
+export type RetryableLLMFailureReason =
+  | "llm_retryable_error"
+  | "quota_exceeded"
+  | "rate_limited"
+  | "provider_unavailable"
+  | "timeout";
+
+const normalizeRetryableLLMFailureReason = (
+  reason?: string
+): RetryableLLMFailureReason => {
+  const normalizedReason = (reason ?? "").toLowerCase();
+  if (normalizedReason === "quota_exceeded") {
+    return "quota_exceeded";
+  }
+  if (normalizedReason === "rate_limited") {
+    return "rate_limited";
+  }
+  if (normalizedReason === "provider_unavailable") {
+    return "provider_unavailable";
+  }
+  if (normalizedReason === "timeout") {
+    return "timeout";
+  }
+  return "llm_retryable_error";
+};
+
+const classifyRetryableLLMFailure = (
+  reason: string,
+  error?: Error
+): RetryableLLMFailureReason => {
+  const normalizedReason = reason.toLowerCase();
+  const message = error?.message ?? "";
+  if (
+    normalizedReason.includes("quota") ||
+    normalizedReason.includes("resource_exhausted") ||
+    QUOTA_EXCEEDED_MESSAGE_PATTERNS.some(pattern => pattern.test(message))
+  ) {
+    return "quota_exceeded";
+  }
+  if (
+    normalizedReason.includes("rate_limit") ||
+    /status 429\b/i.test(message) ||
+    /rate limit/i.test(message)
+  ) {
+    return "rate_limited";
+  }
+  if (
+    normalizedReason.includes("timeout") ||
+    error?.name === "LLMTimeoutError" ||
+    /timeout/i.test(message)
+  ) {
+    return "timeout";
+  }
+  if (
+    normalizedReason.includes("provider_unavailable") ||
+    /status 5\d\d\b/i.test(message)
+  ) {
+    return "provider_unavailable";
+  }
+  return "llm_retryable_error";
+};
 
 const isRetryableLLMError = (reason: string, error?: Error): boolean => {
   if (NON_RETRYABLE_LLM_REASONS.has(reason)) {
@@ -91,6 +158,8 @@ export interface CategorizationResult {
     timeBudgetExceeded: boolean;
     processedTransactionIds: string[];
     failedTransactionIds?: string[];
+    failedTransactionReasons?: Record<string, RetryableLLMFailureReason>;
+    failedReasonCounts?: Partial<Record<RetryableLLMFailureReason, number>>;
   };
 }
 
@@ -307,14 +376,18 @@ export async function categorizeTransaction(
   if (result?.status === "error" && throwOnLLMError) {
     const retryable = isRetryableLLMError(result.reason, result.error);
     if (retryable) {
+      const retryableReason = classifyRetryableLLMFailure(
+        result.reason,
+        result.error
+      );
       console.error(
-        `LLM categorization failed for transaction ${tx.transactionId} (${result.reason}); marking for retry.`
+        `LLM categorization failed for transaction ${tx.transactionId} (${result.reason}); marking for retry (${retryableReason}).`
       );
       throw new LLMCategorizationError(
         `LLM categorization failed (${result.reason})`,
         {
           originalError: result.error,
-          reason: result.reason,
+          reason: retryableReason,
           retryable,
         }
       );
@@ -381,6 +454,9 @@ export async function categorizeTransactionsBatch(
   const categoryMap = new Map<string, string | null>();
   const processedTransactionIds: string[] = [];
   const failedTransactionIds: string[] = [];
+  const failedTransactionReasons: Record<string, RetryableLLMFailureReason> =
+    {};
+  const failedReasonCounts = new Map<RetryableLLMFailureReason, number>();
   const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
 
   // Inicializar estatísticas (por execução)
@@ -534,6 +610,15 @@ export async function categorizeTransactionsBatch(
                   : true;
               if (retryable) {
                 failedTransactionIds.push(tx.transactionId);
+                const failureReason =
+                  captured instanceof LLMCategorizationError
+                    ? normalizeRetryableLLMFailureReason(captured.reason)
+                    : "llm_retryable_error";
+                failedTransactionReasons[tx.transactionId] = failureReason;
+                failedReasonCounts.set(
+                  failureReason,
+                  (failedReasonCounts.get(failureReason) ?? 0) + 1
+                );
                 return {
                   id: tx.transactionId,
                   category: null,
@@ -651,6 +736,8 @@ export async function categorizeTransactionsBatch(
       failedTransactionIds: failedTransactionIds.length
         ? Array.from(new Set(failedTransactionIds))
         : [],
+      failedTransactionReasons,
+      failedReasonCounts: Object.fromEntries(failedReasonCounts.entries()),
     },
   };
 }

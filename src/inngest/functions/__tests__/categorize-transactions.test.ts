@@ -117,7 +117,7 @@ describe("categorize transactions helpers", () => {
     expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledTimes(2);
   });
 
-  test("categorizeChunkBody collects failed transaction IDs for retryable LLM errors", async () => {
+  test("categorizeChunkBody throws when retryable LLM errors are reported", async () => {
     const mockPrisma = {
       unifiedTransactions: {
         findMany: jest
@@ -147,17 +147,68 @@ describe("categorize transactions helpers", () => {
       },
     });
 
-    const result = await categorizeChunkBody(
-      { userId: "user-1", transactionIds: ["tx-1"] },
-      {
-        prisma: mockPrisma as unknown as typeof prisma,
-        categorizeTransactionsBatch,
-        timeBudgetMs: 12345,
-      }
-    );
-
-    expect(result.remainingIds).toEqual(["tx-1"]);
+    await expect(
+      categorizeChunkBody(
+        { userId: "user-1", transactionIds: ["tx-1"] },
+        {
+          prisma: mockPrisma as unknown as typeof prisma,
+          categorizeTransactionsBatch,
+          timeBudgetMs: 12345,
+        }
+      )
+    ).rejects.toMatchObject({
+      name: "LLMCategorizationError",
+      reason: "llm_retryable_error",
+      retryable: true,
+    });
     expect(mockPrisma.unifiedTransactions.updateMany).not.toHaveBeenCalled();
+  });
+
+  test("categorizeChunkBody keeps quota_exceeded reason for retryable LLM failures", async () => {
+    const mockPrisma = {
+      unifiedTransactions: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: "db-1", transactionId: "tx-1" }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
+      typeof categorizeTransactionsBatchType
+    >;
+    categorizeTransactionsBatch.mockResolvedValue({
+      categoryMap: new Map(),
+      stats: {
+        total: 1,
+        processed: 1,
+        skipped: 0,
+        cacheHits: 0,
+        llmCalls: 1,
+        duration: 123,
+      },
+      meta: {
+        processedTransactionIds: [],
+        timeBudgetExceeded: false,
+        failedTransactionIds: ["tx-1"],
+        failedReasonCounts: { quota_exceeded: 1 },
+      },
+    });
+
+    await expect(
+      categorizeChunkBody(
+        { userId: "user-1", transactionIds: ["tx-1"] },
+        {
+          prisma: mockPrisma as unknown as typeof prisma,
+          categorizeTransactionsBatch,
+          timeBudgetMs: 12345,
+        }
+      )
+    ).rejects.toMatchObject({
+      name: "LLMCategorizationError",
+      reason: "quota_exceeded",
+      retryable: true,
+    });
   });
 
   test("handleChunkRetries enqueues another chunk when retries remain", async () => {

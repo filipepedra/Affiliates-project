@@ -173,7 +173,7 @@ describe("transaction-categorization-with-cache", () => {
   it("collects retryable LLM errors when throwOnLLMError is enabled", async () => {
     creditCardTransactionCategorization.mockResolvedValueOnce({
       status: "error",
-      error: new Error("LLM down"),
+      error: new Error("429 RESOURCE_EXHAUSTED: You exceeded your current quota"),
       reason: "unexpected_error",
     });
 
@@ -195,6 +195,12 @@ describe("transaction-categorization-with-cache", () => {
     });
 
     expect(result.meta?.failedTransactionIds).toEqual(["tx-llm-1"]);
+    expect(result.meta?.failedTransactionReasons).toEqual({
+      "tx-llm-1": "quota_exceeded",
+    });
+    expect(result.meta?.failedReasonCounts).toEqual({
+      quota_exceeded: 1,
+    });
   });
 
   it("does not throw for non-retryable LLM errors", async () => {
