@@ -8,6 +8,7 @@ export interface SyncResult {
   userId: string;
   userName: string | null;
   success: boolean;
+  jobId?: string;
   error?: string;
 }
 
@@ -117,6 +118,7 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
               userId: user.id,
               userName: user.name,
               success: true,
+              jobId: result.jobId,
             });
 
             console.log(

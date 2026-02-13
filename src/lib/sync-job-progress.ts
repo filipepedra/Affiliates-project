@@ -1,5 +1,9 @@
 import { Prisma, SyncJobStatus } from "@prisma/client";
 import type { CategorizationPhase } from "@/types/sync";
+import {
+  readCategorizationRetriesExhausted,
+  readCategorizationTotal,
+} from "@/lib/sync-job-meta";
 
 const CATEGORIZATION_STEP = "categorization-enqueued";
 const CATEGORIZATION_PHASE_ONE_LABEL = "Categorizando transações...";
@@ -53,20 +57,6 @@ export function getUncategorizedTransactionsWhere(
     sameHolder: false,
     isBillPayment: false,
   };
-}
-
-function readCategorizationRetriesExhausted(meta: unknown): boolean {
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
-  const raw = (meta as Record<string, unknown>).categorizationRetriesExhausted;
-  if (typeof raw === "boolean") return raw;
-  return false;
-}
-
-function readCategorizationTotal(meta: unknown): number | null {
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return null;
-  const raw = (meta as Record<string, unknown>).categorizationTotal;
-  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) return null;
-  return Math.floor(raw);
 }
 
 function getCategorizationProgressPct(

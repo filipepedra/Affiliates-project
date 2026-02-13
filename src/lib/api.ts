@@ -231,6 +231,9 @@ export const getCurrentUser = async () => {
 };
 
 export interface SyncAllAccountsResponse extends SyncSummary {
+  runId: string | null;
+  jobIds: string[];
+  usersTotal: number;
   triggeredBy: string;
   type: "manual";
   unifiedTransactions?: UnifiedTransactionsSyncSummary;
