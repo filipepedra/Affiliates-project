@@ -25,6 +25,7 @@ The agent must automatically:
 
 2. Create a commit message:
    - Types: `feat`, `fix`, `refactor`, `perf`, `chore`, `docs`, `test`, `ci`, `build`, `style`, `agents`
+   - Use `agents` when changes affect agent/automation/skill behavior or prompts
    - Optional scope: `(module-name)`
    - Format: `type(scope?): message`
    - Use a body only when needed (explain *what* and *why*)

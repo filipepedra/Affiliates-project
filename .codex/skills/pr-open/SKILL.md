@@ -31,7 +31,6 @@ Generate a complete summary of **all changes introduced in the current branch**,
   - The user is inside the correct repository
   - The repository has a configured remote
   - There are no unresolved merge conflicts
-  - $code-quality has run and passed (abort PR flow on failure)
 
 ### Safety
 
@@ -42,20 +41,18 @@ Generate a complete summary of **all changes introduced in the current branch**,
 
 The agent **must**:
 
-0. Ask user if he has already run $code-quality:
-   - If not, stop the execution.   
-   - If yes, continue.
-
-1. Validate repository state (before any git operations):
+0. Validate repository state (before any git operations):
    - Confirm the branch exists locally
    - Ensure the user is in the correct repository
    - Verify a remote is configured
    - Check for and resolve any merge conflicts
 
-2. Ensure commits are available on the remote:
+1. Ensure commits are available on the remote:
    - Run `git push` to push the current branch and all commits to the remote.
    - If the remote branch does not exist, create it with:  
      `git push -u origin <current-branch>`
+
+2. If the user did not provide a pull request title or an issue number, ask for the missing field(s) before continuing.
 
 3. Run:
    - `git fetch --all`
