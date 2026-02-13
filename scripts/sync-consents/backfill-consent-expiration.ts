@@ -144,7 +144,9 @@ async function backfillConsentExpirationDateTime(
     failed: 0,
   };
 
-  console.log(`Found ${consents.length} consent(s) with NULL expirationDateTime.`);
+  console.log(
+    `Found ${consents.length} consent(s) with NULL expirationDateTime.`
+  );
 
   const safeConcurrency = Math.max(1, Math.floor(concurrency));
   let nextIndex = 0;
