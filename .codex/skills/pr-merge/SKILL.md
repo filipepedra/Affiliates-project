@@ -17,9 +17,13 @@ Do the correct procedure to merge a GitHub pull request from the current branch 
 
 ## Instructions
 
-1. Run `$code-quality`.
+1. Check whether the current branch is ahead of its remote tracking branch. 
+- Verify sync status with remote: run `git status -sb`. 
+- If the branch is ahead (e.g., `[ahead N]`), execute `git push`.
 
-2. Commit/push only if local changes exist.
+2. Run `$code-quality`.
+
+3. Commit/push only if local changes exist.
 - Check for local changes:
   - `git diff --quiet && git diff --staged --quiet`
 - If there are no local changes, skip commit/push and continue.
@@ -28,7 +32,7 @@ Do the correct procedure to merge a GitHub pull request from the current branch 
   - Use the generated commit message directly.
   - Push branch automatically.
 
-3. Get PR info from current branch.
+4. Get PR info from current branch.
 - Run:
   - `gh pr view --json number,title,mergeable,mergeStateStatus,headRefName,baseRefName,closingIssuesReferences --jq '.'`
   - If `gh pr view` fails, stop execution and report: "No open PR found for the current branch."
@@ -44,7 +48,7 @@ Do the correct procedure to merge a GitHub pull request from the current branch 
   - Issue numbers
   - Issue titles
 
-4. Check mergeability status (GitHub-like pre-check).
+5. Check mergeability status (GitHub-like pre-check).
 - Re-check mergeability up to 6 times (5s interval):
   - `gh pr view --json mergeable --jq '.mergeable'`
 - At each retry:
@@ -54,11 +58,11 @@ Do the correct procedure to merge a GitHub pull request from the current branch 
   - If result is `UNKNOWN`, wait 5 seconds and retry.
 - If result is not `MERGEABLE` after all retries, stop execution and report current status.
 
-5. Merge PR using `--merge`.
+6. Merge PR using `--merge`.
 - `gh pr merge <pr-number> --merge`
 
-6. Delete remote PR head branch.
-- Use the PR head branch captured in step 3 (`headRefName`).
+7. Delete remote PR head branch.
+- Use the PR head branch captured in step 4 (`headRefName`).
 - Run:
   - `git push origin --delete "<head-branch>"`
 
