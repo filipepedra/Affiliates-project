@@ -32,7 +32,9 @@ const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
 export const MAX_FANOUT_PAGES = 10; // Limitar profundidade do fanout por execução
 export const MAX_CHUNK_RETRIES = 2;
-const MAX_RETRIES_EXHAUSTED_META_UPDATE_ATTEMPTS = 3;
+const MAX_SYNC_JOB_FINALIZATION_ATTEMPTS = 3;
+const CATEGORIZATION_ERROR_MESSAGE =
+  "A categorização das transações falhou. Tente sincronizar novamente.";
 const FAILURE_REASON_PRIORITY = [
   "quota_exceeded",
   "rate_limited",
@@ -119,6 +121,11 @@ export interface CategorizeChunkResult {
 export interface ChunkRetryDeps {
   sleep: (label: string, duration: string) => Promise<void>;
   enqueueRemaining: (payload: CategorizeChunkPayload) => Promise<unknown>;
+  finalizeAsError: (params: {
+    userId: string;
+    reason: CategorizationFailureReason;
+    remainingCount: number;
+  }) => Promise<void>;
 }
 
 interface CategorizeRequestedPayload {
@@ -137,15 +144,104 @@ function buildCategorizationFingerprint(parts: Array<string | number | null>) {
   return ["categorization", ...parts.map(part => String(part ?? "none"))];
 }
 
-async function markCategorizationRetriesExhausted(
+function getUncategorizedCategorizationWhere(userId: string) {
+  return {
+    userId,
+    category: null,
+    isInvestment: false,
+    sameHolder: false,
+    isBillPayment: false,
+  };
+}
+
+type CategorizationFailureReason =
+  | "retries_exhausted"
+  | "fanout_pagination_cap_reached";
+
+function normalizeSyncJobMeta(meta: unknown): Record<string, unknown> {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
+    return {};
+  }
+  return meta as Record<string, unknown>;
+}
+
+export async function finalizeSyncJobIfCategorizationCompleted(userId: string) {
+  const remainingCount = await prisma.unifiedTransactions.count({
+    where: getUncategorizedCategorizationWhere(userId),
+  });
+  if (remainingCount > 0) return false;
+
+  try {
+    const dedupeKey = `${userId}:sync`;
+    for (
+      let attempt = 1;
+      attempt <= MAX_SYNC_JOB_FINALIZATION_ATTEMPTS;
+      attempt += 1
+    ) {
+      const syncJob = await prisma.syncJob.findUnique({
+        where: { dedupeKey },
+        select: {
+          id: true,
+          status: true,
+          step: true,
+          updatedAt: true,
+        },
+      });
+
+      if (!syncJob || syncJob.step !== "categorization-enqueued") {
+        return false;
+      }
+      if (syncJob.status === "SUCCESS") {
+        return true;
+      }
+      if (syncJob.status === "ERROR" || syncJob.status === "CANCELED") {
+        return false;
+      }
+      if (syncJob.status !== "RUNNING" && syncJob.status !== "PENDING") {
+        return false;
+      }
+
+      const updateResult = await prisma.syncJob.updateMany({
+        where: {
+          id: syncJob.id,
+          updatedAt: syncJob.updatedAt,
+          step: "categorization-enqueued",
+          status: { in: ["RUNNING", "PENDING"] },
+        },
+        data: {
+          status: "SUCCESS",
+          progressPct: 100,
+          message: "Sync completed",
+          error: null,
+          finishedAt: new Date(),
+        },
+      });
+
+      if (updateResult.count === 1) {
+        return true;
+      }
+    }
+  } catch (error) {
+    Sentry.captureException(error, {
+      tags: { "categorization.scope": "finalize-success" },
+      extra: { userId },
+    });
+    console.error(`Failed to finalize sync job as SUCCESS for user ${userId}.`);
+  }
+
+  return false;
+}
+
+export async function finalizeSyncJobAsCategorizationError(
   userId: string,
+  reason: CategorizationFailureReason,
   remainingCount: number
 ) {
   try {
     const dedupeKey = `${userId}:sync`;
     for (
       let attempt = 1;
-      attempt <= MAX_RETRIES_EXHAUSTED_META_UPDATE_ATTEMPTS;
+      attempt <= MAX_SYNC_JOB_FINALIZATION_ATTEMPTS;
       attempt += 1
     ) {
       const syncJob = await prisma.syncJob.findUnique({
@@ -159,68 +255,62 @@ async function markCategorizationRetriesExhausted(
         },
       });
 
-      if (
-        !syncJob ||
-        syncJob.status !== "SUCCESS" ||
-        syncJob.step !== "categorization-enqueued"
-      ) {
-        return;
+      if (!syncJob || syncJob.step !== "categorization-enqueued") {
+        return false;
+      }
+      if (syncJob.status === "ERROR" || syncJob.status === "CANCELED") {
+        return false;
       }
 
-      const currentMeta =
-        syncJob.meta &&
-        typeof syncJob.meta === "object" &&
-        !Array.isArray(syncJob.meta)
-          ? (syncJob.meta as Record<string, unknown>)
-          : {};
-
-      if (currentMeta.categorizationRetriesExhausted === true) {
-        return;
-      }
-
+      const currentMeta = normalizeSyncJobMeta(syncJob.meta);
       const updateResult = await prisma.syncJob.updateMany({
         where: {
           id: syncJob.id,
           updatedAt: syncJob.updatedAt,
-          status: "SUCCESS",
           step: "categorization-enqueued",
+          status: { in: ["RUNNING", "PENDING", "SUCCESS"] },
         },
         data: {
+          status: "ERROR",
+          progressPct: 100,
+          message: CATEGORIZATION_ERROR_MESSAGE,
+          error: CATEGORIZATION_ERROR_MESSAGE,
+          finishedAt: new Date(),
           meta: {
             ...currentMeta,
-            categorizationRetriesExhausted: true,
-            categorizationRetriesExhaustedAt: new Date().toISOString(),
+            categorizationRetriesExhausted: reason === "retries_exhausted",
+            categorizationFailureReason: reason,
+            categorizationFailedAt: new Date().toISOString(),
             categorizationRemainingAfterRetries: remainingCount,
           },
         },
       });
 
       if (updateResult.count === 1) {
-        return;
+        return true;
       }
     }
 
-    Sentry.captureMessage(
-      "categorization retries exhausted meta update conflict",
-      {
-        level: SENTRY_LEVEL_BY_SEVERITY.warning,
-        tags: { "categorization.scope": "chunk" },
-        extra: { userId, remainingCount },
-      }
-    );
+    Sentry.captureMessage("categorization error finalization conflict", {
+      level: SENTRY_LEVEL_BY_SEVERITY.warning,
+      tags: { "categorization.scope": "chunk" },
+      extra: { userId, remainingCount, reason },
+    });
     console.warn(
-      `Could not mark categorization retries exhausted for user ${userId} due to concurrent updates.`
+      `Could not finalize sync job as ERROR for user ${userId} due to concurrent updates.`
     );
   } catch (error) {
     Sentry.captureException(error, {
-      tags: { "categorization.scope": "chunk" },
-      extra: { userId, remainingCount },
+      tags: { "categorization.scope": "finalize-error" },
+      extra: { userId, remainingCount, reason },
     });
     console.error(
-      `Failed to mark categorization retries exhausted for user ${userId}.`,
+      `Failed to finalize sync job as ERROR for user ${userId}.`,
       error
     );
   }
+
+  return false;
 }
 
 export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
@@ -269,6 +359,9 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
       );
 
       if (fanoutPlan.enqueuedCount === 0) {
+        await step.run("finalize-sync-success", async () => {
+          await finalizeSyncJobIfCategorizationCompleted(userId);
+        });
         console.log(
           `✅ Todas as transações já foram categorizadas para usuário ${userId}`
         );
@@ -323,6 +416,16 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
         console.warn(
           `⚠️ Fanout pagination cap reached for user ${userId} (page=${currentPage}, max=${MAX_FANOUT_PAGES}).`
         );
+        await step.run("finalize-sync-error-fanout-cap", async () => {
+          const remainingCount = await prisma.unifiedTransactions.count({
+            where: getUncategorizedCategorizationWhere(userId),
+          });
+          await finalizeSyncJobAsCategorizationError(
+            userId,
+            "fanout_pagination_cap_reached",
+            remainingCount
+          );
+        });
       }
 
       return {
@@ -657,7 +760,11 @@ export async function handleChunkRetries(
         maxRetries: MAX_CHUNK_RETRIES,
       }
     );
-    await markCategorizationRetriesExhausted(userId, remainingIds.length);
+    await deps.finalizeAsError({
+      userId,
+      reason: "retries_exhausted",
+      remainingCount: remainingIds.length,
+    });
   }
 }
 
@@ -699,9 +806,22 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
                 data: payload,
               });
             }),
+          finalizeAsError: async ({ userId, reason, remainingCount }) => {
+            await step.run("finalize-sync-error-retries", async () => {
+              await finalizeSyncJobAsCategorizationError(
+                userId,
+                reason,
+                remainingCount
+              );
+            });
+          },
         }
       );
     }
+
+    await step.run("finalize-sync-success-after-chunk", async () => {
+      await finalizeSyncJobIfCategorizationCompleted(userId);
+    });
 
     return result;
   }

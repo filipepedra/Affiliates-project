@@ -1,9 +1,6 @@
 import { Prisma, SyncJobStatus } from "@prisma/client";
 import type { CategorizationPhase } from "@/types/sync";
-import {
-  readCategorizationRetriesExhausted,
-  readCategorizationTotal,
-} from "@/lib/sync-job-meta";
+import { readCategorizationTotal } from "@/lib/sync-job-meta";
 
 const CATEGORIZATION_STEP = "categorization-enqueued";
 const CATEGORIZATION_PHASE_ONE_LABEL = "Categorizando transações...";
@@ -120,8 +117,20 @@ export function projectSyncJobForClient({
 
   if (
     job.status === SyncJobStatus.ERROR ||
-    job.status === SyncJobStatus.CANCELED
+    job.status === SyncJobStatus.CANCELED ||
+    job.status === SyncJobStatus.SUCCESS
   ) {
+    return {
+      status: job.status,
+      step: job.step,
+      progressPct:
+        job.status === SyncJobStatus.SUCCESS ? 100 : projectedStepProgress,
+      message: job.message,
+      categorizationPhase: null,
+    };
+  }
+
+  if (job.status !== SyncJobStatus.RUNNING) {
     return {
       status: job.status,
       step: job.step,
@@ -132,16 +141,6 @@ export function projectSyncJobForClient({
   }
 
   if (remainingCategorizationCount <= 0) {
-    return {
-      status: job.status,
-      step: job.step,
-      progressPct: 100,
-      message: job.message,
-      categorizationPhase: null,
-    };
-  }
-
-  if (readCategorizationRetriesExhausted(job.meta)) {
     return {
       status: job.status,
       step: job.step,

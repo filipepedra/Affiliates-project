@@ -89,7 +89,7 @@ describe("syncUserPipeline (smoke)", () => {
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-1" },
-        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+        data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );
   });
@@ -147,7 +147,7 @@ describe("syncUserPipeline (smoke)", () => {
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-4" },
-        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+        data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );
   });
@@ -185,7 +185,7 @@ describe("syncUserPipeline (smoke)", () => {
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-5" },
-        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+        data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );
   });

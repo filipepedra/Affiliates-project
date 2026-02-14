@@ -141,10 +141,10 @@ describe("POST /api/admin/sync-status", () => {
     expect(response.status).toBe(200);
     expect(data.isProcessing).toBe(true);
     expect(data.sync.totalJobs).toBe(2);
-    expect(data.sync.finishedJobs).toBe(0);
-    expect(data.sync.runningJobs).toBe(2);
+    expect(data.sync.finishedJobs).toBe(1);
+    expect(data.sync.runningJobs).toBe(1);
     expect(data.sync.failedJobs).toBe(0);
-    expect(data.categorization.phase).toBe("running");
+    expect(data.categorization.phase).toBe("done");
     expect(data.categorization.totalDiscovered).toBe(10);
     expect(data.categorization.remaining).toBe(4);
     expect(prisma.unifiedTransactions.groupBy).toHaveBeenCalledTimes(1);

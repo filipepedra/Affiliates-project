@@ -67,7 +67,7 @@ const STEP_PROGRESS: Record<SyncStep, number> = {
   "credit-cards-limits": 65,
   "card-transactions": 75,
   unified: 90,
-  "categorization-enqueued": 100,
+  "categorization-enqueued": 99,
 };
 
 // Fatal steps are required for downstream processing; failures stop the pipeline.
@@ -439,10 +439,11 @@ export async function syncUserPipeline({
   });
 
   await updateJob(jobId, {
-    status: SyncJobStatus.SUCCESS,
-    progressPct: 100,
-    message: "Sync completed",
+    status: SyncJobStatus.RUNNING,
+    progressPct: STEP_PROGRESS["categorization-enqueued"],
+    step: "categorization-enqueued",
+    message: "Categorizando transações...",
     error: null,
-    finishedAt: new Date(),
+    finishedAt: null,
   });
 }

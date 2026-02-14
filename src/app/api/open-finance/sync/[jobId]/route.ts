@@ -24,6 +24,10 @@ const SAFE_META_FIELDS = new Set([
   "creditCardLimitsFailed",
   "creditCardTransactionsSynced",
   "categorizationTotal",
+  "categorizationRetriesExhausted",
+  "categorizationFailureReason",
+  "categorizationFailedAt",
+  "categorizationRemainingAfterRetries",
 ]);
 
 function sanitizeMeta(meta: unknown) {

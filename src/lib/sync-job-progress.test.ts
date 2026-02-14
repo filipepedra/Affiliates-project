@@ -40,7 +40,7 @@ describe("projectSyncJobForClient", () => {
     expect(projected.categorizationPhase).toBeNull();
   });
 
-  it("projects categorization progress to 61..99 while pending", () => {
+  it("keeps SUCCESS as terminal even if categorization remains pending", () => {
     const projected = projectSyncJobForClient({
       job: makeJob({
         status: SyncJobStatus.SUCCESS,
@@ -52,10 +52,10 @@ describe("projectSyncJobForClient", () => {
       remainingCategorizationCount: 4,
     });
 
-    expect(projected.status).toBe(SyncJobStatus.RUNNING);
-    expect(projected.progressPct).toBe(91);
-    expect(projected.message).toBe("Analisando transações...");
-    expect(projected.categorizationPhase).toBe("analyzing");
+    expect(projected.status).toBe(SyncJobStatus.SUCCESS);
+    expect(projected.progressPct).toBe(100);
+    expect(projected.message).toBe("Sync completed");
+    expect(projected.categorizationPhase).toBeNull();
   });
 
   it("keeps first half of categorization under 'Categorizando transações'", () => {
@@ -90,19 +90,19 @@ describe("projectSyncJobForClient", () => {
     expect(projected.categorizationPhase).toBeNull();
   });
 
-  it("returns 100 when categorization retries are exhausted", () => {
+  it("projects categorization progress while RUNNING and pending", () => {
     const projected = projectSyncJobForClient({
       job: makeJob({
-        status: SyncJobStatus.SUCCESS,
+        status: SyncJobStatus.RUNNING,
         step: "categorization-enqueued",
-        progressPct: 100,
-        meta: { categorizationRetriesExhausted: true, categorizationTotal: 20 },
+        progressPct: 99,
+        meta: { categorizationTotal: 20 },
       }),
       remainingCategorizationCount: 5,
     });
 
-    expect(projected.status).toBe(SyncJobStatus.SUCCESS);
-    expect(projected.progressPct).toBe(100);
-    expect(projected.categorizationPhase).toBeNull();
+    expect(projected.status).toBe(SyncJobStatus.RUNNING);
+    expect(projected.progressPct).toBe(90);
+    expect(projected.categorizationPhase).toBe("analyzing");
   });
 });

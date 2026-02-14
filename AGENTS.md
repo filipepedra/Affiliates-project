@@ -16,7 +16,7 @@
 
 - `src/app` houses the Next.js route tree, server components, and layout files; keep any new pages or API helpers under the appropriate segment.
 - `src/components`, `src/hooks`, `src/contexts`, `src/lib`, and `src/open-finance` contain reusable UI, state management, utility helpers, and the Open Finance integrations respectively; mirror those folders when adding related logic.
-- `src/ingest`, `src/instrumentation.ts`, and `middleware.ts` coordinate background jobs, instrumentation, and request guards; keep long-running utilities in `scripts/` so they can be invoked with `tsx` commands.
+- `src/inngest`, `src/instrumentation.ts`, and `middleware.ts` coordinate background jobs, instrumentation, and request guards; keep long-running utilities in `scripts/` so they can be invoked with `tsx` commands.
 - Assets like Prisma schemas live under `prisma/`, while living documentation stays in `docs/` (see `docs/categorization/` and `docs/open-finance/`).
 
 ## Architecture & Data Flow
@@ -27,7 +27,9 @@
 
 ## Build, Test, and Development Commands
 
-- `npm install` to bootstrap dependencies and `npm run dev` to launch `next dev` on `localhost:3000`.
+- `npm install` to bootstrap dependencies.
+- `npm run dev` to launch `next dev` on `localhost:<port>` (default: `3000`).
+- `npx inngest-cli@latest dev -u http://localhost:<port>/api/inngest` to run the local Inngest worker required for all async sync flows (use the same `<port>` as `npm run dev`).
 - `npm run build` / `npm start` for production builds and served releases.
 - `npx tsc --noEmit` to type-check without emitting files (recommended before PRs because `next.config.mjs` may ignore TS/ESLint errors during build).
 - `npm run lint` and `npm run lint:fix` rely on Next.js’ bundled ESLint rules plus `eslint-config-prettier`; run before commits.
