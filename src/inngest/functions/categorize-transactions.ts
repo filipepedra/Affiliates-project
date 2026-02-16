@@ -554,16 +554,30 @@ export async function categorizeChunkBody(
         transactionCount: transactionIds.length,
       },
     });
+    const baseChunkErrorContext = {
+      userId,
+      transactionCount: transactionIds.length,
+      errorName: captured.name,
+      errorMessage: captured.message,
+    };
     if (
       captured instanceof LLMCategorizationError ||
       captured.name === "LLMCategorizationError"
     ) {
-      console.warn(
-        `Inngest chunk failed due to LLM error (${llmErrorReason ?? "unknown"}); failing attempt for user ${userId}.`
+      console.error(
+        `[INNGEST_CHUNK_ERROR] LLM failure while processing chunk`,
+        {
+          ...baseChunkErrorContext,
+          llmErrorReason: llmErrorReason ?? "unknown",
+        }
       );
     } else {
-      console.warn(
-        `Inngest chunk failed due to unexpected error; failing attempt for user ${userId}.`
+      console.error(
+        `[INNGEST_CHUNK_ERROR] Unexpected failure while processing chunk`,
+        {
+          ...baseChunkErrorContext,
+          errorStack: captured.stack,
+        }
       );
     }
     Sentry.captureException(captured, {
@@ -634,8 +648,14 @@ export async function handleChunkRetries(
         remainingCount: remainingIds.length,
       },
     });
-    console.warn(
-      `🛑 Skipping ${remainingIds.length} remaining transactions for user ${userId} after ${MAX_CHUNK_RETRIES} retries`
+    console.error(
+      `[INNGEST_CHUNK_RETRY_EXHAUSTED] Skipping remaining transactions after retries`,
+      {
+        userId,
+        remainingCount: remainingIds.length,
+        retryCount: effectiveRetryCount,
+        maxRetries: MAX_CHUNK_RETRIES,
+      }
     );
     await markCategorizationRetriesExhausted(userId, remainingIds.length);
   }
