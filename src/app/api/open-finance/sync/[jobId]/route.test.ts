@@ -64,18 +64,18 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     expect(response.status).toBe(403);
   });
 
-  it("projects RUNNING while categorization has pending transactions", async () => {
+  it("keeps RUNNING while categorization has pending transactions", async () => {
     prisma.syncJob.findUnique.mockResolvedValue({
       id: "job-2",
       userId: "user-1",
-      status: "SUCCESS",
+      status: "RUNNING",
       step: "categorization-enqueued",
-      progressPct: 100,
+      progressPct: 99,
       meta: { categorizationTotal: 20 },
       error: null,
-      message: "Sync completed",
+      message: "Categorizando transações...",
       startedAt: new Date("2026-01-15T14:20:00.000Z"),
-      finishedAt: new Date("2026-01-15T14:35:00.000Z"),
+      finishedAt: null,
     });
     prisma.user.findUnique.mockResolvedValue({
       id: "user-1",
@@ -127,17 +127,14 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     expect(data.categorizationPhase).toBeNull();
   });
 
-  it("keeps SUCCESS when categorization retries are exhausted", async () => {
+  it("keeps SUCCESS terminal even with pending categorization", async () => {
     prisma.syncJob.findUnique.mockResolvedValue({
       id: "job-4",
       userId: "user-1",
       status: "SUCCESS",
       step: "categorization-enqueued",
       progressPct: 100,
-      meta: {
-        categorizationTotal: 20,
-        categorizationRetriesExhausted: true,
-      },
+      meta: { categorizationTotal: 20 },
       error: null,
       message: "Sync completed",
       startedAt: new Date("2026-01-15T14:20:00.000Z"),

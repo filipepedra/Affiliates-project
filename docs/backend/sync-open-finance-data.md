@@ -220,6 +220,10 @@ This process is idempotent and only updates bill-identification fields, without 
 ### Stage 10: categorization-enqueued
 
 - Enqueues the `transaction/categorize.requested` event.
+- Keeps `SyncJob.status = RUNNING` while categorization runs asynchronously.
+- `SyncJob` only transitions to:
+  - `SUCCESS` when pending eligible uncategorized transactions reaches `0`;
+  - `ERROR` when categorization exhausts retries or fanout pagination cap is reached.
 
 ## Frontend progress bar
 
@@ -227,10 +231,68 @@ This process is idempotent and only updates bill-identification fields, without 
 - The hook polls every 2s at `GET /api/open-finance/sync/:jobId` to read `status`, `step`, and `progressPct`.
 - The `progressPct` field is set by the backend at each stage. Values come from the `STEP_PROGRESS` map in `syncUserPipeline`.
 - At `categorization-enqueued`, the API projects progress based on remaining uncategorized transactions for the user:
-  - while pending categorization exists, response status is projected as `RUNNING`;
-  - progress is projected in the final range `90..99`;
+  - while pending categorization exists and job is `RUNNING`, progress is projected in the final range `61..99`;
   - completion (`SUCCESS` + `100%`) is only returned when pending categorization reaches `0`.
+  - terminal `ERROR` is returned when retries are exhausted or fanout cap is reached.
 - Polling stops when the projected status becomes `SUCCESS/ERROR/CANCELED`.
+
+## Backfill runbook (legacy inconsistent jobs)
+
+Use this query to identify legacy records with inconsistent success:
+
+```sql
+WITH pending AS (
+  SELECT
+    ut."userId",
+    COUNT(*)::int AS remaining
+  FROM "UnifiedTransactions" ut
+  WHERE ut.category IS NULL
+    AND ut."isInvestment" = false
+    AND ut."sameHolder" = false
+    AND ut."isBillPayment" = false
+  GROUP BY ut."userId"
+)
+SELECT sj.id, sj."userId", pending.remaining
+FROM "SyncJob" sj
+JOIN pending ON pending."userId" = sj."userId"
+WHERE sj.status = 'SUCCESS'
+  AND sj.step = 'categorization-enqueued'
+  AND pending.remaining > 0;
+```
+
+Apply backfill update:
+
+```sql
+WITH pending AS (
+  SELECT
+    ut."userId",
+    COUNT(*)::int AS remaining
+  FROM "UnifiedTransactions" ut
+  WHERE ut.category IS NULL
+    AND ut."isInvestment" = false
+    AND ut."sameHolder" = false
+    AND ut."isBillPayment" = false
+  GROUP BY ut."userId"
+)
+UPDATE "SyncJob" sj
+SET
+  status = 'ERROR',
+  "progressPct" = 100,
+  message = 'A categorização das transações falhou. Tente sincronizar novamente.',
+  error = 'A categorização das transações falhou. Tente sincronizar novamente.',
+  "finishedAt" = COALESCE(sj."finishedAt", NOW()),
+  meta = COALESCE(sj.meta, '{}'::jsonb) || jsonb_build_object(
+    'categorizationRetriesExhausted', true,
+    'categorizationFailureReason', 'legacy_backfill_inconsistent_success',
+    'categorizationFailedAt', NOW()::text,
+    'categorizationRemainingAfterRetries', pending.remaining
+  )
+FROM pending
+WHERE sj."userId" = pending."userId"
+  AND sj.status = 'SUCCESS'
+  AND sj.step = 'categorization-enqueued'
+  AND pending.remaining > 0;
+```
 
 ## lastTransactionSync x lastTransactionUpdate
 

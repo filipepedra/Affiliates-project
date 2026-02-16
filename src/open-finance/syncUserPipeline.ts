@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
 import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { getUncategorizedTransactionsWhere } from "@/lib/sync-job-progress";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
@@ -55,6 +56,7 @@ export type SyncJobMeta = Prisma.JsonObject & {
   categorizationTotal?: number;
   categorizationRetriesExhausted?: boolean;
   categorizationRetriesExhaustedAt?: string;
+  syncRunId?: string;
 };
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
@@ -67,7 +69,7 @@ const STEP_PROGRESS: Record<SyncStep, number> = {
   "credit-cards-limits": 65,
   "card-transactions": 75,
   unified: 90,
-  "categorization-enqueued": 100,
+  "categorization-enqueued": 99,
 };
 
 // Fatal steps are required for downstream processing; failures stop the pipeline.
@@ -189,6 +191,7 @@ export async function syncUserPipeline({
   userId,
   trigger = SyncTrigger.CLIENT,
 }: SyncUserPipelineInput) {
+  const syncRunId = randomUUID();
   SyncTelemetry.setContextTags({
     jobId,
     userId,
@@ -202,6 +205,7 @@ export async function syncUserPipeline({
     status: SyncJobStatus.RUNNING,
     startedAt: new Date(),
     message: "Sync started",
+    meta: { syncRunId },
   });
 
   let approvedConsents: SerializedConsent[] = [];
@@ -423,26 +427,45 @@ export async function syncUserPipeline({
     await syncNewUnifiedTransactionsWithoutCategories(userId);
   });
 
-  await withStep(jobId, "categorization-enqueued", async () => {
-    const categorizationTotal = await prisma.unifiedTransactions.count({
-      where: getUncategorizedTransactionsWhere(userId),
-    });
+  const categorizationEnqueued = await withStep(
+    jobId,
+    "categorization-enqueued",
+    async () => {
+      const categorizationTotal = await prisma.unifiedTransactions.count({
+        where: getUncategorizedTransactionsWhere(userId),
+      });
 
+      await updateJob(jobId, {
+        meta: { categorizationTotal },
+      });
+
+      await inngest.send({
+        name: "transaction/categorize.requested",
+        data: { userId, jobId, syncRunId },
+      });
+    }
+  );
+
+  if (!categorizationEnqueued) {
+    const enqueueFailureMessage =
+      "Falha ao enfileirar categorização das transações.";
     await updateJob(jobId, {
-      meta: { categorizationTotal },
+      status: SyncJobStatus.ERROR,
+      step: "categorization-enqueued",
+      progressPct: STEP_PROGRESS["categorization-enqueued"],
+      message: enqueueFailureMessage,
+      error: enqueueFailureMessage,
+      finishedAt: new Date(),
     });
-
-    await inngest.send({
-      name: "transaction/categorize.requested",
-      data: { userId },
-    });
-  });
+    return;
+  }
 
   await updateJob(jobId, {
-    status: SyncJobStatus.SUCCESS,
-    progressPct: 100,
-    message: "Sync completed",
+    status: SyncJobStatus.RUNNING,
+    progressPct: STEP_PROGRESS["categorization-enqueued"],
+    step: "categorization-enqueued",
+    message: "Categorizando transações...",
     error: null,
-    finishedAt: new Date(),
+    finishedAt: null,
   });
 }

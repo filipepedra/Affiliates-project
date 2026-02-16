@@ -251,6 +251,7 @@ export async function POST(request: Request) {
     );
 
     const actionableRemaining = projectedJobs.reduce((sum, job) => {
+      if (job.projected.status !== SyncJobStatus.RUNNING) return sum;
       if (job.categorizationRetriesExhausted) return sum;
       return sum + job.remainingCategorizationCount;
     }, 0);

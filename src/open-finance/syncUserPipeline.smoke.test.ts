@@ -6,7 +6,10 @@ jest.mock("@/lib/prisma", () => {
   const user = { findUnique: jest.fn() };
   const account = { findMany: jest.fn() };
   const creditCard = { findMany: jest.fn() };
-  return { prisma: { syncJob, user, account, creditCard } };
+  const unifiedTransactions = { count: jest.fn() };
+  return {
+    prisma: { syncJob, user, account, creditCard, unifiedTransactions },
+  };
 });
 const { prisma } = jest.requireMock("@/lib/prisma");
 
@@ -57,6 +60,7 @@ jest.mock("@/lib/sync-new-unified-transactions", () => ({
 jest.mock("@/inngest/client", () => ({
   inngest: { send: jest.fn().mockResolvedValue(undefined) },
 }));
+const { inngest } = jest.requireMock("@/inngest/client");
 
 describe("syncUserPipeline (smoke)", () => {
   beforeEach(() => {
@@ -69,6 +73,8 @@ describe("syncUserPipeline (smoke)", () => {
     });
     prisma.account.findMany.mockResolvedValue([]);
     prisma.creditCard.findMany.mockResolvedValue([]);
+    prisma.unifiedTransactions.count.mockResolvedValue(0);
+    inngest.send.mockResolvedValue(undefined);
   });
 
   it("updates job to RUNNING when syncJob exists and completes successfully", async () => {
@@ -86,10 +92,20 @@ describe("syncUserPipeline (smoke)", () => {
         data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );
+    expect(inngest.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "transaction/categorize.requested",
+        data: expect.objectContaining({
+          userId: "user-1",
+          jobId: "job-1",
+          syncRunId: expect.any(String),
+        }),
+      })
+    );
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-1" },
-        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+        data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );
   });
@@ -147,7 +163,7 @@ describe("syncUserPipeline (smoke)", () => {
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-4" },
-        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+        data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );
   });
@@ -185,7 +201,38 @@ describe("syncUserPipeline (smoke)", () => {
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-5" },
-        data: expect.objectContaining({ status: SyncJobStatus.SUCCESS }),
+        data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
+      })
+    );
+  });
+
+  it("marks job as ERROR when categorization enqueue fails", async () => {
+    inngest.send.mockRejectedValueOnce(new Error("enqueue failed"));
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-6",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-6" },
+        data: expect.objectContaining({
+          status: SyncJobStatus.ERROR,
+          step: "categorization-enqueued",
+          message: "Falha ao enfileirar categorização das transações.",
+        }),
+      })
+    );
+    expect(prisma.syncJob.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-6" },
+        data: expect.objectContaining({
+          message: "Categorizando transações...",
+        }),
       })
     );
   });

@@ -2,6 +2,8 @@ import {
   planFanoutPage,
   categorizeChunkBody,
   handleChunkRetries,
+  finalizeSyncJobAsCategorizationError,
+  finalizeSyncJobIfCategorizationCompleted,
   MAX_CHUNK_RETRIES,
   getFanoutPageCount,
   shouldEnqueueNextFanoutPage,
@@ -16,6 +18,20 @@ jest.mock("@sentry/nextjs", () => ({
   addBreadcrumb: jest.fn(),
 }));
 const Sentry = jest.requireMock("@sentry/nextjs");
+
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    unifiedTransactions: {
+      count: jest.fn(),
+      findMany: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    syncJob: {
+      findUnique: jest.fn(),
+      updateMany: jest.fn(),
+    },
+  },
+}));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -369,10 +385,11 @@ describe("categorize transactions helpers", () => {
   test("handleChunkRetries enqueues another chunk when retries remain", async () => {
     const sleep = jest.fn().mockResolvedValue(undefined);
     const enqueueRemaining = jest.fn().mockResolvedValue(undefined);
+    const finalizeAsError = jest.fn().mockResolvedValue(undefined);
 
     await handleChunkRetries(
       { userId: "user-1", remainingIds: ["tx-a", "tx-b"] },
-      { sleep, enqueueRemaining }
+      { sleep, enqueueRemaining, finalizeAsError }
     );
 
     expect(sleep).toHaveBeenCalledWith("reenqueue-backoff-1", "5s");
@@ -381,12 +398,14 @@ describe("categorize transactions helpers", () => {
       transactionIds: ["tx-a", "tx-b"],
       retryCount: 1,
     });
+    expect(finalizeAsError).not.toHaveBeenCalled();
   });
 
   test("handleChunkRetries stops enqueuing when retry budget is exhausted", async () => {
     const sleep = jest.fn();
     const enqueueRemaining = jest.fn();
     const errorSpy = jest.spyOn(console, "error").mockImplementation();
+    const finalizeAsError = jest.fn().mockResolvedValue(undefined);
 
     await handleChunkRetries(
       {
@@ -394,11 +413,16 @@ describe("categorize transactions helpers", () => {
         remainingIds: ["tx-a"],
         retryCount: MAX_CHUNK_RETRIES,
       },
-      { sleep, enqueueRemaining }
+      { sleep, enqueueRemaining, finalizeAsError }
     );
 
     expect(sleep).not.toHaveBeenCalled();
     expect(enqueueRemaining).not.toHaveBeenCalled();
+    expect(finalizeAsError).toHaveBeenCalledWith({
+      userId: "user-1",
+      reason: "retries_exhausted",
+      remainingCount: 1,
+    });
     expect(Sentry.captureMessage).toHaveBeenCalledWith(
       "categorization chunk retries exhausted",
       expect.objectContaining({
@@ -426,5 +450,132 @@ describe("categorize transactions helpers", () => {
       })
     );
     errorSpy.mockRestore();
+  });
+
+  test("finalizeSyncJobIfCategorizationCompleted marks sync job as SUCCESS", async () => {
+    (prisma.unifiedTransactions.count as jest.Mock).mockResolvedValue(0);
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-1",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: { syncRunId: "run-1" },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+    (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+
+    const finalized = await finalizeSyncJobIfCategorizationCompleted({
+      userId: "user-1",
+      jobId: "job-1",
+      syncRunId: "run-1",
+    });
+
+    expect(finalized).toBe(true);
+    expect(prisma.syncJob.findUnique).toHaveBeenCalledWith({
+      where: { id: "job-1" },
+      select: expect.any(Object),
+    });
+    expect(prisma.syncJob.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: { in: ["RUNNING", "PENDING"] },
+          step: "categorization-enqueued",
+        }),
+        data: expect.objectContaining({
+          status: "SUCCESS",
+          progressPct: 100,
+          message: "Sync completed",
+        }),
+      })
+    );
+  });
+
+  test("finalizeSyncJobAsCategorizationError marks sync job as ERROR", async () => {
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-2",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: { categorizationTotal: 4, syncRunId: "run-2" },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+    (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+
+    const finalized = await finalizeSyncJobAsCategorizationError({
+      userId: "user-2",
+      jobId: "job-2",
+      syncRunId: "run-2",
+      reason: "fanout_pagination_cap_reached",
+      remainingCount: 4,
+    });
+
+    expect(finalized).toBe(true);
+    expect(prisma.syncJob.findUnique).toHaveBeenCalledWith({
+      where: { id: "job-2" },
+      select: expect.any(Object),
+    });
+    expect(prisma.syncJob.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: { in: ["RUNNING", "PENDING", "SUCCESS"] },
+          step: "categorization-enqueued",
+        }),
+        data: expect.objectContaining({
+          status: "ERROR",
+          progressPct: 100,
+          message:
+            "A categorização das transações falhou. Tente sincronizar novamente.",
+          meta: expect.objectContaining({
+            categorizationFailureReason: "fanout_pagination_cap_reached",
+            categorizationRemainingAfterRetries: 4,
+          }),
+        }),
+      })
+    );
+  });
+
+  test("finalization ignores stale run IDs", async () => {
+    (prisma.unifiedTransactions.count as jest.Mock).mockResolvedValue(0);
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-3",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: { syncRunId: "run-current" },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+
+    const finalized = await finalizeSyncJobIfCategorizationCompleted({
+      userId: "user-3",
+      jobId: "job-3",
+      syncRunId: "run-stale",
+    });
+
+    expect(finalized).toBe(false);
+    expect(prisma.syncJob.updateMany).not.toHaveBeenCalled();
+  });
+
+  test("finalization logs warning when identifiers are missing", async () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+
+    const finalized = await finalizeSyncJobAsCategorizationError({
+      userId: "user-4",
+      reason: "retries_exhausted",
+      remainingCount: 2,
+    });
+
+    expect(finalized).toBe(false);
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      "categorization error finalization skipped",
+      expect.objectContaining({
+        level: "warning",
+        extra: expect.objectContaining({
+          userId: "user-4",
+          jobId: null,
+          syncRunId: null,
+        }),
+      })
+    );
+    expect(warnSpy).toHaveBeenCalledWith(
+      "Skipping sync job ERROR finalization for user user-4: missing jobId or syncRunId."
+    );
+    warnSpy.mockRestore();
   });
 });

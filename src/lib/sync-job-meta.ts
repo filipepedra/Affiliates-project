@@ -1,6 +1,11 @@
 export function readCategorizationRetriesExhausted(meta: unknown): boolean {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
-  const raw = (meta as Record<string, unknown>).categorizationRetriesExhausted;
+  const normalizedMeta = meta as Record<string, unknown>;
+  const failureReason = normalizedMeta.categorizationFailureReason;
+  if (failureReason === "retries_exhausted") return true;
+
+  // Backward-compatible fallback for legacy records without failure reason.
+  const raw = normalizedMeta.categorizationRetriesExhausted;
   if (typeof raw === "boolean") return raw;
   return false;
 }
