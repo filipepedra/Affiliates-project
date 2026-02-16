@@ -47,7 +47,7 @@ const accounts = await accountsApi.getAllAccounts(consentId);
 
 ```ts
 const accounts = await accountsApi.getAllAccounts(consentId);
-const transactions = await accountsApi.getTransactions(consentId, accountId);
+const transactions = await accountsApi.getAllTransactions(consentId, accountId);
 ```
 
 ### 3) Multiple banks (multiple consents)
@@ -67,7 +67,7 @@ const allAccounts = await Promise.all(
 
 ```ts
 const creditCardsByConsent = await Promise.all(
-  consentIds.map(id => creditCardsApi.getTransactions(id, accountId, params))
+  consentIds.map(id => creditCardsApi.getAllTransactions(id, accountId, params))
 );
 ```
 
@@ -130,7 +130,7 @@ All functions below do: `openFinanceTokenManager.getInstance(consentId).getToken
   - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
   - Endpoint: `GET {BASE}/api/open-keys/accounts/v2/accounts/{accountId}/balances`
 
-- `accountsApi.getTransactions(consentId, accountId)`
+- `accountsApi.getAllTransactions(consentId, accountId)`
   - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
   - Endpoint: `GET {BASE}/api/open-keys/accounts/v2/accounts/{accountId}/transactions` (or the `next` URL returned by the API)
 
