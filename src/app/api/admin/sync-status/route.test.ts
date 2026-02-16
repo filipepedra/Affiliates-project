@@ -226,7 +226,7 @@ describe("POST /api/admin/sync-status", () => {
         message: "Sync completed with warnings",
         meta: {
           categorizationTotal: 10,
-          categorizationRetriesExhausted: true,
+          categorizationFailureReason: "retries_exhausted",
         },
         updatedAt: new Date("2026-02-09T12:00:00.000Z"),
       },

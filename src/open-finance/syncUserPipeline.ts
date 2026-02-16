@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
 import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { getUncategorizedTransactionsWhere } from "@/lib/sync-job-progress";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
@@ -55,6 +56,7 @@ export type SyncJobMeta = Prisma.JsonObject & {
   categorizationTotal?: number;
   categorizationRetriesExhausted?: boolean;
   categorizationRetriesExhaustedAt?: string;
+  syncRunId?: string;
 };
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
@@ -189,6 +191,7 @@ export async function syncUserPipeline({
   userId,
   trigger = SyncTrigger.CLIENT,
 }: SyncUserPipelineInput) {
+  const syncRunId = randomUUID();
   SyncTelemetry.setContextTags({
     jobId,
     userId,
@@ -202,6 +205,7 @@ export async function syncUserPipeline({
     status: SyncJobStatus.RUNNING,
     startedAt: new Date(),
     message: "Sync started",
+    meta: { syncRunId },
   });
 
   let approvedConsents: SerializedConsent[] = [];
@@ -423,7 +427,10 @@ export async function syncUserPipeline({
     await syncNewUnifiedTransactionsWithoutCategories(userId);
   });
 
-  await withStep(jobId, "categorization-enqueued", async () => {
+  const categorizationEnqueued = await withStep(
+    jobId,
+    "categorization-enqueued",
+    async () => {
     const categorizationTotal = await prisma.unifiedTransactions.count({
       where: getUncategorizedTransactionsWhere(userId),
     });
@@ -434,9 +441,24 @@ export async function syncUserPipeline({
 
     await inngest.send({
       name: "transaction/categorize.requested",
-      data: { userId },
+      data: { userId, jobId, syncRunId },
     });
-  });
+    }
+  );
+
+  if (!categorizationEnqueued) {
+    const enqueueFailureMessage =
+      "Falha ao enfileirar categorização das transações.";
+    await updateJob(jobId, {
+      status: SyncJobStatus.ERROR,
+      step: "categorization-enqueued",
+      progressPct: STEP_PROGRESS["categorization-enqueued"],
+      message: enqueueFailureMessage,
+      error: enqueueFailureMessage,
+      finishedAt: new Date(),
+    });
+    return;
+  }
 
   await updateJob(jobId, {
     status: SyncJobStatus.RUNNING,

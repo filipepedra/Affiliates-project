@@ -458,13 +458,22 @@ describe("categorize transactions helpers", () => {
       id: "job-1",
       status: "RUNNING",
       step: "categorization-enqueued",
+      meta: { syncRunId: "run-1" },
       updatedAt: new Date("2026-01-01T10:00:00.000Z"),
     });
     (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
 
-    const finalized = await finalizeSyncJobIfCategorizationCompleted("user-1");
+    const finalized = await finalizeSyncJobIfCategorizationCompleted({
+      userId: "user-1",
+      jobId: "job-1",
+      syncRunId: "run-1",
+    });
 
     expect(finalized).toBe(true);
+    expect(prisma.syncJob.findUnique).toHaveBeenCalledWith({
+      where: { id: "job-1" },
+      select: expect.any(Object),
+    });
     expect(prisma.syncJob.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -485,18 +494,24 @@ describe("categorize transactions helpers", () => {
       id: "job-2",
       status: "RUNNING",
       step: "categorization-enqueued",
-      meta: { categorizationTotal: 4 },
+      meta: { categorizationTotal: 4, syncRunId: "run-2" },
       updatedAt: new Date("2026-01-01T10:00:00.000Z"),
     });
     (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
 
-    const finalized = await finalizeSyncJobAsCategorizationError(
-      "user-2",
-      "fanout_pagination_cap_reached",
-      4
-    );
+    const finalized = await finalizeSyncJobAsCategorizationError({
+      userId: "user-2",
+      jobId: "job-2",
+      syncRunId: "run-2",
+      reason: "fanout_pagination_cap_reached",
+      remainingCount: 4,
+    });
 
     expect(finalized).toBe(true);
+    expect(prisma.syncJob.findUnique).toHaveBeenCalledWith({
+      where: { id: "job-2" },
+      select: expect.any(Object),
+    });
     expect(prisma.syncJob.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -515,5 +530,25 @@ describe("categorize transactions helpers", () => {
         }),
       })
     );
+  });
+
+  test("finalization ignores stale run IDs", async () => {
+    (prisma.unifiedTransactions.count as jest.Mock).mockResolvedValue(0);
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-3",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: { syncRunId: "run-current" },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+
+    const finalized = await finalizeSyncJobIfCategorizationCompleted({
+      userId: "user-3",
+      jobId: "job-3",
+      syncRunId: "run-stale",
+    });
+
+    expect(finalized).toBe(false);
+    expect(prisma.syncJob.updateMany).not.toHaveBeenCalled();
   });
 });

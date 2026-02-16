@@ -46,7 +46,7 @@ Decisões já fechadas:
 ## Implementation Plan
 
 ### 1. Ajustar fechamento no pipeline principal
-**Arquivo:** `/Users/thomasmachado/.codex/worktrees/3e05/teller/src/open-finance/syncUserPipeline.ts`
+**Arquivo:** `src/open-finance/syncUserPipeline.ts`
 
 1. Alterar etapa final:
 - Remover fechamento automático com:
@@ -60,7 +60,7 @@ Decisões já fechadas:
 3. Ajustar `STEP_PROGRESS["categorization-enqueued"]` para `99` (100 reservado para sucesso real).
 
 ### 2. Finalização transacional no fluxo de categorização
-**Arquivo:** `/Users/thomasmachado/.codex/worktrees/3e05/teller/src/inngest/functions/categorize-transactions.ts`
+**Arquivo:** `src/inngest/functions/categorize-transactions.ts`
 
 Adicionar helper(s) de finalização do job por `dedupeKey = ${userId}:sync` com atualização idempotente/concorrente (`updateMany` com guarda de estado/`updatedAt`):
 
@@ -79,7 +79,7 @@ Adicionar helper(s) de finalização do job por `dedupeKey = ${userId}:sync` com
   - `message` em português para UI
   - `error` em português para UI
   - `finishedAt: now`
-  - `meta` enriquecido com motivo (`categorizationRetriesExhausted`, `categorizationRemainingAfterRetries`, `categorizationFailureReason`, timestamp)
+  - `meta` enriquecido com motivo (`categorizationFailureReason`, `categorizationRemainingAfterRetries`, timestamp)
 
 Pontos de chamada:
 - No fanout, quando `enqueuedCount === 0`: chamar `finalizeSyncJobIfCategorizationCompleted`.
@@ -88,7 +88,7 @@ Pontos de chamada:
 - No caso `fanout pagination cap reached`: finalizar como `ERROR` com motivo específico para não deixar job em limbo.
 
 ### 3. Ajustar projeção de status para não mascarar inconsistência
-**Arquivo:** `/Users/thomasmachado/.codex/worktrees/3e05/teller/src/lib/sync-job-progress.ts`
+**Arquivo:** `src/lib/sync-job-progress.ts`
 
 1. Remover lógica que força `RUNNING` quando `job.status = SUCCESS` e ainda há pendências.
 2. Manter projeção de progresso/fase somente quando `job.status = RUNNING` em `categorization-enqueued`.
@@ -96,7 +96,7 @@ Pontos de chamada:
 4. Manter compatibilidade para terminais (`SUCCESS`, `ERROR`, `CANCELED`) sem override de status.
 
 ### 4. Ajustar agregação admin
-**Arquivo:** `/Users/thomasmachado/.codex/worktrees/3e05/teller/src/app/api/admin/sync-status/route.ts`
+**Arquivo:** `src/app/api/admin/sync-status/route.ts`
 
 1. Garantir que métricas de `finished/running/failed` usem estado persistido final após mudanças.
 2. Confirmar que `isProcessing` encerra corretamente com `ERROR` em falha de categorização.
@@ -121,7 +121,7 @@ Execução:
 - Logar quantidade de linhas afetadas antes/depois.
 
 ### 6. Documentação
-**Arquivo:** `/Users/thomasmachado/.codex/worktrees/3e05/teller/docs/backend/sync-open-finance-data.md`
+**Arquivo:** `docs/backend/sync-open-finance-data.md`
 
 Atualizar:
 - Semântica de conclusão do sync.
@@ -135,23 +135,23 @@ Atualizar:
 
 ### Unit / integration updates
 
-1. `/Users/thomasmachado/.codex/worktrees/3e05/teller/src/open-finance/syncUserPipeline.smoke.test.ts`
+1. `src/open-finance/syncUserPipeline.smoke.test.ts`
 - Ajustar expectativa final: pipeline termina em `RUNNING` após enfileirar categorização (não `SUCCESS` imediato).
 
-2. `/Users/thomasmachado/.codex/worktrees/3e05/teller/src/inngest/functions/__tests__/categorize-transactions.test.ts`
+2. `src/inngest/functions/__tests__/categorize-transactions.test.ts`
 - Novo teste: fanout com `enqueuedCount=0` finaliza `SUCCESS`.
 - Novo teste: último chunk concluído (`remaining=0`) finaliza `SUCCESS`.
 - Novo teste: retries esgotados finaliza `ERROR` + meta de falha.
 - Novo teste: cap de fanout finaliza `ERROR` com reason específico.
 
-3. `/Users/thomasmachado/.codex/worktrees/3e05/teller/src/lib/sync-job-progress.test.ts`
+3. `src/lib/sync-job-progress.test.ts`
 - Remover cenário que espera `SUCCESS` projetado como `RUNNING`.
 - Adicionar cenário de `RUNNING` real em categorização pendente.
 - Confirmar terminais não são sobrescritos.
 
-4. `/Users/thomasmachado/.codex/worktrees/3e05/teller/src/app/api/open-finance/sync/[jobId]/route.test.ts`
-5. `/Users/thomasmachado/.codex/worktrees/3e05/teller/src/app/api/open-finance/sync/latest/route.test.ts`
-6. `/Users/thomasmachado/.codex/worktrees/3e05/teller/src/app/api/admin/sync-status/route.test.ts`
+4. `src/app/api/open-finance/sync/[jobId]/route.test.ts`
+5. `src/app/api/open-finance/sync/latest/route.test.ts`
+6. `src/app/api/admin/sync-status/route.test.ts`
 - Atualizar snapshots/expectativas para nova semântica de status.
 
 ### Acceptance scenarios

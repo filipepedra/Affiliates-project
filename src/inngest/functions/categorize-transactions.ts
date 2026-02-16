@@ -123,6 +123,8 @@ export interface ChunkRetryDeps {
   enqueueRemaining: (payload: CategorizeChunkPayload) => Promise<unknown>;
   finalizeAsError: (params: {
     userId: string;
+    jobId?: string;
+    syncRunId?: string;
     reason: CategorizationFailureReason;
     remainingCount: number;
   }) => Promise<void>;
@@ -130,12 +132,16 @@ export interface ChunkRetryDeps {
 
 interface CategorizeRequestedPayload {
   userId: string;
+  jobId?: string;
+  syncRunId?: string;
   cursorId?: string;
   pageCount?: number;
 }
 
 interface CategorizeChunkPayload {
   userId: string;
+  jobId?: string;
+  syncRunId?: string;
   transactionIds?: string[];
   retryCount?: number;
 }
@@ -165,30 +171,46 @@ function normalizeSyncJobMeta(meta: unknown): Record<string, unknown> {
   return meta as Record<string, unknown>;
 }
 
-export async function finalizeSyncJobIfCategorizationCompleted(userId: string) {
+export async function finalizeSyncJobIfCategorizationCompleted({
+  userId,
+  jobId,
+  syncRunId,
+}: {
+  userId: string;
+  jobId?: string;
+  syncRunId?: string;
+}) {
+  if (!jobId || !syncRunId) {
+    return false;
+  }
+
   const remainingCount = await prisma.unifiedTransactions.count({
     where: getUncategorizedCategorizationWhere(userId),
   });
   if (remainingCount > 0) return false;
 
   try {
-    const dedupeKey = `${userId}:sync`;
     for (
       let attempt = 1;
       attempt <= MAX_SYNC_JOB_FINALIZATION_ATTEMPTS;
       attempt += 1
     ) {
       const syncJob = await prisma.syncJob.findUnique({
-        where: { dedupeKey },
+        where: { id: jobId },
         select: {
           id: true,
           status: true,
           step: true,
+          meta: true,
           updatedAt: true,
         },
       });
 
       if (!syncJob || syncJob.step !== "categorization-enqueued") {
+        return false;
+      }
+      const currentRunId = normalizeSyncJobMeta(syncJob.meta).syncRunId;
+      if (currentRunId !== syncRunId) {
         return false;
       }
       if (syncJob.status === "SUCCESS") {
@@ -233,19 +255,32 @@ export async function finalizeSyncJobIfCategorizationCompleted(userId: string) {
 }
 
 export async function finalizeSyncJobAsCategorizationError(
-  userId: string,
-  reason: CategorizationFailureReason,
-  remainingCount: number
+  {
+    userId,
+    jobId,
+    syncRunId,
+    reason,
+    remainingCount,
+  }: {
+    userId: string;
+    jobId?: string;
+    syncRunId?: string;
+    reason: CategorizationFailureReason;
+    remainingCount: number;
+  }
 ) {
+  if (!jobId || !syncRunId) {
+    return false;
+  }
+
   try {
-    const dedupeKey = `${userId}:sync`;
     for (
       let attempt = 1;
       attempt <= MAX_SYNC_JOB_FINALIZATION_ATTEMPTS;
       attempt += 1
     ) {
       const syncJob = await prisma.syncJob.findUnique({
-        where: { dedupeKey },
+        where: { id: jobId },
         select: {
           id: true,
           status: true,
@@ -256,6 +291,10 @@ export async function finalizeSyncJobAsCategorizationError(
       });
 
       if (!syncJob || syncJob.step !== "categorization-enqueued") {
+        return false;
+      }
+      const currentRunId = normalizeSyncJobMeta(syncJob.meta).syncRunId;
+      if (currentRunId !== syncRunId) {
         return false;
       }
       if (syncJob.status === "ERROR" || syncJob.status === "CANCELED") {
@@ -278,7 +317,6 @@ export async function finalizeSyncJobAsCategorizationError(
           finishedAt: new Date(),
           meta: {
             ...currentMeta,
-            categorizationRetriesExhausted: reason === "retries_exhausted",
             categorizationFailureReason: reason,
             categorizationFailedAt: new Date().toISOString(),
             categorizationRemainingAfterRetries: remainingCount,
@@ -325,7 +363,7 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
   },
   { event: "transaction/categorize.requested" },
   async ({ event, step }) => {
-    const { userId, cursorId, pageCount } =
+    const { userId, jobId, syncRunId, cursorId, pageCount } =
       event.data as CategorizeRequestedPayload;
     const currentPage = getFanoutPageCount(pageCount);
 
@@ -360,7 +398,11 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
 
       if (fanoutPlan.enqueuedCount === 0) {
         await step.run("finalize-sync-success", async () => {
-          await finalizeSyncJobIfCategorizationCompleted(userId);
+          await finalizeSyncJobIfCategorizationCompleted({
+            userId,
+            jobId,
+            syncRunId,
+          });
         });
         console.log(
           `✅ Todas as transações já foram categorizadas para usuário ${userId}`
@@ -372,7 +414,7 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
         for (const chunk of fanoutPlan.chunks) {
           await inngest.send({
             name: "transaction/categorize.chunk",
-            data: { userId, transactionIds: chunk },
+            data: { userId, jobId, syncRunId, transactionIds: chunk },
           });
         }
         const fanoutMetrics = {
@@ -407,6 +449,8 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
             name: "transaction/categorize.requested",
             data: {
               userId,
+              jobId,
+              syncRunId,
               cursorId: fanoutPlan.nextCursorId,
               pageCount: currentPage,
             },
@@ -420,11 +464,13 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
           const remainingCount = await prisma.unifiedTransactions.count({
             where: getUncategorizedCategorizationWhere(userId),
           });
-          await finalizeSyncJobAsCategorizationError(
+          await finalizeSyncJobAsCategorizationError({
             userId,
-            "fanout_pagination_cap_reached",
-            remainingCount
-          );
+            jobId,
+            syncRunId,
+            reason: "fanout_pagination_cap_reached",
+            remainingCount,
+          });
         });
       }
 
@@ -710,10 +756,14 @@ export async function categorizeChunkBody(
 export async function handleChunkRetries(
   {
     userId,
+    jobId,
+    syncRunId,
     remainingIds,
     retryCount,
   }: {
     userId: string;
+    jobId?: string;
+    syncRunId?: string;
     remainingIds?: string[];
     retryCount?: number;
   },
@@ -730,6 +780,8 @@ export async function handleChunkRetries(
     await deps.sleep(`reenqueue-backoff-${nextRetry}`, `${backoffSeconds}s`);
     await deps.enqueueRemaining({
       userId,
+      ...(jobId ? { jobId } : {}),
+      ...(syncRunId ? { syncRunId } : {}),
       transactionIds: remainingIds,
       retryCount: nextRetry,
     });
@@ -762,6 +814,8 @@ export async function handleChunkRetries(
     );
     await deps.finalizeAsError({
       userId,
+      ...(jobId ? { jobId } : {}),
+      ...(syncRunId ? { syncRunId } : {}),
       reason: "retries_exhausted",
       remainingCount: remainingIds.length,
     });
@@ -780,7 +834,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   },
   { event: "transaction/categorize.chunk" },
   async ({ event, step }) => {
-    const { userId, transactionIds, retryCount } =
+    const { userId, jobId, syncRunId, transactionIds, retryCount } =
       event.data as CategorizeChunkPayload;
 
     const result = await step.run("categorize-chunk", () =>
@@ -796,7 +850,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
 
     if (result.remainingIds?.length) {
       await handleChunkRetries(
-        { userId, retryCount, remainingIds: result.remainingIds },
+        { userId, jobId, syncRunId, retryCount, remainingIds: result.remainingIds },
         {
           sleep: (label, duration) => step.sleep(label, duration),
           enqueueRemaining: payload =>
@@ -806,13 +860,21 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
                 data: payload,
               });
             }),
-          finalizeAsError: async ({ userId, reason, remainingCount }) => {
+          finalizeAsError: async ({
+            userId,
+            jobId,
+            syncRunId,
+            reason,
+            remainingCount,
+          }) => {
             await step.run("finalize-sync-error-retries", async () => {
-              await finalizeSyncJobAsCategorizationError(
+              await finalizeSyncJobAsCategorizationError({
                 userId,
+                jobId,
+                syncRunId,
                 reason,
-                remainingCount
-              );
+                remainingCount,
+              });
             });
           },
         }
@@ -820,7 +882,11 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
     }
 
     await step.run("finalize-sync-success-after-chunk", async () => {
-      await finalizeSyncJobIfCategorizationCompleted(userId);
+      await finalizeSyncJobIfCategorizationCompleted({
+        userId,
+        jobId,
+        syncRunId,
+      });
     });
 
     return result;
