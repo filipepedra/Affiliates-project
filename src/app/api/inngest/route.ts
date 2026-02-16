@@ -4,11 +4,16 @@ import { inngest } from "@/inngest/client";
 import {
   categorizeUncategorizedTransactionsFanout,
   categorizeUncategorizedTransactions,
+  dailyOpenFinanceSync,
   syncUser,
 } from "@/inngest/functions";
 
 // Fluid Compute allows longer execution time for Inngest handlers
 export const maxDuration = 300;
+
+const isProductionDeployment =
+  process.env.VERCEL_ENV === "production" ||
+  (process.env.VERCEL_ENV === undefined && process.env.NODE_ENV === "production");
 
 const handlers = serve({
   client: inngest,
@@ -16,6 +21,7 @@ const handlers = serve({
     categorizeUncategorizedTransactionsFanout,
     categorizeUncategorizedTransactions,
     syncUser,
+    ...(isProductionDeployment ? [dailyOpenFinanceSync] : []),
   ],
 });
 

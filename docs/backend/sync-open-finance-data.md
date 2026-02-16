@@ -13,11 +13,13 @@ This document explains, step by step, how the Open Finance data sync system work
       H1["POST /api/open-finance/sync<br>trigger=CLIENT"]
     end
 
-    subgraph Cron["2) Cron job diário"]
-      C1["GET /api/cron/sync-open-finance<br>(CRON_SECRET)"]
-      C2["enqueueDailyOpenFinanceSync"]
-      C3{"para cada user com consent AUTHORIZED<br>trigger=CRON"}
-      C1 --> C2 --> C3
+    subgraph Cron["2) Inngest scheduler diário (produção)"]
+      C1["Inngest cron<br>`0 7 * * *` (UTC)"]
+      C2["daily-open-finance-sync"]
+      C3["markStaleSyncJobs"]
+      C4["enqueueDailyOpenFinanceSync"]
+      C5{"para cada user com consent AUTHORIZED<br>trigger=CRON"}
+      C1 --> C2 --> C3 --> C4 --> C5
     end
 
     subgraph Script["3) Script local"]
@@ -26,7 +28,7 @@ This document explains, step by step, how the Open Finance data sync system work
 
     %% Shared enqueue + event (fora dos subgraphs)
     H1 --> SJ
-    C3 --> SJ
+    C5 --> SJ
     S1 --> SJ
     SJ["enqueueSyncJob<br>dedupeKey = userId:sync<br>cria/reusa SyncJob
   PENDING<br>mode=AUTO; trigger=CLIENT/CRON/SCRIPT<br>→ publica evento"]
@@ -60,13 +62,13 @@ This document explains, step by step, how the Open Finance data sync system work
 ## Entry points (how sync is triggered)
 
 1. Home (app): `POST /api/open-finance/sync`.
-2. Daily cron: `GET /api/cron/sync-open-finance` with `CRON_SECRET`.
+2. Daily scheduler: Inngest function `daily-open-finance-sync` (production only), with cron `0 7 * * *` (07:00 UTC / 04:00 BRT).
 3. Local script: `npm run sync:user <id|email>`.
 
 All of these call `enqueueSyncJob`, which deduplicates and publishes the Inngest event.
 Important:
 
-- Cron enqueues **1 job per user** with an authorized consent.
+- The daily Inngest scheduler enqueues **1 job per user** with an authorized consent.
 - Home and Script enqueue **1 job for a single user** (the logged user or the user passed in the CLI).
 
 ## Enqueueing and SyncJob
