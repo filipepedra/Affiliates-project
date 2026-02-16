@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Next.js (App Router) + React 18 TypeScript app for Open Finance aggregation (accounts, credit cards, transactions, consents) with Prisma/PostgreSQL, Clerk auth, background processing via Inngest, and AI-powered transaction categorization. The core concept: Open Finance API is the source of truth, but rate limits require caching all data in our own database for backup display and customization.
 
-For detailed Open Finance transaction endpoint limits and usage patterns, see `docs/open-finance/open-finance-transactions.md`.
+For detailed Open Finance transaction endpoint limits and usage patterns, see `docs/backend/open-finance/open-finance-transactions.md`.
 
 ## Common Commands
 
