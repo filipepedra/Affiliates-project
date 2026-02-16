@@ -554,28 +554,29 @@ export async function categorizeChunkBody(
         transactionCount: transactionIds.length,
       },
     });
+    const baseChunkErrorContext = {
+      userId,
+      transactionCount: transactionIds.length,
+      errorName: captured.name,
+      errorMessage: captured.message,
+    };
     if (
       captured instanceof LLMCategorizationError ||
       captured.name === "LLMCategorizationError"
     ) {
       console.error(
-        `[INGGEST_CHUNK_ERROR] LLM failure while processing chunk`,
+        `[INNGEST_CHUNK_ERROR] LLM failure while processing chunk`,
         {
-          userId,
-          transactionCount: transactionIds.length,
+          ...baseChunkErrorContext,
           llmErrorReason: llmErrorReason ?? "unknown",
-          errorName: captured.name,
-          errorMessage: captured.message,
         }
       );
     } else {
       console.error(
-        `[INGGEST_CHUNK_ERROR] Unexpected failure while processing chunk`,
+        `[INNGEST_CHUNK_ERROR] Unexpected failure while processing chunk`,
         {
-          userId,
-          transactionCount: transactionIds.length,
-          errorName: captured.name,
-          errorMessage: captured.message,
+          ...baseChunkErrorContext,
+          errorStack: captured.stack,
         }
       );
     }
@@ -648,7 +649,7 @@ export async function handleChunkRetries(
       },
     });
     console.error(
-      `[INGGEST_CHUNK_RETRY_EXHAUSTED] Skipping remaining transactions after retries`,
+      `[INNGEST_CHUNK_RETRY_EXHAUSTED] Skipping remaining transactions after retries`,
       {
         userId,
         remainingCount: remainingIds.length,

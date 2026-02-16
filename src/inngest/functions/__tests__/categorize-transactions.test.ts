@@ -164,6 +164,114 @@ describe("categorize transactions helpers", () => {
     expect(mockPrisma.unifiedTransactions.updateMany).not.toHaveBeenCalled();
   });
 
+  test("categorizeChunkBody logs LLM failures with INNGEST prefix and metadata", async () => {
+    const mockPrisma = {
+      unifiedTransactions: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: "db-1", transactionId: "tx-1" }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
+      typeof categorizeTransactionsBatchType
+    >;
+    categorizeTransactionsBatch.mockResolvedValue({
+      categoryMap: new Map(),
+      stats: {
+        total: 1,
+        processed: 1,
+        skipped: 0,
+        cacheHits: 0,
+        llmCalls: 1,
+        duration: 123,
+      },
+      meta: {
+        processedTransactionIds: [],
+        timeBudgetExceeded: false,
+        failedTransactionIds: ["tx-1"],
+      },
+    });
+
+    const errorSpy = jest.spyOn(console, "error").mockImplementation();
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+
+    await expect(
+      categorizeChunkBody(
+        { userId: "user-1", transactionIds: ["tx-1"] },
+        {
+          prisma: mockPrisma as unknown as typeof prisma,
+          categorizeTransactionsBatch,
+          timeBudgetMs: 12345,
+        }
+      )
+    ).rejects.toMatchObject({
+      name: "LLMCategorizationError",
+      reason: "llm_retryable_error",
+      retryable: true,
+    });
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[INNGEST_CHUNK_ERROR] LLM failure while processing chunk",
+      expect.objectContaining({
+        userId: "user-1",
+        transactionCount: 1,
+        errorName: "LLMCategorizationError",
+        llmErrorReason: "llm_retryable_error",
+      })
+    );
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
+  });
+
+  test("categorizeChunkBody logs unexpected failures with stack and INNGEST prefix", async () => {
+    const mockPrisma = {
+      unifiedTransactions: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: "db-1", transactionId: "tx-1" }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
+      typeof categorizeTransactionsBatchType
+    >;
+    categorizeTransactionsBatch.mockRejectedValue(new Error("boom"));
+
+    const errorSpy = jest.spyOn(console, "error").mockImplementation();
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+
+    await expect(
+      categorizeChunkBody(
+        { userId: "user-1", transactionIds: ["tx-1"] },
+        {
+          prisma: mockPrisma as unknown as typeof prisma,
+          categorizeTransactionsBatch,
+          timeBudgetMs: 12345,
+        }
+      )
+    ).rejects.toThrow("boom");
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[INNGEST_CHUNK_ERROR] Unexpected failure while processing chunk",
+      expect.objectContaining({
+        userId: "user-1",
+        transactionCount: 1,
+        errorName: "Error",
+        errorMessage: "boom",
+        errorStack: expect.any(String),
+      })
+    );
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
+  });
+
   test("categorizeChunkBody keeps quota_exceeded reason for retryable LLM failures", async () => {
     const mockPrisma = {
       unifiedTransactions: {
@@ -278,6 +386,7 @@ describe("categorize transactions helpers", () => {
   test("handleChunkRetries stops enqueuing when retry budget is exhausted", async () => {
     const sleep = jest.fn();
     const enqueueRemaining = jest.fn();
+    const errorSpy = jest.spyOn(console, "error").mockImplementation();
 
     await handleChunkRetries(
       {
@@ -307,5 +416,15 @@ describe("categorize transactions helpers", () => {
         }),
       })
     );
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[INNGEST_CHUNK_RETRY_EXHAUSTED] Skipping remaining transactions after retries",
+      expect.objectContaining({
+        userId: "user-1",
+        remainingCount: 1,
+        retryCount: MAX_CHUNK_RETRIES,
+        maxRetries: MAX_CHUNK_RETRIES,
+      })
+    );
+    errorSpy.mockRestore();
   });
 });
