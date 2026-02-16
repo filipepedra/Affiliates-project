@@ -86,6 +86,80 @@ const creditCardsByConsent = await Promise.all(
 - Consent Token: `src/open-finance/openFinanceTokenManager.ts`
 - APIs using the tokens: `src/open-finance/api.ts` (consents, resources, etc.)
 
+## Consent token checks and consentId mapping
+
+### Is the consent token checked before every call?
+
+Yes. On each Open Finance API call in our code, the method calls `getToken()`, which validates whether the token is still valid and refreshes it if needed. This behavior is applied across functions in the `accountsApi` and `creditCardsApi` layers.
+
+### Which `consentId` is used to generate the consent token?
+
+- Cards (listing/initial sync): uses the `consentId` passed in the `/api/credit-card/accounts` request.
+- Card data (bills/limits/transactions): uses `creditCard.consentId` stored in the database.
+- Account transactions: uses `account.consentId` stored in the database.
+
+### `consentId`, functions, and endpoints
+
+All functions below do: `openFinanceTokenManager.getInstance(consentId).getToken()`, then call the endpoint with `Authorization: Bearer <token>`.
+
+#### `consentId` from the `Consent` table
+
+- `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Internal flow: `OpenFinanceTokenManager.getToken()` → `requestOpenFinanceToken()`
+  - Token endpoint: `POST {BASE}/api/open-keys/token`
+
+- `getAvailableResources(consentId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/resources/v3/resources`
+
+- `accountsApi.getAllAccounts(consentId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/accounts/v2/accounts`
+
+- `creditCardsApi.getAllCreditCards(consentId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/credit-cards-accounts/v2/accounts`
+
+#### `consentId` from the `Account` table
+
+- `accountsApi.getAccountById(consentId, accountId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/accounts/v2/accounts/{accountId}`
+
+- `accountsApi.getBalance(consentId, accountId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/accounts/v2/accounts/{accountId}/balances`
+
+- `accountsApi.getTransactions(consentId, accountId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/accounts/v2/accounts/{accountId}/transactions` (or the `next` URL returned by the API)
+
+- `accountsApi.getTransactionsCurrent(consentId, accountId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/accounts/v2/accounts/{accountId}/transactions-current`
+
+#### `consentId` from the `CreditCard` table
+
+- `creditCardsApi.getCreditCardById(consentId, creditCardAccountId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/credit-cards-accounts/v2/accounts/{creditCardAccountId}`
+
+- `creditCardsApi.getBills(consentId, creditCardAccountId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/credit-cards-accounts/v2/accounts/{creditCardAccountId}/bills`
+
+- `creditCardsApi.getLimits(consentId, creditCardAccountId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/credit-cards-accounts/v2/accounts/{creditCardAccountId}/limits`
+
+- `creditCardsApi.getAllTransactions(consentId, creditCardAccountId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/credit-cards-accounts/v2/accounts/{creditCardAccountId}/transactions` (or the `next` URL)
+
+- `creditCardsApi.getCurrentTransactions(consentId, creditCardAccountId)`
+  - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
+  - Endpoint: `GET {BASE}/api/open-keys/credit-cards-accounts/v2/accounts/{creditCardAccountId}/transactions-current`
+
 ## Quick tips
 
 - Forgot to pass the correct consentId? You may receive 401/403 or fetch data from the wrong consent.
