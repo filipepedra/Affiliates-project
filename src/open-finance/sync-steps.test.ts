@@ -50,7 +50,7 @@ jest.mock("@/open-finance/api", () => ({
     getAllAccounts: jest.fn(),
     getAccountById: jest.fn(),
     getTransactionsCurrent: jest.fn(),
-    getTransactions: jest.fn(),
+    getAllTransactions: jest.fn(),
   },
   creditCardsApi: {
     getAllCreditCards: jest.fn(),
@@ -411,7 +411,7 @@ describe("sync-steps transactions pagination", () => {
   });
 
   it("stops when account pagination exceeds max pages", async () => {
-    accountsApi.getTransactions.mockResolvedValue({
+    accountsApi.getAllTransactions.mockResolvedValue({
       data: [],
       links: { next: "next" },
     });
@@ -427,7 +427,7 @@ describe("sync-steps transactions pagination", () => {
     ]);
 
     expect(result.failed).toBe(1);
-    expect(accountsApi.getTransactions).toHaveBeenCalledTimes(100);
+    expect(accountsApi.getAllTransactions).toHaveBeenCalledTimes(100);
     expect(prisma.account.update).not.toHaveBeenCalled();
     expect(Sentry.captureException).toHaveBeenCalledWith(
       expect.any(Error),
@@ -452,7 +452,7 @@ describe("sync-steps transactions pagination", () => {
   });
 
   it("stops after first page when account pagination has no next link", async () => {
-    accountsApi.getTransactions.mockResolvedValueOnce({
+    accountsApi.getAllTransactions.mockResolvedValueOnce({
       data: [],
       links: {},
     });
@@ -468,7 +468,7 @@ describe("sync-steps transactions pagination", () => {
     ]);
 
     expect(result.failed).toBe(0);
-    expect(accountsApi.getTransactions).toHaveBeenCalledTimes(1);
+    expect(accountsApi.getAllTransactions).toHaveBeenCalledTimes(1);
     expect(prisma.account.update).toHaveBeenCalledTimes(1);
   });
 });

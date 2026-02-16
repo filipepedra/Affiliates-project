@@ -4,7 +4,7 @@
 
 - Next.js (App Router) + React 18 TypeScript app for Open Finance aggregation (accounts, credit cards, transactions, consents) with Prisma/PostgreSQL, Clerk auth, background jobs via Inngest, and AI-powered transaction categorization.
 - Open Finance APIs are the source of truth, but rate limits require caching data in our DB; prefer reading from DB for UI and syncing in the background when appropriate.
-- Open Finance endpoint limits and date windows live in `docs/open-finance/open-finance-transactions.md`.
+- Open Finance endpoint limits and date windows live in `docs/backend/open-finance/open-finance-transactions.md`.
 
 ## Environment Setup
 
@@ -17,7 +17,7 @@
 - `src/app` houses the Next.js route tree, server components, and layout files; keep any new pages or API helpers under the appropriate segment.
 - `src/components`, `src/hooks`, `src/contexts`, `src/lib`, and `src/open-finance` contain reusable UI, state management, utility helpers, and the Open Finance integrations respectively; mirror those folders when adding related logic.
 - `src/inngest`, `src/instrumentation.ts`, and `middleware.ts` coordinate background jobs, instrumentation, and request guards; keep long-running utilities in `scripts/` so they can be invoked with `tsx` commands.
-- Assets like Prisma schemas live under `prisma/`, while living documentation stays in `docs/` (see `docs/categorization/` and `docs/open-finance/`).
+- Assets like Prisma schemas live under `prisma/`, while living documentation stays in `docs/` (see `docs/backend/` and `docs/backend/open-finance/`).
 
 ## Architecture & Data Flow
 
@@ -151,17 +151,15 @@
 ```
 docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
-├── inngest-jobs.md                            # Inngest categorization fanout + worker flow
 ├── backend/
-│   └── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes)
-├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
-├── frontend/
-│   └── components.md                           # Frontend component docs (EmptyState, etc.)
-├── categorization/
 │   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)
-│   └── mcc-categorization.md                  # MCC categorization system (scripts, UI review, APIs, usage)
-└── open-finance/
-    ├── open-finance-transactions.md           # Transaction endpoints, date windows, quotas, and internal usage
-    ├── open-finance-tokens.md                 # Token model (system vs consent), flows, and where it lives in code
-    └── dcr-dcm-notes.md                       # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
+│   ├── expense-splitting.md                   # Expense splitting backend (groups, splits, eligibility)
+│   ├── inngest-jobs.md                        # Inngest categorization fanout + worker flow
+│   ├── open-finance/
+│   │   ├── dcr-dcm-notes.md                   # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
+│   │   ├── open-finance-tokens.md             # Token model (system vs consent), flows, and where it lives in code
+│   │   └── open-finance-transactions.md       # Transaction endpoints, date windows, quotas, and internal usage
+│   └── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes)
+├── frontend/
+│   └── components.md                          # Frontend component docs (EmptyState, etc.)
 ```

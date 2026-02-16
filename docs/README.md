@@ -21,10 +21,13 @@ A banking service built on top of Open Finance APIs to centralize user financial
 ### Architecture & Refactoring
 
 - [`refactor-transaction.md`](../.agents/plans/refactor-transaction.md) - Complete plan and results of transaction categorization refactoring
-- [`categorization-architecture.md`](./categorization/categorization-architecture.md) - Detailed architecture documentation for the categorization system
-- [`expense-splitting.md`](./expense-splitting.md) - Backend design for expense splitting with groups and transaction splits
+- [`backend/categorization-architecture.md`](./backend/categorization-architecture.md) - Detailed architecture documentation for the categorization system
+- [`backend/expense-splitting.md`](./backend/expense-splitting.md) - Backend design for expense splitting with groups and transaction splits
 - [`backend/sync-open-finance-data.md`](./backend/sync-open-finance-data.md) - Open Finance sync pipeline (jobs, steps, progress, modes)
-- [`inngest-jobs.md`](./inngest-jobs.md) - Inngest categorization fanout + chunk worker flow
+- [`backend/inngest-jobs.md`](./backend/inngest-jobs.md) - Inngest categorization fanout + chunk worker flow
+- [`backend/open-finance/open-finance-transactions.md`](./backend/open-finance/open-finance-transactions.md) - Open Finance transactions endpoint limits, windows, and quotas
+- [`backend/open-finance/open-finance-tokens.md`](./backend/open-finance/open-finance-tokens.md) - Open Finance token model and flows
+- [`backend/open-finance/dcr-dcm-notes.md`](./backend/open-finance/dcr-dcm-notes.md) - DCR/DCM notes and ERRO_FLUXO_DCM handling
 
 ### Frontend
 
@@ -120,7 +123,7 @@ const classifier = await accountClassifier(identifier.summary, creditDebitType);
 
 When working with the categorization system:
 
-1. Follow the architecture documented in `categorization/categorization-architecture.md`
+1. Follow the architecture documented in `backend/categorization-architecture.md`
 2. Maintain the separation between client and server-side code
 3. Use the universal `callLLM()` function for LLM interactions
 4. Keep categorization logic in the appropriate module files
@@ -129,5 +132,5 @@ When working with the categorization system:
 
 For questions about the categorization system or architecture, refer to:
 
-- [`categorization-architecture.md`](./categorization/categorization-architecture.md)
+- [`backend/categorization-architecture.md`](./backend/categorization-architecture.md)
 - [`refactor-transaction.md`](../.agents/plans/refactor-transaction.md)

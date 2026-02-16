@@ -222,7 +222,7 @@ describe("Open Finance API", () => {
           data: { data: mockTransactions, links: {} },
         });
 
-        const result = await accountsApi.getTransactions(
+        const result = await accountsApi.getAllTransactions(
           mockConsentId,
           mockAccountId
         );

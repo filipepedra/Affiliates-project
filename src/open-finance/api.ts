@@ -358,7 +358,7 @@ export const accountsApi = {
       throw error;
     }
   },
-  getTransactions: async (
+  getAllTransactions: async (
     consentId: string,
     accountId: string,
     searchParams?: URLSearchParams,
@@ -383,7 +383,7 @@ export const accountsApi = {
       );
       return data;
     } catch (error) {
-      logOpenFinanceError("accountsApi.getTransactions", error);
+      logOpenFinanceError("accountsApi.getAllTransactions", error);
       throw error;
     }
   },
@@ -716,9 +716,9 @@ export class OpenFinanceApiClient {
     );
   }
 
-  async getTransactions(accountId: string, searchParams?: URLSearchParams) {
+  async getAllTransactions(accountId: string, searchParams?: URLSearchParams) {
     return this.withTokenCleanup(() =>
-      accountsApi.getTransactions(this.consentId, accountId, searchParams)
+      accountsApi.getAllTransactions(this.consentId, accountId, searchParams)
     );
   }
 }
