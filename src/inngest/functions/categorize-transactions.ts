@@ -295,21 +295,19 @@ export async function finalizeSyncJobIfCategorizationCompleted({
   return false;
 }
 
-export async function finalizeSyncJobAsCategorizationError(
-  {
-    userId,
-    jobId,
-    syncRunId,
-    reason,
-    remainingCount,
-  }: {
-    userId: string;
-    jobId?: string;
-    syncRunId?: string;
-    reason: CategorizationFailureReason;
-    remainingCount: number;
-  }
-) {
+export async function finalizeSyncJobAsCategorizationError({
+  userId,
+  jobId,
+  syncRunId,
+  reason,
+  remainingCount,
+}: {
+  userId: string;
+  jobId?: string;
+  syncRunId?: string;
+  reason: CategorizationFailureReason;
+  remainingCount: number;
+}) {
   if (!jobId || !syncRunId) {
     Sentry.captureMessage("categorization error finalization skipped", {
       level: SENTRY_LEVEL_BY_SEVERITY.warning,
@@ -897,7 +895,13 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
 
     if (result.remainingIds?.length) {
       await handleChunkRetries(
-        { userId, jobId, syncRunId, retryCount, remainingIds: result.remainingIds },
+        {
+          userId,
+          jobId,
+          syncRunId,
+          retryCount,
+          remainingIds: result.remainingIds,
+        },
         {
           sleep: (label, duration) => step.sleep(label, duration),
           enqueueRemaining: payload =>

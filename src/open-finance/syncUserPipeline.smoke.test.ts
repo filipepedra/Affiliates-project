@@ -7,7 +7,9 @@ jest.mock("@/lib/prisma", () => {
   const account = { findMany: jest.fn() };
   const creditCard = { findMany: jest.fn() };
   const unifiedTransactions = { count: jest.fn() };
-  return { prisma: { syncJob, user, account, creditCard, unifiedTransactions } };
+  return {
+    prisma: { syncJob, user, account, creditCard, unifiedTransactions },
+  };
 });
 const { prisma } = jest.requireMock("@/lib/prisma");
 

@@ -431,18 +431,18 @@ export async function syncUserPipeline({
     jobId,
     "categorization-enqueued",
     async () => {
-    const categorizationTotal = await prisma.unifiedTransactions.count({
-      where: getUncategorizedTransactionsWhere(userId),
-    });
+      const categorizationTotal = await prisma.unifiedTransactions.count({
+        where: getUncategorizedTransactionsWhere(userId),
+      });
 
-    await updateJob(jobId, {
-      meta: { categorizationTotal },
-    });
+      await updateJob(jobId, {
+        meta: { categorizationTotal },
+      });
 
-    await inngest.send({
-      name: "transaction/categorize.requested",
-      data: { userId, jobId, syncRunId },
-    });
+      await inngest.send({
+        name: "transaction/categorize.requested",
+        data: { userId, jobId, syncRunId },
+      });
     }
   );
 
