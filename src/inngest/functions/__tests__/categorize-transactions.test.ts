@@ -551,4 +551,31 @@ describe("categorize transactions helpers", () => {
     expect(finalized).toBe(false);
     expect(prisma.syncJob.updateMany).not.toHaveBeenCalled();
   });
+
+  test("finalization logs warning when identifiers are missing", async () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+
+    const finalized = await finalizeSyncJobAsCategorizationError({
+      userId: "user-4",
+      reason: "retries_exhausted",
+      remainingCount: 2,
+    });
+
+    expect(finalized).toBe(false);
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      "categorization error finalization skipped",
+      expect.objectContaining({
+        level: "warning",
+        extra: expect.objectContaining({
+          userId: "user-4",
+          jobId: null,
+          syncRunId: null,
+        }),
+      })
+    );
+    expect(warnSpy).toHaveBeenCalledWith(
+      "Skipping sync job ERROR finalization for user user-4: missing jobId or syncRunId."
+    );
+    warnSpy.mockRestore();
+  });
 });

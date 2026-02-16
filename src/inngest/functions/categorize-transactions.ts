@@ -164,11 +164,44 @@ type CategorizationFailureReason =
   | "retries_exhausted"
   | "fanout_pagination_cap_reached";
 
-function normalizeSyncJobMeta(meta: unknown): Record<string, unknown> {
+type SyncJobMetaLike = Record<string, unknown> & {
+  syncRunId?: string;
+  categorizationFailureReason?: CategorizationFailureReason;
+  categorizationFailedAt?: string;
+  categorizationRemainingAfterRetries?: number;
+};
+
+type CategorizationFailureMeta = Pick<
+  SyncJobMetaLike,
+  | "categorizationFailureReason"
+  | "categorizationFailedAt"
+  | "categorizationRemainingAfterRetries"
+>;
+
+function normalizeSyncJobMeta(meta: unknown): SyncJobMetaLike {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
     return {};
   }
-  return meta as Record<string, unknown>;
+  return meta as SyncJobMetaLike;
+}
+
+function readSyncRunId(meta: unknown): string | null {
+  const raw = normalizeSyncJobMeta(meta).syncRunId;
+  return typeof raw === "string" && raw.length > 0 ? raw : null;
+}
+
+function buildCategorizationFailureMeta({
+  reason,
+  remainingCount,
+}: {
+  reason: CategorizationFailureReason;
+  remainingCount: number;
+}): CategorizationFailureMeta {
+  return {
+    categorizationFailureReason: reason,
+    categorizationFailedAt: new Date().toISOString(),
+    categorizationRemainingAfterRetries: remainingCount,
+  };
 }
 
 export async function finalizeSyncJobIfCategorizationCompleted({
@@ -181,6 +214,14 @@ export async function finalizeSyncJobIfCategorizationCompleted({
   syncRunId?: string;
 }) {
   if (!jobId || !syncRunId) {
+    Sentry.captureMessage("categorization success finalization skipped", {
+      level: SENTRY_LEVEL_BY_SEVERITY.warning,
+      tags: { "categorization.scope": "finalize-success" },
+      extra: { userId, jobId: jobId ?? null, syncRunId: syncRunId ?? null },
+    });
+    console.warn(
+      `Skipping sync job SUCCESS finalization for user ${userId}: missing jobId or syncRunId.`
+    );
     return false;
   }
 
@@ -209,7 +250,7 @@ export async function finalizeSyncJobIfCategorizationCompleted({
       if (!syncJob || syncJob.step !== "categorization-enqueued") {
         return false;
       }
-      const currentRunId = normalizeSyncJobMeta(syncJob.meta).syncRunId;
+      const currentRunId = readSyncRunId(syncJob.meta);
       if (currentRunId !== syncRunId) {
         return false;
       }
@@ -270,6 +311,14 @@ export async function finalizeSyncJobAsCategorizationError(
   }
 ) {
   if (!jobId || !syncRunId) {
+    Sentry.captureMessage("categorization error finalization skipped", {
+      level: SENTRY_LEVEL_BY_SEVERITY.warning,
+      tags: { "categorization.scope": "finalize-error" },
+      extra: { userId, jobId: jobId ?? null, syncRunId: syncRunId ?? null },
+    });
+    console.warn(
+      `Skipping sync job ERROR finalization for user ${userId}: missing jobId or syncRunId.`
+    );
     return false;
   }
 
@@ -293,7 +342,7 @@ export async function finalizeSyncJobAsCategorizationError(
       if (!syncJob || syncJob.step !== "categorization-enqueued") {
         return false;
       }
-      const currentRunId = normalizeSyncJobMeta(syncJob.meta).syncRunId;
+      const currentRunId = readSyncRunId(syncJob.meta);
       if (currentRunId !== syncRunId) {
         return false;
       }
@@ -317,9 +366,7 @@ export async function finalizeSyncJobAsCategorizationError(
           finishedAt: new Date(),
           meta: {
             ...currentMeta,
-            categorizationFailureReason: reason,
-            categorizationFailedAt: new Date().toISOString(),
-            categorizationRemainingAfterRetries: remainingCount,
+            ...buildCategorizationFailureMeta({ reason, remainingCount }),
           },
         },
       });
