@@ -24,8 +24,15 @@ describe("Inngest route registration gate", () => {
   const originalEnv = process.env;
   let warnSpy: jest.SpyInstance;
 
+  async function importRouteInIsolation() {
+    let routeModule: unknown;
+    await jest.isolateModulesAsync(async () => {
+      routeModule = await import("./route");
+    });
+    return routeModule;
+  }
+
   beforeEach(() => {
-    jest.resetModules();
     jest.clearAllMocks();
     process.env = { ...originalEnv };
     warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
@@ -46,7 +53,7 @@ describe("Inngest route registration gate", () => {
     process.env.VERCEL_ENV = "production";
     process.env.NODE_ENV = "production";
 
-    await import("./route");
+    await importRouteInIsolation();
 
     expect(mockServe).toHaveBeenCalledTimes(1);
     const functions = mockServe.mock.calls[0][0].functions as Array<{
@@ -56,11 +63,31 @@ describe("Inngest route registration gate", () => {
     expect(console.warn).not.toHaveBeenCalled();
   });
 
+  it("skips daily scheduler and warns for local production builds", async () => {
+    process.env.VERCEL_ENV = undefined;
+    process.env.NODE_ENV = "production";
+
+    await importRouteInIsolation();
+
+    expect(mockServe).toHaveBeenCalledTimes(1);
+    const functions = mockServe.mock.calls[0][0].functions as Array<{
+      id: string;
+    }>;
+    expect(functions).not.toContain(mockDailySync);
+    expect(console.warn).toHaveBeenCalledWith(
+      "[inngest] daily-open-finance-sync schedule not registered for this deployment",
+      expect.objectContaining({
+        vercelEnv: "undefined",
+        nodeEnv: "production",
+      })
+    );
+  });
+
   it("skips daily scheduler and warns when VERCEL_ENV is not production", async () => {
     process.env.VERCEL_ENV = "preview";
     process.env.NODE_ENV = "production";
 
-    await import("./route");
+    await importRouteInIsolation();
 
     expect(mockServe).toHaveBeenCalledTimes(1);
     const functions = mockServe.mock.calls[0][0].functions as Array<{
@@ -74,5 +101,19 @@ describe("Inngest route registration gate", () => {
         nodeEnv: "production",
       })
     );
+  });
+
+  it("registers daily scheduler when explicitly forced", async () => {
+    process.env.VERCEL_ENV = "preview";
+    process.env.INNGEST_ENABLE_DAILY_SYNC = "true";
+
+    await importRouteInIsolation();
+
+    expect(mockServe).toHaveBeenCalledTimes(1);
+    const functions = mockServe.mock.calls[0][0].functions as Array<{
+      id: string;
+    }>;
+    expect(functions).toContain(mockDailySync);
+    expect(console.warn).not.toHaveBeenCalled();
   });
 });

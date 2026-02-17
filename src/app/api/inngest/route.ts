@@ -7,23 +7,24 @@ import {
   dailyOpenFinanceSync,
   syncUser,
 } from "@/inngest/functions";
+import { evaluateDailyOpenFinanceSyncGate } from "./daily-sync-gate";
 
 // Fluid Compute allows longer execution time for Inngest handlers
 export const maxDuration = 300;
 
-const isProductionDeployment =
-  process.env.VERCEL_ENV === "production" ||
-  (process.env.VERCEL_ENV === undefined &&
-    process.env.NODE_ENV === "production");
+const dailySyncGate = evaluateDailyOpenFinanceSyncGate({
+  vercelEnv: process.env.VERCEL_ENV,
+  forceEnableDailySync: process.env.INNGEST_ENABLE_DAILY_SYNC,
+});
 
-if (!isProductionDeployment) {
+if (!dailySyncGate.enabled) {
   console.warn(
     "[inngest] daily-open-finance-sync schedule not registered for this deployment",
     {
       vercelEnv: process.env.VERCEL_ENV ?? "undefined",
       nodeEnv: process.env.NODE_ENV ?? "undefined",
-      reason:
-        "daily scheduler is enabled only when VERCEL_ENV=production or when VERCEL_ENV is undefined and NODE_ENV=production",
+      forcedDailySync: process.env.INNGEST_ENABLE_DAILY_SYNC ?? "undefined",
+      reason: dailySyncGate.reason,
     }
   );
 }
@@ -34,7 +35,7 @@ const handlers = serve({
     categorizeUncategorizedTransactionsFanout,
     categorizeUncategorizedTransactions,
     syncUser,
-    ...(isProductionDeployment ? [dailyOpenFinanceSync] : []),
+    ...(dailySyncGate.enabled ? [dailyOpenFinanceSync] : []),
   ],
 });
 

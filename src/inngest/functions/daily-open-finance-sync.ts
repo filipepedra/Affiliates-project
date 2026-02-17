@@ -161,6 +161,7 @@ export const dailyOpenFinanceSync = inngest.createFunction(
   {
     id: "daily-open-finance-sync",
     name: "Daily Open Finance Sync",
+    // Two retries cover transient DB/Open Finance outages while limiting duplicate enqueue pressure.
     retries: 2,
   },
   { cron: "0 7 * * *" },
