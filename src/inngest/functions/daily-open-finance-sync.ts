@@ -93,7 +93,19 @@ export async function runDailyOpenFinanceSync(
   captureInngestHeartbeat(deps, { status: "started" });
 
   try {
-    await deps.markStaleSyncJobs();
+    try {
+      await deps.markStaleSyncJobs();
+    } catch (error) {
+      SyncTelemetry.captureStepError(
+        "inngest-daily-open-finance-sync-mark-stale-failed",
+        error,
+        {
+          functionId: "daily-open-finance-sync",
+          step: "markStaleSyncJobs",
+        },
+        "non-fatal"
+      );
+    }
 
     const summary = await deps.enqueueDailyOpenFinanceSync();
     summaryForMetrics = summary;
@@ -103,25 +115,30 @@ export async function runDailyOpenFinanceSync(
       throw new Error(summary.message ?? "Daily sync enqueue failed.");
     }
 
+    const finishedAt = deps.now();
+    const durationMs = finishedAt - startedAt;
+
     captureInngestHeartbeat(deps, {
       status: "completed",
-      durationMs: deps.now() - startedAt,
+      durationMs,
       ...metrics,
     });
 
     return {
       summary,
       metrics,
-      durationMs: deps.now() - startedAt,
+      durationMs,
     };
   } catch (error) {
     const metrics = summaryForMetrics
       ? getSummaryMetrics(summaryForMetrics)
       : undefined;
+    const failedAt = deps.now();
+    const durationMs = failedAt - startedAt;
 
     captureInngestHeartbeat(deps, {
       status: "failed",
-      durationMs: deps.now() - startedAt,
+      durationMs,
       usersAttempted: metrics?.usersAttempted,
       usersSucceeded: metrics?.usersSucceeded,
       usersFailed: metrics?.usersFailed,

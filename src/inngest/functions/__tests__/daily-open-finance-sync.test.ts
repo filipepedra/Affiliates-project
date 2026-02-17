@@ -32,9 +32,10 @@ const mockedEnqueueDailyOpenFinanceSync =
 const mockedCaptureMessage = Sentry.captureMessage as jest.MockedFunction<
   typeof Sentry.captureMessage
 >;
-const mockedCaptureStepError = SyncTelemetry.captureStepError as jest.MockedFunction<
-  typeof SyncTelemetry.captureStepError
->;
+const mockedCaptureStepError =
+  SyncTelemetry.captureStepError as jest.MockedFunction<
+    typeof SyncTelemetry.captureStepError
+  >;
 
 const completedSummary: SyncSummary = {
   status: "completed",
@@ -76,7 +77,7 @@ describe("daily-open-finance-sync", () => {
       usersSucceeded: 1,
       usersFailed: 1,
     });
-    expect(result.durationMs).toBe(200);
+    expect(result.durationMs).toBe(100);
     expect(mockedCaptureMessage).toHaveBeenNthCalledWith(
       1,
       "inngest.sync-open-finance.started",
@@ -130,9 +131,31 @@ describe("daily-open-finance-sync", () => {
     );
   });
 
-  it("propagates unexpected step errors and records telemetry", async () => {
-    const stepError = new Error("mark stale failed");
-    mockedMarkStaleSyncJobs.mockRejectedValue(stepError);
+  it("continues enqueue when markStaleSyncJobs fails and records non-fatal telemetry", async () => {
+    const staleError = new Error("mark stale failed");
+    mockedMarkStaleSyncJobs.mockRejectedValue(staleError);
+    mockedEnqueueDailyOpenFinanceSync.mockResolvedValue(completedSummary);
+
+    const result = await runDailyOpenFinanceSync({
+      markStaleSyncJobs: mockedMarkStaleSyncJobs,
+      enqueueDailyOpenFinanceSync: mockedEnqueueDailyOpenFinanceSync,
+      captureMessage: mockedCaptureMessage,
+      now: Date.now,
+    });
+
+    expect(mockedEnqueueDailyOpenFinanceSync).toHaveBeenCalledTimes(1);
+    expect(result.summary).toEqual(completedSummary);
+    expect(mockedCaptureStepError).toHaveBeenCalledWith(
+      "inngest-daily-open-finance-sync-mark-stale-failed",
+      staleError,
+      { functionId: "daily-open-finance-sync", step: "markStaleSyncJobs" },
+      "non-fatal"
+    );
+  });
+
+  it("propagates enqueue errors and records fatal telemetry", async () => {
+    const enqueueError = new Error("enqueue failed");
+    mockedEnqueueDailyOpenFinanceSync.mockRejectedValue(enqueueError);
 
     await expect(
       runDailyOpenFinanceSync({
@@ -141,21 +164,20 @@ describe("daily-open-finance-sync", () => {
         captureMessage: mockedCaptureMessage,
         now: Date.now,
       })
-    ).rejects.toThrow("mark stale failed");
+    ).rejects.toThrow("enqueue failed");
 
-    expect(mockedEnqueueDailyOpenFinanceSync).not.toHaveBeenCalled();
     expect(mockedCaptureMessage).toHaveBeenCalledWith(
       "inngest.sync-open-finance.failed",
       expect.objectContaining({
         level: "error",
         extra: expect.objectContaining({
-          errorMessage: "mark stale failed",
+          errorMessage: "enqueue failed",
         }),
       })
     );
     expect(mockedCaptureStepError).toHaveBeenCalledWith(
       "inngest-daily-open-finance-sync-failed",
-      stepError,
+      enqueueError,
       { functionId: "daily-open-finance-sync" },
       "fatal"
     );
