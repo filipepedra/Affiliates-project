@@ -50,8 +50,11 @@ describe("Inngest route registration gate", () => {
   });
 
   it("registers daily scheduler when VERCEL_ENV is production", async () => {
-    process.env.VERCEL_ENV = "production";
-    process.env.NODE_ENV = "production";
+    process.env = {
+      ...process.env,
+      VERCEL_ENV: "production",
+      NODE_ENV: "production",
+    };
 
     await importRouteInIsolation();
 
@@ -64,8 +67,11 @@ describe("Inngest route registration gate", () => {
   });
 
   it("skips daily scheduler and warns for local production builds", async () => {
-    process.env.VERCEL_ENV = undefined;
-    process.env.NODE_ENV = "production";
+    process.env = {
+      ...process.env,
+      VERCEL_ENV: undefined,
+      NODE_ENV: "production",
+    };
 
     await importRouteInIsolation();
 
@@ -84,8 +90,11 @@ describe("Inngest route registration gate", () => {
   });
 
   it("skips daily scheduler and warns when VERCEL_ENV is not production", async () => {
-    process.env.VERCEL_ENV = "preview";
-    process.env.NODE_ENV = "production";
+    process.env = {
+      ...process.env,
+      VERCEL_ENV: "preview",
+      NODE_ENV: "production",
+    };
 
     await importRouteInIsolation();
 
@@ -104,8 +113,11 @@ describe("Inngest route registration gate", () => {
   });
 
   it("registers daily scheduler when explicitly forced", async () => {
-    process.env.VERCEL_ENV = "preview";
-    process.env.INNGEST_ENABLE_DAILY_SYNC = "true";
+    process.env = {
+      ...process.env,
+      VERCEL_ENV: "preview",
+      INNGEST_ENABLE_DAILY_SYNC: "true",
+    };
 
     await importRouteInIsolation();
 
