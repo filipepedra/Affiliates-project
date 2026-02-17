@@ -58,10 +58,10 @@ For each selected item:
 ### 5. Report
 
 Return a compact execution summary with:
-- applied indices
-- files changed
-- validations executed and results
-- any skipped item with reason
+- Applied indices
+- Files changed
+- Validations executed and results
+- Any skipped item with reason
 
 ## Execution Rules
 
