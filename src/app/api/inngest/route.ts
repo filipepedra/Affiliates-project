@@ -13,7 +13,20 @@ export const maxDuration = 300;
 
 const isProductionDeployment =
   process.env.VERCEL_ENV === "production" ||
-  (process.env.VERCEL_ENV === undefined && process.env.NODE_ENV === "production");
+  (process.env.VERCEL_ENV === undefined &&
+    process.env.NODE_ENV === "production");
+
+if (!isProductionDeployment) {
+  console.warn(
+    "[inngest] daily-open-finance-sync schedule not registered for this deployment",
+    {
+      vercelEnv: process.env.VERCEL_ENV ?? "undefined",
+      nodeEnv: process.env.NODE_ENV ?? "undefined",
+      reason:
+        "daily scheduler is enabled only when VERCEL_ENV=production or when VERCEL_ENV is undefined and NODE_ENV=production",
+    }
+  );
+}
 
 const handlers = serve({
   client: inngest,

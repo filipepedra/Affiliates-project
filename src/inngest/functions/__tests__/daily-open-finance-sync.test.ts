@@ -36,6 +36,7 @@ const mockedCaptureStepError =
   SyncTelemetry.captureStepError as jest.MockedFunction<
     typeof SyncTelemetry.captureStepError
   >;
+let warnSpy: jest.SpyInstance;
 
 const completedSummary: SyncSummary = {
   status: "completed",
@@ -45,17 +46,21 @@ const completedSummary: SyncSummary = {
     { userId: "u1", userName: "User 1", success: true, jobId: "job-1" },
     { userId: "u2", userName: "User 2", success: false, error: "failed" },
   ],
-  usersWithNewTransactions: [],
 };
 
 describe("daily-open-finance-sync", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     mockedMarkStaleSyncJobs.mockResolvedValue({
       updated: 0,
       staleSince: new Date("2026-01-01T00:00:00.000Z"),
       stalePendingSince: new Date("2026-01-01T00:00:00.000Z"),
     });
+  });
+
+  afterEach(() => {
+    warnSpy.mockRestore();
   });
 
   it("runs markStaleSyncJobs and enqueueDailyOpenFinanceSync and returns metrics on success", async () => {
@@ -150,6 +155,10 @@ describe("daily-open-finance-sync", () => {
       staleError,
       { functionId: "daily-open-finance-sync", step: "markStaleSyncJobs" },
       "non-fatal"
+    );
+    expect(console.warn).toHaveBeenCalledWith(
+      "⚠️ Failed to mark stale sync jobs:",
+      staleError
     );
   });
 

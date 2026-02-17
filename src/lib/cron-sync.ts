@@ -17,7 +17,6 @@ export interface SyncSummary {
   duration: string;
   results: SyncResult[];
   message?: string;
-  usersWithNewTransactions: string[];
 }
 
 export interface UnifiedTransactionsSyncSummary {
@@ -154,7 +153,6 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
       duration: `${Date.now() - startTime}ms`,
       results: syncResults,
       message: "Jobs enqueued",
-      usersWithNewTransactions: [],
     };
   } catch (error) {
     console.error(
@@ -172,7 +170,6 @@ export async function enqueueDailyOpenFinanceSync(): Promise<SyncSummary> {
       duration: `${Date.now() - startTime}ms`,
       results: syncResults,
       message: error instanceof Error ? error.message : "Unknown error",
-      usersWithNewTransactions: [],
     };
   }
 }

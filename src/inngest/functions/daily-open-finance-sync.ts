@@ -105,6 +105,7 @@ export async function runDailyOpenFinanceSync(
         },
         "non-fatal"
       );
+      console.warn("⚠️ Failed to mark stale sync jobs:", error);
     }
 
     const summary = await deps.enqueueDailyOpenFinanceSync();

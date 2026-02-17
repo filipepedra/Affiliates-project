@@ -54,7 +54,6 @@ describe("POST /api/cron/sync-open-finance-manual", () => {
         { userId: "user-1", userName: "User 1", success: true, jobId: "job-1" },
         { userId: "user-2", userName: "User 2", success: true, jobId: "job-2" },
       ],
-      usersWithNewTransactions: [],
     });
     syncUnifiedTransactionsForUsers.mockResolvedValue({
       usersProcessed: 2,
