@@ -29,6 +29,9 @@ Functions are registered in `src/app/api/inngest/route.ts`:
 - **Open Finance Sync User**  
   User sync function (not detailed here) that triggers the initial event in some flows.
 
+- **Daily Open Finance Sync**  
+  Scheduled function with `cron: "0 7 * * *"` (UTC), enabled only in production registration. It runs `markStaleSyncJobs()` and `enqueueDailyOpenFinanceSync()` to enqueue one `SyncJob` per user with authorized consent (`trigger=CRON`).
+
 ## Events and Triggers
 
 Events used in the flow:

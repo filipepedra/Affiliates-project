@@ -4,11 +4,30 @@ import { inngest } from "@/inngest/client";
 import {
   categorizeUncategorizedTransactionsFanout,
   categorizeUncategorizedTransactions,
+  dailyOpenFinanceSync,
   syncUser,
 } from "@/inngest/functions";
+import { evaluateDailyOpenFinanceSyncGate } from "./daily-sync-gate";
 
 // Fluid Compute allows longer execution time for Inngest handlers
 export const maxDuration = 300;
+
+const dailySyncGate = evaluateDailyOpenFinanceSyncGate({
+  vercelEnv: process.env.VERCEL_ENV,
+  forceEnableDailySync: process.env.INNGEST_ENABLE_DAILY_SYNC,
+});
+
+if (!dailySyncGate.enabled) {
+  console.warn(
+    "[inngest] daily-open-finance-sync schedule not registered for this deployment",
+    {
+      vercelEnv: process.env.VERCEL_ENV ?? "undefined",
+      nodeEnv: process.env.NODE_ENV ?? "undefined",
+      forcedDailySync: process.env.INNGEST_ENABLE_DAILY_SYNC ?? "undefined",
+      reason: dailySyncGate.reason,
+    }
+  );
+}
 
 const handlers = serve({
   client: inngest,
@@ -16,6 +35,7 @@ const handlers = serve({
     categorizeUncategorizedTransactionsFanout,
     categorizeUncategorizedTransactions,
     syncUser,
+    ...(dailySyncGate.enabled ? [dailyOpenFinanceSync] : []),
   ],
 });
 
