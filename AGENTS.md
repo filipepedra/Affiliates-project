@@ -134,7 +134,7 @@
 
 # Documentation
 
-## Acessing external documentation
+## Accessing external documentation
 
 - To check Open Finance documentation use https://openfinancebrasil.atlassian.net/wiki/spaces/OF/overview
 
@@ -142,9 +142,16 @@
 
 - Documentation entrypoint: `docs/README.md`.
 - Keep new architecture notes in `docs/` under the appropriate subfolder
-- Update `docs/README.md` when introducing new subsystems.
-- Update this file (`AGENTS.md`) when creating new documentation.
+- Update Documentation map in this file (`AGENTS.md`) when creating new documentation.
 - Use $doc-create to create the documentation.
+
+## Keeping documentation updated
+
+- Documentation must reflect the current codebase behavior at all times.
+- Every time you implement code changes, perform a documentation impact check before finishing the task.
+- Update existing docs when behavior, architecture, APIs, data flow, jobs, environment requirements, or operational commands change.
+- Create new docs when a new subsystem, flow, integration, or convention is introduced and no existing document covers it clearly.
+- If documentation is updated/created, also update `docs/README.md` index when needed and keep references consistent.
 
 ## Documentation map
 
