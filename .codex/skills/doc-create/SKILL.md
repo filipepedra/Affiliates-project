@@ -25,5 +25,5 @@ metadata:
 ## Output Rules
 - Write in a simple, didactic, and clear way
 - Always include a top-level section `## Overview` near the beginning that summarizes the document in 2–6 sentences so an AI can quickly decide if the doc contains what it needs.
-- Include a top-level section ## Diagram after ## Overview with a Mermaid diagram if helpful. Use $mermaid-diagram to create the diagram.
+- Include a top-level section ## Diagram after ## Overview with a Mermaid diagram if helpful.
 - Output only the documentation file content.

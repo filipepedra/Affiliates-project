@@ -34,22 +34,25 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 
 ### Skill list
 - `agent-browser` — Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with web pages, fill forms, take screenshots, test web applications, or extract information from web pages.
-- `ask` — (question) Ask a question and get a complete answer
-- `browser` — Use Chrome Devtools MCP to test, debug, or reproduce UI bugs in the app, including navigation, login flows, and checking console/network errors.
+- `ask` — (question) Ask a question and get a complete answer.
 - `clarify-questions` — If needed, AI ask question to clarify task requirements before implementing. Do not use automatically, only when invoked explicitly.
 - `code-quality` — Run code quality checks and fix issues. Activates when the user wants to improve code quality.
-- `commit` — Commit changes
-- `doc-create` — (filename, context) Create documentation in Markdown
+- `commit` — Commit changes.
+- `context7` — Retrieve up-to-date documentation for libraries and frameworks via Context7.
+- `doc-create` — (filename, context) Create documentation in Markdown.
 - `figma` — Implement UI from Figma designs in code. Use when the task asks to build screens or components based on Figma files, translating layout, typography, spacing, colors, variants, and motion into the project’s frontend.
+- `frontend-code` — Implement and adjust frontend code following project UI conventions.
 - `issue` — Create, edit, and fetch Github issues using the Github CLI. Use when the user asks to create Github issues for the Teller project, set title/labels, edit issue title/labels/body or fetch.
-- `mermaid-diagram` — (context) Generate or open a mermaid diagram
-- `neon` — Instructions to use Neon MCP. Trigger when working on Neon MCP tasks such as connections, commands, or environment descriptions for the Neon database.
-- `plan-execute` — Load a plan from Github Issues and execute it. Use when the user asks to execute or continue a plan stored in a Github issue.
-- `pr-comment-analysis` — (comments) Analyze PR review comments and suggest fixes
-- `pr-open` — (title) Open a pull request with a changes summary
-- `security-check` — Codebase security check
-- `spec-create` — (feature, description) Create a product specification
-- `tests-generate` — Generate tests for all files modified in the branch (relative to origin/main) and any uncommitted changes
+- `local-branch-remove` — Safely delete one or more local git branches using non-force deletion.
+- `neon` — Instructions to use Neon CLI for database tasks.
+- `plan-execute` — Execute approved implementation plans for coding agents.
+- `plan-write` — Add additional planning rules for coding agents in Plan mode.
+- `pr-comment-analysis` — (comments) Analyze PR review comments and suggest fixes.
+- `pr-comment-fix` — Apply selected fixes from the latest `pr-comment-analysis` output.
+- `pr-merge` — Merge a GitHub pull request from the current branch and clean up the remote branch.
+- `pr-open` — (title, issue) Open or update a pull request with a changes summary.
+- `rebase-main` — Rebase the current branch onto latest `main` with safe push confirmation.
+- `security-check` — Codebase security check.
 - `worktree-create` — Create a new git worktree from origin/main and prepare its environment. Trigger when the user asks to create a new worktree.
 - `worktree-list` — List git worktrees and print them as a numbered list. Trigger when the user asks to list worktrees.
 - `worktree-remove` — Remove a git worktree and delete its local branch. Trigger when the user asks to remove/delete a worktree and its branch.

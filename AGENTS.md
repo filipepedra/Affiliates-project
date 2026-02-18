@@ -91,7 +91,7 @@
 
 ## Implementation Checklist (New Pages/Routes/Flows)
 
-- Data flow: follow the canonical flow defined in `Architecture & Data Flow`.
+- Data flow: follow the canonical flow in [Architecture & Data Flow](#architecture--data-flow).
 - Errors: ensure failures are visible (captured/logged) and return safe error responses (no secrets/PII).
 - PostHog:
   - Confirm the provider/client setup is used and remains disabled in dev/localhost.
