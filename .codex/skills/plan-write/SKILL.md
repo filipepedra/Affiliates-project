@@ -1,3 +1,17 @@
+---
+name: plan-write
+description: Add additional planning rules for coding agents. Use when the agent is in Plan mode
+---
+
+## Plan Write
+
+- In Plan mode, generate the plan as described in your agent harness, additionally include all required sections from the template below.
+- Use the required headings exactly as written in the template below.
+- Do not create equivalent duplicate sections with different names.
+- If a required section is not applicable, write `N/A`.
+- Write plans in English.
+
+```md
 ## Product Analytics (optional)
 List events to be added or updated. For each event, include name and properties.
 
@@ -24,3 +38,4 @@ List automated tests to add or update (unit/integration).
 
 ## Validation and Acceptance
 Describe how to start or exercise the system and what to observe. Phrase acceptance as behavior, with specific inputs and outputs. If tests are involved, say: "run <project’s test command> and expect <N> passed; the new test <name> fails before the change and passes after".
+```
