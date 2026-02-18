@@ -30,6 +30,10 @@ Execute only the selected suggested fixes from the latest `pr-comment-analysis` 
 ### 2. Recover Analysis Context
 
 - Find the most recent `pr-comment-analysis` output in the current thread.
+- If no `pr-comment-analysis` output is found:
+  - Tell the user the analysis context is missing in this thread.
+  - Ask the user to provide the analysis output or run `$pr-comment-analysis` first.
+  - Stop and wait before making any code changes.
 - Read each item's:
   - comment title
   - analysis

@@ -19,7 +19,7 @@ Delete one or more local branches with safe deletion only.
 
 - Extract target branch names from the user message.
 - If no branch name is provided, ask which branch(es) to delete and wait.
-- Normalize separators (spaces and commas).
+- Normalize separators (spaces, commas, and newlines).
 - Deduplicate while preserving order.
 - If empty after parsing, ask for branch names and stop.
 
