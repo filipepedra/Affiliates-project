@@ -116,7 +116,6 @@
 
 - Documentation entrypoint: `docs/README.md`.
 - Keep new architecture notes in `docs/` under the appropriate subfolder
-- Update Documentation map in this file (`AGENTS.md`) when creating new documentation.
 - Use $doc-create to create the documentation.
 
 ## Keeping documentation updated
@@ -125,7 +124,7 @@
 - Every time you implement code changes, perform a documentation impact check before finishing the task.
 - Update existing docs when behavior, architecture, APIs, data flow, jobs, environment requirements, or operational commands change.
 - Create new docs when a new subsystem, flow, integration, or convention is introduced and no existing document covers it clearly.
-- If documentation is updated/created, also update `docs/README.md` index when needed and keep references consistent.
+- Keep documentation indexes synchronized when structure changes: update `docs/README.md` for new/renamed/removed docs, update the Documentation map in `AGENTS.md` for the same changes, and keep both references consistent in the same change when applicable.
 
 ## Documentation map
 
