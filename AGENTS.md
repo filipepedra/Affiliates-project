@@ -91,7 +91,7 @@
 
 ## Implementation Checklist (New Pages/Routes/Flows)
 
-- Data flow: use hooks (`src/hooks/*`) → API wrapper (`src/lib/api.ts`) → route handler (`src/app/api/*`) → serializer (`src/lib/serializers/*`).
+- Data flow: follow the canonical flow defined in `Architecture & Data Flow`.
 - Errors: ensure failures are visible (captured/logged) and return safe error responses (no secrets/PII).
 - PostHog:
   - Confirm the provider/client setup is used and remains disabled in dev/localhost.
