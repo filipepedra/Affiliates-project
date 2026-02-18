@@ -146,14 +146,6 @@ docs/
 
 - **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$pr-open`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
 
-## Plan mode
-
-- In Plan mode, generate the plan as described in your agent harness, additionally include all required sections from `.agents/instructions/PLAN_REQUIRED_SECTIONS.md`.
-- Use the required headings exactly as written in that file.
-- Do not create equivalent duplicate sections with different names.
-- If a required section is not applicable, write `N/A`.
-- Write plans in English.
-
 ## Plan execution
 
 - Suggest pragmatic improvements when they reduce risk, complexity, or ambiguity.

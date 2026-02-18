@@ -1,0 +1,4 @@
+interface:
+  display_name: "Plan Execute"
+  short_description: "Execute approved plans with testing and validation"
+  default_prompt: "Implement an approved plan, run tests in scope, and finish only when acceptance criteria are satisfied."
