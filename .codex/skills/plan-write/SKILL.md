@@ -7,10 +7,10 @@ description: Add additional planning rules for coding agents. Use when the agent
 
 ## General guidelines
 
-- In Plan mode, generate the plan as described in your agent harness, additionally include all required sections from the template below.
+- In Plan mode, generate the plan as described in your agent harness, additionally include required sections from the template below.
+- Optional sections may be omitted when not applicable.
 - Use the required headings exactly as written in the template below.
 - Do not create equivalent duplicate sections with different names.
-- If a required section is not applicable, write `N/A`.
 - Write plans in English.
 
 ## Template
