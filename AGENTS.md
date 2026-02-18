@@ -71,12 +71,6 @@
 - When adding new critical flows, ensure errors are captured with enough context (tags/extras) to debug, but avoid sending PII or sensitive financial data.
 - If you introduce custom error handling, keep the original error available for capture/logging.
 
-### Segment (Browser Analytics)
-
-- Prefer using the existing wrapper in `src/lib/analytics.ts` for page views, identification, and events.
-- Keep analytics disabled in development/localhost and enabled only in production builds (follow the existing pattern).
-- Do not scatter raw `analytics.track(...)` calls across the app; use helper functions and centralize event/property names.
-
 ### PostHog (Browser + Server Events)
 
 - Client-side PostHog should be initialized via the existing provider pattern and should remain disabled in development/localhost.
@@ -99,10 +93,6 @@
 
 - Data flow: use hooks (`src/hooks/*`) → API wrapper (`src/lib/api.ts`) → route handler (`src/app/api/*`) → serializer (`src/lib/serializers/*`).
 - Errors: ensure failures are visible (captured/logged) and return safe error responses (no secrets/PII).
-- Segment:
-  - Add `trackPageView` for meaningful navigations (where it provides value).
-  - Add `trackEvent` for key product actions (start/success/failure when applicable).
-  - Use a centralized event name/property map (avoid ad-hoc strings).
 - PostHog:
   - Confirm the provider/client setup is used and remains disabled in dev/localhost.
   - Prefer a small, consistent set of events for the new flow; avoid verbose properties.
