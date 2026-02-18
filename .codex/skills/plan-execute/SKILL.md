@@ -21,7 +21,7 @@ description: Execute approved implementation plans for coding agents. Use when t
 ### E2E tests
 - Apply E2E steps only when E2E validation is part of the plan scope.
 - Start app using npm run dev.
-- Start Inngest if needed.
+- Start Inngest when the plan includes background jobs, event-driven sync, or categorization pipelines; otherwise skip it.
 - Wait for the server to be "ready".
 - With $agent-browser, access the dev server URL at the port provided in npm run dev.
 - Run all E2E tests included in the plan.
