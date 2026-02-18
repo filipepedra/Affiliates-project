@@ -109,7 +109,8 @@
 
 ## Accessing external documentation
 
-- To check Open Finance documentation use https://openfinancebrasil.atlassian.net/wiki/spaces/OF/overview
+- To check Open Finance documentation use https://openfinancebrasil.atlassian.net/wiki/spaces/OF/overview.
+- For other external documentation, use $context7 first. If not found or insufficient, use web search and prioritize official documentation sources.
 
 ## How to document
 
