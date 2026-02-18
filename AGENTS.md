@@ -111,27 +111,6 @@
   - Avoid caching personalized/authenticated API responses by default.
   - Verify behavior in a production build if the change is cache/offline-sensitive.
 
-## Agent Interaction
-
-- **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$mermaid-diagram`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
-
-## Plans
-
-- When writing complex features or significant refactors, write an execution plan (as described in `.agents/PLANS.md`) from design to implementation.
-- Each plan must be saved as a new file in `.agents/plans/$FEATURE.md` (for example, `payments-refactor.md`), ensuring future agents can easily locate and follow all plans.
-
-## Generating frontend code
-
-- Do not edit shared “base/root” components in `src/components`. If a UI change is needed, update the **instance** of the component on the specific page/screen. Only modify the base component if the developer explicitly asks.
-- Use existing project components by default. The list lives in `src/components` and `docs/frontend/components.md`.
-- If there is no suitable project component, use **shadcn/ui** components. Only use components from other libraries if the developer explicitly asks.
-- When creating a new component, add its description to `docs/frontend/components.md` following the existing format.
-- Style using **Tailwind classes** directly in JSX/TSX (avoid ad-hoc CSS outside the project’s conventions).
-- Add PostHog events for meaningful user actions; use centralized event/property names and include necessary properties.
-- Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
-- For frontend animations, use `framer-motion` library to maintain consistency.
-- Any UI implementation must be validated using $agent-browser. Check basic responsiveness and the main flow.
-
 # Documentation
 
 ## Accessing external documentation
@@ -170,3 +149,56 @@ docs/
 ├── frontend/
 │   └── components.md                          # Frontend component docs (EmptyState, etc.)
 ```
+
+# Coding agent guidance
+
+## Skills
+
+- **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$pr-open`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
+
+## Plan mode
+
+- In Plan mode, generate the plan as described in your agent harness, additionally include all required sections from `.agents/instructions/PLAN_REQUIRED_SECTIONS.md`.
+- Use the required headings exactly as written in that file.
+- Do not create equivalent duplicate sections with different names.
+- If a required section is not applicable, write `N/A`.
+- Write plans in English.
+
+## Plan execution
+
+- Suggest pragmatic improvements when they reduce risk, complexity, or ambiguity.
+- Treat the approved plan as the source of intent and outcomes; adapt implementation details when needed and document meaningful deviations in the final report.
+- If there are Figma links in the plan, use $figma to check each detail and implement it as closely as possible.
+- If there is frontend code in the plan, follow the `## Generating frontend code` section rules.
+
+### Test, debug and fix
+
+#### Unit and integration tests
+- Run all unit and integration tests included in the plan.
+- Use logs to identify failures and fix the code.
+
+#### E2E tests
+- Apply E2E steps only when E2E validation is part of the plan scope.
+- Start app using npm run dev.
+- Start Inngest if needed.
+- Wait for the server to be "ready".
+- With $agent-browser, access the dev server URL at the port provided in npm run dev.
+- Run all E2E tests included in the plan. 
+- Use logs to identify failures and fix the code.
+- You have access to database with $neon (developer-branch) at your disposal, use if necessary.
+
+**Don't stop fixing until**
+- All relevant tests in scope pass.
+- Acceptance criteria are satisfied.
+
+## Generating frontend code
+
+- Do not edit shared “base/root” components in `src/components`. If a UI change is needed, update the **instance** of the component on the specific page/screen. Only modify the base component if the developer explicitly asks.
+- Use existing project components by default. The list lives in `src/components` and `docs/frontend/components.md`.
+- If there is no suitable project component, use **shadcn/ui** components. Only use components from other libraries if the developer explicitly asks.
+- When creating a new component, add its description to `docs/frontend/components.md` following the existing format.
+- Style using **Tailwind classes** directly in JSX/TSX (avoid ad-hoc CSS outside the project’s conventions).
+- Add PostHog events for meaningful user actions; use centralized event/property names and include necessary properties.
+- Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
+- For frontend animations, use `framer-motion` library to maintain consistency.
+- Any UI implementation must be validated using $agent-browser. Check basic responsiveness and the main flow.
