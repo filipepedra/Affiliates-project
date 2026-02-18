@@ -1,6 +1,6 @@
 ---
 name: frontend-code
-description: Implement and adjust frontend code in this repository following project UI conventions. Use when working on pages, components, or interface flows.
+description: Implement and adjust frontend code following project UI conventions. Use when working on pages, components, or interface flows.
 ---
 
 ## Frontend code

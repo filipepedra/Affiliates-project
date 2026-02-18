@@ -3,13 +3,17 @@ name: plan-write
 description: Add additional planning rules for coding agents. Use when the agent is in Plan mode
 ---
 
-## Plan Write
+# Plan Write
+
+## General guidelines
 
 - In Plan mode, generate the plan as described in your agent harness, additionally include all required sections from the template below.
 - Use the required headings exactly as written in the template below.
 - Do not create equivalent duplicate sections with different names.
 - If a required section is not applicable, write `N/A`.
 - Write plans in English.
+
+## Template
 
 ```md
 ## Product Analytics (optional)
