@@ -71,12 +71,6 @@
 - When adding new critical flows, ensure errors are captured with enough context (tags/extras) to debug, but avoid sending PII or sensitive financial data.
 - If you introduce custom error handling, keep the original error available for capture/logging.
 
-### Segment (Browser Analytics)
-
-- Prefer using the existing wrapper in `src/lib/analytics.ts` for page views, identification, and events.
-- Keep analytics disabled in development/localhost and enabled only in production builds (follow the existing pattern).
-- Do not scatter raw `analytics.track(...)` calls across the app; use helper functions and centralize event/property names.
-
 ### PostHog (Browser + Server Events)
 
 - Client-side PostHog should be initialized via the existing provider pattern and should remain disabled in development/localhost.
@@ -97,12 +91,8 @@
 
 ## Implementation Checklist (New Pages/Routes/Flows)
 
-- Data flow: use hooks (`src/hooks/*`) → API wrapper (`src/lib/api.ts`) → route handler (`src/app/api/*`) → serializer (`src/lib/serializers/*`).
+- Data flow: follow the canonical flow in [Architecture & Data Flow](#architecture--data-flow).
 - Errors: ensure failures are visible (captured/logged) and return safe error responses (no secrets/PII).
-- Segment:
-  - Add `trackPageView` for meaningful navigations (where it provides value).
-  - Add `trackEvent` for key product actions (start/success/failure when applicable).
-  - Use a centralized event name/property map (avoid ad-hoc strings).
 - PostHog:
   - Confirm the provider/client setup is used and remains disabled in dev/localhost.
   - Prefer a small, consistent set of events for the new flow; avoid verbose properties.
@@ -111,40 +101,30 @@
   - Avoid caching personalized/authenticated API responses by default.
   - Verify behavior in a production build if the change is cache/offline-sensitive.
 
-## Agent Interaction
+## Coding agent guidance
 
-- **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$mermaid-diagram`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
-
-## Plans
-
-- When writing complex features or significant refactors, write an execution plan (as described in `.agents/PLANS.md`) from design to implementation.
-- Each plan must be saved as a new file in `.agents/plans/$FEATURE.md` (for example, `payments-refactor.md`), ensuring future agents can easily locate and follow all plans.
-
-## Generating frontend code
-
-- Do not edit shared “base/root” components in `src/components`. If a UI change is needed, update the **instance** of the component on the specific page/screen. Only modify the base component if the developer explicitly asks.
-- Use existing project components by default. The list lives in `src/components` and `docs/frontend/components.md`.
-- If there is no suitable project component, use **shadcn/ui** components. Only use components from other libraries if the developer explicitly asks.
-- When creating a new component, add its description to `docs/frontend/components.md` following the existing format.
-- Style using **Tailwind classes** directly in JSX/TSX (avoid ad-hoc CSS outside the project’s conventions).
-- Add PostHog events for meaningful user actions; use centralized event/property names and include necessary properties.
-- Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
-- For frontend animations, use `framer-motion` library to maintain consistency.
-- Any UI implementation must be validated using $agent-browser. Check basic responsiveness and the main flow.
+- **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$pr-open`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
 
 # Documentation
 
-## Acessing external documentation
+## Accessing external documentation
 
-- To check Open Finance documentation use https://openfinancebrasil.atlassian.net/wiki/spaces/OF/overview
+- To check Open Finance documentation use https://openfinancebrasil.atlassian.net/wiki/spaces/OF/overview.
+- For other external documentation, use $context7 first. If not found or insufficient, use web search and prioritize official documentation sources.
 
 ## How to document
 
 - Documentation entrypoint: `docs/README.md`.
 - Keep new architecture notes in `docs/` under the appropriate subfolder
-- Update `docs/README.md` when introducing new subsystems.
-- Update this file (`AGENTS.md`) when creating new documentation.
 - Use $doc-create to create the documentation.
+
+## Keeping documentation updated
+
+- Documentation must reflect the current codebase behavior at all times.
+- Every time you implement code changes, perform a documentation impact check before finishing the task.
+- Update existing docs when behavior, architecture, APIs, data flow, jobs, environment requirements, or operational commands change.
+- Create new docs when a new subsystem, flow, integration, or convention is introduced and no existing document covers it clearly.
+- Keep documentation indexes synchronized when structure changes: update `docs/README.md` for new/renamed/removed docs, update the Documentation map in `AGENTS.md` for the same changes, and keep both references consistent in the same change when applicable.
 
 ## Documentation map
 

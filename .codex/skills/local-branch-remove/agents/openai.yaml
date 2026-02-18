@@ -1,0 +1,4 @@
+interface:
+  display_name: "Local Branch Remove"
+  short_description: "(BRANCH_NAMES) Delete local merged branches safely"
+  default_prompt: "Use $local-branch-remove to delete one or more merged local branches using git branch -d."
