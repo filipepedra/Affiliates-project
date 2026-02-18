@@ -1,0 +1,4 @@
+interface:
+  display_name: "Frontend Code"
+  short_description: "Implement frontend interfaces following project conventions"
+  default_prompt: "Implement or update frontend code while respecting existing components, Tailwind, PostHog, and agent-browser validation."
