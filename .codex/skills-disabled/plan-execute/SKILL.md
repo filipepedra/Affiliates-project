@@ -46,7 +46,7 @@ Load a plan from Github Issues and execute it
 - With $agent-browser, access the dev server URL at the port provided in npm run dev.
 - Run all E2E tests included in the plan. 
 - Use logs to identify failures and fix the code.
-- You have access to database with $neon (developer-branch) at your disposal, use if necessary.
+- You have access to database with $neon at your disposal, use if necessary.
 
 **Don't stop fixing until**
 - All tests pass.

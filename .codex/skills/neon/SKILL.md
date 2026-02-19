@@ -14,9 +14,9 @@ Control Neon database using Neon CLI
 ## General guidelines
 
 - <PROJECT_ID>: bold-meadow-81105506.
+- <DEV_BRANCH>: Neon branch name from `.env` `DATABASE_BRANCH_NAME`.
 - <DATABASE_NAME>: teller.
-- <PRODUCTION_BRANCH>: main.
-- <DEFAULT_BRANCH>: developer-branch.
+- <PROD_BRANCH>: main.
 
 ## List branches
 
@@ -46,7 +46,7 @@ Control Neon database using Neon CLI
 
 ### Instructions
 
-- If <BRANCH> is `<PRODUCTION_BRANCH>`: you are not allowed to delete it.
+- If <BRANCH> is `<PROD_BRANCH>`: you are not allowed to delete it.
 
 ### Command
 
@@ -57,16 +57,17 @@ Control Neon database using Neon CLI
 ### Expected input
 
 - <TASK>: what to do in Neon database.
-- <BRANCH>: Neon database branch name to execute the task (optional; default: <DEFAULT_BRANCH>).
+- <BRANCH>: Neon database branch name to execute the task (optional; default: <DEV_BRANCH>).
 
 
 ### Instructions
 
 - Build `<QUERY>` from `<TASK>`.
+- If `<BRANCH>` is omitted, use `<DEV_BRANCH>`.
 - Read operations:
   - You may execute without asking for permission.
 - Write operations:
-  - If `<BRANCH>` is `<PRODUCTION_BRANCH>`: ask for permission before executing.
+  - If `<BRANCH>` is `<PROD_BRANCH>`: ask for permission before executing.
   - Otherwise: you may execute without asking for permission.
 - Do not interpolate SQL directly in `psql -c "<QUERY>"`.
 - Execute SQL via stdin (heredoc) to avoid shell escaping issues with quotes/special characters.
