@@ -80,26 +80,32 @@ const getRetryableLLMFailureDetail = (
   const rawLlmReason = details["llmReason"];
   const rawErrorName = details["errorName"];
   const rawErrorMessage = details["errorMessage"];
-  return {
+  const failureDetail: RetryableLLMFailureDetail = {
     reason: normalizeRetryableLLMFailureReason(error.reason) ?? fallbackReason,
-    ...(typeof rawLlmReason === "string" && rawLlmReason.length > 0
-      ? { llmReason: rawLlmReason }
-      : {}),
-    ...(typeof rawErrorName === "string" && rawErrorName.length > 0
-      ? { errorName: rawErrorName }
-      : error.originalError?.name
-        ? { errorName: error.originalError.name }
-        : {}),
-    ...(() => {
-      if (typeof rawErrorMessage === "string" && rawErrorMessage.length > 0) {
-        return { errorMessage: sanitizeErrorMessage(rawErrorMessage) };
-      }
-      const originalMessage = sanitizeErrorMessage(
-        error.originalError?.message
-      );
-      return originalMessage ? { errorMessage: originalMessage } : {};
-    })(),
   };
+
+  if (typeof rawLlmReason === "string" && rawLlmReason.length > 0) {
+    failureDetail.llmReason = rawLlmReason;
+  }
+
+  const errorName =
+    typeof rawErrorName === "string" && rawErrorName.length > 0
+      ? rawErrorName
+      : error.originalError?.name;
+  if (errorName) {
+    failureDetail.errorName = errorName;
+  }
+
+  const messageToSanitize =
+    typeof rawErrorMessage === "string" && rawErrorMessage.length > 0
+      ? rawErrorMessage
+      : error.originalError?.message;
+  const sanitizedMessage = sanitizeErrorMessage(messageToSanitize);
+  if (sanitizedMessage) {
+    failureDetail.errorMessage = sanitizedMessage;
+  }
+
+  return failureDetail;
 };
 
 const normalizeRetryableLLMFailureReason = (
@@ -685,18 +691,19 @@ export async function categorizeTransactionsBatch(
                   captured instanceof LLMCategorizationError
                     ? getRetryableLLMFailureDetail(captured, failureReason)
                     : (() => {
+                        const detail: RetryableLLMFailureDetail = {
+                          reason: failureReason,
+                        };
+                        if (captured.name) {
+                          detail.errorName = captured.name;
+                        }
                         const sanitizedMessage = sanitizeErrorMessage(
                           captured.message
                         );
-                        return {
-                          reason: failureReason,
-                          ...(captured.name
-                            ? { errorName: captured.name }
-                            : {}),
-                          ...(sanitizedMessage
-                            ? { errorMessage: sanitizedMessage }
-                            : {}),
-                        };
+                        if (sanitizedMessage) {
+                          detail.errorMessage = sanitizedMessage;
+                        }
+                        return detail;
                       })();
                 failedReasonCounts.set(
                   failureReason,
