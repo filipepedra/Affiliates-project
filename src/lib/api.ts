@@ -127,9 +127,10 @@ export const getAdminCreditCards = async (params: {
 };
 
 export interface AdminUnifiedTransactionsSummary {
-  monthlyTotals: Array<{ month: string; total: number }>;
+  monthlyTotals: Array<{ month: string; total: number; label: string }>;
   categoriesByMonth: Array<{
     month: string;
+    label: string;
     categories: Array<{ name: string; value: number }>;
   }>;
   overallCategories: Array<{ name: string; value: number }>;

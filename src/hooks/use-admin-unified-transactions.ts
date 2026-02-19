@@ -32,14 +32,8 @@ const {
 
     return {
       ...summary,
-      monthlyTotals: summary.monthlyTotals.map(item => ({
-        ...item,
-        label: item.month,
-      })),
-      categoriesByMonth: summary.categoriesByMonth.map(item => ({
-        ...item,
-        label: item.month,
-      })),
+      monthlyTotals: summary.monthlyTotals,
+      categoriesByMonth: summary.categoriesByMonth,
     };
   },
 });
