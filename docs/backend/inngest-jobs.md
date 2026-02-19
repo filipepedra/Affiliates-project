@@ -269,6 +269,22 @@ Tune retries conservatively and monitor both success rate and event volume.
 
 If warning frequency rises, review prompt/schema quality before increasing timeouts.
 
+### Reading Detailed Chunk Failures
+
+When `transaction/categorize.chunk` fails with retryable LLM errors, the worker now emits a richer payload in:
+
+- Inngest error message (`LLMCategorizationError.message`)
+- `console.error` under `[INNGEST_CHUNK_ERROR]`
+- Sentry exception `extra` fields
+
+Look for:
+
+- `dominantReason` and `reasonBreakdown` (for example `rate_limited=2, quota_exceeded=1`)
+- `retryableFailureSamples` with `transactionId`, normalized reason, `llmReason`, `errorName`, and truncated `errorMessage`
+- `chunkTransactionSample` and `llmErrorReason` tags to correlate a failed chunk quickly
+
+This helps differentiate transient provider pressure (`rate_limited`, `provider_unavailable`, `timeout`) from quota/config problems (`quota_exceeded`) without opening the full stack trace.
+
 ### Recommended Metrics and Dashboards
 
 - Capture `[Fanout Metrics]` to track split volume by page and user, then correlate with Inngest quotas.

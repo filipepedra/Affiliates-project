@@ -11,7 +11,10 @@ const SENTRY_LEVEL_BY_SEVERITY: Record<
   warning: "warning",
 };
 import { prisma } from "@/lib/prisma";
-import { categorizeTransactionsBatch } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
+import {
+  categorizeTransactionsBatch,
+  type RetryableLLMFailureDetail,
+} from "@/lib/transactions/categorization/transaction-categorization-with-cache";
 import { parsePositiveIntEnv } from "@/lib/env-utils";
 import { LLMCategorizationError } from "@/lib/errors/llm-categorization-error";
 
@@ -44,6 +47,40 @@ const FAILURE_REASON_PRIORITY = [
 type RetryableFailureReason =
   | (typeof FAILURE_REASON_PRIORITY)[number]
   | "llm_retryable_error";
+const MAX_FAILURE_SAMPLE_SIZE = 3;
+const MAX_TRANSACTION_ID_SAMPLE_SIZE = 5;
+const MAX_LOG_MESSAGE_LENGTH = 220;
+
+type RetryableFailureReasonCounts = Partial<
+  Record<RetryableFailureReason, number>
+>;
+
+const normalizeRetryableFailureReason = (
+  reason?: string
+): RetryableFailureReason => {
+  if (reason === "quota_exceeded") return "quota_exceeded";
+  if (reason === "rate_limited") return "rate_limited";
+  if (reason === "timeout") return "timeout";
+  if (reason === "provider_unavailable") return "provider_unavailable";
+  return "llm_retryable_error";
+};
+
+const truncateForLogs = (
+  value: string | undefined,
+  maxLength = MAX_LOG_MESSAGE_LENGTH
+): string | undefined => {
+  if (!value) {
+    return undefined;
+  }
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (!normalized) {
+    return undefined;
+  }
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
+  return `${normalized.slice(0, maxLength)}...`;
+};
 
 export interface FanoutRecord {
   id: string;
@@ -623,6 +660,8 @@ export async function categorizeChunkBody(
     );
     const failedTransactionReasons =
       categorizationResult.meta?.failedTransactionReasons ?? {};
+    const failedTransactionDetails =
+      categorizationResult.meta?.failedTransactionDetails ?? {};
     const failedReasonCounts = categorizationResult.meta?.failedReasonCounts;
     const timeBudgetExceeded =
       categorizationResult.meta?.timeBudgetExceeded ?? false;
@@ -706,22 +745,83 @@ export async function categorizeChunkBody(
     }
 
     if (failedTransactionIds.size > 0) {
+      const resolvedFailedReasonCounts: RetryableFailureReasonCounts =
+        failedReasonCounts && Object.keys(failedReasonCounts).length > 0
+          ? Object.fromEntries(
+              Object.entries(failedReasonCounts).map(([reason, count]) => [
+                normalizeRetryableFailureReason(reason),
+                count,
+              ])
+            )
+          : Object.values(
+              failedTransactionReasons
+            ).reduce<RetryableFailureReasonCounts>((acc, reason) => {
+              const normalizedReason = normalizeRetryableFailureReason(reason);
+              acc[normalizedReason] = (acc[normalizedReason] ?? 0) + 1;
+              return acc;
+            }, {});
+
       const dominantReason = FAILURE_REASON_PRIORITY.reduce<
         (typeof FAILURE_REASON_PRIORITY)[number] | null
       >((current, reason) => {
-        const reasonCount = failedReasonCounts?.[reason] ?? 0;
-        const currentCount = current ? (failedReasonCounts?.[current] ?? 0) : 0;
+        const reasonCount = resolvedFailedReasonCounts[reason] ?? 0;
+        const currentCount = current
+          ? (resolvedFailedReasonCounts[current] ?? 0)
+          : 0;
         return reasonCount > currentCount ? reason : current;
       }, null);
       const failureReason: RetryableFailureReason =
         dominantReason ?? "llm_retryable_error";
-      throw new LLMCategorizationError(
+      const reasonSummary = Object.entries(resolvedFailedReasonCounts)
+        .filter(([, count]) => typeof count === "number" && count > 0)
+        .map(([reason, count]) => `${reason}=${count}`)
+        .join(", ");
+      const retryableFailureSamples = Array.from(failedTransactionIds)
+        .slice(0, MAX_FAILURE_SAMPLE_SIZE)
+        .map(transactionId => {
+          const details: RetryableLLMFailureDetail | undefined =
+            failedTransactionDetails[transactionId];
+          const reason = normalizeRetryableFailureReason(
+            failedTransactionReasons[transactionId] ??
+              details?.reason ??
+              failureReason
+          );
+          return {
+            transactionId,
+            reason,
+            llmReason: details?.llmReason,
+            errorName: details?.errorName,
+            errorMessage: truncateForLogs(details?.errorMessage, 140),
+          };
+        });
+      const sampleSummary = retryableFailureSamples
+        .map(sample => {
+          const parts = [
+            `${sample.transactionId}[${sample.reason}]`,
+            sample.llmReason ? `llmReason=${sample.llmReason}` : null,
+            sample.errorName ? `error=${sample.errorName}` : null,
+            sample.errorMessage ? `msg="${sample.errorMessage}"` : null,
+          ].filter(Boolean);
+          return parts.join(" ");
+        })
+        .join(" | ");
+      const messageParts = [
         `Retryable LLM failures in chunk (${failedTransactionIds.size}/${uncategorized.length} transactions)`,
-        {
-          reason: failureReason,
-          retryable: true,
-        }
-      );
+        `dominantReason=${failureReason}`,
+        `reasonBreakdown=${reasonSummary || "unknown"}`,
+        sampleSummary ? `sample=${sampleSummary}` : null,
+      ].filter(Boolean);
+      throw new LLMCategorizationError(messageParts.join("; "), {
+        reason: failureReason,
+        retryable: true,
+        details: {
+          failedTransactionCount: failedTransactionIds.size,
+          chunkTransactionCount: uncategorized.length,
+          dominantReason: failureReason,
+          reasonBreakdown: resolvedFailedReasonCounts,
+          retryableFailureSamples,
+        },
+      });
     }
     // ==============================================================================
 
@@ -735,10 +835,22 @@ export async function categorizeChunkBody(
     };
   } catch (error) {
     const captured = error instanceof Error ? error : new Error(String(error));
+    const isLLMCategorizationError =
+      captured instanceof LLMCategorizationError ||
+      captured.name === "LLMCategorizationError";
     const llmErrorReason =
       captured instanceof LLMCategorizationError && captured.reason
-        ? String(captured.reason)
+        ? normalizeRetryableFailureReason(captured.reason)
         : undefined;
+    const llmErrorDetails =
+      captured instanceof LLMCategorizationError ? captured.details : undefined;
+    const llmOriginalError =
+      captured instanceof LLMCategorizationError
+        ? captured.originalError
+        : null;
+    const chunkTransactionSample = transactionIds
+      .slice(0, MAX_TRANSACTION_ID_SAMPLE_SIZE)
+      .join(", ");
     Sentry.addBreadcrumb({
       category: "categorization",
       message: "categorizeChunkBody failed",
@@ -746,23 +858,31 @@ export async function categorizeChunkBody(
       data: {
         userId,
         transactionCount: transactionIds.length,
+        llmErrorReason: llmErrorReason ?? "none",
       },
     });
     const baseChunkErrorContext = {
       userId,
       transactionCount: transactionIds.length,
+      chunkTransactionSample,
       errorName: captured.name,
-      errorMessage: captured.message,
+      errorMessage: truncateForLogs(captured.message),
     };
-    if (
-      captured instanceof LLMCategorizationError ||
-      captured.name === "LLMCategorizationError"
-    ) {
+    if (isLLMCategorizationError) {
       console.error(
         `[INNGEST_CHUNK_ERROR] LLM failure while processing chunk`,
         {
           ...baseChunkErrorContext,
           llmErrorReason: llmErrorReason ?? "unknown",
+          llmRetryable:
+            captured instanceof LLMCategorizationError
+              ? captured.retryable
+              : true,
+          llmErrorDetails,
+          originalErrorName: llmOriginalError?.name,
+          originalErrorMessage: truncateForLogs(llmOriginalError?.message),
+          errorStack: captured.stack,
+          originalErrorStack: llmOriginalError?.stack,
         }
       );
     } else {
@@ -791,7 +911,12 @@ export async function categorizeChunkBody(
       extra: {
         userId,
         transactionCount: transactionIds.length,
+        chunkTransactionSample,
         llmErrorReason,
+        llmErrorDetails,
+        originalErrorName: llmOriginalError?.name ?? null,
+        originalErrorMessage:
+          truncateForLogs(llmOriginalError?.message) ?? null,
       },
     });
     throw captured;

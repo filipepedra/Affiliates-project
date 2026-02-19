@@ -49,6 +49,59 @@ export type RetryableLLMFailureReason =
   | "provider_unavailable"
   | "timeout";
 
+export type RetryableLLMFailureDetail = {
+  reason: RetryableLLMFailureReason;
+  llmReason?: string;
+  errorName?: string;
+  errorMessage?: string;
+};
+
+const MAX_LLM_ERROR_MESSAGE_LENGTH = 240;
+
+const sanitizeErrorMessage = (message?: string): string | undefined => {
+  if (!message) {
+    return undefined;
+  }
+  const normalized = message.replace(/\s+/g, " ").trim();
+  if (!normalized) {
+    return undefined;
+  }
+  if (normalized.length <= MAX_LLM_ERROR_MESSAGE_LENGTH) {
+    return normalized;
+  }
+  return `${normalized.slice(0, MAX_LLM_ERROR_MESSAGE_LENGTH)}...`;
+};
+
+const getRetryableLLMFailureDetail = (
+  error: LLMCategorizationError,
+  fallbackReason: RetryableLLMFailureReason
+): RetryableLLMFailureDetail => {
+  const details = error.details ?? {};
+  const rawLlmReason = details["llmReason"];
+  const rawErrorName = details["errorName"];
+  const rawErrorMessage = details["errorMessage"];
+  return {
+    reason: normalizeRetryableLLMFailureReason(error.reason) ?? fallbackReason,
+    ...(typeof rawLlmReason === "string" && rawLlmReason.length > 0
+      ? { llmReason: rawLlmReason }
+      : {}),
+    ...(typeof rawErrorName === "string" && rawErrorName.length > 0
+      ? { errorName: rawErrorName }
+      : error.originalError?.name
+        ? { errorName: error.originalError.name }
+        : {}),
+    ...(() => {
+      if (typeof rawErrorMessage === "string" && rawErrorMessage.length > 0) {
+        return { errorMessage: sanitizeErrorMessage(rawErrorMessage) };
+      }
+      const originalMessage = sanitizeErrorMessage(
+        error.originalError?.message
+      );
+      return originalMessage ? { errorMessage: originalMessage } : {};
+    })(),
+  };
+};
+
 const normalizeRetryableLLMFailureReason = (
   reason?: string
 ): RetryableLLMFailureReason => {
@@ -164,6 +217,7 @@ export interface CategorizationResult {
     processedTransactionIds: string[];
     failedTransactionIds?: string[];
     failedTransactionReasons?: Record<string, RetryableLLMFailureReason>;
+    failedTransactionDetails?: Record<string, RetryableLLMFailureDetail>;
     failedReasonCounts?: Partial<Record<RetryableLLMFailureReason, number>>;
   };
 }
@@ -394,6 +448,11 @@ export async function categorizeTransaction(
           originalError: result.error,
           reason: retryableReason,
           retryable,
+          details: {
+            llmReason: result.reason,
+            errorName: result.error?.name,
+            errorMessage: sanitizeErrorMessage(result.error?.message),
+          },
         }
       );
     }
@@ -460,6 +519,8 @@ export async function categorizeTransactionsBatch(
   const processedTransactionIds: string[] = [];
   const failedTransactionIds: string[] = [];
   const failedTransactionReasons: Record<string, RetryableLLMFailureReason> =
+    {};
+  const failedTransactionDetails: Record<string, RetryableLLMFailureDetail> =
     {};
   const failedReasonCounts = new Map<RetryableLLMFailureReason, number>();
   const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
@@ -620,6 +681,23 @@ export async function categorizeTransactionsBatch(
                     ? normalizeRetryableLLMFailureReason(captured.reason)
                     : "llm_retryable_error";
                 failedTransactionReasons[tx.transactionId] = failureReason;
+                failedTransactionDetails[tx.transactionId] =
+                  captured instanceof LLMCategorizationError
+                    ? getRetryableLLMFailureDetail(captured, failureReason)
+                    : (() => {
+                        const sanitizedMessage = sanitizeErrorMessage(
+                          captured.message
+                        );
+                        return {
+                          reason: failureReason,
+                          ...(captured.name
+                            ? { errorName: captured.name }
+                            : {}),
+                          ...(sanitizedMessage
+                            ? { errorMessage: sanitizedMessage }
+                            : {}),
+                        };
+                      })();
                 failedReasonCounts.set(
                   failureReason,
                   (failedReasonCounts.get(failureReason) ?? 0) + 1
@@ -742,6 +820,7 @@ export async function categorizeTransactionsBatch(
         ? Array.from(new Set(failedTransactionIds))
         : [],
       failedTransactionReasons,
+      failedTransactionDetails,
       failedReasonCounts: Object.fromEntries(failedReasonCounts.entries()),
     },
   };
