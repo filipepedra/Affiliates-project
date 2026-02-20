@@ -30,11 +30,7 @@ const {
       type: creditDebitType,
     });
 
-    return {
-      ...summary,
-      monthlyTotals: summary.monthlyTotals,
-      categoriesByMonth: summary.categoriesByMonth,
-    };
+    return summary;
   },
 });
 

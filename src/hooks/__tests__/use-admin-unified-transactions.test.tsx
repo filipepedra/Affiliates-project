@@ -61,5 +61,6 @@ describe("useAdminUnifiedTransactions", () => {
       type: "DEBITO",
     });
     expect(result.current.data?.monthlyTotals[0]?.label).toBe("Dez/2025");
+    expect(result.current.data?.categoriesByMonth[0]?.label).toBe("Dez/2025");
   });
 });
