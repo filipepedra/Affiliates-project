@@ -11,6 +11,7 @@ description: Execute approved implementation plans for coding agents. Use when t
 - Treat the approved plan as the source of intent and outcomes; adapt implementation details when needed and document meaningful deviations in the final report.
 - If there are Figma links in the plan, use $figma to check each detail and implement it as closely as possible.
 - If there is frontend code in the plan use $frontend-code.
+- After plan execution, always follow the "Test, debug and fix" section before finalizing.
 
 ## Test, debug and fix
 
