@@ -1,7 +1,4 @@
-import {
-  api,
-  getAdminUnifiedTransactionsSummary,
-} from "@/lib/api";
+import { api, getAdminUnifiedTransactionsSummary } from "@/lib/api";
 
 describe("getAdminUnifiedTransactionsSummary", () => {
   afterEach(() => {
@@ -73,8 +70,6 @@ describe("getAdminUnifiedTransactionsSummary", () => {
     });
 
     expect(result.monthlyTotals[0]?.label).toBe("2025-12-01T00:00:00.000Z");
-    expect(result.categoriesByMonth[0]?.label).toBe(
-      "2025-12-01T00:00:00.000Z"
-    );
+    expect(result.categoriesByMonth[0]?.label).toBe("2025-12-01T00:00:00.000Z");
   });
 });
