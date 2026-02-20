@@ -16,7 +16,8 @@ description: Add additional planning rules for coding agents. Use when the agent
 ## Template
 
 ```md
-## Product Analytics (optional)
+## Product Analytics
+Optional section.
 List events to be added or updated. For each event, include name and properties.
 
 - Event: …
@@ -28,13 +29,15 @@ Define what should be captured in Sentry vs. internal logs. Focus on intent (err
 - Sentry: …
 - Logs: …
 
-## UI Reference (optional)
+## UI Reference
+Optional section.
 List all Figma links referenced while drafting this plan, each with a one-line explanation.
 
 - Link: …
   Note: …
 
-## Documentation (optional)
+## Documentation
+Optional section.
 List all documentation to be created and/or updated.
 
 ## Tests
