@@ -127,9 +127,21 @@ export const getAdminCreditCards = async (params: {
 };
 
 export interface AdminUnifiedTransactionsSummary {
-  monthlyTotals: Array<{ month: string; total: number }>;
+  monthlyTotals: Array<{ month: string; total: number; label: string }>;
   categoriesByMonth: Array<{
     month: string;
+    label: string;
+    categories: Array<{ name: string; value: number }>;
+  }>;
+  overallCategories: Array<{ name: string; value: number }>;
+  totalTransactions: number;
+}
+
+interface AdminUnifiedTransactionsSummaryRaw {
+  monthlyTotals: Array<{ month: string; total: number; label?: string | null }>;
+  categoriesByMonth: Array<{
+    month: string;
+    label?: string | null;
     categories: Array<{ name: string; value: number }>;
   }>;
   overallCategories: Array<{ name: string; value: number }>;
@@ -138,8 +150,24 @@ export interface AdminUnifiedTransactionsSummary {
 
 interface AdminUnifiedTransactionsSummaryResponse {
   success: boolean;
-  data: AdminUnifiedTransactionsSummary;
+  data: AdminUnifiedTransactionsSummaryRaw;
   view: Extract<UnifiedTransactionsView, "summary">;
+}
+
+function normalizeAdminUnifiedTransactionsSummary(
+  summary: AdminUnifiedTransactionsSummaryRaw
+): AdminUnifiedTransactionsSummary {
+  return {
+    ...summary,
+    monthlyTotals: summary.monthlyTotals.map(item => ({
+      ...item,
+      label: item.label ?? item.month,
+    })),
+    categoriesByMonth: summary.categoriesByMonth.map(item => ({
+      ...item,
+      label: item.label ?? item.month,
+    })),
+  };
 }
 
 export const getAdminUnifiedTransactionsSummary = async (params: {
@@ -158,7 +186,7 @@ export const getAdminUnifiedTransactionsSummary = async (params: {
     )
   );
 
-  return response.data.data;
+  return normalizeAdminUnifiedTransactionsSummary(response.data.data);
 };
 
 interface AdminUnifiedTransactionsCategoryResponse {

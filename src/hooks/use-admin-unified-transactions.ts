@@ -30,17 +30,7 @@ const {
       type: creditDebitType,
     });
 
-    return {
-      ...summary,
-      monthlyTotals: summary.monthlyTotals.map(item => ({
-        ...item,
-        label: item.month,
-      })),
-      categoriesByMonth: summary.categoriesByMonth.map(item => ({
-        ...item,
-        label: item.month,
-      })),
-    };
+    return summary;
   },
 });
 
