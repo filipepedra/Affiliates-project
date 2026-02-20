@@ -15,6 +15,11 @@ import {
   categorizeTransactionsBatch,
   type RetryableLLMFailureDetail,
 } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
+import {
+  normalizeRetryableFailureReason,
+  sanitizeMessageForLogs,
+  type RetryableLLMFailureReason,
+} from "@/lib/transactions/categorization/categorization-utils";
 import { parsePositiveIntEnv } from "@/lib/env-utils";
 import { LLMCategorizationError } from "@/lib/errors/llm-categorization-error";
 
@@ -44,9 +49,7 @@ const FAILURE_REASON_PRIORITY = [
   "timeout",
   "provider_unavailable",
 ] as const;
-type RetryableFailureReason =
-  | (typeof FAILURE_REASON_PRIORITY)[number]
-  | "llm_retryable_error";
+type RetryableFailureReason = RetryableLLMFailureReason;
 const MAX_FAILURE_SAMPLE_SIZE = 3;
 const MAX_TRANSACTION_ID_SAMPLE_SIZE = 5;
 const MAX_LOG_MESSAGE_LENGTH = 220;
@@ -55,31 +58,11 @@ type RetryableFailureReasonCounts = Partial<
   Record<RetryableFailureReason, number>
 >;
 
-const normalizeRetryableFailureReason = (
-  reason?: string
-): RetryableFailureReason => {
-  if (reason === "quota_exceeded") return "quota_exceeded";
-  if (reason === "rate_limited") return "rate_limited";
-  if (reason === "timeout") return "timeout";
-  if (reason === "provider_unavailable") return "provider_unavailable";
-  return "llm_retryable_error";
-};
-
 const truncateForLogs = (
   value: string | undefined,
   maxLength = MAX_LOG_MESSAGE_LENGTH
 ): string | undefined => {
-  if (!value) {
-    return undefined;
-  }
-  const normalized = value.replace(/\s+/g, " ").trim();
-  if (!normalized) {
-    return undefined;
-  }
-  if (normalized.length <= maxLength) {
-    return normalized;
-  }
-  return `${normalized.slice(0, maxLength)}...`;
+  return sanitizeMessageForLogs(value, maxLength);
 };
 
 export interface FanoutRecord {
@@ -747,12 +730,16 @@ export async function categorizeChunkBody(
     if (failedTransactionIds.size > 0) {
       const resolvedFailedReasonCounts: RetryableFailureReasonCounts =
         failedReasonCounts && Object.keys(failedReasonCounts).length > 0
-          ? Object.fromEntries(
-              Object.entries(failedReasonCounts).map(([reason, count]) => [
-                normalizeRetryableFailureReason(reason),
-                count,
-              ])
-            )
+          ? Object.entries(
+              failedReasonCounts
+            ).reduce<RetryableFailureReasonCounts>((acc, [reason, count]) => {
+              if (typeof count !== "number" || count <= 0) {
+                return acc;
+              }
+              const normalizedReason = normalizeRetryableFailureReason(reason);
+              acc[normalizedReason] = (acc[normalizedReason] ?? 0) + count;
+              return acc;
+            }, {})
           : Object.values(
               failedTransactionReasons
             ).reduce<RetryableFailureReasonCounts>((acc, reason) => {
@@ -791,7 +778,7 @@ export async function categorizeChunkBody(
             reason,
             llmReason: details?.llmReason,
             errorName: details?.errorName,
-            errorMessage: truncateForLogs(details?.errorMessage, 140),
+            errorMessage: details?.errorMessage,
           };
         });
       const sampleSummary = retryableFailureSamples

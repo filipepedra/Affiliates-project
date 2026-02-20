@@ -6,6 +6,11 @@ import {
   getPartieCnpjCpfKeyValue,
   normalizePartieCnpjCpf,
 } from "./cache-key";
+import {
+  normalizeRetryableFailureReason as normalizeRetryableLLMFailureReason,
+  sanitizeMessageForLogs as sanitizeErrorMessage,
+  type RetryableLLMFailureReason,
+} from "./categorization-utils";
 import PostHogClient from "@/lib/posthog";
 import {
   CATEGORIZATION_EVENTS,
@@ -42,34 +47,11 @@ const QUOTA_EXCEEDED_REASON_PATTERNS = [
   /\bresource[_\s-]?exhausted\b/,
 ];
 
-export type RetryableLLMFailureReason =
-  | "llm_retryable_error"
-  | "quota_exceeded"
-  | "rate_limited"
-  | "provider_unavailable"
-  | "timeout";
-
 export type RetryableLLMFailureDetail = {
   reason: RetryableLLMFailureReason;
   llmReason?: string;
   errorName?: string;
   errorMessage?: string;
-};
-
-const MAX_LLM_ERROR_MESSAGE_LENGTH = 240;
-
-const sanitizeErrorMessage = (message?: string): string | undefined => {
-  if (!message) {
-    return undefined;
-  }
-  const normalized = message.replace(/\s+/g, " ").trim();
-  if (!normalized) {
-    return undefined;
-  }
-  if (normalized.length <= MAX_LLM_ERROR_MESSAGE_LENGTH) {
-    return normalized;
-  }
-  return `${normalized.slice(0, MAX_LLM_ERROR_MESSAGE_LENGTH)}...`;
 };
 
 const getRetryableLLMFailureDetail = (
@@ -106,25 +88,6 @@ const getRetryableLLMFailureDetail = (
   }
 
   return failureDetail;
-};
-
-const normalizeRetryableLLMFailureReason = (
-  reason?: string
-): RetryableLLMFailureReason => {
-  const normalizedReason = (reason ?? "").toLowerCase();
-  if (normalizedReason === "quota_exceeded") {
-    return "quota_exceeded";
-  }
-  if (normalizedReason === "rate_limited") {
-    return "rate_limited";
-  }
-  if (normalizedReason === "provider_unavailable") {
-    return "provider_unavailable";
-  }
-  if (normalizedReason === "timeout") {
-    return "timeout";
-  }
-  return "llm_retryable_error";
 };
 
 const classifyRetryableLLMFailure = (

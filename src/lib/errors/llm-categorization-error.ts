@@ -10,7 +10,7 @@ export class LLMCategorizationError extends Error {
   public reason?: string;
   public retryable: boolean;
   public details?: Record<string, unknown>;
-  public override cause?: Error;
+  public override cause?: unknown;
 
   constructor(message: string, options: LLMCategorizationErrorOptions = {}) {
     super(message);
