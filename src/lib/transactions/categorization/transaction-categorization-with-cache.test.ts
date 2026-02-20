@@ -203,6 +203,14 @@ describe("transaction-categorization-with-cache", () => {
     expect(result.meta?.failedReasonCounts).toEqual({
       quota_exceeded: 1,
     });
+    expect(result.meta?.failedTransactionDetails).toEqual({
+      "tx-llm-1": {
+        reason: "quota_exceeded",
+        llmReason: "unexpected_error",
+        errorName: "Error",
+        errorMessage: "429 RESOURCE_EXHAUSTED: You exceeded your current quota",
+      },
+    });
   });
 
   it("does not throw for non-retryable LLM errors", async () => {

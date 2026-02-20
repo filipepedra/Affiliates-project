@@ -6,6 +6,11 @@ import {
   getPartieCnpjCpfKeyValue,
   normalizePartieCnpjCpf,
 } from "./cache-key";
+import {
+  normalizeRetryableFailureReason as normalizeRetryableLLMFailureReason,
+  sanitizeMessageForLogs as sanitizeErrorMessage,
+  type RetryableLLMFailureReason,
+} from "./categorization-utils";
 import PostHogClient from "@/lib/posthog";
 import {
   CATEGORIZATION_EVENTS,
@@ -42,30 +47,47 @@ const QUOTA_EXCEEDED_REASON_PATTERNS = [
   /\bresource[_\s-]?exhausted\b/,
 ];
 
-export type RetryableLLMFailureReason =
-  | "llm_retryable_error"
-  | "quota_exceeded"
-  | "rate_limited"
-  | "provider_unavailable"
-  | "timeout";
+export type RetryableLLMFailureDetail = {
+  reason: RetryableLLMFailureReason;
+  llmReason?: string;
+  errorName?: string;
+  errorMessage?: string;
+};
 
-const normalizeRetryableLLMFailureReason = (
-  reason?: string
-): RetryableLLMFailureReason => {
-  const normalizedReason = (reason ?? "").toLowerCase();
-  if (normalizedReason === "quota_exceeded") {
-    return "quota_exceeded";
+const getRetryableLLMFailureDetail = (
+  error: LLMCategorizationError,
+  fallbackReason: RetryableLLMFailureReason
+): RetryableLLMFailureDetail => {
+  const details = error.details ?? {};
+  const rawLlmReason = details["llmReason"];
+  const rawErrorName = details["errorName"];
+  const rawErrorMessage = details["errorMessage"];
+  const failureDetail: RetryableLLMFailureDetail = {
+    reason: normalizeRetryableLLMFailureReason(error.reason) ?? fallbackReason,
+  };
+
+  if (typeof rawLlmReason === "string" && rawLlmReason.length > 0) {
+    failureDetail.llmReason = rawLlmReason;
   }
-  if (normalizedReason === "rate_limited") {
-    return "rate_limited";
+
+  const errorName =
+    typeof rawErrorName === "string" && rawErrorName.length > 0
+      ? rawErrorName
+      : error.originalError?.name;
+  if (errorName) {
+    failureDetail.errorName = errorName;
   }
-  if (normalizedReason === "provider_unavailable") {
-    return "provider_unavailable";
+
+  const messageToSanitize =
+    typeof rawErrorMessage === "string" && rawErrorMessage.length > 0
+      ? rawErrorMessage
+      : error.originalError?.message;
+  const sanitizedMessage = sanitizeErrorMessage(messageToSanitize);
+  if (sanitizedMessage) {
+    failureDetail.errorMessage = sanitizedMessage;
   }
-  if (normalizedReason === "timeout") {
-    return "timeout";
-  }
-  return "llm_retryable_error";
+
+  return failureDetail;
 };
 
 const classifyRetryableLLMFailure = (
@@ -164,6 +186,7 @@ export interface CategorizationResult {
     processedTransactionIds: string[];
     failedTransactionIds?: string[];
     failedTransactionReasons?: Record<string, RetryableLLMFailureReason>;
+    failedTransactionDetails?: Record<string, RetryableLLMFailureDetail>;
     failedReasonCounts?: Partial<Record<RetryableLLMFailureReason, number>>;
   };
 }
@@ -394,6 +417,11 @@ export async function categorizeTransaction(
           originalError: result.error,
           reason: retryableReason,
           retryable,
+          details: {
+            llmReason: result.reason,
+            errorName: result.error?.name,
+            errorMessage: sanitizeErrorMessage(result.error?.message),
+          },
         }
       );
     }
@@ -460,6 +488,8 @@ export async function categorizeTransactionsBatch(
   const processedTransactionIds: string[] = [];
   const failedTransactionIds: string[] = [];
   const failedTransactionReasons: Record<string, RetryableLLMFailureReason> =
+    {};
+  const failedTransactionDetails: Record<string, RetryableLLMFailureDetail> =
     {};
   const failedReasonCounts = new Map<RetryableLLMFailureReason, number>();
   const deadlineMs = timeBudgetMs ? Date.now() + timeBudgetMs : null;
@@ -620,6 +650,24 @@ export async function categorizeTransactionsBatch(
                     ? normalizeRetryableLLMFailureReason(captured.reason)
                     : "llm_retryable_error";
                 failedTransactionReasons[tx.transactionId] = failureReason;
+                failedTransactionDetails[tx.transactionId] =
+                  captured instanceof LLMCategorizationError
+                    ? getRetryableLLMFailureDetail(captured, failureReason)
+                    : (() => {
+                        const detail: RetryableLLMFailureDetail = {
+                          reason: failureReason,
+                        };
+                        if (captured.name) {
+                          detail.errorName = captured.name;
+                        }
+                        const sanitizedMessage = sanitizeErrorMessage(
+                          captured.message
+                        );
+                        if (sanitizedMessage) {
+                          detail.errorMessage = sanitizedMessage;
+                        }
+                        return detail;
+                      })();
                 failedReasonCounts.set(
                   failureReason,
                   (failedReasonCounts.get(failureReason) ?? 0) + 1
@@ -742,6 +790,7 @@ export async function categorizeTransactionsBatch(
         ? Array.from(new Set(failedTransactionIds))
         : [],
       failedTransactionReasons,
+      failedTransactionDetails,
       failedReasonCounts: Object.fromEntries(failedReasonCounts.entries()),
     },
   };

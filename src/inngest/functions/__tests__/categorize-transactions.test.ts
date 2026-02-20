@@ -163,20 +163,23 @@ describe("categorize transactions helpers", () => {
       },
     });
 
-    await expect(
-      categorizeChunkBody(
-        { userId: "user-1", transactionIds: ["tx-1"] },
-        {
-          prisma: mockPrisma as unknown as typeof prisma,
-          categorizeTransactionsBatch,
-          timeBudgetMs: 12345,
-        }
-      )
-    ).rejects.toMatchObject({
+    const chunkPromise = categorizeChunkBody(
+      { userId: "user-1", transactionIds: ["tx-1"] },
+      {
+        prisma: mockPrisma as unknown as typeof prisma,
+        categorizeTransactionsBatch,
+        timeBudgetMs: 12345,
+      }
+    );
+
+    await expect(chunkPromise).rejects.toMatchObject({
       name: "LLMCategorizationError",
       reason: "llm_retryable_error",
       retryable: true,
     });
+    await expect(chunkPromise).rejects.toThrow(
+      "dominantReason=llm_retryable_error"
+    );
     expect(mockPrisma.unifiedTransactions.updateMany).not.toHaveBeenCalled();
   });
 
@@ -207,6 +210,16 @@ describe("categorize transactions helpers", () => {
         processedTransactionIds: [],
         timeBudgetExceeded: false,
         failedTransactionIds: ["tx-1"],
+        failedTransactionReasons: { "tx-1": "rate_limited" },
+        failedReasonCounts: { rate_limited: 1 },
+        failedTransactionDetails: {
+          "tx-1": {
+            reason: "rate_limited",
+            llmReason: "unexpected_error",
+            errorName: "Error",
+            errorMessage: "429 Too Many Requests from provider",
+          },
+        },
       },
     });
 
@@ -224,7 +237,7 @@ describe("categorize transactions helpers", () => {
       )
     ).rejects.toMatchObject({
       name: "LLMCategorizationError",
-      reason: "llm_retryable_error",
+      reason: "rate_limited",
       retryable: true,
     });
 
@@ -234,7 +247,23 @@ describe("categorize transactions helpers", () => {
         userId: "user-1",
         transactionCount: 1,
         errorName: "LLMCategorizationError",
-        llmErrorReason: "llm_retryable_error",
+        llmErrorReason: "rate_limited",
+        llmErrorDetails: expect.objectContaining({
+          failedTransactionCount: 1,
+          dominantReason: "rate_limited",
+        }),
+      })
+    );
+    expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: "categorization",
+        message: "categorizeChunkBody failed",
+        level: "error",
+        data: expect.objectContaining({
+          userId: "user-1",
+          transactionCount: 1,
+          llmErrorReason: "rate_limited",
+        }),
       })
     );
     expect(warnSpy).not.toHaveBeenCalled();
@@ -379,6 +408,63 @@ describe("categorize transactions helpers", () => {
       name: "LLMCategorizationError",
       reason: "rate_limited",
       retryable: true,
+    });
+  });
+
+  test("categorizeChunkBody aggregates normalized reason counts before choosing dominant reason", async () => {
+    const mockPrisma = {
+      unifiedTransactions: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: "db-1", transactionId: "tx-1" }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
+      typeof categorizeTransactionsBatchType
+    >;
+    categorizeTransactionsBatch.mockResolvedValue({
+      categoryMap: new Map(),
+      stats: {
+        total: 1,
+        processed: 1,
+        skipped: 0,
+        cacheHits: 0,
+        llmCalls: 1,
+        duration: 123,
+      },
+      meta: {
+        processedTransactionIds: [],
+        timeBudgetExceeded: false,
+        failedTransactionIds: ["tx-1"],
+        failedReasonCounts: {
+          unknown_reason_a: 3,
+          unknown_reason_b: 3,
+          rate_limited: 4,
+        } as Record<string, number>,
+      },
+    });
+
+    await expect(
+      categorizeChunkBody(
+        { userId: "user-1", transactionIds: ["tx-1"] },
+        {
+          prisma: mockPrisma as unknown as typeof prisma,
+          categorizeTransactionsBatch,
+          timeBudgetMs: 12345,
+        }
+      )
+    ).rejects.toMatchObject({
+      name: "LLMCategorizationError",
+      reason: "rate_limited",
+      retryable: true,
+      details: expect.objectContaining({
+        reasonBreakdown: expect.objectContaining({
+          llm_retryable_error: 6,
+          rate_limited: 4,
+        }),
+      }),
     });
   });
 
