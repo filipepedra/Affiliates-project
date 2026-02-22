@@ -32,6 +32,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 ### Frontend
 
 - [`frontend/components.md`](./frontend/components.md) - Shared frontend components (e.g., EmptyState)
+- [`frontend/sync-open-finance-progress-bar.md`](./frontend/sync-open-finance-progress-bar.md) - Frontend sync progress bar mapping and projection rules
 
 ### Project Structure
 

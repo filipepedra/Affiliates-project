@@ -157,5 +157,6 @@ docs/
 │   │   └── open-finance-transactions.md       # Transaction endpoints, date windows, quotas, and internal usage
 │   └── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes)
 ├── frontend/
-│   └── components.md                          # Frontend component docs (EmptyState, etc.)
+│   ├── components.md                          # Frontend component docs (EmptyState, etc.)
+│   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection
 ```
