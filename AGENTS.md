@@ -103,22 +103,38 @@
 
 ## Coding agent guidance
 
+### Skills
+
 - **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$pr-open`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
 
-# Documentation
+### Plan mode
 
-## Accessing external documentation
+- Write plans in English.
+- When generating a plan in Plan mode, include the following information:
+  - Logs: define what should be captured in Sentry vs internal logs. Focus on intent (error class / visibility), not full payload details.
+  - Validation and Acceptance: describe how to start or exercise the system and what to observe. Phrase acceptance as behavior, with specific inputs and outputs. If tests are involved, say: "run <project’s test command> and expect <N> passed; the new test <name> fails before the change and passes after"
+  - (Optional) Product Analytics: list events to be added or updated. For each event, include the event name and properties.
+  - (Optional) UI Reference: List all Figma links referenced while drafting this plan, each with a one-line explanation.
+  - (Optional) Documentation: list all documentation to be created and/or updated.
 
-- To check Open Finance documentation use https://openfinancebrasil.atlassian.net/wiki/spaces/OF/overview.
+### Plan execution
+
+- When executing a plan, use $plan-execute.
+
+## Documentation
+
+### Accessing external documentation
+
+- To check Open Finance documentation, use https://openfinancebrasil.atlassian.net/wiki/spaces/OF/overview.
 - For other external documentation, use $context7 first. If not found or insufficient, use web search and prioritize official documentation sources.
 
-## How to document
+### How to document
 
 - Documentation entrypoint: `docs/README.md`.
 - Keep new architecture notes in `docs/` under the appropriate subfolder
 - Use $doc-create to create the documentation.
 
-## Keeping documentation updated
+### Keeping documentation updated
 
 - Documentation must reflect the current codebase behavior at all times.
 - Every time you implement code changes, perform a documentation impact check before finishing the task.
@@ -126,7 +142,7 @@
 - Create new docs when a new subsystem, flow, integration, or convention is introduced and no existing document covers it clearly.
 - Keep documentation indexes synchronized when structure changes: update `docs/README.md` for new/renamed/removed docs, update the Documentation map in `AGENTS.md` for the same changes, and keep both references consistent in the same change when applicable.
 
-## Documentation map
+### Documentation map
 
 ```
 docs/
