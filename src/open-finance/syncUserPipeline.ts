@@ -74,6 +74,7 @@ export type SyncJobMeta = Prisma.JsonObject & {
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
   consents: 10,
+  resources: 15,
   "accounts-details": 20,
   "accounts-balance": 30,
   "account-transactions": 45,
@@ -302,7 +303,7 @@ export async function syncUserPipeline({
     // If resource inventory read fails, keep previously loaded workset.
   }
 
-  await withStep(jobId, "accounts-details", async () => {
+  await withStep(jobId, "resources", async () => {
     const resourcesSummary = await syncResourcesInventoryForConsents(
       approvedConsents.map(consent => consent.consentId)
     );
@@ -316,6 +317,18 @@ export async function syncUserPipeline({
       ResourceType.CREDIT_CARD_ACCOUNT
     );
 
+    await updateJob(jobId, {
+      message: `Resources synced: ${resourcesSummary.resourcesSynced}`,
+      meta: {
+        resourcesSynced: resourcesSummary.resourcesSynced,
+        resourcesAvailableAccounts: resourcesSummary.resourcesAvailableAccounts,
+        resourcesAvailableCards: resourcesSummary.resourcesAvailableCards,
+        resourcesUnavailable: resourcesSummary.resourcesUnavailable,
+      },
+    });
+  });
+
+  await withStep(jobId, "accounts-details", async () => {
     const accountsResult = await syncAccountDetailsForUser(
       approvedConsents,
       userId,
@@ -339,10 +352,6 @@ export async function syncUserPipeline({
     await updateJob(jobId, {
       message: `Accounts synced: ${accountsResult.synced}`,
       meta: {
-        resourcesSynced: resourcesSummary.resourcesSynced,
-        resourcesAvailableAccounts: resourcesSummary.resourcesAvailableAccounts,
-        resourcesAvailableCards: resourcesSummary.resourcesAvailableCards,
-        resourcesUnavailable: resourcesSummary.resourcesUnavailable,
         accountsSynced: accountsResult.synced,
         accountsSource: accounts.length > 0 ? "api" : "db_fallback",
         accountsTotalForWork: accountsForWork.length,
@@ -413,17 +422,6 @@ export async function syncUserPipeline({
   }
 
   await withStep(jobId, "credit-cards-details", async () => {
-    if (resourceInventoryByConsent.size === 0 && approvedConsents.length > 0) {
-      const resourcesSummary = await syncResourcesInventoryForConsents(
-        approvedConsents.map(consent => consent.consentId)
-      );
-      resourceInventoryByConsent = resourcesSummary.byConsent;
-      availableCardResourceKeys = buildAvailableResourceKeySet(
-        resourceInventoryByConsent,
-        ResourceType.CREDIT_CARD_ACCOUNT
-      );
-    }
-
     const cardsResult = await syncCreditCardDetailsForUser(
       approvedConsents,
       userId,

@@ -19,6 +19,7 @@ type SyncStatus =
 
 const stepLabels: Record<string, string> = {
   consents: "Sincronizando conexões",
+  resources: "Sincronizando conexões",
   "accounts-details": "Sincronizando contas",
   "accounts-balance": "Sincronizando contas",
   "account-transactions": "Sincronizando contas",

@@ -1,5 +1,6 @@
 export type SyncStep =
   | "consents"
+  | "resources"
   | "accounts-details"
   | "accounts-balance"
   | "account-transactions"

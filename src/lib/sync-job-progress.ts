@@ -13,6 +13,7 @@ const CATEGORIZATION_PHASE_SPLIT_PROGRESS = 80;
 
 const STEP_PROGRESS_TARGETS: Record<string, number> = {
   consents: 0,
+  resources: 10,
   "accounts-details": 20,
   "accounts-balance": 27,
   "account-transactions": 33,

@@ -9,6 +9,10 @@ import {
 const SAFE_META_FIELDS = new Set([
   "stepStatus",
   "consentsSynced",
+  "resourcesSynced",
+  "resourcesAvailableAccounts",
+  "resourcesAvailableCards",
+  "resourcesUnavailable",
   "accountsSynced",
   "accountsSource",
   "accountsTotalForWork",

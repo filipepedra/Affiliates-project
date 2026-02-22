@@ -63,6 +63,7 @@ jest.mock("@/open-finance/sync-steps", () => ({
 }));
 const {
   syncConsentsForUser,
+  syncResourcesInventoryForConsents,
   syncAccountDetailsForUser,
   syncAccountTransactions,
   syncCreditCardDetailsForUser,
@@ -124,6 +125,20 @@ describe("syncUserPipeline (smoke)", () => {
         where: { id: "job-1" },
         data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
+    );
+
+    expect(syncResourcesInventoryForConsents).toHaveBeenCalledTimes(1);
+    const stepSequence = prisma.syncJob.update.mock.calls
+      .map(([call]: [{ data?: { step?: string } }]) => call.data?.step)
+      .filter(Boolean);
+    expect(stepSequence).toEqual(
+      expect.arrayContaining(["consents", "resources", "accounts-details"])
+    );
+    expect(stepSequence.indexOf("resources")).toBeGreaterThan(
+      stepSequence.indexOf("consents")
+    );
+    expect(stepSequence.indexOf("accounts-details")).toBeGreaterThan(
+      stepSequence.indexOf("resources")
     );
   });
 
@@ -218,6 +233,44 @@ describe("syncUserPipeline (smoke)", () => {
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-5" },
+        data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
+      })
+    );
+  });
+
+  it("records resources failure as non-fatal and continues to account details", async () => {
+    syncResourcesInventoryForConsents.mockRejectedValueOnce(
+      new Error("resources down")
+    );
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-5b",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-5b" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            stepErrors: expect.objectContaining({
+              resources: expect.any(String),
+            }),
+            stepStatus: expect.objectContaining({
+              resources: "failed",
+            }),
+          }),
+        }),
+      })
+    );
+    expect(syncAccountDetailsForUser).toHaveBeenCalled();
+    expect(syncCreditCardBills).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-5b" },
         data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );

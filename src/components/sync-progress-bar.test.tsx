@@ -61,6 +61,25 @@ describe("SyncProgressBar labels", () => {
     const { rerender } = render(
       <SyncProgressBar
         status="RUNNING"
+        progressPct={15}
+        step="resources"
+        error={null}
+        message={null}
+        categorizationPhase={null}
+        isVisible
+      />
+    );
+
+    expect(
+      screen.getAllByText("Sincronizando conexões").length
+    ).toBeGreaterThan(
+      0
+    );
+    expect(screen.getByText("15%")).toBeInTheDocument();
+
+    rerender(
+      <SyncProgressBar
+        status="RUNNING"
         progressPct={27}
         step="accounts-balance"
         error={null}
