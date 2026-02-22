@@ -65,6 +65,8 @@ describe("POST /api/accounts", () => {
           ],
         ],
       ]),
+      hadRefreshFailures: false,
+      refreshFailedConsentIds: [],
     });
     accountsApi.getAccountById.mockResolvedValue({
       type: "CONTA",
@@ -120,5 +122,26 @@ describe("POST /api/accounts", () => {
         }),
       })
     );
+  });
+
+  it("returns 503 when resource refresh fails and no account resources are available", async () => {
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map([["consent-1", []]]),
+      hadRefreshFailures: true,
+      refreshFailedConsentIds: ["consent-1"],
+    });
+
+    const request = new Request("http://localhost/api/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ consentId: "consent-1" }),
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(payload.message).toContain("Não foi possível atualizar os recursos");
+    expect(accountsApi.getAccountById).not.toHaveBeenCalled();
   });
 });

@@ -213,6 +213,20 @@ describe("sync-steps consent updates", () => {
     expect(result.resourcesSynced).toBe(1);
     expect(result.resourcesAvailableAccounts).toBe(1);
     expect(result.resourcesUnavailable).toBe(1);
+    expect(result.hadRefreshFailures).toBe(false);
+    expect(result.refreshFailedConsentIds).toEqual([]);
+  });
+
+  it("reports refresh failure and keeps persisted snapshot for the consent", async () => {
+    getAvailableResources.mockRejectedValueOnce(new Error("resources down"));
+    prisma.resource.findMany.mockResolvedValueOnce([]);
+
+    const result = await syncResourcesInventoryForConsents(["consent-failed"]);
+
+    expect(result.hadRefreshFailures).toBe(true);
+    expect(result.refreshFailedConsentIds).toEqual(["consent-failed"]);
+    expect(result.resourcesSynced).toBe(0);
+    expect(result.byConsent.get("consent-failed")).toEqual([]);
   });
 
   it("syncs account details from available ACCOUNT resources only", async () => {

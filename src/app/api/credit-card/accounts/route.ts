@@ -91,6 +91,18 @@ export async function POST(request: Request) {
           resource.status === ResourceStatus.AVAILABLE
       )
       .map(resource => resource.resourceId);
+    if (
+      resourcesSummary.hadRefreshFailures &&
+      creditCardResourceIds.length === 0
+    ) {
+      return NextResponse.json(
+        {
+          message:
+            "Não foi possível atualizar os recursos de cartões no Open Finance no momento. Tente novamente em instantes.",
+        },
+        { status: 503 }
+      );
+    }
   } catch (error) {
     logOpenFinanceError("Error fetching credit card resources", error);
     return new NextResponse(

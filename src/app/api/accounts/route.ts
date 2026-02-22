@@ -87,6 +87,15 @@ export async function POST(request: Request) {
           resource.status === ResourceStatus.AVAILABLE
       )
       .map(resource => resource.resourceId);
+    if (resourcesSummary.hadRefreshFailures && accountResourceIds.length === 0) {
+      return NextResponse.json(
+        {
+          message:
+            "Não foi possível atualizar os recursos do Open Finance no momento. Tente novamente em instantes.",
+        },
+        { status: 503 }
+      );
+    }
   } catch (error) {
     logOpenFinanceError("Error fetching account resources", error);
     return new NextResponse("[Open Finance Error] Error fetching accounts", {

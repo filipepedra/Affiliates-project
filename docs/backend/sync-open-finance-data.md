@@ -123,8 +123,9 @@ At the end, it marks the SyncJob as `SUCCESS`.
   2. Upsert `Resource` rows by `(consentId, resourceId)`.
   3. Mark rows not present in the current snapshot as `UNAVAILABLE`.
   4. Build available key sets for accounts and cards from `Resource.status=AVAILABLE`.
-- If `/resources` fails for a consent, the pipeline reuses the last persisted resource inventory for that consent.
-- If the whole stage fails unexpectedly, the pipeline keeps going with persisted baseline inventory loaded from DB (non-fatal).
+- If `/resources` fails for one or more consents, the pipeline still reuses persisted inventory for those consents, but the stage is marked as failed (non-fatal) via `stepStatus.resources=failed`.
+- Direct per-consent API sync routes now surface this degraded state as an error when refresh fails and there are no usable resources in the persisted snapshot (instead of silently returning success with empty worksets).
+- If the whole stage fails unexpectedly (throw), the pipeline keeps going with persisted baseline inventory loaded from DB (non-fatal).
 
 ### Stages 3-4: accounts-details and accounts-balance
 

@@ -43,6 +43,8 @@ export type SyncJobMeta = Prisma.JsonObject & {
   resourcesAvailableAccounts?: number;
   resourcesAvailableCards?: number;
   resourcesUnavailable?: number;
+  resourcesRefreshFailedCount?: number;
+  resourcesRefreshFailedConsentIdsSample?: string[];
   accountsSynced?: number;
   accountsSource?: "api" | "db_fallback";
   accountsTotalForWork?: number;
@@ -299,8 +301,15 @@ export async function syncUserPipeline({
         `${account.consentId}:${account.accountId}`
       )
     );
-  } catch {
+  } catch (error) {
     // If resource inventory read fails, keep previously loaded workset.
+    SyncTelemetry.captureStepError(
+      "resource-baseline.load",
+      error,
+      { jobId, userId },
+      "warning"
+    );
+    console.warn("Failed to load baseline resource inventory from DB");
   }
 
   await withStep(jobId, "resources", async () => {
@@ -324,8 +333,18 @@ export async function syncUserPipeline({
         resourcesAvailableAccounts: resourcesSummary.resourcesAvailableAccounts,
         resourcesAvailableCards: resourcesSummary.resourcesAvailableCards,
         resourcesUnavailable: resourcesSummary.resourcesUnavailable,
+        resourcesRefreshFailedCount:
+          resourcesSummary.refreshFailedConsentIds.length,
+        resourcesRefreshFailedConsentIdsSample:
+          resourcesSummary.refreshFailedConsentIds.slice(0, 5),
       },
     });
+
+    if (resourcesSummary.hadRefreshFailures) {
+      throw new Error(
+        `Resource refresh failed for ${resourcesSummary.refreshFailedConsentIds.length} consent(s): ${resourcesSummary.refreshFailedConsentIds.join(", ")}`
+      );
+    }
   });
 
   await withStep(jobId, "accounts-details", async () => {

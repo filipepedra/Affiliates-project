@@ -134,6 +134,8 @@ export type ResourcesInventorySummary = {
   resourcesAvailableAccounts: number;
   resourcesAvailableCards: number;
   resourcesUnavailable: number;
+  hadRefreshFailures: boolean;
+  refreshFailedConsentIds: string[];
 };
 
 function extractResources(response: unknown): Resources[] {
@@ -176,13 +178,15 @@ export function buildAvailableResourceKeySet(
 export async function syncResourcesInventoryForConsents(
   consentIds: string[]
 ): Promise<ResourcesInventorySummary> {
+  const uniqueConsentIds = Array.from(new Set(consentIds));
   const byConsent = new Map<string, ResourceInventoryEntry[]>();
   let resourcesSynced = 0;
   let resourcesAvailableAccounts = 0;
   let resourcesAvailableCards = 0;
   let resourcesUnavailable = 0;
+  const refreshFailedConsentIds: string[] = [];
 
-  for (const consentId of Array.from(new Set(consentIds))) {
+  for (const consentId of uniqueConsentIds) {
     try {
       const resourcesResponse = await getAvailableResources(consentId);
       const resources = extractResources(resourcesResponse);
@@ -225,6 +229,7 @@ export async function syncResourcesInventoryForConsents(
         }),
       ]);
     } catch (error) {
+      refreshFailedConsentIds.push(consentId);
       captureSyncStepError(
         error,
         "syncResourcesInventoryForConsents.getAvailableResources",
@@ -273,6 +278,8 @@ export async function syncResourcesInventoryForConsents(
     resourcesAvailableAccounts,
     resourcesAvailableCards,
     resourcesUnavailable,
+    hadRefreshFailures: refreshFailedConsentIds.length > 0,
+    refreshFailedConsentIds,
   };
 }
 

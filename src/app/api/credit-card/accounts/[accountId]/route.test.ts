@@ -59,6 +59,8 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
           ],
         ],
       ]),
+      hadRefreshFailures: false,
+      refreshFailedConsentIds: [],
     });
     creditCardsApi.getCreditCardById.mockResolvedValue({
       name: "Card",
@@ -105,5 +107,31 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
       "consent-1",
       "card-1"
     );
+  });
+
+  it("returns 503 when refresh fails and target card is not available in snapshot", async () => {
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map([["consent-1", []]]),
+      hadRefreshFailures: true,
+      refreshFailedConsentIds: ["consent-1"],
+    });
+
+    const request = new Request(
+      "http://localhost/api/credit-card/accounts/card-1",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consentId: "consent-1" }),
+      }
+    );
+
+    const response = await POST(request, {
+      params: { accountId: "card-1" },
+    });
+    const payload = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(payload.message).toContain("Não foi possível atualizar os recursos");
+    expect(creditCardsApi.getCreditCardById).not.toHaveBeenCalled();
   });
 });

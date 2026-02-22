@@ -93,6 +93,15 @@ export async function POST(
         resource.type === ResourceType.CREDIT_CARD_ACCOUNT &&
         resource.status === ResourceStatus.AVAILABLE
     );
+    if (resourcesSummary.hadRefreshFailures && !isAvailableResource) {
+      return NextResponse.json(
+        {
+          message:
+            "Não foi possível atualizar os recursos de cartões no Open Finance no momento. Tente novamente em instantes.",
+        },
+        { status: 503 }
+      );
+    }
     if (!isAvailableResource) {
       console.log("❌ Credit card not found in resource inventory");
       return new NextResponse("Credit card not found", { status: 404 });

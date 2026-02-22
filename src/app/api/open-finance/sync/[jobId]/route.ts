@@ -13,6 +13,8 @@ const SAFE_META_FIELDS = new Set([
   "resourcesAvailableAccounts",
   "resourcesAvailableCards",
   "resourcesUnavailable",
+  "resourcesRefreshFailedCount",
+  "resourcesRefreshFailedConsentIdsSample",
   "accountsSynced",
   "accountsSource",
   "accountsTotalForWork",

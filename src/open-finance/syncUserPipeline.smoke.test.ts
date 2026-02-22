@@ -58,6 +58,8 @@ jest.mock("@/open-finance/sync-steps", () => ({
     resourcesAvailableAccounts: 0,
     resourcesAvailableCards: 0,
     resourcesUnavailable: 0,
+    hadRefreshFailures: false,
+    refreshFailedConsentIds: [],
   }),
   buildAvailableResourceKeySet: jest.fn().mockReturnValue(new Set()),
 }));
@@ -239,9 +241,15 @@ describe("syncUserPipeline (smoke)", () => {
   });
 
   it("records resources failure as non-fatal and continues to account details", async () => {
-    syncResourcesInventoryForConsents.mockRejectedValueOnce(
-      new Error("resources down")
-    );
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map(),
+      resourcesSynced: 0,
+      resourcesAvailableAccounts: 0,
+      resourcesAvailableCards: 0,
+      resourcesUnavailable: 0,
+      hadRefreshFailures: true,
+      refreshFailedConsentIds: ["consent-1"],
+    });
 
     await expect(
       syncUserPipeline({
@@ -262,6 +270,17 @@ describe("syncUserPipeline (smoke)", () => {
             stepStatus: expect.objectContaining({
               resources: "failed",
             }),
+          }),
+        }),
+      })
+    );
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-5b" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            resourcesRefreshFailedCount: 1,
+            resourcesRefreshFailedConsentIdsSample: ["consent-1"],
           }),
         }),
       })
