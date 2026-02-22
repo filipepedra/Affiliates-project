@@ -5,8 +5,8 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeAccount } from "@/lib/serializers/account";
 import { logOpenFinanceError } from "@/open-finance/helper";
-import { syncResourcesInventoryForConsents } from "@/open-finance/sync-steps";
-import { ConsentStatus, ResourceStatus, ResourceType } from "@prisma/client";
+import { getAvailableResourceIdsForConsent } from "@/lib/open-finance/resources-inventory";
+import { ConsentStatus, ResourceType } from "@prisma/client";
 
 const syncAccountsSchema = z.object({
   consentId: z.string(),
@@ -74,23 +74,29 @@ export async function POST(request: Request) {
     return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
+  try {
+    const consent = await prisma.consent.findUnique({
+      where: { consentId, userId: dbUser.id },
+    });
+
+    if (!consent) {
+      console.log("❌ Consent not found for authenticated user");
+      return new NextResponse("Consentimento não encontrado", { status: 404 });
+    }
+  } catch (error) {
+    console.error("Error fetching consent from database:", error);
+    return new NextResponse("Erro no banco de dados", { status: 500 });
+  }
+
   let accountResourceIds: string[] = [];
   try {
-    const resourcesSummary = await syncResourcesInventoryForConsents([
-      consentId,
-    ]);
-    const consentResources = resourcesSummary.byConsent.get(consentId) ?? [];
-    accountResourceIds = consentResources
-      .filter(
-        resource =>
-          resource.type === ResourceType.ACCOUNT &&
-          resource.status === ResourceStatus.AVAILABLE
-      )
-      .map(resource => resource.resourceId);
-    if (
-      resourcesSummary.hadRefreshFailures &&
-      accountResourceIds.length === 0
-    ) {
+    const { resourceIds, hadRefreshFailures } =
+      await getAvailableResourceIdsForConsent({
+        consentId,
+        resourceType: ResourceType.ACCOUNT,
+      });
+    accountResourceIds = resourceIds;
+    if (hadRefreshFailures && accountResourceIds.length === 0) {
       return NextResponse.json(
         {
           message:

@@ -24,6 +24,7 @@ import {
   syncCreditCardTransactions,
   syncResourcesInventoryForConsents,
   buildAvailableResourceKeySet,
+  buildResourceWorksetKey,
   type ResourceInventoryEntry,
   SyncedAccount,
   SyncedCreditCard,
@@ -286,7 +287,10 @@ export async function syncUserPipeline({
       },
     });
     for (const resource of availableResources) {
-      const key = `${resource.consentId}:${resource.resourceId}`;
+      const key = buildResourceWorksetKey(
+        resource.consentId,
+        resource.resourceId
+      );
       if (resource.type === ResourceType.ACCOUNT) {
         availableAccountResourceKeys.add(key);
       } else if (resource.type === ResourceType.CREDIT_CARD_ACCOUNT) {
@@ -296,7 +300,7 @@ export async function syncUserPipeline({
     hasResourceBaseline = true;
     accountsForWork = accountsForWork.filter(account =>
       availableAccountResourceKeys.has(
-        `${account.consentId}:${account.accountId}`
+        buildResourceWorksetKey(account.consentId, account.accountId)
       )
     );
   } catch (error) {
@@ -364,7 +368,7 @@ export async function syncUserPipeline({
     }
     accountsForWork = Array.from(merged.values()).filter(account =>
       availableAccountResourceKeys.has(
-        `${account.consentId}:${account.accountId}`
+        buildResourceWorksetKey(account.consentId, account.accountId)
       )
     );
 
@@ -428,7 +432,7 @@ export async function syncUserPipeline({
     if (hasResourceBaseline) {
       creditCardsForWork = creditCardsForWork.filter(card =>
         availableCardResourceKeys.has(
-          `${card.consentId}:${card.creditCardAccountId}`
+          buildResourceWorksetKey(card.consentId, card.creditCardAccountId)
         )
       );
     }
@@ -454,7 +458,7 @@ export async function syncUserPipeline({
     }
     creditCardsForWork = Array.from(merged.values()).filter(card =>
       availableCardResourceKeys.has(
-        `${card.consentId}:${card.creditCardAccountId}`
+        buildResourceWorksetKey(card.consentId, card.creditCardAccountId)
       )
     );
 

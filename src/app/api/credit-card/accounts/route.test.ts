@@ -10,6 +10,9 @@ jest.mock("@/lib/prisma", () => ({
     user: {
       findUnique: jest.fn(),
     },
+    consent: {
+      findUnique: jest.fn(),
+    },
     creditCard: {
       upsert: jest.fn(),
     },
@@ -45,6 +48,10 @@ describe("POST /api/credit-card/accounts", () => {
     jest.clearAllMocks();
     auth.mockResolvedValue({ userId: "clerk-1" });
     prisma.user.findUnique.mockResolvedValue({ id: "user-1", name: "User" });
+    prisma.consent.findUnique.mockResolvedValue({
+      consentId: "consent-1",
+      userId: "user-1",
+    });
     syncResourcesInventoryForConsents.mockResolvedValue({
       byConsent: new Map([
         [
@@ -137,5 +144,43 @@ describe("POST /api/credit-card/accounts", () => {
     expect(response.status).toBe(503);
     expect(payload.message).toContain("Não foi possível atualizar os recursos");
     expect(creditCardsApi.getCreditCardById).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when consent does not belong to authenticated user", async () => {
+    prisma.consent.findUnique.mockResolvedValueOnce(null);
+
+    const request = new Request("http://localhost/api/credit-card/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ consentId: "consent-1" }),
+    });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(404);
+    expect(syncResourcesInventoryForConsents).not.toHaveBeenCalled();
+    expect(creditCardsApi.getCreditCardById).not.toHaveBeenCalled();
+  });
+
+  it("counts incomplete credit card details as failed update", async () => {
+    creditCardsApi.getCreditCardById.mockResolvedValueOnce({
+      name: "Card",
+      creditCardNetwork: "VISA",
+      paymentMethod: [],
+    });
+
+    const request = new Request("http://localhost/api/credit-card/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ consentId: "consent-1" }),
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.updatedCount).toBe(0);
+    expect(payload.failedToUpdateCount).toBe(1);
+    expect(prisma.creditCard.upsert).not.toHaveBeenCalled();
   });
 });

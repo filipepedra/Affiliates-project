@@ -1,8 +1,9 @@
 # SyncJob State and Progress
 
 ## Overview
-This document explains how sync cursors and SyncJob state fields should be interpreted across the Open Finance sync flow.  
-It centralizes the meaning of `lastTransactionSync`, `lastTransactionUpdate`, SyncJob columns, and sync mode evolution (`AUTO`, `INCREMENTAL`, `FULL`).  
+This document explains how SyncJob state fields should be interpreted across the Open Finance sync flow.  
+It centralizes SyncJob columns and sync mode evolution (`AUTO`, `INCREMENTAL`, `FULL`).  
+For cursor semantics (`lastTransactionSync`, `lastTransactionUpdate`), use [`./sync-open-finance-data.md`](./sync-open-finance-data.md).  
 Use this as the canonical reference for job-state semantics when implementing backend sync behavior or frontend progress consumption.
 
 ## Diagram

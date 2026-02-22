@@ -156,7 +156,7 @@ function getAvailableResourcesByType(
   );
 }
 
-function buildResourceWorksetKey(consentId: string, resourceId: string) {
+export function buildResourceWorksetKey(consentId: string, resourceId: string) {
   return `${consentId}:${resourceId}`;
 }
 
@@ -176,6 +176,7 @@ export function buildAvailableResourceKeySet(
 export async function syncResourcesInventoryForConsents(
   consentIds: string[]
 ): Promise<ResourcesInventorySummary> {
+  const CONSENT_BATCH_SIZE = 3;
   const uniqueConsentIds = Array.from(new Set(consentIds));
   const byConsent = new Map<string, ResourceInventoryEntry[]>();
   let resourcesSynced = 0;
@@ -184,88 +185,137 @@ export async function syncResourcesInventoryForConsents(
   let resourcesUnavailable = 0;
   const refreshFailedConsentIds: string[] = [];
 
-  for (const consentId of uniqueConsentIds) {
-    try {
-      const resourcesResponse = await getAvailableResources(consentId);
-      const resources = extractResources(resourcesResponse);
-      const resourcesById = new Map(
-        resources.map(resource => [resource.resourceId, resource] as const)
-      );
-      const snapshot = Array.from(resourcesById.values());
-      const snapshotIds = snapshot.map(resource => resource.resourceId);
-      resourcesSynced += snapshot.length;
+  for (let i = 0; i < uniqueConsentIds.length; i += CONSENT_BATCH_SIZE) {
+    const consentBatch = uniqueConsentIds.slice(i, i + CONSENT_BATCH_SIZE);
+    const batchResults = await Promise.all(
+      consentBatch.map(async consentId => {
+        try {
+          const resourcesResponse = await getAvailableResources(consentId);
+          const resources = extractResources(resourcesResponse);
+          const resourcesById = new Map(
+            resources.map(resource => [resource.resourceId, resource] as const)
+          );
+          const snapshot = Array.from(resourcesById.values());
+          const snapshotIds = snapshot.map(resource => resource.resourceId);
 
-      await prisma.$transaction([
-        ...snapshot.map(resource =>
-          prisma.resource.upsert({
-            where: {
-              consentId_resourceId: {
+          const transactionResults = await prisma.$transaction([
+            ...snapshot.map(resource =>
+              prisma.resource.upsert({
+                where: {
+                  consentId_resourceId: {
+                    consentId,
+                    resourceId: resource.resourceId,
+                  },
+                },
+                create: {
+                  consentId,
+                  resourceId: resource.resourceId,
+                  type: resource.type as ResourceType,
+                  status: resource.status as ResourceStatus,
+                },
+                update: {
+                  type: resource.type as ResourceType,
+                  status: resource.status as ResourceStatus,
+                },
+              })
+            ),
+            prisma.resource.updateMany({
+              where: {
                 consentId,
-                resourceId: resource.resourceId,
+                ...(snapshotIds.length > 0
+                  ? { resourceId: { notIn: snapshotIds } }
+                  : {}),
               },
-            },
-            create: {
+              data: { status: ResourceStatus.UNAVAILABLE },
+            }),
+          ]);
+
+          const updateManyResult = transactionResults[
+            transactionResults.length - 1
+          ] as { count: number } | undefined;
+
+          const availableAccounts = snapshot.filter(
+            resource =>
+              resource.status === ResourceStatus.AVAILABLE &&
+              resource.type === ResourceType.ACCOUNT
+          ).length;
+          const availableCards = snapshot.filter(
+            resource =>
+              resource.status === ResourceStatus.AVAILABLE &&
+              resource.type === ResourceType.CREDIT_CARD_ACCOUNT
+          ).length;
+          const unavailableFromSnapshot = snapshot.filter(
+            resource => resource.status === ResourceStatus.UNAVAILABLE
+          ).length;
+
+          return {
+            consentId,
+            resources: snapshot.map(resource => ({
               consentId,
               resourceId: resource.resourceId,
               type: resource.type as ResourceType,
               status: resource.status as ResourceStatus,
+            })),
+            resourcesSynced: snapshot.length,
+            resourcesAvailableAccounts: availableAccounts,
+            resourcesAvailableCards: availableCards,
+            resourcesUnavailable:
+              unavailableFromSnapshot + (updateManyResult?.count ?? 0),
+            refreshFailed: false,
+          };
+        } catch (error) {
+          captureSyncStepError(
+            error,
+            "syncResourcesInventoryForConsents.getAvailableResources",
+            { consentId },
+            "warning"
+          );
+          console.warn(
+            `Resource inventory refresh failed for consent ${consentId}; using persisted snapshot.`,
+            error
+          );
+
+          const persistedResources = await prisma.resource.findMany({
+            where: { consentId },
+            select: {
+              consentId: true,
+              resourceId: true,
+              type: true,
+              status: true,
             },
-            update: {
-              type: resource.type as ResourceType,
-              status: resource.status as ResourceStatus,
-            },
-          })
-        ),
-        prisma.resource.updateMany({
-          where: {
+          });
+
+          return {
             consentId,
-            ...(snapshotIds.length > 0
-              ? { resourceId: { notIn: snapshotIds } }
-              : {}),
-          },
-          data: { status: ResourceStatus.UNAVAILABLE },
-        }),
-      ]);
-    } catch (error) {
-      refreshFailedConsentIds.push(consentId);
-      captureSyncStepError(
-        error,
-        "syncResourcesInventoryForConsents.getAvailableResources",
-        { consentId },
-        "warning"
-      );
-      console.warn(
-        `Resource inventory refresh failed for consent ${consentId}; using persisted snapshot.`,
-        error
-      );
-    }
+            resources: persistedResources,
+            resourcesSynced: 0,
+            resourcesAvailableAccounts: persistedResources.filter(
+              resource =>
+                resource.status === ResourceStatus.AVAILABLE &&
+                resource.type === ResourceType.ACCOUNT
+            ).length,
+            resourcesAvailableCards: persistedResources.filter(
+              resource =>
+                resource.status === ResourceStatus.AVAILABLE &&
+                resource.type === ResourceType.CREDIT_CARD_ACCOUNT
+            ).length,
+            resourcesUnavailable: persistedResources.filter(
+              resource => resource.status === ResourceStatus.UNAVAILABLE
+            ).length,
+            refreshFailed: true,
+          };
+        }
+      })
+    );
 
-    const persistedResources = await prisma.resource.findMany({
-      where: { consentId },
-      select: {
-        consentId: true,
-        resourceId: true,
-        type: true,
-        status: true,
-      },
-    });
-
-    byConsent.set(consentId, persistedResources);
-    for (const resource of persistedResources) {
-      if (resource.status === ResourceStatus.UNAVAILABLE) {
-        resourcesUnavailable++;
-      }
-      if (
-        resource.status === ResourceStatus.AVAILABLE &&
-        resource.type === ResourceType.ACCOUNT
-      ) {
-        resourcesAvailableAccounts++;
-      }
-      if (
-        resource.status === ResourceStatus.AVAILABLE &&
-        resource.type === ResourceType.CREDIT_CARD_ACCOUNT
-      ) {
-        resourcesAvailableCards++;
+    for (const result of batchResults) {
+      byConsent.set(result.consentId, result.resources);
+      resourcesSynced += result.resourcesSynced;
+      resourcesAvailableAccounts += result.resourcesAvailableAccounts;
+      resourcesAvailableCards += result.resourcesAvailableCards;
+      resourcesUnavailable += result.resourcesUnavailable;
+      if (result.refreshFailed) {
+        refreshFailedConsentIds.push(result.consentId);
       }
     }
   }
@@ -490,7 +540,7 @@ export async function syncAccountDetailsForUser(
         await handlePotentiallyUnhealthyConsent(
           consent,
           error,
-          "fetch de contas"
+          "account fetch"
         );
         console.debug(`Error syncing account ${resource.resourceId}:`, error);
         totalFailed++;
@@ -884,7 +934,7 @@ export async function syncCreditCardDetailsForUser(
         await handlePotentiallyUnhealthyConsent(
           consent,
           error,
-          "fetch de cartoes"
+          "credit card fetch"
         );
         console.debug(
           `Error syncing credit card ${resource.resourceId}:`,

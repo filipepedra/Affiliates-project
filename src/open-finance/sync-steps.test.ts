@@ -1,4 +1,5 @@
 import {
+  buildAvailableResourceKeySet,
   syncAccountDetailsForUser,
   syncAccountTransactions,
   syncConsentsForUser,
@@ -8,6 +9,7 @@ import {
   reconcileCreditCardBillTransactions,
   syncCreditCardTransactions,
 } from "./sync-steps";
+import { ResourceStatus, ResourceType } from "@prisma/client";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -173,20 +175,7 @@ describe("sync-steps consent updates", () => {
     getAvailableResources.mockResolvedValueOnce({
       data: [{ resourceId: "acc-1", type: "ACCOUNT", status: "AVAILABLE" }],
     });
-    prisma.resource.findMany.mockResolvedValueOnce([
-      {
-        consentId: "consent-new",
-        resourceId: "acc-1",
-        type: "ACCOUNT",
-        status: "AVAILABLE",
-      },
-      {
-        consentId: "consent-new",
-        resourceId: "acc-legacy",
-        type: "ACCOUNT",
-        status: "UNAVAILABLE",
-      },
-    ]);
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 1 });
 
     const result = await syncResourcesInventoryForConsents(["consent-new"]);
 
@@ -215,6 +204,7 @@ describe("sync-steps consent updates", () => {
     expect(result.resourcesUnavailable).toBe(1);
     expect(result.hadRefreshFailures).toBe(false);
     expect(result.refreshFailedConsentIds).toEqual([]);
+    expect(prisma.resource.findMany).not.toHaveBeenCalled();
   });
 
   it("reports refresh failure and keeps persisted snapshot for the consent", async () => {
@@ -227,6 +217,127 @@ describe("sync-steps consent updates", () => {
     expect(result.refreshFailedConsentIds).toEqual(["consent-failed"]);
     expect(result.resourcesSynced).toBe(0);
     expect(result.byConsent.get("consent-failed")).toEqual([]);
+    expect(prisma.resource.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to persisted snapshot only for failed consents in batch", async () => {
+    getAvailableResources
+      .mockResolvedValueOnce({
+        data: [{ resourceId: "acc-ok", type: "ACCOUNT", status: "AVAILABLE" }],
+      })
+      .mockRejectedValueOnce(new Error("resources down"));
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 0 });
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-failed",
+        resourceId: "acc-fallback",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+
+    const result = await syncResourcesInventoryForConsents([
+      "consent-ok",
+      "consent-failed",
+    ]);
+
+    expect(result.hadRefreshFailures).toBe(true);
+    expect(result.refreshFailedConsentIds).toEqual(["consent-failed"]);
+    expect(result.byConsent.get("consent-ok")).toEqual([
+      {
+        consentId: "consent-ok",
+        resourceId: "acc-ok",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    expect(result.byConsent.get("consent-failed")).toEqual([
+      {
+        consentId: "consent-failed",
+        resourceId: "acc-fallback",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    expect(prisma.resource.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("supports raw array responses from getAvailableResources", async () => {
+    getAvailableResources.mockResolvedValueOnce([
+      { resourceId: "acc-raw", type: "ACCOUNT", status: "AVAILABLE" },
+    ]);
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    const result = await syncResourcesInventoryForConsents(["consent-raw"]);
+
+    expect(result.resourcesSynced).toBe(1);
+    expect(result.resourcesAvailableAccounts).toBe(1);
+    expect(result.resourcesUnavailable).toBe(0);
+    expect(result.byConsent.get("consent-raw")).toEqual([
+      {
+        consentId: "consent-raw",
+        resourceId: "acc-raw",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    expect(prisma.resource.findMany).not.toHaveBeenCalled();
+  });
+
+  it("treats unknown API envelope as empty snapshot and marks persisted resources unavailable", async () => {
+    getAvailableResources.mockResolvedValueOnce({ payload: [] });
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 2 });
+
+    const result = await syncResourcesInventoryForConsents(["consent-empty"]);
+
+    expect(result.resourcesSynced).toBe(0);
+    expect(result.resourcesAvailableAccounts).toBe(0);
+    expect(result.resourcesAvailableCards).toBe(0);
+    expect(result.resourcesUnavailable).toBe(2);
+    expect(result.byConsent.get("consent-empty")).toEqual([]);
+    expect(prisma.resource.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { consentId: "consent-empty" },
+      })
+    );
+  });
+
+  it("counts incomplete account details as failed and skips upsert", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-new",
+        resourceId: "acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockResolvedValueOnce({
+      type: "CONTA",
+      number: "123",
+      checkDigit: "0",
+      branchCode: "0001",
+      subtype: "CONTA_DEPOSITO_A_VISTA",
+      currency: "BRL",
+    });
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-new",
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(1);
+    expect(result.accounts).toEqual([]);
+    expect(prisma.account.upsert).not.toHaveBeenCalled();
   });
 
   it("syncs account details from available ACCOUNT resources only", async () => {
@@ -390,6 +501,102 @@ describe("sync-steps consent updates", () => {
         }),
       ])
     );
+  });
+
+  it("counts incomplete credit card details as failed and skips upsert", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-new",
+        resourceId: "card-1",
+        type: "CREDIT_CARD_ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    creditCardsApi.getCreditCardById.mockResolvedValueOnce({
+      name: "Card 1",
+      productAdditionalInfo: "Gold",
+      creditCardNetwork: "VISA",
+      networkAdditionalInfo: "Info",
+      paymentMethod: [],
+    });
+
+    const result = await syncCreditCardDetailsForUser(
+      [
+        {
+          consentId: "consent-new",
+          permissions: [
+            "CREDIT_CARDS_ACCOUNTS_READ",
+            "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(1);
+    expect(result.creditCards).toEqual([]);
+    expect(prisma.creditCard.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("buildAvailableResourceKeySet", () => {
+  it("builds keys for available resources by type", () => {
+    const byConsent = new Map<string, Array<{
+      consentId: string;
+      resourceId: string;
+      type: ResourceType;
+      status: ResourceStatus;
+    }>>([
+      [
+        "consent-1",
+        [
+          {
+            consentId: "consent-1",
+            resourceId: "acc-1",
+            type: ResourceType.ACCOUNT,
+            status: ResourceStatus.AVAILABLE,
+          },
+          {
+            consentId: "consent-1",
+            resourceId: "acc-2",
+            type: ResourceType.ACCOUNT,
+            status: ResourceStatus.UNAVAILABLE,
+          },
+          {
+            consentId: "consent-1",
+            resourceId: "card-1",
+            type: ResourceType.CREDIT_CARD_ACCOUNT,
+            status: ResourceStatus.AVAILABLE,
+          },
+        ],
+      ],
+      [
+        "consent-2",
+        [
+          {
+            consentId: "consent-2",
+            resourceId: "acc-3",
+            type: ResourceType.ACCOUNT,
+            status: ResourceStatus.AVAILABLE,
+          },
+        ],
+      ],
+    ]);
+
+    const accountKeys = buildAvailableResourceKeySet(
+      byConsent,
+      ResourceType.ACCOUNT
+    );
+    const cardKeys = buildAvailableResourceKeySet(
+      byConsent,
+      ResourceType.CREDIT_CARD_ACCOUNT
+    );
+
+    expect(accountKeys).toEqual(new Set(["consent-1:acc-1", "consent-2:acc-3"]));
+    expect(cardKeys).toEqual(new Set(["consent-1:card-1"]));
   });
 });
 

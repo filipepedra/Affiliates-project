@@ -11,4 +11,12 @@ export type SyncStep =
   | "unified"
   | "categorization-enqueued";
 
+export type SyncStatus =
+  | "QUEUED"
+  | "PENDING"
+  | "RUNNING"
+  | "SUCCESS"
+  | "ERROR"
+  | "CANCELED";
+
 export type CategorizationPhase = "categorizing" | "analyzing";

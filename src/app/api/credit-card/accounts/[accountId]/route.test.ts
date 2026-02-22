@@ -10,6 +10,9 @@ jest.mock("@/lib/prisma", () => ({
     user: {
       findUnique: jest.fn(),
     },
+    consent: {
+      findUnique: jest.fn(),
+    },
     creditCard: {
       upsert: jest.fn(),
     },
@@ -45,6 +48,10 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
     jest.clearAllMocks();
     auth.mockResolvedValue({ userId: "clerk-1" });
     prisma.user.findUnique.mockResolvedValue({ id: "user-1", name: "User" });
+    prisma.consent.findUnique.mockResolvedValue({
+      consentId: "consent-1",
+      userId: "user-1",
+    });
     syncResourcesInventoryForConsents.mockResolvedValue({
       byConsent: new Map([
         [
@@ -133,5 +140,50 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
     expect(response.status).toBe(503);
     expect(payload.message).toContain("Não foi possível atualizar os recursos");
     expect(creditCardsApi.getCreditCardById).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when consent does not belong to authenticated user", async () => {
+    prisma.consent.findUnique.mockResolvedValueOnce(null);
+
+    const request = new Request(
+      "http://localhost/api/credit-card/accounts/card-1",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consentId: "consent-1" }),
+      }
+    );
+
+    const response = await POST(request, {
+      params: { accountId: "card-1" },
+    });
+
+    expect(response.status).toBe(404);
+    expect(syncResourcesInventoryForConsents).not.toHaveBeenCalled();
+    expect(creditCardsApi.getCreditCardById).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 when credit card details are incomplete", async () => {
+    creditCardsApi.getCreditCardById.mockResolvedValueOnce({
+      name: "Card",
+      productType: "CREDITO",
+      paymentMethod: [],
+    });
+
+    const request = new Request(
+      "http://localhost/api/credit-card/accounts/card-1",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consentId: "consent-1" }),
+      }
+    );
+
+    const response = await POST(request, {
+      params: { accountId: "card-1" },
+    });
+
+    expect(response.status).toBe(500);
+    expect(prisma.creditCard.upsert).not.toHaveBeenCalled();
   });
 });

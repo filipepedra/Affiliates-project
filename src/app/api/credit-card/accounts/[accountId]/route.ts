@@ -5,8 +5,8 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeCreditCard } from "@/lib/serializers/credit-card";
 import { logOpenFinanceError } from "@/open-finance/helper";
-import { syncResourcesInventoryForConsents } from "@/open-finance/sync-steps";
-import { ResourceStatus, ResourceType } from "@prisma/client";
+import { getAvailableResourceIdsForConsent } from "@/lib/open-finance/resources-inventory";
+import { ResourceType } from "@prisma/client";
 
 const syncCreditCardSchema = z.object({
   consentId: z.string(),
@@ -81,19 +81,29 @@ export async function POST(
     return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
+  try {
+    const consent = await prisma.consent.findUnique({
+      where: { consentId, userId: dbUser.id },
+    });
+
+    if (!consent) {
+      console.log("❌ Consent not found for authenticated user");
+      return new NextResponse("Consentimento não encontrado", { status: 404 });
+    }
+  } catch (error) {
+    console.error("Error fetching consent from database:", error);
+    return new NextResponse("Erro no banco de dados", { status: 500 });
+  }
+
   let apiCreditCardDetails;
   try {
-    const resourcesSummary = await syncResourcesInventoryForConsents([
-      consentId,
-    ]);
-    const consentResources = resourcesSummary.byConsent.get(consentId) ?? [];
-    const isAvailableResource = consentResources.some(
-      resource =>
-        resource.resourceId === accountId &&
-        resource.type === ResourceType.CREDIT_CARD_ACCOUNT &&
-        resource.status === ResourceStatus.AVAILABLE
-    );
-    if (resourcesSummary.hadRefreshFailures && !isAvailableResource) {
+    const { resourceIds, hadRefreshFailures } =
+      await getAvailableResourceIdsForConsent({
+        consentId,
+        resourceType: ResourceType.CREDIT_CARD_ACCOUNT,
+      });
+    const isAvailableResource = resourceIds.includes(accountId);
+    if (hadRefreshFailures && !isAvailableResource) {
       return NextResponse.json(
         {
           message:

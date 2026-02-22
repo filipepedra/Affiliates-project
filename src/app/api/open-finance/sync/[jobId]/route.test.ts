@@ -157,4 +157,35 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     expect(data.message).toBe("Sync completed");
     expect(data.categorizationPhase).toBeNull();
   });
+
+  it("does not expose refresh failed consent IDs in sanitized meta", async () => {
+    prisma.syncJob.findUnique.mockResolvedValue({
+      id: "job-5",
+      userId: "user-1",
+      status: "RUNNING",
+      step: "resources-synced",
+      progressPct: 30,
+      meta: {
+        resourcesRefreshFailedCount: 2,
+        resourcesRefreshFailedConsentIdsSample: ["consent-a", "consent-b"],
+      },
+      error: null,
+      message: "Sync in progress",
+      startedAt: new Date("2026-01-15T14:20:00.000Z"),
+      finishedAt: null,
+    });
+    prisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      clerkId: "clerk-1",
+    });
+
+    const response = await GET(new Request("http://localhost"), {
+      params: { jobId: "job-5" },
+    });
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.meta.resourcesRefreshFailedCount).toBe(2);
+    expect(data.meta.resourcesRefreshFailedConsentIdsSample).toBeUndefined();
+  });
 });

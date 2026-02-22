@@ -9,8 +9,8 @@ import {
 } from "@/lib/serializers/credit-card";
 import { getSerializedCreditCardsForUser } from "@/lib/credit-cards";
 import { logOpenFinanceError } from "@/open-finance/helper";
-import { syncResourcesInventoryForConsents } from "@/open-finance/sync-steps";
-import { ResourceStatus, ResourceType } from "@prisma/client";
+import { getAvailableResourceIdsForConsent } from "@/lib/open-finance/resources-inventory";
+import { ResourceType } from "@prisma/client";
 
 const syncCreditCardsSchema = z.object({
   consentId: z.string(),
@@ -78,23 +78,29 @@ export async function POST(request: Request) {
     return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
+  try {
+    const consent = await prisma.consent.findUnique({
+      where: { consentId, userId: dbUser.id },
+    });
+
+    if (!consent) {
+      console.log("❌ Consent not found for authenticated user");
+      return new NextResponse("Consentimento não encontrado", { status: 404 });
+    }
+  } catch (error) {
+    console.error("Error fetching consent from database:", error);
+    return new NextResponse("Erro no banco de dados", { status: 500 });
+  }
+
   let creditCardResourceIds: string[] = [];
   try {
-    const resourcesSummary = await syncResourcesInventoryForConsents([
-      consentId,
-    ]);
-    const consentResources = resourcesSummary.byConsent.get(consentId) ?? [];
-    creditCardResourceIds = consentResources
-      .filter(
-        resource =>
-          resource.type === ResourceType.CREDIT_CARD_ACCOUNT &&
-          resource.status === ResourceStatus.AVAILABLE
-      )
-      .map(resource => resource.resourceId);
-    if (
-      resourcesSummary.hadRefreshFailures &&
-      creditCardResourceIds.length === 0
-    ) {
+    const { resourceIds, hadRefreshFailures } =
+      await getAvailableResourceIdsForConsent({
+        consentId,
+        resourceType: ResourceType.CREDIT_CARD_ACCOUNT,
+      });
+    creditCardResourceIds = resourceIds;
+    if (hadRefreshFailures && creditCardResourceIds.length === 0) {
       return NextResponse.json(
         {
           message:
