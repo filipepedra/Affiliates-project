@@ -12,8 +12,7 @@ Perform a comprehensive code review using subagents for key areas:
 
 Instruct each to only provide noteworthy feedback. Once they finish, review the feedback and post only the feedback that you also deem noteworthy.
 
-Provide feedback using inline comments for specific issues.
-Use top-level comments for general observations or praise.
-Keep feedback concise.
-
 Use the repository's CLAUDE.md for guidance on style and conventions.
+Be constructive and helpful in your feedback.
+
+Use `gh pr comment` with your Bash tool to leave your review as a comment on the PR.
