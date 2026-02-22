@@ -221,6 +221,17 @@ This process is idempotent and only updates bill-identification fields, without 
   - `SUCCESS` when pending eligible uncategorized transactions reaches `0`;
   - `ERROR` when categorization exhausts retries or fanout pagination cap is reached.
 
+## lastTransactionSync x lastTransactionUpdate
+
+- `lastTransactionSync`: marks when the sync for that account/card ran successfully, even with no new transactions.
+- `lastTransactionUpdate`: marks the most recent persisted transaction date; only advances when newer transactions arrive.
+
+## Errors and resilience
+
+- Stage errors are recorded in `meta.stepErrors` and sent to Sentry.
+- Fatal errors (e.g., user without CPF) end the job as `ERROR`.
+- Non-fatal errors in a stage do not prevent later stages from running.
+
 ## Frontend progress bar
 
 See [`../frontend/sync-open-finance-progress-bar.md`](../frontend/sync-open-finance-progress-bar.md) for the full frontend behavior, including:
@@ -228,37 +239,8 @@ See [`../frontend/sync-open-finance-progress-bar.md`](../frontend/sync-open-fina
 - projected progress rules for `categorization-enqueued`;
 - polling lifecycle in `useSyncJob`.
 
-## lastTransactionSync x lastTransactionUpdate
+## SyncJob state and progress semantics
 
-- `lastTransactionSync`: marks when the sync for that account/card ran successfully, even with no new transactions.
-- `lastTransactionUpdate`: marks the most recent persisted transaction date; only advances when newer transactions arrive.
-
-## SyncJob: variables and database columns
-
-SyncJob is the entity that controls the sync execution. Key fields:
-
-- `id`: job identifier.
-- `userId`: target user.
-- `status`: `PENDING`, `RUNNING`, `SUCCESS`, `ERROR` (or `CANCELED`).
-- `step`: current pipeline stage (string).
-- `progressPct`: percentage displayed in the frontend.
-- `mode`: `AUTO`, `INCREMENTAL`, or `FULL`.
-- `trigger`: `CLIENT`, `CRON`, or `SCRIPT`.
-- `dedupeKey`: unique key (`userId:sync`) to prevent concurrent jobs.
-- `message`: status message (e.g. "Sync started").
-- `error`: fatal error message.
-- `meta`: json with per-stage info (e.g., counters, fallbacks, stepErrors).
-- `startedAt` / `finishedAt`: start/end timestamps.
-- `createdAt` / `updatedAt`: Prisma audit fields.
-
-## Job mode (AUTO/INCREMENTAL/FULL)
-
-- The SyncJob starts in `AUTO`.
-- During the pipeline, if any transaction stage uses full/fallback_full, the observed mode becomes `FULL`.
-- Otherwise it stays `INCREMENTAL`.
-
-## Errors and resilience
-
-- Stage errors are recorded in `meta.stepErrors` and sent to Sentry.
-- Fatal errors (e.g., user without CPF) end the job as `ERROR`.
-- Non-fatal errors in a stage do not prevent later stages from running.
+See [`./sync-job-state-and-progress.md`](./sync-job-state-and-progress.md) for:
+- SyncJob columns and field semantics;
+- mode transitions (`AUTO`, `INCREMENTAL`, `FULL`).

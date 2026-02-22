@@ -73,3 +73,9 @@ Terminal behavior:
   - completion (`SUCCESS` + `100%`) is only returned when pending categorization reaches `0`.
   - terminal `ERROR` is returned when retries are exhausted or fanout cap is reached.
 - Polling stops when the projected status becomes `SUCCESS/ERROR/CANCELED`.
+
+## Related docs
+
+See [`../backend/sync-open-finance-data.md`](../backend/sync-open-finance-data.md) for the backend pipeline stages and execution flow that produce the sync job updates consumed by the frontend.
+
+See [`../backend/sync-job-state-and-progress.md`](../backend/sync-job-state-and-progress.md) for SyncJob field semantics, mode transitions, and the backend meaning of state/progress metadata.
