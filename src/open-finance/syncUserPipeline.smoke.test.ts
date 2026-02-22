@@ -6,9 +6,17 @@ jest.mock("@/lib/prisma", () => {
   const user = { findUnique: jest.fn() };
   const account = { findMany: jest.fn() };
   const creditCard = { findMany: jest.fn() };
+  const resource = { findMany: jest.fn() };
   const unifiedTransactions = { count: jest.fn() };
   return {
-    prisma: { syncJob, user, account, creditCard, unifiedTransactions },
+    prisma: {
+      syncJob,
+      user,
+      account,
+      creditCard,
+      resource,
+      unifiedTransactions,
+    },
   };
 });
 const { prisma } = jest.requireMock("@/lib/prisma");
@@ -44,6 +52,14 @@ jest.mock("@/open-finance/sync-steps", () => ({
   syncCreditCardTransactions: jest
     .fn()
     .mockResolvedValue({ synced: 0, modes: {}, fallbacks: {} }),
+  syncResourcesInventoryForConsents: jest.fn().mockResolvedValue({
+    byConsent: new Map(),
+    resourcesSynced: 0,
+    resourcesAvailableAccounts: 0,
+    resourcesAvailableCards: 0,
+    resourcesUnavailable: 0,
+  }),
+  buildAvailableResourceKeySet: jest.fn().mockReturnValue(new Set()),
 }));
 const {
   syncConsentsForUser,
@@ -73,6 +89,7 @@ describe("syncUserPipeline (smoke)", () => {
     });
     prisma.account.findMany.mockResolvedValue([]);
     prisma.creditCard.findMany.mockResolvedValue([]);
+    prisma.resource.findMany.mockResolvedValue([]);
     prisma.unifiedTransactions.count.mockResolvedValue(0);
     inngest.send.mockResolvedValue(undefined);
   });

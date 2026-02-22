@@ -5,7 +5,8 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeAccount } from "@/lib/serializers/account";
 import { logOpenFinanceError } from "@/open-finance/helper";
-import { ConsentStatus } from "@prisma/client";
+import { syncResourcesInventoryForConsents } from "@/open-finance/sync-steps";
+import { ConsentStatus, ResourceStatus, ResourceType } from "@prisma/client";
 
 const syncAccountsSchema = z.object({
   consentId: z.string(),
@@ -73,14 +74,21 @@ export async function POST(request: Request) {
     return new NextResponse("Database error", { status: 500 });
   }
 
-  // Fetch accounts from API
-  let apiAccounts;
+  let accountResourceIds: string[] = [];
   try {
-    console.log("🔄 Fetching accounts from API...");
-    apiAccounts = await accountsApi.getAllAccounts(consentId);
-    console.log(`✅ Found ${apiAccounts.length} accounts from API`);
+    const resourcesSummary = await syncResourcesInventoryForConsents([
+      consentId,
+    ]);
+    const consentResources = resourcesSummary.byConsent.get(consentId) ?? [];
+    accountResourceIds = consentResources
+      .filter(
+        resource =>
+          resource.type === ResourceType.ACCOUNT &&
+          resource.status === ResourceStatus.AVAILABLE
+      )
+      .map(resource => resource.resourceId);
   } catch (error) {
-    logOpenFinanceError("Error fetching accounts from API", error);
+    logOpenFinanceError("Error fetching account resources", error);
     return new NextResponse("[Open Finance Error] Error fetching accounts", {
       status: 500,
     });
@@ -91,48 +99,53 @@ export async function POST(request: Request) {
   try {
     console.log("🔄 Starting account processing...");
     results = await Promise.all(
-      apiAccounts.map(async apiAccount => {
+      accountResourceIds.map(async accountId => {
         try {
-          console.log(`📝 Processing account: ${apiAccount.accountId}`);
+          console.log(`📝 Processing account: ${accountId}`);
           // Get detailed account information and balance concurrently
           const [accountDetails, balance] = await Promise.all([
-            accountsApi
-              .getAccountById(consentId, apiAccount.accountId)
-              .catch(error => {
-                logOpenFinanceError(
-                  `❌ Error fetching account details for ID: ${apiAccount.accountId}`,
-                  error
-                );
-                return null;
-              }),
-            accountsApi
-              .getBalance(consentId, apiAccount.accountId)
-              .catch(error => {
-                logOpenFinanceError(
-                  `❌ Error fetching balance for ID: ${apiAccount.accountId}`,
-                  error
-                );
-                return null;
-              }),
+            accountsApi.getAccountById(consentId, accountId).catch(error => {
+              logOpenFinanceError(
+                `❌ Error fetching account details for ID: ${accountId}`,
+                error
+              );
+              return null;
+            }),
+            accountsApi.getBalance(consentId, accountId).catch(error => {
+              logOpenFinanceError(
+                `❌ Error fetching balance for ID: ${accountId}`,
+                error
+              );
+              return null;
+            }),
           ]);
 
-          console.log(
-            `✅ Fetched details for account ${apiAccount.accountId}:`,
-            {
-              hasDetails: !!accountDetails,
-              hasBalance: !!balance,
-            }
-          );
+          if (
+            !accountDetails?.type ||
+            !accountDetails.compeCode ||
+            !accountDetails.number ||
+            !accountDetails.checkDigit ||
+            !accountDetails.branchCode
+          ) {
+            throw new Error(
+              `Incomplete account details for resource ${accountId}`
+            );
+          }
+
+          console.log(`✅ Fetched details for account ${accountId}:`, {
+            hasDetails: !!accountDetails,
+            hasBalance: !!balance,
+          });
 
           const data = {
-            accountId: apiAccount.accountId,
-            brandName: apiAccount.brandName,
-            companyCnpj: apiAccount.companyCnpj,
-            type: apiAccount.type,
-            compeCode: apiAccount.compeCode,
-            number: apiAccount.number,
-            checkDigit: apiAccount.checkDigit,
-            branchCode: apiAccount.branchCode,
+            accountId,
+            brandName: null,
+            companyCnpj: null,
+            type: accountDetails.type,
+            compeCode: accountDetails.compeCode,
+            number: accountDetails.number,
+            checkDigit: accountDetails.checkDigit,
+            branchCode: accountDetails.branchCode,
             // From AccountDetails
             subtype: accountDetails?.subtype ?? null,
             currency: accountDetails?.currency ?? "BRL",
@@ -153,15 +166,29 @@ export async function POST(request: Request) {
           };
 
           const result = await prisma.account.upsert({
-            where: { accountId: apiAccount.accountId },
+            where: { accountId },
             create: {
               userId: dbUser.id,
-              consentId: consentId,
+              consentId,
               ...data,
             },
             update: {
-              ...data,
-              consentId: consentId,
+              consentId,
+              type: data.type,
+              compeCode: data.compeCode,
+              number: data.number,
+              checkDigit: data.checkDigit,
+              branchCode: data.branchCode,
+              subtype: data.subtype,
+              currency: data.currency,
+              availableAmount: data.availableAmount,
+              availableAmountCurrency: data.availableAmountCurrency,
+              blockedAmount: data.blockedAmount,
+              blockedAmountCurrency: data.blockedAmountCurrency,
+              automaticallyInvestedAmount: data.automaticallyInvestedAmount,
+              automaticallyInvestedAmountCurrency:
+                data.automaticallyInvestedAmountCurrency,
+              balanceUpdateDateTime: data.balanceUpdateDateTime,
             },
             include: {
               consent: {
@@ -172,15 +199,10 @@ export async function POST(request: Request) {
               },
             },
           });
-          console.log(
-            `✅ Successfully upserted account: ${apiAccount.accountId}`
-          );
+          console.log(`✅ Successfully upserted account: ${accountId}`);
           return serializeAccount(result);
         } catch (error) {
-          console.error(
-            `❌ Error processing account ${apiAccount.accountId}:`,
-            error
-          );
+          console.error(`❌ Error processing account ${accountId}:`, error);
           return null;
         }
       })

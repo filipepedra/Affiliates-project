@@ -8,7 +8,7 @@ export const CreditCardSchema = z
     id: z.string(),
     creditCardAccountId: z.string(),
     consentId: z.string(),
-    brandName: z.string(),
+    brandName: z.string().nullable(),
     name: z.string(),
     productType: z.string(),
     productAdditionalInfo: z.string().nullable(),
@@ -30,35 +30,40 @@ export const CreditCardSchema = z
     bills: z.array(BaseCreditCardBillSchema),
     limits: z.array(BaseCreditCardLimitsSchema),
   })
-  .transform(creditCard => ({
-    // creditCardAccountId is the external ID
-    id: creditCard.creditCardAccountId,
-    consentId: creditCard.consentId,
-    brandName: creditCard.brandName,
-    name: creditCard.name,
-    productType: creditCard.productType,
-    productAdditionalInfo: creditCard.productAdditionalInfo,
-    creditCardNetwork: creditCard.creditCardNetwork,
-    networkAdditionalInfo: creditCard.networkAdditionalInfo,
-    lastTransactionUpdate: creditCard.lastTransactionUpdate,
-    lastTransactionSync: creditCard.lastTransactionSync,
-    bankName: getBankNameDetails(
-      creditCard.brandName,
-      "", // No compeCode for credit cards
-      creditCard.consent.organizationName || undefined
-    ),
-    organization: {
-      name: creditCard.consent.organizationName,
-      logo: creditCard.consent.organizationLogo,
-    },
-    paymentMethods: creditCard.paymentMethod.map(method => ({
-      id: method.id,
-      identificationNumber: method.identificationNumber,
-      isMultipleCreditCard: method.isMultipleCreditCard,
-    })),
-    bills: creditCard.bills,
-    limits: creditCard.limits,
-  }));
+  .transform(creditCard => {
+    const resolvedBrandName =
+      creditCard.brandName ?? creditCard.consent.organizationName ?? "Banco";
+
+    return {
+      // creditCardAccountId is the external ID
+      id: creditCard.creditCardAccountId,
+      consentId: creditCard.consentId,
+      brandName: resolvedBrandName,
+      name: creditCard.name,
+      productType: creditCard.productType,
+      productAdditionalInfo: creditCard.productAdditionalInfo,
+      creditCardNetwork: creditCard.creditCardNetwork,
+      networkAdditionalInfo: creditCard.networkAdditionalInfo,
+      lastTransactionUpdate: creditCard.lastTransactionUpdate,
+      lastTransactionSync: creditCard.lastTransactionSync,
+      bankName: getBankNameDetails(
+        resolvedBrandName,
+        "", // No compeCode for credit cards
+        creditCard.consent.organizationName || undefined
+      ),
+      organization: {
+        name: creditCard.consent.organizationName,
+        logo: creditCard.consent.organizationLogo,
+      },
+      paymentMethods: creditCard.paymentMethod.map(method => ({
+        id: method.id,
+        identificationNumber: method.identificationNumber,
+        isMultipleCreditCard: method.isMultipleCreditCard,
+      })),
+      bills: creditCard.bills,
+      limits: creditCard.limits,
+    };
+  });
 
 export type SerializedCreditCard = z.infer<typeof CreditCardSchema>;
 

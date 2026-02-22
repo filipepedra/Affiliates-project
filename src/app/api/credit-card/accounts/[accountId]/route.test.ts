@@ -1,0 +1,109 @@
+import { POST } from "./route";
+
+jest.mock("@clerk/nextjs/server", () => ({
+  auth: jest.fn(),
+}));
+const { auth } = jest.requireMock("@clerk/nextjs/server");
+
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    user: {
+      findUnique: jest.fn(),
+    },
+    creditCard: {
+      upsert: jest.fn(),
+    },
+    paymentMethod: {
+      upsert: jest.fn(),
+      deleteMany: jest.fn(),
+    },
+  },
+}));
+const { prisma } = jest.requireMock("@/lib/prisma");
+
+jest.mock("@/open-finance/api", () => ({
+  creditCardsApi: {
+    getAllCreditCards: jest.fn(),
+    getCreditCardById: jest.fn(),
+  },
+}));
+const { creditCardsApi } = jest.requireMock("@/open-finance/api");
+
+jest.mock("@/open-finance/sync-steps", () => ({
+  syncResourcesInventoryForConsents: jest.fn(),
+}));
+const { syncResourcesInventoryForConsents } = jest.requireMock(
+  "@/open-finance/sync-steps"
+);
+
+jest.mock("@/lib/serializers/credit-card", () => ({
+  serializeCreditCard: jest.fn((card: unknown) => card),
+}));
+
+describe("POST /api/credit-card/accounts/[accountId]", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    auth.mockResolvedValue({ userId: "clerk-1" });
+    prisma.user.findUnique.mockResolvedValue({ id: "user-1", name: "User" });
+    syncResourcesInventoryForConsents.mockResolvedValue({
+      byConsent: new Map([
+        [
+          "consent-1",
+          [
+            {
+              consentId: "consent-1",
+              resourceId: "card-1",
+              type: "CREDIT_CARD_ACCOUNT",
+              status: "AVAILABLE",
+            },
+          ],
+        ],
+      ]),
+    });
+    creditCardsApi.getCreditCardById.mockResolvedValue({
+      name: "Card",
+      productType: "CREDITO",
+      productAdditionalInfo: null,
+      creditCardNetwork: "VISA",
+      networkAdditionalInfo: null,
+      paymentMethod: [],
+    });
+    prisma.creditCard.upsert.mockResolvedValue({
+      creditCardAccountId: "card-1",
+      consentId: "consent-1",
+      consent: {
+        organizationName: "Banco Teste",
+        organizationLogo: "logo",
+      },
+      paymentMethod: [],
+      bills: [],
+      limits: [],
+    });
+    prisma.paymentMethod.upsert.mockResolvedValue({});
+    prisma.paymentMethod.deleteMany.mockResolvedValue({ count: 0 });
+  });
+
+  it("syncs directly by accountId without calling list endpoint", async () => {
+    const request = new Request(
+      "http://localhost/api/credit-card/accounts/card-1",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consentId: "consent-1" }),
+      }
+    );
+
+    const response = await POST(request, {
+      params: { accountId: "card-1" },
+    });
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.creditCard.creditCardAccountId).toBe("card-1");
+    expect(creditCardsApi.getAllCreditCards).not.toHaveBeenCalled();
+    expect(creditCardsApi.getCreditCardById).toHaveBeenCalledWith(
+      "consent-1",
+      "card-1"
+    );
+  });
+});

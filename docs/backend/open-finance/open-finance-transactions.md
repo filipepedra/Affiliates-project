@@ -16,7 +16,7 @@ The endpoints below follow the official Open Finance v2.3.x specification. Limit
 | `/accounts/v2/accounts/{accountId}/transactions-current`                               | Account     | Last ~6 days (short window)   | 240 calls/month | High-frequency endpoint used by cron for recent days; only “current” entries.                     |
 | `/credit-cards-accounts/v2/accounts/{creditCardAccountId}/transactions`                | Card        | Up to 365 days of history     | 8 calls/month   | Used by `sync:user` with `fromTransactionDate`/`toTransactionDate`; spends one historical slot.   |
 | `/credit-cards-accounts/v2/accounts/{creditCardAccountId}/transactions-current`        | Card        | Last ~6 days (short window)   | 240 calls/month | First choice for cron; short window avoids burning historical bucket.                             |
-| `/credit-cards-accounts/v2/accounts/{creditCardAccountId}/bills/{billId}/transactions` | Card (bill) | That bill cycle (~30–40 days) | 30 calls/month  | Cron fallback when `transactions-current` is empty; uses the historical bucket (30 calls/month).  |
+| `/credit-cards-accounts/v2/accounts/{creditCardAccountId}/bills/{billId}/transactions` | Card (bill) | That bill cycle (~30–40 days) | 30 calls/month  | Used in 2 cases: (1) cron/incremental fallback when `transactions-current` returns empty for a card with known bills, and (2) bill-id reconciliation after syncing new bills; consumes the historical bucket. |
 
 ## Usage buckets (Open Finance Brasil)
 

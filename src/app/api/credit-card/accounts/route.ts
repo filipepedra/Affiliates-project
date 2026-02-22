@@ -9,6 +9,8 @@ import {
 } from "@/lib/serializers/credit-card";
 import { getSerializedCreditCardsForUser } from "@/lib/credit-cards";
 import { logOpenFinanceError } from "@/open-finance/helper";
+import { syncResourcesInventoryForConsents } from "@/open-finance/sync-steps";
+import { ResourceStatus, ResourceType } from "@prisma/client";
 
 const syncCreditCardsSchema = z.object({
   consentId: z.string(),
@@ -76,14 +78,21 @@ export async function POST(request: Request) {
     return new NextResponse("Database error", { status: 500 });
   }
 
-  // Fetch credit cards from API
-  let apiCreditCards;
+  let creditCardResourceIds: string[] = [];
   try {
-    console.log("🔄 Fetching credit cards from API...");
-    apiCreditCards = await creditCardsApi.getAllCreditCards(consentId);
-    console.log(`✅ Found ${apiCreditCards.length} credit cards from API`);
+    const resourcesSummary = await syncResourcesInventoryForConsents([
+      consentId,
+    ]);
+    const consentResources = resourcesSummary.byConsent.get(consentId) ?? [];
+    creditCardResourceIds = consentResources
+      .filter(
+        resource =>
+          resource.type === ResourceType.CREDIT_CARD_ACCOUNT &&
+          resource.status === ResourceStatus.AVAILABLE
+      )
+      .map(resource => resource.resourceId);
   } catch (error) {
-    logOpenFinanceError("Error fetching credit cards from API", error);
+    logOpenFinanceError("Error fetching credit card resources", error);
     return new NextResponse(
       "[Open Finance Error] Error fetching credit cards",
       { status: 500 }
@@ -95,51 +104,65 @@ export async function POST(request: Request) {
   try {
     console.log("🔄 Starting credit card processing...");
     results = await Promise.all(
-      apiCreditCards.map(async apiCreditCard => {
+      creditCardResourceIds.map(async creditCardAccountId => {
         try {
-          console.log(
-            `📝 Processing credit card: ${apiCreditCard.creditCardAccountId}`
-          );
+          console.log(`📝 Processing credit card: ${creditCardAccountId}`);
 
           // Get detailed credit card information
           const creditCardDetails = await creditCardsApi
-            .getCreditCardById(consentId, apiCreditCard.creditCardAccountId)
+            .getCreditCardById(consentId, creditCardAccountId)
             .catch(error => {
               logOpenFinanceError(
-                `❌ Error fetching credit card details for ID: ${apiCreditCard.creditCardAccountId}`,
+                `❌ Error fetching credit card details for ID: ${creditCardAccountId}`,
                 error
               );
               return null;
             });
 
+          if (
+            !creditCardDetails?.name ||
+            !creditCardDetails.productType ||
+            !creditCardDetails.creditCardNetwork
+          ) {
+            throw new Error(
+              `Incomplete credit card details for resource ${creditCardAccountId}`
+            );
+          }
+
           console.log(
-            `✅ Fetched details for credit card ${apiCreditCard.creditCardAccountId}:`,
+            `✅ Fetched details for credit card ${creditCardAccountId}:`,
             {
               hasDetails: !!creditCardDetails,
             }
           );
 
           const data = {
-            creditCardAccountId: apiCreditCard.creditCardAccountId,
-            brandName: apiCreditCard.brandName,
-            companyCnpj: apiCreditCard.companyCnpj,
-            name: apiCreditCard.name,
-            productType: apiCreditCard.productType,
-            productAdditionalInfo: apiCreditCard.productAdditionalInfo,
-            creditCardNetwork: apiCreditCard.creditCardNetwork,
-            networkAdditionalInfo: apiCreditCard.networkAdditionalInfo,
+            creditCardAccountId,
+            brandName: null,
+            companyCnpj: null,
+            name: creditCardDetails.name,
+            productType: creditCardDetails.productType,
+            productAdditionalInfo:
+              creditCardDetails.productAdditionalInfo ?? null,
+            creditCardNetwork: creditCardDetails.creditCardNetwork,
+            networkAdditionalInfo:
+              creditCardDetails.networkAdditionalInfo ?? null,
           };
 
           const result = await prisma.creditCard.upsert({
-            where: { creditCardAccountId: apiCreditCard.creditCardAccountId },
+            where: { creditCardAccountId },
             create: {
               userId: dbUser.id,
-              consentId: consentId,
+              consentId,
               ...data,
             },
             update: {
-              ...data,
-              consentId: consentId,
+              consentId,
+              name: data.name,
+              productType: data.productType,
+              productAdditionalInfo: data.productAdditionalInfo,
+              creditCardNetwork: data.creditCardNetwork,
+              networkAdditionalInfo: data.networkAdditionalInfo,
             },
             include: {
               consent: {
@@ -155,49 +178,42 @@ export async function POST(request: Request) {
           });
 
           // If we have details, update payment methods
-          if (creditCardDetails?.paymentMethod) {
-            // Upsert payment methods using the unique identificationNumber
-            await Promise.all(
-              creditCardDetails.paymentMethod.map(method =>
-                prisma.paymentMethod.upsert({
-                  where: { identificationNumber: method.identificationNumber },
-                  create: {
-                    identificationNumber: method.identificationNumber,
-                    isMultipleCreditCard: method.isMultipleCreditCard,
-                    creditCardId: result.creditCardAccountId,
-                  },
-                  update: {
-                    isMultipleCreditCard: method.isMultipleCreditCard,
-                    creditCardId: result.creditCardAccountId,
-                  },
-                })
-              )
-            );
-
-            // Remove payment methods that are no longer in the API response
-            const apiIdentificationNumbers = new Set(
-              creditCardDetails.paymentMethod.map(
-                method => method.identificationNumber
-              )
-            );
-
-            await prisma.paymentMethod.deleteMany({
-              where: {
-                creditCardId: result.creditCardAccountId,
-                identificationNumber: {
-                  notIn: Array.from(apiIdentificationNumbers),
+          const paymentMethods = creditCardDetails.paymentMethod ?? [];
+          await Promise.all(
+            paymentMethods.map(method =>
+              prisma.paymentMethod.upsert({
+                where: { identificationNumber: method.identificationNumber },
+                create: {
+                  identificationNumber: method.identificationNumber,
+                  isMultipleCreditCard: method.isMultipleCreditCard,
+                  creditCardId: result.creditCardAccountId,
                 },
+                update: {
+                  isMultipleCreditCard: method.isMultipleCreditCard,
+                  creditCardId: result.creditCardAccountId,
+                },
+              })
+            )
+          );
+
+          await prisma.paymentMethod.deleteMany({
+            where: {
+              creditCardId: result.creditCardAccountId,
+              identificationNumber: {
+                notIn: paymentMethods.map(
+                  method => method.identificationNumber
+                ),
               },
-            });
-          }
+            },
+          });
 
           console.log(
-            `✅ Successfully upserted credit card: ${apiCreditCard.creditCardAccountId}`
+            `✅ Successfully upserted credit card: ${creditCardAccountId}`
           );
           return serializeCreditCard(result);
         } catch (error) {
           console.error(
-            `❌ Error processing credit card ${apiCreditCard.creditCardAccountId}:`,
+            `❌ Error processing credit card ${creditCardAccountId}:`,
             error
           );
           return null;
