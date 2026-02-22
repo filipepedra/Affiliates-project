@@ -18,7 +18,6 @@ const SAFE_META_FIELDS = new Set([
   "accountsSynced",
   "accountsSource",
   "accountsTotalForWork",
-  "accountsFallbackMissingCount",
   "accountBalancesSynced",
   "accountBalancesFailed",
   "accountTransactionsSynced",

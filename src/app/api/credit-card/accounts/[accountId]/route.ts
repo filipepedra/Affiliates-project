@@ -47,7 +47,7 @@ export async function POST(
       console.log("❌ Validation error:", result.error.flatten().fieldErrors);
       return NextResponse.json(
         {
-          message: "Invalid request body",
+          message: "Corpo da requisição inválido",
           errors: result.error.flatten().fieldErrors,
         },
         { status: 400 }
@@ -58,7 +58,7 @@ export async function POST(
     console.log("✅ Valid consentId:", validatedData.consentId);
   } catch (error) {
     console.error("Error validating request body:", error);
-    return new NextResponse("Invalid request body", { status: 400 });
+    return new NextResponse("Corpo da requisição inválido", { status: 400 });
   }
 
   const { consentId } = validatedData;
@@ -78,7 +78,7 @@ export async function POST(
     console.log("✅ Found user in database:", dbUser.name);
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   let apiCreditCardDetails;
@@ -104,7 +104,9 @@ export async function POST(
     }
     if (!isAvailableResource) {
       console.log("❌ Credit card not found in resource inventory");
-      return new NextResponse("Credit card not found", { status: 404 });
+      return new NextResponse("Cartão de crédito não encontrado", {
+        status: 404,
+      });
     }
 
     apiCreditCardDetails = await creditCardsApi.getCreditCardById(
@@ -124,9 +126,12 @@ export async function POST(
     console.log("✅ Found credit card from API");
   } catch (error) {
     logOpenFinanceError("Error fetching credit card from API", error);
-    return new NextResponse("[Open Finance Error] Error fetching credit card", {
-      status: 500,
-    });
+    return new NextResponse(
+      "Erro ao buscar cartão de crédito no Open Finance",
+      {
+        status: 500,
+      }
+    );
   }
 
   // Process credit card
@@ -208,7 +213,9 @@ export async function POST(
     });
   } catch (error) {
     console.error("Error processing credit card:", error);
-    return new NextResponse("Error processing credit card", { status: 500 });
+    return new NextResponse("Erro ao processar cartão de crédito", {
+      status: 500,
+    });
   }
 }
 
@@ -241,7 +248,7 @@ export async function GET(
     }
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   const { accountId } = params;
@@ -268,11 +275,13 @@ export async function GET(
     });
 
     if (!creditCard) {
-      return new NextResponse("Credit card not found", { status: 404 });
+      return new NextResponse("Cartão de crédito não encontrado", {
+        status: 404,
+      });
     }
   } catch (error) {
     console.error("Error fetching credit card from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Serialize and return credit card
@@ -281,6 +290,8 @@ export async function GET(
     return NextResponse.json(serializedCreditCard);
   } catch (error) {
     console.error("Error serializing credit card:", error);
-    return new NextResponse("Error serializing credit card", { status: 500 });
+    return new NextResponse("Erro ao serializar cartão de crédito", {
+      status: 500,
+    });
   }
 }

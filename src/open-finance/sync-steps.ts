@@ -165,13 +165,11 @@ export function buildAvailableResourceKeySet(
   type: ResourceType
 ) {
   const keys = new Set<string>();
-  for (const [consentId, resources] of Array.from(
-    resourceInventoryByConsent.entries()
-  )) {
+  resourceInventoryByConsent.forEach((resources, consentId) => {
     for (const resource of getAvailableResourcesByType(resources, type)) {
       keys.add(buildResourceWorksetKey(consentId, resource.resourceId));
     }
-  }
+  });
   return keys;
 }
 
@@ -504,8 +502,6 @@ export async function syncAccountDetailsForUser(
     synced: totalSynced,
     failed: totalFailed,
     accounts: allAccounts,
-    fallbackMissingCount: 0,
-    fallbackMissingAccountIds: [],
   };
 }
 

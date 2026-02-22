@@ -45,7 +45,7 @@ export async function POST(request: Request) {
       console.log("❌ Validation error:", result.error.flatten().fieldErrors);
       return NextResponse.json(
         {
-          message: "Invalid request body",
+          message: "Corpo da requisição inválido",
           errors: result.error.flatten().fieldErrors,
         },
         { status: 400 }
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     console.log("✅ Valid consentId:", validatedData.consentId);
   } catch (error) {
     console.error("Error validating request body:", error);
-    return new NextResponse("Invalid request body", { status: 400 });
+    return new NextResponse("Corpo da requisição inválido", { status: 400 });
   }
 
   const { consentId } = validatedData;
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     console.log("✅ Found user in database:", dbUser.name);
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   let creditCardResourceIds: string[] = [];
@@ -106,8 +106,10 @@ export async function POST(request: Request) {
   } catch (error) {
     logOpenFinanceError("Error fetching credit card resources", error);
     return new NextResponse(
-      "[Open Finance Error] Error fetching credit cards",
-      { status: 500 }
+      "Erro ao buscar cartões de crédito no Open Finance",
+      {
+        status: 500,
+      }
     );
   }
 
@@ -234,7 +236,9 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     console.error("Error processing credit cards:", error);
-    return new NextResponse("Error processing credit cards", { status: 500 });
+    return new NextResponse("Erro ao processar cartões de crédito", {
+      status: 500,
+    });
   }
 
   // Filter results and prepare response
@@ -259,7 +263,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Error preparing response:", error);
-    return new NextResponse("Error preparing response", { status: 500 });
+    return new NextResponse("Erro ao preparar resposta", { status: 500 });
   }
 }
 
@@ -289,7 +293,7 @@ export async function GET() {
     }
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   try {
@@ -297,6 +301,6 @@ export async function GET() {
     return NextResponse.json(creditCards);
   } catch (error) {
     console.error("Error fetching credit cards from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 }

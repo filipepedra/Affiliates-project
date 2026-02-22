@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       console.log("❌ Validation error:", result.error.flatten().fieldErrors);
       return NextResponse.json(
         {
-          message: "Invalid request body",
+          message: "Corpo da requisição inválido",
           errors: result.error.flatten().fieldErrors,
         },
         { status: 400 }
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     console.log("✅ Valid consentId:", validatedData.consentId);
   } catch (error) {
     console.error("Error validating request body:", error);
-    return new NextResponse("Invalid request body", { status: 400 });
+    return new NextResponse("Corpo da requisição inválido", { status: 400 });
   }
 
   const { consentId } = validatedData;
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
     console.log("✅ Found user in database:", dbUser.name);
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   let accountResourceIds: string[] = [];
@@ -87,7 +87,10 @@ export async function POST(request: Request) {
           resource.status === ResourceStatus.AVAILABLE
       )
       .map(resource => resource.resourceId);
-    if (resourcesSummary.hadRefreshFailures && accountResourceIds.length === 0) {
+    if (
+      resourcesSummary.hadRefreshFailures &&
+      accountResourceIds.length === 0
+    ) {
       return NextResponse.json(
         {
           message:
@@ -98,7 +101,7 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     logOpenFinanceError("Error fetching account resources", error);
-    return new NextResponse("[Open Finance Error] Error fetching accounts", {
+    return new NextResponse("Erro ao buscar contas no Open Finance", {
       status: 500,
     });
   }
@@ -218,7 +221,7 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     console.error("Error processing accounts:", error);
-    return new NextResponse("Error processing accounts", { status: 500 });
+    return new NextResponse("Erro ao processar contas", { status: 500 });
   }
 
   // Filter results and prepare response
@@ -239,7 +242,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Error preparing response:", error);
-    return new NextResponse("Error preparing response", { status: 500 });
+    return new NextResponse("Erro ao preparar resposta", { status: 500 });
   }
 }
 
@@ -269,7 +272,7 @@ export async function GET() {
     }
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Fetch accounts from database
@@ -300,7 +303,7 @@ export async function GET() {
     });
   } catch (error) {
     console.error("Error fetching accounts from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Serialize and return accounts
@@ -308,6 +311,6 @@ export async function GET() {
     return NextResponse.json(accounts.map(serializeAccount));
   } catch (error) {
     console.error("Error serializing accounts:", error);
-    return new NextResponse("Error processing accounts", { status: 500 });
+    return new NextResponse("Erro ao processar contas", { status: 500 });
   }
 }

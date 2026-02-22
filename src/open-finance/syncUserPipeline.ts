@@ -48,8 +48,6 @@ export type SyncJobMeta = Prisma.JsonObject & {
   accountsSynced?: number;
   accountsSource?: "api" | "db_fallback";
   accountsTotalForWork?: number;
-  accountsFallbackMissingCount?: number;
-  accountsFallbackMissingIdsSample?: string[];
   accountBalancesSynced?: number;
   accountBalancesFailed?: number;
   accountTransactionsSynced?: number;
@@ -309,7 +307,9 @@ export async function syncUserPipeline({
       { jobId, userId },
       "warning"
     );
-    console.warn("Failed to load baseline resource inventory from DB");
+    console.warn("Failed to load baseline resource inventory from DB", {
+      error,
+    });
   }
 
   await withStep(jobId, "resources", async () => {
@@ -374,9 +374,6 @@ export async function syncUserPipeline({
         accountsSynced: accountsResult.synced,
         accountsSource: accounts.length > 0 ? "api" : "db_fallback",
         accountsTotalForWork: accountsForWork.length,
-        accountsFallbackMissingCount: accountsResult.fallbackMissingCount ?? 0,
-        accountsFallbackMissingIdsSample:
-          accountsResult.fallbackMissingAccountIds?.slice(0, 5) ?? [],
       },
     });
   });

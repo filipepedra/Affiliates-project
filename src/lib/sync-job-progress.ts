@@ -11,6 +11,8 @@ const CATEGORIZATION_PROGRESS_PROJECTED_SPAN =
   CATEGORIZATION_PROGRESS_MAX - CATEGORIZATION_PROGRESS_START;
 const CATEGORIZATION_PHASE_SPLIT_PROGRESS = 80;
 
+// These are UX projection milestones and intentionally differ from the
+// pipeline's persisted STEP_PROGRESS values.
 const STEP_PROGRESS_TARGETS: Record<string, number> = {
   consents: 0,
   resources: 10,
