@@ -85,7 +85,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     );
   }
 
-  const membership = await prisma.groupMember.findFirst({
+  const membership = await prisma.splitGroupMember.findFirst({
     where: { userId: user.id, groupId: split.groupId, status: "ACTIVE" },
     select: { role: true },
   });

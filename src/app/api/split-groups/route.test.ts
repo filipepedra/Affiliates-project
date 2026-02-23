@@ -22,7 +22,7 @@ const seedContext: SeedContext = {
   deletedGroupId: "",
 };
 
-describe("GET /api/groups", () => {
+describe("GET /api/split-groups", () => {
   beforeAll(async () => {
     seedContext.clerkId = `clerk_groups_${Date.now()}`;
 
@@ -38,7 +38,7 @@ describe("GET /api/groups", () => {
     seedContext.userId = user.id;
 
     const [activeGroup, deletedGroup] = await prisma.$transaction([
-      prisma.group.create({
+      prisma.splitGroup.create({
         data: {
           name: "Grupo Ativo",
           icon: "GA",
@@ -53,7 +53,7 @@ describe("GET /api/groups", () => {
           },
         },
       }),
-      prisma.group.create({
+      prisma.splitGroup.create({
         data: {
           name: "Grupo Removido",
           icon: "GR",
@@ -78,14 +78,14 @@ describe("GET /api/groups", () => {
   });
 
   afterAll(async () => {
-    await prisma.groupMember.deleteMany({
+    await prisma.splitGroupMember.deleteMany({
       where: {
         groupId: {
           in: [seedContext.activeGroupId, seedContext.deletedGroupId],
         },
       },
     });
-    await prisma.group.deleteMany({
+    await prisma.splitGroup.deleteMany({
       where: {
         id: { in: [seedContext.activeGroupId, seedContext.deletedGroupId] },
       },

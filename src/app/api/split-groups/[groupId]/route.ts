@@ -6,7 +6,7 @@ import { updateGroupSchema } from "@/lib/validations/transaction-splits";
 type RouteContext = { params: { groupId: string } };
 
 async function requireActiveMembership(userId: string, groupId: string) {
-  const membership = await prisma.groupMember.findFirst({
+  const membership = await prisma.splitGroupMember.findFirst({
     where: { userId, groupId, status: "ACTIVE" },
     select: { role: true },
   });
@@ -31,7 +31,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     );
   }
 
-  const group = await prisma.group.findFirst({
+  const group = await prisma.splitGroup.findFirst({
     where: { id: groupId, deletedAt: null },
     include: {
       members: {
@@ -80,7 +80,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     );
   }
 
-  const group = await prisma.group.update({
+  const group = await prisma.splitGroup.update({
     where: { id: groupId },
     data: parsed.data,
   });
@@ -105,7 +105,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     );
   }
 
-  const group = await prisma.group.update({
+  const group = await prisma.splitGroup.update({
     where: { id: groupId },
     data: { deletedAt: new Date() },
   });

@@ -113,7 +113,7 @@ describe("POST /api/transaction-splits", () => {
     seedContext.userId = user.id;
     seedContext.participantUserId = participant.id;
 
-    const group = await prisma.group.create({
+    const group = await prisma.splitGroup.create({
       data: {
         name: "Grupo Teste",
         icon: "GP",
@@ -176,10 +176,10 @@ describe("POST /api/transaction-splits", () => {
     await prisma.transactionSplit.deleteMany({
       where: { unifiedTransactionId: seedContext.transactionId },
     });
-    await prisma.groupMember.deleteMany({
+    await prisma.splitGroupMember.deleteMany({
       where: { groupId: seedContext.groupId },
     });
-    await prisma.group.deleteMany({
+    await prisma.splitGroup.deleteMany({
       where: { id: seedContext.groupId },
     });
     await prisma.unifiedTransactions.deleteMany({

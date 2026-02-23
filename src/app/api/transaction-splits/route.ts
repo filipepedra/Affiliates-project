@@ -148,7 +148,7 @@ export async function POST(request: Request) {
     prisma.unifiedTransactions.findFirst({
       where: { id: unifiedTransactionId, userId: user.id },
     }),
-    prisma.group.findFirst({
+    prisma.splitGroup.findFirst({
       where: { id: groupId, deletedAt: null },
       select: {
         id: true,
@@ -259,7 +259,7 @@ export async function POST(request: Request) {
     throw error;
   }
 
-  const activeMembersCount = await prisma.groupMember.count({
+  const activeMembersCount = await prisma.splitGroupMember.count({
     where: { groupId, status: "ACTIVE" },
   });
 
@@ -275,7 +275,7 @@ export async function POST(request: Request) {
   }
 
   const participantIds = participants.map(participant => participant.userId);
-  const groupMembers = await prisma.groupMember.findMany({
+  const groupMembers = await prisma.splitGroupMember.findMany({
     where: {
       groupId,
       userId: { in: participantIds },

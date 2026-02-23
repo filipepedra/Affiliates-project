@@ -704,7 +704,7 @@ interface EligibleTransactionsResponse {
 }
 
 export const getGroups = async (): Promise<Group[]> => {
-  const response = await api.get<GroupsResponse>("/groups");
+  const response = await api.get<GroupsResponse>("/split-groups");
   if (!response.data.success) {
     throw new Error(response.data.error || "Erro ao buscar grupos");
   }
@@ -712,7 +712,7 @@ export const getGroups = async (): Promise<Group[]> => {
 };
 
 export const getGroup = async (groupId: string): Promise<Group> => {
-  const response = await api.get<GroupResponse>(`/groups/${groupId}`);
+  const response = await api.get<GroupResponse>(`/split-groups/${groupId}`);
   if (!response.data.success) {
     throw new Error(response.data.error || "Erro ao buscar grupo");
   }
