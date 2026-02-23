@@ -10,7 +10,7 @@ export async function GET() {
 
   const { user } = authResult;
 
-  const invitations = await prisma.groupInvitation.findMany({
+  const invitations = await prisma.splitGroupInvitation.findMany({
     where: {
       email: { equals: user.email, mode: "insensitive" },
       status: "PENDING",

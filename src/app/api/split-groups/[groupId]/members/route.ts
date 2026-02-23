@@ -12,7 +12,7 @@ const MAX_PENDING_INVITATIONS_PER_GROUP = 100;
 type RouteContext = { params: { groupId: string } };
 
 async function getMembership(userId: string, groupId: string) {
-  return prisma.groupMember.findFirst({
+  return prisma.splitGroupMember.findFirst({
     where: { userId, groupId, status: "ACTIVE" },
     select: { role: true },
   });
@@ -35,7 +35,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     );
   }
 
-  const group = await prisma.group.findFirst({
+  const group = await prisma.splitGroup.findFirst({
     where: { id: groupId, deletedAt: null },
     select: {
       id: true,
@@ -103,7 +103,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   const { email } = parsed.data;
 
-  const group = await prisma.group.findFirst({
+  const group = await prisma.splitGroup.findFirst({
     where: { id: groupId, deletedAt: null },
     select: { id: true },
   });
@@ -115,7 +115,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     );
   }
 
-  const existingInvite = await prisma.groupInvitation.findFirst({
+  const existingInvite = await prisma.splitGroupInvitation.findFirst({
     where: {
       groupId,
       email: { equals: email, mode: "insensitive" },
@@ -130,7 +130,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     return NextResponse.json({ success: true, data: inviteWithoutToken });
   }
 
-  const pendingInviteCount = await prisma.groupInvitation.count({
+  const pendingInviteCount = await prisma.splitGroupInvitation.count({
     where: { groupId, status: "PENDING" },
   });
 
@@ -150,7 +150,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   });
 
   if (invitedUser) {
-    const activeMember = await prisma.groupMember.findFirst({
+    const activeMember = await prisma.splitGroupMember.findFirst({
       where: { groupId, userId: invitedUser.id, status: "ACTIVE" },
       select: { id: true },
     });
@@ -168,7 +168,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   expiresAt.setDate(expiresAt.getDate() + 7);
 
   const invitation = await prisma.$transaction(async tx => {
-    const createdInvite = await tx.groupInvitation.create({
+    const createdInvite = await tx.splitGroupInvitation.create({
       data: {
         groupId,
         email,
@@ -179,7 +179,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     });
 
     if (invitedUser) {
-      await tx.groupMember.upsert({
+      await tx.splitGroupMember.upsert({
         where: {
           groupId_userId: {
             groupId,
@@ -251,7 +251,7 @@ export async function DELETE(request: Request, { params }: RouteContext) {
     );
   }
 
-  const targetMember = await prisma.groupMember.findFirst({
+  const targetMember = await prisma.splitGroupMember.findFirst({
     where: { groupId, userId, status: "ACTIVE" },
     select: { id: true, role: true },
   });
@@ -264,7 +264,7 @@ export async function DELETE(request: Request, { params }: RouteContext) {
   }
 
   if (targetMember.role === "OWNER") {
-    const ownerCount = await prisma.groupMember.count({
+    const ownerCount = await prisma.splitGroupMember.count({
       where: { groupId, role: "OWNER", status: "ACTIVE" },
     });
 
@@ -276,7 +276,7 @@ export async function DELETE(request: Request, { params }: RouteContext) {
     }
   }
 
-  const updated = await prisma.groupMember.update({
+  const updated = await prisma.splitGroupMember.update({
     where: { id: targetMember.id },
     data: { status: "LEFT", leftAt: new Date() },
   });

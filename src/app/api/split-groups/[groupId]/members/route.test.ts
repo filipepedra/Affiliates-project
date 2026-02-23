@@ -24,7 +24,7 @@ const seedContext: SeedContext = {
   groupId: "",
 };
 
-describe("POST /api/groups/[groupId]/members", () => {
+describe("POST /api/split-groups/[groupId]/members", () => {
   beforeAll(async () => {
     seedContext.ownerClerkId = `clerk_owner_${Date.now()}`;
     seedContext.memberClerkId = `clerk_member_${Date.now()}`;
@@ -51,7 +51,7 @@ describe("POST /api/groups/[groupId]/members", () => {
     seedContext.ownerUserId = owner.id;
     seedContext.memberUserId = member.id;
 
-    const group = await prisma.group.create({
+    const group = await prisma.splitGroup.create({
       data: {
         name: "Grupo Convite",
         icon: "GC",
@@ -79,13 +79,13 @@ describe("POST /api/groups/[groupId]/members", () => {
   });
 
   afterAll(async () => {
-    await prisma.groupInvitation.deleteMany({
+    await prisma.splitGroupInvitation.deleteMany({
       where: { groupId: seedContext.groupId },
     });
-    await prisma.groupMember.deleteMany({
+    await prisma.splitGroupMember.deleteMany({
       where: { groupId: seedContext.groupId },
     });
-    await prisma.group.deleteMany({
+    await prisma.splitGroup.deleteMany({
       where: { id: seedContext.groupId },
     });
     await prisma.user.deleteMany({
@@ -98,7 +98,7 @@ describe("POST /api/groups/[groupId]/members", () => {
   it("creates a group invitation as OWNER", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seedContext.ownerClerkId });
 
-    const request = new Request("http://localhost/api/groups/members", {
+    const request = new Request("http://localhost/api/split-groups/members", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -118,7 +118,7 @@ describe("POST /api/groups/[groupId]/members", () => {
     expect(payload.success).toBe(true);
     expect(payload.data).toHaveProperty("token");
 
-    const invite = await prisma.groupInvitation.findFirst({
+    const invite = await prisma.splitGroupInvitation.findFirst({
       where: { id: payload.data.id },
     });
 
@@ -131,7 +131,7 @@ describe("POST /api/groups/[groupId]/members", () => {
       userId: seedContext.memberClerkId,
     });
 
-    const request = new Request("http://localhost/api/groups/members", {
+    const request = new Request("http://localhost/api/split-groups/members", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

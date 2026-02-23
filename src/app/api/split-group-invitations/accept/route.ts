@@ -22,7 +22,7 @@ export async function POST(request: Request) {
 
   const { token } = parsed.data;
 
-  const invitation = await prisma.groupInvitation.findFirst({
+  const invitation = await prisma.splitGroupInvitation.findFirst({
     where: { token },
     include: { group: { select: { id: true, deletedAt: true } } },
   });
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
   }
 
   if (invitation.expiresAt && invitation.expiresAt < new Date()) {
-    await prisma.groupInvitation.update({
+    await prisma.splitGroupInvitation.update({
       where: { id: invitation.id },
       data: { status: "EXPIRED" },
     });
@@ -67,12 +67,12 @@ export async function POST(request: Request) {
   }
 
   const result = await prisma.$transaction(async tx => {
-    const updatedInvite = await tx.groupInvitation.update({
+    const updatedInvite = await tx.splitGroupInvitation.update({
       where: { id: invitation.id },
       data: { status: "ACCEPTED" },
     });
 
-    const member = await tx.groupMember.upsert({
+    const member = await tx.splitGroupMember.upsert({
       where: {
         groupId_userId: {
           groupId: invitation.groupId,

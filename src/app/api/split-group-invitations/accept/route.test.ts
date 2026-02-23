@@ -26,7 +26,7 @@ const seedContext: SeedContext = {
   groupId: "",
 };
 
-describe("POST /api/group-invitations/accept", () => {
+describe("POST /api/split-group-invitations/accept", () => {
   beforeAll(async () => {
     seedContext.inviterClerkId = `clerk_inviter_${Date.now()}`;
     seedContext.inviteeClerkId = `clerk_invitee_${Date.now()}`;
@@ -53,7 +53,7 @@ describe("POST /api/group-invitations/accept", () => {
     seedContext.inviterId = inviter.id;
     seedContext.inviteeId = invitee.id;
 
-    const group = await prisma.group.create({
+    const group = await prisma.splitGroup.create({
       data: {
         name: "Grupo Aceite",
         icon: "GA",
@@ -73,13 +73,13 @@ describe("POST /api/group-invitations/accept", () => {
   });
 
   afterAll(async () => {
-    await prisma.groupInvitation.deleteMany({
+    await prisma.splitGroupInvitation.deleteMany({
       where: { groupId: seedContext.groupId },
     });
-    await prisma.groupMember.deleteMany({
+    await prisma.splitGroupMember.deleteMany({
       where: { groupId: seedContext.groupId },
     });
-    await prisma.group.deleteMany({
+    await prisma.splitGroup.deleteMany({
       where: { id: seedContext.groupId },
     });
     await prisma.user.deleteMany({
@@ -89,7 +89,7 @@ describe("POST /api/group-invitations/accept", () => {
 
   it("accepts a valid invitation", async () => {
     const token = `token_${Date.now()}`;
-    await prisma.groupInvitation.create({
+    await prisma.splitGroupInvitation.create({
       data: {
         groupId: seedContext.groupId,
         email: (await prisma.user.findUnique({
@@ -106,7 +106,7 @@ describe("POST /api/group-invitations/accept", () => {
     });
 
     const request = new Request(
-      "http://localhost/api/group-invitations/accept",
+      "http://localhost/api/split-group-invitations/accept",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -128,7 +128,7 @@ describe("POST /api/group-invitations/accept", () => {
 
   it("expires invitations past their expiration", async () => {
     const token = `token_expired_${Date.now()}`;
-    await prisma.groupInvitation.create({
+    await prisma.splitGroupInvitation.create({
       data: {
         groupId: seedContext.groupId,
         email: (await prisma.user.findUnique({
@@ -145,7 +145,7 @@ describe("POST /api/group-invitations/accept", () => {
     });
 
     const request = new Request(
-      "http://localhost/api/group-invitations/accept",
+      "http://localhost/api/split-group-invitations/accept",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -162,7 +162,7 @@ describe("POST /api/group-invitations/accept", () => {
     expect(response.status).toBe(410);
     expect(payload.success).toBe(false);
 
-    const invitation = await prisma.groupInvitation.findFirst({
+    const invitation = await prisma.splitGroupInvitation.findFirst({
       where: { token },
     });
 

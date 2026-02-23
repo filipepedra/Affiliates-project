@@ -11,7 +11,7 @@ export async function GET() {
 
   const { user } = authResult;
 
-  const groups = await prisma.group.findMany({
+  const groups = await prisma.splitGroup.findMany({
     where: {
       deletedAt: null,
       members: {
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   const { name, icon } = parsed.data;
 
   const group = await prisma.$transaction(async tx => {
-    const createdGroup = await tx.group.create({
+    const createdGroup = await tx.splitGroup.create({
       data: {
         name,
         icon,

@@ -298,7 +298,7 @@ model UnifiedTransactions {
   @@index([userId, transactionDateTime])
 }
 
-model Group {
+model SplitGroup {
   id              String             @id @default(cuid())
   name            String
   icon            String
@@ -306,16 +306,16 @@ model Group {
   updatedAt       DateTime           @updatedAt
   deletedAt       DateTime?
   createdByUserId String
-  createdBy       User               @relation("GroupCreatedBy", fields: [createdByUserId], references: [id])
-  members         GroupMember[]
-  invitations     GroupInvitation[]
+  createdBy       User               @relation("SplitGroupCreatedBy", fields: [createdByUserId], references: [id])
+  members         SplitGroupMember[]
+  invitations     SplitGroupInvitation[]
   splits          TransactionSplit[]
 
   @@index([createdByUserId])
   @@index([deletedAt])
 }
 
-model GroupMember {
+model SplitGroupMember {
   id            String            @id @default(cuid())
   groupId       String
   userId        String
@@ -324,7 +324,7 @@ model GroupMember {
   defaultWeight Int               @default(1)
   joinedAt      DateTime?
   leftAt        DateTime?
-  group         Group             @relation(fields: [groupId], references: [id])
+  group         SplitGroup        @relation(fields: [groupId], references: [id])
   user          User              @relation(fields: [userId], references: [id])
 
   @@unique([groupId, userId])
@@ -332,7 +332,7 @@ model GroupMember {
   @@index([userId])
 }
 
-model GroupInvitation {
+model SplitGroupInvitation {
   id              String                @id @default(cuid())
   groupId         String
   email           String
@@ -342,8 +342,8 @@ model GroupInvitation {
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
   expiresAt       DateTime?
-  group           Group                 @relation(fields: [groupId], references: [id])
-  invitedBy       User                  @relation("GroupInvitationInvitedBy", fields: [invitedByUserId], references: [id])
+  group           SplitGroup            @relation(fields: [groupId], references: [id])
+  invitedBy       User                  @relation("SplitGroupInvitationInvitedBy", fields: [invitedByUserId], references: [id])
 
   @@index([email])
   @@index([status])
@@ -358,7 +358,7 @@ model TransactionSplit {
   createdAt            DateTime                      @default(now())
   updatedAt            DateTime                      @updatedAt
   voidedAt             DateTime?
-  group                Group                         @relation(fields: [groupId], references: [id])
+  group                SplitGroup                    @relation(fields: [groupId], references: [id])
   createdBy            User                          @relation("TransactionSplitCreatedBy", fields: [createdByUserId], references: [id])
   participants         TransactionSplitParticipant[]
   unifiedTransaction   UnifiedTransactions           @relation("UnifiedTransactionSplit", fields: [unifiedTransactionId], references: [id])
@@ -427,9 +427,9 @@ model User {
   creditCardTransactions       CreditCardTransaction[]
   transactions                 Transaction[]
   syncJobs                     SyncJob[]
-  groupsCreated                Group[]                       @relation("GroupCreatedBy")
-  groupMemberships             GroupMember[]
-  groupInvitationsSent         GroupInvitation[]             @relation("GroupInvitationInvitedBy")
+  groupsCreated                SplitGroup[]                  @relation("SplitGroupCreatedBy")
+  groupMemberships             SplitGroupMember[]
+  groupInvitationsSent         SplitGroupInvitation[]        @relation("SplitGroupInvitationInvitedBy")
   transactionSplitsCreated     TransactionSplit[]            @relation("TransactionSplitCreatedBy")
   transactionSplitParticipants TransactionSplitParticipant[]
 }

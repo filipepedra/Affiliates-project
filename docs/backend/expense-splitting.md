@@ -6,18 +6,18 @@ This document describes the backend-only feature that lets users split a unified
 
 ## Core Concepts
 
-- **Group**: A named collection of users used to split expenses.
-- **Group member**: A user in a group with a role (OWNER or MEMBER), a status (INVITED, ACTIVE, LEFT), and a default weight used for split defaults.
+- **SplitGroup**: A named collection of users used to split expenses.
+- **SplitGroup member**: A user in a group with a role (OWNER or MEMBER), a status (INVITED, ACTIVE, LEFT), and a default weight used for split defaults.
 - **Invitation**: An email-based invitation that allows a user to join a group via a token.
 - **Transaction split**: A record that references a unified transaction and stores a per-user percentage share (basis points) and per-user amount snapshot (cents).
 
 ## Data Model Summary
 
-- `Group`
+- `SplitGroup`
   - `name`, `icon`, `createdByUserId`, `deletedAt`
-- `GroupMember`
+- `SplitGroupMember`
   - `role`, `status`, `defaultWeight`, `joinedAt`, `leftAt`
-- `GroupInvitation`
+- `SplitGroupInvitation`
   - `email`, `token`, `status`, `expiresAt`
 - `TransactionSplit`
   - `unifiedTransactionId` (unique), `groupId`, `createdByUserId`, `voidedAt`
@@ -46,39 +46,39 @@ A unified transaction is eligible to be split only when:
 
 ### Groups
 
-- `POST /api/groups`
+- `POST /api/split-groups`
   - Body: `{ "name": "Casa", "icon": "home" }`
   - Creates a group and an OWNER member for the creator.
 
-- `GET /api/groups`
+- `GET /api/split-groups`
   - Lists groups where the current user is an ACTIVE member.
 
-- `GET /api/groups/{groupId}`
+- `GET /api/split-groups/{groupId}`
   - Fetches group details and members.
 
-- `PATCH /api/groups/{groupId}`
+- `PATCH /api/split-groups/{groupId}`
   - Updates group name/icon (OWNER only).
 
-- `DELETE /api/groups/{groupId}`
+- `DELETE /api/split-groups/{groupId}`
   - Soft deletes a group (OWNER only).
 
 ### Members + Invitations
 
-- `GET /api/groups/{groupId}/members`
+- `GET /api/split-groups/{groupId}/members`
   - Lists active members and pending invitations.
 
-- `POST /api/groups/{groupId}/members`
+- `POST /api/split-groups/{groupId}/members`
   - Body: `{ "email": "member@example.com" }`
   - Creates a group invitation (OWNER only).
 
-- `DELETE /api/groups/{groupId}/members`
+- `DELETE /api/split-groups/{groupId}/members`
   - Body: `{ "userId": "..." }`
   - Removes a member (OWNER) or allows self-leave.
 
-- `GET /api/group-invitations`
+- `GET /api/split-group-invitations`
   - Lists pending invitations for the current user’s email.
 
-- `POST /api/group-invitations/accept`
+- `POST /api/split-group-invitations/accept`
   - Body: `{ "token": "..." }`
   - Accepts an invitation and activates membership.
 
