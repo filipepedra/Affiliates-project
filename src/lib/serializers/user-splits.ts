@@ -36,14 +36,11 @@ export function transformDbSplits(
 ) {
   return splits.flatMap(split => {
     if (split.unifiedTransaction.creditDebitType !== "DEBITO") {
-      console.warn(
-        `${logPrefix} Skipping split with non-debit transaction`,
-        {
-          splitId: split.id,
-          unifiedTransactionId: split.unifiedTransaction.id,
-          creditDebitType: split.unifiedTransaction.creditDebitType,
-        }
-      );
+      console.warn(`${logPrefix} Skipping split with non-debit transaction`, {
+        splitId: split.id,
+        unifiedTransactionId: split.unifiedTransaction.id,
+        creditDebitType: split.unifiedTransaction.creditDebitType,
+      });
       return [];
     }
 

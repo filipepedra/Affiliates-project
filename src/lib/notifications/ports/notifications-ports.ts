@@ -1,0 +1,50 @@
+import type {
+  InsightCandidate,
+  NotificationPayload,
+  NotificationRunInput,
+  NotificationSnapshot,
+} from "../contracts";
+
+type MaybePromise<T> = T | Promise<T>;
+
+export type NotificationsEngineRunResult = {
+  snapshot: NotificationSnapshot;
+  candidates: InsightCandidate[];
+  selectedCandidates: InsightCandidate[];
+  payloads: NotificationPayload[];
+  status: "success" | "skipped";
+  skipReasons?: string[];
+};
+
+export interface NotificationSnapshotBuilderPort {
+  buildSnapshot(
+    input: NotificationRunInput
+  ): MaybePromise<NotificationSnapshot>;
+}
+
+export interface NotificationInsightGeneratorPort {
+  generateCandidates(params: {
+    input: NotificationRunInput;
+    snapshot: NotificationSnapshot;
+  }): MaybePromise<InsightCandidate[]>;
+}
+
+export interface NotificationInsightSelectorPort {
+  selectCandidates(params: {
+    input: NotificationRunInput;
+    snapshot: NotificationSnapshot;
+    candidates: InsightCandidate[];
+  }): MaybePromise<InsightCandidate[]>;
+}
+
+export interface NotificationPayloadRendererPort {
+  renderPayloads(params: {
+    input: NotificationRunInput;
+    snapshot: NotificationSnapshot;
+    selectedCandidates: InsightCandidate[];
+  }): MaybePromise<NotificationPayload[]>;
+}
+
+export interface NotificationsEnginePort {
+  run(input: NotificationRunInput): MaybePromise<NotificationsEngineRunResult>;
+}

@@ -18,9 +18,7 @@ const structuredModelName =
   process.env.GOOGLE_GENAI_STRUCTURED_MODEL ?? baseModelName;
 
 if (!allowedApiVersions.has(apiVersion)) {
-  throw new Error(
-    `GOOGLE_GENAI_API_VERSION inválida. Use "v1" ou "v1beta".`
-  );
+  throw new Error(`GOOGLE_GENAI_API_VERSION inválida. Use "v1" ou "v1beta".`);
 }
 
 const usingGemini3 =
@@ -178,10 +176,7 @@ export async function generateGeminiText(
         throw error;
       }
 
-      const backoff = Math.min(
-        maxDelayMs,
-        baseDelayMs * Math.pow(2, attempt)
-      );
+      const backoff = Math.min(maxDelayMs, baseDelayMs * Math.pow(2, attempt));
       const jitter = backoff * (0.5 + Math.random() * 0.5);
       console.warn(
         `⚠️ Gemini client: transient error, retrying attempt ${attempt + 1}/${

@@ -17,8 +17,8 @@ After this change, categorization chunk jobs in Inngest will only show as succes
 
 ## Surprises & Discoveries
 
-- Observation: 
-pm run test fails locally due to missing Prisma client generation and missing Open Finance env config in unrelated suites.
+- Observation:
+  pm run test fails locally due to missing Prisma client generation and missing Open Finance env config in unrelated suites.
   Evidence: Jest errors from @prisma/client initialization and missing env vars (ONBOARD_API_URL) on 2026-02-03.
 
 ## Decision Log
@@ -77,8 +77,8 @@ All commands should be run from `/Users/thomaspatriciomachado/Github/teller` unl
 1. Review relevant files to understand current error handling paths.
 
    Example commands:
-     rg -n "categorizeTransactionsBatch|callLLM|status: \"error\"" src/lib/transactions/categorization
-     rg -n "categorizeUncategorizedTransactions" src/inngest/functions/categorize-transactions.ts
+   rg -n "categorizeTransactionsBatch|callLLM|status: \"error\"" src/lib/transactions/categorization
+   rg -n "categorizeUncategorizedTransactions" src/inngest/functions/categorize-transactions.ts
 
    Expected outcome: you can identify where LLM errors are converted into non-throwing outcomes.
 
@@ -114,7 +114,3 @@ Include brief evidence of the error propagation behavior, such as a test failure
 - `categorizeUncategorizedTransactions` in `src/inngest/functions/categorize-transactions.ts` must pass the new option so that the Inngest chunk path treats LLM errors as fatal for the attempt.
 
 Note: This plan file was created after confirming the diagram and scope with the user. If any changes are made, update the Decision Log and add a note describing what changed and why.
-
-
-
-
