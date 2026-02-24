@@ -10,6 +10,9 @@ jest.mock("@/lib/prisma", () => ({
     user: {
       findUnique: jest.fn(),
     },
+    resource: {
+      findMany: jest.fn(),
+    },
     consent: {
       findUnique: jest.fn(),
     },
@@ -48,6 +51,7 @@ describe("POST /api/accounts", () => {
       id: "user-1",
       name: "User",
     });
+    prisma.resource.findMany.mockResolvedValue([]);
     prisma.consent.findUnique.mockResolvedValue({
       consentId: "consent-1",
       userId: "user-1",
@@ -150,6 +154,42 @@ describe("POST /api/accounts", () => {
     expect(response.status).toBe(503);
     expect(payload.message).toContain("Não foi possível atualizar os recursos");
     expect(accountsApi.getAccountById).not.toHaveBeenCalled();
+  });
+
+  it("continues syncing when refresh fails but persisted resources exist", async () => {
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map([
+        [
+          "consent-1",
+          [
+            {
+              consentId: "consent-1",
+              resourceId: "acc-1",
+              type: "ACCOUNT",
+              status: "AVAILABLE",
+            },
+          ],
+        ],
+      ]),
+      hadRefreshFailures: true,
+      refreshFailedConsentIds: ["consent-1"],
+    });
+
+    const request = new Request("http://localhost/api/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ consentId: "consent-1" }),
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.updatedCount).toBe(1);
+    expect(accountsApi.getAccountById).toHaveBeenCalledWith(
+      "consent-1",
+      "acc-1"
+    );
   });
 
   it("returns 404 when consent does not belong to authenticated user", async () => {

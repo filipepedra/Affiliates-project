@@ -5,8 +5,13 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeCreditCard } from "@/lib/serializers/credit-card";
 import { logOpenFinanceError } from "@/open-finance/helper";
-import { getAvailableResourceIdsForConsent } from "@/lib/open-finance/resources-inventory";
+import { getAvailableResourceIdsForConsent } from "@/open-finance/resources-inventory";
 import { ResourceType } from "@prisma/client";
+import {
+  assertCompleteCreditCardDetails,
+  buildCreditCardDetailsSyncData,
+  syncPaymentMethodsForCard,
+} from "@/open-finance/resource-sync-helpers";
 
 const syncCreditCardSchema = z.object({
   consentId: z.string(),
@@ -40,7 +45,6 @@ export async function POST(
   let validatedData;
   try {
     const body = await request.json();
-    console.log("📦 Request body:", body);
     const result = syncCreditCardSchema.safeParse(body);
 
     if (!result.success) {
@@ -55,7 +59,7 @@ export async function POST(
     }
 
     validatedData = result.data;
-    console.log("✅ Valid consentId:", validatedData.consentId);
+    console.log("✅ Valid sync credit card request");
   } catch (error) {
     console.error("Error validating request body:", error);
     return new NextResponse("Corpo da requisição inválido", { status: 400 });
@@ -75,7 +79,7 @@ export async function POST(
       console.log("❌ User not found in database");
       return new NextResponse("Usuário não encontrado", { status: 404 });
     }
-    console.log("✅ Found user in database:", dbUser.name);
+    console.log("✅ Found user in database:", dbUser.id);
   } catch (error) {
     console.error("Error fetching user from database:", error);
     return new NextResponse("Erro no banco de dados", { status: 500 });
@@ -123,15 +127,7 @@ export async function POST(
       consentId,
       accountId
     );
-    if (
-      !apiCreditCardDetails?.name ||
-      !apiCreditCardDetails.productType ||
-      !apiCreditCardDetails.creditCardNetwork
-    ) {
-      throw new Error(
-        `Incomplete credit card details for resource ${accountId}`
-      );
-    }
+    assertCompleteCreditCardDetails(apiCreditCardDetails, accountId);
 
     console.log("✅ Found credit card from API");
   } catch (error) {
@@ -148,15 +144,12 @@ export async function POST(
   try {
     console.log("🔄 Starting credit card processing...");
 
+    const creditCardData = buildCreditCardDetailsSyncData(apiCreditCardDetails);
     const data = {
       creditCardAccountId: accountId,
       brandName: null,
       companyCnpj: null,
-      name: apiCreditCardDetails.name,
-      productType: apiCreditCardDetails.productType,
-      productAdditionalInfo: apiCreditCardDetails.productAdditionalInfo ?? null,
-      creditCardNetwork: apiCreditCardDetails.creditCardNetwork,
-      networkAdditionalInfo: apiCreditCardDetails.networkAdditionalInfo ?? null,
+      ...creditCardData,
     };
 
     const result = await prisma.creditCard.upsert({
@@ -188,31 +181,7 @@ export async function POST(
     });
 
     const paymentMethods = apiCreditCardDetails.paymentMethod ?? [];
-    await Promise.all(
-      paymentMethods.map(method =>
-        prisma.paymentMethod.upsert({
-          where: { identificationNumber: method.identificationNumber },
-          create: {
-            identificationNumber: method.identificationNumber,
-            isMultipleCreditCard: method.isMultipleCreditCard,
-            creditCardId: result.creditCardAccountId,
-          },
-          update: {
-            isMultipleCreditCard: method.isMultipleCreditCard,
-            creditCardId: result.creditCardAccountId,
-          },
-        })
-      )
-    );
-
-    await prisma.paymentMethod.deleteMany({
-      where: {
-        creditCardId: result.creditCardAccountId,
-        identificationNumber: {
-          notIn: paymentMethods.map(method => method.identificationNumber),
-        },
-      },
-    });
+    await syncPaymentMethodsForCard(result.creditCardAccountId, paymentMethods);
 
     console.log("✅ Successfully upserted credit card:", accountId);
     const serializedCreditCard = serializeCreditCard(result);

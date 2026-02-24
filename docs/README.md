@@ -24,7 +24,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/categorization-architecture.md`](./backend/categorization-architecture.md) - Detailed architecture documentation for the categorization system
 - [`backend/expense-splitting.md`](./backend/expense-splitting.md) - Backend design for expense splitting with groups and transaction splits
 - [`backend/sync-open-finance-data.md`](./backend/sync-open-finance-data.md) - Open Finance sync pipeline (jobs, steps, progress, modes)
-- [`backend/sync-job-state-and-progress.md`](./backend/sync-job-state-and-progress.md) - SyncJob state semantics, cursors, and mode transitions
+- [`backend/sync-job-state-and-progress.md`](./backend/sync-job-state-and-progress.md) - SyncJob state semantics and mode transitions
 - [`backend/inngest-jobs.md`](./backend/inngest-jobs.md) - Inngest categorization fanout + chunk worker flow
 - [`backend/open-finance/open-finance-transactions.md`](./backend/open-finance/open-finance-transactions.md) - Open Finance transactions endpoint limits, windows, and quotas
 - [`backend/open-finance/open-finance-tokens.md`](./backend/open-finance/open-finance-tokens.md) - Open Finance token model and flows

@@ -156,7 +156,7 @@ docs/
 │   │   ├── open-finance-tokens.md             # Token model (system vs consent), flows, and where it lives in code
 │   │   └── open-finance-transactions.md       # Transaction endpoints, date windows, quotas, and internal usage
 │   ├── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes)
-│   └── sync-job-state-and-progress.md          # SyncJob state semantics, cursors, and mode transitions
+│   └── sync-job-state-and-progress.md          # SyncJob state semantics and mode transitions
 ├── frontend/
 │   ├── components.md                          # Frontend component docs (EmptyState, etc.)
 │   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection

@@ -5,8 +5,12 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeAccount } from "@/lib/serializers/account";
 import { logOpenFinanceError } from "@/open-finance/helper";
-import { getAvailableResourceIdsForConsent } from "@/lib/open-finance/resources-inventory";
+import { getAvailableResourceIdsForConsent } from "@/open-finance/resources-inventory";
 import { ConsentStatus, ResourceType } from "@prisma/client";
+import {
+  assertCompleteAccountDetails,
+  buildAccountDetailsSyncData,
+} from "@/open-finance/resource-sync-helpers";
 
 const syncAccountsSchema = z.object({
   consentId: z.string(),
@@ -34,7 +38,6 @@ export async function POST(request: Request) {
   let validatedData;
   try {
     const body = await request.json();
-    console.log("📦 Request body:", body);
     const result = syncAccountsSchema.safeParse(body);
 
     if (!result.success) {
@@ -49,7 +52,7 @@ export async function POST(request: Request) {
     }
 
     validatedData = result.data;
-    console.log("✅ Valid consentId:", validatedData.consentId);
+    console.log("✅ Valid sync accounts request");
   } catch (error) {
     console.error("Error validating request body:", error);
     return new NextResponse("Corpo da requisição inválido", { status: 400 });
@@ -68,7 +71,7 @@ export async function POST(request: Request) {
       console.log("❌ User not found in database");
       return new NextResponse("Usuário não encontrado", { status: 404 });
     }
-    console.log("✅ Found user in database:", dbUser.name);
+    console.log("✅ Found user in database:", dbUser.id);
   } catch (error) {
     console.error("Error fetching user from database:", error);
     return new NextResponse("Erro no banco de dados", { status: 500 });
@@ -138,17 +141,8 @@ export async function POST(request: Request) {
             }),
           ]);
 
-          if (
-            !accountDetails?.type ||
-            !accountDetails.compeCode ||
-            !accountDetails.number ||
-            !accountDetails.checkDigit ||
-            !accountDetails.branchCode
-          ) {
-            throw new Error(
-              `Incomplete account details for resource ${accountId}`
-            );
-          }
+          assertCompleteAccountDetails(accountDetails, accountId);
+          const accountDetailsData = buildAccountDetailsSyncData(accountDetails);
 
           console.log(`✅ Fetched details for account ${accountId}:`, {
             hasDetails: !!accountDetails,
@@ -159,14 +153,7 @@ export async function POST(request: Request) {
             accountId,
             brandName: null,
             companyCnpj: null,
-            type: accountDetails.type,
-            compeCode: accountDetails.compeCode,
-            number: accountDetails.number,
-            checkDigit: accountDetails.checkDigit,
-            branchCode: accountDetails.branchCode,
-            // From AccountDetails
-            subtype: accountDetails?.subtype ?? null,
-            currency: accountDetails?.currency ?? "BRL",
+            ...accountDetailsData,
             // From AccountBalance
             availableAmount: parseFloat(
               balance?.availableAmount?.amount ?? "0"

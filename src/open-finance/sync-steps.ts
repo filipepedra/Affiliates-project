@@ -34,6 +34,13 @@ import {
   type BillIdCandidate,
 } from "@/open-finance/credit-card-bill-reconciliation";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
+import {
+  assertCompleteAccountDetails,
+  assertCompleteCreditCardDetails,
+  buildAccountDetailsSyncData,
+  buildCreditCardDetailsSyncData,
+  syncPaymentMethodsForCard,
+} from "@/open-finance/resource-sync-helpers";
 
 export type SyncedAccount = {
   accountId: string;
@@ -77,6 +84,7 @@ const CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED = [
 ] as const;
 
 const MAX_TRANSACTION_PAGES = 100;
+const DETAIL_FETCH_BATCH_SIZE = 5;
 
 type BillIdReconciliationLogSource = "new_bills" | "card_transactions";
 
@@ -470,80 +478,80 @@ export async function syncAccountDetailsForUser(
       ResourceType.ACCOUNT
     );
 
-    for (const resource of accountResources) {
-      try {
-        const accountDetails = await accountsApi.getAccountById(
-          consent.consentId,
-          resource.resourceId
-        );
-        if (
-          !accountDetails?.type ||
-          !accountDetails.compeCode ||
-          !accountDetails.number ||
-          !accountDetails.checkDigit ||
-          !accountDetails.branchCode
-        ) {
-          throw new Error(
-            `Incomplete account details for resource ${resource.resourceId}`
-          );
+    for (
+      let i = 0;
+      i < accountResources.length;
+      i += DETAIL_FETCH_BATCH_SIZE
+    ) {
+      const batch = accountResources.slice(i, i + DETAIL_FETCH_BATCH_SIZE);
+      const results = await Promise.all(
+        batch.map(async resource => {
+          try {
+            const accountDetails = await accountsApi.getAccountById(
+              consent.consentId,
+              resource.resourceId
+            );
+            assertCompleteAccountDetails(accountDetails, resource.resourceId);
+            const accountData = buildAccountDetailsSyncData(accountDetails);
+
+            const account = await prisma.account.upsert({
+              where: { accountId: resource.resourceId },
+              create: {
+                accountId: resource.resourceId,
+                consentId: consent.consentId,
+                userId,
+                brandName: null,
+                companyCnpj: null,
+                ...accountData,
+                availableAmount: 0,
+                availableAmountCurrency: "BRL",
+                blockedAmount: 0,
+                blockedAmountCurrency: "BRL",
+                automaticallyInvestedAmount: 0,
+                automaticallyInvestedAmountCurrency: "BRL",
+                balanceUpdateDateTime: null,
+              },
+              update: {
+                consentId: consent.consentId,
+                ...accountData,
+              },
+            });
+
+            return {
+              ok: true as const,
+              account,
+            };
+          } catch (error) {
+            captureSyncStepError(error, "syncAccountDetailsForUser.resource", {
+              userId,
+              consentId: consent.consentId,
+              resourceId: resource.resourceId,
+            });
+            await handlePotentiallyUnhealthyConsent(
+              consent,
+              error,
+              "account fetch"
+            );
+            console.debug(`Error syncing account ${resource.resourceId}:`, error);
+            return { ok: false as const };
+          }
+        })
+      );
+
+      for (const result of results) {
+        if (!result.ok) {
+          totalFailed++;
+          continue;
         }
 
-        const account = await prisma.account.upsert({
-          where: { accountId: resource.resourceId },
-          create: {
-            accountId: resource.resourceId,
-            consentId: consent.consentId,
-            userId,
-            brandName: null,
-            companyCnpj: null,
-            type: accountDetails.type,
-            compeCode: accountDetails.compeCode,
-            number: accountDetails.number,
-            checkDigit: accountDetails.checkDigit,
-            branchCode: accountDetails.branchCode,
-            subtype: accountDetails.subtype ?? null,
-            currency: accountDetails.currency ?? "BRL",
-            availableAmount: 0,
-            availableAmountCurrency: "BRL",
-            blockedAmount: 0,
-            blockedAmountCurrency: "BRL",
-            automaticallyInvestedAmount: 0,
-            automaticallyInvestedAmountCurrency: "BRL",
-            balanceUpdateDateTime: null,
-          },
-          update: {
-            consentId: consent.consentId,
-            type: accountDetails.type,
-            compeCode: accountDetails.compeCode,
-            number: accountDetails.number,
-            checkDigit: accountDetails.checkDigit,
-            branchCode: accountDetails.branchCode,
-            subtype: accountDetails.subtype ?? null,
-            currency: accountDetails.currency ?? "BRL",
-          },
-        });
-
         allAccounts.push({
-          accountId: account.accountId,
-          consentId: account.consentId,
-          lastTransactionUpdate: account.lastTransactionUpdate,
-          lastTransactionSync: account.lastTransactionSync,
-          userId: account.userId,
+          accountId: result.account.accountId,
+          consentId: result.account.consentId,
+          lastTransactionUpdate: result.account.lastTransactionUpdate,
+          lastTransactionSync: result.account.lastTransactionSync,
+          userId: result.account.userId,
         });
         totalSynced++;
-      } catch (error) {
-        captureSyncStepError(error, "syncAccountDetailsForUser.resource", {
-          userId,
-          consentId: consent.consentId,
-          resourceId: resource.resourceId,
-        });
-        await handlePotentiallyUnhealthyConsent(
-          consent,
-          error,
-          "account fetch"
-        );
-        console.debug(`Error syncing account ${resource.resourceId}:`, error);
-        totalFailed++;
       }
     }
   }
@@ -846,101 +854,81 @@ export async function syncCreditCardDetailsForUser(
       ResourceType.CREDIT_CARD_ACCOUNT
     );
 
-    for (const resource of cardResources) {
-      try {
-        const cardDetails = await creditCardsApi.getCreditCardById(
-          consent.consentId,
-          resource.resourceId
-        );
+    for (let i = 0; i < cardResources.length; i += DETAIL_FETCH_BATCH_SIZE) {
+      const batch = cardResources.slice(i, i + DETAIL_FETCH_BATCH_SIZE);
+      const results = await Promise.all(
+        batch.map(async resource => {
+          try {
+            const cardDetails = await creditCardsApi.getCreditCardById(
+              consent.consentId,
+              resource.resourceId
+            );
+            assertCompleteCreditCardDetails(cardDetails, resource.resourceId);
+            const cardData = buildCreditCardDetailsSyncData(cardDetails);
 
-        if (
-          !cardDetails?.name ||
-          !cardDetails.productType ||
-          !cardDetails.creditCardNetwork
-        ) {
-          throw new Error(
-            `Incomplete credit card details for resource ${resource.resourceId}`
-          );
-        }
-
-        const card = await prisma.creditCard.upsert({
-          where: { creditCardAccountId: resource.resourceId },
-          create: {
-            creditCardAccountId: resource.resourceId,
-            consentId: consent.consentId,
-            userId,
-            brandName: null,
-            companyCnpj: null,
-            name: cardDetails.name,
-            productType: cardDetails.productType,
-            productAdditionalInfo: cardDetails.productAdditionalInfo ?? null,
-            creditCardNetwork: cardDetails.creditCardNetwork,
-            networkAdditionalInfo: cardDetails.networkAdditionalInfo ?? null,
-            lastTransactionUpdate: null,
-            lastTransactionSync: null,
-          },
-          update: {
-            consentId: consent.consentId,
-            name: cardDetails.name,
-            productType: cardDetails.productType,
-            productAdditionalInfo: cardDetails.productAdditionalInfo ?? null,
-            creditCardNetwork: cardDetails.creditCardNetwork,
-            networkAdditionalInfo: cardDetails.networkAdditionalInfo ?? null,
-          },
-        });
-
-        const paymentMethods = cardDetails.paymentMethod ?? [];
-        await Promise.all(
-          paymentMethods.map(method =>
-            prisma.paymentMethod.upsert({
-              where: { identificationNumber: method.identificationNumber },
+            const card = await prisma.creditCard.upsert({
+              where: { creditCardAccountId: resource.resourceId },
               create: {
-                identificationNumber: method.identificationNumber,
-                isMultipleCreditCard: method.isMultipleCreditCard,
-                creditCardId: card.creditCardAccountId,
+                creditCardAccountId: resource.resourceId,
+                consentId: consent.consentId,
+                userId,
+                brandName: null,
+                companyCnpj: null,
+                ...cardData,
+                lastTransactionUpdate: null,
+                lastTransactionSync: null,
               },
               update: {
-                isMultipleCreditCard: method.isMultipleCreditCard,
-                creditCardId: card.creditCardAccountId,
+                consentId: consent.consentId,
+                ...cardData,
               },
-            })
-          )
-        );
+            });
 
-        await prisma.paymentMethod.deleteMany({
-          where: {
-            creditCardId: card.creditCardAccountId,
-            identificationNumber: {
-              notIn: paymentMethods.map(method => method.identificationNumber),
-            },
-          },
-        });
+            const paymentMethods = cardDetails.paymentMethod ?? [];
+            await syncPaymentMethodsForCard(
+              card.creditCardAccountId,
+              paymentMethods
+            );
+
+            return {
+              ok: true as const,
+              card,
+            };
+          } catch (error) {
+            captureSyncStepError(error, "syncCreditCardDetailsForUser.resource", {
+              userId,
+              consentId: consent.consentId,
+              resourceId: resource.resourceId,
+            });
+            await handlePotentiallyUnhealthyConsent(
+              consent,
+              error,
+              "credit card fetch"
+            );
+            console.debug(
+              `Error syncing credit card ${resource.resourceId}:`,
+              error
+            );
+            return { ok: false as const };
+          }
+        })
+      );
+
+      for (const result of results) {
+        if (!result.ok) {
+          totalFailed++;
+          continue;
+        }
 
         creditCards.push({
-          creditCardAccountId: card.creditCardAccountId,
-          consentId: card.consentId,
-          lastTransactionUpdate: card.lastTransactionUpdate,
-          lastTransactionSync: card.lastTransactionSync,
-          userId: card.userId,
+          creditCardAccountId: result.card.creditCardAccountId,
+          consentId: result.card.consentId,
+          lastTransactionUpdate: result.card.lastTransactionUpdate,
+          lastTransactionSync: result.card.lastTransactionSync,
+          userId: result.card.userId,
           billIds: [],
         });
         totalSynced++;
-      } catch (error) {
-        captureSyncStepError(error, "syncCreditCardDetailsForUser.resource", {
-          userId,
-          consentId: consent.consentId,
-          resourceId: resource.resourceId,
-        });
-        await handlePotentiallyUnhealthyConsent(
-          consent,
-          error,
-          "credit card fetch"
-        );
-        console.debug(
-          `Error syncing credit card ${resource.resourceId}:`,
-          error
-        );
-        totalFailed++;
       }
     }
   }

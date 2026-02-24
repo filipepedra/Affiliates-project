@@ -163,7 +163,7 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
       id: "job-5",
       userId: "user-1",
       status: "RUNNING",
-      step: "resources-synced",
+      step: "resources",
       progressPct: 30,
       meta: {
         resourcesRefreshFailedCount: 2,
