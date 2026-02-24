@@ -388,7 +388,7 @@ async function handlePotentiallyUnhealthyConsent(
 
 async function invalidateConsentResourcesForNonAuthorisedStatus(
   consentId: string,
-  status: ConsentStatus,
+  status: ConsentStatus | null,
   stage: string
 ) {
   if (status === ConsentStatus.AUTHORISED) {
