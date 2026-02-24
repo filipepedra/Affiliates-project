@@ -30,11 +30,15 @@ model Account {
   balanceUpdateDateTime               DateTime?
   userId                              String
   consentId                           String
+  detailsSyncedAt                     DateTime?
   lastTransactionUpdate               DateTime?
   lastTransactionSync                 DateTime?
   consent                             Consent       @relation(fields: [consentId], references: [consentId])
   user                                User          @relation(fields: [userId], references: [id])
   transactions                        Transaction[]
+
+  @@unique([userId, accountId])
+  @@index([userId])
 }
 
 model Consent {
@@ -78,6 +82,7 @@ model CreditCard {
   productAdditionalInfo String?
   creditCardNetwork     String
   networkAdditionalInfo String?
+  detailsSyncedAt       DateTime?
   lastTransactionUpdate DateTime?
   lastTransactionSync   DateTime?
   userId                String
@@ -88,6 +93,9 @@ model CreditCard {
   limits                CreditCardLimits[]
   transactions          CreditCardTransaction[]
   paymentMethod         PaymentMethod[]
+
+  @@unique([userId, creditCardAccountId])
+  @@index([userId])
 }
 
 model CreditCardBill {
@@ -302,14 +310,14 @@ model UnifiedTransactions {
 }
 
 model SplitGroup {
-  id              String             @id @default(cuid())
+  id              String                 @id @default(cuid())
   name            String
   icon            String
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
   deletedAt       DateTime?
   createdByUserId String
-  createdBy       User               @relation("SplitGroupCreatedBy", fields: [createdByUserId], references: [id])
+  createdBy       User                   @relation("SplitGroupCreatedBy", fields: [createdByUserId], references: [id])
   members         SplitGroupMember[]
   invitations     SplitGroupInvitation[]
   splits          TransactionSplit[]

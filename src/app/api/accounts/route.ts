@@ -169,10 +169,16 @@ export async function POST(request: Request) {
             automaticallyInvestedAmountCurrency:
               balance?.automaticallyInvestedAmount?.currency ?? "BRL",
             balanceUpdateDateTime: balance?.updateDateTime,
+            detailsSyncedAt: new Date(),
           };
 
           const result = await prisma.account.upsert({
-            where: { accountId },
+            where: {
+              userId_accountId: {
+                userId: dbUser.id,
+                accountId,
+              },
+            },
             create: {
               userId: dbUser.id,
               consentId,
@@ -195,6 +201,7 @@ export async function POST(request: Request) {
               automaticallyInvestedAmountCurrency:
                 data.automaticallyInvestedAmountCurrency,
               balanceUpdateDateTime: data.balanceUpdateDateTime,
+              detailsSyncedAt: data.detailsSyncedAt,
             },
             include: {
               consent: {

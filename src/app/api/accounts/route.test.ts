@@ -130,6 +130,10 @@ describe("POST /api/accounts", () => {
         create: expect.objectContaining({
           brandName: null,
           companyCnpj: null,
+          detailsSyncedAt: expect.any(Date),
+        }),
+        update: expect.objectContaining({
+          detailsSyncedAt: expect.any(Date),
         }),
       })
     );

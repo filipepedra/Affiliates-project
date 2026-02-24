@@ -118,6 +118,16 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
       "consent-1",
       "card-1"
     );
+    expect(prisma.creditCard.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          detailsSyncedAt: expect.any(Date),
+        }),
+        update: expect.objectContaining({
+          detailsSyncedAt: expect.any(Date),
+        }),
+      })
+    );
   });
 
   it("returns 503 when refresh fails and target card is not available in snapshot", async () => {

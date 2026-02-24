@@ -48,6 +48,8 @@ export type SyncJobMeta = Prisma.JsonObject & {
   resourcesRefreshFailedCount?: number;
   resourcesRefreshFailedConsentIdsSample?: string[];
   accountsSynced?: number;
+  accountsDetailsRefreshed?: number;
+  accountsDetailsSkippedFresh?: number;
   accountsSource?: "api" | "db_fallback";
   accountsTotalForWork?: number;
   accountBalancesSynced?: number;
@@ -58,6 +60,8 @@ export type SyncJobMeta = Prisma.JsonObject & {
     "incremental" | "full" | "fallback_full"
   >;
   creditCardsSynced?: number;
+  creditCardsDetailsRefreshed?: number;
+  creditCardsDetailsSkippedFresh?: number;
   creditCardsSource?: "api" | "db_fallback";
   creditCardsTotalForWork?: number;
   billsSynced?: number;
@@ -374,12 +378,20 @@ export async function syncUserPipeline({
     );
 
     await updateJob(jobId, {
-      message: `Accounts synced: ${accountsResult.synced}`,
+      message: `Accounts details refreshed: ${accountsResult.synced}; skipped fresh: ${accountsResult.skippedFresh}`,
       meta: {
-        accountsSynced: accountsResult.synced,
+        // Keep legacy key for existing clients consuming job metadata.
+        accountsSynced: accountsResult.synced + accountsResult.skippedFresh,
+        accountsDetailsRefreshed: accountsResult.synced,
+        accountsDetailsSkippedFresh: accountsResult.skippedFresh,
         accountsSource: accounts.length > 0 ? "api" : "db_fallback",
         accountsTotalForWork: accountsForWork.length,
       },
+    });
+    console.info("Account details sync summary", {
+      refreshed: accountsResult.synced,
+      skippedFresh: accountsResult.skippedFresh,
+      failed: accountsResult.failed ?? 0,
     });
   });
 
@@ -464,12 +476,20 @@ export async function syncUserPipeline({
     );
 
     await updateJob(jobId, {
-      message: `Credit cards synced: ${cardsResult.synced}`,
+      message: `Credit card details refreshed: ${cardsResult.synced}; skipped fresh: ${cardsResult.skippedFresh}`,
       meta: {
-        creditCardsSynced: cardsResult.synced,
+        // Keep legacy key for existing clients consuming job metadata.
+        creditCardsSynced: cardsResult.synced + cardsResult.skippedFresh,
+        creditCardsDetailsRefreshed: cardsResult.synced,
+        creditCardsDetailsSkippedFresh: cardsResult.skippedFresh,
         creditCardsSource: creditCards.length > 0 ? "api" : "db_fallback",
         creditCardsTotalForWork: creditCardsForWork.length,
       },
+    });
+    console.info("Credit card details sync summary", {
+      refreshed: cardsResult.synced,
+      skippedFresh: cardsResult.skippedFresh,
+      failed: cardsResult.failed ?? 0,
     });
   });
 
