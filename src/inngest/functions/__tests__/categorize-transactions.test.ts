@@ -33,9 +33,9 @@ jest.mock("@/lib/prisma", () => ({
   },
 }));
 jest.mock("@/open-finance/consent-replay", () => ({
-  enqueueConsentReplayIfRequested: jest.fn(),
+  runConsentReplayAfterSyncFinalization: jest.fn(),
 }));
-const { enqueueConsentReplayIfRequested } = jest.requireMock(
+const { runConsentReplayAfterSyncFinalization } = jest.requireMock(
   "@/open-finance/consent-replay"
 );
 
@@ -575,10 +575,7 @@ describe("categorize transactions helpers", () => {
       updatedAt: new Date("2026-01-01T10:00:00.000Z"),
     });
     (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
-    enqueueConsentReplayIfRequested.mockResolvedValue({
-      requested: false,
-      enqueued: false,
-    });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
 
     const finalized = await finalizeSyncJobIfCategorizationCompleted({
       userId: "user-1",
@@ -615,10 +612,7 @@ describe("categorize transactions helpers", () => {
       updatedAt: new Date("2026-01-01T10:00:00.000Z"),
     });
     (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
-    enqueueConsentReplayIfRequested.mockResolvedValue({
-      requested: false,
-      enqueued: false,
-    });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
 
     const finalized = await finalizeSyncJobAsCategorizationError({
       userId: "user-2",
@@ -663,12 +657,7 @@ describe("categorize transactions helpers", () => {
       updatedAt: new Date("2026-01-01T10:00:00.000Z"),
     });
     (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
-    enqueueConsentReplayIfRequested.mockResolvedValue({
-      requested: true,
-      enqueued: true,
-      replayJobId: "job-replay-next",
-      status: "PENDING",
-    });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
 
     const finalized = await finalizeSyncJobIfCategorizationCompleted({
       userId: "user-replay",
@@ -677,10 +666,12 @@ describe("categorize transactions helpers", () => {
     });
 
     expect(finalized).toBe(true);
-    expect(enqueueConsentReplayIfRequested).toHaveBeenCalledWith({
-      jobId: "job-replay-success",
-      userId: "user-replay",
-    });
+    expect(runConsentReplayAfterSyncFinalization).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: "job-replay-success",
+        userId: "user-replay",
+      })
+    );
   });
 
   test("finalizeSyncJobAsCategorizationError enqueues replay when replay flag is present", async () => {
@@ -692,12 +683,7 @@ describe("categorize transactions helpers", () => {
       updatedAt: new Date("2026-01-01T10:00:00.000Z"),
     });
     (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
-    enqueueConsentReplayIfRequested.mockResolvedValue({
-      requested: true,
-      enqueued: true,
-      replayJobId: "job-replay-next",
-      status: "PENDING",
-    });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
 
     const finalized = await finalizeSyncJobAsCategorizationError({
       userId: "user-replay-error",
@@ -708,10 +694,12 @@ describe("categorize transactions helpers", () => {
     });
 
     expect(finalized).toBe(true);
-    expect(enqueueConsentReplayIfRequested).toHaveBeenCalledWith({
-      jobId: "job-replay-error",
-      userId: "user-replay-error",
-    });
+    expect(runConsentReplayAfterSyncFinalization).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: "job-replay-error",
+        userId: "user-replay-error",
+      })
+    );
   });
 
   test("finalization ignores stale run IDs", async () => {

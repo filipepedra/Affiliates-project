@@ -2,20 +2,19 @@ import type { Prisma } from "@prisma/client";
 import { SyncJobStatus, SyncTrigger } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
+import {
+  normalizeSyncJobMeta,
+  type ConsentReplayMeta,
+} from "@/open-finance/sync-job-meta";
 
 const ACTIVE_SYNC_JOB_STATUSES = new Set<SyncJobStatus>([
   SyncJobStatus.PENDING,
   SyncJobStatus.RUNNING,
 ]);
-const MAX_CONSENT_SAMPLE_SIZE = 5;
+export const MAX_CONSENT_REPLAY_SAMPLE_SIZE = 5;
 const MAX_META_UPDATE_ATTEMPTS = 3;
 
-type SyncJobMeta = Prisma.JsonObject & {
-  consentReplayRequested?: boolean;
-  consentReplayRequestedAt?: string;
-  consentReplayRequestedCount?: number;
-  consentReplayRequestedSample?: string[];
-};
+type ConsentReplaySyncJobMeta = Prisma.JsonObject & ConsentReplayMeta;
 
 export type EnqueueConsentReplayResult = {
   requested: boolean;
@@ -39,15 +38,12 @@ type ReplayFinalizationContext = {
   captureWarning?: ReplayWarningCapture;
 };
 
-function normalizeSyncJobMeta(meta: unknown): SyncJobMeta {
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
-    return {};
-  }
-  return meta as SyncJobMeta;
+function normalizeConsentReplayMeta(meta: unknown): ConsentReplaySyncJobMeta {
+  return normalizeSyncJobMeta(meta) as ConsentReplaySyncJobMeta;
 }
 
 function isReplayRequested(meta: unknown): boolean {
-  return normalizeSyncJobMeta(meta).consentReplayRequested === true;
+  return normalizeConsentReplayMeta(meta).consentReplayRequested === true;
 }
 
 function buildReplayMeta({
@@ -55,10 +51,10 @@ function buildReplayMeta({
   transitionCount,
   consentIdsSample,
 }: {
-  currentMeta: SyncJobMeta;
+  currentMeta: ConsentReplaySyncJobMeta;
   transitionCount: number;
   consentIdsSample: string[];
-}): SyncJobMeta {
+}): ConsentReplaySyncJobMeta {
   const currentCountRaw = currentMeta.consentReplayRequestedCount;
   const currentCount =
     typeof currentCountRaw === "number" && Number.isFinite(currentCountRaw)
@@ -78,7 +74,7 @@ function buildReplayMeta({
   );
   const mergedSample = [...currentSample, ...incomingSample]
     .filter((value, index, all) => all.indexOf(value) === index)
-    .slice(0, MAX_CONSENT_SAMPLE_SIZE);
+    .slice(0, MAX_CONSENT_REPLAY_SAMPLE_SIZE);
 
   return {
     ...currentMeta,
@@ -91,16 +87,18 @@ function buildReplayMeta({
 
 export async function requestConsentReplayOnActiveJob({
   jobId,
+  userId,
   transitionCount,
   consentIdsSample,
 }: {
   jobId: string;
+  userId: string;
   transitionCount: number;
   consentIdsSample: string[];
 }): Promise<boolean> {
   for (let attempt = 1; attempt <= MAX_META_UPDATE_ATTEMPTS; attempt += 1) {
-    const syncJob = await prisma.syncJob.findUnique({
-      where: { id: jobId },
+    const syncJob = await prisma.syncJob.findFirst({
+      where: { id: jobId, userId },
       select: {
         id: true,
         status: true,
@@ -113,7 +111,7 @@ export async function requestConsentReplayOnActiveJob({
       return false;
     }
 
-    const currentMeta = normalizeSyncJobMeta(syncJob.meta);
+    const currentMeta = normalizeConsentReplayMeta(syncJob.meta);
     const nextMeta = buildReplayMeta({
       currentMeta,
       transitionCount,
@@ -122,6 +120,7 @@ export async function requestConsentReplayOnActiveJob({
     const updateResult = await prisma.syncJob.updateMany({
       where: {
         id: syncJob.id,
+        userId,
         updatedAt: syncJob.updatedAt,
         status: { in: [SyncJobStatus.PENDING, SyncJobStatus.RUNNING] },
       },

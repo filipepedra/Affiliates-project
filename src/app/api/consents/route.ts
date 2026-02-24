@@ -6,8 +6,11 @@ import { z } from "zod";
 import { serializeConsent } from "@/lib/serializers";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
-import { requestConsentReplayOnActiveJob } from "@/open-finance/consent-replay";
-import { SyncJobStatus, SyncTrigger } from "@prisma/client";
+import {
+  MAX_CONSENT_REPLAY_SAMPLE_SIZE,
+  requestConsentReplayOnActiveJob,
+} from "@/open-finance/consent-replay";
+import { ConsentStatus, SyncJobStatus, SyncTrigger } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 
 const syncConsentsSchema = z.object({
@@ -17,8 +20,6 @@ const syncConsentsSchema = z.object({
     .max(11, "CPF must be 11 digits")
     .regex(/^\d+$/, "CPF must contain only numbers"),
 });
-
-const MAX_REPLAY_SAMPLE_SIZE = 5;
 
 // Sync consents from the Open Finance API to the database
 export async function POST(request: Request) {
@@ -73,33 +74,41 @@ export async function POST(request: Request) {
     return new NextResponse("Database error", { status: 500 });
   }
 
-  // Fetch consents from API
   let apiConsents: Consent[] = [];
-  try {
-    apiConsents = await getConsentList(cpf);
-  } catch (error) {
-    logOpenFinanceError("Error fetching consents from API", error);
-    return new NextResponse("[Open Finance Error] Error fetching consents", {
-      status: 500,
-    });
-  }
-
-  let existingConsentStatusById: Map<string, string | null> = new Map();
+  let existingConsentStatusById: Map<string, ConsentStatus | null> = new Map();
   let shouldSkipImmediateSync = false;
-  try {
-    const existingConsents = await prisma.consent.findMany({
+  const [apiConsentsResult, existingConsentsResult] = await Promise.allSettled([
+    getConsentList(cpf),
+    prisma.consent.findMany({
       where: { userId: dbUser.id },
       select: {
         consentId: true,
         status: true,
       },
-    });
-    existingConsentStatusById = new Map(
-      existingConsents.map(consent => [consent.consentId, consent.status])
+    }),
+  ]);
+
+  if (apiConsentsResult.status === "rejected") {
+    logOpenFinanceError(
+      "Error fetching consents from API",
+      apiConsentsResult.reason
     );
-  } catch (error) {
+    return new NextResponse("[Open Finance Error] Error fetching consents", {
+      status: 500,
+    });
+  }
+  apiConsents = apiConsentsResult.value;
+
+  if (existingConsentsResult.status === "fulfilled") {
+    existingConsentStatusById = new Map(
+      existingConsentsResult.value.map(consent => [
+        consent.consentId,
+        consent.status,
+      ])
+    );
+  } else {
     shouldSkipImmediateSync = true;
-    Sentry.captureException(error, {
+    Sentry.captureException(existingConsentsResult.reason, {
       level: "warning",
       tags: {
         domain: "sync",
@@ -120,8 +129,9 @@ export async function POST(request: Request) {
     : apiConsents
         .filter(
           consent =>
-            consent.status === "AUTHORISED" &&
-            existingConsentStatusById.get(consent.id) !== "AUTHORISED"
+            consent.status === ConsentStatus.AUTHORISED &&
+            existingConsentStatusById.get(consent.id) !==
+              ConsentStatus.AUTHORISED
         )
         .map(consent => consent.id);
 
@@ -186,7 +196,7 @@ export async function POST(request: Request) {
     } else if (authorizedTransitionIds.length > 0) {
       const consentIdsSample = authorizedTransitionIds.slice(
         0,
-        MAX_REPLAY_SAMPLE_SIZE
+        MAX_CONSENT_REPLAY_SAMPLE_SIZE
       );
       console.info("Detected authorised consent transition(s)", {
         userId: dbUser.id,
@@ -206,6 +216,7 @@ export async function POST(request: Request) {
         ) {
           const replayRequested = await requestConsentReplayOnActiveJob({
             jobId: enqueueResult.jobId,
+            userId: dbUser.id,
             transitionCount: authorizedTransitionIds.length,
             consentIdsSample,
           });
@@ -231,7 +242,6 @@ export async function POST(request: Request) {
           extra: {
             userId: dbUser.id,
             consentTransitionCount: authorizedTransitionIds.length,
-            consentIdsSample,
           },
         });
         console.warn(

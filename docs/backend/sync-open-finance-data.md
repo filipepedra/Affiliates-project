@@ -252,6 +252,8 @@ This process is idempotent and only updates bill-identification fields, without 
 - On terminalization (`SUCCESS` or `ERROR`), if `meta.consentReplayRequested === true`, the system attempts exactly one follow-up enqueue via `enqueueSyncJob`.
   - The existing `dedupeKey=userId:sync` still bounds concurrent runs.
   - When a new run is created/reset, `enqueueSyncJob` clears job `meta` to `{}`, consuming the replay flag.
+- Replay is also checked in the `open-finance-sync-user` fatal catch path:
+  - if `syncUserPipeline` throws before categorization finalization, the function marks the job as `ERROR` and then performs the same best-effort replay check based on `meta.consentReplayRequested`.
 
 ## lastTransactionSync x lastTransactionUpdate
 

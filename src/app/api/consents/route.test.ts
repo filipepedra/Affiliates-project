@@ -53,6 +53,7 @@ jest.mock("@/open-finance/helper", () => ({
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
 }));
+const Sentry = jest.requireMock("@sentry/nextjs");
 
 import { POST } from "./route";
 
@@ -177,6 +178,7 @@ describe("POST /api/consents", () => {
     expect(response.status).toBe(200);
     expect(requestConsentReplayOnActiveJob).toHaveBeenCalledWith({
       jobId: "job-running",
+      userId: "user-1",
       transitionCount: 1,
       consentIdsSample: ["consent-1"],
     });
@@ -230,6 +232,43 @@ describe("POST /api/consents", () => {
     expect(response.status).toBe(200);
     expect(data.message).toBe("Consents synced successfully");
     expect(data.updatedCount).toBe(1);
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        extra: expect.not.objectContaining({
+          consentIdsSample: expect.anything(),
+        }),
+      })
+    );
+  });
+
+  it("keeps success response when previous consent statuses cannot be fetched", async () => {
+    getConsentList.mockResolvedValue([
+      buildApiConsent({ id: "consent-1", status: "AUTHORISED" }),
+    ]);
+    prisma.consent.findMany.mockRejectedValue(new Error("db unavailable"));
+
+    const response = await POST(
+      new Request("http://localhost/api/consents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cpf: "12345678900" }),
+      })
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.updatedCount).toBe(1);
+    expect(enqueueSyncJob).not.toHaveBeenCalled();
+    expect(requestConsentReplayOnActiveJob).not.toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "consents-pre-sync-check",
+        }),
+      })
+    );
   });
 
   it("preserves auth and validation behavior", async () => {

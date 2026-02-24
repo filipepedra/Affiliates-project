@@ -23,6 +23,7 @@ import {
 import { parsePositiveIntEnv } from "@/lib/env-utils";
 import { LLMCategorizationError } from "@/lib/errors/llm-categorization-error";
 import { runConsentReplayAfterSyncFinalization } from "@/open-finance/consent-replay";
+import { normalizeSyncJobMeta as normalizeSyncJobMetaRecord } from "@/open-finance/sync-job-meta";
 
 const CHUNK_SIZE = parsePositiveIntEnv(
   process.env.CATEGORIZATION_CHUNK_SIZE,
@@ -238,15 +239,8 @@ type CategorizationFailureMeta = Pick<
   | "categorizationRemainingAfterRetries"
 >;
 
-function normalizeSyncJobMeta(meta: unknown): SyncJobMetaLike {
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
-    return {};
-  }
-  return meta as SyncJobMetaLike;
-}
-
 function readSyncRunId(meta: unknown): string | null {
-  const raw = normalizeSyncJobMeta(meta).syncRunId;
+  const raw = (normalizeSyncJobMetaRecord(meta) as SyncJobMetaLike).syncRunId;
   return typeof raw === "string" && raw.length > 0 ? raw : null;
 }
 
@@ -428,7 +422,9 @@ export async function finalizeSyncJobAsCategorizationError({
         return false;
       }
 
-      const currentMeta = normalizeSyncJobMeta(syncJob.meta);
+      const currentMeta = normalizeSyncJobMetaRecord(
+        syncJob.meta
+      ) as SyncJobMetaLike;
       const updateResult = await prisma.syncJob.updateMany({
         where: {
           id: syncJob.id,
