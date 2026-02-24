@@ -1,4 +1,4 @@
 interface:
   display_name: "Plan Execute"
-  short_description: "Execute user provided plan with testing and validation"
-  default_prompt: "Implement an user provided plan, run tests in scope, and finish only when acceptance criteria are satisfied."
+  short_description: "Execute user-provided plan with testing and validation"
+  default_prompt: "Implement a user-provided plan, run tests in scope, and finish only when acceptance criteria are satisfied."
