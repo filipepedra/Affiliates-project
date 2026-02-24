@@ -60,9 +60,7 @@ describe("consultarCNPJ cache behavior", () => {
   it("refetches after cache TTL expires", async () => {
     process.env.CNPJ_CACHE_TTL_MS = "1";
     let now = 0;
-    const nowSpy = jest
-      .spyOn(Date, "now")
-      .mockImplementation(() => now);
+    const nowSpy = jest.spyOn(Date, "now").mockImplementation(() => now);
 
     (global.fetch as jest.Mock).mockResolvedValue(createResponse());
 

@@ -127,15 +127,14 @@ No Figma references.
 
 All commands are run from the repository root: `/Users/thomaspatriciomachado/Github/worktrees/bill-id-fix`.
 
-1) Inspect the current credit card transaction sync flow to locate the insert and update points:
+1. Inspect the current credit card transaction sync flow to locate the insert and update points:
 
-    rg -n "syncCreditCardTransactions" src/open-finance/sync-steps.ts
-    sed -n '1030,1225p' src/open-finance/sync-steps.ts
+   rg -n "syncCreditCardTransactions" src/open-finance/sync-steps.ts
+   sed -n '1030,1225p' src/open-finance/sync-steps.ts
 
    Expected: you see the `processTransactions` function that writes transactions using per-transaction `upsert` calls.
 
-2) Implement the reconciliation step in `src/open-finance/sync-steps.ts`:
-
+2. Implement the reconciliation step in `src/open-finance/sync-steps.ts`:
    - After per-transaction upsert, keep the placeholder reconciliation as-is.
    - Add a new reconciliation stage (after bills sync) that:
      - identifies newly synced bill IDs per card,
@@ -144,20 +143,18 @@ All commands are run from the repository root: `/Users/thomaspatriciomachado/Git
 
    Keep updates scoped to the current user/card.
 
-3) Align the one-off backfill script in `scripts/`:
-
+3. Align the one-off backfill script in `scripts/`:
    - Mirror the bill-transactions reconciliation logic from the sync step.
    - Fetch historical transactions according to Open Finance limits.
    - Log updated counts and exit cleanly on no-op runs.
 
-4) Update documentation:
-
+4. Update documentation:
    - `docs/backend/sync-open-finance-data.md`: describe the placeholder reconciliation, the new bill-transactions reconciliation step, and the backfill script.
    - If needed, reference `docs/open-finance/open-finance-transactions.md` for the historical limits.
 
-5) Run tests:
+5. Run tests:
 
-    npm run test
+   npm run test
 
    Expected: all tests pass. The new reconciliation test fails before the change and passes after.
 
@@ -170,11 +167,11 @@ All commands are run from the repository root: `/Users/thomaspatriciomachado/Git
 
 ## Validation and Acceptance
 
-1) Manual: run a credit card sync on a user whose bill closed after initial transaction ingestion (and whose `transactions-current` lacks `billId`). Confirm the bill sync triggers a bill-transactions reconciliation and the previously null bill ID appears in the database and API responses.
+1. Manual: run a credit card sync on a user whose bill closed after initial transaction ingestion (and whose `transactions-current` lacks `billId`). Confirm the bill sync triggers a bill-transactions reconciliation and the previously null bill ID appears in the database and API responses.
 
-2) Backfill: execute the one-off script for a known user and verify it logs a non-zero update count when bill IDs are now available. Re-running it should log zero updates.
+2. Backfill: execute the one-off script for a known user and verify it logs a non-zero update count when bill IDs are now available. Re-running it should log zero updates.
 
-3) Automated: run `npm run test` and confirm all tests pass.
+3. Automated: run `npm run test` and confirm all tests pass.
 
 ## Idempotence and Recovery
 
@@ -195,7 +192,6 @@ Expected log snippets (example):
 - Add a new reconciliation helper that consumes bill-transactions results and fills missing `billId` by `transactionId`, even when `billIdPlaceholder` is null.
 - Use the existing Prisma client in `src/lib/prisma` and existing Open Finance API helpers in `src/open-finance/api.ts`.
 - The backfill script should live in `scripts/` and follow the existing script patterns (input parsing, logging, and error handling).
-
 
 Plan updated on 2026-01-20: initial plan created after confirming scope, backfill approach, and documentation updates.
 Plan updated on 2026-01-20: noted upsert-based sync behavior and added reconciliation via `billIdPlaceholder` to match current implementation.

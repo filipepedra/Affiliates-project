@@ -40,6 +40,7 @@ To be completed after implementation.
 Balances are currently computed in the client using `buildSplitBalances` from `src/lib/expense-splitting/split-balances.ts` and rendered in `src/app/dividir-gastos/[groupId]/gastos/page.tsx`. The splits themselves are fetched by `GET /api/transaction-splits` in `src/app/api/transaction-splits/route.ts`, and the hook `src/hooks/use-transaction-splits.ts` exposes the splits to the page. The API client wrapper is in `src/lib/api.ts`.
 
 Key terms:
+
 - "Split" means a transaction divided among group participants.
 - "Balance" means the net amount one member owes the current user or is owed by the current user.
 - "Current user" is the authenticated user from `requireUser()`.
@@ -48,7 +49,7 @@ Key terms:
 
 ### Code
 
-1) Add server-side balance computation to `GET /api/transaction-splits`.
+1. Add server-side balance computation to `GET /api/transaction-splits`.
    - File: `src/app/api/transaction-splits/route.ts`
    - After `splits` are fetched and `data` is determined, compute balances only when `groupId` is provided.
    - Fetch active group members for the same group so names/emails/avatar are stable:
@@ -62,7 +63,7 @@ Key terms:
      - `pagination: { nextCursor, hasMore, limit }`
    - Ensure this uses the updated rule (per-participant `shareAmountCents`), which is encoded in `buildSplitBalances`.
 
-2) Update API types and client wrapper to expose balances.
+2. Update API types and client wrapper to expose balances.
    - File: `src/lib/api.ts`
    - Introduce a new type:
      - `type TransactionSplitsPayload = { splits: TransactionSplit[]; balances: SplitBalances | null; pagination: { nextCursor: string | null; hasMore: boolean; limit: number } }`
@@ -70,24 +71,24 @@ Key terms:
    - Update `TransactionSplitsResponse` to include `balances?: SplitBalances | null`.
    - Update `getTransactionSplits` to return `{ splits, balances }`, by reading `response.data.data` (splits array) and `response.data.balances`.
 
-3) Update the transaction splits hook to surface balances.
+3. Update the transaction splits hook to surface balances.
    - File: `src/hooks/use-transaction-splits.ts`
    - Update `queryFn` and return signature:
      - `return { splits: query.data?.splits ?? [], balances: query.data?.balances ?? null, isLoading, error, refetch }`
    - Make sure all callers are updated to the new shape.
 
-4) Update the group expenses page to use server-provided balances.
+4. Update the group expenses page to use server-provided balances.
    - File: `src/app/dividir-gastos/[groupId]/gastos/page.tsx`
    - Remove the client-side `buildSplitBalances` import and `useMemo` that creates `splitBalances`.
    - Use `balances` from `useTransactionSplits`.
    - Ensure the UI expects `balances` possibly null; use `balances?.youOwe` / `balances?.owedToYou` with fallbacks.
    - Preserve existing UI behavior, loading states, and Portuguese error text.
 
-5) Keep `buildSplitBalances` as a shared library function.
+5. Keep `buildSplitBalances` as a shared library function.
    - File: `src/lib/expense-splitting/split-balances.ts`
    - It remains the canonical logic used by the API and uses per-participant `shareAmountCents`.
 
-6) Update expense splitting documentation to reflect server-side balances.
+6. Update expense splitting documentation to reflect server-side balances.
    - File: `docs/expense-splitting.md`
    - Document that balances are now computed in the API response for transaction splits.
    - Note the response field (`balances`) and that clients should not recompute balances.
@@ -119,23 +120,26 @@ No Figma references.
 
 ## Concrete Steps
 
-1) Edit `src/app/api/transaction-splits/route.ts` to add `balances` to the response for group requests.
-2) Edit `src/lib/api.ts` to parse `balances` and return `{ splits, balances }`.
-3) Edit `src/hooks/use-transaction-splits.ts` to surface `balances`.
-4) Edit `src/app/dividir-gastos/[groupId]/gastos/page.tsx` to use `balances` instead of computing locally.
-5) Update `docs/expense-splitting.md` to describe API-provided balances.
-6) Update tests as described below.
+1. Edit `src/app/api/transaction-splits/route.ts` to add `balances` to the response for group requests.
+2. Edit `src/lib/api.ts` to parse `balances` and return `{ splits, balances }`.
+3. Edit `src/hooks/use-transaction-splits.ts` to surface `balances`.
+4. Edit `src/app/dividir-gastos/[groupId]/gastos/page.tsx` to use `balances` instead of computing locally.
+5. Update `docs/expense-splitting.md` to describe API-provided balances.
+6. Update tests as described below.
 
 Commands (from repo root):
+
 - `npx tsc --noEmit`
 - `npm run test`
 
 Expected check (example):
+
 - `GET /api/transaction-splits?groupId=<id>` returns JSON with `balances` present and non-null.
 
 ## Tests
 
 Add or update:
+
 - `src/app/api/transaction-splits/route.test.ts`:
   - Add a test to assert `balances` is included when `groupId` is provided.
   - Construct splits with known shares; assert `balances.owedToYou`/`youOwe` matches the per-participant `shareAmountCents` rule.

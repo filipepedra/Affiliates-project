@@ -63,53 +63,52 @@ Finally, ensure the `/api/categorize-transaction` endpoint continues to work wit
 ## Diagram
 
 flowchart TD
-  A[Categorization call] --> B[Build prompt plus JSON schema]
-  B --> C{callLLM context}
-  C -->|Client| D[/api/categorize-transaction/]
-  C -->|Server| E[langchainModel invoke]
-  D --> E
-  E --> F[Gemini 3.0 Flash structured output]
-  F --> G[JSON response]
-  G --> H[parseJsonResponse and schema validation]
-  H -->|valid| I[Use result]
-  H -->|invalid| J[Keep existing behavior and log]
+A[Categorization call] --> B[Build prompt plus JSON schema]
+B --> C{callLLM context}
+C -->|Client| D[/api/categorize-transaction/]
+C -->|Server| E[langchainModel invoke]
+D --> E
+E --> F[Gemini 3.0 Flash structured output]
+F --> G[JSON response]
+G --> H[parseJsonResponse and schema validation]
+H -->|valid| I[Use result]
+H -->|invalid| J[Keep existing behavior and log]
 
-  K[Other LLM endpoints] --> L[langchainModel invoke]
-  L --> M[Gemini 3.0 Flash freeform]
-  M --> N[Text response]
+K[Other LLM endpoints] --> L[langchainModel invoke]
+L --> M[Gemini 3.0 Flash freeform]
+M --> N[Text response]
 
 ## Concrete Steps
 
 Work in `/Users/thomaspatriciomachado/Github/worktrees/improve-categorization`.
 
-1) Locate the Gemini LangChain configuration and note the model name(s).
+1. Locate the Gemini LangChain configuration and note the model name(s).
 
    Example command:
-     rg -n "langchain-gemini|ChatGoogleGenerativeAI|gemini" src/lib/ai
+   rg -n "langchain-gemini|ChatGoogleGenerativeAI|gemini" src/lib/ai
 
-2) Update the model name(s) in `src/lib/ai/langchain-gemini.ts` to `gemini-3.0-flash`.
+2. Update the model name(s) in `src/lib/ai/langchain-gemini.ts` to `gemini-3.0-flash`.
 
-3) Add structured output support to the LLM caller and categorization flows.
-
+3. Add structured output support to the LLM caller and categorization flows.
    - Introduce a way for `callLLM` to accept an optional schema object.
    - Configure the LangChain Gemini invocation to return JSON when schema is present.
    - Ensure the schema matches existing categorization response shapes.
 
-4) Remove JSON retry prompt logic from categorization modules.
+4. Remove JSON retry prompt logic from categorization modules.
 
-5) Run lint and type-check to catch regressions.
-
-   Example commands:
-     npm run lint
-     npx tsc --noEmit
-
-6) Run or update tests related to categorization JSON parsing.
+5. Run lint and type-check to catch regressions.
 
    Example commands:
-     npm run test -- llm-json
-     npm run test -- llm-caller
+   npm run lint
+   npx tsc --noEmit
 
-7) Validate manually by invoking a categorization flow or API endpoint and confirm JSON parsing succeeds without retry logs.
+6. Run or update tests related to categorization JSON parsing.
+
+   Example commands:
+   npm run test -- llm-json
+   npm run test -- llm-caller
+
+7. Validate manually by invoking a categorization flow or API endpoint and confirm JSON parsing succeeds without retry logs.
 
 ## Tests
 
@@ -138,8 +137,8 @@ The changes are safe to reapply; they only modify model configuration and prompt
 
 Example of expected log behavior after changes (no retry prompt in categorization):
 
-  ❌ Error parsing CreditCardDebitIdentifier JSON
-  Response that failed to parse: <raw response>
+❌ Error parsing CreditCardDebitIdentifier JSON
+Response that failed to parse: <raw response>
 
 ## Interfaces and Dependencies
 

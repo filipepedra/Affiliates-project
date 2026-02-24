@@ -26,6 +26,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/sync-open-finance-data.md`](./backend/sync-open-finance-data.md) - Open Finance sync pipeline (jobs, steps, progress, modes)
 - [`backend/sync-job-state-and-progress.md`](./backend/sync-job-state-and-progress.md) - SyncJob state semantics and mode transitions
 - [`backend/inngest-jobs.md`](./backend/inngest-jobs.md) - Inngest categorization fanout + chunk worker flow
+- [`backend/notifications-agent-first-adr.md`](./backend/notifications-agent-first-adr.md) - Notifications module ADR (agent-first contracts, boundaries, weekly summary MVP strategy)
 - [`backend/notifications-operational-persistence.md`](./backend/notifications-operational-persistence.md) - NotificationRun/NotificationDelivery schema, dedupe, and operational status model (PR2)
 - [`backend/open-finance/open-finance-transactions.md`](./backend/open-finance/open-finance-transactions.md) - Open Finance transactions endpoint limits, windows, and quotas
 - [`backend/open-finance/open-finance-tokens.md`](./backend/open-finance/open-finance-tokens.md) - Open Finance token model and flows

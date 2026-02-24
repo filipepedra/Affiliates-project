@@ -130,6 +130,13 @@ describe("syncUserPipeline (smoke)", () => {
     );
 
     expect(syncResourcesInventoryForConsents).toHaveBeenCalledTimes(1);
+    expect(prisma.resource.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          consent: { userId: "user-1", status: "AUTHORISED" },
+        }),
+      })
+    );
     const stepSequence = prisma.syncJob.update.mock.calls
       .map(([call]: [{ data?: { step?: string } }]) => call.data?.step)
       .filter(Boolean);

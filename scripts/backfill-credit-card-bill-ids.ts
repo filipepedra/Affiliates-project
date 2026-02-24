@@ -72,12 +72,10 @@ async function main(): Promise<void> {
   }
 
   const source = (
-    viaBills ? "bills" : sourceArg ?? "transactions"
+    viaBills ? "bills" : (sourceArg ?? "transactions")
   ) as BackfillSource;
   if (!["transactions", "bills"].includes(source)) {
-    console.error(
-      "Invalid --source value. Use one of: transactions, bills."
-    );
+    console.error("Invalid --source value. Use one of: transactions, bills.");
     process.exit(1);
   }
 
@@ -324,8 +322,7 @@ async function main(): Promise<void> {
         for (const transaction of billTransactions) {
           const transactionDate = new Date(transaction.transactionDateTime);
           if (
-            transactionDate <
-              new Date(`${formatDate(plan.from)}T00:00:00Z`) ||
+            transactionDate < new Date(`${formatDate(plan.from)}T00:00:00Z`) ||
             transactionDate > new Date(`${formatDate(plan.to)}T23:59:59Z`)
           ) {
             continue;

@@ -19,9 +19,7 @@ const structuredModelName =
   process.env.GOOGLE_GENAI_STRUCTURED_MODEL ?? baseModelName;
 
 if (!allowedApiVersions.has(apiVersion)) {
-  throw new Error(
-    `GOOGLE_GENAI_API_VERSION inválida. Use "v1" ou "v1beta".`
-  );
+  throw new Error(`GOOGLE_GENAI_API_VERSION inválida. Use "v1" ou "v1beta".`);
 }
 
 const usingGemini3 =
