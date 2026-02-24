@@ -114,6 +114,7 @@ At the end, it marks the SyncJob as `SUCCESS`.
 ### Stage 1: consents
 
 - Runs `syncConsentsForUser` and filters approved consents (`AUTHORISED`).
+- Any consent that ends in a non-authorized state (`status != AUTHORISED`) immediately has all linked `Resource` rows soft-deactivated to `UNAVAILABLE` (no hard delete).
 - If the user has no CPF, the sync aborts (fatal error) and the job becomes `ERROR`.
 
 ### Stage 2: resources
@@ -123,9 +124,21 @@ At the end, it marks the SyncJob as `SUCCESS`.
   2. Upsert `Resource` rows by `(consentId, resourceId)`.
   3. Mark rows not present in the current snapshot as `UNAVAILABLE`.
   4. Build available key sets for accounts and cards from `Resource.status=AVAILABLE`.
+- Resource inventory is considered usable only when linked to `Consent.status=AUTHORISED`; non-authorized consents are excluded from resource worksets and per-consent inventory reads.
 - If `/resources` fails for one or more consents, the pipeline still reuses persisted inventory for those consents, but the stage is marked as failed (non-fatal) via `stepStatus.resources=failed`.
 - Direct per-consent API sync routes now surface this degraded state as an error when refresh fails and there are no usable resources in the persisted snapshot (instead of silently returning success with empty worksets).
 - If the whole stage fails unexpectedly (throw), the pipeline keeps going with persisted baseline inventory loaded from DB (non-fatal).
+
+## Other resource invalidation entry points
+
+- Consent revoke route (`DELETE /api/consents/[consentId]`):
+  - After a successful upstream revoke call, local persistence runs in one DB transaction:
+    1. set consent status to `REJECTED`;
+    2. mark all linked active resources as `UNAVAILABLE`.
+  - If upstream revoke succeeds but local transaction fails, the API returns error and captures this as a dedicated partial-failure signal for operators.
+- Mid-pipeline unhealthy consent handling (stages 3/6 detail fetches):
+  - When a consent starts failing with unhealthy signals (for example 401/expired token), sync force-rejects that consent and invalidates its resources atomically.
+  - This prevents later stages from continuing to use stale `AVAILABLE` resources for that consent in the same pipeline run.
 
 ### Stages 3-4: accounts-details and accounts-balance
 

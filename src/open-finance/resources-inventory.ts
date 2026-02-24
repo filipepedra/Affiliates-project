@@ -1,4 +1,4 @@
-import { ResourceStatus, ResourceType } from "@prisma/client";
+import { ConsentStatus, ResourceStatus, ResourceType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { syncResourcesInventoryForConsents } from "@/open-finance/sync-steps";
 
@@ -20,6 +20,18 @@ export async function getAvailableResourceIdsForConsent({
   consentId,
   resourceType,
 }: GetAvailableResourceIdsForConsentInput) {
+  const consent = await prisma.consent.findUnique({
+    where: { consentId },
+    select: { status: true },
+  });
+
+  if (!consent || consent.status !== ConsentStatus.AUTHORISED) {
+    return {
+      resourceIds: [],
+      hadRefreshFailures: false,
+    };
+  }
+
   const persistedResources = await prisma.resource.findMany({
     where: { consentId },
     select: {
