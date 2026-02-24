@@ -10,7 +10,7 @@ import {
 import { evaluateDailyOpenFinanceSyncGate } from "./daily-sync-gate";
 
 // Fluid Compute allows longer execution time for Inngest handlers
-export const maxDuration = 300;
+export const maxDuration = 800;
 
 const dailySyncGate = evaluateDailyOpenFinanceSyncGate({
   vercelEnv: process.env.VERCEL_ENV,

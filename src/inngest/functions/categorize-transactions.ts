@@ -35,6 +35,10 @@ const CONCURRENT_LIMIT = parsePositiveIntEnv(
   process.env.CATEGORIZATION_CONCURRENT_LIMIT,
   2
 );
+const WORKER_CONCURRENCY_LIMIT = parsePositiveIntEnv(
+  process.env.CATEGORIZATION_WORKER_CONCURRENCY_LIMIT,
+  4
+);
 const CATEGORY_UPDATE_CONCURRENCY = 3;
 const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
 const FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1;
@@ -560,8 +564,17 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
           stage: "orchestrator",
           severity: "fatal",
           dedupe_key: "orchestrator-fatal",
+          velocity_failure_reason: "none",
         },
-        extra: { userId, cursorId, currentPage },
+        extra: {
+          userId,
+          cursorId,
+          currentPage,
+          chunkSize: CHUNK_SIZE,
+          timeBudgetMs: TIME_BUDGET_MS,
+          llmConcurrentLimit: CONCURRENT_LIMIT,
+          workerConcurrencyLimit: WORKER_CONCURRENCY_LIMIT,
+        },
       });
       throw error;
     }
@@ -894,6 +907,7 @@ export async function categorizeChunkBody(
         severity: "fatal",
         dedupe_key: "chunk-fatal",
         llm_error_reason: llmErrorReason ?? "none",
+        velocity_failure_reason: llmErrorReason ?? "none",
       },
       extra: {
         userId,
@@ -904,6 +918,10 @@ export async function categorizeChunkBody(
         originalErrorName: llmOriginalError?.name ?? null,
         originalErrorMessage:
           truncateForLogs(llmOriginalError?.message) ?? null,
+        chunkSize: CHUNK_SIZE,
+        timeBudgetMs: TIME_BUDGET_MS,
+        llmConcurrentLimit: CONCURRENT_LIMIT,
+        workerConcurrencyLimit: WORKER_CONCURRENCY_LIMIT,
       },
     });
     throw captured;
@@ -953,11 +971,16 @@ export async function handleChunkRetries(
         domain: "categorization",
         stage: "retry-exhausted",
         severity: "warning",
+        velocity_failure_reason: "retries_exhausted",
       },
       extra: {
         userId,
         retryCount: effectiveRetryCount,
         remainingCount: remainingIds.length,
+        chunkSize: CHUNK_SIZE,
+        timeBudgetMs: TIME_BUDGET_MS,
+        llmConcurrentLimit: CONCURRENT_LIMIT,
+        workerConcurrencyLimit: WORKER_CONCURRENCY_LIMIT,
       },
     });
     console.error(
@@ -985,7 +1008,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
     name: "Categorization Chunk Worker",
     retries: 3,
     concurrency: {
-      limit: 4, // Processar até 4 chunks por usuário simultaneamente
+      limit: WORKER_CONCURRENCY_LIMIT,
       key: "event.data.userId",
     },
   },
@@ -993,6 +1016,12 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   async ({ event, step }) => {
     const { userId, jobId, syncRunId, transactionIds, retryCount } =
       event.data as CategorizeChunkPayload;
+    console.info("[Categorization Runtime Config]", {
+      chunkSize: CHUNK_SIZE,
+      timeBudgetMs: TIME_BUDGET_MS,
+      llmConcurrentLimit: CONCURRENT_LIMIT,
+      workerConcurrencyLimit: WORKER_CONCURRENCY_LIMIT,
+    });
 
     const result = await step.run("categorize-chunk", () =>
       categorizeChunkBody(
