@@ -778,7 +778,7 @@ describe("categorization runtime env config", () => {
     expect(worker.config.concurrency.limit).toBe(6);
   });
 
-  test("falls back to default worker concurrency when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is invalid", async () => {
+  test("falls back to aggressive default worker concurrency when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is invalid", async () => {
     const { moduleUnderTest } = await loadCategorizationModule({
       CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "invalid",
     });
@@ -791,7 +791,7 @@ describe("categorization runtime env config", () => {
       };
     };
 
-    expect(worker.config.concurrency.limit).toBe(4);
+    expect(worker.config.concurrency.limit).toBe(6);
   });
 
   test("applies scenario runtime env values for chunk/time/concurrency config", async () => {

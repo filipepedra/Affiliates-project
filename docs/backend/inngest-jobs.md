@@ -68,7 +68,7 @@ The **Categorization Orchestrator** does:
 ### Current Parameters (Orchestrator)
 
 - `FANOUT_LIMIT = 200`
-- `CHUNK_SIZE` is env-driven (`CATEGORIZATION_CHUNK_SIZE`, fallback `6`)
+- `CHUNK_SIZE` is env-driven (`CATEGORIZATION_CHUNK_SIZE`, fallback `10`)
 - Orchestrator concurrency: `limit: 1` per `userId`
 - Scenario 3 profile: `CHUNK_SIZE = 10`
 
@@ -97,9 +97,9 @@ Flow:
 
 ### Current Parameters (Worker)
 
-- `TIME_BUDGET_MS` is env-driven (`CATEGORIZATION_TIME_BUDGET_MS`, fallback `240000`)
-- Worker concurrency is env-driven (`CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`, fallback `4`) and capped at `20`
-- `CONCURRENT_LIMIT` is env-driven (`CATEGORIZATION_CONCURRENT_LIMIT`, fallback `2`) inside `categorizeTransactionsBatch`, capped at `20`
+- `TIME_BUDGET_MS` is env-driven (`CATEGORIZATION_TIME_BUDGET_MS`, fallback `540000`)
+- Worker concurrency is env-driven (`CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`, fallback `6`) and capped at `20`
+- `CONCURRENT_LIMIT` is env-driven (`CATEGORIZATION_CONCURRENT_LIMIT`, fallback `4`) inside `categorizeTransactionsBatch`, capped at `20`
 - Scenario 3 profile: `TIME_BUDGET_MS = 540000`, `CONCURRENT_LIMIT = 4`, `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT = 6`
 
 ### Effective LLM Concurrency
@@ -114,8 +114,8 @@ Flow:
 
 File: `src/inngest/functions/categorize-transactions.ts`
 
-- `CHUNK_SIZE = parsePositiveIntEnv(CATEGORIZATION_CHUNK_SIZE, 6)` (chunk size per event)
-- `TIME_BUDGET_MS = parsePositiveIntEnv(CATEGORIZATION_TIME_BUDGET_MS, 240000)` (chunk budget before reenqueue)
+- `CHUNK_SIZE = parsePositiveIntEnv(CATEGORIZATION_CHUNK_SIZE, 10)` (chunk size per event)
+- `TIME_BUDGET_MS = parsePositiveIntEnv(CATEGORIZATION_TIME_BUDGET_MS, 540000)` (chunk budget before reenqueue)
 - `FANOUT_LIMIT = 200` (max transactions fetched per fanout page)
 - `FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1` (extra record to detect next page)
 - `MAX_FANOUT_PAGES = 10` (max fanout depth per execution)
@@ -124,16 +124,16 @@ File: `src/inngest/functions/categorize-transactions.ts`
 - `concurrency: { limit: 1, key: "event.data.userId" }` on fanout
 - Chunk events are enqueued in a single batched `inngest.send([...])` per fanout page
 - `retries: 3` on `categorize-uncategorized-transactions` (chunk worker)
-- `concurrency: { limit: Math.min(parsePositiveIntEnv(CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 4), 20), key: "event.data.userId" }` on worker
+- `concurrency: { limit: Math.min(parsePositiveIntEnv(CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 6), 20), key: "event.data.userId" }` on worker
 - Retry backoff: `Math.min(30, 5 * 2 ** (retry - 1))` seconds
 - Scenario 3 runtime profile: `CHUNK_SIZE=10`, `TIME_BUDGET_MS=540000`, `CONCURRENT_LIMIT=4`, `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=6`
 
 ### Environment Variables (Defaults)
 
-- `CATEGORIZATION_CHUNK_SIZE=6`
-- `CATEGORIZATION_TIME_BUDGET_MS=240000`
-- `CATEGORIZATION_CONCURRENT_LIMIT=2`
-- `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=4`
+- `CATEGORIZATION_CHUNK_SIZE=10`
+- `CATEGORIZATION_TIME_BUDGET_MS=540000`
+- `CATEGORIZATION_CONCURRENT_LIMIT=4`
+- `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=6`
 - `CATEGORIZATION_HARD_TIMEOUT_MS=120000`
 - `CATEGORIZATION_STRUCTURED_PARSE_RETRIES=1`
 - `CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS` default is computed as `HARD_TIMEOUT_MS * (STRUCTURED_PARSE_RETRIES + 1)`

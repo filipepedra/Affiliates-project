@@ -25,20 +25,20 @@ import { LLMCategorizationError } from "@/lib/errors/llm-categorization-error";
 
 const CHUNK_SIZE = parsePositiveIntEnv(
   process.env.CATEGORIZATION_CHUNK_SIZE,
-  6
+  10
 );
 const TIME_BUDGET_MS = parsePositiveIntEnv(
   process.env.CATEGORIZATION_TIME_BUDGET_MS,
-  240000
+  540000
 );
 const MAX_CONCURRENT_LIMIT = 20;
 const MAX_WORKER_CONCURRENCY_LIMIT = 20;
 const CONCURRENT_LIMIT = Math.min(
-  parsePositiveIntEnv(process.env.CATEGORIZATION_CONCURRENT_LIMIT, 2),
+  parsePositiveIntEnv(process.env.CATEGORIZATION_CONCURRENT_LIMIT, 4),
   MAX_CONCURRENT_LIMIT
 );
 const WORKER_CONCURRENCY_LIMIT = Math.min(
-  parsePositiveIntEnv(process.env.CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 4),
+  parsePositiveIntEnv(process.env.CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 6),
   MAX_WORKER_CONCURRENCY_LIMIT
 );
 const CATEGORY_UPDATE_CONCURRENCY = 3;
