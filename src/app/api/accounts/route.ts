@@ -173,7 +173,12 @@ export async function POST(request: Request) {
           };
 
           const result = await prisma.account.upsert({
-            where: { accountId },
+            where: {
+              userId_accountId: {
+                userId: dbUser.id,
+                accountId,
+              },
+            },
             create: {
               userId: dbUser.id,
               consentId,

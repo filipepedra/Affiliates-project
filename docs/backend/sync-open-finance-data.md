@@ -146,7 +146,7 @@ At the end, it marks the SyncJob as `SUCCESS`.
 - Account workset is filtered by resources discovered in Stage 2 (`Resource.type=ACCOUNT`, `status=AVAILABLE`).
 - Details refresh policy is global (for `CLIENT`, `CRON`, and `SCRIPT`):
   1. refresh when local account does not exist;
-  2. refresh when `detailsSyncedAt` is null or stale by more than 7 UTC days;
+  2. refresh when `detailsSyncedAt` is null or stale by 7 or more UTC days;
   3. refresh when the resource `consentId` changed for the same account;
   4. otherwise skip `/accounts/{id}` and keep persisted details in the workset.
 - Hydrate each account via `/accounts/{id}` only when refresh is required; balances still sync via `/accounts/{id}/balances`.
@@ -254,6 +254,7 @@ This process is idempotent and only updates bill-identification fields, without 
 ## Frontend progress bar
 
 See [`../frontend/sync-open-finance-progress-bar.md`](../frontend/sync-open-finance-progress-bar.md) for the full frontend behavior, including:
+
 - backend stage to frontend label mapping;
 - projected progress rules for `categorization-enqueued`;
 - polling lifecycle in `useSyncJob`.
@@ -261,5 +262,6 @@ See [`../frontend/sync-open-finance-progress-bar.md`](../frontend/sync-open-fina
 ## SyncJob state and progress semantics
 
 See [`./sync-job-state-and-progress.md`](./sync-job-state-and-progress.md) for:
+
 - SyncJob columns and field semantics;
 - mode transitions (`AUTO`, `INCREMENTAL`, `FULL`).

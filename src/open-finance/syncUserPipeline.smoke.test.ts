@@ -329,6 +329,7 @@ describe("syncUserPipeline (smoke)", () => {
         where: { id: "job-meta-1" },
         data: expect.objectContaining({
           meta: expect.objectContaining({
+            accountsSynced: 5,
             accountsDetailsRefreshed: 2,
             accountsDetailsSkippedFresh: 3,
           }),
@@ -341,6 +342,7 @@ describe("syncUserPipeline (smoke)", () => {
         where: { id: "job-meta-1" },
         data: expect.objectContaining({
           meta: expect.objectContaining({
+            creditCardsSynced: 5,
             creditCardsDetailsRefreshed: 1,
             creditCardsDetailsSkippedFresh: 4,
           }),

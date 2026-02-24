@@ -117,23 +117,38 @@ function startOfUtcDay(date: Date) {
   );
 }
 
-function isFresh(lastSync: Date | null, freshnessDays: number) {
+function isFresh(
+  lastSync: Date | null,
+  freshnessDays: number,
+  nowUtcDay: Date = startOfUtcDay(new Date())
+) {
   if (!lastSync) return false;
-  const threshold = subDays(startOfUtcDay(new Date()), freshnessDays);
+  const threshold = subDays(nowUtcDay, freshnessDays);
   return startOfUtcDay(new Date(lastSync)) > threshold;
 }
 
 function isStaleByUtcDay(
   lastSyncedAt: Date | null,
-  freshnessDays: number
+  freshnessDays: number,
+  nowUtcDay: Date
 ): boolean {
-  if (!lastSyncedAt) return true;
-  const nowUtcDay = startOfUtcDay(new Date());
-  const lastSyncedUtcDay = startOfUtcDay(lastSyncedAt);
-  const elapsedDays = Math.floor(
-    (nowUtcDay.getTime() - lastSyncedUtcDay.getTime()) / (24 * 60 * 60 * 1000)
-  );
-  return elapsedDays > freshnessDays;
+  return !isFresh(lastSyncedAt, freshnessDays, nowUtcDay);
+}
+
+type ExistingResourceDetails = {
+  consentId: string;
+  detailsSyncedAt: Date | null;
+};
+
+function shouldRefreshResourceDetails(
+  existing: ExistingResourceDetails | undefined,
+  consentId: string,
+  freshnessDays: number,
+  nowUtcDay: Date
+) {
+  if (!existing) return true;
+  if (existing.consentId !== consentId) return true;
+  return isStaleByUtcDay(existing.detailsSyncedAt, freshnessDays, nowUtcDay);
 }
 
 function hasRequiredPermissions(
@@ -159,6 +174,20 @@ export type ResourcesInventorySummary = {
   resourcesUnavailable: number;
   hadRefreshFailures: boolean;
   refreshFailedConsentIds: string[];
+};
+
+type SyncAccountDetailsResult = {
+  synced: number;
+  failed: number;
+  skippedFresh: number;
+  accounts: SyncedAccount[];
+};
+
+type SyncCreditCardDetailsResult = {
+  synced: number;
+  failed: number;
+  skippedFresh: number;
+  creditCards: SyncedCreditCard[];
 };
 
 function extractResources(response: unknown): Resources[] {
@@ -537,12 +566,13 @@ export async function syncAccountDetailsForUser(
   approvedConsents: ConsentWithPermissions[],
   userId: string,
   resourceInventoryByConsent?: Map<string, ResourceInventoryEntry[]>
-) {
+): Promise<SyncAccountDetailsResult> {
   let totalSynced = 0;
   let totalFailed = 0;
   let totalSkippedFresh = 0;
   const allAccounts: SyncedAccount[] = [];
   const now = new Date();
+  const nowUtcDay = startOfUtcDay(now);
   const existingAccounts = await prisma.account.findMany({
     where: { userId },
     select: {
@@ -584,13 +614,12 @@ export async function syncAccountDetailsForUser(
       const results = await Promise.all(
         batch.map(async resource => {
           const existingAccount = existingAccountById.get(resource.resourceId);
-          const shouldRefreshDetails =
-            !existingAccount ||
-            isStaleByUtcDay(
-              existingAccount.detailsSyncedAt,
-              DETAILS_FRESHNESS_DAYS
-            ) ||
-            existingAccount.consentId !== consent.consentId;
+          const shouldRefreshDetails = shouldRefreshResourceDetails(
+            existingAccount,
+            consent.consentId,
+            DETAILS_FRESHNESS_DAYS,
+            nowUtcDay
+          );
 
           if (!shouldRefreshDetails) {
             return {
@@ -609,7 +638,12 @@ export async function syncAccountDetailsForUser(
             const accountData = buildAccountDetailsSyncData(accountDetails);
 
             const account = await prisma.account.upsert({
-              where: { accountId: resource.resourceId },
+              where: {
+                userId_accountId: {
+                  userId,
+                  accountId: resource.resourceId,
+                },
+              },
               create: {
                 accountId: resource.resourceId,
                 consentId: consent.consentId,
@@ -670,12 +704,18 @@ export async function syncAccountDetailsForUser(
           totalSynced++;
         }
 
+        const account = result.account;
+        if (!account) {
+          totalFailed++;
+          continue;
+        }
+
         allAccounts.push({
-          accountId: result.account.accountId,
-          consentId: result.account.consentId,
-          lastTransactionUpdate: result.account.lastTransactionUpdate,
-          lastTransactionSync: result.account.lastTransactionSync,
-          userId: result.account.userId,
+          accountId: account.accountId,
+          consentId: account.consentId,
+          lastTransactionUpdate: account.lastTransactionUpdate,
+          lastTransactionSync: account.lastTransactionSync,
+          userId: account.userId,
         });
       }
     }
@@ -764,11 +804,16 @@ export async function syncAccountTransactions(
   let totalSynced = 0;
   let totalFailed = 0;
   const freshnessDays = opts.freshnessDays ?? 6;
+  const nowUtcDay = startOfUtcDay(new Date());
   const modes: Record<string, "incremental" | "full" | "fallback_full"> = {};
   let observedMode: SyncMode | null = null;
 
   for (const account of accounts) {
-    const fresh = isFresh(account.lastTransactionSync, freshnessDays);
+    const fresh = isFresh(
+      account.lastTransactionSync,
+      freshnessDays,
+      nowUtcDay
+    );
     let modeUsed: "incremental" | "full" | "fallback_full" = fresh
       ? "incremental"
       : "full";
@@ -954,12 +999,13 @@ export async function syncCreditCardDetailsForUser(
   approvedConsents: ConsentWithPermissions[],
   userId: string,
   resourceInventoryByConsent?: Map<string, ResourceInventoryEntry[]>
-) {
+): Promise<SyncCreditCardDetailsResult> {
   let totalSynced = 0;
   let totalFailed = 0;
   let totalSkippedFresh = 0;
   const creditCards: SyncedCreditCard[] = [];
   const now = new Date();
+  const nowUtcDay = startOfUtcDay(now);
   const existingCreditCards = await prisma.creditCard.findMany({
     where: { userId },
     select: {
@@ -1003,13 +1049,12 @@ export async function syncCreditCardDetailsForUser(
           const existingCreditCard = existingCreditCardById.get(
             resource.resourceId
           );
-          const shouldRefreshDetails =
-            !existingCreditCard ||
-            isStaleByUtcDay(
-              existingCreditCard.detailsSyncedAt,
-              DETAILS_FRESHNESS_DAYS
-            ) ||
-            existingCreditCard.consentId !== consent.consentId;
+          const shouldRefreshDetails = shouldRefreshResourceDetails(
+            existingCreditCard,
+            consent.consentId,
+            DETAILS_FRESHNESS_DAYS,
+            nowUtcDay
+          );
 
           if (!shouldRefreshDetails) {
             return {
@@ -1028,7 +1073,12 @@ export async function syncCreditCardDetailsForUser(
             const cardData = buildCreditCardDetailsSyncData(cardDetails);
 
             const card = await prisma.creditCard.upsert({
-              where: { creditCardAccountId: resource.resourceId },
+              where: {
+                userId_creditCardAccountId: {
+                  userId,
+                  creditCardAccountId: resource.resourceId,
+                },
+              },
               create: {
                 creditCardAccountId: resource.resourceId,
                 consentId: consent.consentId,
@@ -1094,12 +1144,18 @@ export async function syncCreditCardDetailsForUser(
           totalSynced++;
         }
 
+        const card = result.card;
+        if (!card) {
+          totalFailed++;
+          continue;
+        }
+
         creditCards.push({
-          creditCardAccountId: result.card.creditCardAccountId,
-          consentId: result.card.consentId,
-          lastTransactionUpdate: result.card.lastTransactionUpdate,
-          lastTransactionSync: result.card.lastTransactionSync,
-          userId: result.card.userId,
+          creditCardAccountId: card.creditCardAccountId,
+          consentId: card.consentId,
+          lastTransactionUpdate: card.lastTransactionUpdate,
+          lastTransactionSync: card.lastTransactionSync,
+          userId: card.userId,
           billIds: [],
         });
       }
@@ -1425,6 +1481,7 @@ export async function syncCreditCardTransactions(
   let synced = 0;
   let failed = 0;
   const freshnessDays = opts.freshnessDays ?? 6;
+  const nowUtcDay = startOfUtcDay(new Date());
   const modes: Record<string, string> = {};
   const fallbacks: Record<string, string> = {};
   let observedMode: SyncMode | null = null;
@@ -1454,7 +1511,7 @@ export async function syncCreditCardTransactions(
 
   for (const card of creditCards) {
     try {
-      const fresh = isFresh(card.lastTransactionSync, freshnessDays);
+      const fresh = isFresh(card.lastTransactionSync, freshnessDays, nowUtcDay);
       let modeUsed: string = fresh ? "incremental" : "full";
       let latestTransactionDateTimeMs = 0;
       let newTransactionsCount = 0;

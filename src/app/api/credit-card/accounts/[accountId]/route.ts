@@ -154,7 +154,12 @@ export async function POST(
     };
 
     const result = await prisma.creditCard.upsert({
-      where: { creditCardAccountId: accountId },
+      where: {
+        userId_creditCardAccountId: {
+          userId: dbUser.id,
+          creditCardAccountId: accountId,
+        },
+      },
       create: {
         userId: dbUser.id,
         consentId,
