@@ -20,12 +20,12 @@ description: Execute approved implementation plans for coding agents. Use when t
 - Use logs to identify failures and fix the code. Don't stop fixing until all relevant tests in scope pass.
 
 ### Validation and Acceptance
-- Start app using npm run dev.
+- Start app using npm run dev only when validation requires running the app (UI/E2E/manual flow checks).
 - Start Inngest when the plan includes background jobs, event-driven sync, or categorization pipelines; otherwise skip it.
 - Wait for the server to be "ready".
-- With $agent-browser, access the dev server URL at the port provided in npm run dev.
+- With $agent-browser, access the dev server URL only when browser-based validation is part of the approved plan.
 - You have access to database with $neon at your disposal, use if necessary.
-- Execute **all** Validation and Acceptance items from the plan.
+- Execute all Validation and Acceptance checks defined in the plan provided by the user.
 - Use logs to identify failures and fix the code. Don't stop fixing until:
   - All relevant tests in scope pass.
-  - Acceptance criteria are satisfied.
+  - Acceptance criteria defined in the plan provided by the user are satisfied.
