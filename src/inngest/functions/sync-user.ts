@@ -3,7 +3,7 @@ import { syncUserPipeline } from "@/open-finance/syncUserPipeline";
 import { prisma } from "@/lib/prisma";
 import { SyncJobStatus, SyncTrigger } from "@prisma/client";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
-import { enqueueConsentReplayIfRequested } from "@/open-finance/consent-replay";
+import { runConsentReplayAfterSyncFinalization } from "@/open-finance/consent-replay";
 
 type SyncRequestedEvent = {
   name: "open-finance/sync.requested";
@@ -68,48 +68,28 @@ export const syncUser = inngest.createFunction(
           },
         });
 
-        try {
-          const replayResult = await enqueueConsentReplayIfRequested({
-            jobId,
-            userId,
-          });
-          if (replayResult.requested && replayResult.enqueued) {
-            console.info(
-              "Consent replay enqueued after sync-user fatal error.",
+        await runConsentReplayAfterSyncFinalization({
+          jobId,
+          userId,
+          successLabel: "Consent replay enqueued after sync-user fatal error.",
+          notEnqueuedLabel:
+            "Consent replay requested after sync-user fatal error but enqueue was not performed.",
+          errorLabel: "Failed replay enqueue after sync-user fatal error.",
+          stage: "inngest-sync-user-replay-enqueue-failed",
+          captureWarning: replayError => {
+            SyncTelemetry.captureUserError(
+              userId,
+              replayError,
               {
-                userId,
+                stage: "inngest-sync-user-replay-enqueue-failed",
                 jobId,
-                replayJobId: replayResult.replayJobId,
-                status: replayResult.status,
-              }
+                trigger: trigger ?? SyncTrigger.CLIENT,
+                reason: "consent_authorized_transition",
+              },
+              "warning"
             );
-          } else if (replayResult.requested) {
-            console.warn(
-              "Consent replay requested after sync-user fatal error but enqueue was not performed.",
-              {
-                userId,
-                jobId,
-                status: replayResult.status,
-              }
-            );
-          }
-        } catch (replayError) {
-          SyncTelemetry.captureUserError(
-            userId,
-            replayError,
-            {
-              stage: "inngest-sync-user-replay-enqueue-failed",
-              jobId,
-              trigger: trigger ?? SyncTrigger.CLIENT,
-              reason: "consent_authorized_transition",
-            },
-            "warning"
-          );
-          console.warn("Failed replay enqueue after sync-user fatal error.", {
-            userId,
-            jobId,
-          });
-        }
+          },
+        });
       } catch (updateError) {
         SyncTelemetry.captureUserError(
           userId,

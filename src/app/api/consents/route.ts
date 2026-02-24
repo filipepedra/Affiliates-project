@@ -85,6 +85,7 @@ export async function POST(request: Request) {
   }
 
   let existingConsentStatusById: Map<string, string | null> = new Map();
+  let shouldSkipImmediateSync = false;
   try {
     const existingConsents = await prisma.consent.findMany({
       where: { userId: dbUser.id },
@@ -97,17 +98,32 @@ export async function POST(request: Request) {
       existingConsents.map(consent => [consent.consentId, consent.status])
     );
   } catch (error) {
-    console.error("Error fetching existing consents from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    shouldSkipImmediateSync = true;
+    Sentry.captureException(error, {
+      level: "warning",
+      tags: {
+        domain: "sync",
+        stage: "consents-pre-sync-check",
+      },
+      extra: {
+        userId: dbUser.id,
+      },
+    });
+    console.warn(
+      "Failed to fetch existing consents for transition detection. Immediate sync will be skipped.",
+      { userId: dbUser.id }
+    );
   }
 
-  const authorizedTransitionIds = apiConsents
-    .filter(
-      consent =>
-        consent.status === "AUTHORISED" &&
-        existingConsentStatusById.get(consent.id) !== "AUTHORISED"
-    )
-    .map(consent => consent.id);
+  const authorizedTransitionIds = shouldSkipImmediateSync
+    ? []
+    : apiConsents
+        .filter(
+          consent =>
+            consent.status === "AUTHORISED" &&
+            existingConsentStatusById.get(consent.id) !== "AUTHORISED"
+        )
+        .map(consent => consent.id);
 
   // Process each consent
   let results;
@@ -160,7 +176,14 @@ export async function POST(request: Request) {
 
   // Filter results and prepare response
   try {
-    if (authorizedTransitionIds.length > 0) {
+    if (shouldSkipImmediateSync) {
+      console.info(
+        "Skipping immediate sync orchestration after consent transition detection pre-check failed.",
+        {
+          userId: dbUser.id,
+        }
+      );
+    } else if (authorizedTransitionIds.length > 0) {
       const consentIdsSample = authorizedTransitionIds.slice(
         0,
         MAX_REPLAY_SAMPLE_SIZE

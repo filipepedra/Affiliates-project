@@ -24,6 +24,21 @@ export type EnqueueConsentReplayResult = {
   replayJobId?: string;
 };
 
+type ReplayWarningCapture = (
+  error: unknown,
+  context: { stage: string }
+) => void;
+
+type ReplayFinalizationContext = {
+  jobId: string;
+  userId: string;
+  successLabel: string;
+  notEnqueuedLabel: string;
+  errorLabel: string;
+  stage: string;
+  captureWarning?: ReplayWarningCapture;
+};
+
 function normalizeSyncJobMeta(meta: unknown): SyncJobMeta {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
     return {};
@@ -61,9 +76,9 @@ function buildReplayMeta({
   const incomingSample = consentIdsSample.filter(
     (value): value is string => typeof value === "string" && value.length > 0
   );
-  const mergedSample = [
-    ...new Set([...currentSample, ...incomingSample]),
-  ].slice(0, MAX_CONSENT_SAMPLE_SIZE);
+  const mergedSample = [...currentSample, ...incomingSample]
+    .filter((value, index, all) => all.indexOf(value) === index)
+    .slice(0, MAX_CONSENT_SAMPLE_SIZE);
 
   return {
     ...currentMeta,
@@ -152,4 +167,41 @@ export async function enqueueConsentReplayIfRequested({
     status: enqueueResult.status,
     replayJobId: enqueueResult.jobId,
   };
+}
+
+export async function runConsentReplayAfterSyncFinalization({
+  jobId,
+  userId,
+  successLabel,
+  notEnqueuedLabel,
+  errorLabel,
+  stage,
+  captureWarning,
+}: ReplayFinalizationContext): Promise<void> {
+  try {
+    const replayResult = await enqueueConsentReplayIfRequested({
+      jobId,
+      userId,
+    });
+    if (replayResult.requested && replayResult.enqueued) {
+      console.info(successLabel, {
+        userId,
+        jobId,
+        replayJobId: replayResult.replayJobId,
+        status: replayResult.status,
+      });
+    } else if (replayResult.requested) {
+      console.warn(notEnqueuedLabel, {
+        userId,
+        jobId,
+        status: replayResult.status,
+      });
+    }
+  } catch (error) {
+    captureWarning?.(error, { stage });
+    console.warn(errorLabel, {
+      userId,
+      jobId,
+    });
+  }
 }
