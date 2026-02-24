@@ -15,6 +15,17 @@ function makeJob(
 }
 
 describe("projectSyncJobForClient", () => {
+  it("projects resources step to 10%", () => {
+    const projected = projectSyncJobForClient({
+      job: makeJob({ step: "resources", progressPct: 99 }),
+      remainingCategorizationCount: 0,
+    });
+
+    expect(projected.status).toBe(SyncJobStatus.RUNNING);
+    expect(projected.progressPct).toBe(10);
+    expect(projected.categorizationPhase).toBeNull();
+  });
+
   it("projects non-categorization steps to macro targets", () => {
     const projected = projectSyncJobForClient({
       job: makeJob({ step: "account-transactions", progressPct: 99 }),

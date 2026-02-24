@@ -1,27 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
-import type { CategorizationPhase } from "@/types/sync";
-
-type SyncStatus =
-  | "QUEUED"
-  | "PENDING"
-  | "RUNNING"
-  | "SUCCESS"
-  | "ERROR"
-  | "CANCELED";
-
-type SyncStep =
-  | "consents"
-  | "accounts-details"
-  | "accounts-balance"
-  | "account-transactions"
-  | "credit-cards-details"
-  | "bills"
-  | "credit-cards-limits"
-  | "card-transactions"
-  | "unified"
-  | "categorization-enqueued"
-  | null;
+import type { CategorizationPhase, SyncStatus, SyncStep } from "@/types/sync";
 
 const RECENT_SUCCESS_THRESHOLD_MS = 60 * 60 * 1000;
 
@@ -29,7 +8,7 @@ export function useSyncJob() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [progressPct, setProgressPct] = useState<number>(0);
-  const [step, setStep] = useState<SyncStep>(null);
+  const [step, setStep] = useState<SyncStep | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [categorizationPhase, setCategorizationPhase] =
     useState<CategorizationPhase | null>(null);

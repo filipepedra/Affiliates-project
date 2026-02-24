@@ -6,9 +6,17 @@ jest.mock("@/lib/prisma", () => {
   const user = { findUnique: jest.fn() };
   const account = { findMany: jest.fn() };
   const creditCard = { findMany: jest.fn() };
+  const resource = { findMany: jest.fn() };
   const unifiedTransactions = { count: jest.fn() };
   return {
-    prisma: { syncJob, user, account, creditCard, unifiedTransactions },
+    prisma: {
+      syncJob,
+      user,
+      account,
+      creditCard,
+      resource,
+      unifiedTransactions,
+    },
   };
 });
 const { prisma } = jest.requireMock("@/lib/prisma");
@@ -44,9 +52,20 @@ jest.mock("@/open-finance/sync-steps", () => ({
   syncCreditCardTransactions: jest
     .fn()
     .mockResolvedValue({ synced: 0, modes: {}, fallbacks: {} }),
+  syncResourcesInventoryForConsents: jest.fn().mockResolvedValue({
+    byConsent: new Map(),
+    resourcesSynced: 0,
+    resourcesAvailableAccounts: 0,
+    resourcesAvailableCards: 0,
+    resourcesUnavailable: 0,
+    hadRefreshFailures: false,
+    refreshFailedConsentIds: [],
+  }),
+  buildAvailableResourceKeySet: jest.fn().mockReturnValue(new Set()),
 }));
 const {
   syncConsentsForUser,
+  syncResourcesInventoryForConsents,
   syncAccountDetailsForUser,
   syncAccountTransactions,
   syncCreditCardDetailsForUser,
@@ -73,6 +92,7 @@ describe("syncUserPipeline (smoke)", () => {
     });
     prisma.account.findMany.mockResolvedValue([]);
     prisma.creditCard.findMany.mockResolvedValue([]);
+    prisma.resource.findMany.mockResolvedValue([]);
     prisma.unifiedTransactions.count.mockResolvedValue(0);
     inngest.send.mockResolvedValue(undefined);
   });
@@ -107,6 +127,20 @@ describe("syncUserPipeline (smoke)", () => {
         where: { id: "job-1" },
         data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
+    );
+
+    expect(syncResourcesInventoryForConsents).toHaveBeenCalledTimes(1);
+    const stepSequence = prisma.syncJob.update.mock.calls
+      .map(([call]: [{ data?: { step?: string } }]) => call.data?.step)
+      .filter(Boolean);
+    expect(stepSequence).toEqual(
+      expect.arrayContaining(["consents", "resources", "accounts-details"])
+    );
+    expect(stepSequence.indexOf("resources")).toBeGreaterThan(
+      stepSequence.indexOf("consents")
+    );
+    expect(stepSequence.indexOf("accounts-details")).toBeGreaterThan(
+      stepSequence.indexOf("resources")
     );
   });
 
@@ -201,6 +235,61 @@ describe("syncUserPipeline (smoke)", () => {
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-5" },
+        data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
+      })
+    );
+  });
+
+  it("records resources failure as non-fatal and continues to account details", async () => {
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map(),
+      resourcesSynced: 0,
+      resourcesAvailableAccounts: 0,
+      resourcesAvailableCards: 0,
+      resourcesUnavailable: 0,
+      hadRefreshFailures: true,
+      refreshFailedConsentIds: ["consent-1"],
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-5b",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-5b" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            stepErrors: expect.objectContaining({
+              resources: expect.any(String),
+            }),
+            stepStatus: expect.objectContaining({
+              resources: "failed",
+            }),
+          }),
+        }),
+      })
+    );
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-5b" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            resourcesRefreshFailedCount: 1,
+            resourcesRefreshFailedConsentIdsSample: ["consent-1"],
+          }),
+        }),
+      })
+    );
+    expect(syncAccountDetailsForUser).toHaveBeenCalled();
+    expect(syncCreditCardBills).toHaveBeenCalled();
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-5b" },
         data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );

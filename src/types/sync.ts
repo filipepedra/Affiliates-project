@@ -1,5 +1,6 @@
 export type SyncStep =
   | "consents"
+  | "resources"
   | "accounts-details"
   | "accounts-balance"
   | "account-transactions"
@@ -9,5 +10,13 @@ export type SyncStep =
   | "card-transactions"
   | "unified"
   | "categorization-enqueued";
+
+export type SyncStatus =
+  | "QUEUED"
+  | "PENDING"
+  | "RUNNING"
+  | "SUCCESS"
+  | "ERROR"
+  | "CANCELED";
 
 export type CategorizationPhase = "categorizing" | "analyzing";

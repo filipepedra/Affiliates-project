@@ -6,7 +6,7 @@ export const AccountSchema = z
     id: z.string(),
     accountId: z.string(),
     consentId: z.string(),
-    brandName: z.string(),
+    brandName: z.string().nullable(),
     type: z.string(),
     compeCode: z.string(),
     availableAmount: z.number(),
@@ -24,36 +24,41 @@ export const AccountSchema = z
     lastTransactionUpdate: z.date().nullable(),
     lastTransactionSync: z.date().nullable(),
   })
-  .transform(account => ({
-    // accountId is the external ID
-    id: account.accountId,
-    consentId: account.consentId,
-    brandName: account.brandName,
-    type: account.type,
-    bankName: getBankNameDetails(
-      account.brandName,
-      account.compeCode,
-      account.consent.organizationName || undefined
-    ),
-    balance: {
-      available: account.availableAmount,
-      blocked: account.blockedAmount,
-      automaticallyInvested: account.automaticallyInvestedAmount,
-      currency: account.availableAmountCurrency,
-      updatedAt: account.balanceUpdateDateTime,
-    },
-    branch: {
-      code: account.branchCode,
-      number: account.number,
-      checkDigit: account.checkDigit,
-    },
-    organization: {
-      name: account.consent.organizationName,
-      logo: account.consent.organizationLogo,
-    },
-    lastTransactionUpdate: account.lastTransactionUpdate,
-    lastTransactionSync: account.lastTransactionSync,
-  }));
+  .transform(account => {
+    const resolvedBrandName =
+      account.brandName ?? account.consent.organizationName ?? "Banco";
+
+    return {
+      // accountId is the external ID
+      id: account.accountId,
+      consentId: account.consentId,
+      brandName: resolvedBrandName,
+      type: account.type,
+      bankName: getBankNameDetails(
+        resolvedBrandName,
+        account.compeCode,
+        account.consent.organizationName || undefined
+      ),
+      balance: {
+        available: account.availableAmount,
+        blocked: account.blockedAmount,
+        automaticallyInvested: account.automaticallyInvestedAmount,
+        currency: account.availableAmountCurrency,
+        updatedAt: account.balanceUpdateDateTime,
+      },
+      branch: {
+        code: account.branchCode,
+        number: account.number,
+        checkDigit: account.checkDigit,
+      },
+      organization: {
+        name: account.consent.organizationName,
+        logo: account.consent.organizationLogo,
+      },
+      lastTransactionUpdate: account.lastTransactionUpdate,
+      lastTransactionSync: account.lastTransactionSync,
+    };
+  });
 
 export type SerializedAccount = z.infer<typeof AccountSchema>;
 

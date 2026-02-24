@@ -4,21 +4,13 @@ import { useEffect, useRef, useState } from "react";
 
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
-import type { CategorizationPhase, SyncStep } from "@/types/sync";
+import type { CategorizationPhase, SyncStatus, SyncStep } from "@/types/sync";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { PolarAngleAxis, RadialBar, RadialBarChart } from "recharts";
 
-type SyncStatus =
-  | "QUEUED"
-  | "PENDING"
-  | "RUNNING"
-  | "SUCCESS"
-  | "ERROR"
-  | "CANCELED"
-  | null;
-
 const stepLabels: Record<string, string> = {
   consents: "Sincronizando conexões",
+  resources: "Sincronizando conexões",
   "accounts-details": "Sincronizando contas",
   "accounts-balance": "Sincronizando contas",
   "account-transactions": "Sincronizando contas",
@@ -49,7 +41,7 @@ const LABEL_WIDTH_CH = Math.max(
 );
 
 export type SyncProgressBarProps = {
-  status: SyncStatus;
+  status: SyncStatus | null;
   progressPct: number;
   step: SyncStep | null;
   error: string | null;

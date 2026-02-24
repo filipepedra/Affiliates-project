@@ -109,6 +109,7 @@ import { Layout } from "@/components/layout";
 - `step` (string | null): Etapa atual do sync job.
 - `error` (string | null): Erro retornado pelo sync job.
 - `message` (string | null): Mensagem adicional do sync job.
+- `categorizationPhase` (`"categorizing" | "analyzing" | null`): Fase projetada da categorização quando `step="categorization-enqueued"`.
 - `isVisible` (boolean): Controla se a barra aparece no topo.
 
 **Usage**
@@ -118,10 +119,11 @@ import { SyncProgressBar } from "@/components/sync-progress-bar";
 
 <SyncProgressBar
   status="RUNNING"
-  progressPct={35}
-  step="accounts-details"
+  progressPct={15}
+  step="resources"
   error={null}
   message={null}
+  categorizationPhase={null}
   isVisible
 />;
 ```

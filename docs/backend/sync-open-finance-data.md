@@ -40,21 +40,22 @@ This document explains, step by step, how the Open Finance data sync system work
 
     %% Pipeline steps
     P --> P1["consents"]
-    P1 --> P2["accounts-details"]
-    P2 --> P3["accounts-balance"]
-    P3 --> P4["account-transactions<br>current(7d) OR full(12m)"]
-    P4 --> P5["credit-cards-details"]
-    P5 --> P6["bills"]
-    P6 --> P7["credit-cards-limits"]
-    P7 --> P8["card-transactions<br>current(7d) OR bills fallback(30d) OR full(12m)"]
-    P8 --> P9["unified"]
-    P9 --> P10["categorization-enqueued<br>`transaction/
+    P1 --> P2["resources"]
+    P2 --> P3["accounts-details"]
+    P3 --> P4["accounts-balance"]
+    P4 --> P5["account-transactions<br>current(7d) OR full(12m)"]
+    P5 --> P6["credit-cards-details"]
+    P6 --> P7["bills"]
+    P7 --> P8["credit-cards-limits"]
+    P8 --> P9["card-transactions<br>current(7d) OR bills fallback(30d) OR full(12m)"]
+    P9 --> P10["unified"]
+    P10 --> P11["categorization-enqueued<br>`transaction/
   categorize.requested`<br>SyncJob SUCCESS"]
 
     %% Erros fatais (ex.: sem CPF) e falhas ao publicar evento marcam ERROR
     P -->|fatal| PX["SyncJob ERROR + Sentry"]
 
-    style P10 fill:#c1f1c1,stroke:#2f8f2f
+    style P11 fill:#c1f1c1,stroke:#2f8f2f
     style PX fill:#ffd6d6,stroke:#c22
     style C3 fill:#f0f0f0,stroke:#999
 ```
@@ -97,15 +98,16 @@ Important:
 `syncUserPipeline` updates the SyncJob with status, stage, and progress. The order is fixed:
 
 1. `consents`
-2. `accounts-details`
-3. `accounts-balance`
-4. `account-transactions`
-5. `credit-cards-details`
-6. `bills`
-7. `credit-cards-limits`
-8. `card-transactions`
-9. `unified`
-10. `categorization-enqueued`
+2. `resources`
+3. `accounts-details`
+4. `accounts-balance`
+5. `account-transactions`
+6. `credit-cards-details`
+7. `bills`
+8. `credit-cards-limits`
+9. `card-transactions`
+10. `unified`
+11. `categorization-enqueued`
 
 At the end, it marks the SyncJob as `SUCCESS`.
 
@@ -114,27 +116,27 @@ At the end, it marks the SyncJob as `SUCCESS`.
 - Runs `syncConsentsForUser` and filters approved consents (`AUTHORISED`).
 - If the user has no CPF, the sync aborts (fatal error) and the job becomes `ERROR`.
 
-### Stages 2-3: accounts-details and accounts-balance
+### Stage 2: resources
 
-- Fetches accounts via Open Finance (when permitted) and upserts in the DB.
-- Updates balances for existing accounts.
+- Sync is resources-first:
+  1. For each authorized consent, call `/resources`.
+  2. Upsert `Resource` rows by `(consentId, resourceId)`.
+  3. Mark rows not present in the current snapshot as `UNAVAILABLE`.
+  4. Build available key sets for accounts and cards from `Resource.status=AVAILABLE`.
+- If `/resources` fails for one or more consents, the pipeline still reuses persisted inventory for those consents, but the stage is marked as failed (non-fatal) via `stepStatus.resources=failed`.
+- Direct per-consent API sync routes now surface this degraded state as an error when refresh fails and there are no usable resources in the persisted snapshot (instead of silently returning success with empty worksets).
+- If the whole stage fails unexpectedly (throw), the pipeline keeps going with persisted baseline inventory loaded from DB (non-fatal).
 
-#### Listing-link fallback (LINK_NAO_ENCONTRADO)
+### Stages 3-4: accounts-details and accounts-balance
 
-Some consents return `LINK_NAO_ENCONTRADO` for the accounts listing endpoint, even though
-`/resources` shows available ACCOUNT resources. When that happens, the sync does a
-resource-based fallback:
+- Syncs accounts details and balance.
+- Account workset is filtered by resources discovered in Stage 2 (`Resource.type=ACCOUNT`, `status=AVAILABLE`).
+- Hydrate each account via `/accounts/{id}` and sync balances via `/accounts/{id}/balances`.
+- Accounts are created from per-ID responses.
 
-1. Call `/resources` to get ACCOUNT ids.
-2. For each id already present in the DB, update `consentId` to the current consent.
-3. Try `/accounts/{id}` and update only the fields that are returned (partial update),
-   keeping existing DB values for fields that are missing.
+### Stage 5: account-transactions (incremental vs full)
 
-If the detail endpoint is also unavailable, the sync only updates `consentId` and proceeds
-with the existing record. The fallback cannot create a brand-new Account because the
-resource response does not include all required fields.
-
-### Stage 4: account-transactions (incremental vs full)
+- Stage 5 only processes accounts marked as `Resource.status=AVAILABLE` in the Stage 2 resources snapshot.
 
 Fresh/stale definition:
 
@@ -154,25 +156,18 @@ Cursor updates:
 - `lastTransactionSync` always updates on success.
 - `lastTransactionUpdate` only advances if newer transactions arrived and `shouldAdvanceCursor` approves.
 
-### Stages 5-7: credit-cards-details, bills, limits
+### Stages 6-8: credit-cards-details, bills, limits
 
 - Syncs cards (details), bills, and limits.
+- Credit card detail sync consumes the resources snapshot from Stage 2:
+  1. Workset comes from `Resource.type=CREDIT_CARD_ACCOUNT` and `status=AVAILABLE`.
+  2. Each card is hydrated through `/credit-cards-accounts/{id}`.
+  3. Payment methods are upserted/deleted from the per-ID response.
 - Bill ID reconciliation also starts here when new bills are created. See `Bill ID reconciliation (cross-stage)`.
 
-#### Listing-link fallback (LINK_NAO_ENCONTRADO)
+### Stage 9: card-transactions (incremental vs full)
 
-The credit-card pipeline applies the same fallback strategy when the credit-card listing
-endpoint fails with `LINK_NAO_ENCONTRADO`:
-
-1. Call `/resources` to get CREDIT_CARD_ACCOUNT ids.
-2. For each id already present in the DB, update `consentId` to the current consent.
-3. Try `/credit-cards-accounts/{id}` and update only the fields returned (partial update),
-   keeping existing DB values for missing fields.
-
-As with accounts, the fallback cannot create new CreditCard records if the list endpoint is
-unavailable, because `/resources` does not provide full card details.
-
-### Stage 8: card-transactions (incremental vs full)
+- Only cards with `Resource.status=AVAILABLE` are included in this stage workset.
 
 Fresh/stale definition is the same (< 6 days).
 
@@ -205,21 +200,21 @@ To avoid losing this early signal, we use `billIdPlaceholder`:
 
 Reconciliation happens through two complementary paths:
 
-1. Bill-transactions reconciliation (after new bills sync, stages 5-7):
+1. Bill-transactions reconciliation (after new bills sync, stages 6-8):
    - When new bills are created during `/bills` sync, we fetch `/bills/{billId}/transactions` for those new bills.
    - Using that response, we reconcile by `transactionId` and fill `billId` even when `billIdPlaceholder` was null (common in some institutions).
 
-2. Placeholder-based reconciliation (after transaction sync, stage 8):
+2. Placeholder-based reconciliation (after transaction sync, stage 9):
    - After syncing transactions, we look for rows with `billId = null` and a known `billIdPlaceholder`.
    - When the matching bill already exists in `CreditCardBill`, we promote `billIdPlaceholder` into `billId`.
 
 This process is idempotent and only updates bill-identification fields, without overwriting other transaction data.
 
-### Stage 9: unified
+### Stage 10: unified
 
 - Generates unified transactions without categories (`syncNewUnifiedTransactionsWithoutCategories`).
 
-### Stage 10: categorization-enqueued
+### Stage 11: categorization-enqueued
 
 - Enqueues the `transaction/categorize.requested` event.
 - Keeps `SyncJob.status = RUNNING` while categorization runs asynchronously.
@@ -227,106 +222,26 @@ This process is idempotent and only updates bill-identification fields, without 
   - `SUCCESS` when pending eligible uncategorized transactions reaches `0`;
   - `ERROR` when categorization exhausts retries or fanout pagination cap is reached.
 
-## Frontend progress bar
-
-- The frontend uses the `useSyncJob` hook, which starts the sync via `POST /api/open-finance/sync`.
-- The hook polls every 2s at `GET /api/open-finance/sync/:jobId` to read `status`, `step`, and `progressPct`.
-- The `progressPct` field is set by the backend at each stage. Values come from the `STEP_PROGRESS` map in `syncUserPipeline`.
-- At `categorization-enqueued`, the API projects progress based on remaining uncategorized transactions for the user:
-  - while pending categorization exists and job is `RUNNING`, progress is projected in the final range `61..99`;
-  - completion (`SUCCESS` + `100%`) is only returned when pending categorization reaches `0`.
-  - terminal `ERROR` is returned when retries are exhausted or fanout cap is reached.
-- Polling stops when the projected status becomes `SUCCESS/ERROR/CANCELED`.
-
-## Backfill runbook (legacy inconsistent jobs)
-
-Use this query to identify legacy records with inconsistent success:
-
-```sql
-WITH pending AS (
-  SELECT
-    ut."userId",
-    COUNT(*)::int AS remaining
-  FROM "UnifiedTransactions" ut
-  WHERE ut.category IS NULL
-    AND ut."isInvestment" = false
-    AND ut."sameHolder" = false
-    AND ut."isBillPayment" = false
-  GROUP BY ut."userId"
-)
-SELECT sj.id, sj."userId", pending.remaining
-FROM "SyncJob" sj
-JOIN pending ON pending."userId" = sj."userId"
-WHERE sj.status = 'SUCCESS'
-  AND sj.step = 'categorization-enqueued'
-  AND pending.remaining > 0;
-```
-
-Apply backfill update:
-
-```sql
-WITH pending AS (
-  SELECT
-    ut."userId",
-    COUNT(*)::int AS remaining
-  FROM "UnifiedTransactions" ut
-  WHERE ut.category IS NULL
-    AND ut."isInvestment" = false
-    AND ut."sameHolder" = false
-    AND ut."isBillPayment" = false
-  GROUP BY ut."userId"
-)
-UPDATE "SyncJob" sj
-SET
-  status = 'ERROR',
-  "progressPct" = 100,
-  message = 'A categorização das transações falhou. Tente sincronizar novamente.',
-  error = 'A categorização das transações falhou. Tente sincronizar novamente.',
-  "finishedAt" = COALESCE(sj."finishedAt", NOW()),
-  meta = COALESCE(sj.meta, '{}'::jsonb) || jsonb_build_object(
-    'categorizationRetriesExhausted', true,
-    'categorizationFailureReason', 'legacy_backfill_inconsistent_success',
-    'categorizationFailedAt', NOW()::text,
-    'categorizationRemainingAfterRetries', pending.remaining
-  )
-FROM pending
-WHERE sj."userId" = pending."userId"
-  AND sj.status = 'SUCCESS'
-  AND sj.step = 'categorization-enqueued'
-  AND pending.remaining > 0;
-```
-
 ## lastTransactionSync x lastTransactionUpdate
 
 - `lastTransactionSync`: marks when the sync for that account/card ran successfully, even with no new transactions.
 - `lastTransactionUpdate`: marks the most recent persisted transaction date; only advances when newer transactions arrive.
-
-## SyncJob: variables and database columns
-
-SyncJob is the entity that controls the sync execution. Key fields:
-
-- `id`: job identifier.
-- `userId`: target user.
-- `status`: `PENDING`, `RUNNING`, `SUCCESS`, `ERROR` (or `CANCELED`).
-- `step`: current pipeline stage (string).
-- `progressPct`: percentage displayed in the frontend.
-- `mode`: `AUTO`, `INCREMENTAL`, or `FULL`.
-- `trigger`: `CLIENT`, `CRON`, or `SCRIPT`.
-- `dedupeKey`: unique key (`userId:sync`) to prevent concurrent jobs.
-- `message`: status message (e.g. "Sync started").
-- `error`: fatal error message.
-- `meta`: json with per-stage info (e.g., counters, fallbacks, stepErrors).
-- `startedAt` / `finishedAt`: start/end timestamps.
-- `createdAt` / `updatedAt`: Prisma audit fields.
-
-## Job mode (AUTO/INCREMENTAL/FULL)
-
-- The SyncJob starts in `AUTO`.
-- During the pipeline, if any transaction stage uses full/fallback_full, the observed mode becomes `FULL`.
-- Otherwise it stays `INCREMENTAL`.
 
 ## Errors and resilience
 
 - Stage errors are recorded in `meta.stepErrors` and sent to Sentry.
 - Fatal errors (e.g., user without CPF) end the job as `ERROR`.
 - Non-fatal errors in a stage do not prevent later stages from running.
+
+## Frontend progress bar
+
+See [`../frontend/sync-open-finance-progress-bar.md`](../frontend/sync-open-finance-progress-bar.md) for the full frontend behavior, including:
+- backend stage to frontend label mapping;
+- projected progress rules for `categorization-enqueued`;
+- polling lifecycle in `useSyncJob`.
+
+## SyncJob state and progress semantics
+
+See [`./sync-job-state-and-progress.md`](./sync-job-state-and-progress.md) for:
+- SyncJob columns and field semantics;
+- mode transitions (`AUTO`, `INCREMENTAL`, `FULL`).

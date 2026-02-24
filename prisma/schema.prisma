@@ -12,8 +12,8 @@ model Account {
   accountId                           String        @unique
   createdAt                           DateTime      @default(now())
   updatedAt                           DateTime      @updatedAt
-  brandName                           String
-  companyCnpj                         String
+  brandName                           String?
+  companyCnpj                         String?
   type                                String
   compeCode                           String
   number                              String
@@ -71,8 +71,8 @@ model CreditCard {
   creditCardAccountId   String                  @unique
   createdAt             DateTime                @default(now())
   updatedAt             DateTime                @updatedAt
-  brandName             String
-  companyCnpj           String
+  brandName             String?
+  companyCnpj           String?
   name                  String
   productType           String
   productAdditionalInfo String?
@@ -198,13 +198,16 @@ model PaymentMethod {
 
 model Resource {
   id         String         @id @default(cuid())
-  resourceId String         @unique
+  resourceId String
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   type       ResourceType
   status     ResourceStatus
   consentId  String
   consent    Consent        @relation(fields: [consentId], references: [consentId])
+
+  @@unique([consentId, resourceId])
+  @@index([consentId, type, status])
 }
 
 model Transaction {

@@ -68,6 +68,35 @@ describe("useSyncJob", () => {
     });
   });
 
+  it("accepts 'resources' as the running step from latest payload", async () => {
+    mockedAxios.get.mockResolvedValueOnce({
+      data: {
+        job: {
+          jobId: "job-resources",
+          status: "RUNNING",
+          step: "resources",
+          progressPct: 15,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          finishedAt: null,
+          error: null,
+          message: "Resources synced",
+        },
+      },
+    });
+
+    const { result } = renderHook(() => useSyncJob());
+
+    await act(async () => {
+      await result.current.bootstrap(true);
+    });
+
+    expect(result.current.status).toBe("RUNNING");
+    expect(result.current.step).toBe("resources");
+    expect(result.current.progressPct).toBe(15);
+    expect(result.current.message).toBe("Resources synced");
+  });
+
   it("skips triggering when last SUCCESS is within 1 hour", async () => {
     const recentDate = new Date(Date.now() - 30 * 60 * 1000).toISOString();
 

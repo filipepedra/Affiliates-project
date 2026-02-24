@@ -1,6 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
-import { SyncJobStatus, SyncMode, SyncTrigger } from "@prisma/client";
+import {
+  ResourceStatus,
+  ResourceType,
+  SyncJobStatus,
+  SyncMode,
+  SyncTrigger,
+} from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { getUncategorizedTransactionsWhere } from "@/lib/sync-job-progress";
@@ -16,6 +22,10 @@ import {
   reconcileCreditCardBillTransactions,
   syncCreditCardLimits,
   syncCreditCardTransactions,
+  syncResourcesInventoryForConsents,
+  buildAvailableResourceKeySet,
+  buildResourceWorksetKey,
+  type ResourceInventoryEntry,
   SyncedAccount,
   SyncedCreditCard,
 } from "@/open-finance/sync-steps";
@@ -30,11 +40,15 @@ export type SyncJobMeta = Prisma.JsonObject & {
   stepStatus?: Partial<Record<SyncStep, "success" | "failed">>;
   stepErrors?: Partial<Record<SyncStep, string>>;
   consentsSynced?: number;
+  resourcesSynced?: number;
+  resourcesAvailableAccounts?: number;
+  resourcesAvailableCards?: number;
+  resourcesUnavailable?: number;
+  resourcesRefreshFailedCount?: number;
+  resourcesRefreshFailedConsentIdsSample?: string[];
   accountsSynced?: number;
   accountsSource?: "api" | "db_fallback";
   accountsTotalForWork?: number;
-  accountsFallbackMissingCount?: number;
-  accountsFallbackMissingIdsSample?: string[];
   accountBalancesSynced?: number;
   accountBalancesFailed?: number;
   accountTransactionsSynced?: number;
@@ -61,6 +75,7 @@ export type SyncJobMeta = Prisma.JsonObject & {
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
   consents: 10,
+  resources: 15,
   "accounts-details": 20,
   "accounts-balance": 30,
   "account-transactions": 45,
@@ -209,6 +224,10 @@ export async function syncUserPipeline({
   });
 
   let approvedConsents: SerializedConsent[] = [];
+  let resourceInventoryByConsent = new Map<string, ResourceInventoryEntry[]>();
+  let availableAccountResourceKeys = new Set<string>();
+  let availableCardResourceKeys = new Set<string>();
+  let hasResourceBaseline = false;
   let accounts: SyncedAccount[] = [];
   let creditCards: SyncedCreditCard[] = [];
   let observedMode: SyncMode | null = null;
@@ -254,10 +273,89 @@ export async function syncUserPipeline({
     accountsForWork = [];
   }
 
+  try {
+    const availableResources = await prisma.resource.findMany({
+      where: {
+        consent: { userId },
+        status: ResourceStatus.AVAILABLE,
+        type: { in: [ResourceType.ACCOUNT, ResourceType.CREDIT_CARD_ACCOUNT] },
+      },
+      select: {
+        consentId: true,
+        resourceId: true,
+        type: true,
+      },
+    });
+    for (const resource of availableResources) {
+      const key = buildResourceWorksetKey(
+        resource.consentId,
+        resource.resourceId
+      );
+      if (resource.type === ResourceType.ACCOUNT) {
+        availableAccountResourceKeys.add(key);
+      } else if (resource.type === ResourceType.CREDIT_CARD_ACCOUNT) {
+        availableCardResourceKeys.add(key);
+      }
+    }
+    hasResourceBaseline = true;
+    accountsForWork = accountsForWork.filter(account =>
+      availableAccountResourceKeys.has(
+        buildResourceWorksetKey(account.consentId, account.accountId)
+      )
+    );
+  } catch (error) {
+    // If resource inventory read fails, keep previously loaded workset.
+    SyncTelemetry.captureStepError(
+      "resource-baseline.load",
+      error,
+      { jobId, userId },
+      "warning"
+    );
+    console.warn("Failed to load baseline resource inventory from DB", {
+      error,
+    });
+  }
+
+  await withStep(jobId, "resources", async () => {
+    const resourcesSummary = await syncResourcesInventoryForConsents(
+      approvedConsents.map(consent => consent.consentId)
+    );
+    resourceInventoryByConsent = resourcesSummary.byConsent;
+    availableAccountResourceKeys = buildAvailableResourceKeySet(
+      resourceInventoryByConsent,
+      ResourceType.ACCOUNT
+    );
+    availableCardResourceKeys = buildAvailableResourceKeySet(
+      resourceInventoryByConsent,
+      ResourceType.CREDIT_CARD_ACCOUNT
+    );
+
+    await updateJob(jobId, {
+      message: `Resources synced: ${resourcesSummary.resourcesSynced}`,
+      meta: {
+        resourcesSynced: resourcesSummary.resourcesSynced,
+        resourcesAvailableAccounts: resourcesSummary.resourcesAvailableAccounts,
+        resourcesAvailableCards: resourcesSummary.resourcesAvailableCards,
+        resourcesUnavailable: resourcesSummary.resourcesUnavailable,
+        resourcesRefreshFailedCount:
+          resourcesSummary.refreshFailedConsentIds.length,
+        resourcesRefreshFailedConsentIdsSample:
+          resourcesSummary.refreshFailedConsentIds.slice(0, 5),
+      },
+    });
+
+    if (resourcesSummary.hadRefreshFailures) {
+      throw new Error(
+        `Resource refresh failed for ${resourcesSummary.refreshFailedConsentIds.length} consent(s): ${resourcesSummary.refreshFailedConsentIds.join(", ")}`
+      );
+    }
+  });
+
   await withStep(jobId, "accounts-details", async () => {
     const accountsResult = await syncAccountDetailsForUser(
       approvedConsents,
-      userId
+      userId,
+      resourceInventoryByConsent
     );
     accounts = accountsResult.accounts;
 
@@ -268,19 +366,18 @@ export async function syncUserPipeline({
     for (const apiAccount of accounts) {
       merged.set(apiAccount.accountId, apiAccount);
     }
-    // Prefer API data but keep DB-only accounts for fallback transactions/balances.
-    accountsForWork = Array.from(merged.values());
+    accountsForWork = Array.from(merged.values()).filter(account =>
+      availableAccountResourceKeys.has(
+        buildResourceWorksetKey(account.consentId, account.accountId)
+      )
+    );
 
     await updateJob(jobId, {
       message: `Accounts synced: ${accountsResult.synced}`,
       meta: {
         accountsSynced: accountsResult.synced,
-        // If the API returns zero accounts, keep DB fallback to avoid dropping workset.
         accountsSource: accounts.length > 0 ? "api" : "db_fallback",
         accountsTotalForWork: accountsForWork.length,
-        accountsFallbackMissingCount: accountsResult.fallbackMissingCount ?? 0,
-        accountsFallbackMissingIdsSample:
-          accountsResult.fallbackMissingAccountIds?.slice(0, 5) ?? [],
       },
     });
   });
@@ -332,6 +429,13 @@ export async function syncUserPipeline({
       userId: card.userId,
       billIds: [],
     }));
+    if (hasResourceBaseline) {
+      creditCardsForWork = creditCardsForWork.filter(card =>
+        availableCardResourceKeys.has(
+          buildResourceWorksetKey(card.consentId, card.creditCardAccountId)
+        )
+      );
+    }
   } catch {
     // If DB access fails, keep an empty baseline so API results can still proceed.
     creditCardsForWork = [];
@@ -340,7 +444,8 @@ export async function syncUserPipeline({
   await withStep(jobId, "credit-cards-details", async () => {
     const cardsResult = await syncCreditCardDetailsForUser(
       approvedConsents,
-      userId
+      userId,
+      resourceInventoryByConsent
     );
     creditCards = cardsResult.creditCards;
 
@@ -351,14 +456,16 @@ export async function syncUserPipeline({
     for (const apiCard of creditCards) {
       merged.set(apiCard.creditCardAccountId, apiCard);
     }
-    // Prefer API data but keep DB-only cards for fallback transactions/bills.
-    creditCardsForWork = Array.from(merged.values());
+    creditCardsForWork = Array.from(merged.values()).filter(card =>
+      availableCardResourceKeys.has(
+        buildResourceWorksetKey(card.consentId, card.creditCardAccountId)
+      )
+    );
 
     await updateJob(jobId, {
       message: `Credit cards synced: ${cardsResult.synced}`,
       meta: {
         creditCardsSynced: cardsResult.synced,
-        // If the API returns zero cards, keep DB fallback to avoid dropping workset.
         creditCardsSource: creditCards.length > 0 ? "api" : "db_fallback",
         creditCardsTotalForWork: creditCardsForWork.length,
       },
