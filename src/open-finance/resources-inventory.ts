@@ -34,7 +34,9 @@ export async function getAvailableResourceIdsForConsent({
   const latestPersistedUpdate =
     persistedResources.length > 0
       ? new Date(
-          Math.max(...persistedResources.map(resource => resource.updatedAt.getTime()))
+          Math.max(
+            ...persistedResources.map(resource => resource.updatedAt.getTime())
+          )
         )
       : null;
 
@@ -49,7 +51,9 @@ export async function getAvailableResourceIdsForConsent({
   let hadRefreshFailures = false;
 
   if (!shouldUsePersistedSnapshot) {
-    const resourcesSummary = await syncResourcesInventoryForConsents([consentId]);
+    const resourcesSummary = await syncResourcesInventoryForConsents([
+      consentId,
+    ]);
     consentResources =
       resourcesSummary.byConsent.get(consentId) ?? persistedResources;
     hadRefreshFailures = resourcesSummary.hadRefreshFailures;

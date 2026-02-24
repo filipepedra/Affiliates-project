@@ -142,7 +142,8 @@ export async function POST(request: Request) {
           ]);
 
           assertCompleteAccountDetails(accountDetails, accountId);
-          const accountDetailsData = buildAccountDetailsSyncData(accountDetails);
+          const accountDetailsData =
+            buildAccountDetailsSyncData(accountDetails);
 
           console.log(`✅ Fetched details for account ${accountId}:`, {
             hasDetails: !!accountDetails,

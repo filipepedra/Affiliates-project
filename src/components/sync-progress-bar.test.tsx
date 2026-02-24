@@ -72,9 +72,7 @@ describe("SyncProgressBar labels", () => {
 
     expect(
       screen.getAllByText("Sincronizando conexões").length
-    ).toBeGreaterThan(
-      0
-    );
+    ).toBeGreaterThan(0);
     expect(screen.getByText("15%")).toBeInTheDocument();
 
     rerender(

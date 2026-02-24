@@ -478,11 +478,7 @@ export async function syncAccountDetailsForUser(
       ResourceType.ACCOUNT
     );
 
-    for (
-      let i = 0;
-      i < accountResources.length;
-      i += DETAIL_FETCH_BATCH_SIZE
-    ) {
+    for (let i = 0; i < accountResources.length; i += DETAIL_FETCH_BATCH_SIZE) {
       const batch = accountResources.slice(i, i + DETAIL_FETCH_BATCH_SIZE);
       const results = await Promise.all(
         batch.map(async resource => {
@@ -532,7 +528,10 @@ export async function syncAccountDetailsForUser(
               error,
               "account fetch"
             );
-            console.debug(`Error syncing account ${resource.resourceId}:`, error);
+            console.debug(
+              `Error syncing account ${resource.resourceId}:`,
+              error
+            );
             return { ok: false as const };
           }
         })
@@ -895,11 +894,15 @@ export async function syncCreditCardDetailsForUser(
               card,
             };
           } catch (error) {
-            captureSyncStepError(error, "syncCreditCardDetailsForUser.resource", {
-              userId,
-              consentId: consent.consentId,
-              resourceId: resource.resourceId,
-            });
+            captureSyncStepError(
+              error,
+              "syncCreditCardDetailsForUser.resource",
+              {
+                userId,
+                consentId: consent.consentId,
+                resourceId: resource.resourceId,
+              }
+            );
             await handlePotentiallyUnhealthyConsent(
               consent,
               error,

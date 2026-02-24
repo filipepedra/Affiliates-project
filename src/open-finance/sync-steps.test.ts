@@ -544,12 +544,15 @@ describe("sync-steps consent updates", () => {
 
 describe("buildAvailableResourceKeySet", () => {
   it("builds keys for available resources by type", () => {
-    const byConsent = new Map<string, Array<{
-      consentId: string;
-      resourceId: string;
-      type: ResourceType;
-      status: ResourceStatus;
-    }>>([
+    const byConsent = new Map<
+      string,
+      Array<{
+        consentId: string;
+        resourceId: string;
+        type: ResourceType;
+        status: ResourceStatus;
+      }>
+    >([
       [
         "consent-1",
         [
@@ -595,7 +598,9 @@ describe("buildAvailableResourceKeySet", () => {
       ResourceType.CREDIT_CARD_ACCOUNT
     );
 
-    expect(accountKeys).toEqual(new Set(["consent-1:acc-1", "consent-2:acc-3"]));
+    expect(accountKeys).toEqual(
+      new Set(["consent-1:acc-1", "consent-2:acc-3"])
+    );
     expect(cardKeys).toEqual(new Set(["consent-1:card-1"]));
   });
 });

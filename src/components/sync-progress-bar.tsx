@@ -4,11 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
-import type {
-  CategorizationPhase,
-  SyncStatus,
-  SyncStep,
-} from "@/types/sync";
+import type { CategorizationPhase, SyncStatus, SyncStep } from "@/types/sync";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { PolarAngleAxis, RadialBar, RadialBarChart } from "recharts";
 

@@ -147,9 +147,8 @@ export async function POST(request: Request) {
             creditCardDetails,
             creditCardAccountId
           );
-          const creditCardData = buildCreditCardDetailsSyncData(
-            creditCardDetails
-          );
+          const creditCardData =
+            buildCreditCardDetailsSyncData(creditCardDetails);
 
           console.log(
             `✅ Fetched details for credit card ${creditCardAccountId}:`,

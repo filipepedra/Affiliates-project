@@ -64,11 +64,7 @@ export function assertCompleteCreditCardDetails(
   productType: string;
   creditCardNetwork: string;
 } {
-  if (
-    !details?.name ||
-    !details.productType ||
-    !details.creditCardNetwork
-  ) {
+  if (!details?.name || !details.productType || !details.creditCardNetwork) {
     throw new Error(
       `Incomplete credit card details for resource ${resourceId}`
     );
