@@ -86,6 +86,7 @@ const CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED = [
 
 const MAX_TRANSACTION_PAGES = 100;
 const DETAIL_FETCH_BATCH_SIZE = 5;
+const DETAILS_FRESHNESS_DAYS = 7;
 
 type BillIdReconciliationLogSource = "new_bills" | "card_transactions";
 
@@ -120,6 +121,19 @@ function isFresh(lastSync: Date | null, freshnessDays: number) {
   if (!lastSync) return false;
   const threshold = subDays(startOfUtcDay(new Date()), freshnessDays);
   return startOfUtcDay(new Date(lastSync)) > threshold;
+}
+
+function isStaleByUtcDay(
+  lastSyncedAt: Date | null,
+  freshnessDays: number
+): boolean {
+  if (!lastSyncedAt) return true;
+  const nowUtcDay = startOfUtcDay(new Date());
+  const lastSyncedUtcDay = startOfUtcDay(lastSyncedAt);
+  const elapsedDays = Math.floor(
+    (nowUtcDay.getTime() - lastSyncedUtcDay.getTime()) / (24 * 60 * 60 * 1000)
+  );
+  return elapsedDays > freshnessDays;
 }
 
 function hasRequiredPermissions(
@@ -526,7 +540,23 @@ export async function syncAccountDetailsForUser(
 ) {
   let totalSynced = 0;
   let totalFailed = 0;
+  let totalSkippedFresh = 0;
   const allAccounts: SyncedAccount[] = [];
+  const now = new Date();
+  const existingAccounts = await prisma.account.findMany({
+    where: { userId },
+    select: {
+      accountId: true,
+      consentId: true,
+      detailsSyncedAt: true,
+      lastTransactionUpdate: true,
+      lastTransactionSync: true,
+      userId: true,
+    },
+  });
+  const existingAccountById = new Map(
+    existingAccounts.map(account => [account.accountId, account] as const)
+  );
 
   const accountConsents = approvedConsents.filter(consent =>
     hasRequiredPermissions(consent, ACCOUNT_PERMISSIONS_REQUIRED)
@@ -553,6 +583,23 @@ export async function syncAccountDetailsForUser(
       const batch = accountResources.slice(i, i + DETAIL_FETCH_BATCH_SIZE);
       const results = await Promise.all(
         batch.map(async resource => {
+          const existingAccount = existingAccountById.get(resource.resourceId);
+          const shouldRefreshDetails =
+            !existingAccount ||
+            isStaleByUtcDay(
+              existingAccount.detailsSyncedAt,
+              DETAILS_FRESHNESS_DAYS
+            ) ||
+            existingAccount.consentId !== consent.consentId;
+
+          if (!shouldRefreshDetails) {
+            return {
+              ok: true as const,
+              account: existingAccount,
+              skippedFresh: true as const,
+            };
+          }
+
           try {
             const accountDetails = await accountsApi.getAccountById(
               consent.consentId,
@@ -577,16 +624,19 @@ export async function syncAccountDetailsForUser(
                 automaticallyInvestedAmount: 0,
                 automaticallyInvestedAmountCurrency: "BRL",
                 balanceUpdateDateTime: null,
+                detailsSyncedAt: now,
               },
               update: {
                 consentId: consent.consentId,
                 ...accountData,
+                detailsSyncedAt: now,
               },
             });
 
             return {
               ok: true as const,
               account,
+              skippedFresh: false as const,
             };
           } catch (error) {
             captureSyncStepError(error, "syncAccountDetailsForUser.resource", {
@@ -614,6 +664,12 @@ export async function syncAccountDetailsForUser(
           continue;
         }
 
+        if (result.skippedFresh) {
+          totalSkippedFresh++;
+        } else {
+          totalSynced++;
+        }
+
         allAccounts.push({
           accountId: result.account.accountId,
           consentId: result.account.consentId,
@@ -621,7 +677,6 @@ export async function syncAccountDetailsForUser(
           lastTransactionSync: result.account.lastTransactionSync,
           userId: result.account.userId,
         });
-        totalSynced++;
       }
     }
   }
@@ -629,6 +684,7 @@ export async function syncAccountDetailsForUser(
   return {
     synced: totalSynced,
     failed: totalFailed,
+    skippedFresh: totalSkippedFresh,
     accounts: allAccounts,
   };
 }
@@ -901,7 +957,23 @@ export async function syncCreditCardDetailsForUser(
 ) {
   let totalSynced = 0;
   let totalFailed = 0;
+  let totalSkippedFresh = 0;
   const creditCards: SyncedCreditCard[] = [];
+  const now = new Date();
+  const existingCreditCards = await prisma.creditCard.findMany({
+    where: { userId },
+    select: {
+      creditCardAccountId: true,
+      consentId: true,
+      detailsSyncedAt: true,
+      lastTransactionUpdate: true,
+      lastTransactionSync: true,
+      userId: true,
+    },
+  });
+  const existingCreditCardById = new Map(
+    existingCreditCards.map(card => [card.creditCardAccountId, card] as const)
+  );
 
   const creditCardConsents = approvedConsents.filter(consent =>
     hasRequiredPermissions(consent, CREDIT_CARD_PERMISSIONS_REQUIRED)
@@ -928,6 +1000,25 @@ export async function syncCreditCardDetailsForUser(
       const batch = cardResources.slice(i, i + DETAIL_FETCH_BATCH_SIZE);
       const results = await Promise.all(
         batch.map(async resource => {
+          const existingCreditCard = existingCreditCardById.get(
+            resource.resourceId
+          );
+          const shouldRefreshDetails =
+            !existingCreditCard ||
+            isStaleByUtcDay(
+              existingCreditCard.detailsSyncedAt,
+              DETAILS_FRESHNESS_DAYS
+            ) ||
+            existingCreditCard.consentId !== consent.consentId;
+
+          if (!shouldRefreshDetails) {
+            return {
+              ok: true as const,
+              card: existingCreditCard,
+              skippedFresh: true as const,
+            };
+          }
+
           try {
             const cardDetails = await creditCardsApi.getCreditCardById(
               consent.consentId,
@@ -945,12 +1036,14 @@ export async function syncCreditCardDetailsForUser(
                 brandName: null,
                 companyCnpj: null,
                 ...cardData,
+                detailsSyncedAt: now,
                 lastTransactionUpdate: null,
                 lastTransactionSync: null,
               },
               update: {
                 consentId: consent.consentId,
                 ...cardData,
+                detailsSyncedAt: now,
               },
             });
 
@@ -963,6 +1056,7 @@ export async function syncCreditCardDetailsForUser(
             return {
               ok: true as const,
               card,
+              skippedFresh: false as const,
             };
           } catch (error) {
             captureSyncStepError(
@@ -994,6 +1088,12 @@ export async function syncCreditCardDetailsForUser(
           continue;
         }
 
+        if (result.skippedFresh) {
+          totalSkippedFresh++;
+        } else {
+          totalSynced++;
+        }
+
         creditCards.push({
           creditCardAccountId: result.card.creditCardAccountId,
           consentId: result.card.consentId,
@@ -1002,12 +1102,16 @@ export async function syncCreditCardDetailsForUser(
           userId: result.card.userId,
           billIds: [],
         });
-        totalSynced++;
       }
     }
   }
 
-  return { synced: totalSynced, failed: totalFailed, creditCards };
+  return {
+    synced: totalSynced,
+    failed: totalFailed,
+    skippedFresh: totalSkippedFresh,
+    creditCards,
+  };
 }
 
 export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {

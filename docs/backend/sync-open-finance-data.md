@@ -144,7 +144,12 @@ At the end, it marks the SyncJob as `SUCCESS`.
 
 - Syncs accounts details and balance.
 - Account workset is filtered by resources discovered in Stage 2 (`Resource.type=ACCOUNT`, `status=AVAILABLE`).
-- Hydrate each account via `/accounts/{id}` and sync balances via `/accounts/{id}/balances`.
+- Details refresh policy is global (for `CLIENT`, `CRON`, and `SCRIPT`):
+  1. refresh when local account does not exist;
+  2. refresh when `detailsSyncedAt` is null or stale by more than 7 UTC days;
+  3. refresh when the resource `consentId` changed for the same account;
+  4. otherwise skip `/accounts/{id}` and keep persisted details in the workset.
+- Hydrate each account via `/accounts/{id}` only when refresh is required; balances still sync via `/accounts/{id}/balances`.
 - Accounts are created from per-ID responses.
 
 ### Stage 5: account-transactions (incremental vs full)
@@ -174,7 +179,7 @@ Cursor updates:
 - Syncs cards (details), bills, and limits.
 - Credit card detail sync consumes the resources snapshot from Stage 2:
   1. Workset comes from `Resource.type=CREDIT_CARD_ACCOUNT` and `status=AVAILABLE`.
-  2. Each card is hydrated through `/credit-cards-accounts/{id}`.
+  2. Each card is hydrated through `/credit-cards-accounts/{id}` only when refresh is required by the same 7-day global details policy used for accounts.
   3. Payment methods are upserted/deleted from the per-ID response.
 - Bill ID reconciliation also starts here when new bills are created. See `Bill ID reconciliation (cross-stage)`.
 

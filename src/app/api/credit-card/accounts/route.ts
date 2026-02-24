@@ -162,6 +162,7 @@ export async function POST(request: Request) {
             brandName: null,
             companyCnpj: null,
             ...creditCardData,
+            detailsSyncedAt: new Date(),
           };
 
           const result = await prisma.creditCard.upsert({
@@ -178,6 +179,7 @@ export async function POST(request: Request) {
               productAdditionalInfo: data.productAdditionalInfo,
               creditCardNetwork: data.creditCardNetwork,
               networkAdditionalInfo: data.networkAdditionalInfo,
+              detailsSyncedAt: data.detailsSyncedAt,
             },
             include: {
               consent: {

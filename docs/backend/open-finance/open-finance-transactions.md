@@ -38,6 +38,7 @@ The endpoints below follow the official Open Finance v2.3.x specification. Limit
 ## Quick recommendations
 
 - Prefer `/transactions-current` for frequent sync (cron) and reserve `/transactions`/`bills/{billId}/transactions` for full resyncs or when recent data is missing—saves monthly quota.
+- Detail hydration endpoints (`/accounts/{id}` and `/credit-cards-accounts/{id}`) now follow a global 7-day freshness window for all triggers (`CLIENT`, `CRON`, `SCRIPT`), reducing unnecessary detail calls while keeping balance/transaction sync cadence.
 - Document for data teams that `billPostDate` can be months ahead; if they need purchase date, they must adjust `getTransactionDate`. The quota impact is the same because the data already came from the API.
 
 ## Date fields (app contract)

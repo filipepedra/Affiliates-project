@@ -48,6 +48,8 @@ export type SyncJobMeta = Prisma.JsonObject & {
   resourcesRefreshFailedCount?: number;
   resourcesRefreshFailedConsentIdsSample?: string[];
   accountsSynced?: number;
+  accountsDetailsRefreshed?: number;
+  accountsDetailsSkippedFresh?: number;
   accountsSource?: "api" | "db_fallback";
   accountsTotalForWork?: number;
   accountBalancesSynced?: number;
@@ -58,6 +60,8 @@ export type SyncJobMeta = Prisma.JsonObject & {
     "incremental" | "full" | "fallback_full"
   >;
   creditCardsSynced?: number;
+  creditCardsDetailsRefreshed?: number;
+  creditCardsDetailsSkippedFresh?: number;
   creditCardsSource?: "api" | "db_fallback";
   creditCardsTotalForWork?: number;
   billsSynced?: number;
@@ -374,12 +378,19 @@ export async function syncUserPipeline({
     );
 
     await updateJob(jobId, {
-      message: `Accounts synced: ${accountsResult.synced}`,
+      message: `Accounts details refreshed: ${accountsResult.synced}; skipped fresh: ${accountsResult.skippedFresh ?? 0}`,
       meta: {
         accountsSynced: accountsResult.synced,
+        accountsDetailsRefreshed: accountsResult.synced,
+        accountsDetailsSkippedFresh: accountsResult.skippedFresh ?? 0,
         accountsSource: accounts.length > 0 ? "api" : "db_fallback",
         accountsTotalForWork: accountsForWork.length,
       },
+    });
+    console.info("Account details sync summary", {
+      refreshed: accountsResult.synced,
+      skippedFresh: accountsResult.skippedFresh ?? 0,
+      failed: accountsResult.failed ?? 0,
     });
   });
 
@@ -464,12 +475,19 @@ export async function syncUserPipeline({
     );
 
     await updateJob(jobId, {
-      message: `Credit cards synced: ${cardsResult.synced}`,
+      message: `Credit card details refreshed: ${cardsResult.synced}; skipped fresh: ${cardsResult.skippedFresh ?? 0}`,
       meta: {
         creditCardsSynced: cardsResult.synced,
+        creditCardsDetailsRefreshed: cardsResult.synced,
+        creditCardsDetailsSkippedFresh: cardsResult.skippedFresh ?? 0,
         creditCardsSource: creditCards.length > 0 ? "api" : "db_fallback",
         creditCardsTotalForWork: creditCardsForWork.length,
       },
+    });
+    console.info("Credit card details sync summary", {
+      refreshed: cardsResult.synced,
+      skippedFresh: cardsResult.skippedFresh ?? 0,
+      failed: cardsResult.failed ?? 0,
     });
   });
 

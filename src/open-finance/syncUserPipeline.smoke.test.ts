@@ -34,14 +34,14 @@ jest.mock("@/open-finance/sync-steps", () => ({
     .mockResolvedValue({ consents: [{ status: "AUTHORISED" }], synced: 1 }),
   syncAccountDetailsForUser: jest
     .fn()
-    .mockResolvedValue({ accounts: [], synced: 0 }),
+    .mockResolvedValue({ accounts: [], synced: 0, skippedFresh: 0 }),
   syncAccountBalances: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
   syncAccountTransactions: jest
     .fn()
     .mockResolvedValue({ synced: 0, modes: {}, observedMode: null }),
   syncCreditCardDetailsForUser: jest
     .fn()
-    .mockResolvedValue({ creditCards: [], synced: 0 }),
+    .mockResolvedValue({ creditCards: [], synced: 0, skippedFresh: 0 }),
   syncCreditCardBills: jest
     .fn()
     .mockResolvedValue({ synced: 0, newBillIdsByCard: new Map() }),
@@ -298,6 +298,53 @@ describe("syncUserPipeline (smoke)", () => {
       expect.objectContaining({
         where: { id: "job-5b" },
         data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
+      })
+    );
+  });
+
+  it("persists details refreshed/skipped meta fields for account and credit-card steps", async () => {
+    syncAccountDetailsForUser.mockResolvedValueOnce({
+      accounts: [],
+      synced: 2,
+      failed: 0,
+      skippedFresh: 3,
+    });
+    syncCreditCardDetailsForUser.mockResolvedValueOnce({
+      creditCards: [],
+      synced: 1,
+      failed: 0,
+      skippedFresh: 4,
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-meta-1",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-meta-1" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            accountsDetailsRefreshed: 2,
+            accountsDetailsSkippedFresh: 3,
+          }),
+        }),
+      })
+    );
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-meta-1" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            creditCardsDetailsRefreshed: 1,
+            creditCardsDetailsSkippedFresh: 4,
+          }),
+        }),
       })
     );
   });
