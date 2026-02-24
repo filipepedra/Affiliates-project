@@ -59,7 +59,7 @@ Key terms:
 
 Create a new Gemini API client for categorization and wire it into `callLLM`.
 
-1) Add a new module `src/lib/ai/gemini-client.ts`.
+1. Add a new module `src/lib/ai/gemini-client.ts`.
 
 This module should:
 
@@ -72,28 +72,28 @@ This module should:
 - If no schema is provided, call `generateContent` without `responseMimeType/responseSchema` and return `response.text`.
 - Provide minimal logging helpers to print the model name, API version (`v1beta`), and whether schema mode was used.
 
-2) Convert Zod schemas to Gemini responseSchema.
+2. Convert Zod schemas to Gemini responseSchema.
 
 Gemini responseSchema expects a JSON schema / OpenAPI-like schema. The simplest path is:
 
 - Use `zod-to-json-schema` to convert Zod schemas to JSON schema in `llm-schemas.ts` or in the client. If it is not currently a dependency, add it.
 - Ensure the schema is a plain JSON schema object (no references) for Gemini API. If needed, use `zodToJsonSchema(zodSchema, { target: "openApi3", $refStrategy: "none" })` and pass the resulting object to `responseJsonSchema`.
 
-3) Update `src/lib/transactions/categorization/llm-caller.ts` to use the new Gemini client.
+3. Update `src/lib/transactions/categorization/llm-caller.ts` to use the new Gemini client.
 
 - Replace the LangChain branch for `schemaName` with a call to `generateGeminiText(prompt, { schema })` where `schema` is the JSON schema produced from the Zod schema.
 - Replace the non-schema call to LangChain with `generateGeminiText(prompt)`.
 - Keep the existing timeout wrapper, but make sure timeouts apply to the direct Gemini call as well.
 - Keep the fallback behavior removed (strict schema only). If a schema call times out, surface the error to the caller.
 
-4) Update tests in `src/lib/transactions/categorization/llm-caller.test.ts`.
+4. Update tests in `src/lib/transactions/categorization/llm-caller.test.ts`.
 
 - Replace LangChain mocks with a mock of the new Gemini client function.
 - Add a test that verifies schema calls pass the schema to Gemini and return JSON strings.
 - Add a test that non-schema calls return plain text.
 - Add a test for timeout behavior if the promise is delayed past the limit.
 
-5) Update any references or logging that mention `gemini-3.0-flash` in categorization responses.
+5. Update any references or logging that mention `gemini-3.0-flash` in categorization responses.
 
 - Ensure categorization API response (if used) reports `gemini-3-flash-preview` and that schema usage logs are clear.
 
@@ -131,17 +131,17 @@ responseSchema: categorization schema]
 
 All commands run from repository root `/Users/thomaspatriciomachado/Github/worktrees/improve-categorization`.
 
-1) Install dependency if not present:
+1. Install dependency if not present:
 
-    npm install zod-to-json-schema
+   npm install zod-to-json-schema
 
-2) Create `src/lib/ai/gemini-client.ts` with the direct Gemini API wrapper.
+2. Create `src/lib/ai/gemini-client.ts` with the direct Gemini API wrapper.
 
-3) Update `src/lib/transactions/categorization/llm-caller.ts` to call `generateGeminiText` and remove LangChain usage for categorization.
+3. Update `src/lib/transactions/categorization/llm-caller.ts` to call `generateGeminiText` and remove LangChain usage for categorization.
 
-4) Update tests in `src/lib/transactions/categorization/llm-caller.test.ts`.
+4. Update tests in `src/lib/transactions/categorization/llm-caller.test.ts`.
 
-5) Restart `next dev` if running, to pick up env changes and new module.
+5. Restart `next dev` if running, to pick up env changes and new module.
 
 Expected terminal snippets:
 
@@ -155,10 +155,10 @@ Expected terminal snippets:
 
 ## Validation and Acceptance
 
-1) Start the app: `npm run dev`.
-2) Send an Inngest event `transaction/categorize.requested` for a user with uncategorized transactions.
-3) Observe logs that show the Gemini API client path, with schema mode enabled, and no fallback to LangChain.
-4) Confirm uncategorized transactions now have categories in `UnifiedTransactions` (via admin UI or SQL).
+1. Start the app: `npm run dev`.
+2. Send an Inngest event `transaction/categorize.requested` for a user with uncategorized transactions.
+3. Observe logs that show the Gemini API client path, with schema mode enabled, and no fallback to LangChain.
+4. Confirm uncategorized transactions now have categories in `UnifiedTransactions` (via admin UI or SQL).
 
 Acceptance criteria:
 

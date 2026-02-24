@@ -8,6 +8,7 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
 ---
 
 **Decisões já fechadas**
+
 - Layout exatamente igual ao Figma (rótulos + cards por pessoa).
 - Ícones do Phosphor (`HandArrowUp`/`HandArrowDown`).
 - Avatar via Clerk persistido no banco (novo campo `User.imageUrl`).
@@ -19,38 +20,45 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
 
 **Arquivos que serão alterados/criados**
 
-1) **DB + serializers**
+1. **DB + serializers**
+
 - `prisma/schema.prisma`
   - Adicionar campo `imageUrl String?` em `model User`.
 - `src/lib/serializers/user.ts`
   - Incluir `imageUrl` no `UserSchema` e no `transform`.
 - (Migração Prisma) gerar migração para `imageUrl`.
 
-2) **Persistir imageUrl no setup**
+2. **Persistir imageUrl no setup**
+
 - `src/app/api/users/setup/route.ts`
   - Usar `currentUser()` para ler `user.imageUrl` e salvar em `User.imageUrl` no `upsert`.
 - `src/app/api/users/route.ts`
   - Garantir que `serializeUser` já inclua `imageUrl` (sem mudança de request body).
 
-3) **Expor imageUrl nos grupos**
+3. **Expor imageUrl nos grupos**
+
 - `src/app/api/groups/route.ts`
 - `src/app/api/groups/[groupId]/route.ts`
 - `src/app/api/groups/[groupId]/members/route.ts`
   - Expandir `select` de `user` para incluir `imageUrl`.
 
-4) **Expor payer (userId) nos splits**
+4. **Expor payer (userId) nos splits**
+
 - `src/app/api/transaction-splits/route.ts`
   - Adicionar `userId` em `unifiedTransaction.select` (payer).
 
-5) **Tipos**
+5. **Tipos**
+
 - `src/lib/expense-splitting/types.ts`
   - `GroupMemberUser`: adicionar `imageUrl?: string | null`.
   - `TransactionSplitParticipant.user`: adicionar `imageUrl?: string | null`.
   - `TransactionSplit.unifiedTransaction`: adicionar `userId: string`.
 
-6) **Nova lógica de cálculo (com teste)**
+6. **Nova lógica de cálculo (com teste)**
+
 - Novo arquivo: `src/lib/expense-splitting/split-balances.ts`
   - **Exportar tipos e funções:**
+
     ```ts
     export type SplitBalanceEntry = {
       userId: string;
@@ -73,6 +81,7 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
       membersById: Record<string, GroupMemberUser | undefined>;
     }): SplitBalances;
     ```
+
   - **Regras:**
     - Para cada split:
       - `payerId = split.unifiedTransaction.userId`.
@@ -82,7 +91,8 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
     - Ignorar splits sem `currentUserId` ou sem participação do usuário.
     - Agregar por `userId` e ordenar desc por `amountCents`.
 
-7) **UI do indicador**
+7. **UI do indicador**
+
 - `src/app/dividir-gastos/[groupId]/gastos/page.tsx`
   - Importar `HandArrowUp`, `HandArrowDown` de `@phosphor-icons/react`.
   - Importar `Avatar`, `AvatarImage`, `AvatarFallback`.
@@ -113,7 +123,8 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
 
 **Testes**
 
-1) **Unitário de cálculo**
+1. **Unitário de cálculo**
+
 - Novo arquivo: `src/lib/__tests__/split-balances.test.ts`
   - Casos:
     - Usuário é payer → soma para `owedToYou`.
@@ -122,7 +133,8 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
     - Split sem participação do usuário → ignora.
     - Netear para o mesmo usuário (não duplica em listas).
 
-2) **Página**
+2. **Página**
+
 - `src/app/dividir-gastos/[groupId]/gastos/page.test.tsx`
   - Mock `useCurrentUser` retornando `{ user: { id: "user-1" } }`.
   - Mock `useTransactionSplits` com:
@@ -135,6 +147,7 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
 ---
 
 **Assumptions**
+
 - `HandArrowUp`/`HandArrowDown` existem em `@phosphor-icons/react` (já usado no projeto).
 - Ordenação por `amountCents` desc para cards.
 - Indicador é oculto quando não há dados (arrays vazias); skeleton apenas no loading.
@@ -143,13 +156,15 @@ Adicionar acima do botão “+ Adicionar gastos” um indicador com duas seçõe
 ---
 
 **Validação (após implementação)**
-1) Rodar testes:
+
+1. Rodar testes:
    - `npm run test` (ou pelo menos os testes afetados).
-2) Validar UI com `$browser`:
+2. Validar UI com `$browser`:
    - Acessar `/dividir-gastos/[groupId]/gastos`.
    - Verificar indicador acima do botão, layout e responsivo mobile.
 
 **Status**
+
 - Implementado e testado.
 - Validação UI feita via agent-browser + CDP (desktop e mobile).
 
