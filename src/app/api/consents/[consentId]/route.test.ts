@@ -8,6 +8,11 @@ jest.mock("@/open-finance/api", () => ({
 }));
 const { revokeConsent } = jest.requireMock("@/open-finance/api");
 
+jest.mock("@sentry/nextjs", () => ({
+  captureException: jest.fn(),
+}));
+const Sentry = jest.requireMock("@sentry/nextjs");
+
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: jest.fn(),
@@ -89,7 +94,7 @@ describe("DELETE /api/consents/[consentId]", () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body).toEqual({ message: "Consent revoked successfully" });
+    expect(body).toEqual({ message: "Consentimento revogado com sucesso" });
     expect(revokeConsent).toHaveBeenCalledWith("consent-1");
     expect(prisma.consent.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -107,5 +112,57 @@ describe("DELETE /api/consents/[consentId]", () => {
       },
       data: { status: ResourceStatus.UNAVAILABLE },
     });
+  });
+
+  it("returns 500 and does not update DB when revokeConsent fails", async () => {
+    revokeConsent.mockRejectedValueOnce(new Error("Open Finance API error"));
+
+    const response = await DELETE(new Request("http://localhost"), {
+      params: { consentId: "consent-1" },
+    });
+
+    expect(response.status).toBe(500);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 when consent query fails", async () => {
+    prisma.consent.findUnique.mockRejectedValueOnce(
+      new Error("Database read failed")
+    );
+
+    const response = await DELETE(new Request("http://localhost"), {
+      params: { consentId: "consent-1" },
+    });
+
+    expect(response.status).toBe(500);
+    expect(prisma.consent.findUnique).toHaveBeenCalledTimes(1);
+    expect(revokeConsent).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 and captures partial failure when upstream revoke succeeds but local transaction fails", async () => {
+    prisma.$transaction.mockRejectedValueOnce(
+      new Error("Could not persist local revocation")
+    );
+
+    const response = await DELETE(new Request("http://localhost"), {
+      params: { consentId: "consent-1" },
+    });
+
+    expect(response.status).toBe(500);
+    expect(revokeConsent).toHaveBeenCalledWith("consent-1");
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          scope: "consents.delete",
+          failureType: "upstream_revoked_local_persist_failed",
+        }),
+        extra: expect.objectContaining({
+          consentId: "consent-1",
+          userId: "user-1",
+        }),
+      })
+    );
   });
 });

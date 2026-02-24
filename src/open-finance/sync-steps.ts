@@ -347,17 +347,21 @@ async function handlePotentiallyUnhealthyConsent(
 ) {
   const errMsg = error instanceof Error ? error.message : String(error);
   if (errMsg.includes("401") || errMsg.includes("expired")) {
-    await prisma.consent.update({
-      where: { consentId: consent.consentId },
-      data: {
-        status: ConsentStatus.REJECTED,
-        statusUpdateDateTime: new Date(),
-      },
-    });
-
     try {
-      const invalidatedCount = await markConsentResourcesUnavailable(
-        consent.consentId
+      const invalidatedCount = await prisma.$transaction(async tx => {
+        await tx.consent.update({
+          where: { consentId: consent.consentId },
+          data: {
+            status: ConsentStatus.REJECTED,
+            statusUpdateDateTime: new Date(),
+          },
+        });
+
+        return markConsentResourcesUnavailable(consent.consentId, tx);
+      });
+
+      console.info(
+        `Consent ${consent.consentId} was set to REJECTED due to unhealthy signal at ${stage}`
       );
       if (invalidatedCount === 0) {
         console.warn(
@@ -375,10 +379,10 @@ async function handlePotentiallyUnhealthyConsent(
         { consentId: consent.consentId, stage },
         "warning"
       );
+      console.warn(
+        `Failed to atomically reject consent ${consent.consentId} and invalidate resources at ${stage}`
+      );
     }
-    console.warn(
-      `Consent ${consent.consentId} set to REJECTED due to error at ${stage}`
-    );
   }
 }
 

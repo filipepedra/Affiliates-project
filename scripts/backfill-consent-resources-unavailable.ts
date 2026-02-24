@@ -14,24 +14,15 @@ async function main() {
     },
   });
 
-  const consentsWithUpdates = await prisma.resource
-    .findMany({
-      where: {
-        status: {
-          not: ResourceStatus.UNAVAILABLE,
-        },
-        consent: {
-          status: {
-            not: ConsentStatus.AUTHORISED,
-          },
-        },
-      },
-      select: {
-        consentId: true,
-      },
-      distinct: ["consentId"],
-    })
-    .then(rows => rows.length);
+  const consentsWithUpdates = await prisma
+    .$queryRaw<Array<{ count: bigint }>>`
+      SELECT COUNT(DISTINCT r."consentId")::bigint AS count
+      FROM "Resource" r
+      INNER JOIN "Consent" c ON c."consentId" = r."consentId"
+      WHERE r."status" <> ${ResourceStatus.UNAVAILABLE}
+        AND c."status" <> ${ConsentStatus.AUTHORISED}
+    `
+    .then(rows => Number(rows[0]?.count ?? 0));
 
   const resourcesUpdated = await prisma.resource.updateMany({
     where: {

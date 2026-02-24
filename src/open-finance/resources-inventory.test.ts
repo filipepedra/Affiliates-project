@@ -44,6 +44,20 @@ describe("getAvailableResourceIdsForConsent", () => {
     expect(syncResourcesInventoryForConsents).not.toHaveBeenCalled();
   });
 
+  it("returns empty resources when consent does not exist", async () => {
+    prisma.consent.findUnique.mockResolvedValueOnce(null);
+
+    const result = await getAvailableResourceIdsForConsent({
+      consentId: "nonexistent",
+      resourceType: ResourceType.ACCOUNT,
+    });
+
+    expect(result.resourceIds).toEqual([]);
+    expect(result.hadRefreshFailures).toBe(false);
+    expect(prisma.resource.findMany).not.toHaveBeenCalled();
+    expect(syncResourcesInventoryForConsents).not.toHaveBeenCalled();
+  });
+
   it("filters resources by requested type and AVAILABLE status", async () => {
     prisma.resource.findMany.mockResolvedValue([]);
     syncResourcesInventoryForConsents.mockResolvedValue({
