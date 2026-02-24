@@ -22,7 +22,7 @@ description: Execute user provided plan. Use when the user wants to execute a pr
 ### Validation and acceptance
 - Start app using npm run dev only when validation requires running the app (UI/E2E/manual flow checks).
 - Start Inngest when the plan includes background jobs, event-driven sync, or categorization pipelines; otherwise skip it.
-- Wait for the server to be "ready".
+- If the app was started, wait for the server to be "ready".
 - With $agent-browser, access the dev server URL only when browser-based validation is part of the user provided plan.
 - You have access to database with $neon at your disposal, use if necessary.
 - Execute all Validation and Acceptance checks defined in the user provided plan.
