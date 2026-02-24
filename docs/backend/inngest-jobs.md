@@ -1,6 +1,6 @@
 ## Overview
 
-This document explains how Inngest categorization jobs are wired, which events drive the flow, and how fanout orchestration works. The pipeline is designed to stay within the 300s Fluid Compute limit by splitting work into small user-scoped chunks and processing them in parallel. It also maps where jobs are enqueued in the codebase and how to validate the behavior locally. This version includes timeout and retry tuning guidance for LLM calls and chunk budgets.
+This document explains how Inngest categorization jobs are wired, which events drive the flow, and how fanout orchestration works. The pipeline is designed to stay within the 800s Fluid Compute limit by splitting work into small user-scoped chunks and processing them in parallel. It also maps where jobs are enqueued in the codebase and how to validate the behavior locally. This version includes timeout and retry tuning guidance for LLM calls, chunk budgets, and velocity-safe rollout controls.
 
 ## Diagram
 
@@ -68,8 +68,9 @@ The **Categorization Orchestrator** does:
 ### Current Parameters (Orchestrator)
 
 - `FANOUT_LIMIT = 200`
-- `CHUNK_SIZE = 5` (higher throughput while keeping chunks controlled)
+- `CHUNK_SIZE` is env-driven (`CATEGORIZATION_CHUNK_SIZE`, fallback `10`)
 - Orchestrator concurrency: `limit: 1` per `userId`
+- Scenario 3 profile: `CHUNK_SIZE = 10`
 
 ### Useful Orchestrator Logs
 
@@ -96,15 +97,16 @@ Flow:
 
 ### Current Parameters (Worker)
 
-- `TIME_BUDGET_MS = 200000`
-- Worker concurrency: `limit: 4` per `userId`
-- `CONCURRENT_LIMIT = 1` inside `categorizeTransactionsBatch` (max simultaneous LLM calls per worker)
+- `TIME_BUDGET_MS` is env-driven (`CATEGORIZATION_TIME_BUDGET_MS`, fallback `540000`)
+- Worker concurrency is env-driven (`CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`, fallback `6`) and capped at `20`
+- `CONCURRENT_LIMIT` is env-driven (`CATEGORIZATION_CONCURRENT_LIMIT`, fallback `4`) inside `categorizeTransactionsBatch`, capped at `20`
+- Scenario 3 profile: `TIME_BUDGET_MS = 540000`, `CONCURRENT_LIMIT = 4`, `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT = 6`
 
 ### Effective LLM Concurrency
 
-- Each worker processes up to `CONCURRENT_LIMIT = 1` LLM call in parallel.
-- With worker `limit: 4` per `userId`, the per-user ceiling is **up to 4 simultaneous LLM calls**.
-- `CHUNK_SIZE = 5` controls batch size; real parallelism inside each chunk is controlled by `CONCURRENT_LIMIT`.
+- Each worker processes up to `CONCURRENT_LIMIT` LLM calls in parallel.
+- With worker `limit = CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`, the per-user ceiling is `worker limit * CONCURRENT_LIMIT`.
+- `CHUNK_SIZE` controls batch size; real parallelism inside each chunk is controlled by `CONCURRENT_LIMIT`.
 
 ## Runtime Parameters (Categorization)
 
@@ -112,23 +114,26 @@ Flow:
 
 File: `src/inngest/functions/categorize-transactions.ts`
 
-- `CHUNK_SIZE = 5` (chunk size per event)
-- `TIME_BUDGET_MS = 200000` (chunk budget before reenqueue)
+- `CHUNK_SIZE = parsePositiveIntEnv(CATEGORIZATION_CHUNK_SIZE, 10)` (chunk size per event)
+- `TIME_BUDGET_MS = parsePositiveIntEnv(CATEGORIZATION_TIME_BUDGET_MS, 540000)` (chunk budget before reenqueue)
 - `FANOUT_LIMIT = 200` (max transactions fetched per fanout page)
 - `FANOUT_FETCH_LIMIT = FANOUT_LIMIT + 1` (extra record to detect next page)
 - `MAX_FANOUT_PAGES = 10` (max fanout depth per execution)
 - `MAX_CHUNK_RETRIES = 2` (remaining chunk retries)
 - `retries: 3` on `categorize-uncategorized-transactions-fanout`
 - `concurrency: { limit: 1, key: "event.data.userId" }` on fanout
+- Chunk events are enqueued in a single batched `inngest.send([...])` per fanout page
 - `retries: 3` on `categorize-uncategorized-transactions` (chunk worker)
-- `concurrency: { limit: 4, key: "event.data.userId" }` on worker
+- `concurrency: { limit: Math.min(parsePositiveIntEnv(CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 6), 20), key: "event.data.userId" }` on worker
 - Retry backoff: `Math.min(30, 5 * 2 ** (retry - 1))` seconds
+- Scenario 3 runtime profile: `CHUNK_SIZE=10`, `TIME_BUDGET_MS=540000`, `CONCURRENT_LIMIT=4`, `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=6`
 
 ### Environment Variables (Defaults)
 
-- `CATEGORIZATION_CHUNK_SIZE=6`
-- `CATEGORIZATION_TIME_BUDGET_MS=240000`
-- `CATEGORIZATION_CONCURRENT_LIMIT=2`
+- `CATEGORIZATION_CHUNK_SIZE=10`
+- `CATEGORIZATION_TIME_BUDGET_MS=540000`
+- `CATEGORIZATION_CONCURRENT_LIMIT=4`
+- `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=6`
 - `CATEGORIZATION_HARD_TIMEOUT_MS=120000`
 - `CATEGORIZATION_STRUCTURED_PARSE_RETRIES=1`
 - `CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS` default is computed as `HARD_TIMEOUT_MS * (STRUCTURED_PARSE_RETRIES + 1)`
@@ -154,12 +159,12 @@ File: `src/lib/transactions/categorization/llm-caller.ts`
 
 File: `src/app/api/inngest/route.ts`
 
-- `export const maxDuration = 300` (300s limit per function execution)
+- `export const maxDuration = 800` (800s limit per function execution)
 
 ## Why This Avoids Timeouts
 
 - Each execution handles a small chunk.
-- The worker has a time budget below 300s.
+- The worker time budget is env-driven (Scenario 3: `TIME_BUDGET_MS = 540000`).
 - Fanout spreads work across multiple parallel events.
 
 ## How to Test Locally (Inngest Dev Server)
@@ -189,13 +194,28 @@ File: `src/app/api/inngest/route.ts`
 
 The orchestrator logs `[Fanout Metrics]` using `console.info` and adds a `Sentry.addBreadcrumb` with `category: "categorization.fanout"`. These records include `userId`, number of enqueued chunks (`chunks`), enqueued transactions (`transactions`), and `hasNextPage`. Use them to track real queue volume.
 
-With `FANOUT_LIMIT = 200`, `CHUNK_SIZE = 5`, and `MAX_CHUNK_RETRIES = 2`, each page of 200 transactions produces:
+With `FANOUT_LIMIT = 200`, `CHUNK_SIZE = 10` (Scenario 3), and `MAX_CHUNK_RETRIES = 2`, each page of 200 transactions produces:
 
 - 1 orchestrator event (`transaction/categorize.requested`)
-- About 40 chunk events (`transaction/categorize.chunk`) per page (`200 / 5`, rounded up)
+- About 20 chunk events (`transaction/categorize.chunk`) per page (`200 / 10`, rounded up)
 - Up to 2 extra attempts per chunk when `timeBudgetExceeded`
 
-This means 100 users with 1,000 transactions each can produce roughly 34,000 Inngest events in one execution cycle (about 5 orchestrators + about 335 chunk events per user). Monitor usage and tune `CHUNK_SIZE` and `FANOUT_LIMIT` if queue saturation starts.
+This means 100 users with 1,000 transactions each can produce roughly 10,500 Inngest events in one execution cycle before retries (about 5 orchestrators + about 100 chunk events per user). Monitor usage and tune `CHUNK_SIZE` and `FANOUT_LIMIT` if queue saturation starts.
+
+## Scenario 3 Rollout Guardrails
+
+Velocity-induced failures are the primary rollback trigger for this profile:
+
+- Roll back if `rate_limited + quota_exceeded + timeout` increases by `>=30%` vs the previous 24h baseline for 15 continuous minutes.
+- Roll back if `retries_exhausted` exceeds `1%` of processed chunks for 15 continuous minutes.
+
+Rollback sequence:
+
+1. `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`: `6 -> 4`
+2. `CATEGORIZATION_CONCURRENT_LIMIT`: `4 -> 3`
+3. `CATEGORIZATION_CHUNK_SIZE`: `10 -> 8`
+
+Keep `maxDuration=800` unchanged during rollback; it provides execution headroom without increasing request velocity by itself.
 
 ## Troubleshooting
 
@@ -296,4 +316,8 @@ This helps differentiate transient provider pressure (`rate_limited`, `provider_
 
 ### Time Budget
 
-`TIME_BUDGET_MS = 200000` leaves about 100 seconds of margin before the 300s Fluid Compute limit, so each chunk should finish within about 200s. Adjust carefully if you need more throughput, and monitor metrics to confirm LLM calls still stay within reliable limits.
+Scenario 3 uses `TIME_BUDGET_MS = 540000`, leaving about 260 seconds of margin before the 800s Fluid Compute limit for retries, DB updates, and Inngest overhead. Adjust carefully if you need more throughput, and monitor velocity-induced failure tags (`rate_limited`, `quota_exceeded`, `timeout`, `retries_exhausted`) to confirm stability.
+
+### Velocity Failure Tag Convention
+
+`velocity_failure_reason` is always present in Sentry tags for categorization failures. When no velocity-related failure applies, it is set to `"none"`; otherwise it uses one of `rate_limited`, `quota_exceeded`, `timeout`, or `retries_exhausted`.

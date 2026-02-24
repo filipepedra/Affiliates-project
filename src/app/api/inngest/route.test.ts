@@ -66,6 +66,20 @@ describe("Inngest route registration gate", () => {
     expect(console.warn).not.toHaveBeenCalled();
   });
 
+  it("exports maxDuration as 800 for Inngest route", async () => {
+    process.env = {
+      ...process.env,
+      VERCEL_ENV: "production",
+      NODE_ENV: "production",
+    };
+
+    const routeModule = (await importRouteInIsolation()) as {
+      maxDuration: number;
+    };
+
+    expect(routeModule.maxDuration).toBe(800);
+  });
+
   it("skips daily scheduler and warns for local production builds", async () => {
     process.env = {
       ...process.env,
