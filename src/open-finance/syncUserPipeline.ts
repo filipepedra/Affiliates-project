@@ -8,7 +8,6 @@ import {
   SyncMode,
   SyncTrigger,
 } from "@prisma/client";
-import type { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { getUncategorizedTransactionsWhere } from "@/lib/sync-job-progress";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
@@ -32,51 +31,7 @@ import {
 } from "@/open-finance/sync-steps";
 import type { SerializedConsent } from "@/lib/serializers";
 import type { SyncStep } from "@/types/sync";
-
-/**
- * Sync job metadata stored on the SyncJob record (JSON).
- * Values are written incrementally as steps progress.
- */
-export type SyncJobMeta = Prisma.JsonObject & {
-  stepStatus?: Partial<Record<SyncStep, "success" | "failed">>;
-  stepErrors?: Partial<Record<SyncStep, string>>;
-  consentsSynced?: number;
-  resourcesSynced?: number;
-  resourcesAvailableAccounts?: number;
-  resourcesAvailableCards?: number;
-  resourcesUnavailable?: number;
-  resourcesRefreshFailedCount?: number;
-  resourcesRefreshFailedConsentIdsSample?: string[];
-  accountsSynced?: number;
-  accountsDetailsRefreshed?: number;
-  accountsDetailsSkippedFresh?: number;
-  accountsSource?: "api" | "db_fallback";
-  accountsTotalForWork?: number;
-  accountBalancesSynced?: number;
-  accountBalancesFailed?: number;
-  accountTransactionsSynced?: number;
-  accountTransactionModes?: Record<
-    string,
-    "incremental" | "full" | "fallback_full"
-  >;
-  creditCardsSynced?: number;
-  creditCardsDetailsRefreshed?: number;
-  creditCardsDetailsSkippedFresh?: number;
-  creditCardsSource?: "api" | "db_fallback";
-  creditCardsTotalForWork?: number;
-  billsSynced?: number;
-  billTransactionsReconciled?: number;
-  billPlaceholdersReconciled?: number;
-  creditCardLimitsSynced?: number;
-  creditCardLimitsFailed?: number;
-  creditCardTransactionsSynced?: number;
-  creditCardTransactionModes?: Record<string, string>;
-  creditCardFallbacks?: Record<string, string>;
-  categorizationTotal?: number;
-  categorizationRetriesExhausted?: boolean;
-  categorizationRetriesExhaustedAt?: string;
-  syncRunId?: string;
-};
+import type { SyncJobMeta } from "@/open-finance/sync-job-meta";
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
   consents: 10,
@@ -120,8 +75,9 @@ async function updateJob(
       where: { id: jobId },
       select: { meta: true },
     });
-    const currentMeta = (current?.meta as Prisma.JsonObject | null) ?? {};
-    const nextMeta: Prisma.JsonObject = { ...currentMeta, ...data.meta };
+    const currentMeta = ((current?.meta as SyncJobMeta | null) ??
+      {}) as Partial<SyncJobMeta>;
+    const nextMeta = { ...currentMeta, ...data.meta } as Partial<SyncJobMeta>;
     if (
       currentMeta.stepErrors &&
       typeof currentMeta.stepErrors === "object" &&
@@ -129,8 +85,8 @@ async function updateJob(
       typeof data.meta.stepErrors === "object"
     ) {
       nextMeta.stepErrors = {
-        ...(currentMeta.stepErrors as Prisma.JsonObject),
-        ...(data.meta.stepErrors as Prisma.JsonObject),
+        ...(currentMeta.stepErrors as Partial<Record<SyncStep, string>>),
+        ...(data.meta.stepErrors as Partial<Record<SyncStep, string>>),
       };
     }
     if (
@@ -140,8 +96,12 @@ async function updateJob(
       typeof data.meta.stepStatus === "object"
     ) {
       nextMeta.stepStatus = {
-        ...(currentMeta.stepStatus as Prisma.JsonObject),
-        ...(data.meta.stepStatus as Prisma.JsonObject),
+        ...(currentMeta.stepStatus as Partial<
+          Record<SyncStep, "success" | "failed">
+        >),
+        ...(data.meta.stepStatus as Partial<
+          Record<SyncStep, "success" | "failed">
+        >),
       };
     }
     data.meta = nextMeta;

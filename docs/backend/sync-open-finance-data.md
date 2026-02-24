@@ -80,6 +80,16 @@ Important:
 - Then it publishes the `open-finance/sync.requested` event with `{ jobId, userId, trigger }`.
 - If publishing fails, the SyncJob is marked `ERROR`.
 
+### Consent-authorized immediate enqueue + replay
+
+- `POST /api/consents` now detects transitions where a consent changes to `AUTHORISED` (`previousStatus !== AUTHORISED` and `apiStatus === AUTHORISED`).
+- When at least one transition is detected, the route does a best-effort sync orchestration:
+  - Calls `enqueueSyncJob({ trigger: CLIENT })` immediately.
+  - If enqueue reuses an active job (`PENDING`/`RUNNING`), it marks replay intent in `SyncJob.meta` (`consentReplayRequested*` fields) on that active job.
+- Replay metadata is internal operational state, not part of public sync APIs.
+- If enqueue/replay-flag persistence fails, consent sync response still succeeds; errors are logged and sent to Sentry as warnings.
+- Manual sync limits in `POST /api/open-finance/sync` stay unchanged (3 requests/10 min). The consent-driven path bypasses that endpoint and relies on server orchestration.
+
 ## syncUserPipeline x sync-steps
 
 - `syncUserPipeline` **orchestrates** the stages: calls each sync function in order, updates `SyncJob` (status, step, progress), and handles errors.
@@ -239,6 +249,11 @@ This process is idempotent and only updates bill-identification fields, without 
 - `SyncJob` only transitions to:
   - `SUCCESS` when pending eligible uncategorized transactions reaches `0`;
   - `ERROR` when categorization exhausts retries or fanout pagination cap is reached.
+- On terminalization (`SUCCESS` or `ERROR`), if `meta.consentReplayRequested === true`, the system attempts exactly one follow-up enqueue via `enqueueSyncJob`.
+  - The existing `dedupeKey=userId:sync` still bounds concurrent runs.
+  - When a new run is created/reset, `enqueueSyncJob` clears job `meta` to `{}`, consuming the replay flag.
+- Replay is also checked in the `open-finance-sync-user` fatal catch path:
+  - if `syncUserPipeline` throws before categorization finalization, the function marks the job as `ERROR` and then performs the same best-effort replay check based on `meta.consentReplayRequested`.
 
 ## lastTransactionSync x lastTransactionUpdate
 

@@ -3,6 +3,7 @@ import { syncUserPipeline } from "@/open-finance/syncUserPipeline";
 import { prisma } from "@/lib/prisma";
 import { SyncJobStatus, SyncTrigger } from "@prisma/client";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
+import { runConsentReplayAfterSyncFinalization } from "@/open-finance/consent-replay";
 
 type SyncRequestedEvent = {
   name: "open-finance/sync.requested";
@@ -64,6 +65,29 @@ export const syncUser = inngest.createFunction(
             error: "Falha na sincronização.",
             message: "Sincronização falhou",
             finishedAt: new Date(),
+          },
+        });
+
+        await runConsentReplayAfterSyncFinalization({
+          jobId,
+          userId,
+          successLabel: "Consent replay enqueued after sync-user fatal error.",
+          notEnqueuedLabel:
+            "Consent replay requested after sync-user fatal error but enqueue was not performed.",
+          errorLabel: "Failed replay enqueue after sync-user fatal error.",
+          stage: "inngest-sync-user-replay-enqueue-failed",
+          captureWarning: replayError => {
+            SyncTelemetry.captureUserError(
+              userId,
+              replayError,
+              {
+                stage: "inngest-sync-user-replay-enqueue-failed",
+                jobId,
+                trigger: trigger ?? SyncTrigger.CLIENT,
+                reason: "consent_authorized_transition",
+              },
+              "warning"
+            );
           },
         });
       } catch (updateError) {

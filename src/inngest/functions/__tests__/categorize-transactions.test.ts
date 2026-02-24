@@ -32,6 +32,12 @@ jest.mock("@/lib/prisma", () => ({
     },
   },
 }));
+jest.mock("@/open-finance/consent-replay", () => ({
+  runConsentReplayAfterSyncFinalization: jest.fn(),
+}));
+const { runConsentReplayAfterSyncFinalization } = jest.requireMock(
+  "@/open-finance/consent-replay"
+);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -569,6 +575,7 @@ describe("categorize transactions helpers", () => {
       updatedAt: new Date("2026-01-01T10:00:00.000Z"),
     });
     (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
 
     const finalized = await finalizeSyncJobIfCategorizationCompleted({
       userId: "user-1",
@@ -605,6 +612,7 @@ describe("categorize transactions helpers", () => {
       updatedAt: new Date("2026-01-01T10:00:00.000Z"),
     });
     (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
 
     const finalized = await finalizeSyncJobAsCategorizationError({
       userId: "user-2",
@@ -635,6 +643,61 @@ describe("categorize transactions helpers", () => {
             categorizationRemainingAfterRetries: 4,
           }),
         }),
+      })
+    );
+  });
+
+  test("finalizeSyncJobIfCategorizationCompleted enqueues replay when replay flag is present", async () => {
+    (prisma.unifiedTransactions.count as jest.Mock).mockResolvedValue(0);
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-replay-success",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: { syncRunId: "run-replay", consentReplayRequested: true },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+    (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
+
+    const finalized = await finalizeSyncJobIfCategorizationCompleted({
+      userId: "user-replay",
+      jobId: "job-replay-success",
+      syncRunId: "run-replay",
+    });
+
+    expect(finalized).toBe(true);
+    expect(runConsentReplayAfterSyncFinalization).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: "job-replay-success",
+        userId: "user-replay",
+      })
+    );
+  });
+
+  test("finalizeSyncJobAsCategorizationError enqueues replay when replay flag is present", async () => {
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-replay-error",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: { syncRunId: "run-replay-error", consentReplayRequested: true },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+    (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
+
+    const finalized = await finalizeSyncJobAsCategorizationError({
+      userId: "user-replay-error",
+      jobId: "job-replay-error",
+      syncRunId: "run-replay-error",
+      reason: "retries_exhausted",
+      remainingCount: 2,
+    });
+
+    expect(finalized).toBe(true);
+    expect(runConsentReplayAfterSyncFinalization).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: "job-replay-error",
+        userId: "user-replay-error",
       })
     );
   });
