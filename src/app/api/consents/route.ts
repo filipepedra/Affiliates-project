@@ -5,6 +5,10 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeConsent } from "@/lib/serializers";
 import { logOpenFinanceError } from "@/open-finance/helper";
+import { enqueueSyncJob } from "@/open-finance/enqueue-sync-job";
+import { requestConsentReplayOnActiveJob } from "@/open-finance/consent-replay";
+import { SyncJobStatus, SyncTrigger } from "@prisma/client";
+import * as Sentry from "@sentry/nextjs";
 
 const syncConsentsSchema = z.object({
   cpf: z
@@ -13,6 +17,8 @@ const syncConsentsSchema = z.object({
     .max(11, "CPF must be 11 digits")
     .regex(/^\d+$/, "CPF must contain only numbers"),
 });
+
+const MAX_REPLAY_SAMPLE_SIZE = 5;
 
 // Sync consents from the Open Finance API to the database
 export async function POST(request: Request) {
@@ -78,6 +84,31 @@ export async function POST(request: Request) {
     });
   }
 
+  let existingConsentStatusById: Map<string, string | null> = new Map();
+  try {
+    const existingConsents = await prisma.consent.findMany({
+      where: { userId: dbUser.id },
+      select: {
+        consentId: true,
+        status: true,
+      },
+    });
+    existingConsentStatusById = new Map(
+      existingConsents.map(consent => [consent.consentId, consent.status])
+    );
+  } catch (error) {
+    console.error("Error fetching existing consents from database:", error);
+    return new NextResponse("Database error", { status: 500 });
+  }
+
+  const authorizedTransitionIds = apiConsents
+    .filter(
+      consent =>
+        consent.status === "AUTHORISED" &&
+        existingConsentStatusById.get(consent.id) !== "AUTHORISED"
+    )
+    .map(consent => consent.id);
+
   // Process each consent
   let results;
   try {
@@ -129,6 +160,68 @@ export async function POST(request: Request) {
 
   // Filter results and prepare response
   try {
+    if (authorizedTransitionIds.length > 0) {
+      const consentIdsSample = authorizedTransitionIds.slice(
+        0,
+        MAX_REPLAY_SAMPLE_SIZE
+      );
+      console.info("Detected authorised consent transition(s)", {
+        userId: dbUser.id,
+        count: authorizedTransitionIds.length,
+        consentIdsSample,
+      });
+
+      try {
+        const enqueueResult = await enqueueSyncJob({
+          userId: dbUser.id,
+          trigger: SyncTrigger.CLIENT,
+        });
+        if (
+          !enqueueResult.enqueued &&
+          (enqueueResult.status === SyncJobStatus.RUNNING ||
+            enqueueResult.status === SyncJobStatus.PENDING)
+        ) {
+          const replayRequested = await requestConsentReplayOnActiveJob({
+            jobId: enqueueResult.jobId,
+            transitionCount: authorizedTransitionIds.length,
+            consentIdsSample,
+          });
+
+          if (replayRequested) {
+            console.info("Requested consent replay on active sync job", {
+              userId: dbUser.id,
+              jobId: enqueueResult.jobId,
+              count: authorizedTransitionIds.length,
+              consentIdsSample,
+            });
+          }
+        }
+      } catch (error) {
+        Sentry.captureException(error, {
+          level: "warning",
+          tags: {
+            domain: "sync",
+            stage: "consents-post-enqueue",
+            reason: "consent_authorized_transition",
+            trigger: SyncTrigger.CLIENT,
+          },
+          extra: {
+            userId: dbUser.id,
+            consentTransitionCount: authorizedTransitionIds.length,
+            consentIdsSample,
+          },
+        });
+        console.warn(
+          "Failed best-effort sync orchestration after consent authorization transition.",
+          {
+            userId: dbUser.id,
+            consentTransitionCount: authorizedTransitionIds.length,
+            consentIdsSample,
+          }
+        );
+      }
+    }
+
     const successfulResults = results.filter(result => result !== null);
     const failedResults = results.filter(result => result === null);
 

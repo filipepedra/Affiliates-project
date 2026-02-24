@@ -75,6 +75,10 @@ export type SyncJobMeta = Prisma.JsonObject & {
   categorizationTotal?: number;
   categorizationRetriesExhausted?: boolean;
   categorizationRetriesExhaustedAt?: string;
+  consentReplayRequested?: boolean;
+  consentReplayRequestedAt?: string;
+  consentReplayRequestedCount?: number;
+  consentReplayRequestedSample?: string[];
   syncRunId?: string;
 };
 

@@ -22,6 +22,7 @@ import {
 } from "@/lib/transactions/categorization/categorization-utils";
 import { parsePositiveIntEnv } from "@/lib/env-utils";
 import { LLMCategorizationError } from "@/lib/errors/llm-categorization-error";
+import { enqueueConsentReplayIfRequested } from "@/open-finance/consent-replay";
 
 const CHUNK_SIZE = parsePositiveIntEnv(
   process.env.CATEGORIZATION_CHUNK_SIZE,
@@ -340,6 +341,46 @@ export async function finalizeSyncJobIfCategorizationCompleted({
       });
 
       if (updateResult.count === 1) {
+        try {
+          const replayResult = await enqueueConsentReplayIfRequested({
+            jobId: syncJob.id,
+            userId,
+          });
+          if (replayResult.requested && replayResult.enqueued) {
+            console.info("Consent replay enqueued after sync SUCCESS.", {
+              userId,
+              jobId: syncJob.id,
+              replayJobId: replayResult.replayJobId,
+              status: replayResult.status,
+            });
+          } else if (replayResult.requested) {
+            console.warn(
+              "Consent replay requested after sync SUCCESS but enqueue was not performed.",
+              {
+                userId,
+                jobId: syncJob.id,
+                status: replayResult.status,
+              }
+            );
+          }
+        } catch (error) {
+          Sentry.captureException(error, {
+            level: SENTRY_LEVEL_BY_SEVERITY.warning,
+            tags: {
+              domain: "sync",
+              stage: "categorization.finalize-success.replay",
+              reason: "consent_authorized_transition",
+            },
+            extra: { userId, jobId: syncJob.id },
+          });
+          console.warn(
+            "Failed replay enqueue after sync SUCCESS finalization.",
+            {
+              userId,
+              jobId: syncJob.id,
+            }
+          );
+        }
         return true;
       }
     }
@@ -429,6 +470,43 @@ export async function finalizeSyncJobAsCategorizationError({
       });
 
       if (updateResult.count === 1) {
+        try {
+          const replayResult = await enqueueConsentReplayIfRequested({
+            jobId: syncJob.id,
+            userId,
+          });
+          if (replayResult.requested && replayResult.enqueued) {
+            console.info("Consent replay enqueued after sync ERROR.", {
+              userId,
+              jobId: syncJob.id,
+              replayJobId: replayResult.replayJobId,
+              status: replayResult.status,
+            });
+          } else if (replayResult.requested) {
+            console.warn(
+              "Consent replay requested after sync ERROR but enqueue was not performed.",
+              {
+                userId,
+                jobId: syncJob.id,
+                status: replayResult.status,
+              }
+            );
+          }
+        } catch (error) {
+          Sentry.captureException(error, {
+            level: SENTRY_LEVEL_BY_SEVERITY.warning,
+            tags: {
+              domain: "sync",
+              stage: "categorization.finalize-error.replay",
+              reason: "consent_authorized_transition",
+            },
+            extra: { userId, jobId: syncJob.id },
+          });
+          console.warn("Failed replay enqueue after sync ERROR finalization.", {
+            userId,
+            jobId: syncJob.id,
+          });
+        }
         return true;
       }
     }
