@@ -266,6 +266,16 @@ describe("categorize transactions helpers", () => {
         }),
       })
     );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "LLMCategorizationError",
+      }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          velocity_failure_reason: "rate_limited",
+        }),
+      })
+    );
     expect(warnSpy).not.toHaveBeenCalled();
 
     errorSpy.mockRestore();
@@ -309,6 +319,16 @@ describe("categorize transactions helpers", () => {
         errorName: "Error",
         errorMessage: "boom",
         errorStack: expect.any(String),
+      })
+    );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Error",
+      }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          velocity_failure_reason: "none",
+        }),
       })
     );
     expect(warnSpy).not.toHaveBeenCalled();
@@ -518,6 +538,7 @@ describe("categorize transactions helpers", () => {
           domain: "categorization",
           stage: "retry-exhausted",
           severity: "warning",
+          velocity_failure_reason: "retries_exhausted",
         }),
         extra: expect.objectContaining({
           userId: "user-1",
@@ -669,7 +690,9 @@ describe("categorize transactions helpers", () => {
 describe("categorization runtime env config", () => {
   const originalEnv = process.env;
 
-  async function loadCategorizationModule(envOverrides: Record<string, string>) {
+  async function loadCategorizationModule(
+    envOverrides: Record<string, string>
+  ) {
     process.env = { ...originalEnv, ...envOverrides };
     jest.resetModules();
 
@@ -697,9 +720,9 @@ describe("categorization runtime env config", () => {
     const mockedPrisma = {
       unifiedTransactions: {
         count: jest.fn().mockResolvedValue(1),
-        findMany: jest.fn().mockResolvedValue([
-          { id: "db-1", transactionId: "tx-1" },
-        ]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: "db-1", transactionId: "tx-1" }]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       syncJob: {
@@ -781,9 +804,7 @@ describe("categorization runtime env config", () => {
       });
 
     mockedPrisma.unifiedTransactions.findMany.mockImplementation(
-      async (query: {
-        where?: { transactionId?: { in?: string[] } };
-      }) => {
+      async (query: { where?: { transactionId?: { in?: string[] } } }) => {
         if (query.where?.transactionId?.in) {
           return [{ id: "db-1", transactionId: "tx-1" }];
         }
@@ -824,7 +845,7 @@ describe("categorization runtime env config", () => {
       };
 
     const step = {
-      run: async <T,>(_name: string, fn: () => Promise<T>) => fn(),
+      run: async <T>(_name: string, fn: () => Promise<T>) => fn(),
       sleep: async () => undefined,
     };
 
@@ -843,7 +864,7 @@ describe("categorization runtime env config", () => {
         data: { userId: "user-1" },
       },
       step: {
-        run: async <T,>(_name: string, fn: () => Promise<T>) => fn(),
+        run: async <T>(_name: string, fn: () => Promise<T>) => fn(),
       },
     });
 
@@ -855,9 +876,8 @@ describe("categorization runtime env config", () => {
         concurrentLimit: 4,
       })
     );
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(send).toHaveBeenNthCalledWith(
-      1,
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith([
       expect.objectContaining({
         name: "transaction/categorize.chunk",
         data: expect.objectContaining({
@@ -875,16 +895,72 @@ describe("categorization runtime env config", () => {
             "tx-10",
           ],
         }),
-      })
-    );
-    expect(send).toHaveBeenNthCalledWith(
-      2,
+      }),
       expect.objectContaining({
         name: "transaction/categorize.chunk",
         data: expect.objectContaining({
           userId: "user-1",
           transactionIds: ["tx-11"],
         }),
+      }),
+    ]);
+  });
+
+  test("caps worker concurrency to a safe maximum when env value is too high", async () => {
+    const { moduleUnderTest } = await loadCategorizationModule({
+      CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "1000",
+    });
+
+    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
+      config: {
+        concurrency: {
+          limit: number;
+        };
+      };
+    };
+
+    expect(worker.config.concurrency.limit).toBe(20);
+  });
+
+  test("caps llm concurrent limit to a safe maximum when env value is too high", async () => {
+    const { moduleUnderTest, categorizeTransactionsBatch, mockedPrisma } =
+      await loadCategorizationModule({
+        CATEGORIZATION_CONCURRENT_LIMIT: "1000",
+      });
+
+    mockedPrisma.unifiedTransactions.findMany.mockResolvedValue([
+      { id: "db-1", transactionId: "tx-1" },
+    ]);
+
+    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
+      handler: (arg: {
+        event: { data: { userId: string; transactionIds: string[] } };
+        step: {
+          run: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
+          sleep: (name: string, duration: string) => Promise<void>;
+        };
+      }) => Promise<unknown>;
+    };
+
+    const step = {
+      run: async <T>(_name: string, fn: () => Promise<T>) => fn(),
+      sleep: async () => undefined,
+    };
+
+    await worker.handler({
+      event: {
+        data: {
+          userId: "user-1",
+          transactionIds: ["tx-1"],
+        },
+      },
+      step,
+    });
+
+    expect(categorizeTransactionsBatch).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({
+        concurrentLimit: 20,
       })
     );
   });

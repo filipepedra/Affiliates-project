@@ -98,8 +98,8 @@ Flow:
 ### Current Parameters (Worker)
 
 - `TIME_BUDGET_MS` is env-driven (`CATEGORIZATION_TIME_BUDGET_MS`, fallback `240000`)
-- Worker concurrency is env-driven (`CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`, fallback `4`)
-- `CONCURRENT_LIMIT` is env-driven (`CATEGORIZATION_CONCURRENT_LIMIT`, fallback `2`) inside `categorizeTransactionsBatch`
+- Worker concurrency is env-driven (`CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`, fallback `4`) and capped at `20`
+- `CONCURRENT_LIMIT` is env-driven (`CATEGORIZATION_CONCURRENT_LIMIT`, fallback `2`) inside `categorizeTransactionsBatch`, capped at `20`
 - Scenario 3 profile: `TIME_BUDGET_MS = 540000`, `CONCURRENT_LIMIT = 4`, `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT = 6`
 
 ### Effective LLM Concurrency
@@ -122,8 +122,9 @@ File: `src/inngest/functions/categorize-transactions.ts`
 - `MAX_CHUNK_RETRIES = 2` (remaining chunk retries)
 - `retries: 3` on `categorize-uncategorized-transactions-fanout`
 - `concurrency: { limit: 1, key: "event.data.userId" }` on fanout
+- Chunk events are enqueued in a single batched `inngest.send([...])` per fanout page
 - `retries: 3` on `categorize-uncategorized-transactions` (chunk worker)
-- `concurrency: { limit: parsePositiveIntEnv(CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 4), key: "event.data.userId" }` on worker
+- `concurrency: { limit: Math.min(parsePositiveIntEnv(CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 4), 20), key: "event.data.userId" }` on worker
 - Retry backoff: `Math.min(30, 5 * 2 ** (retry - 1))` seconds
 - Scenario 3 runtime profile: `CHUNK_SIZE=10`, `TIME_BUDGET_MS=540000`, `CONCURRENT_LIMIT=4`, `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=6`
 
@@ -163,7 +164,7 @@ File: `src/app/api/inngest/route.ts`
 ## Why This Avoids Timeouts
 
 - Each execution handles a small chunk.
-- The worker has a time budget below 300s.
+- The worker time budget is env-driven (Scenario 3: `TIME_BUDGET_MS = 540000`).
 - Fanout spreads work across multiple parallel events.
 
 ## How to Test Locally (Inngest Dev Server)
@@ -316,3 +317,7 @@ This helps differentiate transient provider pressure (`rate_limited`, `provider_
 ### Time Budget
 
 Scenario 3 uses `TIME_BUDGET_MS = 540000`, leaving about 260 seconds of margin before the 800s Fluid Compute limit for retries, DB updates, and Inngest overhead. Adjust carefully if you need more throughput, and monitor velocity-induced failure tags (`rate_limited`, `quota_exceeded`, `timeout`, `retries_exhausted`) to confirm stability.
+
+### Velocity Failure Tag Convention
+
+`velocity_failure_reason` is always present in Sentry tags for categorization failures. When no velocity-related failure applies, it is set to `"none"`; otherwise it uses one of `rate_limited`, `quota_exceeded`, `timeout`, or `retries_exhausted`.

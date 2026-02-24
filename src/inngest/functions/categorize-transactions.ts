@@ -31,13 +31,15 @@ const TIME_BUDGET_MS = parsePositiveIntEnv(
   process.env.CATEGORIZATION_TIME_BUDGET_MS,
   240000
 );
-const CONCURRENT_LIMIT = parsePositiveIntEnv(
-  process.env.CATEGORIZATION_CONCURRENT_LIMIT,
-  2
+const MAX_CONCURRENT_LIMIT = 20;
+const MAX_WORKER_CONCURRENCY_LIMIT = 20;
+const CONCURRENT_LIMIT = Math.min(
+  parsePositiveIntEnv(process.env.CATEGORIZATION_CONCURRENT_LIMIT, 2),
+  MAX_CONCURRENT_LIMIT
 );
-const WORKER_CONCURRENCY_LIMIT = parsePositiveIntEnv(
-  process.env.CATEGORIZATION_WORKER_CONCURRENCY_LIMIT,
-  4
+const WORKER_CONCURRENCY_LIMIT = Math.min(
+  parsePositiveIntEnv(process.env.CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 4),
+  MAX_WORKER_CONCURRENCY_LIMIT
 );
 const CATEGORY_UPDATE_CONCURRENCY = 3;
 const FANOUT_LIMIT = 200; // Máximo de transações buscadas por fanout
@@ -54,9 +56,27 @@ const FAILURE_REASON_PRIORITY = [
   "provider_unavailable",
 ] as const;
 type RetryableFailureReason = RetryableLLMFailureReason;
+type VelocityFailureReasonTag =
+  | "rate_limited"
+  | "quota_exceeded"
+  | "timeout"
+  | "none";
 const MAX_FAILURE_SAMPLE_SIZE = 3;
 const MAX_TRANSACTION_ID_SAMPLE_SIZE = 5;
 const MAX_LOG_MESSAGE_LENGTH = 220;
+const ROLLBACK_VELOCITY_FAILURE_REASONS = new Set<RetryableFailureReason>([
+  "rate_limited",
+  "quota_exceeded",
+  "timeout",
+]);
+const VELOCITY_FAILURE_REASON_NONE = "none";
+const CATEGORIZATION_RUNTIME_CONFIG = {
+  chunkSize: CHUNK_SIZE,
+  timeBudgetMs: TIME_BUDGET_MS,
+  llmConcurrentLimit: CONCURRENT_LIMIT,
+  workerConcurrencyLimit: WORKER_CONCURRENCY_LIMIT,
+} as const;
+let hasLoggedRuntimeConfig = false;
 
 type RetryableFailureReasonCounts = Partial<
   Record<RetryableFailureReason, number>
@@ -68,6 +88,21 @@ const truncateForLogs = (
 ): string | undefined => {
   return sanitizeMessageForLogs(value, maxLength);
 };
+
+function getVelocityFailureReasonTag(
+  llmErrorReason?: RetryableFailureReason
+): VelocityFailureReasonTag {
+  if (!llmErrorReason) {
+    return VELOCITY_FAILURE_REASON_NONE;
+  }
+  if (!ROLLBACK_VELOCITY_FAILURE_REASONS.has(llmErrorReason)) {
+    return VELOCITY_FAILURE_REASON_NONE;
+  }
+  return llmErrorReason as Extract<
+    RetryableFailureReason,
+    "rate_limited" | "quota_exceeded" | "timeout"
+  >;
+}
 
 export interface FanoutRecord {
   id: string;
@@ -480,12 +515,12 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
       }
 
       await step.run("enqueue-chunks", async () => {
-        for (const chunk of fanoutPlan.chunks) {
-          await inngest.send({
+        await inngest.send(
+          fanoutPlan.chunks.map(chunk => ({
             name: "transaction/categorize.chunk",
             data: { userId, jobId, syncRunId, transactionIds: chunk },
-          });
-        }
+          }))
+        );
         const fanoutMetrics = {
           userId,
           chunks: fanoutPlan.chunks.length,
@@ -564,16 +599,13 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
           stage: "orchestrator",
           severity: "fatal",
           dedupe_key: "orchestrator-fatal",
-          velocity_failure_reason: "none",
+          velocity_failure_reason: VELOCITY_FAILURE_REASON_NONE,
         },
         extra: {
           userId,
           cursorId,
           currentPage,
-          chunkSize: CHUNK_SIZE,
-          timeBudgetMs: TIME_BUDGET_MS,
-          llmConcurrentLimit: CONCURRENT_LIMIT,
-          workerConcurrencyLimit: WORKER_CONCURRENCY_LIMIT,
+          ...CATEGORIZATION_RUNTIME_CONFIG,
         },
       });
       throw error;
@@ -907,7 +939,7 @@ export async function categorizeChunkBody(
         severity: "fatal",
         dedupe_key: "chunk-fatal",
         llm_error_reason: llmErrorReason ?? "none",
-        velocity_failure_reason: llmErrorReason ?? "none",
+        velocity_failure_reason: getVelocityFailureReasonTag(llmErrorReason),
       },
       extra: {
         userId,
@@ -918,10 +950,7 @@ export async function categorizeChunkBody(
         originalErrorName: llmOriginalError?.name ?? null,
         originalErrorMessage:
           truncateForLogs(llmOriginalError?.message) ?? null,
-        chunkSize: CHUNK_SIZE,
-        timeBudgetMs: TIME_BUDGET_MS,
-        llmConcurrentLimit: CONCURRENT_LIMIT,
-        workerConcurrencyLimit: WORKER_CONCURRENCY_LIMIT,
+        ...CATEGORIZATION_RUNTIME_CONFIG,
       },
     });
     throw captured;
@@ -977,10 +1006,7 @@ export async function handleChunkRetries(
         userId,
         retryCount: effectiveRetryCount,
         remainingCount: remainingIds.length,
-        chunkSize: CHUNK_SIZE,
-        timeBudgetMs: TIME_BUDGET_MS,
-        llmConcurrentLimit: CONCURRENT_LIMIT,
-        workerConcurrencyLimit: WORKER_CONCURRENCY_LIMIT,
+        ...CATEGORIZATION_RUNTIME_CONFIG,
       },
     });
     console.error(
@@ -1016,12 +1042,13 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   async ({ event, step }) => {
     const { userId, jobId, syncRunId, transactionIds, retryCount } =
       event.data as CategorizeChunkPayload;
-    console.info("[Categorization Runtime Config]", {
-      chunkSize: CHUNK_SIZE,
-      timeBudgetMs: TIME_BUDGET_MS,
-      llmConcurrentLimit: CONCURRENT_LIMIT,
-      workerConcurrencyLimit: WORKER_CONCURRENCY_LIMIT,
-    });
+    if (!hasLoggedRuntimeConfig) {
+      console.info(
+        "[Categorization Runtime Config]",
+        CATEGORIZATION_RUNTIME_CONFIG
+      );
+      hasLoggedRuntimeConfig = true;
+    }
 
     const result = await step.run("categorize-chunk", () =>
       categorizeChunkBody(
