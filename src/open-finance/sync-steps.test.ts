@@ -9,7 +9,7 @@ import {
   reconcileCreditCardBillTransactions,
   syncCreditCardTransactions,
 } from "./sync-steps";
-import { ResourceStatus, ResourceType } from "@prisma/client";
+import { ConsentStatus, ResourceStatus, ResourceType } from "@prisma/client";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -47,6 +47,7 @@ jest.mock("@/lib/prisma", () => ({
     consent: {
       findUnique: jest.fn(),
       upsert: jest.fn(),
+      update: jest.fn(),
     },
   },
 }));
@@ -101,6 +102,7 @@ beforeEach(() => {
   prisma.resource.updateMany.mockResolvedValue({ count: 0 });
   prisma.paymentMethod.upsert.mockResolvedValue({});
   prisma.paymentMethod.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.consent.update.mockResolvedValue({});
 });
 
 describe("sync-steps consent updates", () => {
@@ -169,6 +171,106 @@ describe("sync-steps consent updates", () => {
         }),
       })
     );
+  });
+
+  it("invalidates resources when consent sync marks consent as non-authorised", async () => {
+    getConsentList.mockResolvedValue([
+      {
+        id: "consent-2",
+        consentId: "urn:consent-2",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "REJECTED",
+        statusUpdateDateTime: "2025-08-20T00:00:00Z",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-1",
+        clientId: "client-1",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+    ]);
+
+    prisma.consent.findUnique.mockResolvedValueOnce(null);
+    prisma.consent.upsert.mockResolvedValueOnce({
+      id: "db-2",
+      userId: "user-1",
+      consentId: "consent-2",
+      consentIdUrn: "urn:consent-2",
+      status: ConsentStatus.REJECTED,
+      statusUpdateDateTime: new Date("2025-08-20T00:00:00Z"),
+      permissions: ["ACCOUNTS_READ"],
+      creationDateTime: new Date("2024-03-20T00:00:00Z"),
+      expirationDateTime: null,
+      loggedUserDocumentId: "12345678900",
+      loggedUserRel: "CPF",
+      kind: "CONSENT",
+      brandId: "brand-1",
+      clientId: "client-1",
+      organizationName: "Org",
+      organizationLogo: "logo",
+      consentTerm: 1,
+      consentTermUnit: "YEAR",
+    });
+
+    await syncConsentsForUser("12345678900", "user-1");
+
+    expect(prisma.resource.updateMany).toHaveBeenCalledWith({
+      where: {
+        consentId: "consent-2",
+        status: { not: ResourceStatus.UNAVAILABLE },
+      },
+      data: { status: ResourceStatus.UNAVAILABLE },
+    });
+  });
+
+  it("invalidates resources when unhealthy consent is forced to rejected", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-unhealthy",
+        resourceId: "acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockRejectedValueOnce(new Error("401 expired"));
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-unhealthy",
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(1);
+    expect(prisma.consent.update).toHaveBeenCalledWith({
+      where: { consentId: "consent-unhealthy" },
+      data: expect.objectContaining({
+        status: ConsentStatus.REJECTED,
+      }),
+    });
+    expect(prisma.resource.updateMany).toHaveBeenCalledWith({
+      where: {
+        consentId: "consent-unhealthy",
+        status: { not: ResourceStatus.UNAVAILABLE },
+      },
+      data: { status: ResourceStatus.UNAVAILABLE },
+    });
   });
 
   it("syncs resource inventory and marks missing resources as unavailable", async () => {

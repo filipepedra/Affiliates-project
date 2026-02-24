@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
 import {
+  ConsentStatus,
   ResourceStatus,
   ResourceType,
   SyncJobStatus,
@@ -276,7 +277,7 @@ export async function syncUserPipeline({
   try {
     const availableResources = await prisma.resource.findMany({
       where: {
-        consent: { userId },
+        consent: { userId, status: ConsentStatus.AUTHORISED },
         status: ResourceStatus.AVAILABLE,
         type: { in: [ResourceType.ACCOUNT, ResourceType.CREDIT_CARD_ACCOUNT] },
       },

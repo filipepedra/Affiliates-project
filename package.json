@@ -32,6 +32,7 @@
     "db:delete-user-data": "tsx scripts/delete-user-data.ts",
     "db:backfill-same-holder": "tsx scripts/backfill-same-holder.ts",
     "db:backfill-user-image-url": "tsx scripts/backfill-user-image-url.ts",
+    "db:backfill-consent-resources-unavailable": "tsx scripts/backfill-consent-resources-unavailable.ts",
     "consents:revoke-unhealthy": "tsx scripts/check-consents/revoke-unhealthy-consents.ts",
     "vercel-build": "prisma generate && prisma migrate deploy && next build",
     "rebuild:transaction-category": "tsx scripts/rebuild-transaction-category.ts",

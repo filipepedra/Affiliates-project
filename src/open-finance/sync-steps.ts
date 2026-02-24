@@ -10,6 +10,7 @@ import {
   type Resources,
 } from "@/open-finance/api";
 import { logOpenFinanceError } from "@/open-finance/helper";
+import { markConsentResourcesUnavailable } from "@/open-finance/consent-resource-lifecycle";
 import { serializeConsent } from "@/lib/serializers";
 import type { SerializedConsent } from "@/lib/serializers";
 import { isAfter, subMonths, subDays, format } from "date-fns";
@@ -353,8 +354,61 @@ async function handlePotentiallyUnhealthyConsent(
         statusUpdateDateTime: new Date(),
       },
     });
+
+    try {
+      const invalidatedCount = await markConsentResourcesUnavailable(
+        consent.consentId
+      );
+      if (invalidatedCount === 0) {
+        console.warn(
+          `Consent ${consent.consentId} was rejected at ${stage} with no active resources to invalidate`
+        );
+      } else {
+        console.info(
+          `Consent ${consent.consentId} was rejected at ${stage}; invalidated ${invalidatedCount} resources`
+        );
+      }
+    } catch (invalidateError) {
+      captureSyncStepError(
+        invalidateError,
+        "handlePotentiallyUnhealthyConsent.invalidateConsentResources",
+        { consentId: consent.consentId, stage },
+        "warning"
+      );
+    }
     console.warn(
       `Consent ${consent.consentId} set to REJECTED due to error at ${stage}`
+    );
+  }
+}
+
+async function invalidateConsentResourcesForNonAuthorisedStatus(
+  consentId: string,
+  status: ConsentStatus,
+  stage: string
+) {
+  if (status === ConsentStatus.AUTHORISED) {
+    return;
+  }
+
+  try {
+    const invalidatedCount = await markConsentResourcesUnavailable(consentId);
+    if (invalidatedCount === 0) {
+      console.warn(
+        `Consent ${consentId} is ${status}; no active resources required invalidation (${stage})`
+      );
+      return;
+    }
+
+    console.info(
+      `Consent ${consentId} is ${status}; invalidated ${invalidatedCount} resources (${stage})`
+    );
+  } catch (error) {
+    captureSyncStepError(
+      error,
+      "syncConsentsForUser.invalidateConsentResources",
+      { consentId, status, stage },
+      "warning"
     );
   }
 }
@@ -412,6 +466,13 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
           const fullConsent = await prisma.consent.findUnique({
             where: { consentId: apiConsent.id },
           });
+          if (fullConsent) {
+            await invalidateConsentResourcesForNonAuthorisedStatus(
+              fullConsent.consentId,
+              fullConsent.status,
+              "existing-newer-status"
+            );
+          }
           return fullConsent ? serializeConsent(fullConsent) : null;
         }
 
@@ -432,6 +493,12 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
             ...baseData,
           },
         });
+
+        await invalidateConsentResourcesForNonAuthorisedStatus(
+          result.consentId,
+          result.status,
+          "upserted-status"
+        );
 
         return serializeConsent(result);
       })

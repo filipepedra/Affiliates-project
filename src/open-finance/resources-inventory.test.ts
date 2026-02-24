@@ -1,5 +1,8 @@
 jest.mock("@/lib/prisma", () => ({
   prisma: {
+    consent: {
+      findUnique: jest.fn(),
+    },
     resource: {
       findMany: jest.fn(),
     },
@@ -20,6 +23,25 @@ import { getAvailableResourceIdsForConsent } from "./resources-inventory";
 describe("getAvailableResourceIdsForConsent", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.consent.findUnique.mockResolvedValue({
+      status: "AUTHORISED",
+    });
+  });
+
+  it("returns empty resources for non-authorised consent without refresh", async () => {
+    prisma.consent.findUnique.mockResolvedValueOnce({
+      status: "REJECTED",
+    });
+
+    const result = await getAvailableResourceIdsForConsent({
+      consentId: "consent-1",
+      resourceType: ResourceType.ACCOUNT,
+    });
+
+    expect(result.resourceIds).toEqual([]);
+    expect(result.hadRefreshFailures).toBe(false);
+    expect(prisma.resource.findMany).not.toHaveBeenCalled();
+    expect(syncResourcesInventoryForConsents).not.toHaveBeenCalled();
   });
 
   it("filters resources by requested type and AVAILABLE status", async () => {
