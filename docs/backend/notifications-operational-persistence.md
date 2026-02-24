@@ -1,0 +1,153 @@
+# Notifications Operational Persistence (PR2)
+
+## Overview
+
+This document describes the Prisma operational schema introduced in PR2 for the notifications feature. It adds durable execution and delivery tracking with two models: `NotificationRun` (per-user run lifecycle) and `NotificationDelivery` (per-run/per-channel delivery lifecycle). The design is intentionally headless and reusable for future agent-driven notification families, while supporting the MVP weekly summary immediately.
+
+This PR stores operational metadata only (status, timestamps, dedupe keys, retry counters, errors, and lightweight JSON metadata). It does not store notification content payloads, policy decisions, contact/consent records, or provider-specific sending integrations.
+
+## Diagram
+
+```mermaid
+flowchart TD
+    U["User"] --> NR["NotificationRun<br/>(per user + notification window)"]
+    NR --> ND1["NotificationDelivery (WHATSAPP)"]
+    NR --> NDX["NotificationDelivery (future channels)"]
+```
+
+## Schema Scope
+
+### In scope (PR2)
+
+- Prisma enums for notification channel and run/delivery statuses
+- `NotificationRun` table for execution lifecycle and run-level dedupe
+- `NotificationDelivery` table for channel delivery lifecycle and delivery-level dedupe
+- Indexes for dedupe checks, history, and telemetry queries
+- `WHATSAPP` channel support in schema (without real delivery)
+
+### Out of scope (PR2)
+
+- Runtime repositories/services/jobs using these tables
+- Notification policy selection or agent logic
+- Contact resolution and WhatsApp consent storage (planned for PR3)
+- Provider integrations and real message sending
+- Storage of snapshot/composed notification payloads
+
+## Data Model
+
+## `NotificationRun`
+
+Represents one logical notification execution for a single user and period (for example, a weekly summary for `2026-W08`).
+
+Key responsibilities:
+
+- Track run lifecycle (`PENDING` → `PROCESSING` → terminal status)
+- Prevent duplicated runs using `dedupeKey`
+- Keep period/type fields queryable for telemetry and audits
+- Hold operational metadata in `meta` without persisting message content
+
+Important fields:
+
+- `userId`
+- `status` (`NotificationRunStatus`)
+- `triggerSource` (`String` in PR2; aligned with PR1 contracts later)
+- `notificationType` (`String` in PR2; aligned with PR1 taxonomy later)
+- `periodKey` (explicit period identifier like weekly/monthly buckets)
+- `dedupeKey` (unique)
+- `meta`, `error`
+- `startedAt`, `finishedAt`, `createdAt`, `updatedAt`
+
+Indexes:
+
+- Single-field indexes on `userId`, `status`, `createdAt`
+- Composite indexes on `userId + status`, `userId + createdAt`, `status + updatedAt`
+- Period/type lookup index: `userId + notificationType + periodKey`
+
+## `NotificationDelivery`
+
+Represents one logical delivery for a specific `NotificationRun` and `channel`.
+
+Key responsibilities:
+
+- Track per-channel delivery lifecycle and retry state
+- Enforce delivery dedupe and one-row-per-run+channel for the PR2 retry model
+- Store operational provider metadata only (no message payload)
+- Support nullable `destination` until contact/consent modeling lands in PR3
+
+Important fields:
+
+- `notificationRunId`, `userId`
+- `channel` (`NotificationChannel`, currently includes `WHATSAPP`)
+- `status` (`NotificationDeliveryStatus`)
+- `dedupeKey` (unique)
+- `periodKey` (mirrors run period for telemetry queries)
+- `destination` (nullable in PR2)
+- `attemptCount`
+- `providerMessageId`, `error`, `meta`
+- `queuedAt`, `sentAt`, `failedAt`, `createdAt`, `updatedAt`
+
+Constraints and indexes:
+
+- Unique `dedupeKey`
+- Unique `(notificationRunId, channel)` for the one-row retry model
+- Indexes for `notificationRunId`, `userId`, `status`, `createdAt`
+- Composite indexes for `userId + status`, `userId + channel + createdAt`
+- Telemetry index for `channel + status + createdAt`
+
+## Status Enums
+
+### `NotificationChannel`
+
+- `WHATSAPP`
+
+### `NotificationRunStatus`
+
+- `PENDING`
+- `PROCESSING`
+- `COMPLETED`
+- `FAILED`
+- `CANCELED`
+
+### `NotificationDeliveryStatus`
+
+- `PENDING`
+- `QUEUED`
+- `SENT`
+- `FAILED`
+- `SKIPPED`
+
+## Dedupe Strategy
+
+PR2 persists dedupe at two levels:
+
+- Run-level dedupe in `NotificationRun.dedupeKey`
+- Delivery-level dedupe in `NotificationDelivery.dedupeKey`
+
+This supports:
+
+- Preventing duplicate generation for the same user/type/period
+- Preventing duplicate delivery in the same channel
+- Future policy flexibility (run dedupe and delivery dedupe can evolve independently)
+
+The schema stores dedupe keys but does not generate them. Key generation logic is a runtime concern for future PRs.
+
+## Retry Model (PR2)
+
+PR2 uses a lightweight retry model:
+
+- One `NotificationDelivery` row per `NotificationRun + channel`
+- Retries update the same row
+- `attemptCount` increments across retries
+- Status/timestamps (`queuedAt`, `sentAt`, `failedAt`) and `meta` keep operational traceability
+
+This is compatible with adding a future `NotificationDeliveryAttempt` table later if provider-level attempt history becomes necessary.
+
+## Contract Alignment Notes
+
+PR1 contract types may not be merged into this branch yet. To avoid blocking operational storage:
+
+- `triggerSource` is stored as `String` in PR2 (instead of a Prisma enum)
+- `notificationType` is stored as `String` in PR2 (instead of a Prisma taxonomy enum)
+
+These fields are semantically aligned with the PR1 contracts and can be enumized later without changing the run/delivery table split.
+

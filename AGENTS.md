@@ -151,6 +151,7 @@ docs/
 │   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)
 │   ├── expense-splitting.md                   # Expense splitting backend (groups, splits, eligibility)
 │   ├── inngest-jobs.md                        # Inngest categorization fanout + worker flow
+│   ├── notifications-operational-persistence.md # Notifications operational schema (run/delivery, dedupe, statuses)
 │   ├── open-finance/
 │   │   ├── dcr-dcm-notes.md                   # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
 │   │   ├── open-finance-tokens.md             # Token model (system vs consent), flows, and where it lives in code
