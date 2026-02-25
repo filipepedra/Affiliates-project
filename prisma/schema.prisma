@@ -421,7 +421,7 @@ model NotificationRun {
   notificationType       String
   periodKey              String
   dedupeKey              String                 @unique
-  meta                   Json?                  @default("{}")
+  meta                   Json                   @default("{}")
   error                  String?
   startedAt              DateTime?
   finishedAt             DateTime?
@@ -452,7 +452,7 @@ model NotificationDelivery {
   attemptCount      Int                        @default(0)
   providerMessageId String?
   error             String?
-  meta              Json?                      @default("{}")
+  meta              Json                       @default("{}")
   queuedAt          DateTime?
   sentAt            DateTime?
   failedAt          DateTime?

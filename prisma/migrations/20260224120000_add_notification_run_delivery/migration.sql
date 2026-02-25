@@ -16,7 +16,7 @@ CREATE TABLE "NotificationRun" (
     "notificationType" TEXT NOT NULL,
     "periodKey" TEXT NOT NULL,
     "dedupeKey" TEXT NOT NULL,
-    "meta" JSONB DEFAULT '{}',
+    "meta" JSONB NOT NULL DEFAULT '{}',
     "error" TEXT,
     "startedAt" TIMESTAMP(3),
     "finishedAt" TIMESTAMP(3),
@@ -39,7 +39,7 @@ CREATE TABLE "NotificationDelivery" (
     "attemptCount" INTEGER NOT NULL DEFAULT 0,
     "providerMessageId" TEXT,
     "error" TEXT,
-    "meta" JSONB DEFAULT '{}',
+    "meta" JSONB NOT NULL DEFAULT '{}',
     "queuedAt" TIMESTAMP(3),
     "sentAt" TIMESTAMP(3),
     "failedAt" TIMESTAMP(3),
@@ -108,4 +108,3 @@ ALTER TABLE "NotificationDelivery" ADD CONSTRAINT "NotificationDelivery_notifica
 
 -- AddForeignKey
 ALTER TABLE "NotificationDelivery" ADD CONSTRAINT "NotificationDelivery_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-

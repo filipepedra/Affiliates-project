@@ -77,6 +77,7 @@ Key responsibilities:
 Important fields:
 
 - `notificationRunId`, `userId`
+  - `userId` is intentionally denormalized from `NotificationRun.userId` to support telemetry/dedupe queries without requiring a join
 - `channel` (`NotificationChannel`, currently includes `WHATSAPP`)
 - `status` (`NotificationDeliveryStatus`)
 - `dedupeKey` (unique)
@@ -93,6 +94,11 @@ Constraints and indexes:
 - Indexes for `notificationRunId`, `userId`, `status`, `createdAt`
 - Composite indexes for `userId + status`, `userId + channel + createdAt`
 - Telemetry index for `channel + status + createdAt`
+
+Consistency note:
+
+- The database schema does not enforce `NotificationDelivery.userId == NotificationRun.userId`
+- Application logic (future repositories/services/jobs) must keep these fields consistent when creating/updating deliveries
 
 ## Status Enums
 
@@ -150,4 +156,3 @@ PR1 contract types may not be merged into this branch yet. To avoid blocking ope
 - `notificationType` is stored as `String` in PR2 (instead of a Prisma taxonomy enum)
 
 These fields are semantically aligned with the PR1 contracts and can be enumized later without changing the run/delivery table split.
-
