@@ -26,3 +26,31 @@ export function buildResponseDiagnostics(response: string) {
     hasCurlyQuotes: /[\u201C\u201D\u2018\u2019]/.test(response),
   };
 }
+
+export type StructuredParseLogContext = {
+  schemaName?: string;
+  attempt?: number;
+  maxAttempts?: number;
+  candidateCount?: number;
+  repairApplied?: boolean;
+  fingerprintSuffix?: string;
+  failureCode?: string;
+};
+
+export function buildStructuredResponseDiagnostics(
+  response: string,
+  context: StructuredParseLogContext = {}
+) {
+  return {
+    ...buildResponseDiagnostics(response),
+    structuredParse: {
+      schemaName: context.schemaName,
+      attempt: context.attempt,
+      maxAttempts: context.maxAttempts,
+      candidateCount: context.candidateCount,
+      repairApplied: context.repairApplied,
+      fingerprintSuffix: context.fingerprintSuffix,
+      failureCode: context.failureCode,
+    },
+  };
+}

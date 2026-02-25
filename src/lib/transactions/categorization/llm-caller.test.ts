@@ -7,6 +7,11 @@ jest.mock("@/lib/ai/gemini-client", () => ({
   generateGeminiText: (...args: unknown[]) => mockGenerateGeminiText(...args),
 }));
 
+type StructuredErrorShape = Error & {
+  structuredFailureCode?: string;
+  structuredFailureDetails?: Record<string, unknown>;
+};
+
 describe("LLM caller", () => {
   const originalHardTimeout = process.env.CATEGORIZATION_HARD_TIMEOUT_MS;
   const originalStructuredTotalTimeout =
@@ -70,12 +75,33 @@ describe("LLM caller", () => {
     expect(result).toBe(JSON.stringify(payload));
   });
 
-  test("throws when response is not valid JSON with schema", async () => {
+  test("returns canonical JSON string on structured success", async () => {
+    mockGenerateGeminiText.mockResolvedValue(
+      '{\n  "categoryName": "Compras",\n  "confidence": 0.8,\n  "reasons": ["ok"]\n}'
+    );
+
+    const result = await callLLM("prompt", {
+      schemaName: "classificationResult",
+    });
+
+    expect(result).toBe(
+      '{"categoryName":"Compras","confidence":0.8,"reasons":["ok"]}'
+    );
+  });
+
+  test("throws invalid_json structured code when response is not valid JSON", async () => {
     mockGenerateGeminiText.mockResolvedValue("not-json");
 
-    await expect(
-      callLLM("prompt", { schemaName: "classificationResult" })
-    ).rejects.toThrow("Gemini response is not valid JSON");
+    try {
+      await callLLM("prompt", { schemaName: "classificationResult" });
+      throw new Error("expected throw");
+    } catch (error) {
+      const structuredError = error as StructuredErrorShape;
+      expect(structuredError.message).toContain(
+        "Gemini response is not valid JSON"
+      );
+      expect(structuredError.structuredFailureCode).toBe("invalid_json");
+    }
   });
 
   test("retries once when structured response is invalid JSON", async () => {
@@ -94,16 +120,47 @@ describe("LLM caller", () => {
 
     expect(result).toBe(JSON.stringify(payload));
     expect(mockGenerateGeminiText).toHaveBeenCalledTimes(2);
+    expect(mockGenerateGeminiText.mock.calls[1]?.[0]).toContain(
+      "[Structured output correction]"
+    );
   });
 
-  test("throws when response fails schema validation", async () => {
+  test("changes retry strategy for repeated invalid fingerprint", async () => {
+    process.env.CATEGORIZATION_STRUCTURED_PARSE_RETRIES = "2";
+    mockGenerateGeminiText
+      .mockResolvedValueOnce("not-json")
+      .mockResolvedValueOnce("not-json")
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          categoryName: "Compras",
+          confidence: 0.8,
+          reasons: ["ok"],
+        })
+      );
+
+    await callLLM("prompt", { schemaName: "classificationResult" });
+
+    expect(mockGenerateGeminiText).toHaveBeenCalledTimes(3);
+    expect(String(mockGenerateGeminiText.mock.calls[2]?.[0])).toContain(
+      "repetiu o mesmo formato inválido"
+    );
+  });
+
+  test("throws schema_invalid code when response fails schema validation", async () => {
     mockGenerateGeminiText.mockResolvedValue(
       JSON.stringify({ categoryName: "X" })
     );
 
-    await expect(
-      callLLM("prompt", { schemaName: "classificationResult" })
-    ).rejects.toThrow("Gemini response failed schema validation");
+    try {
+      await callLLM("prompt", { schemaName: "classificationResult" });
+      throw new Error("expected throw");
+    } catch (error) {
+      const structuredError = error as StructuredErrorShape;
+      expect(structuredError.message).toContain(
+        "Gemini response failed schema validation"
+      );
+      expect(structuredError.structuredFailureCode).toBe("schema_invalid");
+    }
   });
 
   test("retries once when structured response fails schema validation", async () => {
@@ -124,6 +181,18 @@ describe("LLM caller", () => {
 
     expect(result).toBe(JSON.stringify(validPayload));
     expect(mockGenerateGeminiText).toHaveBeenCalledTimes(2);
+  });
+
+  test("maps provider errors to provider_error structured code", async () => {
+    mockGenerateGeminiText.mockRejectedValue(new Error("status 503"));
+
+    try {
+      await callLLM("prompt", { schemaName: "classificationResult" });
+      throw new Error("expected throw");
+    } catch (error) {
+      const structuredError = error as StructuredErrorShape;
+      expect(structuredError.structuredFailureCode).toBe("provider_error");
+    }
   });
 
   test("times out when Gemini response exceeds the limit", async () => {
@@ -186,5 +255,17 @@ describe("LLM caller", () => {
 
     await expectation;
     expect(mockGenerateGeminiText).toHaveBeenCalledTimes(2);
+  });
+
+  test("throws empty_response structured code for blank structured output", async () => {
+    mockGenerateGeminiText.mockResolvedValue("   ");
+
+    try {
+      await callLLM("prompt", { schemaName: "classificationResult" });
+      throw new Error("expected throw");
+    } catch (error) {
+      const structuredError = error as StructuredErrorShape;
+      expect(structuredError.structuredFailureCode).toBe("empty_response");
+    }
   });
 });
