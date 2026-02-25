@@ -1,0 +1,4 @@
+interface:
+  display_name: "Code Disabled"
+  short_description: "Discuss without generating code"
+  default_prompt: "Use $code-disabled to discuss without generating code."
