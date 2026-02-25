@@ -420,6 +420,63 @@ model SyncJob {
   @@index([status, updatedAt])
 }
 
+model NotificationRun {
+  id                     String                 @id @default(cuid())
+  userId                 String
+  user                   User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status                 NotificationRunStatus  @default(PENDING)
+  triggerSource          String
+  notificationType       String
+  periodKey              String
+  dedupeKey              String                 @unique
+  meta                   Json                   @default("{}")
+  error                  String?
+  startedAt              DateTime?
+  finishedAt             DateTime?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  notificationDeliveries NotificationDelivery[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([userId, status])
+  @@index([userId, createdAt])
+  @@index([status, updatedAt])
+  @@index([userId, notificationType, periodKey])
+}
+
+model NotificationDelivery {
+  id                String                     @id @default(cuid())
+  notificationRunId String
+  notificationRun   NotificationRun            @relation(fields: [notificationRunId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel           NotificationChannel
+  status            NotificationDeliveryStatus @default(PENDING)
+  dedupeKey         String                     @unique
+  periodKey         String
+  destination       String?
+  attemptCount      Int                        @default(0)
+  providerMessageId String?
+  error             String?
+  meta              Json                       @default("{}")
+  queuedAt          DateTime?
+  sentAt            DateTime?
+  failedAt          DateTime?
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+
+  @@unique([notificationRunId, channel])
+  @@index([notificationRunId])
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([userId, status])
+  @@index([userId, channel, createdAt])
+  @@index([channel, status, createdAt])
+}
+
 model User {
   id                           String                        @id @default(cuid())
   clerkId                      String                        @unique
@@ -438,6 +495,8 @@ model User {
   creditCardTransactions       CreditCardTransaction[]
   transactions                 Transaction[]
   syncJobs                     SyncJob[]
+  notificationRuns             NotificationRun[]
+  notificationDeliveries       NotificationDelivery[]
   groupsCreated                SplitGroup[]                  @relation("SplitGroupCreatedBy")
   groupMemberships             SplitGroupMember[]
   groupInvitationsSent         SplitGroupInvitation[]        @relation("SplitGroupInvitationInvitedBy")
@@ -558,4 +617,24 @@ enum SyncTrigger {
   CLIENT
   CRON
   SCRIPT
+}
+
+enum NotificationChannel {
+  WHATSAPP
+}
+
+enum NotificationRunStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELED
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
 }
