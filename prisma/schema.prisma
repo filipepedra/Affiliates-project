@@ -477,6 +477,17 @@ model NotificationDelivery {
   @@index([channel, status, createdAt])
 }
 
+model NotificationConsentEvent {
+  id         String                      @id @default(cuid())
+  userId      String
+  user        User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel     NotificationChannel
+  eventType   NotificationConsentEventType
+  source      NotificationContactSource
+  occurredAt  DateTime
+  createdAt   DateTime                    @default(now())
+}
+
 model User {
   id                           String                        @id @default(cuid())
   clerkId                      String                        @unique
@@ -487,6 +498,10 @@ model User {
   imageUrl                     String?
   imageUrlSyncedAt             DateTime?
   cpf                          String                        @unique
+  phone                        String?                       @unique
+  phoneSource                  NotificationContactSource?
+  whatsappOptIn                Boolean                       @default(false)
+  whatsappOptInAt              DateTime?
   accessLevel                  AccessLevel                   @default(USER)
   monthStartDay                Int                           @default(1)
   accounts                     Account[]
@@ -497,6 +512,7 @@ model User {
   syncJobs                     SyncJob[]
   notificationRuns             NotificationRun[]
   notificationDeliveries       NotificationDelivery[]
+  notificationConsentEvents    NotificationConsentEvent[]
   groupsCreated                SplitGroup[]                  @relation("SplitGroupCreatedBy")
   groupMemberships             SplitGroupMember[]
   groupInvitationsSent         SplitGroupInvitation[]        @relation("SplitGroupInvitationInvitedBy")
@@ -621,6 +637,16 @@ enum SyncTrigger {
 
 enum NotificationChannel {
   WHATSAPP
+}
+
+enum NotificationContactSource {
+  CLERK
+  USER_INPUT
+}
+
+enum NotificationConsentEventType {
+  OPT_IN
+  OPT_OUT
 }
 
 enum NotificationRunStatus {
