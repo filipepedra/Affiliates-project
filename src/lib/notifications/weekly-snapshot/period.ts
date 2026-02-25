@@ -21,14 +21,6 @@ function formatBrasiliaIso(date: Date): string {
   );
 }
 
-function formatWeekRefFromLocalDate(date: Date): string {
-  const year = String(date.getFullYear()).padStart(4, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
 function formatWeekRefFromUtcDate(date: Date): string {
   const year = String(date.getUTCFullYear()).padStart(4, "0");
   const month = String(date.getUTCMonth() + 1).padStart(2, "0");
@@ -114,6 +106,11 @@ export function shiftWeekRef(weekRef: string, weeksDelta: number): string {
 
   const { year, month, day } = parseCanonicalWeekRef(weekRef);
   const shiftedUtcDate = new Date(Date.UTC(year, month - 1, day + weeksDelta * 7));
+  const shiftedTime = shiftedUtcDate.getTime();
+
+  if (Number.isNaN(shiftedTime)) {
+    throw new RangeError("weeksDelta results in an invalid shifted weekRef");
+  }
 
   return formatWeekRefFromUtcDate(shiftedUtcDate);
 }
@@ -137,7 +134,12 @@ export function getLastCompleteWeeklyPeriod(
 
   lastCompleteWeekStartLocal.setDate(lastCompleteWeekStartLocal.getDate() - 7);
 
+  // Local getters here intentionally read the Brazil wall-clock fields after `toZonedTime`.
   return getWeeklyPeriodFromWeekRef(
-    formatWeekRefFromLocalDate(lastCompleteWeekStartLocal)
+    formatWeekRefFromParts({
+      year: lastCompleteWeekStartLocal.getFullYear(),
+      month: lastCompleteWeekStartLocal.getMonth() + 1,
+      day: lastCompleteWeekStartLocal.getDate(),
+    })
   );
 }

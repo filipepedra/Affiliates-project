@@ -40,6 +40,17 @@ describe("weekly snapshot period utilities", () => {
     expect(shiftWeekRef("2026-02-15", 1)).toBe("2026-02-22");
   });
 
+  it("shiftWeekRef handles cross-year boundaries", () => {
+    expect(shiftWeekRef("2025-12-28", 1)).toBe("2026-01-04");
+    expect(shiftWeekRef("2026-01-04", -1)).toBe("2025-12-28");
+  });
+
+  it("shiftWeekRef throws when the shifted result is outside the supported Date range", () => {
+    expect(() => shiftWeekRef("2026-02-15", Number.MAX_SAFE_INTEGER)).toThrow(
+      RangeError
+    );
+  });
+
   it("keeps month-boundary periods deterministic in Brasilia even with a different process TZ", () => {
     const previousTz = process.env.TZ;
 
