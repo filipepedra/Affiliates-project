@@ -6,7 +6,9 @@ import {
 
 describe("weekly snapshot period utilities", () => {
   it("returns last complete week from reference instant in Brasilia time", () => {
-    const period = getLastCompleteWeeklyPeriod(new Date("2026-02-26T15:00:00.000Z"));
+    const period = getLastCompleteWeeklyPeriod(
+      new Date("2026-02-26T15:00:00.000Z")
+    );
 
     expect(period).toEqual({
       kind: "calendar_week",

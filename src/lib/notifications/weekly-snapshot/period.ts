@@ -71,7 +71,15 @@ function buildWeeklyPeriodFromWeekRefParts(parts: {
   month: number;
   day: number;
 }): WeeklySnapshotPeriod {
-  const startLocal = new Date(parts.year, parts.month - 1, parts.day, 0, 0, 0, 0);
+  const startLocal = new Date(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    0,
+    0,
+    0,
+    0
+  );
   const endLocal = new Date(
     parts.year,
     parts.month - 1,
@@ -82,7 +90,10 @@ function buildWeeklyPeriodFromWeekRefParts(parts: {
     999
   );
 
-  const startInstant = fromZonedTime(startLocal, BRAZIL_NOTIFICATIONS_TIME_ZONE);
+  const startInstant = fromZonedTime(
+    startLocal,
+    BRAZIL_NOTIFICATIONS_TIME_ZONE
+  );
   const endInstant = fromZonedTime(endLocal, BRAZIL_NOTIFICATIONS_TIME_ZONE);
 
   return {
@@ -95,7 +106,9 @@ function buildWeeklyPeriodFromWeekRefParts(parts: {
   };
 }
 
-export function getWeeklyPeriodFromWeekRef(weekRef: string): WeeklySnapshotPeriod {
+export function getWeeklyPeriodFromWeekRef(
+  weekRef: string
+): WeeklySnapshotPeriod {
   return buildWeeklyPeriodFromWeekRefParts(parseCanonicalWeekRef(weekRef));
 }
 
@@ -105,7 +118,9 @@ export function shiftWeekRef(weekRef: string, weeksDelta: number): string {
   }
 
   const { year, month, day } = parseCanonicalWeekRef(weekRef);
-  const shiftedUtcDate = new Date(Date.UTC(year, month - 1, day + weeksDelta * 7));
+  const shiftedUtcDate = new Date(
+    Date.UTC(year, month - 1, day + weeksDelta * 7)
+  );
   const shiftedTime = shiftedUtcDate.getTime();
 
   if (Number.isNaN(shiftedTime)) {
@@ -120,7 +135,10 @@ export function getLastCompleteWeeklyPeriod(
 ): WeeklySnapshotPeriod {
   assertValidDate(referenceInstant, "referenceInstant");
 
-  const referenceLocal = toZonedTime(referenceInstant, BRAZIL_NOTIFICATIONS_TIME_ZONE);
+  const referenceLocal = toZonedTime(
+    referenceInstant,
+    BRAZIL_NOTIFICATIONS_TIME_ZONE
+  );
   const currentWeekStartLocal = new Date(
     referenceLocal.getFullYear(),
     referenceLocal.getMonth(),

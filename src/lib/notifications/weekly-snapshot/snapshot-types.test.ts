@@ -32,6 +32,8 @@ describe("WeeklySnapshot type compatibility", () => {
 
     expect(weeklySnapshot.period.weekRef).toBe("2026-02-15");
     expect(genericSnapshot.period.kind).toBe("calendar_week");
-    expect(genericSnapshot.period.startAt).toBe("2026-02-15T00:00:00.000-03:00");
+    expect(genericSnapshot.period.startAt).toBe(
+      "2026-02-15T00:00:00.000-03:00"
+    );
   });
 });
