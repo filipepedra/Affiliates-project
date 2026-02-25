@@ -6,6 +6,8 @@ This document describes the Prisma operational schema introduced in PR2 for the 
 
 This PR stores operational metadata only (status, timestamps, dedupe keys, retry counters, errors, and lightweight JSON metadata). It does not store notification content payloads, policy decisions, contact/consent records, or provider-specific sending integrations.
 
+Contact eligibility and WhatsApp consent persistence are introduced separately in PR3 (`notifications-contact-consent.md`) so operational delivery tracking (PR2) and user contact/consent state (PR3) can evolve independently.
+
 ## Diagram
 
 ```mermaid
@@ -29,7 +31,7 @@ flowchart TD
 
 - Runtime repositories/services/jobs using these tables
 - Notification policy selection or agent logic
-- Contact resolution and WhatsApp consent storage (planned for PR3)
+- Contact resolution and WhatsApp consent storage (implemented in PR3 persistence; runtime usage still future work)
 - Provider integrations and real message sending
 - Storage of snapshot/composed notification payloads
 
@@ -156,3 +158,13 @@ PR1 contract types may not be merged into this branch yet. To avoid blocking ope
 - `notificationType` is stored as `String` in PR2 (instead of a Prisma taxonomy enum)
 
 These fields are semantically aligned with the PR1 contracts and can be enumized later without changing the run/delivery table split.
+
+## Operational Reporting Across PR2 + PR3
+
+PR2 alone is not enough to answer notification eligibility questions. Operational reporting depends on combining PR2 run/delivery persistence with PR3 contact/consent persistence:
+
+- Can receive (eligible): `User.phone IS NOT NULL` and `User.whatsappOptIn = true`
+- Cannot receive (ineligible): missing phone and/or `whatsappOptIn = false`
+- Should receive but failed: requires PR2 `NotificationDelivery` status analysis (for example `FAILED` or `SKIPPED`)
+
+This separation is intentional: PR2 tracks what the notification system attempted, while PR3 tracks whether the user is contactable and opted in for WhatsApp.
