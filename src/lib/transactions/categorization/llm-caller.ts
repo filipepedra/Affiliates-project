@@ -67,10 +67,8 @@ const shouldLogStructuredPreview =
 const shouldWarnTimeoutMisconfiguration = process.env.NODE_ENV !== "production";
 let hasWarnedTimeoutMisconfiguration = false;
 
-const getStructuredPreviewLog = (response: string) =>
-  shouldLogStructuredPreview
-    ? `, preview="${buildResponsePreview(response)}"`
-    : "";
+const getStructuredPreview = (response: string) =>
+  shouldLogStructuredPreview ? buildResponsePreview(response) : undefined;
 
 const buildFingerprintSuffix = (response: string): string => {
   let hash = 2166136261;
@@ -290,10 +288,18 @@ export async function callLLM(
       const repeatedFingerprint =
         responseFingerprintSuffix === previousInvalidFingerprint;
       const responseLength = structuredResponse.length;
+      const structuredPreview = getStructuredPreview(structuredResponse);
 
       if (structuredResponse.trim().length === 0) {
         console.warn(
-          `⚠️ LLM Caller: Empty structured response for schema "${schemaName}" (attempt ${attempt}/${maxAttempts}, length=${responseLength}, fingerprint=${responseFingerprintSuffix})`
+          `⚠️ LLM Caller: Empty structured response for schema "${schemaName}"`,
+          {
+            attempt,
+            maxAttempts,
+            length: responseLength,
+            fingerprint: responseFingerprintSuffix,
+            ...(structuredPreview ? { preview: structuredPreview } : {}),
+          }
         );
 
         if (attempt === maxAttempts) {
@@ -321,7 +327,17 @@ export async function callLLM(
           const parseCandidateCount = parseResult.diagnostics.candidateCount;
           const parsedWithRepair = parseResult.diagnostics.parsedWithRepair;
           console.warn(
-            `⚠️ LLM Caller: Invalid JSON for schema "${schemaName}" (attempt ${attempt}/${maxAttempts}, length=${responseLength}, candidates=${parseCandidateCount}, repaired=${parsedWithRepair}, fingerprint=${responseFingerprintSuffix}${repeatedFingerprint ? ", repeatedFingerprint=true" : ""}${getStructuredPreviewLog(structuredResponse)})`
+            `⚠️ LLM Caller: Invalid JSON for schema "${schemaName}"`,
+            {
+              attempt,
+              maxAttempts,
+              length: responseLength,
+              candidates: parseCandidateCount,
+              repaired: parsedWithRepair,
+              fingerprint: responseFingerprintSuffix,
+              repeatedFingerprint,
+              ...(structuredPreview ? { preview: structuredPreview } : {}),
+            }
           );
 
           if (attempt === maxAttempts) {
@@ -353,7 +369,15 @@ export async function callLLM(
                 ? validationError.message
                 : String(validationError);
             console.warn(
-              `⚠️ LLM Caller: Schema validation failed for "${schemaName}" (attempt ${attempt}/${maxAttempts}, length=${responseLength}, fingerprint=${responseFingerprintSuffix}${repeatedFingerprint ? ", repeatedFingerprint=true" : ""}${getStructuredPreviewLog(structuredResponse)})`
+              `⚠️ LLM Caller: Schema validation failed for "${schemaName}"`,
+              {
+                attempt,
+                maxAttempts,
+                length: responseLength,
+                fingerprint: responseFingerprintSuffix,
+                repeatedFingerprint,
+                ...(structuredPreview ? { preview: structuredPreview } : {}),
+              }
             );
             console.error(
               "❌ LLM Caller: Schema validation error:",
