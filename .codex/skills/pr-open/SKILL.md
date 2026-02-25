@@ -56,7 +56,7 @@ The agent **must**:
    - If the user provided `<TITLE>`, use it.
    - If `<TITLE>` is missing, generate it from the current branch name:
      - Replace `-` and `_` with spaces
-     - Capitalize only the first letter of the final sentence
+     - Capitalize the first letter of the generated title
      - Use a portable transformation (macOS/Linux), for example:
        `title="$(printf '%s' "$branch" | tr '_-' '  ' | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"`
      - Do not use `sed 's/^./\U&/'` because BSD `sed` (macOS) may treat `\U` as a literal `U`.
