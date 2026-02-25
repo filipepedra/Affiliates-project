@@ -2,13 +2,13 @@
 name: pr-open
 description: Create or update a GitHub pull request from the current branch by summarizing changes since the base branch; use when the user asks to open or update a PR, generate a PR body, or publish a PR based on git diffs/commits.
 metadata:
-  short-description: (TITLE, ISSUE) Open a pull request with a changes summary
+  short-description: (TITLE optional, ISSUE) Open a pull request with a changes summary
 ---
 
 # Open Pull Request
 
 ## Expected input
-- <TITLE>: Title for the pull request.
+- <TITLE> (optional): Title for the pull request.
 - <ISSUE_NUMBER>: Issue to be linked to the pull request.
 
 ## Objective
@@ -52,7 +52,13 @@ The agent **must**:
    - If the remote branch does not exist, create it with:  
      `git push -u origin <current-branch>`
 
-2. If the user did not provide a pull request title or an issue number, ask for the missing field(s) before continuing.
+2. Resolve PR title and issue number:
+   - If the user provided `<TITLE>`, use it.
+   - If `<TITLE>` is missing, generate it from the current branch name:
+     - Replace `-` and `_` with spaces
+     - Capitalize only the first letter of the final sentence
+    - Example: `fix-teste-teller` -> `Fix teste teller`
+   - If `<ISSUE_NUMBER>` is missing, ask only for the missing issue number before continuing.
 
 3. Run:
    - `git fetch --all`
