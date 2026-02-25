@@ -1,6 +1,14 @@
 {
   "installCommand": "npm install",
   "buildCommand": "npm run vercel-build",
+  "git": {
+    "deploymentEnabled": {
+      "off-*": false
+    }
+  },
+  "github": {
+    "autoJobCancelation": true
+  },
   "functions": {
     "src/app/api/cron/sync-open-finance-manual/route.ts": {
       "maxDuration": 60
