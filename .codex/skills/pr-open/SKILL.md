@@ -57,7 +57,10 @@ The agent **must**:
    - If `<TITLE>` is missing, generate it from the current branch name:
      - Replace `-` and `_` with spaces
      - Capitalize only the first letter of the final sentence
-    - Example: `fix-teste-teller` -> `Fix teste teller`
+     - Use a portable transformation (macOS/Linux), for example:
+       `title="$(printf '%s' "$branch" | tr '_-' '  ' | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"`
+     - Do not use `sed 's/^./\U&/'` because BSD `sed` (macOS) may treat `\U` as a literal `U`.
+     - Example: `fix-teste-teller` -> `Fix teste teller`
    - If `<ISSUE_NUMBER>` is missing, ask only for the missing issue number before continuing.
 
 3. Run:
