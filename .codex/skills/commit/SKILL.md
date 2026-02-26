@@ -1,6 +1,6 @@
 ---
 name: commit
-description:  Create a git commit using Conventional Commits after reviewing staged changes and confirming the message with the user. Use when the user asks to commit.
+description:  Create a git commit using Conventional Commits after reviewing staged changes and using the generated message. Use when the user asks to commit.
 metadata:
   short-description: Commit changes
 ---
@@ -31,24 +31,17 @@ The agent must automatically:
    - Use a body only when needed (explain *what* and *why*)
    - Avoid vague or redundant wording.
 
-3. Confirm the commit message with the user:
-   Present the generated commit message and ask:  
-     **"Do you want to modify the commit message?"**
+3. Commit using the generated commit message.
 
-   **If the user says _no_:**  
-     - Commit using the generated message
-
-   **If the user says _yes_:**  
-     - Ask the user for the updated commit message  
-     - Commit using the user-provided message
-
-4. After the commit is created, ask explicitly:  
+4. After the commit is created:
+   - Show the commit hash and the commit message
+   - Ask explicitly:  
    **"Do you want to push this commit now?"**  
    - Push **only if the user explicitly agrees** (`git push`)
 
 ## Output Rules 
 - First: Prepare staging (stage all changes if none are staged).  
 - Then: Generate and show the commit message.  
-- Then: Ask if the user wants to modify it.  
-- Commit only after confirmation.  
+- Then: Commit using the generated message.  
+- Then: Show the commit hash and commit message.  
 - Push only after explicit approval.
