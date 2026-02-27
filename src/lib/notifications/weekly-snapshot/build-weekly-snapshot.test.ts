@@ -17,6 +17,7 @@ import {
   buildWeeklySnapshot,
   buildWeeklySnapshotFromFacts,
   getWeeklyPeriodFromWeekRef,
+  type WeeklySnapshotSplitInfo,
 } from "./index";
 
 const mockUnifiedFindMany = prisma.unifiedTransactions.findMany as jest.Mock;
@@ -104,8 +105,8 @@ function splitRow(input: {
 function buildFacts(args?: {
   currentWeekTransactions?: ReturnType<typeof tx>[];
   previousWeekTransactions?: ReturnType<typeof tx>[];
-  currentSplitsByTransactionId?: Record<string, unknown>;
-  previousSplitsByTransactionId?: Record<string, unknown>;
+  currentSplitsByTransactionId?: Record<string, WeeklySnapshotSplitInfo>;
+  previousSplitsByTransactionId?: Record<string, WeeklySnapshotSplitInfo>;
 }) {
   const period = getWeeklyPeriodFromWeekRef("2026-02-15");
   const generatedAt = new Date("2026-02-26T15:00:00.000Z");
@@ -115,17 +116,11 @@ function buildFacts(args?: {
     period,
     currentWeek: {
       transactions: args?.currentWeekTransactions ?? [],
-      splitsByTransactionId: (args?.currentSplitsByTransactionId ?? {}) as Record<
-        string,
-        never
-      >,
+      splitsByTransactionId: args?.currentSplitsByTransactionId ?? {},
     },
     previousWeek: {
       transactions: args?.previousWeekTransactions ?? [],
-      splitsByTransactionId: (args?.previousSplitsByTransactionId ?? {}) as Record<
-        string,
-        never
-      >,
+      splitsByTransactionId: args?.previousSplitsByTransactionId ?? {},
     },
     generatedAt,
   });
@@ -340,10 +335,22 @@ describe("buildWeeklySnapshotFromFacts", () => {
       ],
       currentSplitsByTransactionId: {
         "split-expense": {
+          id: "split-1",
+          groupId: "group-1",
+          groupName: "Casa",
+          groupIcon: null,
           userShareAmountCents: 2500,
           totalAmountCents: 10000,
           unifiedTransactionId: "split-expense",
+          transactionName: "Compra",
+          transactionDateTime: "2026-02-17T12:00:00.000Z",
+          transactionDate: "2026-02-17",
+          category: "Mercado",
+          creditDebitType: "DEBITO",
+          userShareBps: 2500,
           paidByCurrentUser: true,
+          paidByUserId: "user-1",
+          participants: [],
         },
       },
     });
@@ -386,10 +393,22 @@ describe("buildWeeklySnapshotFromFacts", () => {
       ],
       currentSplitsByTransactionId: {
         a: {
+          id: "split-a",
+          groupId: "group-1",
+          groupName: "Casa",
+          groupIcon: null,
           userShareAmountCents: 2500,
           totalAmountCents: 10000,
           unifiedTransactionId: "a",
+          transactionName: "Compra",
+          transactionDateTime: "2026-02-16T12:00:00.000Z",
+          transactionDate: "2026-02-16",
+          category: "Mercado",
+          creditDebitType: "DEBITO",
+          userShareBps: 2500,
           paidByCurrentUser: true,
+          paidByUserId: "user-1",
+          participants: [],
         },
       },
     });

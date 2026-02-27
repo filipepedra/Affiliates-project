@@ -11,4 +11,5 @@ export type { WeeklySnapshot, WeeklySnapshotPeriod } from "./snapshot-types";
 export type {
   BuildWeeklySnapshotFromFactsInput,
   BuildWeeklySnapshotInput,
+  WeeklySnapshotSplitInfo,
 } from "./build-weekly-snapshot";

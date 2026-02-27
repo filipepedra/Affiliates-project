@@ -36,6 +36,9 @@ type WeeklySnapshotFactsWindow = {
   >;
 };
 
+type WeeklySnapshotSplitInfo =
+  Parameters<typeof getEffectiveAmountForAggregation>[1];
+
 type ComparativeMetricConfig = {
   key: string;
   label: string;
@@ -231,10 +234,7 @@ function isTransactionWithinPeriod(
 
 function buildFactsWindow(
   allTransactions: SnapshotTxRow[],
-  splitsByTransactionId: Record<
-    string,
-    Parameters<typeof getEffectiveAmountForAggregation>[1]
-  >,
+  splitsByTransactionId: Record<string, WeeklySnapshotSplitInfo>,
   period: WeeklySnapshotPeriod
 ): WeeklySnapshotFactsWindow {
   const start = assertParsablePeriodDate(period.startAt, "startAt");
@@ -244,9 +244,10 @@ function buildFactsWindow(
     isTransactionWithinPeriod(tx, start, end)
   );
 
+  const transactionIdsInWindow = new Set(transactions.map(tx => tx.id));
   const windowSplitsByTransactionId = Object.fromEntries(
     Object.entries(splitsByTransactionId).filter(([txId]) =>
-      transactions.some(tx => tx.id === txId)
+      transactionIdsInWindow.has(txId)
     )
   );
 
@@ -496,4 +497,8 @@ export function buildWeeklySnapshotFromFacts({
   };
 }
 
-export type { BuildWeeklySnapshotInput, BuildWeeklySnapshotFromFactsInput };
+export type {
+  BuildWeeklySnapshotInput,
+  BuildWeeklySnapshotFromFactsInput,
+  WeeklySnapshotSplitInfo,
+};
