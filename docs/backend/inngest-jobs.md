@@ -279,15 +279,25 @@ Tune retries conservatively and monitor both success rate and event volume.
 ### How to Read Retry and Timeout Warning Logs
 
 - `LLM Caller: Invalid JSON ... (attempt X/Y)`  
-  Gemini returned output that `parseJsonResponse` could not parse as JSON.
+  Gemini returned output that structured ingestion could not parse as JSON after candidate extraction/repair attempts.
 
 - `LLM Caller: Schema validation failed ... (attempt X/Y)`  
-  JSON parsed, but does not satisfy the requested schema.
+  JSON parsed, but does not satisfy the requested schema. This is treated as `schema_invalid` and is terminal for that call (no structured retry loop).
+
+- `LLM Caller: Structured failure code=invalid_json|schema_invalid|empty_response|timeout|provider_error`  
+  Final structured failure taxonomy emitted by `callLLM` for retry/telemetry classification.
+
+- `fingerprint=...` and `repeatedFingerprint=true` in warnings  
+  Indicates repeated malformed payload shape between attempts. For `invalid_json` retries, `callLLM` appends a `[Structured output correction]` suffix to the original prompt on every retry; `repeatedFingerprint=true` adds an extra sentence emphasizing repeated invalid format.
 
 - `LLM Caller: CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS (...) is lower than CATEGORIZATION_HARD_TIMEOUT_MS (...)`  
   Structured total timeout is constraining each attempt. The total timeout becomes the effective cap and may cut retries earlier than expected.
 
 If warning frequency rises, review prompt/schema quality before increasing timeouts.
+
+### Structured Response Canonicalization
+
+When `callLLM` is used with `schemaName`, successful responses now return canonical JSON (`JSON.stringify(validatedObject)`) instead of the raw model text. This guarantees stable formatting for downstream parsing while preserving the same `Promise<string>` interface.
 
 ### Reading Detailed Chunk Failures
 

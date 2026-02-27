@@ -105,31 +105,115 @@ const isRetryableGeminiError = (error: unknown): boolean => {
   return false;
 };
 
-const extractGeminiText = (response: unknown): string | null => {
+type GeminiExtractionDiagnostics = {
+  rootKeys: string[];
+  attemptedPaths: string[];
+  candidateCount?: number;
+  partCount?: number;
+};
+
+const isNonEmptyText = (value: unknown): value is string =>
+  typeof value === "string" && value.trim().length > 0;
+
+const extractGeminiText = (
+  response: unknown
+): { text: string | null; diagnostics: GeminiExtractionDiagnostics } => {
+  const diagnostics: GeminiExtractionDiagnostics = {
+    rootKeys:
+      response && typeof response === "object" ? Object.keys(response) : [],
+    attemptedPaths: [],
+  };
+
   if (response instanceof GenerateContentResponse) {
-    return typeof response.text === "string" && response.text.trim().length > 0
-      ? response.text
-      : null;
+    diagnostics.attemptedPaths.push("GenerateContentResponse.text");
+    if (isNonEmptyText(response.text)) {
+      return { text: response.text, diagnostics };
+    }
   }
 
   if (!response || typeof response !== "object") {
-    return null;
+    diagnostics.attemptedPaths.push("root");
+    return { text: null, diagnostics };
   }
 
   const responseText = (response as { text?: unknown }).text;
-  if (typeof responseText === "string" && responseText.trim().length > 0) {
-    return responseText;
+  diagnostics.attemptedPaths.push("root.text");
+  if (isNonEmptyText(responseText)) {
+    return { text: responseText, diagnostics };
   }
 
   const nested = (response as { response?: unknown }).response;
   if (nested && typeof nested === "object") {
     const nestedText = (nested as { text?: unknown }).text;
-    if (typeof nestedText === "string" && nestedText.trim().length > 0) {
-      return nestedText;
+    diagnostics.attemptedPaths.push("root.response.text");
+    if (isNonEmptyText(nestedText)) {
+      return { text: nestedText, diagnostics };
     }
   }
 
-  return null;
+  const extractFromCandidates = (
+    container: unknown,
+    path: string
+  ): string | null => {
+    if (!container || typeof container !== "object") {
+      return null;
+    }
+
+    const candidates = (container as { candidates?: unknown }).candidates;
+    diagnostics.attemptedPaths.push(`${path}.candidates`);
+    if (!Array.isArray(candidates) || candidates.length === 0) {
+      return null;
+    }
+
+    diagnostics.candidateCount = candidates.length;
+    for (const candidate of candidates) {
+      if (!candidate || typeof candidate !== "object") {
+        continue;
+      }
+      const content = (candidate as { content?: unknown }).content;
+      if (!content || typeof content !== "object") {
+        continue;
+      }
+      const parts = (content as { parts?: unknown }).parts;
+      if (!Array.isArray(parts) || parts.length === 0) {
+        continue;
+      }
+
+      diagnostics.partCount = parts.length;
+      const text = parts
+        .map(part =>
+          part && typeof part === "object"
+            ? (part as { text?: unknown }).text
+            : null
+        )
+        .filter(isNonEmptyText)
+        .join("\n")
+        .trim();
+
+      if (text.length > 0) {
+        diagnostics.attemptedPaths.push(
+          `${path}.candidates[].content.parts[].text`
+        );
+        return text;
+      }
+    }
+
+    return null;
+  };
+
+  const rootCandidateText = extractFromCandidates(response, "root");
+  if (rootCandidateText) {
+    return { text: rootCandidateText, diagnostics };
+  }
+
+  if (nested) {
+    const nestedCandidateText = extractFromCandidates(nested, "root.response");
+    if (nestedCandidateText) {
+      return { text: nestedCandidateText, diagnostics };
+    }
+  }
+
+  return { text: null, diagnostics };
 };
 
 export async function generateGeminiText(
@@ -196,14 +280,11 @@ export async function generateGeminiText(
     throw new Error("Gemini API não retornou resposta");
   }
 
-  const text = extractGeminiText(response);
+  const extraction = extractGeminiText(response);
+  const text = extraction.text;
   if (!text) {
-    const responseKeys =
-      response && typeof response === "object" ? Object.keys(response) : [];
     throw new Error(
-      `Gemini API retornou resposta vazia ou inválida (keys=${responseKeys.join(
-        ","
-      )})`
+      `Gemini API retornou resposta vazia ou inválida (keys=${extraction.diagnostics.rootKeys.join(",")};paths=${extraction.diagnostics.attemptedPaths.join(">")};candidates=${extraction.diagnostics.candidateCount ?? 0};parts=${extraction.diagnostics.partCount ?? 0})`
     );
   }
 
