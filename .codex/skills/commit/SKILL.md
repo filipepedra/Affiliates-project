@@ -22,6 +22,7 @@ The agent must automatically:
 
 1. Detect all relevant changes:
    - Use `git diff --staged` to read all staged changes and determine what changed and the nature of each modification.
+   - If `git diff --staged` is empty, stop and report: **"No staged changes found; nothing to commit."**
 
 2. Create a commit message:
    - Types: `feat`, `fix`, `refactor`, `perf`, `chore`, `docs`, `test`, `ci`, `build`, `style`, `agents`
@@ -41,7 +42,9 @@ The agent must automatically:
 
 ## Output Rules 
 - First: Prepare staging (stage all changes if none are staged).  
-- Then: Generate and show the commit message.  
+- Then: Detect staged changes; if none exist, stop and report: **"No staged changes found; nothing to commit."**  
+- Then: Generate the commit message.  
 - Then: Commit using the generated message.  
 - Then: Show the commit hash and commit message.  
+- Then ask explicitly: **"Do you want to push this commit now?"**  
 - Push only after explicit approval.
