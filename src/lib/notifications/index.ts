@@ -16,6 +16,10 @@ export type {
   SnapshotMetric,
 } from "./contracts";
 export type {
+  ClerkPhoneCandidate,
+  ClerkPhoneCandidatesResult,
+  ClerkPhoneCandidateSource,
+  ClerkPhoneSourcePort,
   NotificationInsightGeneratorPort,
   NotificationInsightSelectorPort,
   NotificationPayloadRendererPort,
@@ -23,3 +27,17 @@ export type {
   NotificationsEngineRunResult,
   NotificationSnapshotBuilderPort,
 } from "./ports";
+export { normalizePhone, resolveUserPhone } from "./phone-resolver";
+export type {
+  NormalizePhoneResult,
+  PhoneResolutionConsentState,
+  PhoneResolutionDiagnostics,
+  PhoneResolutionReasonCode,
+  PhoneResolutionSource,
+  PhoneResolutionStatus,
+  ResolveUserPhoneDeps,
+  ResolveUserPhoneInput,
+  ResolveUserPhoneOptionalDeps,
+  ResolveUserPhoneOutput,
+  ResolveUserPhoneRequiredDeps,
+} from "./phone-resolver";

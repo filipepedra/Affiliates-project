@@ -40,6 +40,16 @@ Explainability is mandatory in `InsightCandidate` via reasoning summary plus evi
 
 Runtime validation schemas (for example `zod`) are deferred to future PRs and should be introduced at module boundaries, especially for LLM outputs and adapter entry/exit points (API/Inngest).
 
+## Phone Resolution Capability (PR298)
+
+`resolve-user-phone` is a headless notifications capability under `src/lib/notifications/phone-resolver`.
+
+- Input: `clerkUserId`, persisted fallback phone, and current opt-in fact.
+- Dependency boundary: reads Clerk through `ClerkPhoneSourcePort` (adapter), while normalization/selection stays in core.
+- Output: structured resolution (`phoneE164`, `status`, `source`, `reasons[]`, `consentState`) for downstream policy modules.
+
+This keeps eligibility decisions out of adapters. Adapters can enrich candidates, but final resolution behavior remains in reusable core logic.
+
 ## Consequences
 
 Short-term: more upfront design work and no user-visible notification delivery yet.

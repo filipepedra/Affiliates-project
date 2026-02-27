@@ -1,4 +1,8 @@
 export type {
+  ClerkPhoneCandidate,
+  ClerkPhoneCandidatesResult,
+  ClerkPhoneCandidateSource,
+  ClerkPhoneSourcePort,
   NotificationInsightGeneratorPort,
   NotificationInsightSelectorPort,
   NotificationPayloadRendererPort,
