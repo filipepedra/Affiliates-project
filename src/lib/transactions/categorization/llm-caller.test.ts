@@ -10,6 +10,7 @@ jest.mock("@/lib/ai/gemini-client", () => ({
 type StructuredErrorShape = Error & {
   structuredFailureCode?: string;
   structuredFailureDetails?: Record<string, unknown>;
+  retryable?: boolean;
 };
 
 describe("LLM caller", () => {
@@ -101,6 +102,7 @@ describe("LLM caller", () => {
         "Gemini response is not valid JSON"
       );
       expect(structuredError.structuredFailureCode).toBe("invalid_json");
+      expect(structuredError.retryable).toBe(true);
     }
   });
 
@@ -160,27 +162,23 @@ describe("LLM caller", () => {
         "Gemini response failed schema validation"
       );
       expect(structuredError.structuredFailureCode).toBe("schema_invalid");
+      expect(structuredError.retryable).toBe(false);
     }
   });
 
-  test("retries once when structured response fails schema validation", async () => {
-    const invalidPayload = { categoryName: "X" };
-    const validPayload = {
-      categoryName: "Compras",
-      confidence: 0.8,
-      reasons: ["ok"],
-    };
+  test("does not retry when structured response fails schema validation", async () => {
+    process.env.CATEGORIZATION_STRUCTURED_PARSE_RETRIES = "2";
+    mockGenerateGeminiText.mockResolvedValue(
+      JSON.stringify({ categoryName: "X" })
+    );
 
-    mockGenerateGeminiText
-      .mockResolvedValueOnce(JSON.stringify(invalidPayload))
-      .mockResolvedValueOnce(JSON.stringify(validPayload));
-
-    const result = await callLLM("prompt", {
-      schemaName: "classificationResult",
+    await expect(
+      callLLM("prompt", { schemaName: "classificationResult" })
+    ).rejects.toMatchObject({
+      structuredFailureCode: "schema_invalid",
+      retryable: false,
     });
-
-    expect(result).toBe(JSON.stringify(validPayload));
-    expect(mockGenerateGeminiText).toHaveBeenCalledTimes(2);
+    expect(mockGenerateGeminiText).toHaveBeenCalledTimes(1);
   });
 
   test("maps provider errors to provider_error structured code", async () => {
@@ -192,6 +190,7 @@ describe("LLM caller", () => {
     } catch (error) {
       const structuredError = error as StructuredErrorShape;
       expect(structuredError.structuredFailureCode).toBe("provider_error");
+      expect(structuredError.retryable).toBe(true);
     }
   });
 
@@ -216,11 +215,8 @@ describe("LLM caller", () => {
     jest.useFakeTimers();
     process.env.CATEGORIZATION_HARD_TIMEOUT_MS = "35000";
 
-    const validButInvalidForSchema = JSON.stringify({
-      categoryName: "OnlyOne",
-    });
     mockGenerateGeminiText
-      .mockResolvedValueOnce(validButInvalidForSchema)
+      .mockResolvedValueOnce("not-json")
       .mockImplementationOnce(() => new Promise(() => undefined));
 
     const promise = callLLM("prompt", {
@@ -266,6 +262,7 @@ describe("LLM caller", () => {
     } catch (error) {
       const structuredError = error as StructuredErrorShape;
       expect(structuredError.structuredFailureCode).toBe("empty_response");
+      expect(structuredError.retryable).toBe(true);
     }
   });
 });

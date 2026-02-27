@@ -25,7 +25,7 @@ describe("parseJsonResponse", () => {
 
   it("parses JSON with escaped quotes and backslashes", () => {
     const result = parseJsonResponse<{ message: string }>(
-      'Resposta: {"message": "Linha \\\\ \\\"escapada\\\"."} Fim.'
+      String.raw`Resposta: {"message": "Linha \\ \"escapada\"."} Fim.`
     );
     expect(result).toEqual({ message: 'Linha \\ "escapada".' });
   });
@@ -49,6 +49,12 @@ describe("parseJsonResponse", () => {
     );
 
     expect(result).toEqual({ note: "linha 1\nlinha 2" });
+  });
+
+  it("escapes carriage return, tab and other control chars inside JSON strings", () => {
+    const result = parseJsonResponse<{ key: string }>('{"key":"a\rb\tc\x01d"}');
+
+    expect(result).toEqual({ key: "a\rb\tc\x01d" });
   });
 
   it("parses second valid JSON candidate when first candidate is malformed", () => {

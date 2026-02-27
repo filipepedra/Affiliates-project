@@ -35,7 +35,6 @@ type StructuredFailureDetails = {
   parseCandidateCount?: number;
   parsedWithRepair?: boolean;
   repeatedFingerprint?: boolean;
-  validationMessage?: string;
 };
 
 type StructuredErrorMetadata = Error & {
@@ -108,14 +107,12 @@ const buildStructuredRetryPrompt = (
   code: StructuredFailureCode,
   repeatedFingerprint: boolean
 ) => {
-  if (code !== "invalid_json" && code !== "schema_invalid") {
+  if (code !== "invalid_json") {
     return prompt;
   }
 
   const baseInstruction =
-    code === "invalid_json"
-      ? "Retorne APENAS um JSON válido e parseável. Não inclua markdown, comentários ou texto fora do JSON."
-      : "Retorne APENAS JSON que siga exatamente o schema solicitado: preserve nomes dos campos e tipos esperados.";
+    "Retorne APENAS um JSON válido e parseável. Não inclua markdown, comentários ou texto fora do JSON.";
   const repeatedInstruction = repeatedFingerprint
     ? "A saída anterior repetiu o mesmo formato inválido. Corrija o formato antes de responder."
     : "Revise o formato antes de responder.";
@@ -364,10 +361,6 @@ export async function callLLM(
             const validatedResponse = zodSchema.parse(parsedResponse);
             return JSON.stringify(validatedResponse);
           } catch (validationError) {
-            const validationMessage =
-              validationError instanceof Error
-                ? validationError.message
-                : String(validationError);
             console.warn(
               `⚠️ LLM Caller: Schema validation failed for "${schemaName}"`,
               {
@@ -379,29 +372,29 @@ export async function callLLM(
                 ...(structuredPreview ? { preview: structuredPreview } : {}),
               }
             );
-            console.error(
-              "❌ LLM Caller: Schema validation error:",
-              validationMessage
-            );
-
-            if (attempt === maxAttempts) {
-              throw buildStructuredFailureError(
-                "schema_invalid",
-                "Gemini response failed schema validation",
-                {
-                  schemaName,
-                  attempt,
-                  maxAttempts,
-                  responseLength,
-                  responseFingerprintSuffix,
-                  repeatedFingerprint,
-                  validationMessage,
-                }
+            if (process.env.NODE_ENV !== "production") {
+              const validationMessage =
+                validationError instanceof Error
+                  ? validationError.message
+                  : String(validationError);
+              console.warn(
+                "⚠️ LLM Caller: Schema validation detail:",
+                validationMessage
               );
             }
 
-            previousInvalidFingerprint = responseFingerprintSuffix;
-            previousFailureCode = "schema_invalid";
+            throw buildStructuredFailureError(
+              "schema_invalid",
+              "Gemini response failed schema validation",
+              {
+                schemaName,
+                attempt,
+                maxAttempts,
+                responseLength,
+                responseFingerprintSuffix,
+                repeatedFingerprint,
+              }
+            );
           }
         }
       }
