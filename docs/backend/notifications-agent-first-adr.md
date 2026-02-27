@@ -40,6 +40,15 @@ Explainability is mandatory in `InsightCandidate` via reasoning summary plus evi
 
 Runtime validation schemas (for example `zod`) are deferred to future PRs and should be introduced at module boundaries, especially for LLM outputs and adapter entry/exit points (API/Inngest).
 
+## Candidate Generator Core (Issue #289)
+
+The headless candidate generation layer lives in `src/lib/notifications/candidates` and is deterministic-first for the MVP.
+
+- Canonical `notificationKind` for weekly flow is `weekly_summary`.
+- Candidate generation is orchestrated by a fixed-order registry (`generateInsightCandidates`) so adapters do not contain generation rules.
+- `weekly_summary` generator consumes only `NotificationSnapshot` aggregates and produces one `InsightCandidate` per run.
+- `InsightCandidate` includes `tags: string[]` for taxonomy/routing evolution while keeping explainability in `reasoningSummary` and `evidence`.
+
 ## Phone Resolution Capability (PR298)
 
 `resolve-user-phone` is a headless notifications capability under `src/lib/notifications/phone-resolver`.
