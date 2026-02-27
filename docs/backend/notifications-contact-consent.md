@@ -4,7 +4,7 @@
 
 This document describes the Prisma persistence introduced in PR3 for notification contact eligibility and WhatsApp consent state/history. It adds contact fields directly to `User` for the current effective phone and current WhatsApp opt-in state, plus an immutable `NotificationConsentEvent` audit table for consent changes. The schema is channel-aware (`NotificationChannel`) so future channels can reuse the same event model without changing the audit pattern.
 
-PR3 is intentionally schema-only: it does not implement phone normalization/validation, contact resolution, UI flows, delivery orchestration, or provider integrations. Runtime logic for normalization and input validation is deferred to PR298.
+PR3 is intentionally schema-only: it does not implement phone normalization/validation, contact resolution, UI flows, delivery orchestration, or provider integrations. Runtime phone resolution/normalization is now implemented in PR298 as a headless capability (`resolve-user-phone`) consumed by downstream policy work.
 
 ## Diagram
 
@@ -26,7 +26,7 @@ flowchart TD
 
 ### Out of scope (PR3)
 
-- Phone normalization and validation rules (including Brazil defaults like `+55`) (PR298)
+- Phone normalization and validation rules (including Brazil defaults like `+55`) (implemented in PR298)
 - Raw phone storage (`rawPhone`) or multi-phone support
 - Runtime contact resolver / eligibility policy services
 - API/UI flows to collect or update consent
@@ -108,11 +108,17 @@ PR3 provides the contact/consent primitives used by future eligibility logic. Co
 
 This represents a user who is currently ineligible for WhatsApp notifications.
 
-## Runtime Follow-up (PR298)
+## Runtime Follow-up (After PR298)
 
-PR298 should implement:
+PR298 now provides:
 
-- Phone normalization and validation
-- Privacy-safe logging for invalid/unsupported phone inputs
+- Headless phone resolver (`resolve-user-phone`) with source priority `Clerk -> fallback user input -> none`
+- E.164 normalization/validation using `libphonenumber-js` with default BR parsing when number has no country prefix
+- Structured resolution output (`status`, `source`, `reasons[]`, `consentState`) for policy consumers
+- Privacy-safe fallback/resolution logs and Sentry capture for unexpected Clerk adapter failures
+
+Still pending in downstream PRs (for example `#290`, `#299`, `#293`):
+
+- Final eligibility/policy decisions (dedupe/suppression/opt-in gating)
 - API/UI flows for fallback phone entry and consent capture
-- Event insertion and current-state updates for `NotificationConsentEvent` + `User.whatsappOptIn*` (including `whatsappOptInAt = NULL` on opt-out)
+- Delivery integration side-effects (provider send path)

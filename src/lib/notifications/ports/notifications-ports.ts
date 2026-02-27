@@ -48,3 +48,27 @@ export interface NotificationPayloadRendererPort {
 export interface NotificationsEnginePort {
   run(input: NotificationRunInput): MaybePromise<NotificationsEngineRunResult>;
 }
+
+export type ClerkPhoneCandidateSource =
+  | "public_metadata_whatsapp_phone"
+  | "public_metadata_phone"
+  | "unsafe_metadata_whatsapp_phone"
+  | "unsafe_metadata_phone"
+  | "primary_phone_number"
+  | "phone_numbers";
+
+export type ClerkPhoneCandidate = {
+  rawPhone: string;
+  source: ClerkPhoneCandidateSource;
+};
+
+export type ClerkPhoneCandidatesResult = {
+  status: "success" | "error";
+  candidates: ClerkPhoneCandidate[];
+};
+
+export interface ClerkPhoneSourcePort {
+  getPhoneCandidates(input: {
+    clerkUserId: string | null;
+  }): MaybePromise<ClerkPhoneCandidatesResult>;
+}
