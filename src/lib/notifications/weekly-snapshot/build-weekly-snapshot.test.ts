@@ -598,6 +598,42 @@ describe("buildWeeklySnapshotFromFacts", () => {
     expect(expenseBreakdown(snapshot, "largest_expense_category").items).toEqual([]);
     expect(metric(snapshot, "uncategorized_expenses").value).toBe(4000);
   });
+
+  it("uses brazilianAmount for FX transactions in expense totals", () => {
+    const { snapshot } = buildFacts({
+      currentWeekTransactions: [
+        tx({
+          id: "fx",
+          kind: "DEBITO",
+          amount: -20,
+          brazilianAmount: -80,
+          date: "2026-02-17T00:00:00.000Z",
+          category: "Viagem",
+        }),
+      ],
+    });
+
+    expect(metric(snapshot, "total_expenses").value).toBe(8000);
+    expect(
+      expenseBreakdown(snapshot, "expense_categories_all").items[0]
+    ).toMatchObject({ label: "Viagem", amount: 8000 });
+  });
+
+  it("uses brazilianAmount for FX transactions in income totals", () => {
+    const { snapshot } = buildFacts({
+      currentWeekTransactions: [
+        tx({
+          id: "fx-inc",
+          kind: "CREDITO",
+          amount: 50,
+          brazilianAmount: 250,
+          date: "2026-02-16T00:00:00.000Z",
+        }),
+      ],
+    });
+
+    expect(metric(snapshot, "total_income").value).toBe(25000);
+  });
 });
 
 describe("buildWeeklySnapshot loader", () => {
@@ -661,6 +697,52 @@ describe("buildWeeklySnapshot loader", () => {
 
     expect(metric(snapshot, "total_income").value).toBe(20000);
     expect(metric(snapshot, "total_expenses").value).toBe(2500);
+    expect(
+      expenseBreakdown(snapshot, "expense_categories_all_previous_week").items[0]
+    ).toMatchObject({ label: "Mercado", amount: 5000 });
+  });
+
+  it("does not leak a previous-week-only split into current-week totals", async () => {
+    const period = getWeeklyPeriodFromWeekRef("2026-02-15");
+
+    mockUnifiedFindMany.mockResolvedValue([
+      tx({
+        id: "prev-split-tx",
+        kind: "DEBITO",
+        amount: -200,
+        date: "2026-02-10T00:00:00.000Z",
+        category: "Mercado",
+      }),
+      tx({
+        id: "curr-exp",
+        kind: "DEBITO",
+        amount: -30,
+        date: "2026-02-17T00:00:00.000Z",
+        category: "Lazer",
+      }),
+    ]);
+    mockSplitFindMany.mockResolvedValue([
+      splitRow({
+        splitId: "split-prev",
+        transactionId: "prev-split-tx",
+        transactionAmount: -200,
+        transactionDate: "2026-02-10",
+        category: "Mercado",
+        participantUserId: "user-1",
+        userShareAmountCents: 5000,
+      }),
+    ]);
+
+    const snapshot = await buildWeeklySnapshot({ userId: "user-1", period });
+
+    // Current week should only contain the non-split expense
+    expect(metric(snapshot, "total_expenses").value).toBe(3000);
+    expect(
+      expenseBreakdown(snapshot, "expense_categories_all").items.map(i => i.label)
+    ).toEqual(["Lazer"]);
+
+    // Previous week should reflect the split-adjusted amount
+    expect(metric(snapshot, "total_expenses").previousValue).toBe(5000);
     expect(
       expenseBreakdown(snapshot, "expense_categories_all_previous_week").items[0]
     ).toMatchObject({ label: "Mercado", amount: 5000 });

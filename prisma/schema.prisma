@@ -377,6 +377,7 @@ model TransactionSplit {
   @@index([groupId])
   @@index([createdByUserId])
   @@index([voidedAt])
+  @@index([unifiedTransactionId])
 }
 
 model TransactionSplitParticipant {

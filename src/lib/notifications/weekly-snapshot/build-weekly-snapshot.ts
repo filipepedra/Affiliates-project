@@ -1,8 +1,9 @@
-import type { Prisma } from "@prisma/client";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import { prisma } from "@/lib/prisma";
+import type { DbUserSplit } from "@/lib/serializers/user-splits";
 import { transformDbSplits } from "@/lib/serializers/user-splits";
 import { getEffectiveAmountForAggregation } from "@/lib/split-view-utils";
+import type { UserSplitInfo } from "@/lib/api";
 import {
   getWeeklyPeriodFromWeekRef,
   shiftWeekRef,
@@ -30,14 +31,10 @@ type SnapshotTxRow = {
 
 type WeeklySnapshotFactsWindow = {
   transactions: SnapshotTxRow[];
-  splitsByTransactionId: Record<
-    string,
-    Parameters<typeof getEffectiveAmountForAggregation>[1]
-  >;
+  splitsByTransactionId: Record<string, UserSplitInfo>;
 };
 
-type WeeklySnapshotSplitInfo =
-  Parameters<typeof getEffectiveAmountForAggregation>[1];
+type WeeklySnapshotSplitInfo = UserSplitInfo;
 
 type ComparativeMetricConfig = {
   key: string;
@@ -59,7 +56,6 @@ type WindowTotals = {
   expenseCents: number;
   uncategorizedExpenseCents: number;
   categorizedExpenses: Map<string, CategoryAggregate>;
-  expenseTransactionCount: number;
 };
 
 type BuildWeeklySnapshotFromFactsInput = {
@@ -121,7 +117,6 @@ function aggregateWindow(window: WeeklySnapshotFactsWindow): WindowTotals {
   let incomeCents = 0;
   let expenseCents = 0;
   let uncategorizedExpenseCents = 0;
-  let expenseTransactionCount = 0;
 
   for (const tx of window.transactions) {
     if (tx.sameHolder || tx.isBillPayment || tx.isInvestment) {
@@ -154,7 +149,6 @@ function aggregateWindow(window: WeeklySnapshotFactsWindow): WindowTotals {
       continue;
     }
 
-    expenseTransactionCount += 1;
     expenseCents += normalizedExpenseCents;
 
     const categoryLabel = normalizeCategory(tx.category);
@@ -182,7 +176,6 @@ function aggregateWindow(window: WeeklySnapshotFactsWindow): WindowTotals {
     expenseCents,
     uncategorizedExpenseCents,
     categorizedExpenses,
-    expenseTransactionCount,
   };
 }
 
@@ -198,30 +191,6 @@ function sortCategoriesDesc(categories: Iterable<CategoryAggregate>): CategoryAg
   });
 }
 
-type LoaderSplitRow = Prisma.TransactionSplitGetPayload<{
-  include: {
-    group: { select: { id: true; name: true; icon: true } };
-    participants: {
-      include: {
-        user: { select: { id: true; name: true; email: true } };
-      };
-    };
-    unifiedTransaction: {
-      select: {
-        id: true;
-        userId: true;
-        transactionName: true;
-        amount: true;
-        brazilianAmount: true;
-        currency: true;
-        transactionDateTime: true;
-        transactionDate: true;
-        creditDebitType: true;
-        category: true;
-      };
-    };
-  };
-}>;
 
 function isTransactionWithinPeriod(
   tx: Pick<SnapshotTxRow, "transactionDate">,
@@ -298,7 +267,11 @@ export async function buildWeeklySnapshot({
             userId,
           },
         },
+        // Both checks are intentional: participants.some ensures the user was
+        // part of this specific split; group.members.some ensures the user is
+        // still an active member of the group (excludes stale/left groups).
         group: {
+          deletedAt: null,
           members: {
             some: {
               userId,
@@ -336,10 +309,11 @@ export async function buildWeeklySnapshot({
           select: {
             id: true,
             userId: true,
+            // transactionName and transactionDateTime are required by transformDbSplits
+            // but not consumed by the snapshot output
             transactionName: true,
             amount: true,
             brazilianAmount: true,
-            currency: true,
             transactionDateTime: true,
             transactionDate: true,
             creditDebitType: true,
@@ -350,15 +324,15 @@ export async function buildWeeklySnapshot({
     }),
   ]);
 
-  const transformedSplits = transformDbSplits(splitRows as LoaderSplitRow[], {
+  const transformedSplits = transformDbSplits(splitRows as DbUserSplit[], {
     userId,
     logPrefix: "[buildWeeklySnapshot]",
   });
 
-  const splitsByTransactionId = Object.fromEntries(
+  const splitsByTransactionId: Record<string, UserSplitInfo> = Object.fromEntries(
     transformedSplits.map(split => [
       split.unifiedTransactionId,
-      split as unknown as Parameters<typeof getEffectiveAmountForAggregation>[1],
+      split as UserSplitInfo,
     ])
   );
 
@@ -399,6 +373,10 @@ export function buildWeeklySnapshotFromFacts({
     previous.categorizedExpenses.values()
   );
   const currentCategorizedTotal = currentCategorizedSorted.reduce(
+    (sum, item) => sum + item.amountCents,
+    0
+  );
+  const previousCategorizedTotal = previousCategorizedSorted.reduce(
     (sum, item) => sum + item.amountCents,
     0
   );
@@ -488,7 +466,7 @@ export function buildWeeklySnapshotFromFacts({
           key: "expense_categories_all_previous_week",
           label: "All expense categories (previous week)",
           items: previousCategorizedSorted.map((item, index) =>
-            toBreakdownItem(item, previous.expenseCents - previous.uncategorizedExpenseCents, index + 1)
+            toBreakdownItem(item, previousCategorizedTotal, index + 1)
           ),
         },
       ],
