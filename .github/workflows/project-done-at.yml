@@ -1,0 +1,110 @@
+name: Project Done At
+
+on:
+  issues:
+    types: [closed, reopened]
+
+permissions:
+  contents: read
+  issues: read
+  projects: write
+
+jobs:
+  sync-done-at:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set or clear Done at field
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.PROJECTS_TOKEN != '' && secrets.PROJECTS_TOKEN || github.token }}
+          script: |
+            const projectId = "PVT_kwHOAOgs3s4BNFkq";
+            const doneAtFieldId = "PVTF_lAHOAOgs3s4BNFkqzg-ePzc";
+            const issueNodeId = context.payload.issue?.node_id;
+            const action = context.payload.action;
+
+            if (!issueNodeId) {
+              core.setFailed("Issue node_id not found in payload.");
+              return;
+            }
+
+            const itemQuery = `
+              query($projectId: ID!, $contentId: ID!) {
+                node(id: $projectId) {
+                  ... on ProjectV2 {
+                    itemByContent(contentId: $contentId) {
+                      id
+                    }
+                  }
+                }
+              }
+            `;
+
+            const itemRes = await github.graphql(itemQuery, {
+              projectId,
+              contentId: issueNodeId,
+            });
+
+            const itemId = itemRes?.node?.itemByContent?.id;
+
+            if (!itemId) {
+              core.info("Issue is not in the target project. Skipping.");
+              return;
+            }
+
+            if (action === "closed") {
+              const today = new Date().toISOString().slice(0, 10);
+
+              const setDoneAtMutation = `
+                mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $date: Date!) {
+                  updateProjectV2ItemFieldValue(
+                    input: {
+                      projectId: $projectId
+                      itemId: $itemId
+                      fieldId: $fieldId
+                      value: { date: $date }
+                    }
+                  ) {
+                    projectV2Item {
+                      id
+                    }
+                  }
+                }
+              `;
+
+              await github.graphql(setDoneAtMutation, {
+                projectId,
+                itemId,
+                fieldId: doneAtFieldId,
+                date: today,
+              });
+
+              core.info(`Done at set to ${today} for project item ${itemId}.`);
+              return;
+            }
+
+            if (action === "reopened") {
+              const clearDoneAtMutation = `
+                mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!) {
+                  clearProjectV2ItemFieldValue(
+                    input: {
+                      projectId: $projectId
+                      itemId: $itemId
+                      fieldId: $fieldId
+                    }
+                  ) {
+                    projectV2Item {
+                      id
+                    }
+                  }
+                }
+              `;
+
+              await github.graphql(clearDoneAtMutation, {
+                projectId,
+                itemId,
+                fieldId: doneAtFieldId,
+              });
+
+              core.info(`Done at cleared for project item ${itemId}.`);
+            }
