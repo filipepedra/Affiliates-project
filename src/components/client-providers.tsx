@@ -5,6 +5,7 @@ import { Toaster } from "./ui/toaster";
 import { ClerkProvider } from "@clerk/nextjs";
 import { ptBR } from "@clerk/localizations";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Agentation } from "agentation";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 import { BankSelectionProvider } from "@/contexts/BankSelectionContext";
@@ -12,6 +13,7 @@ import { PostHogProvider } from "./PostHogProvider";
 import { SyncJobProvider } from "@/contexts/sync-job-context";
 
 export function ClientProviders({ children }: { children: React.ReactNode }) {
+  const isDevelopment = process.env.NODE_ENV === "development";
   const localization = ptBR as unknown as ComponentProps<
     typeof ClerkProvider
   >["localization"];
@@ -41,6 +43,7 @@ export function ClientProviders({ children }: { children: React.ReactNode }) {
               <SyncJobProvider>
                 {children}
                 <Toaster />
+                {isDevelopment ? <Agentation /> : null}
               </SyncJobProvider>
             </ThemeProvider>
           </BankSelectionProvider>
