@@ -1,3 +1,5 @@
+import { createHash } from "crypto";
+import type { User } from "@clerk/backend";
 import * as Sentry from "@sentry/nextjs";
 import { clerkClient } from "@clerk/nextjs/server";
 import type {
@@ -5,15 +7,12 @@ import type {
   ClerkPhoneSourcePort,
 } from "@/lib/notifications/ports";
 
-type ClerkLikeUser = {
-  primaryPhoneNumber?: { phoneNumber?: string | null } | null;
-  phoneNumbers?: Array<{ phoneNumber?: string | null }> | null;
-  publicMetadata?: Record<string, unknown> | null;
-  unsafeMetadata?: Record<string, unknown> | null;
-};
-
 function asStringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
+
+function hashUserIdentifier(value: string): string {
+  return createHash("sha256").update(value).digest("hex").slice(0, 16);
 }
 
 function pushCandidate(
@@ -41,9 +40,7 @@ export const clerkPhoneSource: ClerkPhoneSourcePort = {
     }
 
     try {
-      const clerkUser = (await clerkClient.users.getUser(clerkUserId)) as
-        | ClerkLikeUser
-        | undefined;
+      const clerkUser: User = await clerkClient.users.getUser(clerkUserId);
 
       const candidates: ClerkPhoneCandidatesResult["candidates"] = [];
       const seenValues = new Set<string>();
@@ -63,18 +60,6 @@ export const clerkPhoneSource: ClerkPhoneSourcePort = {
       pushCandidate(
         candidates,
         seenValues,
-        asStringOrNull(clerkUser?.unsafeMetadata?.whatsappPhone),
-        "unsafe_metadata_whatsapp_phone"
-      );
-      pushCandidate(
-        candidates,
-        seenValues,
-        asStringOrNull(clerkUser?.unsafeMetadata?.phone),
-        "unsafe_metadata_phone"
-      );
-      pushCandidate(
-        candidates,
-        seenValues,
         asStringOrNull(clerkUser?.primaryPhoneNumber?.phoneNumber),
         "primary_phone_number"
       );
@@ -83,12 +68,13 @@ export const clerkPhoneSource: ClerkPhoneSourcePort = {
         const parsed = asStringOrNull(phoneNumber.phoneNumber);
         if (parsed) {
           pushCandidate(candidates, seenValues, parsed, "phone_numbers");
-          break;
         }
       }
 
       return { status: "success", candidates };
     } catch (error) {
+      const clerkUserIdHash = hashUserIdentifier(clerkUserId);
+
       Sentry.captureException(error, {
         tags: {
           domain: "notifications",
@@ -96,7 +82,7 @@ export const clerkPhoneSource: ClerkPhoneSourcePort = {
           adapter: "clerk_phone_source",
         },
         extra: {
-          clerkUserId,
+          clerkUserIdHash,
         },
       });
 

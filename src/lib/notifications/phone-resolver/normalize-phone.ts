@@ -1,4 +1,4 @@
-import { parsePhoneNumberFromString } from "libphonenumber-js";
+import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 import type { NormalizePhoneResult } from "./types";
 
 export function normalizePhone(raw: string | null): NormalizePhoneResult {

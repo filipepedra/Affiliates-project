@@ -50,6 +50,15 @@ export type ResolveUserPhoneDeps = {
   normalizePhone: (raw: string | null) => NormalizePhoneResult;
 };
 
+export type ResolveUserPhoneRequiredDeps = Pick<
+  ResolveUserPhoneDeps,
+  "clerkPhoneSource"
+>;
+
+export type ResolveUserPhoneOptionalDeps = Partial<
+  Omit<ResolveUserPhoneDeps, "clerkPhoneSource">
+>;
+
 export type ResolveUserPhoneOutput = {
   phoneE164: string | null;
   source: PhoneResolutionSource;

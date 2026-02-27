@@ -19,6 +19,15 @@ describe("clerk-phone-source", () => {
     jest.clearAllMocks();
   });
 
+  it("returns empty candidates without calling Clerk when clerkUserId is null", async () => {
+    const result = await clerkPhoneSource.getPhoneCandidates({
+      clerkUserId: null,
+    });
+
+    expect(result).toEqual({ status: "success", candidates: [] });
+    expect(clerkClient.users.getUser).not.toHaveBeenCalled();
+  });
+
   it("reads publicMetadata.whatsappPhone first", async () => {
     (clerkClient.users.getUser as jest.Mock).mockResolvedValue({
       publicMetadata: {
@@ -73,6 +82,31 @@ describe("clerk-phone-source", () => {
     expect(result).toEqual({ status: "success", candidates: [] });
   });
 
+  it("includes all non-empty phoneNumbers candidates", async () => {
+    (clerkClient.users.getUser as jest.Mock).mockResolvedValue({
+      publicMetadata: {},
+      unsafeMetadata: {},
+      primaryPhoneNumber: null,
+      phoneNumbers: [
+        { phoneNumber: "+5511911111111" },
+        { phoneNumber: "" },
+        { phoneNumber: "+5511922222222" },
+      ],
+    });
+
+    const result = await clerkPhoneSource.getPhoneCandidates({
+      clerkUserId: "clerk_5",
+    });
+
+    expect(result).toEqual({
+      status: "success",
+      candidates: [
+        { rawPhone: "+5511911111111", source: "phone_numbers" },
+        { rawPhone: "+5511922222222", source: "phone_numbers" },
+      ],
+    });
+  });
+
   it("returns controlled error result and captures Sentry on Clerk SDK failure", async () => {
     (clerkClient.users.getUser as jest.Mock).mockRejectedValue(
       new Error("Clerk timeout")
@@ -84,5 +118,17 @@ describe("clerk-phone-source", () => {
 
     expect(result).toEqual({ status: "error", candidates: [] });
     expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          clerkUserIdHash: expect.any(String),
+        }),
+      })
+    );
+    expect(
+      (Sentry.captureException as jest.Mock).mock.calls[0][1]?.extra
+        ?.clerkUserIdHash
+    ).not.toBe("clerk_4");
   });
 });

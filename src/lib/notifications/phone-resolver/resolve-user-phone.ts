@@ -1,7 +1,9 @@
 import type {
   ResolveUserPhoneDeps,
   ResolveUserPhoneInput,
+  ResolveUserPhoneOptionalDeps,
   ResolveUserPhoneOutput,
+  ResolveUserPhoneRequiredDeps,
 } from "./types";
 import { normalizePhone as defaultNormalizePhone } from "./normalize-phone";
 
@@ -31,13 +33,9 @@ function logResolution(result: ResolveUserPhoneOutput, userId: string) {
 
 export async function resolveUserPhone(
   input: ResolveUserPhoneInput,
-  deps: Partial<ResolveUserPhoneDeps>
+  deps: ResolveUserPhoneRequiredDeps & ResolveUserPhoneOptionalDeps
 ): Promise<ResolveUserPhoneOutput> {
   const normalizePhone = deps.normalizePhone ?? defaultNormalizePhone;
-
-  if (!deps.clerkPhoneSource) {
-    throw new Error("resolveUserPhone requires clerkPhoneSource");
-  }
 
   const reasons: ResolveUserPhoneOutput["reasons"] = [];
   const consentState = getConsentState(input.whatsappOptIn);
@@ -52,34 +50,36 @@ export async function resolveUserPhone(
     clerkUserId: input.clerkUserId,
   });
 
-  const clerkCandidate = clerkResult.candidates[0]?.rawPhone ?? null;
+  const hasClerkCandidate = clerkResult.candidates.length > 0;
   const fallbackCandidate = input.fallbackUserPhone;
 
   let attemptedFallback = false;
 
-  if (clerkCandidate) {
+  if (hasClerkCandidate) {
     reasons.push("CLERK_PHONE_PRESENT");
 
-    const clerkNormalized = normalizePhone(clerkCandidate);
-    if (clerkNormalized.status === "normalized") {
-      reasons.push("PHONE_RESOLVED_FROM_CLERK");
+    for (const candidate of clerkResult.candidates) {
+      const clerkNormalized = normalizePhone(candidate.rawPhone);
+      if (clerkNormalized.status === "normalized") {
+        reasons.push("PHONE_RESOLVED_FROM_CLERK");
 
-      const output: ResolveUserPhoneOutput = {
-        phoneE164: clerkNormalized.phoneE164,
-        source: "clerk",
-        status: "resolved",
-        reasons,
-        consentState,
-        diagnostics: {
-          clerkLookupStatus: clerkResult.status,
-          hasClerkCandidate: true,
-          hasFallbackCandidate: Boolean(fallbackCandidate),
-          attemptedFallback,
-        },
-      };
+        const output: ResolveUserPhoneOutput = {
+          phoneE164: clerkNormalized.phoneE164,
+          source: "clerk",
+          status: "resolved",
+          reasons,
+          consentState,
+          diagnostics: {
+            clerkLookupStatus: clerkResult.status,
+            hasClerkCandidate: true,
+            hasFallbackCandidate: Boolean(fallbackCandidate),
+            attemptedFallback,
+          },
+        };
 
-      logResolution(output, input.userId);
-      return output;
+        logResolution(output, input.userId);
+        return output;
+      }
     }
 
     reasons.push("CLERK_PHONE_INVALID");
@@ -87,12 +87,6 @@ export async function resolveUserPhone(
   } else {
     reasons.push("CLERK_PHONE_MISSING");
     attemptedFallback = true;
-  }
-
-  if (clerkResult.status === "error") {
-    console.warn("CLERK_READ_FAILED_FALLBACK_USED", {
-      userId: input.userId,
-    });
   }
 
   if (fallbackCandidate) {
@@ -110,7 +104,7 @@ export async function resolveUserPhone(
         consentState,
         diagnostics: {
           clerkLookupStatus: clerkResult.status,
-          hasClerkCandidate: Boolean(clerkCandidate),
+          hasClerkCandidate,
           hasFallbackCandidate: true,
           attemptedFallback,
         },
@@ -130,7 +124,7 @@ export async function resolveUserPhone(
       consentState,
       diagnostics: {
         clerkLookupStatus: clerkResult.status,
-        hasClerkCandidate: Boolean(clerkCandidate),
+        hasClerkCandidate,
         hasFallbackCandidate: true,
         attemptedFallback,
       },
@@ -142,7 +136,7 @@ export async function resolveUserPhone(
 
   reasons.push("USER_PHONE_MISSING");
 
-  const finalStatus = clerkCandidate ? "invalid" : "unresolved";
+  const finalStatus = hasClerkCandidate ? "invalid" : "unresolved";
 
   const output: ResolveUserPhoneOutput = {
     phoneE164: null,
@@ -152,7 +146,7 @@ export async function resolveUserPhone(
     consentState,
     diagnostics: {
       clerkLookupStatus: clerkResult.status,
-      hasClerkCandidate: Boolean(clerkCandidate),
+      hasClerkCandidate,
       hasFallbackCandidate: false,
       attemptedFallback,
     },

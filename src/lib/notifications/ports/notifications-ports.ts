@@ -52,8 +52,6 @@ export interface NotificationsEnginePort {
 export type ClerkPhoneCandidateSource =
   | "public_metadata_whatsapp_phone"
   | "public_metadata_phone"
-  | "unsafe_metadata_whatsapp_phone"
-  | "unsafe_metadata_phone"
   | "primary_phone_number"
   | "phone_numbers";
 

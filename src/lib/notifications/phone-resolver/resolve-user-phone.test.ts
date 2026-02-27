@@ -96,6 +96,27 @@ describe("resolve-user-phone", () => {
     expect(result.reasons).toContain("PHONE_RESOLVED_FROM_USER_INPUT");
   });
 
+  it("resolves from Clerk when first candidate is invalid but a later candidate is valid", async () => {
+    const result = await resolveUserPhone(
+      createInput({ fallbackUserPhone: "fallback-valid" }),
+      createDeps({
+        clerkResult: {
+          status: "success",
+          candidates: [
+            { rawPhone: "clerk-invalid", source: "public_metadata_phone" },
+            { rawPhone: "clerk-valid", source: "phone_numbers" },
+          ],
+        },
+      })
+    );
+
+    expect(result.status).toBe("resolved");
+    expect(result.source).toBe("clerk");
+    expect(result.phoneE164).toBe("+5511999999999");
+    expect(result.reasons).toContain("PHONE_RESOLVED_FROM_CLERK");
+    expect(result.reasons).not.toContain("CLERK_PHONE_INVALID");
+  });
+
   it("resolves with fallback when Clerk has no candidate", async () => {
     const result = await resolveUserPhone(
       createInput({ fallbackUserPhone: "fallback-valid" }),

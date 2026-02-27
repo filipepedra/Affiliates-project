@@ -37,5 +37,7 @@ export type {
   PhoneResolutionStatus,
   ResolveUserPhoneDeps,
   ResolveUserPhoneInput,
+  ResolveUserPhoneOptionalDeps,
   ResolveUserPhoneOutput,
+  ResolveUserPhoneRequiredDeps,
 } from "./phone-resolver";
