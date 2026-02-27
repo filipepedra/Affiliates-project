@@ -1,5 +1,4 @@
 import type {
-  ResolveUserPhoneDeps,
   ResolveUserPhoneInput,
   ResolveUserPhoneOptionalDeps,
   ResolveUserPhoneOutput,
