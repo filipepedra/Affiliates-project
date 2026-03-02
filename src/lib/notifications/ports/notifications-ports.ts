@@ -70,3 +70,24 @@ export interface ClerkPhoneSourcePort {
     clerkUserId: string | null;
   }): MaybePromise<ClerkPhoneCandidatesResult>;
 }
+
+export type FindWeeklyDigestWhatsAppHistoryParams = {
+  userId: string;
+  periodKey: string;
+  periodStartAt: string;
+  periodEndAt: string;
+};
+
+export type WeeklyDigestWhatsAppHistory = {
+  exactPeriodDeliveryExists: boolean;
+  exactPeriodDeliveryId: string | null;
+  exactPeriodRunId: string | null;
+  recentEquivalentDeliveryExists: boolean;
+  recentEquivalentDeliveryId: string | null;
+};
+
+export interface NotificationPolicyHistoryPort {
+  findWeeklyDigestWhatsAppHistory(
+    params: FindWeeklyDigestWhatsAppHistoryParams
+  ): MaybePromise<WeeklyDigestWhatsAppHistory>;
+}

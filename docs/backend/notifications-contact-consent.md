@@ -4,7 +4,7 @@
 
 This document describes the Prisma persistence introduced in PR3 for notification contact eligibility and WhatsApp consent state/history. It adds contact fields directly to `User` for the current effective phone and current WhatsApp opt-in state, plus an immutable `NotificationConsentEvent` audit table for consent changes. The schema is channel-aware (`NotificationChannel`) so future channels can reuse the same event model without changing the audit pattern.
 
-PR3 is intentionally schema-only: it does not implement phone normalization/validation, contact resolution, UI flows, delivery orchestration, or provider integrations. Runtime phone resolution/normalization is now implemented in PR298 as a headless capability (`resolve-user-phone`) consumed by downstream policy work.
+PR3 is intentionally schema-only: it does not implement phone normalization/validation, contact resolution, UI flows, delivery orchestration, or provider integrations. Runtime phone resolution/normalization is now implemented in PR298 as a headless capability (`resolve-user-phone`) consumed by downstream policy work, including the `weekly_digest` WhatsApp eligibility checks in PR290.
 
 ## Diagram
 
@@ -117,8 +117,13 @@ PR298 now provides:
 - Structured resolution output (`status`, `source`, `reasons[]`, `consentState`) for policy consumers
 - Privacy-safe fallback/resolution logs and Sentry capture for unexpected Clerk adapter failures
 
-Still pending in downstream PRs (for example `#290`, `#299`, `#293`):
+PR290 now adds the first downstream policy consumer:
 
-- Final eligibility/policy decisions (dedupe/suppression/opt-in gating)
+- `weekly_digest` WhatsApp eligibility reads `resolve-user-phone` output directly
+- Snapshot sufficiency requires both `income.status` and `expenses.status` to be `available`
+- Read-only dedupe/suppression checks use `NotificationDelivery` history (`QUEUED` / `SENT`) as the blocking source of truth
+
+Still pending in downstream PRs (for example `#299`, `#293`):
+
 - API/UI flows for fallback phone entry and consent capture
 - Delivery integration side-effects (provider send path)

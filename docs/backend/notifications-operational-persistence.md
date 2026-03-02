@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes the Prisma operational schema introduced in PR2 for the notifications feature. It adds durable execution and delivery tracking with two models: `NotificationRun` (per-user run lifecycle) and `NotificationDelivery` (per-run/per-channel delivery lifecycle). The design is intentionally headless and reusable for future agent-driven notification families, while supporting the MVP weekly summary immediately.
+This document describes the Prisma operational schema introduced in PR2 for the notifications feature. It adds durable execution and delivery tracking with two models: `NotificationRun` (per-user run lifecycle) and `NotificationDelivery` (per-run/per-channel delivery lifecycle). The design is intentionally headless and reusable for future agent-driven notification families, while supporting the MVP notification flow immediately.
 
 This PR stores operational metadata only (status, timestamps, dedupe keys, retry counters, errors, and lightweight JSON metadata). It does not store notification content payloads, policy decisions, contact/consent records, or provider-specific sending integrations.
 
@@ -138,6 +138,12 @@ This supports:
 - Future policy flexibility (run dedupe and delivery dedupe can evolve independently)
 
 The schema stores dedupe keys but does not generate them. Key generation logic is a runtime concern for future PRs.
+
+PR290 now uses `NotificationDelivery` as the runtime source of truth for `weekly_digest` WhatsApp suppression:
+
+- Exact-period dedupe blocks when the same user/channel/notification family has a `QUEUED` or `SENT` delivery with the same `periodKey`
+- Same-window equivalent suppression blocks when a `QUEUED` or `SENT` delivery exists inside the active period window, even if the persisted `periodKey` differs
+- `PENDING`, `FAILED`, and `SKIPPED` rows do not suppress future sends
 
 ## Retry Model (PR2)
 
