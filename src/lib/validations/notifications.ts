@@ -20,7 +20,9 @@ export const updateNotificationSettingsSchema = z.object({
   }),
 });
 
-export function normalizeNullablePhoneInput(value: string | null): string | null {
+export function normalizeNullablePhoneInput(
+  value: string | null
+): string | null {
   if (value === null) {
     return null;
   }

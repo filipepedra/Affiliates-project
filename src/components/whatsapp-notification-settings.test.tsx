@@ -2,10 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WhatsAppNotificationSettings } from "./whatsapp-notification-settings";
-import {
-  getNotificationSettings,
-  updateNotificationSettings,
-} from "@/lib/api";
+import { getNotificationSettings, updateNotificationSettings } from "@/lib/api";
 import { toast } from "sonner";
 
 jest.mock("@/lib/api", () => ({
@@ -20,9 +17,10 @@ jest.mock("sonner", () => ({
   },
 }));
 
-const mockedGetNotificationSettings = getNotificationSettings as jest.MockedFunction<
-  typeof getNotificationSettings
->;
+const mockedGetNotificationSettings =
+  getNotificationSettings as jest.MockedFunction<
+    typeof getNotificationSettings
+  >;
 const mockedUpdateNotificationSettings =
   updateNotificationSettings as jest.MockedFunction<
     typeof updateNotificationSettings
@@ -155,7 +153,9 @@ describe("WhatsAppNotificationSettings", () => {
     )) as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar configuracao" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar configuracao" })
+    );
 
     await waitFor(() => {
       expect(mockedUpdateNotificationSettings).toHaveBeenCalled();
@@ -181,7 +181,9 @@ describe("WhatsAppNotificationSettings", () => {
     });
 
     fireEvent.click(checkbox);
-    fireEvent.click(screen.getByRole("button", { name: "Salvar configuracao" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar configuracao" })
+    );
 
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith(
@@ -203,7 +205,9 @@ describe("WhatsAppNotificationSettings", () => {
     )) as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: "123" } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar configuracao" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar configuracao" })
+    );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Digite um celular valido."

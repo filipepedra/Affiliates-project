@@ -123,11 +123,7 @@ beforeEach(() => {
   forceConflictOnUpdate = false;
 
   mockedPrisma.user.findUnique.mockImplementation(
-    async ({
-      where,
-    }: {
-      where: { clerkId?: string; id?: string };
-    }) => {
+    async ({ where }: { where: { clerkId?: string; id?: string } }) => {
       if (where.clerkId) {
         return usersByClerkId[where.clerkId] ?? null;
       }

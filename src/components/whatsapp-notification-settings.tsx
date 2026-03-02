@@ -2,10 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  getNotificationSettings,
-  updateNotificationSettings,
-} from "@/lib/api";
+import { getNotificationSettings, updateNotificationSettings } from "@/lib/api";
 import type { SerializedNotificationSettings } from "@/lib/serializers";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -96,13 +93,18 @@ export function WhatsAppNotificationSettings() {
     setFieldError(null);
 
     saveMutation.mutate({
-      fallbackPhone: trimmedFallbackPhone.length > 0 ? trimmedFallbackPhone : null,
+      fallbackPhone:
+        trimmedFallbackPhone.length > 0 ? trimmedFallbackPhone : null,
       whatsappOptIn,
     });
   };
 
   if (settingsQuery.isLoading && !settingsQuery.data) {
-    return <div className="pb-9 pt-2 text-sm text-muted-foreground">Carregando...</div>;
+    return (
+      <div className="pb-9 pt-2 text-sm text-muted-foreground">
+        Carregando...
+      </div>
+    );
   }
 
   if (settingsQuery.isError || !settingsQuery.data) {
@@ -126,7 +128,8 @@ export function WhatsAppNotificationSettings() {
         <div className="space-y-1">
           <p className="text-sm font-medium">Celular ativo</p>
           <p className="text-sm text-muted-foreground">
-            {settingsQuery.data.effectivePhone.display ?? "Nenhum celular valido"}
+            {settingsQuery.data.effectivePhone.display ??
+              "Nenhum celular valido"}
           </p>
         </div>
 

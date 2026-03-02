@@ -25,12 +25,10 @@ const UNAUTHORIZED_MESSAGE = "Nao autorizado";
 const USER_NOT_FOUND_MESSAGE = "Usuario nao encontrado";
 const INVALID_REQUEST_MESSAGE = "Dados invalidos.";
 
-function getPersistedFallbackPhone(
-  user: {
-    phone: string | null;
-    phoneSource: NotificationContactSource | null;
-  }
-) {
+function getPersistedFallbackPhone(user: {
+  phone: string | null;
+  phoneSource: NotificationContactSource | null;
+}) {
   return user.phoneSource === NotificationContactSource.USER_INPUT
     ? user.phone
     : null;
@@ -156,7 +154,8 @@ export async function PATCH(request: Request) {
     );
 
     const now = new Date();
-    const optInChanged = user.whatsappOptIn !== validationResult.data.whatsappOptIn;
+    const optInChanged =
+      user.whatsappOptIn !== validationResult.data.whatsappOptIn;
 
     const updatedUser = await prisma.$transaction(async tx => {
       const savedUser = await tx.user.update({
@@ -191,8 +190,8 @@ export async function PATCH(request: Request) {
               ? NotificationConsentEventType.OPT_IN
               : NotificationConsentEventType.OPT_OUT,
             source: validationResult.data.whatsappOptIn
-              ? nextState.nextEffectivePhoneSource ??
-                NotificationContactSource.USER_INPUT
+              ? (nextState.nextEffectivePhoneSource ??
+                NotificationContactSource.USER_INPUT)
               : currentResolution.source === "clerk"
                 ? NotificationContactSource.CLERK
                 : NotificationContactSource.USER_INPUT,
