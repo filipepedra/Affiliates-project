@@ -4,7 +4,7 @@
 
 This document describes the Prisma persistence introduced in PR3 for notification contact eligibility and WhatsApp consent state/history. It adds contact fields directly to `User` for the current effective phone and current WhatsApp opt-in state, plus an immutable `NotificationConsentEvent` audit table for consent changes. The schema is channel-aware (`NotificationChannel`) so future channels can reuse the same event model without changing the audit pattern.
 
-PR3 is intentionally schema-only: it does not implement phone normalization/validation, contact resolution, UI flows, delivery orchestration, or provider integrations. Runtime phone resolution/normalization is now implemented in PR298 as a headless capability (`resolve-user-phone`) consumed by downstream policy work.
+PR3 is intentionally schema-only: it does not implement phone normalization/validation, contact resolution, UI flows, delivery orchestration, or provider integrations. Runtime phone resolution/normalization is now implemented in PR298 as a headless capability (`resolve-user-phone`) consumed by downstream policy work. PR299 adds the first dedicated app flow for notification settings, but it still keeps the persistence model and adapter boundaries defined here.
 
 ## Diagram
 
@@ -117,8 +117,35 @@ PR298 now provides:
 - Structured resolution output (`status`, `source`, `reasons[]`, `consentState`) for policy consumers
 - Privacy-safe fallback/resolution logs and Sentry capture for unexpected Clerk adapter failures
 
-Still pending in downstream PRs (for example `#290`, `#299`, `#293`):
+Still pending in downstream PRs (for example `#290`, `#293`):
 
-- Final eligibility/policy decisions (dedupe/suppression/opt-in gating)
-- API/UI flows for fallback phone entry and consent capture
+- Final eligibility/policy decisions (dedupe/suppression)
 - Delivery integration side-effects (provider send path)
+
+## Dedicated Settings Flow (PR299)
+
+PR299 adds a dedicated `GET/PATCH /api/settings/notifications` route for the in-app settings drawer.
+
+Route behavior:
+
+- `GET` returns a notification settings snapshot with:
+  - the first valid Clerk phone detected at runtime
+  - the persisted fallback phone only when `User.phoneSource = USER_INPUT`
+  - the current effective phone after applying resolver priority (`Clerk -> fallback -> none`)
+  - `whatsappOptIn`, `hasValidPhone`, and a PT-BR disabled reason when no valid phone exists
+- `PATCH` supports create, update, remove, opt-in, and opt-out in one request
+- blank fallback input is treated as fallback removal (`null`)
+- `whatsappOptIn = true` is rejected unless the resulting effective phone is valid
+
+Persistence rules in this flow:
+
+- The route only persists app-managed fallback data:
+  - valid fallback input sets `User.phone` to normalized E.164 and `User.phoneSource = USER_INPUT`
+  - removing the fallback sets `User.phone = NULL` and `User.phoneSource = NULL`
+- The route never writes Clerk-detected phones into `User.phone`
+- `whatsappOptInAt` is set when changing from opted out to opted in
+- `whatsappOptInAt` is preserved when remaining opted in
+- `whatsappOptInAt` is cleared whenever the saved state is opted out
+- `NotificationConsentEvent` is inserted only when the opt-in boolean changes and the contact source can be attributed truthfully
+
+This keeps Clerk as the higher-priority runtime source while allowing the app to store a fallback phone and a user-controlled WhatsApp consent state.

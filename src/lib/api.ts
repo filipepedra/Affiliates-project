@@ -2,6 +2,7 @@ import axios from "axios";
 import {
   SerializedAccount,
   SerializedConsent,
+  SerializedNotificationSettings,
   SerializedUser,
   SerializedTransaction,
   SerializedCreditCard,
@@ -256,6 +257,50 @@ export const getAdminUnifiedTransactionsList = async (params: {
 export const getCurrentUser = async () => {
   const response = await api.get<SerializedUser>("/users");
   return response.data;
+};
+
+function extractApiErrorMessage(error: unknown, fallbackMessage: string) {
+  if (axios.isAxiosError(error) && typeof error.response?.data === "string") {
+    return error.response.data;
+  }
+
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+
+  return fallbackMessage;
+}
+
+export const getNotificationSettings = async () => {
+  try {
+    const response = await api.get<SerializedNotificationSettings>(
+      "/settings/notifications"
+    );
+
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      extractApiErrorMessage(error, "Erro ao carregar configuracoes")
+    );
+  }
+};
+
+export const updateNotificationSettings = async (data: {
+  fallbackPhone: string | null;
+  whatsappOptIn: boolean;
+}) => {
+  try {
+    const response = await api.patch<SerializedNotificationSettings>(
+      "/settings/notifications",
+      data
+    );
+
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      extractApiErrorMessage(error, "Erro ao salvar configuracao")
+    );
+  }
 };
 
 export interface SyncAllAccountsResponse extends SyncSummary {
