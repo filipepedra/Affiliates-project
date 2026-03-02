@@ -6,3 +6,4 @@ export * from "./credit-card";
 export * from "./credit-card-transaction";
 export * from "./credit-card-bill";
 export * from "./credit-card-limits";
+export * from "./notification-settings";

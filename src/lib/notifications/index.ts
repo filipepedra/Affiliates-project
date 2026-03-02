@@ -30,6 +30,14 @@ export type {
 } from "./ports";
 export { normalizePhone, resolveUserPhone } from "./phone-resolver";
 export { evaluateWhatsAppWeeklyDigestPolicy } from "./policies";
+export {
+  buildNotificationSettingsSnapshot,
+  type NotificationSettingsSnapshot,
+} from "./settings/build-notification-settings-snapshot";
+export {
+  validateNotificationSettingsUpdate,
+  type ValidateNotificationSettingsUpdateResult,
+} from "./settings/validate-notification-settings-update";
 export type {
   NormalizePhoneResult,
   PhoneResolutionConsentState,
