@@ -131,6 +131,49 @@ describe("generateInsightCandidates", () => {
     ]);
   });
 
+  it("continues after a generator failure and keeps deterministic output order", async () => {
+    const consoleErrorSpy = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      const candidates = await generateInsightCandidates({
+        input: buildInput(),
+        snapshot: buildSnapshot(),
+        registry: [
+          {
+            kind: "first",
+            generate: async () => fakeCandidate("cand-1"),
+          },
+          {
+            kind: "broken",
+            generate: async () => {
+              throw new Error("generator failed");
+            },
+          },
+          {
+            kind: "third",
+            generate: async () => [
+              fakeCandidate("cand-2"),
+              fakeCandidate("cand-3"),
+            ],
+          },
+        ],
+      });
+
+      expect(candidates.map(candidate => candidate.id)).toEqual([
+        "cand-1",
+        "cand-2",
+        "cand-3",
+      ]);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        '[generateInsightCandidates] generator "broken" failed',
+        expect.any(Error)
+      );
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
   it("uses default registry and returns weekly_summary candidate", async () => {
     const candidates = await generateInsightCandidates({
       input: buildInput(),

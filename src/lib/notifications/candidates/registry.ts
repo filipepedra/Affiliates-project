@@ -34,16 +34,20 @@ export async function generateInsightCandidates({
   snapshot,
   registry = defaultCandidateGeneratorRegistry,
 }: GenerateInsightCandidatesInput): Promise<InsightCandidate[]> {
-  const candidates: InsightCandidate[] = [];
+  const results = await Promise.allSettled(
+    registry.map(generator => generator.generate({ input, snapshot }))
+  );
 
-  for (const generator of registry) {
-    const output = await generator.generate({ input, snapshot });
-    const normalized = toCandidateArray(output);
-
-    for (const candidate of normalized) {
-      candidates.push(candidate);
+  return results.flatMap((result, index) => {
+    if (result.status === "fulfilled") {
+      return toCandidateArray(result.value);
     }
-  }
 
-  return candidates;
+    console.error(
+      `[generateInsightCandidates] generator "${registry[index]?.kind ?? "unknown"}" failed`,
+      result.reason
+    );
+
+    return [];
+  });
 }

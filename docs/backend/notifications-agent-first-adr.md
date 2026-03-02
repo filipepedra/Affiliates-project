@@ -46,7 +46,7 @@ The headless candidate generation layer lives in `src/lib/notifications/candidat
 
 - Canonical `notificationKind` for weekly flow is `weekly_summary`.
 - Candidate generation is orchestrated by a fixed-order registry (`generateInsightCandidates`) so adapters do not contain generation rules.
-- `weekly_summary` generator consumes only `NotificationSnapshot` aggregates and produces one `InsightCandidate` per run.
+- `weekly_summary` generator consumes `NotificationRunInput` (for user identity and period key) plus `NotificationSnapshot` aggregates, and produces exactly one `InsightCandidate` per run that may be ineligible when signals are insufficient.
 - `InsightCandidate` includes `tags: string[]` for taxonomy/routing evolution while keeping explainability in `reasoningSummary` and `evidence`.
 
 ## Phone Resolution Capability (PR298)

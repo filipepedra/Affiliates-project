@@ -1,6 +1,5 @@
 import type {
   InsightCandidate,
-  NotificationRunInput,
   NotificationSnapshot,
   SnapshotBreakdownItem,
   SnapshotMetric,
@@ -9,19 +8,27 @@ import type { CandidateGenerator, CandidateGeneratorParams } from "./types";
 
 const WEEKLY_SUMMARY_NOTIFICATION_KIND = "weekly_summary";
 const MIN_MEANINGFUL_DELTA_CENTS = 1000;
+const EXPENSES_DOMINANT_RATIO = 1.05;
+const INCOME_DOMINANT_RATIO = 1.2;
+const BASE_RELEVANCE_ELIGIBLE = 0.55;
+const VOLATILITY_RELEVANCE_WEIGHT = 0.3;
+const NET_RATIO_RELEVANCE_WEIGHT = 0.15;
+const BASE_PRIORITY_ELIGIBLE = 0.4;
+const RELEVANCE_PRIORITY_WEIGHT = 0.35;
+const VOLATILITY_PRIORITY_WEIGHT = 0.25;
+const INELIGIBLE_RELEVANCE = 0.2;
+const ELIGIBLE_CONFIDENCE = 0.9;
+const INELIGIBLE_CONFIDENCE = 0.45;
+const INELIGIBLE_PRIORITY = 0.15;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function findMetric(
-  snapshot: NotificationSnapshot,
+function findSectionMetric(
+  metrics: SnapshotMetric[],
   key: string
 ): SnapshotMetric | null {
-  const metrics = [
-    ...snapshot.income.summaryMetrics,
-    ...snapshot.expenses.summaryMetrics,
-  ];
   return metrics.find(metric => metric.key === key) ?? null;
 }
 
@@ -69,7 +76,12 @@ function buildSuppressionReasons(params: {
     Math.abs(expensesDelta) >= MIN_MEANINGFUL_DELTA_CENTS;
   const hasCategorySignal = (largestCategory?.amount ?? 0) > 0;
 
-  if (!hasMonetaryActivity && !hasMeaningfulDelta && !hasCategorySignal) {
+  if (
+    reasons.length === 0 &&
+    !hasMonetaryActivity &&
+    !hasMeaningfulDelta &&
+    !hasCategorySignal
+  ) {
     reasons.push("no_meaningful_weekly_signal");
   }
 
@@ -85,11 +97,11 @@ function selectTheme(params: {
   const expenses = params.totalExpenses?.value ?? 0;
   const net = params.netCashflow?.value ?? 0;
 
-  if (expenses > income * 1.05) {
+  if (expenses > income * EXPENSES_DOMINANT_RATIO) {
     return "expenses";
   }
 
-  if (income > expenses * 1.2) {
+  if (income > expenses * INCOME_DOMINANT_RATIO) {
     return "income";
   }
 
@@ -116,19 +128,33 @@ function buildScores(params: {
       : clamp(Math.abs((params.totalExpenses?.delta ?? 0) / totalFlow), 0, 1);
   const netRatio = totalFlow === 0 ? 0 : clamp(net / totalFlow, 0, 1);
 
+  // Keep weights explicit so future generators can evolve the scoring model
+  // intentionally instead of inheriting unexplained numeric literals.
   const relevance = params.eligible
-    ? clamp(0.55 + volatilityRatio * 0.3 + netRatio * 0.15, 0, 1)
-    : 0.2;
+    ? clamp(
+        BASE_RELEVANCE_ELIGIBLE +
+          volatilityRatio * VOLATILITY_RELEVANCE_WEIGHT +
+          netRatio * NET_RATIO_RELEVANCE_WEIGHT,
+        0,
+        1
+      )
+    : INELIGIBLE_RELEVANCE;
   const confidence =
     params.eligible &&
     params.totalIncome &&
     params.totalExpenses &&
     params.netCashflow
-      ? 0.9
-      : 0.45;
+      ? ELIGIBLE_CONFIDENCE
+      : INELIGIBLE_CONFIDENCE;
   const priority = params.eligible
-    ? clamp(0.4 + relevance * 0.35 + volatilityRatio * 0.25, 0, 1)
-    : 0.15;
+    ? clamp(
+        BASE_PRIORITY_ELIGIBLE +
+          relevance * RELEVANCE_PRIORITY_WEIGHT +
+          volatilityRatio * VOLATILITY_PRIORITY_WEIGHT,
+        0,
+        1
+      )
+    : INELIGIBLE_PRIORITY;
   const total = Number(((relevance + confidence + priority) / 3).toFixed(3));
 
   return {
@@ -230,11 +256,15 @@ function buildKeyFacts(params: {
 
   if (params.largestCategory) {
     facts.push(
-      `largest_expense_category=${params.largestCategory.key}:${params.largestCategory.amount ?? 0}`
+      `largest_expense_category=${sanitizeKeyFactValue(params.largestCategory.key)}:${params.largestCategory.amount ?? 0}`
     );
   }
 
   return facts;
+}
+
+function sanitizeKeyFactValue(value: string): string {
+  return value.replace(/[:=]/g, "_");
 }
 
 function buildHeadlineAngle(
@@ -260,9 +290,18 @@ export function generateWeeklySummaryCandidate({
   input,
   snapshot,
 }: CandidateGeneratorParams): InsightCandidate {
-  const totalIncome = findMetric(snapshot, "total_income");
-  const totalExpenses = findMetric(snapshot, "total_expenses");
-  const netCashflow = findMetric(snapshot, "net_cashflow");
+  const totalIncome = findSectionMetric(
+    snapshot.income.summaryMetrics,
+    "total_income"
+  );
+  const totalExpenses = findSectionMetric(
+    snapshot.expenses.summaryMetrics,
+    "total_expenses"
+  );
+  const netCashflow = findSectionMetric(
+    snapshot.expenses.summaryMetrics,
+    "net_cashflow"
+  );
   const largestCategory = findLargestExpenseCategory(snapshot);
 
   const suppressionReasons = buildSuppressionReasons({

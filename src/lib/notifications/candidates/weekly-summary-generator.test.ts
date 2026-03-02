@@ -79,7 +79,7 @@ function buildSnapshot(
           label: "Largest expense category",
           items: [
             {
-              key: "food",
+              key: "food:extra=data",
               label: "Food",
               amount: 35_000,
               share: 0.35,
@@ -117,7 +117,7 @@ describe("generateWeeklySummaryCandidate", () => {
         }),
         expect.objectContaining({
           breakdownKey: "largest_expense_category",
-          breakdownItemKey: "food",
+          breakdownItemKey: "food:extra=data",
         }),
       ])
     );
@@ -126,6 +126,7 @@ describe("generateWeeklySummaryCandidate", () => {
         "income_cents=120000",
         "expenses_cents=98000",
         "net_cashflow_cents=22000",
+        "largest_expense_category=food_extra_data:35000",
       ])
     );
     expect(candidate.tags).toEqual([
@@ -171,12 +172,28 @@ describe("generateWeeklySummaryCandidate", () => {
     });
 
     expect(candidate.eligible).toBe(false);
-    expect(candidate.suppressionReasons).toEqual(
-      expect.arrayContaining([
-        "income_section_unavailable",
-        "missing_summary_metrics",
-      ])
-    );
+    expect(candidate.suppressionReasons).toEqual([
+      "income_section_unavailable",
+      "missing_summary_metrics",
+    ]);
+  });
+
+  it("sets eligible=false when the expenses section is unavailable", () => {
+    const candidate = generateWeeklySummaryCandidate({
+      input: buildInput(),
+      snapshot: buildSnapshot({
+        expenses: {
+          status: "unavailable",
+          summaryMetrics: [],
+        },
+      }),
+    });
+
+    expect(candidate.eligible).toBe(false);
+    expect(candidate.suppressionReasons).toEqual([
+      "expenses_section_unavailable",
+      "missing_summary_metrics",
+    ]);
   });
 
   it("sets eligible=false with suppression reason when there is no meaningful weekly signal", () => {
@@ -236,6 +253,120 @@ describe("generateWeeklySummaryCandidate", () => {
     );
     expect(candidate.contentBrief.keyFacts).toEqual([]);
     expect(candidate.evidence).toEqual([]);
+  });
+
+  it("uses the expenses theme when expenses are more than 5 percent above income", () => {
+    const candidate = generateWeeklySummaryCandidate({
+      input: buildInput(),
+      snapshot: buildSnapshot({
+        income: {
+          status: "available",
+          summaryMetrics: [
+            {
+              key: "total_income",
+              label: "Total income",
+              unit: "currency_cents",
+              value: 100_000,
+              previousValue: 90_000,
+              delta: 10_000,
+              deltaPercent: 0.111,
+            },
+          ],
+        },
+        expenses: {
+          status: "available",
+          summaryMetrics: [
+            {
+              key: "total_expenses",
+              label: "Total expenses",
+              unit: "currency_cents",
+              value: 110_000,
+              previousValue: 90_000,
+              delta: 20_000,
+              deltaPercent: 0.222,
+            },
+            {
+              key: "net_cashflow",
+              label: "Net cashflow",
+              unit: "currency_cents",
+              value: -10_000,
+              previousValue: 0,
+              delta: -10_000,
+              deltaPercent: null,
+            },
+          ],
+          breakdowns: [
+            {
+              key: "largest_expense_category",
+              label: "Largest expense category",
+              items: [],
+            },
+          ],
+        },
+      }),
+    });
+
+    expect(candidate.theme).toBe("expenses");
+    expect(candidate.contentBrief.headlineAngle).toBe(
+      "weekly_summary_expenses_focus"
+    );
+  });
+
+  it("uses the negative net fallback when expenses are close to income", () => {
+    const candidate = generateWeeklySummaryCandidate({
+      input: buildInput(),
+      snapshot: buildSnapshot({
+        income: {
+          status: "available",
+          summaryMetrics: [
+            {
+              key: "total_income",
+              label: "Total income",
+              unit: "currency_cents",
+              value: 100_000,
+              previousValue: 95_000,
+              delta: 5_000,
+              deltaPercent: 0.053,
+            },
+          ],
+        },
+        expenses: {
+          status: "available",
+          summaryMetrics: [
+            {
+              key: "total_expenses",
+              label: "Total expenses",
+              unit: "currency_cents",
+              value: 104_000,
+              previousValue: 100_000,
+              delta: 4_000,
+              deltaPercent: 0.04,
+            },
+            {
+              key: "net_cashflow",
+              label: "Net cashflow",
+              unit: "currency_cents",
+              value: -4_000,
+              previousValue: -5_000,
+              delta: 1_000,
+              deltaPercent: 0.2,
+            },
+          ],
+          breakdowns: [
+            {
+              key: "largest_expense_category",
+              label: "Largest expense category",
+              items: [],
+            },
+          ],
+        },
+      }),
+    });
+
+    expect(candidate.theme).toBe("expenses");
+    expect(candidate.contentBrief.headlineAngle).toBe(
+      "weekly_summary_expenses_focus"
+    );
   });
 
   it("builds deterministic id and never uses weekly_digest as notification kind", () => {
