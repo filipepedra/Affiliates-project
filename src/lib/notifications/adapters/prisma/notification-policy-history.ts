@@ -9,10 +9,10 @@ import type {
   NotificationPolicyHistoryPort,
 } from "../../ports";
 
-const BLOCKING_STATUSES = [
+const BLOCKING_STATUSES: NotificationDeliveryStatus[] = [
   NotificationDeliveryStatus.QUEUED,
   NotificationDeliveryStatus.SENT,
-] as const;
+];
 
 const SELECT_DELIVERY_IDS = {
   id: true,

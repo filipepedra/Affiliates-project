@@ -8,7 +8,10 @@ jest.mock("@/lib/prisma", () => ({
   },
 }));
 
-import { NotificationChannel, NotificationDeliveryStatus } from "@prisma/client";
+import {
+  NotificationChannel,
+  NotificationDeliveryStatus,
+} from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { createPrismaNotificationPolicyHistory } from "./notification-policy-history";

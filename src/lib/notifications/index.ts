@@ -64,7 +64,4 @@ export type {
   CandidateGeneratorResult,
   InsightGeneratorKind,
 } from "./candidates";
-export type {
-  PolicyBlockReasonCode,
-  PolicyDecision,
-} from "./policies";
+export type { PolicyBlockReasonCode, PolicyDecision } from "./policies";

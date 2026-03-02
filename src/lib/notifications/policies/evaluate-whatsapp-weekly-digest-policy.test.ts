@@ -358,6 +358,8 @@ describe("evaluate-whatsapp-weekly-digest-policy", () => {
     );
 
     expect(dryRunResult).toEqual(liveResult);
-    expect(historyPort.findWeeklyDigestWhatsAppHistory).toHaveBeenCalledTimes(2);
+    expect(historyPort.findWeeklyDigestWhatsAppHistory).toHaveBeenCalledTimes(
+      2
+    );
   });
 });
