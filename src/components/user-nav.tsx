@@ -25,15 +25,19 @@ import {
   Headphones,
   Calendar,
   SquareDivide,
+  BellRing,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { MonthStartSettings } from "@/components/month-start-settings";
+import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification-settings";
 
 export function UserNav() {
   const { user } = useUser();
   const { signOut, openUserProfile } = useClerk();
   const router = useRouter();
   const [showMonthStartSettings, setShowMonthStartSettings] = useState(false);
+  const [showNotificationSettings, setShowNotificationSettings] =
+    useState(false);
 
   if (!user) return null;
 
@@ -62,6 +66,10 @@ export function UserNav() {
 
   const handleExpenseSplitting = () => {
     router.push("/dividir-gastos");
+  };
+
+  const handleNotificationSettings = () => {
+    setShowNotificationSettings(true);
   };
 
   return (
@@ -130,6 +138,14 @@ export function UserNav() {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
+            onClick={handleNotificationSettings}
+            className="cursor-pointer py-3"
+          >
+            <BellRing className="mr-2 h-4 w-4" />
+            <span>Notificacoes</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
             onClick={handleExpenseSplitting}
             className="cursor-pointer py-3"
           >
@@ -154,6 +170,24 @@ export function UserNav() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <Drawer
+        open={showNotificationSettings}
+        onOpenChange={setShowNotificationSettings}
+      >
+        <DrawerContent className="max-h-[90vh]">
+          <DrawerHeader className="pt-9 text-center">
+            <DrawerTitle className="pb-6 text-center">Notificacoes</DrawerTitle>
+            <DrawerDescription className="text-left">
+              Configure o celular de fallback e a permissao de notificacoes no
+              WhatsApp
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="overflow-auto max-h-[calc(90vh-80px)]">
+            <WhatsAppNotificationSettings />
+          </div>
+        </DrawerContent>
+      </Drawer>
 
       <Drawer
         open={showMonthStartSettings}

@@ -127,3 +127,21 @@ import { SyncProgressBar } from "@/components/sync-progress-bar";
   isVisible
 />;
 ```
+
+## WhatsAppNotificationSettings
+
+**Name**: `WhatsAppNotificationSettings`
+
+**Import**: `@/components/whatsapp-notification-settings`
+
+**Parameters**
+
+- None.
+
+**Usage**
+
+```tsx
+import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification-settings";
+
+<WhatsAppNotificationSettings />;
+```
