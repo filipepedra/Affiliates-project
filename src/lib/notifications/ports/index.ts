@@ -3,10 +3,13 @@ export type {
   ClerkPhoneCandidatesResult,
   ClerkPhoneCandidateSource,
   ClerkPhoneSourcePort,
+  FindWeeklyDigestWhatsAppHistoryParams,
   NotificationInsightGeneratorPort,
+  NotificationPolicyHistoryPort,
   NotificationInsightSelectorPort,
   NotificationPayloadRendererPort,
   NotificationsEnginePort,
   NotificationsEngineRunResult,
   NotificationSnapshotBuilderPort,
+  WeeklyDigestWhatsAppHistory,
 } from "./notifications-ports";

@@ -59,6 +59,19 @@ The headless candidate generation layer lives in `src/lib/notifications/candidat
 
 This keeps eligibility decisions out of adapters. Adapters can enrich candidates, but final resolution behavior remains in reusable core logic.
 
+## Weekly Digest Policy Capability (Issue #290)
+
+`evaluate-whatsapp-weekly-digest-policy` is the first concrete eligibility policy in the notifications core.
+
+- Current concrete path: `notificationKind = "weekly_digest"` and `channel = WHATSAPP`
+- Inputs combine `NotificationRunInput`, `NotificationSnapshot`, and `resolve-user-phone` output
+- Read-only delivery history stays behind `NotificationPolicyHistoryPort`; database access remains in thin adapters
+- Runtime dedupe and suppression use `NotificationDelivery` as the source of truth
+  - Exact-period dedupe checks the same `periodKey`
+  - Same-window suppression checks blocking `QUEUED`/`SENT` rows in the active run window
+
+This preserves the agent-first boundary: adapters decide when to call the policy, but the policy owns the reusable business rules.
+
 ## Consequences
 
 Short-term: more upfront design work and no user-visible notification delivery yet.

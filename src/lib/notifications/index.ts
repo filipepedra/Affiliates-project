@@ -21,6 +21,7 @@ export type {
   ClerkPhoneCandidateSource,
   ClerkPhoneSourcePort,
   NotificationInsightGeneratorPort,
+  NotificationPolicyHistoryPort,
   NotificationInsightSelectorPort,
   NotificationPayloadRendererPort,
   NotificationsEnginePort,
@@ -28,6 +29,7 @@ export type {
   NotificationSnapshotBuilderPort,
 } from "./ports";
 export { normalizePhone, resolveUserPhone } from "./phone-resolver";
+export { evaluateWhatsAppWeeklyDigestPolicy } from "./policies";
 export {
   buildNotificationSettingsSnapshot,
   type NotificationSettingsSnapshot,
@@ -62,3 +64,4 @@ export type {
   CandidateGeneratorResult,
   InsightGeneratorKind,
 } from "./candidates";
+export type { PolicyBlockReasonCode, PolicyDecision } from "./policies";
