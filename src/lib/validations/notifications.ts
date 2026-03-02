@@ -9,6 +9,7 @@ export const nullablePhoneInputSchema = z
     required_error: INVALID_PHONE_MESSAGE,
     invalid_type_error: INVALID_PHONE_MESSAGE,
   })
+  .max(30, INVALID_PHONE_MESSAGE)
   .nullable();
 
 export const updateNotificationSettingsSchema = z.object({

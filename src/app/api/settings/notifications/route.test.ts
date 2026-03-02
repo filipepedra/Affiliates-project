@@ -449,6 +449,105 @@ describe("/api/settings/notifications", () => {
     });
   });
 
+  it("PATCH writes OPT_OUT using CLERK when the current effective phone comes from Clerk", async () => {
+    const user = createMockUser({
+      whatsappOptIn: true,
+      whatsappOptInAt: new Date("2026-02-01T10:00:00.000Z"),
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [
+        {
+          rawPhone: "+5511999991111",
+          source: "primary_phone_number",
+        },
+      ],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: null,
+          whatsappOptIn: false,
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(consentEvents).toHaveLength(1);
+    expect(consentEvents[0]).toMatchObject({
+      eventType: NotificationConsentEventType.OPT_OUT,
+      source: NotificationContactSource.CLERK,
+    });
+    expect(mockedGetPhoneCandidates).toHaveBeenCalledTimes(1);
+  });
+
+  it("PATCH writes OPT_OUT using USER_INPUT when the current effective phone comes from fallback", async () => {
+    const user = createMockUser({
+      phone: "+5511988887777",
+      phoneSource: NotificationContactSource.USER_INPUT,
+      whatsappOptIn: true,
+      whatsappOptInAt: new Date("2026-02-01T10:00:00.000Z"),
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: user.phone,
+          whatsappOptIn: false,
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(consentEvents).toHaveLength(1);
+    expect(consentEvents[0]).toMatchObject({
+      eventType: NotificationConsentEventType.OPT_OUT,
+      source: NotificationContactSource.USER_INPUT,
+    });
+    expect(mockedGetPhoneCandidates).toHaveBeenCalledTimes(1);
+  });
+
+  it("PATCH skips OPT_OUT consent event when no current effective phone can be attributed", async () => {
+    const user = createMockUser({
+      whatsappOptIn: true,
+      whatsappOptInAt: new Date("2026-02-01T10:00:00.000Z"),
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: null,
+          whatsappOptIn: false,
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(consentEvents).toHaveLength(0);
+    expect(mockedGetPhoneCandidates).toHaveBeenCalledTimes(1);
+  });
+
   it("PATCH preserves whatsappOptInAt when editing fallback while opt-in already stays true", async () => {
     const originalOptInAt = new Date("2026-02-01T10:00:00.000Z");
     const user = createMockUser({
@@ -481,7 +580,7 @@ describe("/api/settings/notifications", () => {
     );
   });
 
-  it("PATCH returns 409 on unique phone conflict", async () => {
+  it("PATCH returns generic 400 on unique phone conflict", async () => {
     createMockUser({
       id: "owner",
       clerkId: "clerk_owner",
@@ -507,9 +606,7 @@ describe("/api/settings/notifications", () => {
       })
     );
 
-    expect(response.status).toBe(409);
-    expect(await response.json()).toBe(
-      "Este celular ja esta em uso por outro usuario."
-    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toBe("Dados invalidos.");
   });
 });

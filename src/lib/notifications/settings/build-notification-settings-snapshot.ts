@@ -2,6 +2,7 @@ import { NotificationContactSource, type User } from "@prisma/client";
 import type { ClerkPhoneSourcePort } from "@/lib/notifications/ports";
 import { normalizePhone } from "../phone-resolver/normalize-phone";
 import { resolveUserPhone } from "../phone-resolver/resolve-user-phone";
+import { mapPhoneResolutionSourceToContactSource } from "./shared";
 
 const DISABLED_TOGGLE_REASON =
   "Adicione um celular valido para receber notificacoes no WhatsApp.";
@@ -40,20 +41,6 @@ function resolveDetectedPhone(
   return null;
 }
 
-function mapEffectiveSource(
-  source: "clerk" | "user_input" | "none"
-): NotificationContactSource | null {
-  if (source === "clerk") {
-    return NotificationContactSource.CLERK;
-  }
-
-  if (source === "user_input") {
-    return NotificationContactSource.USER_INPUT;
-  }
-
-  return null;
-}
-
 export async function buildNotificationSettingsSnapshot(
   user: User,
   deps: {
@@ -86,7 +73,9 @@ export async function buildNotificationSettingsSnapshot(
     detectedPhoneE164,
     fallbackPhoneE164,
     effectivePhoneE164: resolution.phoneE164,
-    effectivePhoneSource: mapEffectiveSource(resolution.source),
+    effectivePhoneSource: mapPhoneResolutionSourceToContactSource(
+      resolution.source
+    ),
     whatsappOptIn: user.whatsappOptIn,
     hasValidPhone,
     toggleDisabledReason: hasValidPhone ? null : DISABLED_TOGGLE_REASON,

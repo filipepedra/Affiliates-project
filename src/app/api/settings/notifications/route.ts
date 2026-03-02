@@ -24,7 +24,6 @@ export const dynamic = "force-dynamic";
 const UNAUTHORIZED_MESSAGE = "Nao autorizado";
 const USER_NOT_FOUND_MESSAGE = "Usuario nao encontrado";
 const INVALID_REQUEST_MESSAGE = "Dados invalidos.";
-const PHONE_CONFLICT_MESSAGE = "Este celular ja esta em uso por outro usuario.";
 
 function getPersistedFallbackPhone(
   user: {
@@ -35,12 +34,6 @@ function getPersistedFallbackPhone(
   return user.phoneSource === NotificationContactSource.USER_INPUT
     ? user.phone
     : null;
-}
-
-function getOptOutEventSource(
-  source: NotificationContactSource | null
-): NotificationContactSource {
-  return source ?? NotificationContactSource.USER_INPUT;
 }
 
 export async function GET() {
@@ -124,6 +117,13 @@ export async function PATCH(request: Request) {
 
     internalUserId = user.id;
 
+    const clerkCandidates = await clerkPhoneSource.getPhoneCandidates({
+      clerkUserId: user.clerkId,
+    });
+    const cachedClerkPhoneSource = {
+      getPhoneCandidates: async () => clerkCandidates,
+    };
+
     const fallbackPhone = normalizeNullablePhoneInput(
       validationResult.data.fallbackPhone
     );
@@ -135,7 +135,7 @@ export async function PATCH(request: Request) {
         whatsappOptIn: validationResult.data.whatsappOptIn,
       },
       {
-        clerkPhoneSource,
+        clerkPhoneSource: cachedClerkPhoneSource,
       }
     );
 
@@ -151,7 +151,7 @@ export async function PATCH(request: Request) {
         whatsappOptIn: user.whatsappOptIn,
       },
       {
-        clerkPhoneSource,
+        clerkPhoneSource: cachedClerkPhoneSource,
       }
     );
 
@@ -177,7 +177,12 @@ export async function PATCH(request: Request) {
         },
       });
 
-      if (optInChanged) {
+      if (
+        optInChanged &&
+        (validationResult.data.whatsappOptIn ||
+          currentResolution.source === "clerk" ||
+          currentResolution.source === "user_input")
+      ) {
         await tx.notificationConsentEvent.create({
           data: {
             userId: user.id,
@@ -188,13 +193,9 @@ export async function PATCH(request: Request) {
             source: validationResult.data.whatsappOptIn
               ? nextState.nextEffectivePhoneSource ??
                 NotificationContactSource.USER_INPUT
-              : getOptOutEventSource(
-                  currentResolution.source === "clerk"
-                    ? NotificationContactSource.CLERK
-                    : currentResolution.source === "user_input"
-                      ? NotificationContactSource.USER_INPUT
-                      : null
-                ),
+              : currentResolution.source === "clerk"
+                ? NotificationContactSource.CLERK
+                : NotificationContactSource.USER_INPUT,
             occurredAt: now,
           },
         });
@@ -204,7 +205,7 @@ export async function PATCH(request: Request) {
     });
 
     const snapshot = await buildNotificationSettingsSnapshot(updatedUser, {
-      clerkPhoneSource,
+      clerkPhoneSource: cachedClerkPhoneSource,
     });
 
     return NextResponse.json(serializeNotificationSettings(snapshot));
@@ -213,7 +214,7 @@ export async function PATCH(request: Request) {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      return new NextResponse(PHONE_CONFLICT_MESSAGE, { status: 409 });
+      return new NextResponse(INVALID_REQUEST_MESSAGE, { status: 400 });
     }
 
     console.error("[NOTIFICATION_SETTINGS_PATCH]", {

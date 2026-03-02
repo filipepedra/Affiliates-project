@@ -2,6 +2,7 @@ import { NotificationContactSource, type User } from "@prisma/client";
 import type { ClerkPhoneSourcePort } from "@/lib/notifications/ports";
 import { normalizePhone } from "../phone-resolver/normalize-phone";
 import { resolveUserPhone } from "../phone-resolver/resolve-user-phone";
+import { mapPhoneResolutionSourceToContactSource } from "./shared";
 
 const INVALID_PHONE_MESSAGE = "Digite um celular valido.";
 const BLOCKED_OPT_IN_MESSAGE =
@@ -18,20 +19,6 @@ export type ValidateNotificationSettingsUpdateResult =
       success: false;
       errorMessage: string;
     };
-
-function mapEffectiveSource(
-  source: "clerk" | "user_input" | "none"
-): NotificationContactSource | null {
-  if (source === "clerk") {
-    return NotificationContactSource.CLERK;
-  }
-
-  if (source === "user_input") {
-    return NotificationContactSource.USER_INPUT;
-  }
-
-  return null;
-}
 
 export async function validateNotificationSettingsUpdate(
   input: {
@@ -80,6 +67,8 @@ export async function validateNotificationSettingsUpdate(
     success: true,
     normalizedFallbackPhone,
     nextEffectivePhoneE164: resolution.phoneE164,
-    nextEffectivePhoneSource: mapEffectiveSource(resolution.source),
+    nextEffectivePhoneSource: mapPhoneResolutionSourceToContactSource(
+      resolution.source
+    ),
   };
 }

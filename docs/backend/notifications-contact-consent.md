@@ -117,9 +117,9 @@ PR298 now provides:
 - Structured resolution output (`status`, `source`, `reasons[]`, `consentState`) for policy consumers
 - Privacy-safe fallback/resolution logs and Sentry capture for unexpected Clerk adapter failures
 
-Still pending in downstream PRs (for example `#290`, `#299`, `#293`):
+Still pending in downstream PRs (for example `#290`, `#293`):
 
-- Final eligibility/policy decisions (dedupe/suppression/opt-in gating)
+- Final eligibility/policy decisions (dedupe/suppression)
 - Delivery integration side-effects (provider send path)
 
 ## Dedicated Settings Flow (PR299)
@@ -146,6 +146,6 @@ Persistence rules in this flow:
 - `whatsappOptInAt` is set when changing from opted out to opted in
 - `whatsappOptInAt` is preserved when remaining opted in
 - `whatsappOptInAt` is cleared whenever the saved state is opted out
-- `NotificationConsentEvent` is inserted only when the opt-in boolean changes
+- `NotificationConsentEvent` is inserted only when the opt-in boolean changes and the contact source can be attributed truthfully
 
 This keeps Clerk as the higher-priority runtime source while allowing the app to store a fallback phone and a user-controlled WhatsApp consent state.
