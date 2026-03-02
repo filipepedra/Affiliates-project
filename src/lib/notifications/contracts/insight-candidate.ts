@@ -32,6 +32,7 @@ export type InsightContentBrief = {
 export type InsightCandidate = {
   id: string;
   notificationKind: string;
+  tags: string[];
   theme: InsightCandidateTheme;
   period: NotificationPeriod;
   score: InsightScore;

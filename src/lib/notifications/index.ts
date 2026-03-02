@@ -43,6 +43,19 @@ export type {
   ResolveUserPhoneOutput,
   ResolveUserPhoneRequiredDeps,
 } from "./phone-resolver";
+export {
+  defaultCandidateGeneratorRegistry,
+  generateInsightCandidates,
+  generateWeeklySummaryCandidate,
+  weeklySummaryCandidateGenerator,
+} from "./candidates";
+export type {
+  CandidateGenerator,
+  CandidateGeneratorParams,
+  CandidateGeneratorRegistry,
+  CandidateGeneratorResult,
+  InsightGeneratorKind,
+} from "./candidates";
 export type {
   PolicyBlockReasonCode,
   PolicyDecision,
