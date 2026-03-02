@@ -55,7 +55,6 @@ describe("notification-policy-history", () => {
       },
       select: {
         id: true,
-        notificationRunId: true,
       },
     });
   });
@@ -106,7 +105,6 @@ describe("notification-policy-history", () => {
       },
       select: {
         id: true,
-        notificationRunId: true,
       },
     });
   });
@@ -115,11 +113,9 @@ describe("notification-policy-history", () => {
     mockFindFirst
       .mockResolvedValueOnce({
         id: "delivery-exact",
-        notificationRunId: "run-exact",
       })
       .mockResolvedValueOnce({
         id: "delivery-window",
-        notificationRunId: "run-window",
       });
 
     const result =
@@ -130,7 +126,6 @@ describe("notification-policy-history", () => {
     expect(result).toEqual({
       exactPeriodDeliveryExists: true,
       exactPeriodDeliveryId: "delivery-exact",
-      exactPeriodRunId: "run-exact",
       recentEquivalentDeliveryExists: true,
       recentEquivalentDeliveryId: "delivery-window",
     });

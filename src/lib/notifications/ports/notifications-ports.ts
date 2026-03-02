@@ -81,7 +81,6 @@ export type FindWeeklyDigestWhatsAppHistoryParams = {
 export type WeeklyDigestWhatsAppHistory = {
   exactPeriodDeliveryExists: boolean;
   exactPeriodDeliveryId: string | null;
-  exactPeriodRunId: string | null;
   recentEquivalentDeliveryExists: boolean;
   recentEquivalentDeliveryId: string | null;
 };

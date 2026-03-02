@@ -67,7 +67,6 @@ function createHistoryResult(
   return {
     exactPeriodDeliveryExists: false,
     exactPeriodDeliveryId: null,
-    exactPeriodRunId: null,
     recentEquivalentDeliveryExists: false,
     recentEquivalentDeliveryId: null,
     ...overrides,
@@ -239,7 +238,6 @@ describe("evaluate-whatsapp-weekly-digest-policy", () => {
       createHistoryResult({
         exactPeriodDeliveryExists: true,
         exactPeriodDeliveryId: "delivery-exact",
-        exactPeriodRunId: "run-exact",
       })
     );
     const result = await evaluateWhatsAppWeeklyDigestPolicy(

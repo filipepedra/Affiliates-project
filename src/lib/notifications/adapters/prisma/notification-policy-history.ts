@@ -16,7 +16,6 @@ const BLOCKING_STATUSES = [
 
 const SELECT_DELIVERY_IDS = {
   id: true,
-  notificationRunId: true,
 } as const;
 
 type NotificationPolicyHistoryPrismaClient = Pick<
@@ -37,7 +36,7 @@ export function createPrismaNotificationPolicyHistory(
         userId: params.userId,
         channel: NotificationChannel.WHATSAPP,
         status: {
-          in: [...BLOCKING_STATUSES],
+          in: BLOCKING_STATUSES,
         },
         notificationRun: {
           is: {
@@ -90,7 +89,6 @@ export function createPrismaNotificationPolicyHistory(
       return {
         exactPeriodDeliveryExists: exactPeriodDelivery !== null,
         exactPeriodDeliveryId: exactPeriodDelivery?.id ?? null,
-        exactPeriodRunId: exactPeriodDelivery?.notificationRunId ?? null,
         recentEquivalentDeliveryExists: recentEquivalentDelivery !== null,
         recentEquivalentDeliveryId: recentEquivalentDelivery?.id ?? null,
       };
