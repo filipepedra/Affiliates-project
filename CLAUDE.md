@@ -35,6 +35,8 @@
 - `npm run lint` and `npm run lint:fix` rely on Next.js’ bundled ESLint rules plus `eslint-config-prettier`; run before commits.
 - `npm run format` / `npm run format:check` use Prettier 3 to keep spacing and imports consistent.
 - `npm run test` invokes Jest with `ts-jest`—run it after touching shared logic.
+- `npm run storybook` starts Storybook locally on `localhost:6006`.
+- `npm run build-storybook` generates a static Storybook build.
 - Prisma helpers (`npm run db:generate`, `db:push`, `db:reset`, `db:studio`, `db:deploy`) and data scripts (`npm run db:dump-restore-local`, `sync:user`, `logdev`, etc.) belong to `scripts/`; run them with their descriptive names when updating the database layer.
 - Useful scripts:
   - `npm run sync:user <user-id-or-email>` full user sync (consents, accounts, cards, transactions, unified).

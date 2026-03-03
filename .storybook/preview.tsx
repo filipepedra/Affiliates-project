@@ -2,7 +2,6 @@ import type { Preview } from "@storybook/nextjs";
 import { withThemeByClassName } from "@storybook/addon-themes";
 import "@/app/globals.css";
 import { Agentation } from "agentation";
-import { createElement, Fragment } from "react";
 
 const preview: Preview = {
   decorators: [
@@ -13,15 +12,12 @@ const preview: Preview = {
         dark: "dark",
       },
     }),
-    Story =>
-      createElement(
-        Fragment,
-        null,
-        createElement(Story),
-        process.env.NODE_ENV === "development"
-          ? createElement(Agentation)
-          : null
-      ),
+    Story => (
+      <>
+        <Story />
+        {process.env.NODE_ENV === "development" ? <Agentation /> : null}
+      </>
+    ),
   ],
   initialGlobals: {
     viewport: { value: "mobileDefault" },

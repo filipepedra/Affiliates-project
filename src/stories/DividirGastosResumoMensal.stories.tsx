@@ -23,7 +23,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { formatCurrency } from "@/lib/utils";
 
 const summaryStoryPath =
-  "?path=/story/dividir-gastos-resumo-mensal--monthly-summary-screen";
+  "?path=/story/screens-dividir-gastos--monthly-summary-screen";
+const currentExpensesStoryPath =
+  "?path=/story/screens-dividir-gastos--current-expenses-screen";
 
 type SummaryCtaVariant = "iconGhost" | "iconOutline" | "iconFabMini";
 
@@ -232,20 +234,32 @@ function CurrentExpensesScreenView({
 }
 
 function MonthlySummaryScreenView() {
-  const peakTotal = Math.max(...monthlyTotals.map(item => item.total));
-  const currentMonth = monthlyTotals[monthlyTotals.length - 1];
-  const previousMonth = monthlyTotals[monthlyTotals.length - 2];
+  const hasMonthlyData = monthlyTotals.length > 0;
+  const peakTotal = hasMonthlyData
+    ? Math.max(...monthlyTotals.map(item => item.total))
+    : 0;
+  const currentMonth = hasMonthlyData
+    ? monthlyTotals[monthlyTotals.length - 1]
+    : null;
+  const previousMonth =
+    monthlyTotals.length > 1 ? monthlyTotals[monthlyTotals.length - 2] : null;
   const variationPct =
-    ((currentMonth.total - previousMonth.total) / previousMonth.total) * 100;
+    currentMonth && previousMonth && previousMonth.total !== 0
+      ? ((currentMonth.total - previousMonth.total) / previousMonth.total) * 100
+      : 0;
+  const averageTotal = hasMonthlyData
+    ? monthlyTotals.reduce((sum, item) => sum + item.total, 0) /
+      monthlyTotals.length
+    : 0;
+  const currentMonthLabel = currentMonth?.month ?? "Sem dados";
+  const previousMonthLabel = previousMonth?.month ?? "mes anterior";
 
   return (
     <StoryAppShell>
       <div className="flex items-center justify-between gap-4 pb-6">
         <TitleHeader titleText="Resumo mensal" backButtonFunction={() => {}} />
         <Button asChild variant="ghost" size="sm">
-          <a href="?path=/story/dividir-gastos-resumo-mensal--current-expenses-screen">
-            Voltar
-          </a>
+          <a href={currentExpensesStoryPath}>Voltar</a>
         </Button>
       </div>
 
@@ -257,10 +271,10 @@ function MonthlySummaryScreenView() {
               Ultimos 5 meses
             </CardDescription>
             <CardTitle className="text-3xl">
-              {formatCurrency(currentMonth.total)}
+              {formatCurrency(currentMonth?.total ?? 0)}
             </CardTitle>
             <p className="text-sm text-muted-foreground">
-              Fev/2026 •{" "}
+              {currentMonthLabel} •{" "}
               <span
                 className={
                   variationPct <= 0
@@ -270,7 +284,7 @@ function MonthlySummaryScreenView() {
               >
                 {variationPct.toFixed(1).replace(".", ",")}%
               </span>{" "}
-              vs Jan/2026
+              {previousMonth ? `vs ${previousMonthLabel}` : "sem comparacao"}
             </p>
           </CardHeader>
         </Card>
@@ -281,7 +295,8 @@ function MonthlySummaryScreenView() {
           </CardHeader>
           <CardContent className="space-y-4">
             {monthlyTotals.map(item => {
-              const widthPct = (item.total / peakTotal) * 100;
+              const widthPct =
+                peakTotal > 0 ? (item.total / peakTotal) * 100 : 0;
               return (
                 <div key={item.month} className="space-y-1">
                   <div className="flex items-center justify-between text-sm">
@@ -309,10 +324,7 @@ function MonthlySummaryScreenView() {
                 Media 5 meses
               </p>
               <p className="mt-1 text-xl font-semibold">
-                {formatCurrency(
-                  monthlyTotals.reduce((sum, item) => sum + item.total, 0) /
-                    monthlyTotals.length
-                )}
+                {formatCurrency(averageTotal)}
               </p>
             </CardContent>
           </Card>
@@ -365,4 +377,8 @@ type Story = StoryObj<typeof meta>;
 
 export const CurrentExpensesScreen: Story = {
   render: () => <CurrentExpensesScreenView summaryCtaVariant="iconGhost" />,
+};
+
+export const MonthlySummaryScreen: Story = {
+  render: () => <MonthlySummaryScreenView />,
 };

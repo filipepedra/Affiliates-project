@@ -19,6 +19,7 @@ import { BankLogo } from "@/components/bank-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Logo } from "@/components/logo";
 import { TellerButton } from "@/components/teller-button";
+import { formatCurrency } from "@/lib/utils";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -46,16 +47,21 @@ const mockAccounts: MockAccount[] = [
 ];
 
 function HomeOverviewMock({ accounts }: { accounts: MockAccount[] }) {
-  const totalBalance = accounts.reduce((sum, account) => sum + account.balance, 0);
+  const totalBalance = accounts.reduce(
+    (sum, account) => sum + account.balance,
+    0
+  );
 
   if (!accounts.length) {
     return (
       <Card className="shadow-none rounded-3xl overflow-hidden">
         <CardHeader>
-          <CardTitle>Contas Bancarias</CardTitle>
+          <CardTitle>Contas Bancárias</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">Nenhuma conta conectada</p>
+          <p className="text-sm text-muted-foreground">
+            Nenhuma conta conectada
+          </p>
         </CardContent>
       </Card>
     );
@@ -68,10 +74,7 @@ function HomeOverviewMock({ accounts }: { accounts: MockAccount[] }) {
           <div className="flex flex-col items-center">
             <span className="text-lg font-normal pt-8">Saldo total</span>
             <span className="text-3xl font-bold">
-              R${" "}
-              {totalBalance.toLocaleString("pt-BR", {
-                minimumFractionDigits: 2,
-              })}
+              {formatCurrency(totalBalance)}
             </span>
           </div>
           <ArrowUpRight className="h-7 w-7 text-black absolute top-0 right-0" />
@@ -82,21 +85,27 @@ function HomeOverviewMock({ accounts }: { accounts: MockAccount[] }) {
           <div className="space-y-3">
             <div className="flex items-center gap-1">
               <BarChart3 className="h-5 w-5 text-muted-foreground" />
-              <span className="text-muted-foreground font-normal">Analises</span>
+              <span className="text-muted-foreground font-normal">
+                Análises
+              </span>
             </div>
             <div className="space-y-2">
               <div className="flex flex-col">
                 <span className="text-muted-foreground text-sm">Entradas</span>
                 <div className="flex items-center gap-1">
                   <TrendingUp className="h-4 w-4 text-green-500" />
-                  <span className="text-green-500 font-medium text-sm">R$ 8.200,00</span>
+                  <span className="text-green-500 font-medium text-sm">
+                    R$ 8.200,00
+                  </span>
                 </div>
               </div>
               <div className="flex flex-col">
                 <span className="text-muted-foreground text-sm">Gastos</span>
                 <div className="flex items-center gap-1">
                   <TrendingDown className="h-4 w-4 text-red-500" />
-                  <span className="text-red-500 font-medium text-sm">R$ 3.950,00</span>
+                  <span className="text-red-500 font-medium text-sm">
+                    R$ 3.950,00
+                  </span>
                 </div>
               </div>
             </div>
@@ -104,7 +113,7 @@ function HomeOverviewMock({ accounts }: { accounts: MockAccount[] }) {
           <div className="space-y-3">
             <div className="flex items-center gap-1">
               <CreditCard className="h-5 w-5 text-muted-foreground" />
-              <span className="text-muted-foreground font-normal">Cartoes</span>
+              <span className="text-muted-foreground font-normal">Cartões</span>
             </div>
             <div className="space-y-2">
               <div className="flex flex-col">
@@ -126,15 +135,14 @@ function HomeOverviewMock({ accounts }: { accounts: MockAccount[] }) {
               className="flex items-center justify-between rounded-lg border p-4 bg-white max-w-[400px] mx-auto"
             >
               <div className="flex items-center space-x-4">
-                <BankLogo logo={account.logo} name={account.shortName} size="lg" />
+                <BankLogo
+                  logo={account.logo}
+                  name={account.shortName}
+                  size="lg"
+                />
                 <p className="font-medium">{account.bankName}</p>
               </div>
-              <p className="font-medium">
-                R${" "}
-                {account.balance.toLocaleString("pt-BR", {
-                  minimumFractionDigits: 2,
-                })}
-              </p>
+              <p className="font-medium">{formatCurrency(account.balance)}</p>
             </div>
           ))}
         </div>
@@ -143,7 +151,13 @@ function HomeOverviewMock({ accounts }: { accounts: MockAccount[] }) {
   );
 }
 
-function HomeScreenStory({ showWelcome, accounts }: { showWelcome: boolean; accounts: MockAccount[] }) {
+function HomeScreenStory({
+  showWelcome,
+  accounts,
+}: {
+  showWelcome: boolean;
+  accounts: MockAccount[];
+}) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -198,7 +212,7 @@ function HomeConceptWalletStory() {
               <div className="mb-1 flex justify-center">
                 <Logo linkToHome={false} />
               </div>
-              <p className="text-sm text-neutral-500">Ola, Thomas</p>
+              <p className="text-sm text-neutral-500">Olá, Thomas</p>
             </div>
             <button className="rounded-2xl bg-neutral-100 p-3 text-neutral-700">
               <UserRound className="h-4 w-4" />
@@ -220,7 +234,10 @@ function HomeConceptWalletStory() {
               { icon: ArrowDownToLine, label: "Receber" },
               { icon: ArrowUpRight, label: "Pagar" },
             ].map(item => (
-              <button key={item.label} className="rounded-2xl border bg-white p-3 text-center">
+              <button
+                key={item.label}
+                className="rounded-2xl border bg-white p-3 text-center"
+              >
                 <item.icon className="mx-auto mb-2 h-4 w-4 text-neutral-700" />
                 <span className="text-xs text-neutral-700">{item.label}</span>
               </button>
@@ -229,36 +246,46 @@ function HomeConceptWalletStory() {
 
           <div className="mt-7">
             <header className="mb-6 flex items-center justify-between">
-              <h3 className="text-xl font-semibold tracking-tight text-neutral-900">Estatisticas</h3>
+              <h3 className="text-xl font-semibold tracking-tight text-neutral-900">
+                Estatísticas
+              </h3>
               <button className="rounded-full bg-neutral-100 p-2 text-neutral-700">
                 <Bell className="h-4 w-4" />
               </button>
             </header>
 
             <div className="mb-6 flex gap-2 overflow-x-auto pb-2">
-              {["Todos", "Mercado", "Moradia", "Transporte"].map((chip, idx) => (
-                <button
-                  key={chip}
-                  className={`rounded-full px-4 py-2 text-sm ${
-                    idx === 0 ? "bg-primary text-white" : "bg-neutral-100 text-neutral-700"
-                  }`}
-                >
-                  {chip}
-                </button>
-              ))}
+              {["Todos", "Mercado", "Moradia", "Transporte"].map(
+                (chip, idx) => (
+                  <button
+                    key={chip}
+                    className={`rounded-full px-4 py-2 text-sm ${
+                      idx === 0
+                        ? "bg-primary text-white"
+                        : "bg-neutral-100 text-neutral-700"
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                )
+              )}
             </div>
 
             <div className="mb-4 grid grid-cols-2 gap-3">
               <article className="rounded-3xl bg-neutral-50 p-4">
                 <p className="text-sm text-neutral-500">Entradas</p>
-                <p className="mt-2 text-3xl font-bold tracking-tight text-neutral-900">R$ 8.200</p>
+                <p className="mt-2 text-3xl font-bold tracking-tight text-neutral-900">
+                  R$ 8.200
+                </p>
                 <div className="mt-4 h-3 rounded-full bg-neutral-200">
                   <div className="h-full w-3/4 rounded-full bg-primary" />
                 </div>
               </article>
               <article className="rounded-3xl bg-neutral-50 p-4">
-                <p className="text-sm text-neutral-500">Saidas</p>
-                <p className="mt-2 text-3xl font-bold tracking-tight text-neutral-900">R$ 3.950</p>
+                <p className="text-sm text-neutral-500">Saídas</p>
+                <p className="mt-2 text-3xl font-bold tracking-tight text-neutral-900">
+                  R$ 3.950
+                </p>
                 <div className="mt-4 h-3 rounded-full bg-neutral-200">
                   <div className="h-full w-1/3 rounded-full bg-slate-700" />
                 </div>
@@ -266,21 +293,44 @@ function HomeConceptWalletStory() {
             </div>
 
             <article className="rounded-3xl border bg-white p-4">
-              <p className="mb-3 text-sm font-medium text-neutral-700">Categorias em destaque</p>
+              <p className="mb-3 text-sm font-medium text-neutral-700">
+                Categorias em destaque
+              </p>
               <div className="space-y-3">
                 {[
-                  { label: "Mercado", value: "R$ 1.240", color: "bg-primary", icon: PiggyBank },
-                  { label: "Contas da casa", value: "R$ 980", color: "bg-blue-500", icon: Landmark },
-                  { label: "Lazer", value: "R$ 460", color: "bg-slate-600", icon: BarChart3 },
+                  {
+                    label: "Mercado",
+                    value: "R$ 1.240",
+                    color: "bg-primary",
+                    icon: PiggyBank,
+                  },
+                  {
+                    label: "Contas da casa",
+                    value: "R$ 980",
+                    color: "bg-blue-500",
+                    icon: Landmark,
+                  },
+                  {
+                    label: "Lazer",
+                    value: "R$ 460",
+                    color: "bg-slate-600",
+                    icon: BarChart3,
+                  },
                 ].map(item => (
                   <div key={item.label} className="flex items-center gap-3">
-                    <span className={`inline-flex rounded-xl p-2 text-white ${item.color}`}>
+                    <span
+                      className={`inline-flex rounded-xl p-2 text-white ${item.color}`}
+                    >
                       <item.icon className="h-4 w-4" />
                     </span>
                     <div className="flex-1">
-                      <p className="text-sm font-medium text-neutral-900">{item.label}</p>
+                      <p className="text-sm font-medium text-neutral-900">
+                        {item.label}
+                      </p>
                     </div>
-                    <p className="text-sm font-semibold text-neutral-900">{item.value}</p>
+                    <p className="text-sm font-semibold text-neutral-900">
+                      {item.value}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -290,7 +340,7 @@ function HomeConceptWalletStory() {
           <nav className="mt-7 flex items-center justify-between rounded-3xl bg-white p-2 shadow-[0_10px_40px_rgba(15,23,42,0.12)]">
             {[
               { icon: Wallet, label: "Home", active: true },
-              { icon: BarChart3, label: "Analises", active: false },
+              { icon: BarChart3, label: "Análises", active: false },
               { icon: Send, label: "Pix", active: false },
               { icon: LayoutGrid, label: "Menu", active: false },
             ].map(item => (
@@ -324,7 +374,9 @@ function HomeConceptNeoStory() {
               <p className="text-3xl font-semibold leading-tight">
                 Oi Thomas!
                 <br />
-                <span className="text-slate-500">Bem-vindo a sua carteira.</span>
+                <span className="text-slate-500">
+                  Bem-vindo a sua carteira.
+                </span>
               </p>
             </div>
             <div className="flex gap-3">
@@ -343,7 +395,9 @@ function HomeConceptNeoStory() {
             </span>
           </div>
 
-          <p className="text-center text-7xl font-bold tracking-tight">11.953</p>
+          <p className="text-center text-7xl font-bold tracking-tight">
+            11.953
+          </p>
           <p className="mt-2 text-center text-2xl text-slate-500">,05</p>
 
           <div className="mt-6 flex justify-center">
@@ -371,7 +425,7 @@ function HomeConceptNeoStory() {
               <div>
                 <p className="mb-4 text-4xl font-semibold">Enviar de novo</p>
                 <div className="grid grid-cols-2 gap-3">
-                  {["TM", "AN", "JP", "+"] .map(name => (
+                  {["TM", "AN", "JP", "+"].map(name => (
                     <div
                       key={name}
                       className="flex h-20 items-center justify-center rounded-3xl bg-white text-2xl font-semibold text-slate-700"
@@ -385,7 +439,7 @@ function HomeConceptNeoStory() {
               <div>
                 <p className="mb-4 text-4xl font-semibold">Sua receita</p>
                 <div className="rounded-3xl bg-white p-4">
-                  <p className="text-2xl text-slate-500">Este mes</p>
+                  <p className="text-2xl text-slate-500">Este mês</p>
                   <p className="mt-1 text-5xl font-bold">R$ 2.432,43</p>
                   <div className="mt-4 flex h-20 items-end gap-2">
                     {[40, 58, 84, 90, 66, 52].map((h, idx) => (
@@ -408,7 +462,7 @@ function HomeConceptNeoStory() {
             <div className="space-y-3">
               {[
                 { title: "Mercado", time: "11:40", amount: "-R$ 150" },
-                { title: "Transferencia", time: "10:48", amount: "+R$ 200" },
+                { title: "Transferência", time: "10:48", amount: "+R$ 200" },
               ].map(item => (
                 <div
                   key={item.title}
@@ -455,8 +509,12 @@ function HomeConceptOriginStory() {
                 1/4
               </div>
               <div className="flex-1">
-                <p className="text-xl font-semibold leading-tight">Complete sua conta</p>
-                <p className="text-base text-slate-600">Termine a configuracao Teller</p>
+                <p className="text-xl font-semibold leading-tight">
+                  Complete sua conta
+                </p>
+                <p className="text-base text-slate-600">
+                  Termine a configuração Teller
+                </p>
               </div>
               <ArrowUpRight className="h-5 w-5 rotate-45 text-slate-700" />
             </div>
@@ -464,7 +522,9 @@ function HomeConceptOriginStory() {
 
           <section className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-5 flex items-center justify-between">
-              <p className="text-xs font-semibold tracking-[0.2em] text-slate-500">PATRIMONIO</p>
+              <p className="text-xs font-semibold tracking-[0.2em] text-slate-500">
+                PATRIMÔNIO
+              </p>
               <Bell className="h-5 w-5 text-slate-400" />
             </div>
 
@@ -480,7 +540,8 @@ function HomeConceptOriginStory() {
 
             <div className="mb-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
               <p className="text-sm text-slate-500">
-                Seu grafico de patrimonio ganha precisao conforme voce usa a conta.
+                Seu gráfico de patrimônio ganha precisão conforme você usa a
+                conta.
               </p>
             </div>
 
@@ -489,7 +550,9 @@ function HomeConceptOriginStory() {
                 <button
                   key={period}
                   className={`rounded-full px-4 py-2 text-sm font-semibold ${
-                    idx === 0 ? "border-2 border-primary text-primary" : "bg-slate-100 text-slate-500"
+                    idx === 0
+                      ? "border-2 border-primary text-primary"
+                      : "bg-slate-100 text-slate-500"
                   }`}
                 >
                   {period}
@@ -527,7 +590,9 @@ function HomeConceptOriginStory() {
                 }`}
               >
                 <item.icon className="mx-auto h-5 w-5" />
-                <span className="mt-1 block text-[10px] font-medium">{item.label}</span>
+                <span className="mt-1 block text-[10px] font-medium">
+                  {item.label}
+                </span>
               </button>
             ))}
           </div>
@@ -537,7 +602,12 @@ function HomeConceptOriginStory() {
   );
 }
 
-type HomePrototypeView = "primeiraConexao" | "comContas" | "wallet" | "neo" | "origin";
+type HomePrototypeView =
+  | "primeiraConexao"
+  | "comContas"
+  | "wallet"
+  | "neo"
+  | "origin";
 
 function HomePrototypeStory() {
   const [view, setView] = useState<HomePrototypeView>("primeiraConexao");
@@ -568,7 +638,9 @@ function HomePrototypeStory() {
     <div className="min-h-screen bg-slate-100">
       <div className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-2 px-4 py-3">
-          <p className="mr-2 text-sm font-medium text-slate-600">Prototipo Home:</p>
+          <p className="mr-2 text-sm font-medium text-slate-600">
+            Prototipo Home:
+          </p>
           {viewOptions.map(option => (
             <button
               key={option.key}
@@ -593,6 +665,10 @@ const meta = {
   title: "Screens/Home",
   component: HomeScreenStory,
   tags: ["autodocs"],
+  args: {
+    showWelcome: false,
+    accounts: [],
+  },
   parameters: {
     layout: "fullscreen",
   },
@@ -617,4 +693,8 @@ export const PrimeiraConexao: Story = {
 
 export const ConceitoWallet: Story = {
   render: () => <HomeConceptWalletStory />,
+};
+
+export const PrototipoHome: Story = {
+  render: () => <HomePrototypeStory />,
 };
