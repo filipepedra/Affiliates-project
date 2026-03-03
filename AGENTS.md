@@ -117,7 +117,9 @@
   - Validation and Acceptance: describe how to start or exercise the system and what to observe. Phrase acceptance as behavior, with specific inputs and outputs. If tests are involved, say: "run <project’s test command> and expect <N> passed; the new test <name> fails before the change and passes after"
   - (Optional) Product Analytics: list events to be added or updated. For each event, include the event name and properties.
   - (Optional) UI Reference: List all Figma links referenced while drafting this plan, each with a one-line explanation.
-  - (Optional) Documentation: list all documentation to be created and/or updated.
+  - (Optional) Documentation: list all documentation to be created and/or updated. To create documentation, use `$doc-create`:
+    - Root-level docs: `$doc-create <FILENAME> "<CONTEXT>"`
+    - Nested docs: `$doc-create <FOLDER> <FILENAME> "<CONTEXT>"`
 
 ### Plan execution
 
