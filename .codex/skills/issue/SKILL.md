@@ -15,6 +15,9 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 
 - Always verify that each requested label and milestone exists before creating or editing an issue.
 - If any label or milestone does not exist, ask the user whether to create it or replace it with an existing one, then proceed based on their choice.
+- If the user does not provide a label, choose one automatically from this allowed set: `bug`, `improvement`, `fix`, `documentation`, `feature`, `refactor`.
+- Always fill the custom field `Area` for project items. Allowed values: `Dev`, `Sync`, `PFM`, `Couples`, `Notifications`, `Agent`.
+- Infer `Area` from the issue title/body and user context. If it is unclear, use `Dev` as default.
 
 To check labels/milestones before editing or creating issue:
 ```bash
@@ -37,12 +40,14 @@ gh issue view <number> --json body --template "{{.body}}"
 
 #### Expected Input
 - <title>: Issue's title.
-- <label>: Issue's labels.
+- <label>: Issue's labels (optional; auto-assign if omitted).
+- <area>: Project custom field `Area` (optional; infer and fill if omitted).
+- <status>: Project custom field `Status` (optional; default: `Backlog`).
 - <milestone>: Issue's milestone (optional).
 
 #### Guidelines
 
-- Always create in the "Teller" Project and set status to "Backlog".
+- Always create in the "Teller" Project, set status to "Backlog", and fill `Area`.
 
 #### Commands
 
@@ -58,18 +63,38 @@ PROJECT_NUMBER=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Tel
 PROJECT_ID=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .id')
 ITEM_ID=$(gh project item-list "$PROJECT_NUMBER" --owner thomaspmach --format json --limit 200 | jq -r '.items[] | select(.content.url=="'"$ISSUE_URL"'") | .id')
 
-# 3. Resolve Status field + Backlog option (single API call)
+# 3. Resolve fields and options (single API call)
 FIELDS_JSON=$(gh project field-list "$PROJECT_NUMBER" --owner thomaspmach --format json)
 FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .id')
 OPTION_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .options[] | select(.name=="Backlog") | .id')
+AREA_FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Area") | .id')
+AREA_OPTION_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Area") | .options[] | select(.name=="'"$AREA_VALUE"'") | .id')
 
 # 4. Update item status
 gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$FIELD_ID" --single-select-option-id "$OPTION_ID"
+
+# 5. Update item area
+gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$AREA_FIELD_ID" --single-select-option-id "$AREA_OPTION_ID"
 ```
 
 Notes:
 - Project owner: `thomaspmach`.
 - If `gh issue create` returns the issue URL, use that URL directly.
+- Define `AREA_VALUE` before step 3, using one of: `Dev`, `Sync`, `PFM`, `Couples`, `Notifications`, `Agent`.
+
+#### Chat output format (required after creating issue)
+
+Always reply in this exact structure (without extra lines before/after):
+
+```text
+Issue created successfully: #<number>
+
+Title: <title>
+Project: Teller
+Label: <label>
+Status: <status>
+Area: <area>
+```
 
 ### Edit issue title, labels or milestones
 
