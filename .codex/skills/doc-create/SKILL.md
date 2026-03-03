@@ -1,21 +1,24 @@
 ---
 name: doc-create
-description: Create Markdown documentation files under docs/ for this repository, based on a provided relative filename and context. Use when the user asks to create or update internal project docs (architecture notes, feature guides, runbooks).
+description: Create Markdown documentation files under docs/ for this repository, based on a provided folder, filename, and context. Use when the user asks to create or update internal project docs (architecture notes, feature guides, runbooks).
 metadata:
-  short-description: (FILENAME, CONTEXT) Create documentation in Markdown
+  short-description: (FOLDER, FILENAME, CONTEXT) Create documentation in Markdown
 ---
 
 # Create Documentation
 
 ## Expected Input
-- <FILENAME>: The relative path and filename to document under `docs/` (omit the `.md` extension).
+- <FOLDER>: The target folder under `docs/` where the file should be created (e.g., `backend`, `frontend`, `backend/open-finance`).
+- <FILENAME>: The filename only (omit the `.md` extension).
 - <CONTEXT>: What needs to be documented.
 
 ## Objective
-- Generate clear Markdown documentation for **<CONTEXT>** and save as **docs/<FILENAME>.md**.
+- Generate clear Markdown documentation for **<CONTEXT>** and save as **docs/<FOLDER>/<FILENAME>.md**.
 
 ## Instructions
 - Document what is asked in <CONTEXT>
+- Select the right <FOLDER> under `docs/`
+- If possible, prefer folders already listed in `docs/README.md` or the documentation map in `AGENTS.md`
 - Do not invent behavior, APIs, or features
 - Use web-search if external standards, protocols, or public APIs are required
 - If something is unclear or missing, state it explicitly
