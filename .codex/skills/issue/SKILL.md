@@ -109,6 +109,43 @@ Area: <area>
 gh issue edit <number> --title "<new-title>" --add-label "<label>" --remove-label "<label>" --milestone "<milestone>"
 ```
 
+### Edit project fields (Status and Area)
+
+#### Expected Input
+- <number>: Issue's number.
+- <status>: Project `Status` value (optional).
+- <area>: Project `Area` value (optional).
+
+#### Guidelines
+
+- Use this flow when the user asks to change issue `Status` or `Area`.
+- `Status` must always be one of: `Backlog`, `Stand by`, `Todo`, `In Progress`, `Done`.
+- `Area` must always be one of: `Dev`, `Sync`, `PFM`, `Couples`, `Notifications`, `Agent`.
+
+#### Commands (example)
+
+```bash
+ISSUE_URL=$(gh issue view <number> --json url --jq '.url')
+PROJECT_JSON=$(gh project list --owner thomaspmach --format json)
+PROJECT_NUMBER=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .number')
+PROJECT_ID=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .id')
+ITEM_ID=$(gh project item-list "$PROJECT_NUMBER" --owner thomaspmach --format json --limit 500 | jq -r '.items[] | select(.content.url=="'"$ISSUE_URL"'") | .id')
+FIELDS_JSON=$(gh project field-list "$PROJECT_NUMBER" --owner thomaspmach --format json)
+STATUS_FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .id')
+STATUS_OPTION_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .options[] | select(.name=="'"$STATUS_VALUE"'") | .id')
+AREA_FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Area") | .id')
+AREA_OPTION_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Area") | .options[] | select(.name=="'"$AREA_VALUE"'") | .id')
+
+# Update only if requested
+gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$STATUS_FIELD_ID" --single-select-option-id "$STATUS_OPTION_ID"
+gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$AREA_FIELD_ID" --single-select-option-id "$AREA_OPTION_ID"
+```
+
+Notes:
+- Project owner: `thomaspmach`.
+- Define `STATUS_VALUE` and/or `AREA_VALUE` before resolving option IDs.
+- If only one field is requested, update only that one.
+
 ### Edit issue body
 
 #### Expected Input
