@@ -16,4 +16,4 @@ Instruct each to only provide noteworthy feedback. Once they finish, review the 
 Use the repository's CLAUDE.md for guidance on style and conventions.
 Be constructive and helpful in your feedback.
 
-Use `gh pr comment` with your Bash tool to leave your review as a comment on the PR.
+Use the `gh pr comment` command exactly once to post the final consolidated review. Do NOT post test messages, intermediate results, or raw file contents.
