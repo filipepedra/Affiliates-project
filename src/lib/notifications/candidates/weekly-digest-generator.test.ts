@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
 import type { NotificationRunInput, NotificationSnapshot } from "../contracts";
-import { generateWeeklySummaryCandidate } from "./weekly-summary-generator";
+import { generateWeeklyDigestCandidate } from "./weekly-digest-generator";
 
 function buildInput(periodKey = "2026-W08"): NotificationRunInput {
   return {
@@ -93,14 +93,14 @@ function buildSnapshot(
   };
 }
 
-describe("generateWeeklySummaryCandidate", () => {
-  it("generates an eligible weekly_summary candidate with score, evidence, keyFacts, and tags", () => {
-    const candidate = generateWeeklySummaryCandidate({
+describe("generateWeeklyDigestCandidate", () => {
+  it("generates an eligible weekly_digest candidate with score, evidence, keyFacts, and tags", () => {
+    const candidate = generateWeeklyDigestCandidate({
       input: buildInput(),
       snapshot: buildSnapshot(),
     });
 
-    expect(candidate.notificationKind).toBe("weekly_summary");
+    expect(candidate.notificationKind).toBe("weekly_digest");
     expect(candidate.eligible).toBe(true);
     expect(candidate.score.total).toBeGreaterThan(0);
     expect(candidate.priority).toBe(Math.round(candidate.score.priority * 100));
@@ -130,14 +130,14 @@ describe("generateWeeklySummaryCandidate", () => {
       ])
     );
     expect(candidate.tags).toEqual([
-      "weekly_summary",
+      "weekly_digest",
       candidate.theme,
       "calendar_week",
     ]);
   });
 
-  it("returns a stable candidate shape for weekly_summary", () => {
-    const candidate = generateWeeklySummaryCandidate({
+  it("returns a stable candidate shape for weekly_digest", () => {
+    const candidate = generateWeeklyDigestCandidate({
       input: buildInput(),
       snapshot: buildSnapshot(),
     });
@@ -156,12 +156,12 @@ describe("generateWeeklySummaryCandidate", () => {
       "tags",
       "theme",
     ]);
-    expect(candidate.contentBrief.headlineAngle).toMatch(/^weekly_summary_/);
+    expect(candidate.contentBrief.headlineAngle).toMatch(/^weekly_digest_/);
     expect(candidate.contentBrief.suggestedHighlights).toHaveLength(1);
   });
 
   it("sets eligible=false with suppression reason when snapshot sections are unavailable", () => {
-    const candidate = generateWeeklySummaryCandidate({
+    const candidate = generateWeeklyDigestCandidate({
       input: buildInput(),
       snapshot: buildSnapshot({
         income: {
@@ -179,7 +179,7 @@ describe("generateWeeklySummaryCandidate", () => {
   });
 
   it("sets eligible=false when the expenses section is unavailable", () => {
-    const candidate = generateWeeklySummaryCandidate({
+    const candidate = generateWeeklyDigestCandidate({
       input: buildInput(),
       snapshot: buildSnapshot({
         expenses: {
@@ -197,7 +197,7 @@ describe("generateWeeklySummaryCandidate", () => {
   });
 
   it("sets eligible=false with suppression reason when there is no meaningful weekly signal", () => {
-    const candidate = generateWeeklySummaryCandidate({
+    const candidate = generateWeeklyDigestCandidate({
       input: buildInput(),
       snapshot: buildSnapshot({
         income: {
@@ -256,7 +256,7 @@ describe("generateWeeklySummaryCandidate", () => {
   });
 
   it("uses the expenses theme when expenses are more than 5 percent above income", () => {
-    const candidate = generateWeeklySummaryCandidate({
+    const candidate = generateWeeklyDigestCandidate({
       input: buildInput(),
       snapshot: buildSnapshot({
         income: {
@@ -308,12 +308,12 @@ describe("generateWeeklySummaryCandidate", () => {
 
     expect(candidate.theme).toBe("expenses");
     expect(candidate.contentBrief.headlineAngle).toBe(
-      "weekly_summary_expenses_focus"
+      "weekly_digest_expenses_focus"
     );
   });
 
   it("uses the negative net fallback when expenses are close to income", () => {
-    const candidate = generateWeeklySummaryCandidate({
+    const candidate = generateWeeklyDigestCandidate({
       input: buildInput(),
       snapshot: buildSnapshot({
         income: {
@@ -365,19 +365,19 @@ describe("generateWeeklySummaryCandidate", () => {
 
     expect(candidate.theme).toBe("expenses");
     expect(candidate.contentBrief.headlineAngle).toBe(
-      "weekly_summary_expenses_focus"
+      "weekly_digest_expenses_focus"
     );
   });
 
-  it("builds deterministic id and never uses weekly_digest as notification kind", () => {
-    const candidate = generateWeeklySummaryCandidate({
+  it("builds deterministic id and never uses weekly_summary as notification kind", () => {
+    const candidate = generateWeeklyDigestCandidate({
       input: buildInput("2026-W09"),
       snapshot: buildSnapshot(),
     });
 
-    expect(candidate.id).toBe("weekly_summary:user-1:2026-W09");
-    expect(candidate.notificationKind).toBe("weekly_summary");
-    expect(candidate.notificationKind).not.toBe("weekly_digest");
-    expect(candidate.tags).toContain("weekly_summary");
+    expect(candidate.id).toBe("weekly_digest:user-1:2026-W09");
+    expect(candidate.notificationKind).toBe("weekly_digest");
+    expect(candidate.notificationKind).not.toBe("weekly_summary");
+    expect(candidate.tags).toContain("weekly_digest");
   });
 });

@@ -82,8 +82,8 @@ function fakeCandidate(id: string): InsightCandidate {
   const period = buildInput().period;
   return {
     id,
-    notificationKind: "weekly_summary",
-    tags: ["weekly_summary", "cashflow", "calendar_week"],
+    notificationKind: "weekly_digest",
+    tags: ["weekly_digest", "cashflow", "calendar_week"],
     theme: "cashflow",
     period,
     score: { relevance: 0.7, confidence: 0.8, priority: 0.6, total: 0.7 },
@@ -93,7 +93,7 @@ function fakeCandidate(id: string): InsightCandidate {
     evidence: [],
     eligible: true,
     contentBrief: {
-      headlineAngle: "weekly_summary_cashflow_focus",
+      headlineAngle: "weekly_digest_cashflow_focus",
       keyFacts: ["income_cents=80000"],
       suggestedHighlights: [{ text: "highlight" }],
     },
@@ -174,16 +174,16 @@ describe("generateInsightCandidates", () => {
     }
   });
 
-  it("uses default registry and returns weekly_summary candidate", async () => {
+  it("uses default registry and returns weekly_digest candidate", async () => {
     const candidates = await generateInsightCandidates({
       input: buildInput(),
       snapshot: buildSnapshot(),
     });
 
     expect(defaultCandidateGeneratorRegistry).toHaveLength(1);
-    expect(defaultCandidateGeneratorRegistry[0]?.kind).toBe("weekly_summary");
+    expect(defaultCandidateGeneratorRegistry[0]?.kind).toBe("weekly_digest");
     expect(candidates).toHaveLength(1);
-    expect(candidates[0]?.notificationKind).toBe("weekly_summary");
+    expect(candidates[0]?.notificationKind).toBe("weekly_digest");
   });
 
   it("passes input and snapshot to generators", async () => {

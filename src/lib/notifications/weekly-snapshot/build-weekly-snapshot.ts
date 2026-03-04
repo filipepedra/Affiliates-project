@@ -76,7 +76,9 @@ function assertParsablePeriodDate(value: string, fieldName: string): Date {
   return date;
 }
 
-function toCurrencyCents(row: Pick<SnapshotTxRow, "amount" | "brazilianAmount">): number {
+function toCurrencyCents(
+  row: Pick<SnapshotTxRow, "amount" | "brazilianAmount">
+): number {
   const rawAmount = row.brazilianAmount ?? row.amount;
   if (!Number.isFinite(rawAmount)) {
     throw new Error("Transaction amount is not a finite number");
@@ -88,7 +90,11 @@ function normalizeCategory(category: string | null | undefined): string {
   return category?.trim() || UNCATEGORIZED_LABEL;
 }
 
-function toBreakdownItem(category: CategoryAggregate, totalCents: number, rank?: number) {
+function toBreakdownItem(
+  category: CategoryAggregate,
+  totalCents: number,
+  rank?: number
+) {
   return {
     key: category.key,
     label: category.label,
@@ -141,7 +147,9 @@ function aggregateWindow(window: WeeklySnapshotFactsWindow): WindowTotals {
     );
 
     if (!Number.isFinite(effectiveExpenseCents)) {
-      throw new Error(`Invalid effective expense amount for transaction ${tx.id}`);
+      throw new Error(
+        `Invalid effective expense amount for transaction ${tx.id}`
+      );
     }
 
     const normalizedExpenseCents = Math.round(Math.abs(effectiveExpenseCents));
@@ -179,7 +187,9 @@ function aggregateWindow(window: WeeklySnapshotFactsWindow): WindowTotals {
   };
 }
 
-function sortCategoriesDesc(categories: Iterable<CategoryAggregate>): CategoryAggregate[] {
+function sortCategoriesDesc(
+  categories: Iterable<CategoryAggregate>
+): CategoryAggregate[] {
   return Array.from(categories).sort((a, b) => {
     if (b.amountCents !== a.amountCents) {
       return b.amountCents - a.amountCents;
@@ -190,7 +200,6 @@ function sortCategoriesDesc(categories: Iterable<CategoryAggregate>): CategoryAg
     return a.label.localeCompare(b.label);
   });
 }
-
 
 function isTransactionWithinPeriod(
   tx: Pick<SnapshotTxRow, "transactionDate">,
@@ -230,9 +239,14 @@ export async function buildWeeklySnapshot({
   userId,
   period,
 }: BuildWeeklySnapshotInput): Promise<WeeklySnapshot> {
-  const currentPeriodStart = assertParsablePeriodDate(period.startAt, "startAt");
+  const currentPeriodStart = assertParsablePeriodDate(
+    period.startAt,
+    "startAt"
+  );
   const currentPeriodEnd = assertParsablePeriodDate(period.endAt, "endAt");
-  const previousPeriod = getWeeklyPeriodFromWeekRef(shiftWeekRef(period.weekRef, -1));
+  const previousPeriod = getWeeklyPeriodFromWeekRef(
+    shiftWeekRef(period.weekRef, -1)
+  );
   const previousPeriodStart = assertParsablePeriodDate(
     previousPeriod.startAt,
     "startAt"
@@ -329,14 +343,19 @@ export async function buildWeeklySnapshot({
     logPrefix: "[buildWeeklySnapshot]",
   });
 
-  const splitsByTransactionId: Record<string, UserSplitInfo> = Object.fromEntries(
-    transformedSplits.map(split => [
-      split.unifiedTransactionId,
-      split as UserSplitInfo,
-    ])
-  );
+  const splitsByTransactionId: Record<string, UserSplitInfo> =
+    Object.fromEntries(
+      transformedSplits.map(split => [
+        split.unifiedTransactionId,
+        split as unknown as UserSplitInfo,
+      ])
+    );
 
-  const currentWeek = buildFactsWindow(transactions, splitsByTransactionId, period);
+  const currentWeek = buildFactsWindow(
+    transactions,
+    splitsByTransactionId,
+    period
+  );
   const previousWeek = buildFactsWindow(
     transactions,
     splitsByTransactionId,
@@ -368,7 +387,9 @@ export function buildWeeklySnapshotFromFacts({
   const currentNetCashflow = current.incomeCents - current.expenseCents;
   const previousNetCashflow = previous.incomeCents - previous.expenseCents;
 
-  const currentCategorizedSorted = sortCategoriesDesc(current.categorizedExpenses.values());
+  const currentCategorizedSorted = sortCategoriesDesc(
+    current.categorizedExpenses.values()
+  );
   const previousCategorizedSorted = sortCategoriesDesc(
     previous.categorizedExpenses.values()
   );
@@ -443,16 +464,24 @@ export function buildWeeklySnapshotFromFacts({
         {
           key: "expense_categories_top3",
           label: "Top 3 expense categories",
-          items: currentCategorizedSorted.slice(0, 3).map((item, index) =>
-            toBreakdownItem(item, currentCategorizedTotal, index + 1)
-          ),
+          items: currentCategorizedSorted
+            .slice(0, 3)
+            .map((item, index) =>
+              toBreakdownItem(item, currentCategorizedTotal, index + 1)
+            ),
         },
         {
           key: "largest_expense_category",
           label: "Largest expense category",
           items:
             currentCategorizedSorted.length > 0
-              ? [toBreakdownItem(currentCategorizedSorted[0], currentCategorizedTotal, 1)]
+              ? [
+                  toBreakdownItem(
+                    currentCategorizedSorted[0],
+                    currentCategorizedTotal,
+                    1
+                  ),
+                ]
               : [],
         },
         {

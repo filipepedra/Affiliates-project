@@ -20,13 +20,19 @@ export type {
   ClerkPhoneCandidatesResult,
   ClerkPhoneCandidateSource,
   ClerkPhoneSourcePort,
+  NotificationDeliveryRepositoryPort,
+  NotificationDeliverySenderPort,
   NotificationInsightGeneratorPort,
   NotificationPolicyHistoryPort,
+  NotificationRunRepositoryPort,
   NotificationInsightSelectorPort,
   NotificationPayloadRendererPort,
+  NotificationRuntimeOutcome,
   NotificationsEnginePort,
   NotificationsEngineRunResult,
   NotificationSnapshotBuilderPort,
+  PersistedNotificationDelivery,
+  PersistedNotificationRun,
 } from "./ports";
 export { normalizePhone, resolveUserPhone } from "./phone-resolver";
 export { evaluateWhatsAppWeeklyDigestPolicy } from "./policies";
@@ -54,9 +60,10 @@ export type {
 export {
   defaultCandidateGeneratorRegistry,
   generateInsightCandidates,
-  generateWeeklySummaryCandidate,
-  weeklySummaryCandidateGenerator,
+  generateWeeklyDigestCandidate,
+  weeklyDigestCandidateGenerator,
 } from "./candidates";
+export { runWeeklyDigestForUser } from "./orchestrators";
 export type {
   CandidateGenerator,
   CandidateGeneratorParams,

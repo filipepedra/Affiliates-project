@@ -7,10 +7,10 @@ import type {
   CandidateGeneratorRegistry,
   CandidateGeneratorResult,
 } from "./types";
-import { weeklySummaryCandidateGenerator } from "./weekly-summary-generator";
+import { weeklyDigestCandidateGenerator } from "./weekly-digest-generator";
 
 export const defaultCandidateGeneratorRegistry: CandidateGeneratorRegistry = [
-  weeklySummaryCandidateGenerator,
+  weeklyDigestCandidateGenerator,
 ];
 
 type GenerateInsightCandidatesInput = {
