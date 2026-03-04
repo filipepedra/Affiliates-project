@@ -54,7 +54,6 @@ class PersistenceError extends Error {
   readonly stage: string;
   readonly entityType: PersistenceEntityType;
   readonly entityId?: string;
-  declare readonly cause: unknown;
 
   constructor(params: {
     stage: string;
@@ -65,13 +64,15 @@ class PersistenceError extends Error {
     super(
       `Persistence failed during ${params.stage} for ${params.entityType}${
         params.entityId ? ` ${params.entityId}` : ""
-      }`
+      }`,
+      {
+        cause: params.cause,
+      }
     );
     this.name = "PersistenceError";
     this.stage = params.stage;
     this.entityType = params.entityType;
     this.entityId = params.entityId;
-    this.cause = params.cause;
   }
 }
 
@@ -156,7 +157,6 @@ function logEvent(
     trigger: input.trigger,
     periodKey: input.idempotency.periodKey,
     dryRun: input.dryRun,
-    userId: input.userId,
     ...event,
   });
 }
@@ -240,6 +240,7 @@ export async function runWeeklyDigestForUser(
       logEvent(deps.log, runInput, {
         event: "notification_run_created",
         stage: currentStage,
+        userId: runInput.userId,
         notificationRunId: run.id,
       });
 
@@ -700,7 +701,13 @@ export async function runWeeklyDigestForUser(
           throw error;
         }
       } catch (error) {
-        if (run?.status === "PROCESSING") {
+        const failureStage =
+          error instanceof PersistenceError ? error.stage : currentStage;
+
+        if (
+          !(error instanceof PersistenceError) &&
+          run?.status === "PROCESSING"
+        ) {
           run = await persistOrThrow("mark_run_failed", {
             entityType: "run",
             entityId: requireRun(run).id,
@@ -709,7 +716,7 @@ export async function runWeeklyDigestForUser(
                 id: requireRun(run).id,
                 error: summarizeError(error),
                 meta: {
-                  stage: currentStage,
+                  stage: failureStage,
                 },
               }),
           });
@@ -717,7 +724,7 @@ export async function runWeeklyDigestForUser(
 
         logEvent(deps.log, runInput, {
           event: "notification_run_failed",
-          stage: currentStage,
+          stage: failureStage,
           notificationRunId: run?.id ?? null,
           notificationDeliveryId: delivery?.id ?? null,
           error: summarizeError(error),
@@ -733,9 +740,11 @@ export async function runWeeklyDigestForUser(
   } catch (error) {
     const capturedRun = run as PersistedNotificationRun | null;
     const capturedDelivery = delivery as PersistedNotificationDelivery | null;
+    const failureStage =
+      error instanceof PersistenceError ? error.stage : currentStage;
 
     deps.captureException?.(error, {
-      stage: currentStage,
+      stage: failureStage,
       notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
       channel: capturedDelivery ? capturedDelivery.channel : WHATSAPP_CHANNEL,
       trigger: input.trigger,
@@ -744,7 +753,6 @@ export async function runWeeklyDigestForUser(
       notificationRunId: capturedRun ? capturedRun.id : null,
       notificationDeliveryId: capturedDelivery ? capturedDelivery.id : null,
       dryRun: input.dryRun,
-      userId: input.userId,
     });
 
     throw error;

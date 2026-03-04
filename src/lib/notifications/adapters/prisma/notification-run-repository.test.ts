@@ -207,4 +207,16 @@ describe("createPrismaNotificationRunRepository", () => {
       stage: "send_delivery",
     });
   });
+
+  it("markCompleted propagates findUniqueOrThrow failures without attempting an update", async () => {
+    mockFindUniqueOrThrow.mockRejectedValue(new Error("run not found"));
+
+    await expect(
+      createPrismaNotificationRunRepository().markCompleted({
+        id: "run-404",
+      })
+    ).rejects.toThrow("run not found");
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
 });

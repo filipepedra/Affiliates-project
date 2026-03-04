@@ -320,4 +320,16 @@ describe("createPrismaNotificationDeliveryRepository", () => {
     expect(result.status).toBe("FAILED");
     expect(result.attemptCount).toBe(1);
   });
+
+  it("markQueued propagates findUniqueOrThrow failures without attempting an update", async () => {
+    mockFindUniqueOrThrow.mockRejectedValue(new Error("delivery not found"));
+
+    await expect(
+      createPrismaNotificationDeliveryRepository().markQueued({
+        id: "delivery-404",
+      })
+    ).rejects.toThrow("delivery not found");
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
 });

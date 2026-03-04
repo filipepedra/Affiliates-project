@@ -8,10 +8,35 @@ import type {
 } from "../contracts";
 import type { ResolveUserPhoneOutput } from "../phone-resolver";
 import type {
+  NotificationDeliveryRepositoryPort,
+  NotificationRunRepositoryPort,
   PersistedNotificationDelivery,
   PersistedNotificationRun,
 } from "../ports";
 import { runWeeklyDigestForUser } from "./run-weekly-digest";
+
+type CreateProcessingRunParams = Parameters<
+  NotificationRunRepositoryPort["createProcessingRun"]
+>[0];
+type CompleteRunParams = Parameters<
+  NotificationRunRepositoryPort["markCompleted"]
+>[0];
+type FailRunParams = Parameters<NotificationRunRepositoryPort["markFailed"]>[0];
+type CreatePendingDeliveryParams = Parameters<
+  NotificationDeliveryRepositoryPort["createPendingDelivery"]
+>[0];
+type QueueDeliveryParams = Parameters<
+  NotificationDeliveryRepositoryPort["markQueued"]
+>[0];
+type SendDeliveryParams = Parameters<
+  NotificationDeliveryRepositoryPort["markSent"]
+>[0];
+type SkipDeliveryParams = Parameters<
+  NotificationDeliveryRepositoryPort["markSkipped"]
+>[0];
+type FailDeliveryParams = Parameters<
+  NotificationDeliveryRepositoryPort["markFailed"]
+>[0];
 
 function buildInput(
   overrides: Partial<NotificationRunInput> = {}
@@ -193,6 +218,9 @@ function createDeps(overrides?: {
     facts: Record<string, unknown>;
     matchedHistory?: Record<string, unknown>;
   };
+  snapshotError?: Error;
+  generatorError?: Error;
+  phoneError?: Error;
   payloadRendererError?: Error;
   senderError?: Error;
   senderResult?: {
@@ -210,6 +238,11 @@ function createDeps(overrides?: {
   const snapshotBuilder = {
     buildSnapshot: jest.fn(async () => {
       callOrder.push("snapshotBuilder.buildSnapshot");
+
+      if (overrides?.snapshotError) {
+        throw overrides.snapshotError;
+      }
+
       return buildSnapshot();
     }),
   };
@@ -217,6 +250,11 @@ function createDeps(overrides?: {
   const insightGenerator = {
     generateCandidates: jest.fn(async () => {
       callOrder.push("insightGenerator.generateCandidates");
+
+      if (overrides?.generatorError) {
+        throw overrides.generatorError;
+      }
+
       return overrides?.candidates ?? [buildCandidate()];
     }),
   };
@@ -234,7 +272,7 @@ function createDeps(overrides?: {
   };
 
   const runRepository = {
-    createProcessingRun: jest.fn(async (params: any) => {
+    createProcessingRun: jest.fn(async (params: CreateProcessingRunParams) => {
       callOrder.push("runRepository.createProcessingRun");
       state.run = buildRun({
         userId: params.userId,
@@ -245,7 +283,7 @@ function createDeps(overrides?: {
       });
       return state.run;
     }),
-    markCompleted: jest.fn(async (params: any) => {
+    markCompleted: jest.fn(async (params: CompleteRunParams) => {
       callOrder.push("runRepository.markCompleted");
       state.run = buildRun({
         ...(state.run ?? {}),
@@ -259,7 +297,7 @@ function createDeps(overrides?: {
       });
       return state.run;
     }),
-    markFailed: jest.fn(async (params: any) => {
+    markFailed: jest.fn(async (params: FailRunParams) => {
       callOrder.push("runRepository.markFailed");
       state.run = buildRun({
         ...(state.run ?? {}),
@@ -276,20 +314,22 @@ function createDeps(overrides?: {
   };
 
   const deliveryRepository = {
-    createPendingDelivery: jest.fn(async (params: any) => {
-      callOrder.push("deliveryRepository.createPendingDelivery");
-      state.delivery = buildDelivery({
-        notificationRunId: params.notificationRunId,
-        userId: params.userId,
-        channel: params.channel,
-        dedupeKey: params.dedupeKey,
-        periodKey: params.periodKey,
-        destination: params.destination,
-        meta: params.meta ?? {},
-      });
-      return state.delivery;
-    }),
-    markQueued: jest.fn(async (params: any) => {
+    createPendingDelivery: jest.fn(
+      async (params: CreatePendingDeliveryParams) => {
+        callOrder.push("deliveryRepository.createPendingDelivery");
+        state.delivery = buildDelivery({
+          notificationRunId: params.notificationRunId,
+          userId: params.userId,
+          channel: params.channel,
+          dedupeKey: params.dedupeKey,
+          periodKey: params.periodKey,
+          destination: params.destination,
+          meta: params.meta ?? {},
+        });
+        return state.delivery;
+      }
+    ),
+    markQueued: jest.fn(async (params: QueueDeliveryParams) => {
       callOrder.push("deliveryRepository.markQueued");
       state.delivery = buildDelivery({
         ...(state.delivery ?? {}),
@@ -305,7 +345,7 @@ function createDeps(overrides?: {
       });
       return state.delivery;
     }),
-    markSent: jest.fn(async (params: any) => {
+    markSent: jest.fn(async (params: SendDeliveryParams) => {
       callOrder.push("deliveryRepository.markSent");
       state.delivery = buildDelivery({
         ...(state.delivery ?? {}),
@@ -321,7 +361,7 @@ function createDeps(overrides?: {
       });
       return state.delivery;
     }),
-    markSkipped: jest.fn(async (params: any) => {
+    markSkipped: jest.fn(async (params: SkipDeliveryParams) => {
       callOrder.push("deliveryRepository.markSkipped");
       state.delivery = buildDelivery({
         ...(state.delivery ?? {}),
@@ -336,7 +376,7 @@ function createDeps(overrides?: {
       });
       return state.delivery;
     }),
-    markFailed: jest.fn(async (params: any) => {
+    markFailed: jest.fn(async (params: FailDeliveryParams) => {
       callOrder.push("deliveryRepository.markFailed");
       state.delivery = buildDelivery({
         ...(state.delivery ?? {}),
@@ -357,6 +397,11 @@ function createDeps(overrides?: {
 
   const resolvePhone = jest.fn(async (): Promise<ResolveUserPhoneOutput> => {
     callOrder.push("resolvePhone");
+
+    if (overrides?.phoneError) {
+      throw overrides.phoneError;
+    }
+
     return {
       phoneE164: "+5511999999999",
       source: "clerk" as const,
@@ -423,6 +468,7 @@ function createDeps(overrides?: {
     runRepository,
     deliveryRepository,
     captureException,
+    log,
   };
 }
 
@@ -527,6 +573,32 @@ describe("runWeeklyDigestForUser", () => {
     ]);
   });
 
+  it("queued: completes the run and marks delivery QUEUED when the sender returns queued", async () => {
+    const setup = createDeps({
+      senderResult: {
+        status: "queued",
+        providerMessageId: "provider-queued",
+      },
+    });
+
+    const result = await runWeeklyDigestForUser(setup.input, setup.deps);
+
+    expect(result.outcome).toBe("queued");
+    expect(result.run.status).toBe("COMPLETED");
+    expect(result.delivery?.status).toBe("QUEUED");
+    expect(result.delivery?.providerMessageId).toBe("provider-queued");
+    expect(setup.deliveryRepository.markQueued).toHaveBeenCalledTimes(1);
+    expect(setup.log.mock.calls[0]?.[0]).toMatchObject({
+      event: "notification_run_created",
+      userId: "user-1",
+    });
+    expect(
+      setup.log.mock.calls
+        .slice(1)
+        .every(call => !Object.prototype.hasOwnProperty.call(call[0], "userId"))
+    ).toBe(true);
+  });
+
   it("render_fail: fails the run and delivery after a payload renderer exception", async () => {
     const setup = createDeps({
       payloadRendererError: new Error("render exploded"),
@@ -554,6 +626,81 @@ describe("runWeeklyDigestForUser", () => {
     });
     expect(setup.captureException).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    {
+      description: "the renderer returns no payloads",
+      payloads: () => [] as NotificationPayload[],
+      message: "Payload renderer returned no payloads.",
+    },
+    {
+      description: "a payload notification kind is invalid",
+      payloads: () => [
+        buildPayload({
+          notificationKind: "monthly_summary",
+        }),
+      ],
+      message: "invalid notificationKind",
+    },
+    {
+      description: "a payload idempotency key is invalid",
+      payloads: () => [
+        buildPayload({
+          metadata: {
+            ...buildPayload().metadata,
+            idempotencyKey: "notif:user-1:wrong",
+          },
+        }),
+      ],
+      message: "invalid idempotencyKey",
+    },
+    {
+      description: "a payload title is empty",
+      payloads: () => [
+        buildPayload({
+          content: {
+            ...buildPayload().content,
+            title: "",
+          },
+        }),
+      ],
+      message: "missing a title",
+    },
+    {
+      description: "a payload locale is empty",
+      payloads: () => [
+        buildPayload({
+          content: {
+            ...buildPayload().content,
+            locale: "",
+          },
+        }),
+      ],
+      message: "missing a locale",
+    },
+  ])(
+    "render_fail: marks the run and delivery failed when $description",
+    async ({ payloads, message }) => {
+      const setup = createDeps({
+        payloads: payloads(),
+      });
+
+      await expect(
+        runWeeklyDigestForUser(setup.input, setup.deps)
+      ).rejects.toThrow(message);
+
+      expect(setup.state.run?.status).toBe("FAILED");
+      expect(setup.state.delivery?.status).toBe("FAILED");
+      expect(setup.deliverySender.send).not.toHaveBeenCalled();
+      expect(setup.deliveryRepository.markFailed).toHaveBeenCalledWith({
+        id: "delivery-1",
+        error: expect.stringContaining(message),
+        meta: {
+          stage: "render_payloads",
+        },
+      });
+    }
+  );
 
   it("delivery_fail: fails the run and delivery after the sender throws", async () => {
     const setup = createDeps({
@@ -586,6 +733,74 @@ describe("runWeeklyDigestForUser", () => {
       "deliveryRepository.markFailed",
       "runRepository.markFailed",
     ]);
+  });
+
+  it("build_snapshot_fail: marks the run failed before any delivery exists", async () => {
+    const setup = createDeps({
+      snapshotError: new Error("snapshot exploded"),
+    });
+
+    await expect(
+      runWeeklyDigestForUser(setup.input, setup.deps)
+    ).rejects.toThrow("snapshot exploded");
+
+    expect(setup.state.run?.status).toBe("FAILED");
+    expect(setup.state.delivery).toBeNull();
+    expect(setup.runRepository.markFailed).toHaveBeenCalledWith({
+      id: "run-1",
+      error: "snapshot exploded",
+      meta: {
+        stage: "build_snapshot",
+      },
+    });
+    expect(setup.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.not.objectContaining({
+        userId: expect.anything(),
+      })
+    );
+  });
+
+  it("generate_candidates_fail: marks the run failed before phone resolution", async () => {
+    const setup = createDeps({
+      generatorError: new Error("generator exploded"),
+    });
+
+    await expect(
+      runWeeklyDigestForUser(setup.input, setup.deps)
+    ).rejects.toThrow("generator exploded");
+
+    expect(setup.state.run?.status).toBe("FAILED");
+    expect(setup.state.delivery).toBeNull();
+    expect(setup.resolvePhone).not.toHaveBeenCalled();
+    expect(setup.runRepository.markFailed).toHaveBeenCalledWith({
+      id: "run-1",
+      error: "generator exploded",
+      meta: {
+        stage: "generate_candidates",
+      },
+    });
+  });
+
+  it("resolve_phone_fail: marks the run failed when phone resolution throws", async () => {
+    const setup = createDeps({
+      phoneError: new Error("phone exploded"),
+    });
+
+    await expect(
+      runWeeklyDigestForUser(setup.input, setup.deps)
+    ).rejects.toThrow("phone exploded");
+
+    expect(setup.state.run?.status).toBe("FAILED");
+    expect(setup.state.delivery).toBeNull();
+    expect(setup.evaluatePolicy).not.toHaveBeenCalled();
+    expect(setup.runRepository.markFailed).toHaveBeenCalledWith({
+      id: "run-1",
+      error: "phone exploded",
+      meta: {
+        stage: "resolve_phone",
+      },
+    });
   });
 
   it("sent: completes the run and marks delivery SENT when the sender returns sent", async () => {

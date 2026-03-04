@@ -239,10 +239,7 @@ export async function buildWeeklySnapshot({
   userId,
   period,
 }: BuildWeeklySnapshotInput): Promise<WeeklySnapshot> {
-  const currentPeriodStart = assertParsablePeriodDate(
-    period.startAt,
-    "startAt"
-  );
+  assertParsablePeriodDate(period.startAt, "startAt");
   const currentPeriodEnd = assertParsablePeriodDate(period.endAt, "endAt");
   const previousPeriod = getWeeklyPeriodFromWeekRef(
     shiftWeekRef(period.weekRef, -1)
@@ -347,6 +344,9 @@ export async function buildWeeklySnapshot({
     Object.fromEntries(
       transformedSplits.map(split => [
         split.unifiedTransactionId,
+        // TODO: Align transformDbSplits output with UserSplitInfo. The
+        // transformer still carries Date fields while UserSplitInfo expects
+        // serialized strings, so this cast is temporary.
         split as unknown as UserSplitInfo,
       ])
     );

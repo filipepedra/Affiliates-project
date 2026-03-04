@@ -72,6 +72,14 @@ This keeps eligibility decisions out of adapters. Adapters can enrich candidates
 
 This preserves the agent-first boundary: adapters decide when to call the policy, but the policy owns the reusable business rules.
 
+## Runtime Orchestrator Layer (Issue #291)
+
+`src/lib/notifications/orchestrators` is the runtime composition layer for the current weekly flow.
+
+- `runWeeklyDigestForUser(...)` is the canonical adapter entrypoint for manual triggers, scheduler adapters, and future admin tools
+- It composes snapshot building, candidate generation, phone resolution, policy evaluation, payload rendering, and run or delivery persistence through injected ports
+- Adapters should call this layer directly instead of re-implementing runtime sequencing, dedupe, or skip logic
+
 ## Consequences
 
 Short-term: more upfront design work and no user-visible notification delivery yet.
@@ -195,7 +203,7 @@ const payload = {
   metadata: {
     priority: 70,
     candidateId: "cand_balanced_week",
-    dedupeKey: "weekly_digest:user_123:2026-W08",
+    dedupeKey: "weekly_digest:whatsapp:user_123:2026-W08",
     idempotencyKey: "notif:user_123:weekly:2026-W08",
   },
 };
@@ -300,7 +308,7 @@ const payload = {
   metadata: {
     priority: 93,
     candidateId: "cand_expense_heavy",
-    dedupeKey: "weekly_digest:user_123:2026-W09",
+    dedupeKey: "weekly_digest:whatsapp:user_123:2026-W09",
     idempotencyKey: "notif:user_123:weekly:2026-W09",
     tags: ["weekly_digest", "expenses"],
   },
