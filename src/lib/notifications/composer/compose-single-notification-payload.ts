@@ -1,0 +1,477 @@
+import { parsePositiveIntEnv } from "@/lib/env-utils";
+import type {
+  InsightCandidate,
+  NotificationPayload,
+  NotificationPayloadContent,
+  NotificationRunInput,
+  NotificationSnapshot,
+} from "../contracts";
+import { buildComposerFacts, type ComposerFacts } from "./build-composer-facts";
+import { buildFallbackContent } from "./fallback-template";
+import {
+  notificationComposerModelOutputJsonSchema,
+  notificationComposerModelOutputSchema,
+  type NotificationComposerModelOutput,
+} from "./llm-schema";
+import {
+  extractNumericTokens,
+  findUnsupportedChannelInstruction,
+} from "./numeric-guard";
+
+const DEFAULT_COMPOSER_TIMEOUT_MS = 15000;
+
+export type ComposerFallbackReason =
+  | "prompt_construction"
+  | "provider_error"
+  | "timeout"
+  | "empty_response"
+  | "invalid_json"
+  | "schema_invalid"
+  | "numeric_guard"
+  | "invalid_cta_action"
+  | "unsafe_channel_instruction"
+  | "final_payload_assembly";
+
+export type NotificationComposerModelInvoker = (params: {
+  prompt: string;
+  schema: unknown;
+  timeoutMs: number;
+}) => Promise<string>;
+
+export type NotificationComposerCaptureException = (
+  error: unknown,
+  context: Record<string, unknown>
+) => void;
+
+export type NotificationComposerLogger = Pick<
+  Console,
+  "info" | "warn" | "error"
+>;
+
+export type ComposeSingleNotificationPayloadResult = {
+  payload: NotificationPayload;
+  usedFallback: boolean;
+  fallbackReason?: ComposerFallbackReason;
+};
+
+type ValidateModelOutputResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reason:
+        | "numeric_guard"
+        | "invalid_cta_action"
+        | "unsafe_channel_instruction";
+      message: string;
+    };
+
+function resolveComposerTimeoutMs(): number {
+  return parsePositiveIntEnv(
+    process.env.NOTIFICATIONS_COMPOSER_TIMEOUT_MS,
+    DEFAULT_COMPOSER_TIMEOUT_MS
+  );
+}
+
+function buildComposerPrompt(facts: ComposerFacts): string {
+  const factLines = facts.promptFacts.map(fact => `- ${fact}`);
+
+  return [
+    "Voce e o compositor canonico de notificacoes da Teller.",
+    "Retorne APENAS JSON valido conforme o schema fornecido.",
+    "Escreva tudo em pt-BR.",
+    "Nao mencione WhatsApp, Telegram, push, email ou qualquer outro canal.",
+    "Nao invente numeros, percentuais, datas, fatos ou acoes.",
+    "Use somente os fatos abaixo.",
+    "Se houver CTA, use apenas a actionKey ja fornecida nos fatos.",
+    "Mantenha o titulo conciso e gere de 1 a 3 highlights.",
+    "",
+    "Fatos permitidos:",
+    ...factLines,
+  ].join("\n");
+}
+
+function buildPayloadFromContent(params: {
+  facts: ComposerFacts;
+  content: NotificationPayloadContent;
+}): NotificationPayload {
+  const { facts, content } = params;
+
+  return {
+    id: `payload:${facts.candidate.id}`,
+    notificationKind: facts.notificationKind,
+    period: facts.period.value,
+    content,
+    metadata: {
+      priority: facts.candidate.priority,
+      candidateId: facts.candidate.id,
+      dedupeKey: facts.run.dedupeKey,
+      idempotencyKey: facts.run.idempotencyKey,
+      ...(facts.candidate.tags.length > 0
+        ? { tags: facts.candidate.tags }
+        : {}),
+    },
+  };
+}
+
+function validateModelOutput(params: {
+  facts: ComposerFacts;
+  output: NotificationComposerModelOutput;
+}): ValidateModelOutputResult {
+  const { facts, output } = params;
+  const textSurfaces = [
+    output.title,
+    output.summary,
+    ...output.highlights.map(highlight => highlight.text),
+  ];
+
+  const unsupportedToken = textSurfaces
+    .flatMap(surface => extractNumericTokens(surface))
+    .find(token => !facts.allowedNumericTokens.has(token));
+  if (unsupportedToken) {
+    return {
+      ok: false,
+      reason: "numeric_guard",
+      message: `Model returned an unauthorized numeric token: ${unsupportedToken}`,
+    };
+  }
+
+  const unsupportedChannelPhrase = textSurfaces
+    .map(surface => findUnsupportedChannelInstruction(surface))
+    .find(Boolean);
+  if (unsupportedChannelPhrase) {
+    return {
+      ok: false,
+      reason: "unsafe_channel_instruction",
+      message: `Model returned an unsupported channel instruction: ${unsupportedChannelPhrase}`,
+    };
+  }
+
+  if (output.cta) {
+    const expectedActionKey = facts.candidate.contentBrief.ctaIntent?.actionKey;
+    if (!expectedActionKey || output.cta.actionKey !== expectedActionKey) {
+      return {
+        ok: false,
+        reason: "invalid_cta_action",
+        message: `Model returned an unauthorized CTA action: ${output.cta.actionKey}`,
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
+function buildContentFromModelOutput(params: {
+  facts: ComposerFacts;
+  output: NotificationComposerModelOutput;
+}): NotificationPayloadContent {
+  const { facts, output } = params;
+
+  return {
+    title: output.title.trim(),
+    summary: output.summary.trim(),
+    highlights: output.highlights.map(highlight => ({
+      ...(highlight.id ? { id: highlight.id.trim() } : {}),
+      text: highlight.text.trim(),
+    })),
+    ...(output.cta && facts.candidate.contentBrief.ctaIntent
+      ? {
+          cta: {
+            ...facts.candidate.contentBrief.ctaIntent,
+          },
+        }
+      : {}),
+    locale: facts.locale,
+  };
+}
+
+function toError(input: unknown, fallbackMessage: string): Error {
+  if (input instanceof Error) {
+    return input;
+  }
+
+  return new Error(fallbackMessage);
+}
+
+function captureStageFailure(params: {
+  captureException?: NotificationComposerCaptureException;
+  error: unknown;
+  input: NotificationRunInput;
+  candidate: InsightCandidate;
+  candidateCount: number;
+  stage: string;
+  fallbackReason: ComposerFallbackReason;
+}): void {
+  const {
+    captureException,
+    error,
+    input,
+    candidate,
+    candidateCount,
+    stage,
+    fallbackReason,
+  } = params;
+
+  if (!captureException) {
+    return;
+  }
+
+  captureException(error, {
+    tags: {
+      "notifications.component": "composer",
+      "notifications.stage": stage,
+    },
+    extra: {
+      runId: input.idempotency.runId,
+      idempotencyKey: input.idempotency.idempotencyKey,
+      periodKey: input.idempotency.periodKey,
+      notificationKind: candidate.notificationKind,
+      candidateId: candidate.id,
+      fallbackReason,
+      candidateCount,
+    },
+  });
+}
+
+function buildFallbackResult(params: {
+  facts: ComposerFacts;
+  input: NotificationRunInput;
+  candidate: InsightCandidate;
+  candidateCount: number;
+  captureException?: NotificationComposerCaptureException;
+  fallbackReason: ComposerFallbackReason;
+}): ComposeSingleNotificationPayloadResult {
+  const {
+    facts,
+    input,
+    candidate,
+    candidateCount,
+    captureException,
+    fallbackReason,
+  } = params;
+
+  try {
+    const content = buildFallbackContent({ facts });
+    return {
+      payload: buildPayloadFromContent({ facts, content }),
+      usedFallback: true,
+      fallbackReason,
+    };
+  } catch (error) {
+    captureStageFailure({
+      captureException,
+      error,
+      input,
+      candidate,
+      candidateCount,
+      stage: "fallback_render",
+      fallbackReason,
+    });
+    throw error;
+  }
+}
+
+export async function composeSingleNotificationPayload(params: {
+  input: NotificationRunInput;
+  snapshot: NotificationSnapshot;
+  candidate: InsightCandidate;
+  candidateCount: number;
+  invokeModel: NotificationComposerModelInvoker;
+  captureException?: NotificationComposerCaptureException;
+}): Promise<ComposeSingleNotificationPayloadResult> {
+  const {
+    input,
+    snapshot,
+    candidate,
+    candidateCount,
+    invokeModel,
+    captureException,
+  } = params;
+  let facts: ComposerFacts | null = null;
+  let prompt: string;
+  try {
+    facts = buildComposerFacts({
+      input,
+      snapshot,
+      candidate,
+    });
+    prompt = buildComposerPrompt(facts);
+  } catch (error) {
+    captureStageFailure({
+      captureException,
+      error,
+      input,
+      candidate,
+      candidateCount,
+      stage: "prompt_construction",
+      fallbackReason: "prompt_construction",
+    });
+    if (!facts) {
+      throw error;
+    }
+    return buildFallbackResult({
+      facts,
+      input,
+      candidate,
+      candidateCount,
+      captureException,
+      fallbackReason: "prompt_construction",
+    });
+  }
+
+  let rawResponse: string;
+  try {
+    rawResponse = await invokeModel({
+      prompt,
+      schema: notificationComposerModelOutputJsonSchema,
+      timeoutMs: resolveComposerTimeoutMs(),
+    });
+  } catch (error) {
+    const normalizedError = toError(error, "Composer model call failed");
+    const fallbackReason =
+      normalizedError.name === "NotificationComposerTimeoutError"
+        ? "timeout"
+        : "provider_error";
+
+    captureStageFailure({
+      captureException,
+      error: normalizedError,
+      input,
+      candidate,
+      candidateCount,
+      stage: "llm_provider_call",
+      fallbackReason,
+    });
+    return buildFallbackResult({
+      facts,
+      input,
+      candidate,
+      candidateCount,
+      captureException,
+      fallbackReason,
+    });
+  }
+
+  if (!rawResponse.trim()) {
+    const error = new Error("Composer model returned an empty response");
+    captureStageFailure({
+      captureException,
+      error,
+      input,
+      candidate,
+      candidateCount,
+      stage: "llm_empty_response",
+      fallbackReason: "empty_response",
+    });
+    return buildFallbackResult({
+      facts,
+      input,
+      candidate,
+      candidateCount,
+      captureException,
+      fallbackReason: "empty_response",
+    });
+  }
+
+  let parsedResponse: unknown;
+  try {
+    parsedResponse = JSON.parse(rawResponse);
+  } catch (error) {
+    captureStageFailure({
+      captureException,
+      error,
+      input,
+      candidate,
+      candidateCount,
+      stage: "llm_json_parse",
+      fallbackReason: "invalid_json",
+    });
+    return buildFallbackResult({
+      facts,
+      input,
+      candidate,
+      candidateCount,
+      captureException,
+      fallbackReason: "invalid_json",
+    });
+  }
+
+  let validatedOutput: NotificationComposerModelOutput;
+  try {
+    validatedOutput =
+      notificationComposerModelOutputSchema.parse(parsedResponse);
+  } catch (error) {
+    captureStageFailure({
+      captureException,
+      error,
+      input,
+      candidate,
+      candidateCount,
+      stage: "llm_schema_validation",
+      fallbackReason: "schema_invalid",
+    });
+    return buildFallbackResult({
+      facts,
+      input,
+      candidate,
+      candidateCount,
+      captureException,
+      fallbackReason: "schema_invalid",
+    });
+  }
+
+  const validation = validateModelOutput({
+    facts,
+    output: validatedOutput,
+  });
+  if (!validation.ok) {
+    captureStageFailure({
+      captureException,
+      error: new Error(validation.message),
+      input,
+      candidate,
+      candidateCount,
+      stage: "llm_post_validation",
+      fallbackReason: validation.reason,
+    });
+    return buildFallbackResult({
+      facts,
+      input,
+      candidate,
+      candidateCount,
+      captureException,
+      fallbackReason: validation.reason,
+    });
+  }
+
+  try {
+    const content = buildContentFromModelOutput({
+      facts,
+      output: validatedOutput,
+    });
+    return {
+      payload: buildPayloadFromContent({
+        facts,
+        content,
+      }),
+      usedFallback: false,
+    };
+  } catch (error) {
+    captureStageFailure({
+      captureException,
+      error,
+      input,
+      candidate,
+      candidateCount,
+      stage: "final_payload_assembly",
+      fallbackReason: "final_payload_assembly",
+    });
+    return buildFallbackResult({
+      facts,
+      input,
+      candidate,
+      candidateCount,
+      captureException,
+      fallbackReason: "final_payload_assembly",
+    });
+  }
+}

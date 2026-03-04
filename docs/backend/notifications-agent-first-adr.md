@@ -38,7 +38,7 @@ The core returns `NotificationPayload[]` even for the weekly digest MVP (which i
 
 Explainability is mandatory in `InsightCandidate` via reasoning summary plus evidence references to snapshot aggregates.
 
-Runtime validation schemas (for example `zod`) are deferred to future PRs and should be introduced at module boundaries, especially for LLM outputs and adapter entry/exit points (API/Inngest).
+Runtime validation now belongs at module boundaries. The canonical composer validates structured LLM output plus post-schema safety checks before returning `NotificationPayload[]`, while adapters keep validating their own entry/exit points (API/Inngest/provider calls).
 
 ## Candidate Generator Core (Issue #289)
 
@@ -72,12 +72,22 @@ This keeps eligibility decisions out of adapters. Adapters can enrich candidates
 
 This preserves the agent-first boundary: adapters decide when to call the policy, but the policy owns the reusable business rules.
 
+## Canonical Composer Layer (Issue #292)
+
+`src/lib/notifications/composer` is the canonical content-composition layer for the current MVP.
+
+- It implements the existing `NotificationPayloadRendererPort` batch contract without renaming the public port.
+- Input stays runtime-owned: `NotificationRunInput`, `NotificationSnapshot`, and `selectedCandidates`.
+- Output stays channel-agnostic: canonical `NotificationPayload[]` in `pt-BR`, ready for WhatsApp, Telegram, push, or email adapters.
+- Composition may use AI, but it must validate structured output, reject unsupported numbers or channel instructions, and fall back to deterministic templates built from the same normalized facts object.
+- Dedupe semantics, eligibility, scheduling, and provider delivery remain outside this layer.
+
 ## Runtime Orchestrator Layer (Issue #291)
 
 `src/lib/notifications/orchestrators` is the runtime composition layer for the current weekly flow.
 
 - `runWeeklyDigestForUser(...)` is the canonical adapter entrypoint for manual triggers, scheduler adapters, and future admin tools
-- It composes snapshot building, candidate generation, phone resolution, policy evaluation, payload rendering, and run or delivery persistence through injected ports
+- It composes snapshot building, candidate generation, phone resolution, policy evaluation, canonical payload composition, and run or delivery persistence through injected ports
 - Adapters should call this layer directly instead of re-implementing runtime sequencing, dedupe, or skip logic
 
 ## Consequences
@@ -108,7 +118,7 @@ Prohibited in adapters:
 
 Sentry should capture unexpected failures by stage (snapshot build, insight generation, selection/rendering validation, delivery adapter), with non-PII context such as run/stage/trigger/notification kind and opaque user identifiers. Do not include raw Open Finance payloads or detailed transaction descriptions.
 
-Internal logs should record operational flow in English (run started/finished/skipped, candidate counts, selected candidate count, dedupe/idempotency skip reasons, rendered payload count) using aggregate counts/keys/flags only, without PII or sensitive raw financial details.
+Internal logs should record operational flow in English (run started/finished/skipped, candidate counts, selected candidate count, fallback reason codes, composed payload count, dedupe/idempotency skip reasons) using aggregate counts/keys/flags only, without PII or sensitive raw financial details.
 
 ## Examples
 
