@@ -16,4 +16,4 @@ Instruct each to only provide noteworthy feedback. Once they finish, review the 
 Use the repository's CLAUDE.md for guidance on style and conventions.
 Be constructive and helpful in your feedback.
 
-Post ONLY the final consolidated review as a single `gh pr comment`. Do NOT post test messages, intermediate results, or raw file contents.
+Use the `gh pr comment` command exactly once to post the final consolidated review. Do NOT post test messages, intermediate results, or raw file contents.
