@@ -13,6 +13,7 @@ import type {
   PersistedNotificationDelivery,
   PersistedNotificationRun,
 } from "../ports";
+import { NotificationDeliverySendError } from "../ports";
 import { runWeeklyDigestForUser } from "./run-weekly-digest";
 
 type CreateProcessingRunParams = Parameters<
@@ -197,6 +198,31 @@ function buildDelivery(
   };
 }
 
+function buildDeliverySendError(params: {
+  message: string;
+  failureClass: "retryable" | "terminal";
+  reasonCode: string;
+  httpStatus?: number;
+  providerCode?: string;
+  providerSubcode?: string;
+  providerTraceId?: string;
+  retryAfterSeconds?: number;
+}): NotificationDeliverySendError {
+  return new NotificationDeliverySendError({
+    message: params.message,
+    normalizedError: {
+      provider: "meta_cloud_api",
+      failureClass: params.failureClass,
+      reasonCode: params.reasonCode,
+      httpStatus: params.httpStatus,
+      providerCode: params.providerCode,
+      providerSubcode: params.providerSubcode,
+      providerTraceId: params.providerTraceId,
+      retryAfterSeconds: params.retryAfterSeconds,
+    },
+  });
+}
+
 function mergeMeta(
   current: Record<string, unknown>,
   next?: Record<string, unknown>
@@ -226,6 +252,7 @@ function createDeps(overrides?: {
   senderResult?: {
     status: "queued" | "sent";
     providerMessageId?: string | null;
+    meta?: Record<string, unknown>;
   };
 }) {
   const input = overrides?.input ?? buildInput();
@@ -437,6 +464,7 @@ function createDeps(overrides?: {
         overrides?.senderResult ?? {
           status: "queued" as const,
           providerMessageId: "provider-1",
+          meta: undefined,
         }
       );
     }),
@@ -599,6 +627,55 @@ describe("runWeeklyDigestForUser", () => {
     ).toBe(true);
   });
 
+  it("queued_meta_passthrough: merges provider metadata into markQueued", async () => {
+    const setup = createDeps({
+      senderResult: {
+        status: "queued",
+        providerMessageId: "provider-queued",
+        meta: {
+          provider: "meta_cloud_api",
+          providerTemplateName: "weekly_digest_v1",
+          providerLanguage: "pt_BR",
+          providerRequestKey: "weekly_digest:whatsapp:user-1:2026-W09",
+          providerTraceId: "trace-1",
+        },
+      },
+    });
+
+    const result = await runWeeklyDigestForUser(setup.input, setup.deps);
+
+    expect(setup.deliveryRepository.markQueued).toHaveBeenCalledWith({
+      id: "delivery-1",
+      providerMessageId: "provider-queued",
+      meta: {
+        provider: "meta_cloud_api",
+        providerTemplateName: "weekly_digest_v1",
+        providerLanguage: "pt_BR",
+        providerRequestKey: "weekly_digest:whatsapp:user-1:2026-W09",
+        providerTraceId: "trace-1",
+      },
+    });
+    expect(result.delivery?.meta).toMatchObject({
+      notificationKind: "weekly_digest",
+      periodKey: "2026-W09",
+      dryRun: false,
+      provider: "meta_cloud_api",
+      providerTemplateName: "weekly_digest_v1",
+      providerLanguage: "pt_BR",
+      providerRequestKey: "weekly_digest:whatsapp:user-1:2026-W09",
+      providerTraceId: "trace-1",
+    });
+    expect(
+      setup.log.mock.calls.some(
+        call =>
+          call[0]?.event === "notification_delivery_queued" &&
+          call[0]?.provider === "meta_cloud_api" &&
+          call[0]?.providerMessageId === "provider-queued" &&
+          call[0]?.providerTraceId === "trace-1"
+      )
+    ).toBe(true);
+  });
+
   it("render_fail: fails the run and delivery after a payload renderer exception", async () => {
     const setup = createDeps({
       payloadRendererError: new Error("render exploded"),
@@ -733,6 +810,102 @@ describe("runWeeklyDigestForUser", () => {
       "deliveryRepository.markFailed",
       "runRepository.markFailed",
     ]);
+  });
+
+  it("delivery_fail_retryable: persists normalized retryable provider metadata", async () => {
+    const setup = createDeps({
+      senderError: buildDeliverySendError({
+        message: "WhatsApp provider rate limited delivery request",
+        failureClass: "retryable",
+        reasonCode: "rate_limited",
+        httpStatus: 429,
+        providerTraceId: "trace-rate-limit",
+        retryAfterSeconds: 30,
+      }),
+    });
+
+    await expect(
+      runWeeklyDigestForUser(setup.input, setup.deps)
+    ).rejects.toThrow("WhatsApp provider rate limited delivery request");
+
+    expect(setup.deliveryRepository.markFailed).toHaveBeenCalledWith({
+      id: "delivery-1",
+      error: "WhatsApp provider rate limited delivery request",
+      meta: {
+        stage: "send_delivery",
+        provider: "meta_cloud_api",
+        failureClass: "retryable",
+        providerReasonCode: "rate_limited",
+        providerHttpStatus: 429,
+        providerTraceId: "trace-rate-limit",
+        retryAfterSeconds: 30,
+      },
+      incrementAttemptCount: true,
+    });
+    expect(
+      setup.log.mock.calls.some(
+        call =>
+          call[0]?.event === "notification_delivery_provider_failed" &&
+          call[0]?.level === "warn" &&
+          call[0]?.failureClass === "retryable" &&
+          call[0]?.providerReasonCode === "rate_limited" &&
+          call[0]?.providerHttpStatus === 429
+      )
+    ).toBe(true);
+    expect(
+      JSON.stringify(
+        (setup.deliveryRepository.markFailed as jest.Mock).mock.calls[0]?.[0]
+      )
+    ).not.toContain("+5511999999999");
+  });
+
+  it("delivery_fail_terminal: persists normalized terminal provider metadata", async () => {
+    const setup = createDeps({
+      senderError: buildDeliverySendError({
+        message: "WhatsApp provider rejected delivery credentials",
+        failureClass: "terminal",
+        reasonCode: "auth_or_configuration_error",
+        httpStatus: 401,
+        providerCode: "190",
+        providerSubcode: "33",
+        providerTraceId: "trace-auth",
+      }),
+    });
+
+    await expect(
+      runWeeklyDigestForUser(setup.input, setup.deps)
+    ).rejects.toThrow("WhatsApp provider rejected delivery credentials");
+
+    expect(setup.deliveryRepository.markFailed).toHaveBeenCalledWith({
+      id: "delivery-1",
+      error: "WhatsApp provider rejected delivery credentials",
+      meta: {
+        stage: "send_delivery",
+        provider: "meta_cloud_api",
+        failureClass: "terminal",
+        providerReasonCode: "auth_or_configuration_error",
+        providerHttpStatus: 401,
+        providerCode: "190",
+        providerSubcode: "33",
+        providerTraceId: "trace-auth",
+      },
+      incrementAttemptCount: true,
+    });
+    expect(
+      setup.log.mock.calls.some(
+        call =>
+          call[0]?.event === "notification_delivery_provider_failed" &&
+          call[0]?.level === "error" &&
+          call[0]?.failureClass === "terminal" &&
+          call[0]?.providerReasonCode === "auth_or_configuration_error" &&
+          call[0]?.providerHttpStatus === 401
+      )
+    ).toBe(true);
+    expect(
+      JSON.stringify(
+        (setup.deliveryRepository.markFailed as jest.Mock).mock.calls[0]?.[0]
+      )
+    ).not.toContain("+5511999999999");
   });
 
   it("build_snapshot_fail: marks the run failed before any delivery exists", async () => {

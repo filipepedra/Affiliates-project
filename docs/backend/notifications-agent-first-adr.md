@@ -80,6 +80,16 @@ This preserves the agent-first boundary: adapters decide when to call the policy
 - It composes snapshot building, candidate generation, phone resolution, policy evaluation, payload rendering, and run or delivery persistence through injected ports
 - Adapters should call this layer directly instead of re-implementing runtime sequencing, dedupe, or skip logic
 
+## WhatsApp Delivery Adapter (Issue #293)
+
+`src/lib/notifications/delivery/whatsapp` is the first concrete transport adapter for the notifications module.
+
+- The Meta Cloud adapter consumes canonical `NotificationPayload[]` and translates it into a single Meta template request
+- It is transport-only: it does not choose eligibility, compose new copy, or write to Prisma directly
+- The adapter returns normalized delivery outcomes (`queued` or `sent`) and throws typed `NotificationDeliverySendError` instances for expected provider rejections
+- `runWeeklyDigestForUser(...)` remains the owner of `NotificationRun` and `NotificationDelivery` persistence, including attempt counts, `FAILED` transitions, and provider metadata storage
+- The current MVP maps accepted Meta sends to `QUEUED`; webhook-driven reconciliation to `SENT` is intentionally deferred
+
 ## Consequences
 
 Short-term: more upfront design work and no user-visible notification delivery yet.
@@ -95,7 +105,8 @@ Allowed in adapters (`Inngest`, API route, UI preview, WhatsApp adapter):
 - Build `NotificationRunInput` (including explicit period boundaries and idempotency fields)
 - Call the notifications engine/core (`runWeeklyDigestForUser(...)` for the current weekly path)
 - Handle transport, retries, scheduling, preview IO, and delivery IO
-- Send via thin delivery adapters; run/delivery persistence now stays behind repository ports in the core runtime
+- Send via thin delivery adapters; run/delivery persistence stays behind repository ports in the core runtime
+- Format canonical payloads into provider envelopes and normalize provider response classes without persisting directly
 
 Prohibited in adapters:
 
@@ -103,6 +114,7 @@ Prohibited in adapters:
 - Eligibility or suppression decisions
 - Insight generation heuristics/prompts/business rules
 - Payload content business rules (except channel formatting/adaptation)
+- Direct writes to `NotificationRun` or `NotificationDelivery`
 
 ## Observability (Future Implementation Intent)
 

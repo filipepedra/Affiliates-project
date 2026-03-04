@@ -126,6 +126,35 @@ export type NotificationRuntimeOutcome =
   | "skipped"
   | "failed";
 
+export type NotificationDeliveryFailureClass = "retryable" | "terminal";
+
+export type NormalizedNotificationDeliveryError = {
+  provider: string;
+  failureClass: NotificationDeliveryFailureClass;
+  reasonCode: string;
+  httpStatus?: number;
+  providerCode?: string;
+  providerSubcode?: string;
+  providerTraceId?: string;
+  retryAfterSeconds?: number;
+};
+
+export class NotificationDeliverySendError extends Error {
+  readonly normalizedError: NormalizedNotificationDeliveryError;
+  readonly providerMessageId?: string | null;
+
+  constructor(params: {
+    message: string;
+    normalizedError: NormalizedNotificationDeliveryError;
+    providerMessageId?: string | null;
+  }) {
+    super(params.message);
+    this.name = "NotificationDeliverySendError";
+    this.normalizedError = params.normalizedError;
+    this.providerMessageId = params.providerMessageId;
+  }
+}
+
 export type NotificationsEngineRunResult = {
   notificationKind: "weekly_digest";
   outcome: NotificationRuntimeOutcome;

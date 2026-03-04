@@ -20,6 +20,8 @@ export type {
   ClerkPhoneCandidatesResult,
   ClerkPhoneCandidateSource,
   ClerkPhoneSourcePort,
+  NormalizedNotificationDeliveryError,
+  NotificationDeliveryFailureClass,
   NotificationDeliveryRepositoryPort,
   NotificationDeliverySenderPort,
   NotificationInsightGeneratorPort,
@@ -34,6 +36,7 @@ export type {
   PersistedNotificationDelivery,
   PersistedNotificationRun,
 } from "./ports";
+export { NotificationDeliverySendError } from "./ports";
 export { normalizePhone, resolveUserPhone } from "./phone-resolver";
 export { evaluateWhatsAppWeeklyDigestPolicy } from "./policies";
 export {

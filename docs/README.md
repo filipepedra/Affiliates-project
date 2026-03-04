@@ -29,6 +29,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/notifications-agent-first-adr.md`](./backend/notifications-agent-first-adr.md) - Notifications module ADR (agent-first contracts, boundaries, weekly digest runtime and candidate registry, and `InsightCandidate.tags`)
 - [`backend/notifications-contact-consent.md`](./backend/notifications-contact-consent.md) - User notification contact + WhatsApp consent persistence (PR3)
 - [`backend/notifications-operational-persistence.md`](./backend/notifications-operational-persistence.md) - NotificationRun/NotificationDelivery schema, dedupe, and operational status model (PR2)
+- [`backend/notifications-whatsapp-delivery.md`](./backend/notifications-whatsapp-delivery.md) - Meta Cloud WhatsApp delivery adapter, template mapping, status transitions, and normalized provider errors
 - [`backend/open-finance/open-finance-transactions.md`](./backend/open-finance/open-finance-transactions.md) - Open Finance transactions endpoint limits, windows, and quotas
 - [`backend/open-finance/open-finance-tokens.md`](./backend/open-finance/open-finance-tokens.md) - Open Finance token model and flows
 - [`backend/open-finance/dcr-dcm-notes.md`](./backend/open-finance/dcr-dcm-notes.md) - DCR/DCM notes and ERRO_FLUXO_DCM handling
