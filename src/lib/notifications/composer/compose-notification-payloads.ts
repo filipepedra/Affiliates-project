@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { parsePositiveIntEnv } from "@/lib/env-utils";
 import type {
   NotificationPayload,
   NotificationRunInput,
@@ -12,6 +13,8 @@ import {
   type NotificationComposerLogger,
   type NotificationComposerModelInvoker,
 } from "./compose-single-notification-payload";
+
+const DEFAULT_COMPOSER_TIMEOUT_MS = 15000;
 
 type ComposeNotificationPayloadsParams = {
   input: NotificationRunInput;
@@ -81,6 +84,10 @@ export async function composeNotificationPayloads(
   const logger = deps.logger ?? defaultLogger;
   const invokeModel = deps.invokeModel ?? defaultInvokeModel;
   const captureException = deps.captureException ?? defaultCaptureException;
+  const timeoutMs = parsePositiveIntEnv(
+    process.env.NOTIFICATIONS_COMPOSER_TIMEOUT_MS,
+    DEFAULT_COMPOSER_TIMEOUT_MS
+  );
   const payloads: NotificationPayload[] = [];
 
   logger.info("Notification composer start", {
@@ -100,6 +107,7 @@ export async function composeNotificationPayloads(
       snapshot: params.snapshot,
       candidate,
       candidateCount: params.selectedCandidates.length,
+      timeoutMs,
       invokeModel,
       captureException,
     });

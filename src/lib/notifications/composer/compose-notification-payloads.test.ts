@@ -191,6 +191,12 @@ function buildModelResponse(overrides: Record<string, unknown> = {}): string {
   });
 }
 
+function buildTimeoutError(): Error {
+  const error = new Error("Notification composer exceeded timeout");
+  error.name = "NotificationComposerTimeoutError";
+  return error;
+}
+
 function setupRenderer(
   options: {
     invokeModel?: jest.Mock;
@@ -245,7 +251,7 @@ describe("createNotificationPayloadRenderer", () => {
       metadata: {
         priority: 70,
         candidateId: "candidate-1",
-        dedupeKey: "weekly_digest:whatsapp:user-1:2026-W09",
+        dedupeKey: "notif:user-1:weekly_digest:2026-W09",
         idempotencyKey: "notif:user-1:weekly_digest:2026-W09",
         tags: ["weekly_digest", "cashflow", "calendar_week"],
       },
@@ -326,6 +332,54 @@ describe("createNotificationPayloadRenderer", () => {
     );
   });
 
+  it("falls back when the AI provider times out", async () => {
+    const setup = setupRenderer({
+      invokeModel: jest.fn(async () => {
+        throw buildTimeoutError();
+      }),
+    });
+
+    const [payload] = await setup.renderer.renderPayloads({
+      input: buildInput(),
+      snapshot: buildSnapshot(),
+      selectedCandidates: [buildCandidate()],
+    });
+
+    expect(payload.content.title).toBe("Resumo da sua semana");
+    expect(setup.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          fallbackReason: "timeout",
+        }),
+      })
+    );
+  });
+
+  it("falls back when the AI provider fails", async () => {
+    const setup = setupRenderer({
+      invokeModel: jest.fn(async () => {
+        throw new Error("Provider failure");
+      }),
+    });
+
+    const [payload] = await setup.renderer.renderPayloads({
+      input: buildInput(),
+      snapshot: buildSnapshot(),
+      selectedCandidates: [buildCandidate()],
+    });
+
+    expect(payload.content.title).toBe("Resumo da sua semana");
+    expect(setup.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          fallbackReason: "provider_error",
+        }),
+      })
+    );
+  });
+
   it("falls back when AI introduces a numeric value not present in the composer facts", async () => {
     const setup = setupRenderer({
       invokeModel: jest.fn(async () =>
@@ -349,6 +403,33 @@ describe("createNotificationPayloadRenderer", () => {
       expect.objectContaining({
         extra: expect.objectContaining({
           fallbackReason: "numeric_guard",
+        }),
+      })
+    );
+  });
+
+  it("falls back when the AI introduces an unsupported channel instruction", async () => {
+    const setup = setupRenderer({
+      invokeModel: jest.fn(async () =>
+        buildModelResponse({
+          summary:
+            "Em 22-28 fev 2026, toque para abrir WhatsApp e ver seu resumo.",
+        })
+      ),
+    });
+
+    const [payload] = await setup.renderer.renderPayloads({
+      input: buildInput(),
+      snapshot: buildSnapshot(),
+      selectedCandidates: [buildCandidate()],
+    });
+
+    expect(payload.content.summary.toLowerCase()).not.toContain("whatsapp");
+    expect(setup.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          fallbackReason: "unsafe_channel_instruction",
         }),
       })
     );

@@ -137,33 +137,26 @@ function formatNumericValue(
 }
 
 function buildMetricFact(metric: SnapshotMetric): ComposerFactMetric {
+  const formattedValue = formatNumericValue(metric.value, metric.unit);
+  const formattedPreviousValue = formatNumericValue(
+    metric.previousValue,
+    metric.unit
+  );
+  const formattedDelta = formatNumericValue(metric.delta, metric.unit);
+  const formattedDeltaPercent = formatNumericValue(
+    metric.deltaPercent,
+    "percent"
+  );
+
   return {
     sectionKey: "",
     metricKey: metric.key,
     label: metric.label,
     unit: metric.unit,
-    ...(formatNumericValue(metric.value, metric.unit)
-      ? { formattedValue: formatNumericValue(metric.value, metric.unit) }
-      : {}),
-    ...(formatNumericValue(metric.previousValue, metric.unit)
-      ? {
-          formattedPreviousValue: formatNumericValue(
-            metric.previousValue,
-            metric.unit
-          ),
-        }
-      : {}),
-    ...(formatNumericValue(metric.delta, metric.unit)
-      ? { formattedDelta: formatNumericValue(metric.delta, metric.unit) }
-      : {}),
-    ...(formatNumericValue(metric.deltaPercent, "percent")
-      ? {
-          formattedDeltaPercent: formatNumericValue(
-            metric.deltaPercent,
-            "percent"
-          ),
-        }
-      : {}),
+    ...(formattedValue ? { formattedValue } : {}),
+    ...(formattedPreviousValue ? { formattedPreviousValue } : {}),
+    ...(formattedDelta ? { formattedDelta } : {}),
+    ...(formattedDeltaPercent ? { formattedDeltaPercent } : {}),
   };
 }
 
@@ -249,44 +242,64 @@ function findBreakdownItem(
   return breakdown?.items.find(item => item.key === itemKey) ?? null;
 }
 
+function sanitizePromptText(value: string): string {
+  return value
+    .replace(/\r\n|\r|\n/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function buildPromptFacts(params: {
   facts: Omit<ComposerFacts, "promptFacts" | "allowedNumericTokens">;
 }): string[] {
   const { facts } = params;
   const promptFacts: string[] = [
-    `notificationKind=${facts.notificationKind}`,
-    `period.label=${facts.period.label}`,
-    `period.startAt=${facts.period.startAt}`,
-    `period.endAt=${facts.period.endAt}`,
-    `candidate.id=${facts.candidate.id}`,
-    `candidate.theme=${facts.candidate.theme}`,
+    `notificationKind=${sanitizePromptText(facts.notificationKind)}`,
+    `period.label=${sanitizePromptText(facts.period.label)}`,
+    `period.startAt=${sanitizePromptText(facts.period.startAt)}`,
+    `period.endAt=${sanitizePromptText(facts.period.endAt)}`,
+    `candidate.id=${sanitizePromptText(facts.candidate.id)}`,
+    `candidate.theme=${sanitizePromptText(facts.candidate.theme)}`,
     `candidate.priority=${facts.candidate.priority}`,
-    `candidate.reasoningSummary=${facts.candidate.reasoningSummary}`,
-    `candidate.headlineAngle=${facts.candidate.contentBrief.headlineAngle}`,
+    `candidate.reasoningSummary=${sanitizePromptText(
+      facts.candidate.reasoningSummary
+    )}`,
+    `candidate.headlineAngle=${sanitizePromptText(
+      facts.candidate.contentBrief.headlineAngle
+    )}`,
   ];
 
   for (const keyFact of facts.candidate.contentBrief.keyFacts) {
-    promptFacts.push(`candidate.keyFact=${keyFact}`);
+    promptFacts.push(`candidate.keyFact=${sanitizePromptText(keyFact)}`);
   }
 
   for (const statement of facts.candidate.evidence) {
-    promptFacts.push(`candidate.evidence=${statement}`);
+    promptFacts.push(`candidate.evidence=${sanitizePromptText(statement)}`);
   }
 
   for (const highlight of facts.candidate.contentBrief.suggestedHighlights) {
-    promptFacts.push(`candidate.suggestedHighlight=${highlight.text}`);
+    promptFacts.push(
+      `candidate.suggestedHighlight=${sanitizePromptText(highlight.text)}`
+    );
   }
 
   if (facts.candidate.contentBrief.ctaIntent) {
     promptFacts.push(
-      `candidate.cta=${facts.candidate.contentBrief.ctaIntent.label} (${facts.candidate.contentBrief.ctaIntent.actionKey})`
+      `candidate.cta=${sanitizePromptText(
+        facts.candidate.contentBrief.ctaIntent.label
+      )} (${sanitizePromptText(facts.candidate.contentBrief.ctaIntent.actionKey)})`
     );
   }
 
   for (const metric of facts.snapshot.metrics) {
     const parts = [
-      `snapshot.metric=${metric.sectionKey}.${metric.metricKey}`,
-      `label=${metric.label}`,
+      `snapshot.metric=${sanitizePromptText(
+        metric.sectionKey
+      )}.${sanitizePromptText(metric.metricKey)}`,
+      `label=${sanitizePromptText(metric.label)}`,
     ];
 
     if (metric.formattedValue) {
@@ -307,8 +320,12 @@ function buildPromptFacts(params: {
 
   for (const breakdown of facts.snapshot.breakdowns) {
     const parts = [
-      `snapshot.breakdown=${breakdown.sectionKey}.${breakdown.breakdownKey}.${breakdown.itemKey}`,
-      `label=${breakdown.label}`,
+      `snapshot.breakdown=${sanitizePromptText(
+        breakdown.sectionKey
+      )}.${sanitizePromptText(breakdown.breakdownKey)}.${sanitizePromptText(
+        breakdown.itemKey
+      )}`,
+      `label=${sanitizePromptText(breakdown.label)}`,
     ];
 
     if (breakdown.formattedAmount) {
@@ -329,16 +346,6 @@ function buildPromptFacts(params: {
 
   return promptFacts;
 }
-
-function buildDedupeKey(params: {
-  input: NotificationRunInput;
-  notificationKind: string;
-}): string {
-  const { input, notificationKind } = params;
-
-  return `${notificationKind}:whatsapp:${input.userId}:${input.idempotency.periodKey}`;
-}
-
 export function buildComposerFacts(params: {
   input: NotificationRunInput;
   snapshot: NotificationSnapshot;
@@ -409,10 +416,7 @@ export function buildComposerFacts(params: {
         runId: input.idempotency.runId,
         idempotencyKey: input.idempotency.idempotencyKey,
         periodKey: input.idempotency.periodKey,
-        dedupeKey: buildDedupeKey({
-          input,
-          notificationKind: candidate.notificationKind,
-        }),
+        dedupeKey: input.idempotency.idempotencyKey,
       },
       candidate: {
         id: candidate.id,
