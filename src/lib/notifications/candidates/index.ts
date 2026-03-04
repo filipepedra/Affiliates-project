@@ -3,9 +3,9 @@ export {
   generateInsightCandidates,
 } from "./registry";
 export {
-  generateWeeklySummaryCandidate,
-  weeklySummaryCandidateGenerator,
-} from "./weekly-summary-generator";
+  generateWeeklyDigestCandidate,
+  weeklyDigestCandidateGenerator,
+} from "./weekly-digest-generator";
 export type {
   CandidateGenerator,
   CandidateGeneratorParams,

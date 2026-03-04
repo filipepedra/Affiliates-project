@@ -6,14 +6,136 @@ import type {
 } from "../contracts";
 
 type MaybePromise<T> = T | Promise<T>;
+type NotificationMeta = Record<string, unknown>;
+type NotificationChannelValue = "WHATSAPP";
+type NotificationRunStatusValue =
+  | "PENDING"
+  | "PROCESSING"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELED";
+type NotificationDeliveryStatusValue =
+  | "PENDING"
+  | "QUEUED"
+  | "SENT"
+  | "FAILED"
+  | "SKIPPED";
+
+type CreateProcessingRunParams = {
+  userId: string;
+  triggerSource: string;
+  notificationType: string;
+  periodKey: string;
+  dedupeKey: string;
+  meta?: NotificationMeta;
+  error?: string | null;
+  startedAt?: string;
+};
+
+type CompleteRunParams = {
+  id: string;
+  meta?: NotificationMeta;
+  error?: string | null;
+  finishedAt?: string;
+};
+
+type FailRunParams = {
+  id: string;
+  error: string;
+  meta?: NotificationMeta;
+  finishedAt?: string;
+};
+
+type CreatePendingDeliveryParams = {
+  notificationRunId: string;
+  userId: string;
+  channel: NotificationChannelValue;
+  dedupeKey: string;
+  periodKey: string;
+  destination: string | null;
+  meta?: NotificationMeta;
+};
+
+type QueueDeliveryParams = {
+  id: string;
+  providerMessageId?: string | null;
+  meta?: NotificationMeta;
+  queuedAt?: string;
+};
+
+type SendDeliveryParams = {
+  id: string;
+  providerMessageId?: string | null;
+  meta?: NotificationMeta;
+  sentAt?: string;
+};
+
+type SkipDeliveryParams = {
+  id: string;
+  skipReasonCodes: string[];
+  meta?: NotificationMeta;
+};
+
+type FailDeliveryParams = {
+  id: string;
+  error: string;
+  meta?: NotificationMeta;
+  failedAt?: string;
+  incrementAttemptCount?: boolean;
+};
+
+export type PersistedNotificationRun = {
+  id: string;
+  userId: string;
+  status: NotificationRunStatusValue;
+  triggerSource: string;
+  notificationType: string;
+  periodKey: string;
+  dedupeKey: string;
+  meta: NotificationMeta;
+  error: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PersistedNotificationDelivery = {
+  id: string;
+  notificationRunId: string;
+  userId: string;
+  channel: NotificationChannelValue;
+  status: NotificationDeliveryStatusValue;
+  dedupeKey: string;
+  periodKey: string;
+  destination: string | null;
+  attemptCount: number;
+  providerMessageId: string | null;
+  error: string | null;
+  meta: NotificationMeta;
+  queuedAt: string | null;
+  sentAt: string | null;
+  failedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type NotificationRuntimeOutcome =
+  | "queued"
+  | "sent"
+  | "skipped"
+  | "failed";
 
 export type NotificationsEngineRunResult = {
-  snapshot: NotificationSnapshot;
+  notificationKind: "weekly_digest";
+  outcome: NotificationRuntimeOutcome;
+  run: PersistedNotificationRun;
+  delivery: PersistedNotificationDelivery | null;
+  snapshot: NotificationSnapshot | null;
   candidates: InsightCandidate[];
   selectedCandidates: InsightCandidate[];
   payloads: NotificationPayload[];
-  status: "success" | "skipped";
-  skipReasons?: string[];
+  skipReasonCodes: string[];
 };
 
 export interface NotificationSnapshotBuilderPort {
@@ -43,6 +165,46 @@ export interface NotificationPayloadRendererPort {
     snapshot: NotificationSnapshot;
     selectedCandidates: InsightCandidate[];
   }): MaybePromise<NotificationPayload[]>;
+}
+
+export interface NotificationRunRepositoryPort {
+  createProcessingRun(
+    params: CreateProcessingRunParams
+  ): MaybePromise<PersistedNotificationRun>;
+  markCompleted(
+    params: CompleteRunParams
+  ): MaybePromise<PersistedNotificationRun>;
+  markFailed(params: FailRunParams): MaybePromise<PersistedNotificationRun>;
+}
+
+export interface NotificationDeliveryRepositoryPort {
+  createPendingDelivery(
+    params: CreatePendingDeliveryParams
+  ): MaybePromise<PersistedNotificationDelivery>;
+  markQueued(
+    params: QueueDeliveryParams
+  ): MaybePromise<PersistedNotificationDelivery>;
+  markSent(
+    params: SendDeliveryParams
+  ): MaybePromise<PersistedNotificationDelivery>;
+  markSkipped(
+    params: SkipDeliveryParams
+  ): MaybePromise<PersistedNotificationDelivery>;
+  markFailed(
+    params: FailDeliveryParams
+  ): MaybePromise<PersistedNotificationDelivery>;
+}
+
+export interface NotificationDeliverySenderPort {
+  send(params: {
+    run: PersistedNotificationRun;
+    delivery: PersistedNotificationDelivery;
+    payloads: NotificationPayload[];
+  }): MaybePromise<{
+    status: "queued" | "sent";
+    providerMessageId?: string | null;
+    meta?: NotificationMeta;
+  }>;
 }
 
 export interface NotificationsEnginePort {

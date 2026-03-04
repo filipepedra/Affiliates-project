@@ -16,7 +16,7 @@ Proposed
 
 The product needs a notifications module that can become an insight surface for income, expenses, investments, and financial products.
 
-The first MVP notification is a weekly summary, but the architecture must remain generic and reusable so weekly summary is only one instance of a broader notification system.
+The first MVP notification is a weekly digest, but the architecture must remain generic and reusable so weekly digest is only one instance of a broader notification system.
 
 The module is intentionally agent-first: notification structure should not be hardcoded to a single fixed template flow, and future insight generation/ranking/rendering may be deterministic, AI-driven, or hybrid.
 
@@ -32,7 +32,7 @@ Adapters (Inngest, API preview, admin tools, future delivery adapters) must buil
 
 `NotificationPayload` is channel-agnostic. WhatsApp-specific formatting, template identifiers, and delivery semantics must remain in adapter/rendering layers outside the notifications core.
 
-The core returns `NotificationPayload[]` even for the weekly summary MVP (which is expected to send at most one payload) to preserve generic multi-notification support.
+The core returns `NotificationPayload[]` even for the weekly digest MVP (which is expected to send at most one payload) to preserve generic multi-notification support.
 
 `NotificationSnapshot` is aggregated-only and normalized for domain consumption. Raw transaction payloads are excluded from the snapshot contract.
 
@@ -44,9 +44,9 @@ Runtime validation schemas (for example `zod`) are deferred to future PRs and sh
 
 The headless candidate generation layer lives in `src/lib/notifications/candidates` and is deterministic-first for the MVP.
 
-- Canonical `notificationKind` for weekly flow is `weekly_summary`.
+- Canonical `notificationKind` for weekly flow is `weekly_digest`.
 - Candidate generation is orchestrated by a fixed-order registry (`generateInsightCandidates`) so adapters do not contain generation rules.
-- `weekly_summary` generator consumes `NotificationRunInput` (for user identity and period key) plus `NotificationSnapshot` aggregates, and produces exactly one `InsightCandidate` per run that may be ineligible when signals are insufficient.
+- `weekly_digest` generator consumes `NotificationRunInput` (for user identity and period key) plus `NotificationSnapshot` aggregates, and produces exactly one `InsightCandidate` per run that may be ineligible when signals are insufficient.
 - `InsightCandidate` includes `tags: string[]` for taxonomy/routing evolution while keeping explainability in `reasoningSummary` and `evidence`.
 
 ## Phone Resolution Capability (PR298)
@@ -72,11 +72,19 @@ This keeps eligibility decisions out of adapters. Adapters can enrich candidates
 
 This preserves the agent-first boundary: adapters decide when to call the policy, but the policy owns the reusable business rules.
 
+## Runtime Orchestrator Layer (Issue #291)
+
+`src/lib/notifications/orchestrators` is the runtime composition layer for the current weekly flow.
+
+- `runWeeklyDigestForUser(...)` is the canonical adapter entrypoint for manual triggers, scheduler adapters, and future admin tools
+- It composes snapshot building, candidate generation, phone resolution, policy evaluation, payload rendering, and run or delivery persistence through injected ports
+- Adapters should call this layer directly instead of re-implementing runtime sequencing, dedupe, or skip logic
+
 ## Consequences
 
 Short-term: more upfront design work and no user-visible notification delivery yet.
 
-Medium-term: weekly summary MVP implementation can move faster with less adapter coupling because contracts and boundaries are fixed in advance.
+Medium-term: weekly digest MVP implementation can move faster with less adapter coupling because contracts and boundaries are fixed in advance.
 
 Long-term: easier expansion to investments/financial products, alternate ranking/generation strategies, and multi-channel delivery using the same core payload model.
 
@@ -85,9 +93,9 @@ Long-term: easier expansion to investments/financial products, alternate ranking
 Allowed in adapters (`Inngest`, API route, UI preview, WhatsApp adapter):
 
 - Build `NotificationRunInput` (including explicit period boundaries and idempotency fields)
-- Call the notifications engine/core
+- Call the notifications engine/core (`runWeeklyDigestForUser(...)` for the current weekly path)
 - Handle transport, retries, scheduling, preview IO, and delivery IO
-- Persist/send delivery results in future implementations
+- Send via thin delivery adapters; run/delivery persistence now stays behind repository ports in the core runtime
 
 Prohibited in adapters:
 
@@ -104,7 +112,7 @@ Internal logs should record operational flow in English (run started/finished/sk
 
 ## Examples
 
-### Example A: Weekly Summary Candidate (Balanced Week)
+### Example A: Weekly Digest Candidate (Balanced Week)
 
 ```ts
 const runInput = {
@@ -153,7 +161,7 @@ const snapshotExcerpt = {
 
 const candidate = {
   id: "cand_balanced_week",
-  notificationKind: "weekly_summary",
+  notificationKind: "weekly_digest",
   theme: "cashflow",
   score: { relevance: 0.84, confidence: 0.88, priority: 0.7, total: 0.81 },
   priority: 70,
@@ -183,7 +191,7 @@ const candidate = {
 
 const payload = {
   id: "payload_weekly_w08",
-  notificationKind: "weekly_summary",
+  notificationKind: "weekly_digest",
   period: runInput.period,
   content: {
     title: "Resumo da sua semana",
@@ -195,13 +203,13 @@ const payload = {
   metadata: {
     priority: 70,
     candidateId: "cand_balanced_week",
-    dedupeKey: "weekly_summary:user_123:2026-W08",
+    dedupeKey: "weekly_digest:whatsapp:user_123:2026-W08",
     idempotencyKey: "notif:user_123:weekly:2026-W08",
   },
 };
 ```
 
-### Example B: Weekly Summary Candidate (Expense-Heavy Week)
+### Example B: Weekly Digest Candidate (Expense-Heavy Week)
 
 ```ts
 const runContext = {
@@ -252,7 +260,7 @@ const snapshotExcerpt = {
 
 const candidate = {
   id: "cand_expense_heavy",
-  notificationKind: "weekly_summary",
+  notificationKind: "weekly_digest",
   theme: "expenses",
   score: {
     relevance: 0.95,
@@ -284,7 +292,7 @@ const candidate = {
 
 const payload = {
   id: "payload_weekly_w09",
-  notificationKind: "weekly_summary",
+  notificationKind: "weekly_digest",
   period: runContext.period,
   content: {
     title: "Resumo semanal: atenção aos gastos",
@@ -300,9 +308,9 @@ const payload = {
   metadata: {
     priority: 93,
     candidateId: "cand_expense_heavy",
-    dedupeKey: "weekly_summary:user_123:2026-W09",
+    dedupeKey: "weekly_digest:whatsapp:user_123:2026-W09",
     idempotencyKey: "notif:user_123:weekly:2026-W09",
-    tags: ["weekly_summary", "expenses"],
+    tags: ["weekly_digest", "expenses"],
   },
 };
 ```
@@ -395,6 +403,6 @@ const payload = {
 
 Likely follow-up PRs:
 
-- PR2: core engine skeleton + deterministic weekly summary path (no delivery)
+- PR2: core engine skeleton + deterministic weekly digest path (no delivery)
 - PR3: Inngest adapter + preview API + WhatsApp adapter shell
 - PR4: runtime schemas (`zod`) for boundaries and LLM outputs

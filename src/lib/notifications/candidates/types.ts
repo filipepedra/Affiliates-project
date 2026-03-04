@@ -5,7 +5,7 @@ import type {
 } from "../contracts";
 
 export type InsightGeneratorKind =
-  | "weekly_summary"
+  | "weekly_digest"
   | "monthly_summary"
   | "progress_update"
   | "validation_alert"

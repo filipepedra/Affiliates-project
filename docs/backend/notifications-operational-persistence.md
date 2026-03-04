@@ -29,17 +29,19 @@ flowchart TD
 
 ### Out of scope (PR2)
 
-- Runtime repositories/services/jobs using these tables
+- Scheduler jobs, API trigger surfaces, and provider-specific senders using these tables
 - Notification policy selection or agent logic
 - Contact resolution and WhatsApp consent storage (implemented in PR3 persistence; runtime usage still future work)
 - Provider integrations and real message sending
 - Storage of snapshot/composed notification payloads
 
+Issue `#291` now adds the first headless runtime repositories for `NotificationRun` and `NotificationDelivery`, plus the reusable `runWeeklyDigestForUser(...)` execution path. Those repositories remain thin adapters over this schema; scheduler/API entrypoints and concrete senders are still separate work.
+
 ## Data Model
 
 ## `NotificationRun`
 
-Represents one logical notification execution for a single user and period (for example, a weekly summary for `2026-W08`).
+Represents one logical notification execution for a single user and period (for example, a weekly digest for `2026-W08`).
 
 Key responsibilities:
 
@@ -137,13 +139,18 @@ This supports:
 - Preventing duplicate delivery in the same channel
 - Future policy flexibility (run dedupe and delivery dedupe can evolve independently)
 
-The schema stores dedupe keys but does not generate them. Key generation logic is a runtime concern for future PRs.
+The schema stores dedupe keys but does not generate them. Key generation logic now lives in the runtime layer for the current weekly flow.
+
+For the current `weekly_digest` WhatsApp runtime, the delivery dedupe key format is:
+
+- `weekly_digest:whatsapp:${userId}:${periodKey}`
 
 PR290 now uses `NotificationDelivery` as the runtime source of truth for `weekly_digest` WhatsApp suppression:
 
 - Exact-period dedupe blocks when the same user/channel/notification family has a `QUEUED` or `SENT` delivery with the same `periodKey`
 - Same-window equivalent suppression blocks when a `QUEUED` or `SENT` delivery exists inside the active period window, even if the persisted `periodKey` differs
 - `PENDING`, `FAILED`, and `SKIPPED` rows do not suppress future sends
+- Skip outcomes are persisted explicitly as `SKIPPED`; they are not dropped from operational history
 
 ## Retry Model (PR2)
 

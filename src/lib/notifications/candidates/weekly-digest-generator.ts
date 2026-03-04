@@ -6,7 +6,7 @@ import type {
 } from "../contracts";
 import type { CandidateGenerator, CandidateGeneratorParams } from "./types";
 
-const WEEKLY_SUMMARY_NOTIFICATION_KIND = "weekly_summary";
+const WEEKLY_DIGEST_NOTIFICATION_KIND = "weekly_digest";
 const MIN_MEANINGFUL_DELTA_CENTS = 1000;
 const EXPENSES_DOMINANT_RATIO = 1.05;
 const INCOME_DOMINANT_RATIO = 1.2;
@@ -170,18 +170,18 @@ function buildReasoningSummary(params: {
   eligible: boolean;
 }): string {
   if (!params.eligible) {
-    return "Weekly summary skipped because the snapshot does not contain meaningful signals.";
+    return "Weekly digest skipped because the snapshot does not contain meaningful signals.";
   }
 
   if (params.theme === "expenses") {
-    return "Weekly summary highlights expense pressure compared with available weekly aggregates.";
+    return "Weekly digest highlights expense pressure compared with available weekly aggregates.";
   }
 
   if (params.theme === "income") {
-    return "Weekly summary highlights income strength against the current weekly expense baseline.";
+    return "Weekly digest highlights income strength against the current weekly expense baseline.";
   }
 
-  return "Weekly summary highlights the overall cashflow balance from weekly aggregates.";
+  return "Weekly digest highlights the overall cashflow balance from weekly aggregates.";
 }
 
 function buildEvidence(params: {
@@ -272,21 +272,21 @@ function buildHeadlineAngle(
   eligible: boolean
 ): string {
   if (!eligible) {
-    return "weekly_summary_insufficient_signal";
+    return "weekly_digest_insufficient_signal";
   }
 
   if (theme === "expenses") {
-    return "weekly_summary_expenses_focus";
+    return "weekly_digest_expenses_focus";
   }
 
   if (theme === "income") {
-    return "weekly_summary_income_focus";
+    return "weekly_digest_income_focus";
   }
 
-  return "weekly_summary_cashflow_focus";
+  return "weekly_digest_cashflow_focus";
 }
 
-export function generateWeeklySummaryCandidate({
+export function generateWeeklyDigestCandidate({
   input,
   snapshot,
 }: CandidateGeneratorParams): InsightCandidate {
@@ -322,9 +322,9 @@ export function generateWeeklySummaryCandidate({
   });
 
   return {
-    id: `${WEEKLY_SUMMARY_NOTIFICATION_KIND}:${input.userId}:${input.idempotency.periodKey}`,
-    notificationKind: WEEKLY_SUMMARY_NOTIFICATION_KIND,
-    tags: [WEEKLY_SUMMARY_NOTIFICATION_KIND, theme, snapshot.period.kind],
+    id: `${WEEKLY_DIGEST_NOTIFICATION_KIND}:${input.userId}:${input.idempotency.periodKey}`,
+    notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+    tags: [WEEKLY_DIGEST_NOTIFICATION_KIND, theme, snapshot.period.kind],
     theme,
     period: snapshot.period,
     score,
@@ -355,7 +355,7 @@ export function generateWeeklySummaryCandidate({
       suggestedHighlights: eligible
         ? [
             {
-              id: "weekly_summary_primary",
+              id: "weekly_digest_primary",
               text: "Resumo semanal preparado com base em receitas, despesas e saldo líquido.",
             },
           ]
@@ -364,7 +364,7 @@ export function generateWeeklySummaryCandidate({
   };
 }
 
-export const weeklySummaryCandidateGenerator: CandidateGenerator = {
-  kind: WEEKLY_SUMMARY_NOTIFICATION_KIND,
-  generate: generateWeeklySummaryCandidate,
+export const weeklyDigestCandidateGenerator: CandidateGenerator = {
+  kind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+  generate: generateWeeklyDigestCandidate,
 };
