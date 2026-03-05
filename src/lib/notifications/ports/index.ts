@@ -4,6 +4,8 @@ export type {
   ClerkPhoneCandidateSource,
   ClerkPhoneSourcePort,
   FindWeeklyDigestWhatsAppHistoryParams,
+  NormalizedNotificationDeliveryError,
+  NotificationDeliveryFailureClass,
   NotificationDeliveryRepositoryPort,
   NotificationDeliverySenderPort,
   NotificationInsightGeneratorPort,
@@ -19,3 +21,4 @@ export type {
   PersistedNotificationRun,
   WeeklyDigestWhatsAppHistory,
 } from "./notifications-ports";
+export { NotificationDeliverySendError } from "./notifications-ports";

@@ -4,6 +4,10 @@ import type {
   NotificationSnapshot,
 } from "../contracts";
 import type { ResolveUserPhoneOutput } from "../phone-resolver";
+import {
+  NotificationDeliverySendError,
+  type NormalizedNotificationDeliveryError,
+} from "../ports";
 import type {
   NotificationDeliveryRepositoryPort,
   NotificationDeliverySenderPort,
@@ -114,6 +118,87 @@ function summarizeError(error: unknown): string {
 
 function dedupeReasonCodes(reasonCodes: string[]): string[] {
   return Array.from(new Set(reasonCodes.filter(Boolean)));
+}
+
+function buildDeliveryProviderLogFields(params: {
+  providerMessageId?: string | null;
+  meta?: Record<string, unknown>;
+}): Record<string, unknown> {
+  const provider =
+    typeof params.meta?.provider === "string"
+      ? params.meta.provider
+      : undefined;
+  const providerTraceId =
+    typeof params.meta?.providerTraceId === "string"
+      ? params.meta.providerTraceId
+      : undefined;
+
+  return {
+    ...(provider ? { provider } : {}),
+    ...(params.providerMessageId
+      ? { providerMessageId: params.providerMessageId }
+      : {}),
+    ...(providerTraceId ? { providerTraceId } : {}),
+  };
+}
+
+function buildNormalizedFailureMeta(
+  error: NotificationDeliverySendError
+): Record<string, unknown> {
+  const normalizedError = error.normalizedError;
+
+  return {
+    provider: normalizedError.provider,
+    failureClass: normalizedError.failureClass,
+    providerReasonCode: normalizedError.reasonCode,
+    ...(normalizedError.httpStatus !== undefined
+      ? { providerHttpStatus: normalizedError.httpStatus }
+      : {}),
+    ...(normalizedError.providerCode
+      ? { providerCode: normalizedError.providerCode }
+      : {}),
+    ...(normalizedError.providerSubcode
+      ? { providerSubcode: normalizedError.providerSubcode }
+      : {}),
+    ...(normalizedError.providerTraceId
+      ? { providerTraceId: normalizedError.providerTraceId }
+      : {}),
+    ...(normalizedError.retryAfterSeconds !== undefined
+      ? { retryAfterSeconds: normalizedError.retryAfterSeconds }
+      : {}),
+  };
+}
+
+function logNormalizedDeliveryFailure(params: {
+  log: RunWeeklyDigestForUserDeps["log"];
+  input: NotificationRunInput;
+  runId: string;
+  deliveryId: string;
+  error: NotificationDeliverySendError;
+  stage: string;
+}): void {
+  const normalizedError: NormalizedNotificationDeliveryError =
+    params.error.normalizedError;
+
+  logEvent(params.log, params.input, {
+    event: "notification_delivery_provider_failed",
+    level: normalizedError.failureClass === "retryable" ? "warn" : "error",
+    stage: params.stage,
+    notificationRunId: params.runId,
+    notificationDeliveryId: params.deliveryId,
+    provider: normalizedError.provider,
+    failureClass: normalizedError.failureClass,
+    providerReasonCode: normalizedError.reasonCode,
+    ...(normalizedError.httpStatus !== undefined
+      ? { providerHttpStatus: normalizedError.httpStatus }
+      : {}),
+    ...(params.error.providerMessageId
+      ? { providerMessageId: params.error.providerMessageId }
+      : {}),
+    ...(normalizedError.providerTraceId
+      ? { providerTraceId: normalizedError.providerTraceId }
+      : {}),
+  });
 }
 
 function validatePayloads(
@@ -611,6 +696,10 @@ export async function runWeeklyDigestForUser(
               notificationRunId: run.id,
               notificationDeliveryId: delivery.id,
               payloadCount: payloads.length,
+              ...buildDeliveryProviderLogFields({
+                providerMessageId: sendResult.providerMessageId,
+                meta: sendResult.meta,
+              }),
             });
 
             return buildResult({
@@ -655,6 +744,10 @@ export async function runWeeklyDigestForUser(
               notificationRunId: run.id,
               notificationDeliveryId: delivery.id,
               payloadCount: payloads.length,
+              ...buildDeliveryProviderLogFields({
+                providerMessageId: sendResult.providerMessageId,
+                meta: sendResult.meta,
+              }),
             });
 
             return buildResult({
@@ -673,15 +766,35 @@ export async function runWeeklyDigestForUser(
             `Delivery sender returned unsupported status ${sendResult.status}.`
           );
         } catch (error) {
+          const normalizedFailureMeta =
+            error instanceof NotificationDeliverySendError
+              ? buildNormalizedFailureMeta(error)
+              : undefined;
+
+          if (error instanceof NotificationDeliverySendError) {
+            logNormalizedDeliveryFailure({
+              log: deps.log,
+              input: runInput,
+              runId: requireRun(run).id,
+              deliveryId: requireDelivery(delivery).id,
+              error,
+              stage: currentStage,
+            });
+          }
+
           delivery = await persistOrThrow("mark_delivery_failed", {
             entityType: "delivery",
             entityId: requireDelivery(delivery).id,
             operation: () =>
               deps.deliveryRepository.markFailed({
                 id: requireDelivery(delivery).id,
-                error: summarizeError(error),
+                error:
+                  error instanceof NotificationDeliverySendError
+                    ? error.message
+                    : summarizeError(error),
                 meta: {
                   stage: currentStage,
+                  ...(normalizedFailureMeta ?? {}),
                 },
                 incrementAttemptCount: true,
               }),

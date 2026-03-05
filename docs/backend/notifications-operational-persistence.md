@@ -4,7 +4,7 @@
 
 This document describes the Prisma operational schema introduced in PR2 for the notifications feature. It adds durable execution and delivery tracking with two models: `NotificationRun` (per-user run lifecycle) and `NotificationDelivery` (per-run/per-channel delivery lifecycle). The design is intentionally headless and reusable for future agent-driven notification families, while supporting the MVP notification flow immediately.
 
-This PR stores operational metadata only (status, timestamps, dedupe keys, retry counters, errors, and lightweight JSON metadata). It does not store notification content payloads, policy decisions, contact/consent records, or provider-specific sending integrations.
+This PR stores operational metadata only (status, timestamps, dedupe keys, retry counters, errors, and lightweight JSON metadata). It does not store notification content payloads, policy decisions, or contact/consent records. Provider-specific sending integrations now exist in the runtime, but they still persist only sanitized operational metadata through these tables.
 
 Contact eligibility and WhatsApp consent persistence are introduced separately in PR3 (`notifications-contact-consent.md`) so operational delivery tracking (PR2) and user contact/consent state (PR3) can evolve independently.
 
@@ -32,10 +32,10 @@ flowchart TD
 - Scheduler jobs, API trigger surfaces, and provider-specific senders using these tables
 - Notification policy selection or agent logic
 - Contact resolution and WhatsApp consent storage (implemented in PR3 persistence; runtime usage still future work)
-- Provider integrations and real message sending
+- Storage of raw provider request/response bodies or message content
 - Storage of snapshot/composed notification payloads
 
-Issue `#291` now adds the first headless runtime repositories for `NotificationRun` and `NotificationDelivery`, plus the reusable `runWeeklyDigestForUser(...)` execution path. Those repositories remain thin adapters over this schema; scheduler/API entrypoints and concrete senders are still separate work.
+Issue `#291` adds the first headless runtime repositories for `NotificationRun` and `NotificationDelivery`, plus the reusable `runWeeklyDigestForUser(...)` execution path. Issue `#293` adds the first concrete WhatsApp delivery adapter. Repository ownership still stays in the runtime layer: the sender returns normalized provider outcomes and the runtime persists them through these repositories.
 
 ## Data Model
 
@@ -162,6 +162,29 @@ PR2 uses a lightweight retry model:
 - Status/timestamps (`queuedAt`, `sentAt`, `failedAt`) and `meta` keep operational traceability
 
 This is compatible with adding a future `NotificationDeliveryAttempt` table later if provider-level attempt history becomes necessary.
+
+## Provider Outcome Metadata (Issue #293)
+
+The first real sender (`Meta Cloud API`) keeps the existing `NotificationDeliveryStatus` enum and stores provider-specific delivery classification in `meta`.
+
+- Accepted synchronous Meta API responses persist as `QUEUED`, not `SENT`
+- Expected provider failures still persist as `FAILED`
+- Retryability now lives in `meta.failureClass` (`retryable` or `terminal`) because the schema does not yet have a dedicated retry status
+- `NotificationDelivery.error` stays a short sanitized string for operators
+- `NotificationDelivery.meta` stores normalized machine-readable fields such as:
+  - `provider`
+  - `providerTemplateName`
+  - `providerLanguage`
+  - `providerRequestKey`
+  - `failureClass`
+  - `providerReasonCode`
+  - `providerHttpStatus`
+  - `providerCode`
+  - `providerSubcode`
+  - `providerTraceId`
+  - `retryAfterSeconds`
+
+The runtime must not persist the destination phone number again inside `meta`, raw canonical message text, bearer tokens, or raw provider response payloads.
 
 ## Contract Alignment Notes
 
