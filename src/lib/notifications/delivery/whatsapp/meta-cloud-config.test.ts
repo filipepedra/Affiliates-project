@@ -4,9 +4,10 @@ import { NotificationDeliverySendError } from "../../ports";
 import { readMetaCloudConfig } from "./meta-cloud-config";
 
 function buildEnv(
-  overrides: Partial<NodeJS.ProcessEnv> = {}
+  overrides: Partial<Record<string, string>> = {}
 ): NodeJS.ProcessEnv {
   return {
+    NODE_ENV: "test",
     WHATSAPP_META_API_BASE_URL: "https://graph.facebook.com/",
     WHATSAPP_META_API_VERSION: "v23.0",
     WHATSAPP_META_PHONE_NUMBER_ID: "123456789",
@@ -14,7 +15,7 @@ function buildEnv(
     WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME: "weekly_digest_v1",
     WHATSAPP_META_REQUEST_TIMEOUT_MS: "5000",
     ...overrides,
-  };
+  } as unknown as NodeJS.ProcessEnv;
 }
 
 function expectConfigError(run: () => void): void {
