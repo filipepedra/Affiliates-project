@@ -272,6 +272,30 @@ describe("MetaCloudDeliveryAdapter", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("missing_destination_guard", async () => {
+    const { adapter, sendParams, fetchMock } = buildAdapter();
+
+    const error = await captureDeliveryError(
+      {
+        ...sendParams,
+        delivery: buildDelivery({
+          destination: null,
+        }),
+      },
+      adapter
+    );
+
+    expect(error.message).toBe(
+      "WhatsApp adapter requires a destination phone number"
+    );
+    expect(error.normalizedError).toMatchObject({
+      provider: "meta_cloud_api",
+      failureClass: "terminal",
+      reasonCode: "missing_destination",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("terminal_auth_error", async () => {
     const { adapter, sendParams } = buildAdapter({
       fetchMock: jest.fn().mockResolvedValue(

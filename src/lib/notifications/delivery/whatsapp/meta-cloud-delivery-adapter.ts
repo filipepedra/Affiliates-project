@@ -3,6 +3,7 @@ import { readMetaCloudConfig } from "./meta-cloud-config";
 import {
   META_CLOUD_PROVIDER,
   createMetaCloudHttpError,
+  createMetaCloudMissingDestinationError,
   createMetaCloudMalformedSuccessError,
   createMetaCloudNetworkError,
   extractMetaCloudProviderMessageId,
@@ -37,10 +38,13 @@ function buildRequestBody(params: {
   };
 }): MetaCloudSendRequest {
   const { delivery, template } = params;
+  if (!delivery.destination) {
+    throw createMetaCloudMissingDestinationError();
+  }
 
   return {
     messaging_product: "whatsapp",
-    to: delivery.destination ?? "",
+    to: delivery.destination,
     type: "template",
     biz_opaque_callback_data: delivery.dedupeKey,
     template: {
@@ -97,6 +101,10 @@ export class MetaCloudDeliveryAdapter
       payloads: params.payloads,
       config,
     });
+    const requestBody = buildRequestBody({
+      delivery: params.delivery,
+      template,
+    });
     const controller = new AbortController();
     const timeoutId = setTimeout(
       () => controller.abort(),
@@ -112,12 +120,7 @@ export class MetaCloudDeliveryAdapter
           Authorization: `Bearer ${config.accessToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(
-          buildRequestBody({
-            delivery: params.delivery,
-            template,
-          })
-        ),
+        body: JSON.stringify(requestBody),
         signal: controller.signal,
       });
     } catch (error) {

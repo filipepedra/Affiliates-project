@@ -812,6 +812,47 @@ describe("runWeeklyDigestForUser", () => {
     ]);
   });
 
+  it("create_run_persistence_error: captures create_run persistence failures without double-marking", async () => {
+    const setup = createDeps();
+    (
+      setup.runRepository.createProcessingRun as jest.Mock
+    ).mockRejectedValueOnce(new Error("db unavailable"));
+
+    await expect(
+      runWeeklyDigestForUser(setup.input, setup.deps)
+    ).rejects.toThrow("Persistence failed during create_run for run");
+
+    expect(setup.runRepository.markFailed).not.toHaveBeenCalled();
+    expect(setup.captureException).toHaveBeenCalledTimes(1);
+    expect(setup.captureException.mock.calls[0]?.[1]).toMatchObject({
+      stage: "create_run",
+      notificationRunId: null,
+      notificationDeliveryId: null,
+    });
+  });
+
+  it("create_pending_delivery_persistence_error: captures persistence failure before send_delivery fallback", async () => {
+    const setup = createDeps();
+    (
+      setup.deliveryRepository.createPendingDelivery as jest.Mock
+    ).mockRejectedValueOnce(new Error("cannot persist pending delivery"));
+
+    await expect(
+      runWeeklyDigestForUser(setup.input, setup.deps)
+    ).rejects.toThrow(
+      "Persistence failed during create_pending_delivery for delivery"
+    );
+
+    expect(setup.deliverySender.send).not.toHaveBeenCalled();
+    expect(setup.runRepository.markFailed).not.toHaveBeenCalled();
+    expect(setup.captureException).toHaveBeenCalledTimes(1);
+    expect(setup.captureException.mock.calls[0]?.[1]).toMatchObject({
+      stage: "create_pending_delivery",
+      notificationRunId: "run-1",
+      notificationDeliveryId: null,
+    });
+  });
+
   it("delivery_fail_retryable: persists normalized retryable provider metadata", async () => {
     const setup = createDeps({
       senderError: buildDeliverySendError({

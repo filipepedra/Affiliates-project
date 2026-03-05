@@ -73,6 +73,14 @@ export function createMetaCloudLocaleError(): NotificationDeliverySendError {
   });
 }
 
+export function createMetaCloudMissingDestinationError(): NotificationDeliverySendError {
+  return createMetaCloudSendError({
+    message: "WhatsApp adapter requires a destination phone number",
+    failureClass: "terminal",
+    reasonCode: "missing_destination",
+  });
+}
+
 export function createMetaCloudMalformedSuccessError(params?: {
   providerTraceId?: string;
   providerMessageId?: string | null;
@@ -97,7 +105,7 @@ export function extractMetaCloudTraceId(
   body: MetaCloudSuccessResponse | MetaCloudErrorResponse | null
 ): string | undefined {
   const nestedTraceId =
-    "error" in (body ?? {}) ? body?.error?.fbtrace_id : undefined;
+    body && "error" in body ? body.error?.fbtrace_id : undefined;
   const traceId = nestedTraceId ?? body?.fbtrace_id;
   return traceId?.trim() ? traceId : undefined;
 }
@@ -175,6 +183,7 @@ export function createMetaCloudHttpError(params: {
   status: number;
   body: MetaCloudErrorResponse | null;
   retryAfterHeader?: string | null;
+  nowMs?: number;
 }): NotificationDeliverySendError {
   const providerError = params.body?.error;
   const { message, reasonCode } = buildMessageAndReasonCode(params.status);
@@ -189,7 +198,7 @@ export function createMetaCloudHttpError(params: {
     providerTraceId: extractMetaCloudTraceId(params.body),
     retryAfterSeconds:
       params.status === 429
-        ? parseRetryAfterSeconds(params.retryAfterHeader)
+        ? parseRetryAfterSeconds(params.retryAfterHeader, params.nowMs)
         : undefined,
   });
 }
