@@ -63,6 +63,14 @@ export {
   generateWeeklyDigestCandidate,
   weeklyDigestCandidateGenerator,
 } from "./candidates";
+export {
+  buildComposerFacts,
+  buildFallbackContent,
+  composeNotificationPayloads,
+  composeSingleNotificationPayload,
+  createNotificationPayloadRenderer,
+  defaultNotificationPayloadRenderer,
+} from "./composer";
 export { runWeeklyDigestForUser } from "./orchestrators";
 export type {
   CandidateGenerator,
@@ -71,4 +79,13 @@ export type {
   CandidateGeneratorResult,
   InsightGeneratorKind,
 } from "./candidates";
+export type {
+  ComposeSingleNotificationPayloadResult,
+  ComposerFacts,
+  ComposerFallbackReason,
+  NotificationComposerCaptureException,
+  NotificationComposerDeps,
+  NotificationComposerLogger,
+  NotificationComposerModelInvoker,
+} from "./composer";
 export type { PolicyBlockReasonCode, PolicyDecision } from "./policies";
