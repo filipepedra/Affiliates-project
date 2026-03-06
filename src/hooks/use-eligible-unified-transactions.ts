@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getEligibleUnifiedTransactions } from "@/lib/api";
 
-export function useEligibleUnifiedTransactions(days: number = 30) {
+export function useEligibleUnifiedTransactions(days: number = 90) {
   const query = useQuery({
     queryKey: ["eligible-unified-transactions", days],
     queryFn: () => getEligibleUnifiedTransactions(days),

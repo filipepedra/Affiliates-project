@@ -65,6 +65,7 @@ import {
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
+const TRANSACTION_HISTORY_DAYS = 90;
 
 function classifyErrorKind({
   code,
@@ -245,9 +246,12 @@ function GroupExpensesPage() {
     hasMore,
     isFetchingNextPage,
   } = useTransactionSplitsInfinite(groupId);
-  const { splitIds } = useTransactionSplitIds(groupId, 30);
+  const { splitIds } = useTransactionSplitIds(
+    groupId,
+    TRANSACTION_HISTORY_DAYS
+  );
   const { transactions, isLoading: isLoadingEligible } =
-    useEligibleUnifiedTransactions(30);
+    useEligibleUnifiedTransactions(TRANSACTION_HISTORY_DAYS);
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
   const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
 
@@ -832,14 +836,14 @@ function GroupExpensesPage() {
     </motion.div>
   );
   const balanceIndicatorSkeleton = (
-    <div className="space-y-6 pb-6">
+    <div className="space-y-6 pb-3">
       {Array.from({ length: 2 }).map((_, index) => (
-        <div key={`balance-skeleton-${index}`} className="space-y-3">
+        <div key={`balance-skeleton-${index}`} className="space-y-4 pt-4">
           <div className="flex items-center justify-center gap-2">
             <Skeleton className="h-5 w-5 rounded-full" />
             <Skeleton className="h-4 w-32" />
           </div>
-          <div className="flex h-14 items-center justify-between rounded-xl border bg-white px-3 py-2">
+          <div className="flex min-h-14 items-center justify-between rounded-xl border bg-white px-6 py-4">
             <div className="flex items-center gap-3">
               <Skeleton className="h-9 w-9 rounded-full" />
               <Skeleton className="h-4 w-24" />
@@ -851,7 +855,7 @@ function GroupExpensesPage() {
     </div>
   );
   const balanceIndicator = hasSplitBalances ? (
-    <div className="space-y-6 pb-6">
+    <div className="space-y-6 pb-3">
       {[
         {
           key: "you-owe",
@@ -868,18 +872,18 @@ function GroupExpensesPage() {
       ]
         .filter(section => section.entries.length > 0)
         .map(section => (
-          <div key={section.key} className="space-y-3">
+          <div key={section.key} className="space-y-4 pt-4">
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <section.icon size={18} aria-hidden />
               <span>{section.label}</span>
             </div>
-            <div className="space-y-3">
+            <div className="space-y-4">
               {section.entries.map(entry => (
                 <div
                   key={entry.userId}
-                  className="flex h-14 items-center justify-between rounded-xl border bg-white px-3 py-2"
+                  className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <Avatar className="h-9 w-9">
                       {entry.imageUrl ? (
                         <AvatarImage src={entry.imageUrl} alt={entry.name} />
@@ -892,7 +896,7 @@ function GroupExpensesPage() {
                       {getDisplayName(entry)}
                     </p>
                   </div>
-                  <p className="text-sm font-semibold">
+                  <p className="ml-auto shrink-0 text-sm font-semibold">
                     {formatCurrency(entry.amountCents / 100)}
                   </p>
                 </div>
@@ -906,10 +910,25 @@ function GroupExpensesPage() {
       Sem divisões pendentes
     </div>
   ) : null;
+  const addExpenseButton = (
+    <div className="-mx-6 mt-9 border-t pt-9 md:mx-0 md:mt-14 md:pt-14">
+      <div className="flex justify-center pb-9 md:pb-14">
+        <Button
+          type="button"
+          variant="ghost"
+          className="text-primary"
+          onClick={() => setDrawerOpen(true)}
+          disabled={!hasMinimumMembers}
+        >
+          + Adicionar gastos
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <Layout>
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-16 md:pb-24">
         <TitleHeader
           titleText={group?.name || "Gastos do grupo"}
           backButtonFunction={() => router.push("/dividir-gastos")}
@@ -963,17 +982,7 @@ function GroupExpensesPage() {
       {!hasLoadError && (isLoadingGroup || isLoadingGroupSplits) && (
         <>
           {balanceIndicatorSkeleton}
-          <div className="flex justify-center py-8">
-            <Button
-              type="button"
-              variant="ghost"
-              className="text-primary"
-              onClick={() => setDrawerOpen(true)}
-              disabled={!hasMinimumMembers}
-            >
-              + Adicionar gastos
-            </Button>
-          </div>
+          {addExpenseButton}
           <div className="grid gap-4">
             {Array.from({ length: 3 }).map((_, index) => (
               <Card key={`split-skeleton-${index}`}>
@@ -991,19 +1000,7 @@ function GroupExpensesPage() {
       {!hasLoadError && !isLoadingGroupSplits && (
         <>
           {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
-          {groupSplits.length > 0 && (
-            <div className="flex justify-center py-8">
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-primary"
-                onClick={() => setDrawerOpen(true)}
-                disabled={!hasMinimumMembers}
-              >
-                + Adicionar gastos
-              </Button>
-            </div>
-          )}
+          {groupSplits.length > 0 && addExpenseButton}
           <div className="grid gap-4">
             <AnimatePresence
               initial={false}
@@ -1144,7 +1141,7 @@ function GroupExpensesPage() {
                 <EmptyState
                   icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
                   titleText="Nenhum gasto dividido"
-                  bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
+                  bodyText="Adicione gastos no grupo para começar a acompanhar as divisões"
                   ctaText="+ Adicionar gastos"
                   ctaFunction={() => setDrawerOpen(true)}
                   ctaButtonProps={{

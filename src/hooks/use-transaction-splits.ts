@@ -35,7 +35,7 @@ export function useTransactionSplitsInfinite(groupId: string | undefined) {
 
 export function useTransactionSplitIds(
   groupId: string | undefined,
-  days: number = 30
+  days: number = 90
 ) {
   const query = useQuery({
     queryKey: ["transaction-split-ids", groupId, days],
