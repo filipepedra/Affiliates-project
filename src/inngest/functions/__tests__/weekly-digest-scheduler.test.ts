@@ -11,6 +11,7 @@ import type {
 } from "@/lib/notifications";
 import {
   computeLastClosedWeeklyDigestPeriod,
+  createWeeklyDigestRuntimeDeps,
   createSimulatedWeeklyDigestSender,
   fetchWeeklyDigestAudienceUserIds,
   runWeeklyDigestScheduler,
@@ -466,5 +467,184 @@ describe("weekly-digest-scheduler", () => {
       })
     );
     expect(summary.period.periodKey).toMatch(/^\d{4}-W\d{2}$/);
+  });
+
+  it("does not log runId on user attempt lifecycle logs", async () => {
+    const logger = createSilentLogger();
+    const runWeeklyDigestMock = jest.fn(
+      async (input: NotificationRunInput): Promise<NotificationsEngineRunResult> =>
+        buildEngineResult(input, "skipped")
+    );
+
+    await runWeeklyDigestScheduler({
+      now: jest
+        .fn<Date, []>()
+        .mockReturnValueOnce(new Date("2026-03-09T04:00:00.000Z"))
+        .mockReturnValue(new Date("2026-03-09T04:00:01.000Z")),
+      captureMessage: jest.fn(),
+      captureException: jest.fn(),
+      logger,
+      fetchAudienceUserIds: async () => ["user-log-check"],
+      resolveDeliveryMode: () => "simulated",
+      createDeliverySender: () =>
+        ({
+          send: jest.fn(),
+        }) as unknown as NotificationDeliverySenderPort,
+      createRuntimeDeps: () => ({}) as never,
+      runWeeklyDigestForUser: runWeeklyDigestMock,
+    });
+
+    const startedCall = logger.info.mock.calls.find(
+      call => call[0] === "[weekly-digest-scheduler] user_attempt_started"
+    );
+    const outcomeCall = logger.info.mock.calls.find(
+      call => call[0] === "[weekly-digest-scheduler] user_attempt_outcome"
+    );
+
+    expect(startedCall?.[1]).toEqual(
+      expect.objectContaining({
+        userRef: expect.any(String),
+        attempt: 1,
+      })
+    );
+    expect(startedCall?.[1]).not.toHaveProperty("runId");
+    expect(outcomeCall?.[1]).toEqual(
+      expect.objectContaining({
+        userRef: expect.any(String),
+        outcome: "skipped",
+      })
+    );
+    expect(outcomeCall?.[1]).not.toHaveProperty("runId");
+  });
+
+  it("simulated sender logs userRef without dedupeKey", async () => {
+    const logger = {
+      info: jest.fn(),
+    };
+    const sender = createSimulatedWeeklyDigestSender(logger);
+    const input: NotificationRunInput = {
+      userId: "user-simulated-log",
+      trigger: "scheduled",
+      dryRun: false,
+      maxNotifications: 1,
+      period: {
+        kind: "calendar_week",
+        startAt: "2026-03-02T00:00:00.000-03:00",
+        endAt: "2026-03-08T23:59:59.999-03:00",
+        weekDefinition: "monday_to_sunday",
+        label: "weekly_digest:2026-W10",
+      },
+      idempotency: {
+        runId: "weekly_digest_run:test",
+        idempotencyKey: "notif:user-simulated-log:weekly_digest:2026-W10",
+        periodKey: "2026-W10",
+      },
+    };
+
+    await sender.send({
+      run: buildRunRecord(input),
+      delivery: buildDeliveryRecord(input),
+      payloads: [],
+    });
+
+    expect(logger.info).toHaveBeenCalledWith(
+      "[weekly-digest-scheduler] simulated_whatsapp_delivery",
+      expect.objectContaining({
+        userRef: expect.any(String),
+        providerMessageId: expect.stringMatching(/^sim-/),
+      })
+    );
+
+    const payload = logger.info.mock.calls[0][1] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty("dedupeKey");
+  });
+
+  it("runtime captureException strips raw user identifiers from sentry extra", () => {
+    const captureException = jest.fn();
+    const logger = createSilentLogger();
+    const deps = createWeeklyDigestRuntimeDeps({
+      period: computeLastClosedWeeklyDigestPeriod(
+        new Date("2026-03-09T04:00:00.000Z")
+      ),
+      deliverySender: {
+        send: jest.fn(),
+      } as unknown as NotificationDeliverySenderPort,
+      captureException,
+      logger,
+      prismaClient: {
+        notificationRun: {} as never,
+        notificationDelivery: {} as never,
+        user: {} as never,
+      },
+    });
+
+    deps.captureException?.(new Error("runtime failure"), {
+      runId: "weekly_digest_run:user-raw:2026-W10",
+      userId: "user-raw",
+      dedupeKey: "weekly_digest:whatsapp:user-raw:2026-W10",
+      idempotencyKey: "notif:user-raw:weekly_digest:2026-W10",
+      providerRequestKey: "weekly_digest:whatsapp:user-raw:2026-W10",
+      stage: "test",
+    });
+
+    const sentryPayload = captureException.mock.calls[0][1] as {
+      extra?: Record<string, unknown>;
+    };
+
+    expect(sentryPayload.extra).toEqual(
+      expect.objectContaining({
+        stage: "test",
+        userRef: expect.any(String),
+      })
+    );
+    expect(sentryPayload.extra).not.toHaveProperty("runId");
+    expect(sentryPayload.extra).not.toHaveProperty("userId");
+    expect(sentryPayload.extra).not.toHaveProperty("dedupeKey");
+    expect(sentryPayload.extra).not.toHaveProperty("idempotencyKey");
+    expect(sentryPayload.extra).not.toHaveProperty("providerRequestKey");
+  });
+
+  it("runtime log strips raw user identifiers from event payload", () => {
+    const logger = createSilentLogger();
+    const deps = createWeeklyDigestRuntimeDeps({
+      period: computeLastClosedWeeklyDigestPeriod(
+        new Date("2026-03-09T04:00:00.000Z")
+      ),
+      deliverySender: {
+        send: jest.fn(),
+      } as unknown as NotificationDeliverySenderPort,
+      logger,
+      prismaClient: {
+        notificationRun: {} as never,
+        notificationDelivery: {} as never,
+        user: {} as never,
+      },
+    });
+
+    deps.log?.({
+      event: "runtime_test",
+      userId: "user-raw",
+      runId: "weekly_digest_run:user-raw:2026-W10",
+      dedupeKey: "weekly_digest:whatsapp:user-raw:2026-W10",
+      idempotencyKey: "notif:user-raw:weekly_digest:2026-W10",
+      providerRequestKey: "weekly_digest:whatsapp:user-raw:2026-W10",
+    } as never);
+
+    const runtimeLogCall = logger.info.mock.calls.find(
+      call => call[0] === "[weekly-digest-runtime] event"
+    );
+    const payload = runtimeLogCall?.[1] as Record<string, unknown>;
+
+    expect(payload).toEqual(
+      expect.objectContaining({
+        event: "runtime_test",
+        userRef: expect.any(String),
+      })
+    );
+    expect(payload).not.toHaveProperty("userId");
+    expect(payload).not.toHaveProperty("runId");
+    expect(payload).not.toHaveProperty("dedupeKey");
+    expect(payload).not.toHaveProperty("idempotencyKey");
+    expect(payload).not.toHaveProperty("providerRequestKey");
   });
 });

@@ -135,6 +135,52 @@ function hashOpaqueIdentifier(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 16);
 }
 
+function toRecord(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+
+  return value as Record<string, unknown>;
+}
+
+function sanitizeRuntimeCaptureContext(context: unknown): Record<string, unknown> {
+  const parsedContext = toRecord(context);
+  const {
+    runId: _runId,
+    userId: rawUserId,
+    dedupeKey: _dedupeKey,
+    idempotencyKey: _idempotencyKey,
+    providerRequestKey: _providerRequestKey,
+    ...safeContext
+  } = parsedContext;
+
+  return {
+    ...safeContext,
+    ...(typeof rawUserId === "string"
+      ? { userRef: hashOpaqueIdentifier(rawUserId) }
+      : {}),
+  };
+}
+
+function sanitizeRuntimeLogEvent(event: unknown): Record<string, unknown> {
+  const parsedEvent = toRecord(event);
+  const {
+    userId: rawUserId,
+    runId: _runId,
+    dedupeKey: _dedupeKey,
+    idempotencyKey: _idempotencyKey,
+    providerRequestKey: _providerRequestKey,
+    ...safeEvent
+  } = parsedEvent;
+
+  return {
+    ...safeEvent,
+    ...(typeof rawUserId === "string"
+      ? { userRef: hashOpaqueIdentifier(rawUserId) }
+      : {}),
+  };
+}
+
 function classifyUserError(error: unknown): string {
   if (error instanceof Error) {
     if (error.name === "NotificationDeliverySendError") {
@@ -326,7 +372,7 @@ export function createSimulatedWeeklyDigestSender(
       );
 
       logger.info("[weekly-digest-scheduler] simulated_whatsapp_delivery", {
-        dedupeKey: params.delivery.dedupeKey,
+        userRef: hashOpaqueIdentifier(params.delivery.userId),
         providerMessageId,
       });
 
@@ -452,10 +498,13 @@ export function createWeeklyDigestRuntimeDeps(params: {
           feature: WEEKLY_DIGEST_SENTRY_FEATURE,
           stage: "runtime",
         },
-        extra: context,
+        extra: sanitizeRuntimeCaptureContext(context),
       }),
     log: event =>
-      (params.logger ?? console).info("[weekly-digest-runtime] event", event),
+      (params.logger ?? console).info(
+        "[weekly-digest-runtime] event",
+        sanitizeRuntimeLogEvent(event)
+      ),
   };
 }
 
@@ -512,7 +561,6 @@ async function runSingleUserWithRetries(params: {
       attempt,
       maxAttempts: params.maxAttempts,
       periodKey: params.period.periodKey,
-      runId: runtimeInput.idempotency.runId,
     });
 
     try {
@@ -525,7 +573,6 @@ async function runSingleUserWithRetries(params: {
         userRef,
         attempt,
         outcome: result.outcome,
-        runId: runtimeInput.idempotency.runId,
       });
 
       return {
