@@ -101,6 +101,23 @@ This preserves the agent-first boundary: adapters decide when to call the policy
 - Scheduler registration is enabled by default and only disabled with `INNGEST_DISABLE_WEEKLY_DIGEST=true`
 - Outside production, the scheduler uses simulated sending for safe validation and cost control while still persisting normal runtime outcomes (`SENT/SKIPPED/FAILED`)
 
+## Manual Trigger Control Plane (Issue #294)
+
+`POST /api/admin/notifications/weekly-digest/trigger` is the first admin control-plane adapter for weekly digest runtime.
+
+- Authorization and input validation stay in the route adapter (`requireAdmin`, payload selector checks).
+- The route builds `NotificationRunInput` and idempotency keys, then delegates runtime execution to a control-plane wiring module that only composes dependencies and calls `runWeeklyDigestForUser(...)`.
+- Response serialization is sanitized by default: operational metadata, statuses, IDs, and counts only.
+- Raw snapshot data, financial details, payload text, provider raw bodies, destination phone, secrets, and tokens are excluded from the API response.
+
+### Dedupe Isolation Rule (Alternative B)
+
+- `canonicalPeriodKey` represents the selected canonical week.
+- Live mode uses `runtimePeriodKey = canonicalPeriodKey`.
+- Dry run uses `runtimePeriodKey = ${canonicalPeriodKey}:dryrun:${runId}`.
+
+This keeps dry runs observable in persistence without consuming live dedupe capacity for the same canonical week.
+
 ## WhatsApp Delivery Adapter (Issue #293)
 
 `src/lib/notifications/delivery/whatsapp` is the first concrete transport adapter for the notifications module.
