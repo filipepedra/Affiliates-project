@@ -32,6 +32,9 @@ Functions are registered in `src/app/api/inngest/route.ts`:
 - **Daily Open Finance Sync**  
   Scheduled function with `cron: "0 7 * * *"` (UTC), enabled only in production registration. It runs `markStaleSyncJobs()` and `enqueueDailyOpenFinanceSync()` to enqueue one `SyncJob` per user with authorized consent (`trigger=CRON`).
 
+- **Weekly Digest Scheduler**  
+  Scheduled function with `cron: "0 4 * * 1"` (UTC), enabled by default in all environments. It is disabled only when `INNGEST_DISABLE_WEEKLY_DIGEST=true`. The function computes the last closed Monday-Sunday period in `America/Sao_Paulo`, selects users with active authorized consent, and invokes `runWeeklyDigestForUser(...)` once per user.
+
 ## Events and Triggers
 
 Events used in the flow:
@@ -160,6 +163,40 @@ File: `src/lib/transactions/categorization/llm-caller.ts`
 File: `src/app/api/inngest/route.ts`
 
 - `export const maxDuration = 800` (800s limit per function execution)
+
+## Runtime Parameters (Weekly Digest Scheduler)
+
+File: `src/inngest/functions/weekly-digest-scheduler.ts`
+
+- Schedule: `cron: "0 4 * * 1"` (UTC), equivalent to Monday 01:00 (`America/Sao_Paulo`)
+- Function-level retries: `0` (scheduler handles user retries explicitly)
+- Per-user concurrency: `10`
+- Per-user retries: `2` extra attempts (`3` max total)
+- Fixed run period: last closed Monday-Sunday in `America/Sao_Paulo`
+- Batch summary counters: `processed`, `sent`, `skipped`, `failed`
+  - `sent` includes runtime outcomes `sent` and `queued`
+
+### Weekly Scheduler Gate and Delivery Mode
+
+- Gate behavior:
+  - default: enabled
+  - disabled only when `INNGEST_DISABLE_WEEKLY_DIGEST=true`
+- Delivery mode by environment:
+  - production (`VERCEL_ENV=production`): real Meta Cloud sender
+  - non-production: simulated sender (returns `status="sent"` with deterministic fake provider id and `meta.simulated=true`)
+- Simulated mode never calls provider APIs and still runs with `dryRun=false` so runtime persistence remains `SENT/SKIPPED/FAILED`.
+
+### Weekly Scheduler Observability
+
+- Job logs: `batch_started`, `audience_selected`, `batch_completed`, `batch_failed`
+- User logs: `user_started`, `user_attempt_started`, `user_attempt_outcome`, `user_attempt_failed`, `user_terminal_failure`
+- Sentry heartbeat messages:
+  - `inngest.notifications.weekly-digest-scheduler.started`
+  - `inngest.notifications.weekly-digest-scheduler.completed`
+  - `inngest.notifications.weekly-digest-scheduler.failed`
+- Sentry exceptions:
+  - user terminal failures as non-fatal with `stage=user_terminal_failure` and opaque user identifiers
+  - batch fatal failures as fatal with `stage=batch_fatal`
 
 ## Why This Avoids Timeouts
 

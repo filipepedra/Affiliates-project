@@ -90,6 +90,17 @@ This preserves the agent-first boundary: adapters decide when to call the policy
 - It composes snapshot building, candidate generation, phone resolution, policy evaluation, canonical payload composition, and run or delivery persistence through injected ports
 - Adapters should call this layer directly instead of re-implementing runtime sequencing, dedupe, or skip logic
 
+## Scheduler Control Plane Layer (Issue #295)
+
+`src/inngest/functions/weekly-digest-scheduler.ts` is a control-plane adapter for recurring execution.
+
+- It owns only scheduling, audience selection, deterministic runtime input creation, and operational retry or concurrency orchestration
+- It must not duplicate policy, candidate, composer, or delivery business logic from the notifications core
+- Weekly schedule decision is fixed for MVP: Monday 01:00 (`America/Sao_Paulo`)
+- Runtime period decision is fixed for MVP: last closed Monday-Sunday (`America/Sao_Paulo`) with canonical `periodKey` for idempotency and history checks
+- Scheduler registration is enabled by default and only disabled with `INNGEST_DISABLE_WEEKLY_DIGEST=true`
+- Outside production, the scheduler uses simulated sending for safe validation and cost control while still persisting normal runtime outcomes (`SENT/SKIPPED/FAILED`)
+
 ## WhatsApp Delivery Adapter (Issue #293)
 
 `src/lib/notifications/delivery/whatsapp` is the first concrete transport adapter for the notifications module.

@@ -99,6 +99,21 @@ The adapter returns transport results to the runtime; the runtime owns persisten
 - `408`, `429`, all `5xx`, timeouts, and network errors are classified as retryable failures
 - The adapter performs one HTTP attempt per invocation and does not retry internally
 
+## Scheduler Simulation Mode (Non-Production)
+
+The weekly scheduler adapter (`src/inngest/functions/weekly-digest-scheduler.ts`) runs with an env-aware sender strategy:
+
+- production (`VERCEL_ENV=production`): real `MetaCloudDeliveryAdapter`
+- non-production (local/dev/preview): simulated sender
+
+The simulated sender is intentionally adapter-only and does not call external providers. It returns:
+
+- `status = "sent"`
+- deterministic fake `providerMessageId`
+- `meta.simulated = true`
+
+This keeps scheduler validation cheap and safe outside production while preserving full runtime persistence and state transitions (for example `NotificationDelivery.SENT`) with `dryRun=false`.
+
 ## Error Normalization
 
 Expected provider failures throw `NotificationDeliverySendError`. The normalized payload keeps only safe operational fields:
