@@ -35,6 +35,16 @@ Out of scope:
 - Exposing manual trigger or scheduler entrypoints
 - Webhook reconciliation for downstream `SENT` status
 
+## Control Plane Boundary (Issue #294)
+
+Manual triggering is handled by the admin control-plane route:
+
+- `POST /api/admin/notifications/weekly-digest/trigger`
+
+That route and its control-plane wiring module own authorization, request validation, period selection, dedupe mode selection (`dry_run` vs `live`), and sanitized response shaping.
+
+The Meta Cloud delivery adapter remains transport-only and is called only by runtime orchestration. It must not take ownership of trigger contracts, policy decisions, idempotency strategy, or route-level error mapping.
+
 ## Configuration
 
 The adapter reads these server-side environment variables:
