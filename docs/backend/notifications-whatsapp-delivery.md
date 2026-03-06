@@ -35,6 +35,16 @@ Out of scope:
 - Exposing manual trigger or scheduler entrypoints
 - Webhook reconciliation for downstream `SENT` status
 
+## Control Plane Boundary (Issue #294)
+
+Manual triggering is handled by the admin control-plane route:
+
+- `POST /api/admin/notifications/weekly-digest/trigger`
+
+That route and its control-plane wiring module own authorization, request validation, period selection, dedupe mode selection (`dry_run` vs `live`), and sanitized response shaping.
+
+The Meta Cloud delivery adapter remains transport-only and is called only by runtime orchestration. It must not take ownership of trigger contracts, policy decisions, idempotency strategy, or route-level error mapping.
+
 ## Configuration
 
 The adapter reads these server-side environment variables:
@@ -98,6 +108,21 @@ The adapter returns transport results to the runtime; the runtime owns persisten
 - `400`, `401`, `403`, `404`, and `422` are classified as terminal failures
 - `408`, `429`, all `5xx`, timeouts, and network errors are classified as retryable failures
 - The adapter performs one HTTP attempt per invocation and does not retry internally
+
+## Scheduler Simulation Mode (Non-Production)
+
+The weekly scheduler adapter (`src/inngest/functions/weekly-digest-scheduler.ts`) runs with an env-aware sender strategy:
+
+- production (`VERCEL_ENV=production`): real `MetaCloudDeliveryAdapter`
+- non-production (local/dev/preview): simulated sender
+
+The simulated sender is intentionally adapter-only and does not call external providers. It returns:
+
+- `status = "sent"`
+- deterministic fake `providerMessageId`
+- `meta.simulated = true`
+
+This keeps scheduler validation cheap and safe outside production while preserving full runtime persistence and state transitions (for example `NotificationDelivery.SENT`) with `dryRun=false`.
 
 ## Error Normalization
 

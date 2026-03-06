@@ -6,8 +6,10 @@ import {
   categorizeUncategorizedTransactions,
   dailyOpenFinanceSync,
   syncUser,
+  weeklyDigestScheduler,
 } from "@/inngest/functions";
 import { evaluateDailyOpenFinanceSyncGate } from "./daily-sync-gate";
+import { evaluateWeeklyDigestSchedulerGate } from "./weekly-digest-scheduler-gate";
 
 // Fluid Compute allows longer execution time for Inngest handlers
 export const maxDuration = 800;
@@ -15,6 +17,9 @@ export const maxDuration = 800;
 const dailySyncGate = evaluateDailyOpenFinanceSyncGate({
   vercelEnv: process.env.VERCEL_ENV,
   forceEnableDailySync: process.env.INNGEST_ENABLE_DAILY_SYNC,
+});
+const weeklyDigestSchedulerGate = evaluateWeeklyDigestSchedulerGate({
+  disableWeeklyDigest: process.env.INNGEST_DISABLE_WEEKLY_DIGEST,
 });
 
 if (!dailySyncGate.enabled) {
@@ -29,12 +34,23 @@ if (!dailySyncGate.enabled) {
   );
 }
 
+if (!weeklyDigestSchedulerGate.enabled) {
+  console.warn("[inngest] weekly-digest-scheduler not registered", {
+    vercelEnv: process.env.VERCEL_ENV ?? "undefined",
+    nodeEnv: process.env.NODE_ENV ?? "undefined",
+    disableWeeklyDigest:
+      process.env.INNGEST_DISABLE_WEEKLY_DIGEST ?? "undefined",
+    reason: weeklyDigestSchedulerGate.reason,
+  });
+}
+
 const handlers = serve({
   client: inngest,
   functions: [
     categorizeUncategorizedTransactionsFanout,
     categorizeUncategorizedTransactions,
     syncUser,
+    ...(weeklyDigestSchedulerGate.enabled ? [weeklyDigestScheduler] : []),
     ...(dailySyncGate.enabled ? [dailyOpenFinanceSync] : []),
   ],
 });
