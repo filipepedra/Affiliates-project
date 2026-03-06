@@ -65,6 +65,7 @@ import {
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
+const TRANSACTION_HISTORY_DAYS = 90;
 
 function classifyErrorKind({
   code,
@@ -245,9 +246,12 @@ function GroupExpensesPage() {
     hasMore,
     isFetchingNextPage,
   } = useTransactionSplitsInfinite(groupId);
-  const { splitIds } = useTransactionSplitIds(groupId, 90);
+  const { splitIds } = useTransactionSplitIds(
+    groupId,
+    TRANSACTION_HISTORY_DAYS
+  );
   const { transactions, isLoading: isLoadingEligible } =
-    useEligibleUnifiedTransactions(90);
+    useEligibleUnifiedTransactions(TRANSACTION_HISTORY_DAYS);
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
   const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
 
@@ -906,6 +910,21 @@ function GroupExpensesPage() {
       Sem divisões pendentes
     </div>
   ) : null;
+  const addExpenseButton = (
+    <div className="-mx-6 mt-9 border-t pt-9 md:mx-0 md:mt-[60px] md:pt-[60px]">
+      <div className="flex justify-center pb-9 md:pb-[60px]">
+        <Button
+          type="button"
+          variant="ghost"
+          className="text-primary"
+          onClick={() => setDrawerOpen(true)}
+          disabled={!hasMinimumMembers}
+        >
+          + Adicionar gastos
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <Layout>
@@ -963,19 +982,7 @@ function GroupExpensesPage() {
       {!hasLoadError && (isLoadingGroup || isLoadingGroupSplits) && (
         <>
           {balanceIndicatorSkeleton}
-          <div className="-mx-6 mt-9 border-t pt-9 md:mx-0 md:mt-[60px] md:pt-[60px]">
-            <div className="flex justify-center pb-9 md:pb-[60px]">
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-primary"
-                onClick={() => setDrawerOpen(true)}
-                disabled={!hasMinimumMembers}
-              >
-                + Adicionar gastos
-              </Button>
-            </div>
-          </div>
+          {addExpenseButton}
           <div className="grid gap-4">
             {Array.from({ length: 3 }).map((_, index) => (
               <Card key={`split-skeleton-${index}`}>
@@ -993,21 +1000,7 @@ function GroupExpensesPage() {
       {!hasLoadError && !isLoadingGroupSplits && (
         <>
           {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
-          {groupSplits.length > 0 && (
-            <div className="-mx-6 mt-9 border-t pt-9 md:mx-0 md:mt-[60px] md:pt-[60px]">
-              <div className="flex justify-center pb-9 md:pb-[60px]">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="text-primary"
-                  onClick={() => setDrawerOpen(true)}
-                  disabled={!hasMinimumMembers}
-                >
-                  + Adicionar gastos
-                </Button>
-              </div>
-            </div>
-          )}
+          {groupSplits.length > 0 && addExpenseButton}
           <div className="grid gap-4">
             <AnimatePresence
               initial={false}
