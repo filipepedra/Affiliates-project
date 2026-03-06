@@ -290,6 +290,33 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
     expect(payload.error.code).toBe("INVALID_REQUEST");
   });
 
+  it("returns 400 for invalid JSON body", async () => {
+    const response = assertResponse(
+      await POST(
+        new Request(
+          "http://localhost/api/admin/notifications/weekly-digest/trigger",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: '{"userId":',
+          }
+        )
+      )
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: {
+        code: "INVALID_REQUEST",
+        message: "Invalid JSON body",
+      },
+    });
+  });
+
   it("returns 400 when both weekRef and explicitPeriod are provided", async () => {
     const response = assertResponse(
       await POST(
@@ -300,6 +327,57 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
           explicitPeriod: {
             startAt: "2026-02-16T03:00:00.000Z",
             endAt: "2026-02-23T02:59:59.999Z",
+            weekDefinition: "sunday_to_saturday",
+          },
+        })
+      )
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload.error.code).toBe("INVALID_REQUEST");
+  });
+
+  it("accepts explicitPeriod selector and derives canonical week in Brazil timezone", async () => {
+    const response = assertResponse(
+      await POST(
+        buildRequest({
+          userId: "user-target",
+          mode: "live",
+          explicitPeriod: {
+            startAt: "2026-02-15T03:00:00.000Z",
+            endAt: "2026-02-22T02:59:59.999Z",
+            weekDefinition: "sunday_to_saturday",
+          },
+        })
+      )
+    );
+    const payload = await response.json();
+    const runtimeCall = mockRunWeeklyDigestManualTrigger.mock.calls[0]?.[0];
+
+    expect(response.status).toBe(200);
+    expect(payload.request.canonicalPeriodKey).toBe("2026-02-15");
+    expect(payload.request.runtimePeriodKey).toBe("2026-02-15");
+    expect(payload.request.weekRef).toBeUndefined();
+    expect(runtimeCall?.input.period).toMatchObject({
+      kind: "calendar_week",
+      weekDefinition: "sunday_to_saturday",
+      weekRef: "2026-02-15",
+      timezone: "America/Sao_Paulo",
+      startAt: "2026-02-15T03:00:00.000Z",
+      endAt: "2026-02-22T02:59:59.999Z",
+    });
+  });
+
+  it("returns 400 when explicitPeriod range is invalid", async () => {
+    const response = assertResponse(
+      await POST(
+        buildRequest({
+          userId: "user-target",
+          mode: "live",
+          explicitPeriod: {
+            startAt: "2026-02-22T02:59:59.999Z",
+            endAt: "2026-02-15T03:00:00.000Z",
             weekDefinition: "sunday_to_saturday",
           },
         })

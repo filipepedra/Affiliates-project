@@ -68,6 +68,20 @@ function dedupeReasonCodes(reasonCodes: string[]): string[] {
   return Array.from(new Set(reasonCodes.filter(Boolean)));
 }
 
+function toPublicRunStatus(
+  status: NotificationsEngineRunResult["run"]["status"]
+): "PROCESSING" | "COMPLETED" | "FAILED" {
+  switch (status) {
+    case "PROCESSING":
+    case "COMPLETED":
+    case "FAILED":
+      return status;
+    case "PENDING":
+    case "CANCELED":
+      return "FAILED";
+  }
+}
+
 export function serializeManualWeeklyDigestTriggerResponse(
   params: SerializeManualWeeklyDigestTriggerParams
 ): ManualWeeklyDigestTriggerResponse {
@@ -92,10 +106,7 @@ export function serializeManualWeeklyDigestTriggerResponse(
     run: params.runtime.run
       ? {
           id: params.runtime.run.id,
-          status: params.runtime.run.status as
-            | "PROCESSING"
-            | "COMPLETED"
-            | "FAILED",
+          status: toPublicRunStatus(params.runtime.run.status),
           triggerSource: params.runtime.run.triggerSource,
           periodKey: params.runtime.run.periodKey,
           startedAt: params.runtime.run.startedAt,
@@ -105,12 +116,7 @@ export function serializeManualWeeklyDigestTriggerResponse(
     delivery: params.runtime.delivery
       ? {
           id: params.runtime.delivery.id,
-          status: params.runtime.delivery.status as
-            | "PENDING"
-            | "QUEUED"
-            | "SENT"
-            | "FAILED"
-            | "SKIPPED",
+          status: params.runtime.delivery.status,
           channel: params.runtime.delivery.channel,
           attemptCount: params.runtime.delivery.attemptCount,
           providerMessageId: params.runtime.delivery.providerMessageId,
@@ -121,10 +127,15 @@ export function serializeManualWeeklyDigestTriggerResponse(
       candidateCount: params.runtime.candidates.length,
       selectedCandidateCount: params.runtime.selectedCandidates.length,
       payloadCount: params.runtime.payloads.length,
-      locales: dedupeReasonCodes(
-        params.runtime.payloads
-          .map(payload => payload.content.locale)
-          .filter(locale => typeof locale === "string" && locale.length > 0)
+      locales: Array.from(
+        new Set(
+          params.runtime.payloads
+            .map(payload => payload.content.locale)
+            .filter(
+              (locale): locale is string =>
+                typeof locale === "string" && locale.length > 0
+            )
+        )
       ),
       notificationKind: "weekly_digest",
     },
