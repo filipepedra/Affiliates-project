@@ -838,12 +838,12 @@ function GroupExpensesPage() {
   const balanceIndicatorSkeleton = (
     <div className="space-y-6 pb-3">
       {Array.from({ length: 2 }).map((_, index) => (
-        <div key={`balance-skeleton-${index}`} className="space-y-3">
+        <div key={`balance-skeleton-${index}`} className="space-y-4 pt-4">
           <div className="flex items-center justify-center gap-2">
             <Skeleton className="h-5 w-5 rounded-full" />
             <Skeleton className="h-4 w-32" />
           </div>
-          <div className="flex min-h-14 items-center justify-between rounded-xl border bg-white px-6 py-[18px] first:mt-[18px]">
+          <div className="flex min-h-14 items-center justify-between rounded-xl border bg-white px-6 py-4">
             <div className="flex items-center gap-3">
               <Skeleton className="h-9 w-9 rounded-full" />
               <Skeleton className="h-4 w-24" />
@@ -872,18 +872,18 @@ function GroupExpensesPage() {
       ]
         .filter(section => section.entries.length > 0)
         .map(section => (
-          <div key={section.key} className="space-y-3">
+          <div key={section.key} className="space-y-4 pt-4">
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <section.icon size={18} aria-hidden />
               <span>{section.label}</span>
             </div>
-            <div className="space-y-3">
+            <div className="space-y-4">
               {section.entries.map(entry => (
                 <div
                   key={entry.userId}
-                  className="flex min-h-14 items-center justify-between rounded-xl border bg-white px-6 py-[18px] first:mt-[18px]"
+                  className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <Avatar className="h-9 w-9">
                       {entry.imageUrl ? (
                         <AvatarImage src={entry.imageUrl} alt={entry.name} />
@@ -896,7 +896,7 @@ function GroupExpensesPage() {
                       {getDisplayName(entry)}
                     </p>
                   </div>
-                  <p className="text-sm font-semibold">
+                  <p className="ml-auto shrink-0 text-sm font-semibold">
                     {formatCurrency(entry.amountCents / 100)}
                   </p>
                 </div>
@@ -911,8 +911,8 @@ function GroupExpensesPage() {
     </div>
   ) : null;
   const addExpenseButton = (
-    <div className="-mx-6 mt-9 border-t pt-9 md:mx-0 md:mt-[60px] md:pt-[60px]">
-      <div className="flex justify-center pb-9 md:pb-[60px]">
+    <div className="-mx-6 mt-9 border-t pt-9 md:mx-0 md:mt-14 md:pt-14">
+      <div className="flex justify-center pb-9 md:pb-14">
         <Button
           type="button"
           variant="ghost"
@@ -928,7 +928,7 @@ function GroupExpensesPage() {
 
   return (
     <Layout>
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-[72px] md:pb-[96px]">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-16 md:pb-24">
         <TitleHeader
           titleText={group?.name || "Gastos do grupo"}
           backButtonFunction={() => router.push("/dividir-gastos")}

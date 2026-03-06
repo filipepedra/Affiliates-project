@@ -787,7 +787,7 @@ export const getTransactionSplits = async (
 
 export const getTransactionSplitIds = async (
   groupId: string,
-  days: number = 30
+  days: number = 90
 ): Promise<Set<string>> => {
   const ids = new Set<string>();
   let cursor: string | undefined = undefined;
@@ -871,7 +871,7 @@ export const deleteTransactionSplit = async (splitId: string) => {
 };
 
 export const getEligibleUnifiedTransactions = async (
-  days: number = 30
+  days: number = 90
 ): Promise<SerializedTransaction[]> => {
   const response = await api.get<EligibleTransactionsResponse>(
     `/unified-transactions?view=transactions&type=DEBITO&days=${days}&eligibleOnly=1&limit=500`
