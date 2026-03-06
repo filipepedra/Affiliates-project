@@ -6,7 +6,6 @@ import type {
   NotificationDeliverySenderPort,
   NotificationRunInput,
   NotificationRuntimeOutcome,
-  NotificationsEngineRunResult,
 } from "@/lib/notifications";
 import {
   createNotificationPayloadRenderer,
@@ -135,6 +134,14 @@ function hashOpaqueIdentifier(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 16);
 }
 
+const RUNTIME_SENSITIVE_KEYS = new Set([
+  "runId",
+  "userId",
+  "dedupeKey",
+  "idempotencyKey",
+  "providerRequestKey",
+]);
+
 function toRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return {};
@@ -143,16 +150,16 @@ function toRecord(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function sanitizeRuntimeCaptureContext(context: unknown): Record<string, unknown> {
+function sanitizeRuntimeCaptureContext(
+  context: unknown
+): Record<string, unknown> {
   const parsedContext = toRecord(context);
-  const {
-    runId: _runId,
-    userId: rawUserId,
-    dedupeKey: _dedupeKey,
-    idempotencyKey: _idempotencyKey,
-    providerRequestKey: _providerRequestKey,
-    ...safeContext
-  } = parsedContext;
+  const rawUserId = parsedContext.userId;
+  const safeContext = Object.fromEntries(
+    Object.entries(parsedContext).filter(
+      ([key]) => !RUNTIME_SENSITIVE_KEYS.has(key)
+    )
+  );
 
   return {
     ...safeContext,
@@ -164,14 +171,12 @@ function sanitizeRuntimeCaptureContext(context: unknown): Record<string, unknown
 
 function sanitizeRuntimeLogEvent(event: unknown): Record<string, unknown> {
   const parsedEvent = toRecord(event);
-  const {
-    userId: rawUserId,
-    runId: _runId,
-    dedupeKey: _dedupeKey,
-    idempotencyKey: _idempotencyKey,
-    providerRequestKey: _providerRequestKey,
-    ...safeEvent
-  } = parsedEvent;
+  const rawUserId = parsedEvent.userId;
+  const safeEvent = Object.fromEntries(
+    Object.entries(parsedEvent).filter(
+      ([key]) => !RUNTIME_SENSITIVE_KEYS.has(key)
+    )
+  );
 
   return {
     ...safeEvent,

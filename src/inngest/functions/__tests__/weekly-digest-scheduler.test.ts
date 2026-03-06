@@ -472,7 +472,9 @@ describe("weekly-digest-scheduler", () => {
   it("does not log runId on user attempt lifecycle logs", async () => {
     const logger = createSilentLogger();
     const runWeeklyDigestMock = jest.fn(
-      async (input: NotificationRunInput): Promise<NotificationsEngineRunResult> =>
+      async (
+        input: NotificationRunInput
+      ): Promise<NotificationsEngineRunResult> =>
         buildEngineResult(input, "skipped")
     );
 
