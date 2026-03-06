@@ -245,9 +245,9 @@ function GroupExpensesPage() {
     hasMore,
     isFetchingNextPage,
   } = useTransactionSplitsInfinite(groupId);
-  const { splitIds } = useTransactionSplitIds(groupId, 30);
+  const { splitIds } = useTransactionSplitIds(groupId, 90);
   const { transactions, isLoading: isLoadingEligible } =
-    useEligibleUnifiedTransactions(30);
+    useEligibleUnifiedTransactions(90);
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
   const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
 
@@ -1148,7 +1148,7 @@ function GroupExpensesPage() {
                 <EmptyState
                   icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
                   titleText="Nenhum gasto dividido"
-                  bodyText="Adicione gastos do casal para começar a acompanhar as divisões feitas nos últimos 30 dias."
+                  bodyText="Adicione gastos no grupo para começar a acompanhar as divisões"
                   ctaText="+ Adicionar gastos"
                   ctaFunction={() => setDrawerOpen(true)}
                   ctaButtonProps={{
