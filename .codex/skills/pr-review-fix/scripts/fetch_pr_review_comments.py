@@ -32,15 +32,59 @@ def run_gh_json(args: list[str]) -> Any:
         ) from exc
 
 
+def get_current_branch() -> str:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        stderr = (exc.stderr or "").strip()
+        raise RuntimeError(
+            "Failed to determine current branch for PR inference.\n"
+            f"{stderr}"
+        ) from exc
+    branch = (result.stdout or "").strip()
+    if not branch or branch == "HEAD":
+        raise RuntimeError(
+            "Current branch is detached; pass --pr explicitly to select a PR."
+        )
+    return branch
+
+
 def get_repo(repo_arg: str | None) -> str:
     if repo_arg:
         return repo_arg
     return run_gh_json(["repo", "view", "--json", "nameWithOwner"])["nameWithOwner"]
 
 
-def get_pr_number(pr_arg: int | None) -> int:
+def get_pr_number(pr_arg: int | None, repo: str | None = None) -> int:
     if pr_arg is not None:
         return pr_arg
+    if repo:
+        branch = get_current_branch()
+        prs = run_gh_json(
+            [
+                "pr",
+                "list",
+                "--repo",
+                repo,
+                "--head",
+                branch,
+                "--json",
+                "number",
+                "--limit",
+                "1",
+            ]
+        )
+        if isinstance(prs, list) and prs:
+            return int(prs[0]["number"])
+        raise RuntimeError(
+            f"No PR found for branch '{branch}' in repository '{repo}'. "
+            "Pass --pr explicitly."
+        )
     return int(run_gh_json(["pr", "view", "--json", "number"])["number"])
 
 
@@ -84,12 +128,15 @@ def build_grouped_payload(
     comments: list[dict[str, Any]],
     reviews: list[dict[str, Any]],
     reviewer_filter: set[str],
+    exclude_bots: bool,
 ) -> list[dict[str, Any]]:
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for comment in comments:
         user = comment.get("user") or {}
         login = user.get("login")
         if not login:
+            continue
+        if exclude_bots and login.endswith("[bot]"):
             continue
         if reviewer_filter and login not in reviewer_filter:
             continue
@@ -112,6 +159,8 @@ def build_grouped_payload(
         user = review.get("user") or {}
         login = user.get("login")
         if not login:
+            continue
+        if exclude_bots and login.endswith("[bot]"):
             continue
         if reviewer_filter and login not in reviewer_filter:
             continue
@@ -208,18 +257,15 @@ def main() -> int:
     args = parse_args()
     try:
         repo = get_repo(args.repo)
-        pr_number = get_pr_number(args.pr)
+        pr_number = get_pr_number(args.pr, repo=repo)
         comments = fetch_all_comments(repo, pr_number)
         reviews = fetch_all_reviews(repo, pr_number)
         reviewers = build_grouped_payload(
             comments,
             reviews,
             reviewer_filter=set(args.reviewer),
+            exclude_bots=args.exclude_bots,
         )
-        if args.exclude_bots:
-            reviewers = [
-                item for item in reviewers if not item["reviewer"].endswith("[bot]")
-            ]
 
         if args.format == "markdown":
             print(to_markdown(repo, pr_number, reviewers))
