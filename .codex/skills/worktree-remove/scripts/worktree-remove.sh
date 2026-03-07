@@ -49,7 +49,12 @@ if [[ "$current_root" == "$worktree_dir" ]]; then
 fi
 
 git -C "$main_worktree" worktree remove "$worktree_dir"
-git -C "$main_worktree" branch -D "$name"
+
+if git -C "$main_worktree" show-ref --verify --quiet "refs/heads/$name"; then
+  git -C "$main_worktree" branch -D "$name"
+else
+  echo "Local branch $name not found; skipped local branch deletion"
+fi
 
 remote="origin"
 if git -C "$main_worktree" remote get-url "$remote" >/dev/null 2>&1; then

@@ -11,11 +11,4 @@ if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   exit 1
 fi
 
-index=1
-while read -r key value; do
-  if [[ "$key" == "worktree" ]]; then
-    name="$(basename "$value")"
-    echo "${index}. ${name}"
-    index=$((index + 1))
-  fi
-done < <(git worktree list --porcelain)
+git worktree list

@@ -1,6 +1,6 @@
 ---
 name: worktree-list
-description: List git worktrees and print them as a numbered list. Trigger when the user asks to list worktrees.
+description: List git worktrees exactly as `git worktree list` prints them. Trigger when the user asks to list worktrees.
 metadata:
   short-description: List worktrees
 ---
@@ -13,7 +13,7 @@ metadata:
 
 ## Objective
 
-List existing git worktrees as a numbered list.
+List existing git worktrees exactly as `git worktree list` prints them.
 
 ## Instructions
 
@@ -23,7 +23,7 @@ List existing git worktrees as a numbered list.
 
 ### 2) List worktrees
 
-- Run the script. The script runs: `git worktree list --porcelain` and formats the output.
+- Run the script. The script runs `git worktree list` and prints the output verbatim.
 ```bash
 .codex/skills/worktree-list/scripts/worktree-list.sh
 ```
