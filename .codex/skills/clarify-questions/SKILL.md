@@ -27,12 +27,14 @@ If multiple plausible interpretations exist, assume it is underspecified.
 
 ### 2) Ask must-have questions first with `request_user_input`
 
-Use the Codex `request_user_input` tool for the first clarification pass. Keep it to 1-3 short questions because the tool supports at most 3 questions. Prefer questions that eliminate whole branches of work.
+If the Codex `request_user_input` tool is available, use it for the first clarification pass. Keep it to 1-3 short questions because the tool supports at most 3 questions. Prefer questions that eliminate whole branches of work.
+
+If `request_user_input` is unavailable in the current environment or mode, ask the same minimum clarification questions as a normal message instead of blocking on the tool.
 
 Build each tool question so it is easy to answer:
 - Keep the prompt to a single sentence
 - Use a short header label (12 characters or fewer)
-- Use a stable `snake_case` id
+- Use a unique and stable `snake_case` id
 - Offer 2-3 mutually exclusive choices
 - Put the recommended/default choice first and label it with `(Recommended)`
 - Use the option description to explain the tradeoff in one sentence
@@ -86,7 +88,7 @@ Once you have answers, restate the requirements in 1-3 sentences (including key 
 
 ## When to fall back to a normal message
 
-Use a normal textual question only if `request_user_input` cannot express what is needed well enough, such as:
+Use a normal textual question if `request_user_input` is unavailable or if it cannot express what is needed well enough, such as:
 - The user must provide free-form text, code, or a URL
 - The answer space cannot be reduced to 2-3 meaningful options
 - A follow-up depends on interpreting a previous open-ended answer
