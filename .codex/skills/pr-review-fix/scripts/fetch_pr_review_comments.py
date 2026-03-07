@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 
@@ -21,15 +22,68 @@ def run_gh_json(args: list[str]) -> Any:
             capture_output=True,
             text=True,
         )
+    except FileNotFoundError as exc:
+        raise RuntimeError(
+            "GitHub CLI (`gh`) is not installed or not available on PATH.\n"
+            "Install `gh` and authenticate it before running this skill."
+        ) from exc
     except subprocess.CalledProcessError as exc:
         stderr = (exc.stderr or "").strip()
         raise RuntimeError(f"Failed command: {' '.join(cmd)}\n{stderr}") from exc
     try:
         return json.loads(result.stdout)
     except json.JSONDecodeError as exc:
-        raise RuntimeError(
-            f"Invalid JSON output from command: {' '.join(cmd)}"
-        ) from exc
+        parsed_values: list[Any] = []
+        decoder = json.JSONDecoder()
+        output = result.stdout
+        index = 0
+        while index < len(output):
+            while index < len(output) and output[index].isspace():
+                index += 1
+            if index >= len(output):
+                break
+            try:
+                value, next_index = decoder.raw_decode(output, index)
+            except json.JSONDecodeError:
+                raise RuntimeError(
+                    f"Invalid JSON output from command: {' '.join(cmd)}"
+                ) from exc
+            parsed_values.append(value)
+            index = next_index
+
+        if not parsed_values:
+            raise RuntimeError(
+                f"Invalid JSON output from command: {' '.join(cmd)}"
+            ) from exc
+
+        if all(isinstance(value, list) for value in parsed_values):
+            merged: list[Any] = []
+            for value in parsed_values:
+                merged.extend(value)
+            return merged
+
+        if len(parsed_values) == 1:
+            return parsed_values[0]
+
+        return parsed_values
+
+
+WINDOW_MINUTES = 15
+
+
+def parse_github_datetime(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def isoformat_or_none(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+DETACHED_HEAD_ERROR = "Current branch is detached."
 
 
 def get_current_branch() -> str:
@@ -48,9 +102,7 @@ def get_current_branch() -> str:
         ) from exc
     branch = (result.stdout or "").strip()
     if not branch or branch == "HEAD":
-        raise RuntimeError(
-            "Current branch is detached; pass --pr explicitly to select a PR."
-        )
+        raise RuntimeError(DETACHED_HEAD_ERROR)
     return branch
 
 
@@ -64,7 +116,22 @@ def get_pr_number(pr_arg: int | None, repo: str | None = None) -> int:
     if pr_arg is not None:
         return pr_arg
     if repo:
-        branch = get_current_branch()
+        try:
+            branch = get_current_branch()
+        except RuntimeError as exc:
+            if str(exc) != DETACHED_HEAD_ERROR:
+                raise
+            try:
+                return int(
+                    run_gh_json(["pr", "view", "--repo", repo, "--json", "number"])[
+                        "number"
+                    ]
+                )
+            except RuntimeError as view_exc:
+                raise RuntimeError(
+                    "Current branch is detached, and GitHub CLI could not infer the PR. "
+                    "Pass --pr explicitly."
+                ) from view_exc
         prs = run_gh_json(
             [
                 "pr",
@@ -124,13 +191,15 @@ def is_code_review_heading(body: str) -> bool:
     return bool(CODE_REVIEW_HEADING_PATTERN.match((body or "").strip()))
 
 
-def build_grouped_payload(
+def build_review_events(
     comments: list[dict[str, Any]],
     reviews: list[dict[str, Any]],
     reviewer_filter: set[str],
     exclude_bots: bool,
 ) -> list[dict[str, Any]]:
-    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    grouped_inline_reviews: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    standalone_events: list[dict[str, Any]] = []
+
     for comment in comments:
         user = comment.get("user") or {}
         login = user.get("login")
@@ -140,18 +209,91 @@ def build_grouped_payload(
             continue
         if reviewer_filter and login not in reviewer_filter:
             continue
-        grouped[login].append(
+
+        review_id = comment.get("pull_request_review_id")
+        if review_id is not None:
+            grouped_inline_reviews[(login, int(review_id))].append(comment)
+            continue
+
+        created_at = parse_github_datetime(comment.get("created_at"))
+        standalone_events.append(
             {
                 "id": comment.get("id"),
+                "event_id": f"comment-{comment.get('id')}",
+                "reviewer": login,
                 "source": "review_comment",
                 "url": comment.get("html_url"),
                 "path": comment.get("path"),
                 "line": comment.get("line"),
                 "side": comment.get("side"),
                 "commit_id": comment.get("commit_id"),
-                "created_at": comment.get("created_at"),
+                "created_at": isoformat_or_none(created_at),
+                "created_at_dt": created_at,
                 "body": (comment.get("body") or "").strip(),
                 "in_reply_to_id": comment.get("in_reply_to_id"),
+                "comments": [
+                    {
+                        "id": comment.get("id"),
+                        "url": comment.get("html_url"),
+                        "path": comment.get("path"),
+                        "line": comment.get("line"),
+                        "side": comment.get("side"),
+                        "body": (comment.get("body") or "").strip(),
+                        "created_at": comment.get("created_at"),
+                    }
+                ],
+            }
+        )
+
+    review_events: list[dict[str, Any]] = []
+    for (login, review_id), review_comments in grouped_inline_reviews.items():
+        sorted_comments = sorted(
+            review_comments,
+            key=lambda item: (
+                parse_github_datetime(item.get("created_at")) or datetime.min.replace(tzinfo=timezone.utc),
+                item.get("id") or 0,
+            ),
+        )
+        latest_comment = sorted_comments[-1]
+        latest_created_at = parse_github_datetime(latest_comment.get("created_at"))
+        review_events.append(
+            {
+                "id": review_id,
+                "event_id": f"review-{review_id}",
+                "reviewer": login,
+                "source": "review_comment",
+                "url": latest_comment.get("html_url"),
+                "path": latest_comment.get("path"),
+                "line": latest_comment.get("line"),
+                "side": latest_comment.get("side"),
+                "commit_id": latest_comment.get("commit_id"),
+                "created_at": isoformat_or_none(latest_created_at),
+                "created_at_dt": latest_created_at,
+                "body": "\n\n".join(
+                    [
+                        format_comment_entry(
+                            {
+                                "path": item.get("path"),
+                                "line": item.get("line"),
+                                "body": (item.get("body") or "").strip(),
+                            }
+                        )
+                        for item in sorted_comments
+                    ]
+                ).strip(),
+                "in_reply_to_id": None,
+                "comments": [
+                    {
+                        "id": item.get("id"),
+                        "url": item.get("html_url"),
+                        "path": item.get("path"),
+                        "line": item.get("line"),
+                        "side": item.get("side"),
+                        "body": (item.get("body") or "").strip(),
+                        "created_at": item.get("created_at"),
+                    }
+                    for item in sorted_comments
+                ],
             }
         )
 
@@ -169,25 +311,119 @@ def build_grouped_payload(
             continue
         if not is_code_review_heading(body):
             continue
-        grouped[login].append(
+        submitted_at = parse_github_datetime(review.get("submitted_at"))
+        review_events.append(
             {
                 "id": review.get("id"),
+                "event_id": f"top-level-review-{review.get('id')}",
+                "reviewer": login,
                 "source": "review",
                 "url": review.get("html_url"),
                 "path": None,
                 "line": None,
                 "side": None,
                 "commit_id": review.get("commit_id"),
-                "created_at": review.get("submitted_at"),
+                "created_at": isoformat_or_none(submitted_at),
+                "created_at_dt": submitted_at,
                 "body": body,
                 "in_reply_to_id": None,
                 "review_state": review.get("state"),
+                "comments": [
+                    {
+                        "id": review.get("id"),
+                        "url": review.get("html_url"),
+                        "path": None,
+                        "line": None,
+                        "side": None,
+                        "body": body,
+                        "created_at": review.get("submitted_at"),
+                    }
+                ],
             }
         )
 
+    return standalone_events + review_events
+
+
+def format_comment_entry(comment: dict[str, Any]) -> str:
+    path = comment.get("path") or "unknown-path"
+    line = comment.get("line")
+    line_text = f":{line}" if line is not None else ""
+    body = (comment.get("body") or "").strip() or "(empty)"
+    return f"[{path}{line_text}]\n{body}"
+
+
+def filter_recent_unique_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    dated_events = [event for event in events if event.get("created_at_dt") is not None]
+    if not dated_events:
+        return []
+
+    latest_event = max(
+        dated_events,
+        key=lambda item: (
+            item["created_at_dt"],
+            item.get("id") or 0,
+        ),
+    )
+    window_start = latest_event["created_at_dt"] - timedelta(minutes=WINDOW_MINUTES)
+    recent_events = [
+        event
+        for event in dated_events
+        if window_start <= event["created_at_dt"] <= latest_event["created_at_dt"]
+    ]
+
+    latest_by_reviewer: dict[str, dict[str, Any]] = {}
+    for event in recent_events:
+        reviewer = event["reviewer"]
+        current = latest_by_reviewer.get(reviewer)
+        if current is None or (
+            event["created_at_dt"],
+            event.get("id") or 0,
+        ) > (
+            current["created_at_dt"],
+            current.get("id") or 0,
+        ):
+            latest_by_reviewer[reviewer] = event
+
+    return sorted(
+        latest_by_reviewer.values(),
+        key=lambda item: (
+            item["reviewer"].lower(),
+            item["created_at_dt"],
+            item.get("id") or 0,
+        ),
+    )
+
+
+def build_grouped_payload(
+    comments: list[dict[str, Any]],
+    reviews: list[dict[str, Any]],
+    reviewer_filter: set[str],
+    exclude_bots: bool,
+) -> list[dict[str, Any]]:
+    recent_events = filter_recent_unique_events(
+        build_review_events(
+            comments,
+            reviews,
+            reviewer_filter=reviewer_filter,
+            exclude_bots=exclude_bots,
+        )
+    )
+
     reviewers = []
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for event in recent_events:
+        event_copy = {key: value for key, value in event.items() if key != "created_at_dt"}
+        grouped[event["reviewer"]].append(event_copy)
+
     for reviewer in sorted(grouped.keys(), key=lambda k: k.lower()):
-        reviewer_comments = sorted(grouped[reviewer], key=lambda item: item["id"] or 0)
+        reviewer_comments = sorted(
+            grouped[reviewer],
+            key=lambda item: (
+                parse_github_datetime(item.get("created_at")) or datetime.min.replace(tzinfo=timezone.utc),
+                item.get("id") or 0,
+            ),
+        )
         reviewers.append(
             {
                 "reviewer": reviewer,
@@ -211,10 +447,15 @@ def to_markdown(repo: str, pr_number: int, reviewers: list[dict[str, Any]]) -> s
         lines.append(f"## Reviewer: {reviewer}")
         lines.append("")
         for index, comment in enumerate(reviewer_data["comments"], start=1):
-            path = comment.get("path") or "unknown-path"
-            line = comment.get("line")
+            comment_entries = comment.get("comments") or []
+            first_entry = comment_entries[0] if comment_entries else comment
+            path = first_entry.get("path") or "unknown-path"
+            line = first_entry.get("line")
             line_text = f":{line}" if line is not None else ""
-            lines.append(f"### {index}. [{path}{line_text}]")
+            suffix = ""
+            if len(comment_entries) > 1:
+                suffix = f" (+{len(comment_entries) - 1} more)"
+            lines.append(f"### {index}. [{path}{line_text}]{suffix}")
             lines.append(f"- id: {comment.get('id')}")
             lines.append(f"- source: {comment.get('source')}")
             lines.append(f"- url: {comment.get('url')}")

@@ -21,6 +21,9 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
    - Always infer PR from current branch with `gh pr view`.
    - Run `python3 .codex/skills/pr-review-fix/scripts/fetch_pr_review_comments.py --format json`.
    - Include inline review comments and top-level review comments marked with `Code Review`.
+   - Treat all inline comments from the same `pull_request_review_id` as a single review event.
+   - Find the most recent eligible review event, then keep only events created within the previous 15 minutes.
+   - After that window filter, keep only the most recent event per reviewer.
    - Include bot reviewers and human reviewers.
 2. For each reviewer in order:
    - Build reviewer comment block with:
