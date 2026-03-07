@@ -94,6 +94,11 @@ def get_current_branch() -> str:
             capture_output=True,
             text=True,
         )
+    except FileNotFoundError as exc:
+        raise RuntimeError(
+            "Git is not installed or not available on PATH.\n"
+            "Install `git` before running this skill."
+        ) from exc
     except subprocess.CalledProcessError as exc:
         stderr = (exc.stderr or "").strip()
         raise RuntimeError(
@@ -181,19 +186,49 @@ def fetch_all_reviews(repo: str, pr_number: int) -> list[dict[str, Any]]:
     return reviews
 
 
+def fetch_all_issue_comments(repo: str, pr_number: int) -> list[dict[str, Any]]:
+    issue_comments = run_gh_json(
+        [
+            "api",
+            "--paginate",
+            f"repos/{repo}/issues/{pr_number}/comments",
+        ]
+    )
+    if not isinstance(issue_comments, list):
+        raise RuntimeError(
+            "GitHub API returned unexpected payload for PR issue comments."
+        )
+    return issue_comments
+
+
 CODE_REVIEW_HEADING_PATTERN = re.compile(
     r"^\s*(?:#{1,6}\s*)?code\s+review\b",
     flags=re.IGNORECASE,
 )
 
 
+def extract_code_review_section(body: str) -> str | None:
+    normalized_body = (body or "").strip()
+    if not normalized_body:
+        return None
+
+    for line_start in range(len(normalized_body)):
+        if line_start > 0 and normalized_body[line_start - 1] != "\n":
+            continue
+        candidate = normalized_body[line_start:]
+        if CODE_REVIEW_HEADING_PATTERN.match(candidate):
+            return candidate.strip()
+    return None
+
+
 def is_code_review_heading(body: str) -> bool:
-    return bool(CODE_REVIEW_HEADING_PATTERN.match((body or "").strip()))
+    return extract_code_review_section(body) is not None
 
 
 def build_review_events(
     comments: list[dict[str, Any]],
     reviews: list[dict[str, Any]],
+    issue_comments: list[dict[str, Any]],
     reviewer_filter: set[str],
     exclude_bots: bool,
 ) -> list[dict[str, Any]]:
@@ -306,10 +341,8 @@ def build_review_events(
             continue
         if reviewer_filter and login not in reviewer_filter:
             continue
-        body = (review.get("body") or "").strip()
+        body = extract_code_review_section(review.get("body") or "")
         if not body:
-            continue
-        if not is_code_review_heading(body):
             continue
         submitted_at = parse_github_datetime(review.get("submitted_at"))
         review_events.append(
@@ -337,6 +370,48 @@ def build_review_events(
                         "side": None,
                         "body": body,
                         "created_at": review.get("submitted_at"),
+                    }
+                ],
+            }
+        )
+
+    for issue_comment in issue_comments:
+        user = issue_comment.get("user") or {}
+        login = user.get("login")
+        if not login:
+            continue
+        if exclude_bots and login.endswith("[bot]"):
+            continue
+        if reviewer_filter and login not in reviewer_filter:
+            continue
+        body = extract_code_review_section(issue_comment.get("body") or "")
+        if not body:
+            continue
+        created_at = parse_github_datetime(issue_comment.get("created_at"))
+        review_events.append(
+            {
+                "id": issue_comment.get("id"),
+                "event_id": f"issue-comment-{issue_comment.get('id')}",
+                "reviewer": login,
+                "source": "issue_comment",
+                "url": issue_comment.get("html_url"),
+                "path": None,
+                "line": None,
+                "side": None,
+                "commit_id": None,
+                "created_at": isoformat_or_none(created_at),
+                "created_at_dt": created_at,
+                "body": body,
+                "in_reply_to_id": None,
+                "comments": [
+                    {
+                        "id": issue_comment.get("id"),
+                        "url": issue_comment.get("html_url"),
+                        "path": None,
+                        "line": None,
+                        "side": None,
+                        "body": body,
+                        "created_at": issue_comment.get("created_at"),
                     }
                 ],
             }
@@ -398,6 +473,7 @@ def filter_recent_unique_events(events: list[dict[str, Any]]) -> list[dict[str, 
 def build_grouped_payload(
     comments: list[dict[str, Any]],
     reviews: list[dict[str, Any]],
+    issue_comments: list[dict[str, Any]],
     reviewer_filter: set[str],
     exclude_bots: bool,
 ) -> list[dict[str, Any]]:
@@ -405,6 +481,7 @@ def build_grouped_payload(
         build_review_events(
             comments,
             reviews,
+            issue_comments,
             reviewer_filter=reviewer_filter,
             exclude_bots=exclude_bots,
         )
@@ -501,9 +578,11 @@ def main() -> int:
         pr_number = get_pr_number(args.pr, repo=repo)
         comments = fetch_all_comments(repo, pr_number)
         reviews = fetch_all_reviews(repo, pr_number)
+        issue_comments = fetch_all_issue_comments(repo, pr_number)
         reviewers = build_grouped_payload(
             comments,
             reviews,
+            issue_comments,
             reviewer_filter=set(args.reviewer),
             exclude_bots=args.exclude_bots,
         )
@@ -519,7 +598,7 @@ def main() -> int:
             "total_reviewers": len(reviewers),
             "reviewers": reviewers,
         }
-        print(json.dumps(output, ensure_ascii=True, indent=2))
+        print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)

@@ -6,7 +6,7 @@ description: Review a pull request
 # PR Review
 
 ## Objective
-Perform a codereview in these areas code-quality, performance, teste-coverage, documentation and security.
+Perform a codereview in these areas code-quality, performance, test-coverage, documentation and security.
 
 ## Rules
 - IMPORTANT: to post the review, use `gh pr comment` exactly once with the final consolidated feedback. Do NOT use `gh pr review`. Do NOT post test messages, intermediate results, or raw file contents.

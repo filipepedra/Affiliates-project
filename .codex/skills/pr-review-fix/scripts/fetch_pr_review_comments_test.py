@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Unit tests for fetch_pr_review_comments.py."""
+
+from __future__ import annotations
+
+import importlib.util
+from unittest import mock
+import unittest
+from pathlib import Path
+
+
+MODULE_PATH = Path(__file__).with_name("fetch_pr_review_comments.py")
+SPEC = importlib.util.spec_from_file_location("fetch_pr_review_comments", MODULE_PATH)
+assert SPEC is not None and SPEC.loader is not None
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+class FetchPrReviewCommentsTests(unittest.TestCase):
+    def test_extract_code_review_section_skips_bot_preamble(self) -> None:
+        body = (
+            "**Claude finished @thomaspmach's task in 1m 41s**\n\n"
+            "---\n"
+            "## Code Review\n\n"
+            "### Summary\n\n"
+            "The relevant review starts here."
+        )
+
+        self.assertEqual(
+            MODULE.extract_code_review_section(body),
+            "## Code Review\n\n### Summary\n\nThe relevant review starts here.",
+        )
+
+    def test_build_grouped_payload_includes_timeline_code_review_comments(self) -> None:
+        issue_comments = [
+            {
+                "id": 4017411645,
+                "user": {"login": "claude"},
+                "html_url": "https://github.com/example/repo/pull/1#issuecomment-4017411645",
+                "body": (
+                    "**Claude finished @thomaspmach's task in 1m 41s**\n\n"
+                    "---\n"
+                    "## Code Review\n\n"
+                    "### Summary\n\n"
+                    "A few noteworthy issues remain."
+                ),
+                "created_at": "2026-03-07T21:27:55Z",
+            }
+        ]
+
+        grouped = MODULE.build_grouped_payload(
+            comments=[],
+            reviews=[],
+            issue_comments=issue_comments,
+            reviewer_filter=set(),
+            exclude_bots=False,
+        )
+
+        self.assertEqual(len(grouped), 1)
+        self.assertEqual(grouped[0]["reviewer"], "claude")
+        self.assertEqual(grouped[0]["total_comments"], 1)
+        self.assertEqual(grouped[0]["comments"][0]["source"], "issue_comment")
+        self.assertTrue(grouped[0]["comments"][0]["body"].startswith("## Code Review"))
+
+    def test_get_current_branch_reports_missing_git_cleanly(self) -> None:
+        with mock.patch.object(
+            MODULE.subprocess,
+            "run",
+            side_effect=FileNotFoundError("git not found"),
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "Git is not installed or not available on PATH.",
+            ):
+                MODULE.get_current_branch()
+
+
+if __name__ == "__main__":
+    unittest.main()
