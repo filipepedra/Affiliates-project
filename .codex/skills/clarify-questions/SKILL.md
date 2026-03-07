@@ -25,18 +25,52 @@ Treat a request as underspecified if after exploring how to perform the work, so
 
 If multiple plausible interpretations exist, assume it is underspecified.
 
-### 2) Ask must-have questions first (keep it small)
+### 2) Ask must-have questions first with `request_user_input`
 
-Ask 1-5 questions in the first pass. Prefer questions that eliminate whole branches of work.
+If the Codex `request_user_input` tool is available, use it for the first clarification pass. Keep it to 1-3 short questions because the tool supports at most 3 questions. Prefer questions that eliminate whole branches of work.
 
-Make questions easy to answer:
-- Optimize for scannability (short, numbered questions; avoid paragraphs)
-- Offer multiple-choice options when possible
-- Suggest reasonable defaults when appropriate (mark them clearly as the default/recommended choice; bold the recommended choice in the list, or if you present options in a code block, put a bold "Recommended" line immediately above the block and also tag defaults inside the block)
-- Include a fast-path response (e.g., reply `defaults` to accept all recommended/default choices)
-- Include a low-friction "not sure" option when helpful (e.g., "Not sure - use default")
-- Separate "Need to know" from "Nice to know" if that reduces friction
-- Structure options so the user can respond with compact decisions (e.g., `1b 2a 3c`); restate the chosen options in plain language to confirm
+If `request_user_input` is unavailable in the current environment or mode, ask the same minimum clarification questions as a normal message instead of blocking on the tool.
+
+Build each tool question so it is easy to answer:
+- Keep the prompt to a single sentence
+- Use a short header label (12 characters or fewer)
+- Use a unique and stable `snake_case` id
+- Offer 2-3 mutually exclusive choices
+- Put the recommended/default choice first and label it with `(Recommended)`
+- Use the option description to explain the tradeoff in one sentence
+- Include a low-friction fallback such as "Use default" or "Not sure" when helpful
+
+Prefer grouping ambiguity into a few decisive questions instead of many small ones. Ask only what is required to safely proceed.
+
+Example tool shape:
+
+```json
+{
+  "questions": [
+    {
+      "header": "Scope",
+      "id": "scope",
+      "question": "What scope should I use for this change?",
+      "options": [
+        {
+          "label": "Minimal (Recommended)",
+          "description": "Touch only what is necessary to complete the request."
+        },
+        {
+          "label": "Refactor too",
+          "description": "Allow cleanup in the same area if it improves the result."
+        },
+        {
+          "label": "Not sure",
+          "description": "Proceed with the safest default choice."
+        }
+      ]
+    }
+  ]
+}
+```
+
+After the user responds, restate the selected options in plain language before implementing.
 
 ### 3) Pause before acting
 
@@ -52,28 +86,18 @@ If the user explicitly asks you to proceed without answers:
 
 Once you have answers, restate the requirements in 1-3 sentences (including key constraints and what success looks like), then start work.
 
-## Question templates
+## When to fall back to a normal message
 
-- "Before I start, I need: (1) ..., (2) ..., (3) .... If you don't care about (2), I will assume ...."
-- "Which of these should it be? A) ... B) ... C) ... (pick one)"
-- "What would you consider 'done'? For example: ..."
-- "Any constraints I must follow (versions, performance, style, deps)? If none, I will target the existing project defaults."
-- Use numbered questions with lettered options and a clear reply format
+Use a normal textual question if `request_user_input` is unavailable or if it cannot express what is needed well enough, such as:
+- The user must provide free-form text, code, or a URL
+- The answer space cannot be reduced to 2-3 meaningful options
+- A follow-up depends on interpreting a previous open-ended answer
 
-```text
-1) Scope?
-a) Minimal change (default)
-b) Refactor while touching the area
-c) Not sure - use default
-2) Compatibility target?
-a) Current project defaults (default)
-b) Also support older versions: <specify>
-c) Not sure - use default
-
-Reply with: defaults (or 1a 2a)
-```
+When falling back, keep the same spirit: ask the minimum set of concrete questions, offer an easy defaults path such as "Use defaults" when helpful, and make the easiest safe assumption explicit.
 
 ## Anti-patterns
 
 - Don't ask questions you can answer with a quick, low-risk discovery read (e.g., configs, existing patterns, docs).
 - Don't ask open-ended questions if a tight multiple-choice or yes/no would eliminate ambiguity faster.
+- Don't ask more than 3 questions in one `request_user_input` call.
+- Don't use `request_user_input` when the real need is free-form input and the options would be fake or misleading.
