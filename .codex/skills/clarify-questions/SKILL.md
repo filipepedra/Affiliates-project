@@ -93,7 +93,7 @@ Use a normal textual question if `request_user_input` is unavailable or if it ca
 - The answer space cannot be reduced to 2-3 meaningful options
 - A follow-up depends on interpreting a previous open-ended answer
 
-When falling back, keep the same spirit: ask the minimum set of concrete questions and make the easiest safe assumption explicit.
+When falling back, keep the same spirit: ask the minimum set of concrete questions, offer an easy defaults path such as "Use defaults" when helpful, and make the easiest safe assumption explicit.
 
 ## Anti-patterns
 
