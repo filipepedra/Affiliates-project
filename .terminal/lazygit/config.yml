@@ -7,5 +7,5 @@ customCommands:
     command: "bash"
     args: ["-lc", "yazi"]
     context: "files"
-    description: "Abrir Yazi (file explorer)"
+    description: "Open Yazi (file explorer)"
     subprocess: true

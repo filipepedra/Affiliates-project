@@ -1,6 +1,12 @@
 # Launch Codex with the no-prompt Teller defaults unless explicit flags are passed.
 c() {
-  local codex_bin="/opt/homebrew/bin/codex"
+  local codex_bin
+  codex_bin="$(command -v codex)"
+
+  if [[ -z "$codex_bin" ]]; then
+    echo "codex executable not found in PATH" >&2
+    return 127
+  fi
 
   # Support short aliases like `c f ...` and `c r ...`.
   case "${1:-}" in

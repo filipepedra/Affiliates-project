@@ -22,19 +22,19 @@
 
 - Install it with `brew install starship`.
 - Enable it in your shell startup file with `eval "$(starship init zsh)"`.
-- Copy [`starship/starship.toml`](/Users/thomasmachado/Github/teller/.terminal/starship/starship.toml) to `~/.config/starship.toml`.
+- Copy [`starship/starship.toml`](starship/starship.toml) to `~/.config/starship.toml`.
 
 ### Yazi
 
 - Install it with `brew install yazi`.
-- Copy [`yazi/yazi.toml`](/Users/thomasmachado/Github/teller/.terminal/yazi/yazi.toml) to `~/.config/yazi/yazi.toml`.
-- Copy [`yazi/keymap.toml`](/Users/thomasmachado/Github/teller/.terminal/yazi/keymap.toml) to `~/.config/yazi/keymap.toml`.
+- Copy [`yazi/yazi.toml`](yazi/yazi.toml) to `~/.config/yazi/yazi.toml`.
+- Copy [`yazi/keymap.toml`](yazi/keymap.toml) to `~/.config/yazi/keymap.toml`.
 - Verify the install by running `yazi`.
 
 ### Lazygit
 
 - Install it with `brew install lazygit`.
-- Copy [`lazygit/config.yml`](/Users/thomasmachado/Github/teller/.terminal/lazygit/config.yml) to `~/.config/lazygit/config.yml`.
+- Copy [`lazygit/config.yml`](lazygit/config.yml) to `~/.config/lazygit/config.yml`.
 - Verify the install by running `lazygit`.
 
 ### Micro
@@ -51,29 +51,35 @@
 
 ## Configs
 
-- [`starship/starship.toml`](/Users/thomasmachado/Github/teller/.terminal/starship/starship.toml): configures the shell prompt shown by Starship, including symbols and enabled/disabled modules.
-- [`zshrc/config.zsh`](/Users/thomasmachado/Github/teller/.terminal/zshrc/config.zsh): stores the reusable shell snippet for the Codex wrapper and the `y` alias.
-- [`yazi/yazi.toml`](/Users/thomasmachado/Github/teller/.terminal/yazi/yazi.toml): defines Yazi behavior such as layout ratio, hidden files, and the default opener.
-- [`yazi/keymap.toml`](/Users/thomasmachado/Github/teller/.terminal/yazi/keymap.toml): adds custom Yazi keybindings, including opening LazyGit from inside Yazi.
-- [`lazygit/config.yml`](/Users/thomasmachado/Github/teller/.terminal/lazygit/config.yml): customizes LazyGit editor behavior and adds a command to open Yazi from the files view.
-- [`cmux/keybinds.json`](/Users/thomasmachado/Github/teller/.terminal/cmux/keybinds.json): versioned backup of the custom cmux keyboard shortcuts exported from local app preferences.
-- [`cmux/ghostty/config.ghostty`](/Users/thomasmachado/Github/teller/.terminal/cmux/ghostty/config.ghostty): stores the current Ghostty theme selection.
-- [`karabiner`](/Users/thomasmachado/Github/teller/.terminal/karabiner): reserved folder for Karabiner-related terminal keyboard mappings.
+- [`starship/starship.toml`](starship/starship.toml): configures the shell prompt shown by Starship, including symbols and enabled/disabled modules.
+- [`zshrc/config.zsh`](zshrc/config.zsh): stores the reusable shell snippet for the Codex wrapper and the `y` alias.
+- [`yazi/yazi.toml`](yazi/yazi.toml): defines Yazi behavior such as layout ratio, hidden files, and the default opener.
+- [`yazi/keymap.toml`](yazi/keymap.toml): adds custom Yazi keybindings, including opening LazyGit from inside Yazi.
+- [`lazygit/config.yml`](lazygit/config.yml): customizes LazyGit editor behavior and adds a command to open Yazi from the files view.
+- [`gh-dash/config.yml`](gh-dash/config.yml): captures a personal `gh-dash` layout and filters for the current Teller fork; update the `repo:` filters before reusing it elsewhere.
+- [`cmux/keybinds.json`](cmux/keybinds.json): versioned backup of the custom cmux keyboard shortcuts exported from local app preferences.
+- [`cmux/ghostty/config.ghostty`](cmux/ghostty/config.ghostty): stores the current Ghostty theme selection.
+- [`karabiner`](karabiner): reserved folder for Karabiner-related terminal keyboard mappings.
 
 ## Configured aliases
 
 ### Codex
 
-The [`zshrc/config.zsh`](/Users/thomasmachado/Github/teller/.terminal/zshrc/config.zsh) snippet defines a `c()` shell function that wraps the Codex CLI.
+To activate the aliases in this repository, source the snippet from your shell startup file:
+
+- `source /path/to/repo/.terminal/zshrc/config.zsh`
+
+The [`zshrc/config.zsh`](zshrc/config.zsh) snippet defines a `c()` shell function that wraps the Codex CLI.
 
 - `c <args>` runs `codex -a never -s danger-full-access <args>` by default.
 - `c f <args>` expands to `codex fork <args>`.
 - `c r <args>` expands to `codex resume <args>`.
 - If approval or sandbox flags are explicitly passed, the wrapper respects them and forwards the command as-is.
+- These defaults intentionally disable approval prompts and grant full filesystem access, so review the wrapper before sourcing it on a machine where that is not appropriate.
 
 ### Yazi
 
-The same [`zshrc/config.zsh`](/Users/thomasmachado/Github/teller/.terminal/zshrc/config.zsh) snippet also defines:
+The same [`zshrc/config.zsh`](zshrc/config.zsh) snippet also defines:
 
 - `y` -> `yazi`
 
@@ -83,7 +89,7 @@ This gives a short shell alias for opening the Yazi file manager.
 
 ### Cmux
 
-The [`cmux/keybinds.json`](/Users/thomasmachado/Github/teller/.terminal/cmux/keybinds.json) file stores the exported `shortcut.*` bindings from the local cmux app preferences.
+The [`cmux/keybinds.json`](cmux/keybinds.json) file stores the exported `shortcut.*` bindings from the local cmux app preferences.
 
 - `Cmd+Opt+↑` -> focus up
 - `Cmd+Opt+↓` -> focus down
@@ -98,7 +104,7 @@ The [`cmux/keybinds.json`](/Users/thomasmachado/Github/teller/.terminal/cmux/key
 
 ### Yazi
 
-The [`yazi/keymap.toml`](/Users/thomasmachado/Github/teller/.terminal/yazi/keymap.toml) file adds:
+The [`yazi/keymap.toml`](yazi/keymap.toml) file adds:
 
 - `L` -> opens `lazygit` from inside Yazi
 
