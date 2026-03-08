@@ -72,6 +72,8 @@ def run_gh_json(args: list[str]) -> Any:
         return parsed_values
 
 
+# The active review window is anchored to the latest eligible event timestamp,
+# not wall clock time, so clustered historical reviews can still be selected.
 WINDOW_MINUTES = 15
 
 
@@ -115,6 +117,10 @@ def get_current_branch() -> str:
     if branch.startswith("-") or not BRANCH_PATTERN.fullmatch(branch):
         raise RuntimeError(
             f"Invalid branch format: {branch!r}. Branch names must be safe CLI values."
+        )
+    if ".." in branch.split("/"):
+        raise RuntimeError(
+            f"Invalid branch format: {branch!r}. Branch names must not contain '..' components."
         )
     return branch
 
@@ -258,9 +264,12 @@ def merge_review_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         ),
     ):
         source = event.get("source")
+        review_group_id = event.get("review_group_id")
         review_group_key = (
-            f"review:{event.get('id')}"
-            if source in {"review", "review_comment"} and event.get("id") is not None
+            f"review:{review_group_id}"
+            if review_group_id is not None
+            else f"review_comment:{event.get('id')}"
+            if source == "review_comment" and event.get("id") is not None
             else f"{source}:{event.get('id')}"
         )
         key = (event["reviewer"].lower(), review_group_key)
@@ -301,12 +310,14 @@ def merge_review_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             existing["side"] = event.get("side") or existing.get("side")
             existing["commit_id"] = event.get("commit_id") or existing.get("commit_id")
 
-        body_parts = [
-            part.strip()
-            for part in [existing.get("body") or "", event.get("body") or ""]
-            if part and part.strip()
-        ]
-        existing["body"] = "\n\n".join(dict.fromkeys(body_parts))
+        existing_body = (existing.get("body") or "").strip()
+        incoming_body = (event.get("body") or "").strip()
+        if incoming_body:
+            if not existing_body:
+                existing_body = incoming_body
+            elif incoming_body not in existing_body:
+                existing_body = f"{existing_body}\n\n{incoming_body}"
+        existing["body"] = existing_body
         existing["comments"] = deduped_comments
         if source == "review":
             existing["source"] = "review"
@@ -385,6 +396,7 @@ def build_review_events(
         review_events.append(
             {
                 "id": review_id,
+                "review_group_id": review_id,
                 "event_id": f"review-{review_id}",
                 "reviewer": login,
                 "source": "review_comment",
@@ -439,6 +451,7 @@ def build_review_events(
         review_events.append(
             {
                 "id": review.get("id"),
+                "review_group_id": review.get("id"),
                 "event_id": f"top-level-review-{review.get('id')}",
                 "reviewer": login,
                 "source": "review",

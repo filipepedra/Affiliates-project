@@ -230,6 +230,7 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
             [
                 {
                     "id": 10,
+                    "review_group_id": 10,
                     "reviewer": "claude[bot]",
                     "source": "review_comment",
                     "created_at_dt": timestamp_a,
@@ -248,6 +249,7 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
                 },
                 {
                     "id": 10,
+                    "review_group_id": 10,
                     "reviewer": "claude[bot]",
                     "source": "review",
                     "created_at_dt": timestamp_b,
@@ -270,6 +272,109 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
         self.assertEqual(len(filtered[0]["comments"]), 2)
         self.assertIn("Inline finding", filtered[0]["body"])
         self.assertIn("Top-level finding", filtered[0]["body"])
+
+    def test_merge_review_events_keeps_standalone_review_comments_distinct(self) -> None:
+        merged = MODULE.merge_review_events(
+            [
+                {
+                    "id": 10,
+                    "reviewer": "reviewer",
+                    "source": "review_comment",
+                    "created_at_dt": MODULE.parse_github_datetime("2026-03-08T00:35:00Z"),
+                    "created_at": "2026-03-08T00:35:00Z",
+                    "body": "[file.py:10]\nStandalone comment",
+                    "comments": [
+                        {
+                            "id": 100,
+                            "url": "standalone",
+                            "body": "Standalone comment",
+                            "created_at": "2026-03-08T00:35:00Z",
+                        }
+                    ],
+                },
+                {
+                    "id": 10,
+                    "review_group_id": 10,
+                    "reviewer": "reviewer",
+                    "source": "review",
+                    "created_at_dt": MODULE.parse_github_datetime("2026-03-08T00:36:00Z"),
+                    "created_at": "2026-03-08T00:36:00Z",
+                    "body": "## Code Review\n\nTop-level review",
+                    "comments": [
+                        {
+                            "id": 10,
+                            "url": "review",
+                            "body": "## Code Review\n\nTop-level review",
+                            "created_at": "2026-03-08T00:36:00Z",
+                        }
+                    ],
+                },
+            ]
+        )
+
+        self.assertEqual(len(merged), 2)
+        self.assertEqual({event["source"] for event in merged}, {"review", "review_comment"})
+
+    def test_merge_review_events_deduplicates_comments_and_preserves_review_source(self) -> None:
+        merged = MODULE.merge_review_events(
+            [
+                {
+                    "id": 10,
+                    "review_group_id": 10,
+                    "reviewer": "reviewer",
+                    "source": "review",
+                    "created_at_dt": MODULE.parse_github_datetime("2026-03-08T00:36:00Z"),
+                    "created_at": "2026-03-08T00:36:00Z",
+                    "body": "## Code Review\n\nTop-level review",
+                    "comments": [
+                        {
+                            "id": 10,
+                            "url": "review",
+                            "body": "## Code Review\n\nTop-level review",
+                            "created_at": "2026-03-08T00:36:00Z",
+                        }
+                    ],
+                },
+                {
+                    "id": 10,
+                    "reviewer": "reviewer",
+                    "source": "review",
+                    "created_at_dt": MODULE.parse_github_datetime("2026-03-08T00:36:00Z"),
+                    "created_at": "2026-03-08T00:36:00Z",
+                    "body": "## Code Review\n\nTop-level review",
+                    "comments": [
+                        {
+                            "id": 10,
+                            "url": "review",
+                            "body": "## Code Review\n\nTop-level review",
+                            "created_at": "2026-03-08T00:36:00Z",
+                        }
+                    ],
+                },
+                {
+                    "id": 10,
+                    "review_group_id": 10,
+                    "reviewer": "reviewer",
+                    "source": "review_comment",
+                    "created_at_dt": MODULE.parse_github_datetime("2026-03-08T00:35:00Z"),
+                    "created_at": "2026-03-08T00:35:00Z",
+                    "body": "[file.py:10]\nInline finding",
+                    "comments": [
+                        {
+                            "id": 100,
+                            "url": "inline",
+                            "body": "Inline finding",
+                            "created_at": "2026-03-08T00:35:00Z",
+                        }
+                    ],
+                },
+            ]
+        )
+
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["source"], "review")
+        self.assertEqual(len(merged[0]["comments"]), 2)
+        self.assertEqual(merged[0]["body"].count("Top-level review"), 1)
 
     def test_filter_recent_unique_events_returns_empty_when_all_events_are_undated(self) -> None:
         with mock.patch.object(MODULE.sys, "stderr"):
@@ -341,6 +446,48 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
             with self.assertRaisesRegex(
                 RuntimeError,
                 "Current branch is detached, and GitHub CLI could not infer the PR",
+            ):
+                MODULE.get_pr_number(None, repo="owner/repo")
+
+    def test_get_pr_number_uses_branch_list_path(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "get_current_branch",
+            return_value="feature/test",
+        ), mock.patch.object(
+            MODULE,
+            "run_gh_json",
+            return_value=[{"number": 42}],
+        ) as run_gh_json:
+            self.assertEqual(MODULE.get_pr_number(None, repo="owner/repo"), 42)
+            run_gh_json.assert_called_once_with(
+                [
+                    "pr",
+                    "list",
+                    "--repo",
+                    "owner/repo",
+                    "--head",
+                    "feature/test",
+                    "--json",
+                    "number",
+                    "--limit",
+                    "1",
+                ]
+            )
+
+    def test_get_pr_number_raises_when_branch_list_returns_no_pr(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "get_current_branch",
+            return_value="feature/test",
+        ), mock.patch.object(
+            MODULE,
+            "run_gh_json",
+            return_value=[],
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "No PR found for branch 'feature/test' in repository 'owner/repo'",
             ):
                 MODULE.get_pr_number(None, repo="owner/repo")
 

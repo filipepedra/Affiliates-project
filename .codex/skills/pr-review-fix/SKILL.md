@@ -23,7 +23,7 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
    - Include inline review comments, top-level review comments marked with `Code Review`, and PR timeline issue comments whose body contains a `Code Review` section.
    - Treat all inline comments from the same `pull_request_review_id` as a single review event.
    - Find the most recent eligible review event, then keep only events created within the 15 minutes before that latest event.
-   - After that window filter, keep only the most recent event per reviewer.
+   - After that window filter, merge events that belong to the same review before keeping only the most recent merged event per reviewer.
    - If no events survive the timestamp filter, treat the result as "no eligible recent review events found", not proof that the PR has never been reviewed.
    - Include bot reviewers and human reviewers.
 2. For each reviewer in order:
