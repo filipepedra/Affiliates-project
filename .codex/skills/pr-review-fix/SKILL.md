@@ -85,6 +85,7 @@ Use this structure in the final response:
 <terminal-friendly comment content>
 
 Fix
+
 <what was changed, or "Skipped: <reason>">
 
 ---
@@ -107,6 +108,7 @@ Keep implementation details concise but concrete (files/functions changed).
 - Put the priority label on the same line as the item number and summary, for example `1: [High Priority] Example finding title`.
 - Sanitize item summaries by removing badges/markup prefixes and keeping only the meaningful sentence.
 - Rewrite the comment body into terminal-friendly markdown: remove image badges, HTML tags, shield URLs, and other visual-only markup while preserving the meaning.
+- Leave one blank line between `Fix` and the fix text so the section is visually separated in terminal output.
 - When a review includes explicit severity/priority markers such as `P1`, `High`, `Medium`, `Low`, `High Priority`, or visible priority badges, render them as plain text labels such as `[High Priority]`, `[Medium Priority]`, or `[Low Priority]`.
 - Normalize only explicit priority markers. If a priority label is unknown, ambiguous, or not explicit, omit it instead of guessing.
 - Number items by finding, not by raw GitHub comment event. A single review comment may therefore produce multiple numbered items.
