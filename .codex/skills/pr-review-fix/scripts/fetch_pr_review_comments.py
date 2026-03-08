@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -75,6 +76,8 @@ def run_gh_json(args: list[str]) -> Any:
 # The active review window is anchored to the latest eligible event timestamp,
 # not wall clock time, so clustered historical reviews can still be selected.
 WINDOW_MINUTES = 15
+DEFAULT_CHECKS_TIMEOUT_SECONDS = 15 * 60
+CHECKS_POLL_INTERVAL_SECONDS = 15
 
 
 def parse_github_datetime(value: str | None) -> datetime | None:
@@ -219,6 +222,123 @@ def fetch_all_issue_comments(repo: str, pr_number: int) -> list[dict[str, Any]]:
             "GitHub API returned unexpected payload for PR issue comments."
         )
     return issue_comments
+
+
+def fetch_pr(repo: str, pr_number: int) -> dict[str, Any]:
+    pr = run_gh_json(
+        [
+            "api",
+            f"repos/{repo}/pulls/{pr_number}",
+        ]
+    )
+    if not isinstance(pr, dict):
+        raise RuntimeError("GitHub API returned unexpected payload for pull request.")
+    return pr
+
+
+def fetch_workflow_runs(repo: str, head_sha: str) -> list[dict[str, Any]]:
+    payload = run_gh_json(
+        [
+            "api",
+            f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page=100",
+        ]
+    )
+    if not isinstance(payload, dict):
+        raise RuntimeError(
+            "GitHub API returned unexpected payload for workflow runs."
+        )
+    runs = payload.get("workflow_runs")
+    if not isinstance(runs, list):
+        raise RuntimeError(
+            "GitHub API returned unexpected workflow_runs payload format."
+        )
+    return runs
+
+
+def describe_runs(runs: list[dict[str, Any]]) -> str:
+    def run_label(run: dict[str, Any]) -> str:
+        name = run.get("name") or f"workflow#{run.get('workflow_id') or 'unknown'}"
+        run_number = run.get("run_number")
+        suffix = f"#{run_number}" if run_number is not None else ""
+        status = run.get("status") or "unknown-status"
+        conclusion = run.get("conclusion")
+        if status == "completed":
+            return f"{name}{suffix}({conclusion or 'unknown-conclusion'})"
+        return f"{name}{suffix}({status})"
+
+    return ", ".join(run_label(run) for run in runs)
+
+
+def wait_for_actions_success(
+    repo: str,
+    pr_number: int,
+    timeout_seconds: int,
+    poll_interval_seconds: int = CHECKS_POLL_INTERVAL_SECONDS,
+) -> None:
+    if timeout_seconds <= 0:
+        raise RuntimeError("Checks timeout must be greater than zero seconds.")
+    if poll_interval_seconds <= 0:
+        raise RuntimeError("Checks poll interval must be greater than zero seconds.")
+
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        pr = fetch_pr(repo, pr_number)
+        head = pr.get("head") or {}
+        head_sha = head.get("sha")
+        if not isinstance(head_sha, str) or not head_sha.strip():
+            raise RuntimeError(
+                f"Pull request #{pr_number} in {repo} has no valid head SHA."
+            )
+
+        runs = fetch_workflow_runs(repo, head_sha)
+        relevant_runs = [
+            run
+            for run in runs
+            if not run.get("pull_requests")
+            or any(
+                (pr_ref or {}).get("number") == pr_number
+                for pr_ref in run.get("pull_requests", [])
+            )
+        ]
+        if not relevant_runs:
+            print(
+                f"Warning: no GitHub Actions workflow runs found for PR #{pr_number} head {head_sha}; proceeding.",
+                file=sys.stderr,
+            )
+            return
+
+        non_completed_runs = [
+            run for run in relevant_runs if (run.get("status") or "").lower() != "completed"
+        ]
+        failed_runs = [
+            run
+            for run in relevant_runs
+            if (run.get("status") or "").lower() == "completed"
+            and (run.get("conclusion") or "").lower() != "success"
+        ]
+
+        if failed_runs:
+            raise RuntimeError(
+                "GitHub Actions checks did not all succeed for "
+                f"PR #{pr_number}: {describe_runs(failed_runs)}"
+            )
+
+        if not non_completed_runs:
+            return
+
+        remaining_seconds = int(deadline - time.monotonic())
+        if remaining_seconds <= 0:
+            raise RuntimeError(
+                "Timed out waiting for GitHub Actions checks to finish for "
+                f"PR #{pr_number}. Still running: {describe_runs(non_completed_runs)}"
+            )
+
+        print(
+            "Waiting for GitHub Actions checks to finish for "
+            f"PR #{pr_number} ({remaining_seconds}s left): {describe_runs(non_completed_runs)}",
+            file=sys.stderr,
+        )
+        time.sleep(min(poll_interval_seconds, max(1, remaining_seconds)))
 
 
 CODE_REVIEW_HEADING_PATTERN = re.compile(
@@ -669,6 +789,15 @@ def parse_args() -> argparse.Namespace:
         default="json",
         help="Output format.",
     )
+    parser.add_argument(
+        "--checks-timeout-seconds",
+        type=int,
+        default=DEFAULT_CHECKS_TIMEOUT_SECONDS,
+        help=(
+            "Maximum seconds to wait for GitHub Actions checks to complete successfully "
+            "(default: 900)."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -677,6 +806,11 @@ def main() -> int:
     try:
         repo = get_repo(args.repo)
         pr_number = get_pr_number(args.pr, repo=repo)
+        wait_for_actions_success(
+            repo,
+            pr_number,
+            timeout_seconds=args.checks_timeout_seconds,
+        )
         comments = fetch_all_comments(repo, pr_number)
         reviews = fetch_all_reviews(repo, pr_number)
         issue_comments = fetch_all_issue_comments(repo, pr_number)

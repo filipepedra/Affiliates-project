@@ -20,6 +20,11 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
 1. Collect comments grouped by reviewer:
    - Resolve the PR from the current branch using `gh pr list --repo <repo> --head <branch>` when possible; use `gh pr view --repo <repo>` only as the detached-HEAD fallback.
    - Run `python3 .codex/skills/pr-review-fix/scripts/fetch_pr_review_comments.py --format json`.
+   - The script now performs GitHub Actions polling before fetching comments:
+     - It waits until all workflow runs for the PR head SHA are `completed`.
+     - It proceeds only when all completed runs conclude as `success`.
+     - It fails fast if any run concludes with `failure`, `cancelled`, or any non-`success` conclusion.
+     - Default timeout is 15 minutes (override with `--checks-timeout-seconds` when needed).
    - Include inline review comments, top-level review comments marked with `Code Review`, and PR timeline issue comments whose body contains a `Code Review` section.
    - Treat all inline comments from the same `pull_request_review_id` as a single review event.
    - Find the most recent eligible review event, then keep only events created within the 15 minutes before that latest event.

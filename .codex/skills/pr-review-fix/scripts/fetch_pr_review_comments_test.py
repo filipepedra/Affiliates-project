@@ -498,6 +498,140 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
         ):
             MODULE.get_repo("owner/repo/../../../other")
 
+    def test_wait_for_actions_success_returns_when_all_runs_succeed(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "fetch_pr",
+            return_value={"head": {"sha": "abc123"}},
+        ), mock.patch.object(
+            MODULE,
+            "fetch_workflow_runs",
+            return_value=[
+                {
+                    "name": "CI",
+                    "run_number": 17,
+                    "status": "completed",
+                    "conclusion": "success",
+                    "pull_requests": [{"number": 42}],
+                }
+            ],
+        ) as fetch_runs:
+            MODULE.wait_for_actions_success(
+                "owner/repo",
+                42,
+                timeout_seconds=30,
+                poll_interval_seconds=1,
+            )
+            fetch_runs.assert_called_once_with("owner/repo", "abc123")
+
+    def test_wait_for_actions_success_waits_until_run_completes(self) -> None:
+        workflow_runs_responses = [
+            [
+                {
+                    "name": "CI",
+                    "run_number": 17,
+                    "status": "in_progress",
+                    "conclusion": None,
+                    "pull_requests": [{"number": 42}],
+                }
+            ],
+            [
+                {
+                    "name": "CI",
+                    "run_number": 17,
+                    "status": "completed",
+                    "conclusion": "success",
+                    "pull_requests": [{"number": 42}],
+                }
+            ],
+        ]
+
+        with mock.patch.object(
+            MODULE,
+            "fetch_pr",
+            return_value={"head": {"sha": "abc123"}},
+        ), mock.patch.object(
+            MODULE,
+            "fetch_workflow_runs",
+            side_effect=workflow_runs_responses,
+        ) as fetch_runs, mock.patch.object(
+            MODULE.time,
+            "sleep",
+        ) as sleep:
+            MODULE.wait_for_actions_success(
+                "owner/repo",
+                42,
+                timeout_seconds=30,
+                poll_interval_seconds=1,
+            )
+            self.assertEqual(fetch_runs.call_count, 2)
+            sleep.assert_called_once()
+
+    def test_wait_for_actions_success_raises_on_failed_run(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "fetch_pr",
+            return_value={"head": {"sha": "abc123"}},
+        ), mock.patch.object(
+            MODULE,
+            "fetch_workflow_runs",
+            return_value=[
+                {
+                    "name": "CI",
+                    "run_number": 17,
+                    "status": "completed",
+                    "conclusion": "failure",
+                    "pull_requests": [{"number": 42}],
+                }
+            ],
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "did not all succeed",
+            ):
+                MODULE.wait_for_actions_success(
+                    "owner/repo",
+                    42,
+                    timeout_seconds=30,
+                    poll_interval_seconds=1,
+                )
+
+    def test_wait_for_actions_success_raises_on_timeout(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "fetch_pr",
+            return_value={"head": {"sha": "abc123"}},
+        ), mock.patch.object(
+            MODULE,
+            "fetch_workflow_runs",
+            return_value=[
+                {
+                    "name": "CI",
+                    "run_number": 17,
+                    "status": "in_progress",
+                    "conclusion": None,
+                    "pull_requests": [{"number": 42}],
+                }
+            ],
+        ), mock.patch.object(
+            MODULE.time,
+            "monotonic",
+            side_effect=[0.0, 0.0, 31.0],
+        ), mock.patch.object(
+            MODULE.time,
+            "sleep",
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "Timed out waiting for GitHub Actions checks",
+            ):
+                MODULE.wait_for_actions_success(
+                    "owner/repo",
+                    42,
+                    timeout_seconds=30,
+                    poll_interval_seconds=1,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
