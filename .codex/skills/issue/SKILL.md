@@ -19,7 +19,7 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 - Auto-selected labels must follow the same existence validation as user-provided labels before create/edit commands.
 - When auto-selecting, pick from the intersection of the allowed set and existing repository labels.
 - If no allowed label exists in the repository, ask the user whether to create one of the allowed labels or replace it with an existing label, then proceed based on their choice.
-- Always fill the custom field `Area` for project items. Allowed values: `Dev`, `Sync`, `PFM`, `Couples`, `Notifications`, `Teller agent`, `Payments`.
+- Always fill the custom field `Area` for project items. Allowed values: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 - Infer `Area` from the issue title/body and user context. If it is unclear, use `Dev` as default.
 - Default internal engineering work to `Dev`, including changes to skills, commands, workflows, PR tooling, automation, `plan-execute`, `pr-review-fix`, or subagent orchestration. Use `Teller agent` only for work on the Teller agent product/domain itself, not for internal development tooling.
 
@@ -84,7 +84,7 @@ ITEM_ID=$(gh project item-list "$PROJECT_NUMBER" --owner thomaspmach --format js
 # 3. Define area value (infer from title/body/user context; default to Dev when unclear)
 AREA_VALUE="${AREA_VALUE:-Dev}"
 case "$AREA_VALUE" in
-  Dev|Sync|PFM|Couples|Notifications|"Teller agent"|Payments) ;;
+  Dev|Sync|PFM|Split|Notifications|"Teller agent"|Payments) ;;
   *) echo "Invalid AREA_VALUE: $AREA_VALUE" >&2; exit 1 ;;
 esac
 
@@ -105,7 +105,7 @@ gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$ARE
 Notes:
 - Project owner: `thomaspmach`.
 - If `gh issue create` returns the issue URL, use that URL directly.
-- `AREA_VALUE` must be one of: `Dev`, `Sync`, `PFM`, `Couples`, `Notifications`, `Teller agent`, `Payments`.
+- `AREA_VALUE` must be one of: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 
 #### Chat output format (required after creating issue)
 
@@ -145,7 +145,7 @@ gh issue edit <number> --title "<new-title>" --add-label "<label>" --remove-labe
 
 - Use this flow when the user asks to change issue `Status` or `Area`.
 - `Status` must always be one of: `Backlog`, `Stand by`, `Todo`, `In Progress`, `Done`.
-- `Area` must always be one of: `Dev`, `Sync`, `PFM`, `Couples`, `Notifications`, `Teller agent`, `Payments`.
+- `Area` must always be one of: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 
 #### Commands (example)
 
@@ -170,7 +170,7 @@ fi
 
 if [ -n "$AREA_VALUE" ]; then
   case "$AREA_VALUE" in
-    Dev|Sync|PFM|Couples|Notifications|"Teller agent"|Payments) ;;
+    Dev|Sync|PFM|Split|Notifications|"Teller agent"|Payments) ;;
     *) echo "Invalid AREA_VALUE: $AREA_VALUE" >&2; exit 1 ;;
   esac
   AREA_FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Area") | .id')
