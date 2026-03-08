@@ -1,25 +1,25 @@
 prSections:
     - title: My Pull Requests
-      filters: is:open author:@me
+      filters: repo:thomaspmach/teller is:open author:@me
     - title: Needs My Review
-      filters: is:open review-requested:@me
+      filters: repo:thomaspmach/teller is:open review-requested:@me
     - title: Involved
-      filters: is:open involves:@me -author:@me
+      filters: repo:thomaspmach/teller is:open involves:@me -author:@me
 issuesSections:
     - title: Todo
-      filters: is:open assignee:@me
+      filters: repo:thomaspmach/teller is:open assignee:@me
     - title: V1
-      filters: is:open milestone:v1
+      filters: repo:thomaspmach/teller is:open milestone:v1
     - title: Sync
-      filters: is:open label:sync
+      filters: repo:thomaspmach/teller is:open label:sync
     - title: PFM
-      filters: is:open label:pfm
+      filters: repo:thomaspmach/teller is:open label:pfm
     - title: Couples
-      filters: is:open label:couples
+      filters: repo:thomaspmach/teller is:open label:couples
     - title: Dev
-      filters: is:open label:dev
+      filters: repo:thomaspmach/teller is:open label:dev
     - title: All
-      filters: is:open
+      filters: repo:thomaspmach/teller is:open
 notificationsSections:
     - title: All
       filters: ""
