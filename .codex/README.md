@@ -46,13 +46,13 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `local-branch-remove` — Safely delete one or more local git branches using non-force deletion.
 - `neon` — Instructions to use Neon CLI for database tasks.
 - `plan-execute` — Execute approved implementation plans for coding agents.
-- `plan-write` — Add additional planning rules for coding agents in Plan mode.
 - `pr-comment-analysis` — (comments) Analyze PR review comments and suggest fixes.
-- `pr-comment-fix` — Apply selected fixes from the latest `pr-comment-analysis` output.
 - `pr-merge` — Merge a GitHub pull request from the current branch and clean up the remote branch.
 - `pr-open` — (title, issue) Open or update a pull request with a changes summary.
+- `pr-review-fix` — Automate pull request review handling reviewer-by-reviewer and apply safe fixes.
 - `rebase-main` — Rebase the current branch onto latest `main` with safe push confirmation.
 - `security-check` — Codebase security check.
+- `vercel-cli` — Deploy, manage, and develop projects on Vercel from the command line.
 - `worktree-create` — Create a new git worktree from origin/main and prepare its environment. Trigger when the user asks to create a new worktree.
 - `worktree-list` — List git worktrees and print them as a numbered list. Trigger when the user asks to list worktrees.
 - `worktree-remove` — Remove a git worktree and delete its local branch. Trigger when the user asks to remove/delete a worktree and its branch.
