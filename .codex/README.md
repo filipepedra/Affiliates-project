@@ -43,6 +43,7 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `doc-create` — (folder?, filename, context) Create documentation in Markdown.
 - `figma` — Implement UI from Figma designs in code. Use when the task asks to build screens or components based on Figma files, translating layout, typography, spacing, colors, variants, and motion into the project’s frontend.
 - `frontend-code` — Implement and adjust frontend code following project UI conventions.
+- `frontend-design` — Create distinctive, production-grade frontend interfaces with high design quality and a deliberate visual direction.
 - `issue` — Create, edit, and fetch Github issues using the Github CLI. Use when the user asks to create Github issues for the Teller project, set title/labels, edit issue title/labels/body or fetch.
 - `local-branch-remove` — Safely delete one or more local git branches using non-force deletion.
 - `neon` — Instructions to use Neon CLI for database tasks.

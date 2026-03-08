@@ -1,0 +1,4 @@
+interface:
+  display_name: "Frontend Design"
+  short_description: "Create distinctive, production-grade frontend interfaces with high design quality."
+  default_prompt: "Use this skill to design and implement polished frontend interfaces with a clear visual direction while fitting the existing product context."
