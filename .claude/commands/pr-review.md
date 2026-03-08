@@ -14,6 +14,8 @@ Perform a codereview in these areas code-quality, performance, test-coverage, do
 - Be constructive and helpful in your feedback.
 - When the final review contains multiple findings, enumerate them as `1.`, `2.`, `3.`, etc. so each finding is clearly separable.
 - Keep each numbered finding focused on a single issue, with a short title or opening sentence followed by the explanation.
+- When a finding has clear severity, include an explicit priority marker in the review itself using consistent labels such as `High Priority`, `Medium Priority`, or `Low Priority`.
+- Do not guess or assign a priority label when severity is unclear.
 
 ## Instructions
 

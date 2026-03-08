@@ -107,8 +107,8 @@ Keep implementation details concise but concrete (files/functions changed).
 - The item title must stay plain text (no bold) and must not include markdown/html badge fragments such as `<sub>`, image syntax, or shield labels.
 - Sanitize item summaries by removing badges/markup prefixes and keeping only the meaningful sentence.
 - Rewrite the comment body into terminal-friendly markdown: remove image badges, HTML tags, shield URLs, and other visual-only markup while preserving the meaning.
-- When a review includes severity/priority badges, render them as plain text labels such as `[High Priority]`, `[Medium Priority]`, or `[Low Priority]`.
-- If a priority label is unknown or not explicit, omit it instead of guessing.
+- When a review includes explicit severity/priority markers such as `P1`, `High`, `Medium`, `Low`, `High Priority`, or visible priority badges, render them as plain text labels such as `[High Priority]`, `[Medium Priority]`, or `[Low Priority]`.
+- Normalize only explicit priority markers. If a priority label is unknown, ambiguous, or not explicit, omit it instead of guessing.
 - Number `####` items by finding, not by raw GitHub comment event. A single review comment may therefore produce multiple numbered items.
 - When a review contains six actionable findings, the report should contain six `####` sections with six corresponding `#### Fix` blocks.
 - Always include `## Programmer Help Needed` at the end, even when there are no skipped comments.
