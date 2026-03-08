@@ -103,9 +103,10 @@ EOF
 ## Output Rules
 
 The agent must return:
-- Link to the created/updated PR 
-- Pull request title
-- Final Pull Request body  
-- Issue's number
-- The detected base branch  
-- The list of commits included in the analysis 
+- Final Pull Request body
+- Other PR details after the body, including:
+  - Link to the created/updated PR
+  - Pull request title
+  - Linked issue numbers
+  - The detected base branch
+  - The list of commits included in the analysis
