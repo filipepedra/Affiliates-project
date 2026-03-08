@@ -123,7 +123,7 @@
 
 ### Plan execution
 
-- When executing a plan, use $plan-execute.
+- When executing a plan, use $subagent-plan-execute.
 
 ## Documentation
 
