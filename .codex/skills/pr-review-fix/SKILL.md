@@ -20,6 +20,14 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
 1. Collect comments grouped by reviewer:
    - Resolve the PR from the current branch using `gh pr list --repo <repo> --head <branch>` when possible; use `gh pr view --repo <repo>` only as the detached-HEAD fallback.
    - Run `python3 .codex/skills/pr-review-fix/scripts/fetch_pr_review_comments.py --format json`.
+   - The script now performs GitHub Actions polling before fetching comments:
+     - It waits until all workflow runs associated with this PR for the head SHA are `completed`.
+     - When GitHub omits the PR linkage on a run, it also considers PR-related workflow events on the same head branch as a fallback match.
+     - Association is determined first by each run's `pull_requests` field; runs without that linkage are excluded unless they match the fallback rule above.
+     - When no associated runs are found, it retries briefly and then proceeds with a warning rather than failing.
+     - It proceeds when all completed runs conclude as `success` or `skipped`.
+     - It fails fast if any run concludes with `failure`, `cancelled`, or any conclusion other than `success` or `skipped`.
+     - Default timeout is 15 minutes (override with `--checks-timeout-seconds` when needed).
    - Include inline review comments, top-level review comments marked with `Code Review`, and PR timeline issue comments whose body contains a `Code Review` section.
    - Treat all inline comments from the same `pull_request_review_id` as a single review event.
    - Find the most recent eligible review event, then keep only events created within the 15 minutes before that latest event.
@@ -47,7 +55,7 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
    - Implement code changes and run focused validation.
 4. Record reviewer report entry for every finding:
    - Include whether fixed or skipped and the reason.
-   - Do not collapse multiple findings from the same review into a single `####` item.
+   - Do not collapse multiple findings from the same review into a single `###` item.
 5. Return final consolidated report exactly in the required structure.
 
 ## Automatic Selection Rules
@@ -80,13 +88,17 @@ Use this structure in the final response:
 ```markdown
 ## Reviewer <name>
 
-1: [<priority label or omit if none>] <clean comment summary in plain text>
+### 1: [<priority label or omit if none>] <clean comment summary in plain text>
 
 <terminal-friendly comment content>
 
 Fix
 
 <what was changed, or "Skipped: <reason>">
+
+Validation
+
+<checks run and result, or "Not run: <reason>">
 
 ---
 
@@ -105,14 +117,16 @@ Fix
 Keep implementation details concise but concrete (files/functions changed).
 - Do not add a `Comment` title/heading in the output.
 - The item title must stay plain text (no bold) and must not include markdown/html badge fragments such as `<sub>`, image syntax, or shield labels.
-- Put the priority label on the same line as the item number and summary, for example `1: [High Priority] Example finding title`.
+- Put the priority label on the same line as the item number and summary, for example `### 1: [High Priority] Example finding title`.
 - Sanitize item summaries by removing badges/markup prefixes and keeping only the meaningful sentence.
 - Rewrite the comment body into terminal-friendly markdown: remove image badges, HTML tags, shield URLs, and other visual-only markup while preserving the meaning.
 - Leave one blank line between `Fix` and the fix text so the section is visually separated in terminal output.
+- Leave one blank line between `Validation` and the validation text so the section is visually separated in terminal output.
 - When a review includes explicit severity/priority markers such as `P1`, `High`, `Medium`, `Low`, `High Priority`, or visible priority badges, render them as plain text labels such as `[High Priority]`, `[Medium Priority]`, or `[Low Priority]`.
 - Normalize only explicit priority markers. If a priority label is unknown, ambiguous, or not explicit, omit it instead of guessing.
 - Number items by finding, not by raw GitHub comment event. A single review comment may therefore produce multiple numbered items.
 - When a review contains six actionable findings, the report should contain six numbered finding blocks with six corresponding `Fix` sections.
+- Every finding block must include `Validation`, even when no checks were run. In that case, write `Not run: <reason>`.
 - Always include `## Programmer Help Needed` at the end, even when there are no skipped comments.
 - When nothing is pending, explicitly write `None` in each subsection.
 
