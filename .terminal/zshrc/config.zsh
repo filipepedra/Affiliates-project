@@ -1,0 +1,29 @@
+# Launch Codex with the no-prompt Teller defaults unless explicit flags are passed.
+c() {
+  local codex_bin="/opt/homebrew/bin/codex"
+
+  # Support short aliases like `c f ...` and `c r ...`.
+  case "${1:-}" in
+    f)
+      shift
+      set -- fork "$@"
+      ;;
+    r)
+      shift
+      set -- resume "$@"
+      ;;
+  esac
+
+  for arg in "$@"; do
+    case "$arg" in
+      -a|--ask-for-approval|-s|--sandbox|--full-auto|--dangerously-bypass-approvals-and-sandbox)
+        command "$codex_bin" "$@"
+        return $?
+        ;;
+    esac
+  done
+
+  command "$codex_bin" -a never -s danger-full-access "$@"
+}
+
+alias y='yazi'

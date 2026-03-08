@@ -1,0 +1,72 @@
+{
+  "shortcut.focusDown": {
+    "command": true,
+    "control": false,
+    "key": "↓",
+    "option": true,
+    "shift": false
+  },
+  "shortcut.focusLeft": {
+    "command": true,
+    "control": true,
+    "key": "←",
+    "option": false,
+    "shift": false
+  },
+  "shortcut.focusRight": {
+    "command": true,
+    "control": true,
+    "key": "→",
+    "option": false,
+    "shift": false
+  },
+  "shortcut.focusUp": {
+    "command": true,
+    "control": false,
+    "key": "↑",
+    "option": true,
+    "shift": false
+  },
+  "shortcut.nextSidebarTab": {
+    "command": true,
+    "control": false,
+    "key": "↓",
+    "option": false,
+    "shift": true
+  },
+  "shortcut.nextSurface": {
+    "command": true,
+    "control": false,
+    "key": "→",
+    "option": false,
+    "shift": true
+  },
+  "shortcut.openBrowser": {
+    "command": false,
+    "control": true,
+    "key": "t",
+    "option": false,
+    "shift": false
+  },
+  "shortcut.prevSidebarTab": {
+    "command": true,
+    "control": false,
+    "key": "↑",
+    "option": false,
+    "shift": true
+  },
+  "shortcut.prevSurface": {
+    "command": true,
+    "control": false,
+    "key": "←",
+    "option": false,
+    "shift": true
+  },
+  "shortcut.splitBrowserRight": {
+    "command": false,
+    "control": true,
+    "key": "d",
+    "option": false,
+    "shift": false
+  }
+}

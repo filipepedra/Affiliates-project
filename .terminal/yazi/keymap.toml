@@ -1,0 +1,4 @@
+[mgr]
+prepend_keymap = [
+  { on = "L", run = 'shell "lazygit" --block', desc = "Abrir lazygit" },
+]
