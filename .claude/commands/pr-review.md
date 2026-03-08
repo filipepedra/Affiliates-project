@@ -12,6 +12,8 @@ Perform a codereview in these areas code-quality, performance, test-coverage, do
 - IMPORTANT: to post the review, use `gh pr comment` exactly once with the final consolidated feedback. Do NOT use `gh pr review`. Do NOT post test messages, intermediate results, or raw file contents.
 - Use the repository's CLAUDE.md for guidance on style and conventions.
 - Be constructive and helpful in your feedback.
+- When the final review contains multiple findings, enumerate them as `1.`, `2.`, `3.`, etc. so each finding is clearly separable.
+- Keep each numbered finding focused on a single issue, with a short title or opening sentence followed by the explanation.
 
 ## Instructions
 
@@ -27,4 +29,4 @@ Instruct each to only provide noteworthy feedback. Once they finish, review the 
 
 ## Output
 
-Post a single `gh pr comment` starting with the header `## Code Review`, followed by the consolidated findings in free form. Write in English.
+Post a single `gh pr comment` starting with the header `## Code Review`, followed by the consolidated findings in English.

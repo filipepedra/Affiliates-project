@@ -13,6 +13,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 
+REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
 def run_gh_json(args: list[str]) -> Any:
     cmd = ["gh", *args]
     try:
@@ -44,10 +47,10 @@ def run_gh_json(args: list[str]) -> Any:
                 break
             try:
                 value, next_index = decoder.raw_decode(output, index)
-            except json.JSONDecodeError:
+            except json.JSONDecodeError as inner_exc:
                 raise RuntimeError(
                     f"Invalid JSON output from command: {' '.join(cmd)}"
-                ) from exc
+                ) from inner_exc
             parsed_values.append(value)
             index = next_index
 
@@ -112,9 +115,15 @@ def get_current_branch() -> str:
 
 
 def get_repo(repo_arg: str | None) -> str:
-    if repo_arg:
-        return repo_arg
-    return run_gh_json(["repo", "view", "--json", "nameWithOwner"])["nameWithOwner"]
+    repo = repo_arg
+    if repo is None:
+        repo = run_gh_json(["repo", "view", "--json", "nameWithOwner"])["nameWithOwner"]
+
+    if not isinstance(repo, str) or not REPO_PATTERN.fullmatch(repo):
+        raise RuntimeError(
+            f"Invalid repository format: {repo!r}. Expected 'owner/name'."
+        )
+    return repo
 
 
 def get_pr_number(pr_arg: int | None, repo: str | None = None) -> int:
@@ -212,17 +221,21 @@ def extract_code_review_section(body: str) -> str | None:
     if not normalized_body:
         return None
 
-    for line_start in range(len(normalized_body)):
-        if line_start > 0 and normalized_body[line_start - 1] != "\n":
-            continue
-        candidate = normalized_body[line_start:]
-        if CODE_REVIEW_HEADING_PATTERN.match(candidate):
-            return candidate.strip()
+    lines = normalized_body.splitlines()
+    for index, line in enumerate(lines):
+        if CODE_REVIEW_HEADING_PATTERN.match(line):
+            return "\n".join(lines[index:]).strip()
     return None
 
 
 def is_code_review_heading(body: str) -> bool:
     return extract_code_review_section(body) is not None
+
+
+def is_bot_user(user: dict[str, Any]) -> bool:
+    login = user.get("login")
+    user_type = user.get("type")
+    return bool(user_type == "Bot" or (isinstance(login, str) and login.endswith("[bot]")))
 
 
 def build_review_events(
@@ -240,7 +253,7 @@ def build_review_events(
         login = user.get("login")
         if not login:
             continue
-        if exclude_bots and login.endswith("[bot]"):
+        if exclude_bots and is_bot_user(user):
             continue
         if reviewer_filter and login not in reviewer_filter:
             continue
@@ -337,7 +350,7 @@ def build_review_events(
         login = user.get("login")
         if not login:
             continue
-        if exclude_bots and login.endswith("[bot]"):
+        if exclude_bots and is_bot_user(user):
             continue
         if reviewer_filter and login not in reviewer_filter:
             continue
@@ -380,7 +393,7 @@ def build_review_events(
         login = user.get("login")
         if not login:
             continue
-        if exclude_bots and login.endswith("[bot]"):
+        if exclude_bots and is_bot_user(user):
             continue
         if reviewer_filter and login not in reviewer_filter:
             continue

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from unittest import mock
 import unittest
 from pathlib import Path
@@ -17,6 +18,16 @@ SPEC.loader.exec_module(MODULE)
 
 
 class FetchPrReviewCommentsTests(unittest.TestCase):
+    def test_run_gh_json_merges_paginated_json_arrays(self) -> None:
+        stdout = json.dumps([{"id": 1}]) + "\n" + json.dumps([{"id": 2}])
+        completed = mock.Mock(stdout=stdout)
+
+        with mock.patch.object(MODULE.subprocess, "run", return_value=completed):
+            self.assertEqual(
+                MODULE.run_gh_json(["api", "--paginate", "repos/example/repo/pulls/1/comments"]),
+                [{"id": 1}, {"id": 2}],
+            )
+
     def test_extract_code_review_section_skips_bot_preamble(self) -> None:
         body = (
             "**Claude finished @thomaspmach's task in 1m 41s**\n\n"
@@ -62,6 +73,97 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
         self.assertEqual(grouped[0]["comments"][0]["source"], "issue_comment")
         self.assertTrue(grouped[0]["comments"][0]["body"].startswith("## Code Review"))
 
+    def test_build_review_events_respects_reviewer_filter_and_exclude_bots(self) -> None:
+        comments = [
+            {
+                "id": 1,
+                "pull_request_review_id": 99,
+                "user": {"login": "claude[bot]", "type": "Bot"},
+                "html_url": "https://github.com/example/repo/pull/1#discussion_r1",
+                "path": "file.py",
+                "line": 10,
+                "side": "RIGHT",
+                "commit_id": "abc",
+                "body": "bot comment",
+                "created_at": "2026-03-07T21:00:00Z",
+            }
+        ]
+        reviews = [
+            {
+                "id": 2,
+                "user": {"login": "reviewer", "type": "User"},
+                "html_url": "https://github.com/example/repo/pull/1#pullrequestreview-2",
+                "body": "## Code Review\n\nReview body",
+                "submitted_at": "2026-03-07T21:05:00Z",
+                "commit_id": "def",
+                "state": "COMMENTED",
+            }
+        ]
+        issue_comments = [
+            {
+                "id": 3,
+                "user": {"login": "other-reviewer", "type": "User"},
+                "html_url": "https://github.com/example/repo/pull/1#issuecomment-3",
+                "body": "## Code Review\n\nIssue review body",
+                "created_at": "2026-03-07T21:06:00Z",
+            }
+        ]
+
+        events = MODULE.build_review_events(
+            comments=comments,
+            reviews=reviews,
+            issue_comments=issue_comments,
+            reviewer_filter={"reviewer"},
+            exclude_bots=True,
+        )
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["reviewer"], "reviewer")
+        self.assertEqual(events[0]["source"], "review")
+
+    def test_filter_recent_unique_events_keeps_latest_per_reviewer(self) -> None:
+        events = [
+            {
+                "id": 1,
+                "reviewer": "alice",
+                "created_at_dt": MODULE.parse_github_datetime("2026-03-07T21:00:00Z"),
+            },
+            {
+                "id": 2,
+                "reviewer": "alice",
+                "created_at_dt": MODULE.parse_github_datetime("2026-03-07T21:10:00Z"),
+            },
+            {
+                "id": 3,
+                "reviewer": "bob",
+                "created_at_dt": MODULE.parse_github_datetime("2026-03-07T21:12:00Z"),
+            },
+        ]
+
+        filtered = MODULE.filter_recent_unique_events(events)
+
+        self.assertEqual([event["id"] for event in filtered], [2, 3])
+
+    def test_filter_recent_unique_events_returns_empty_when_all_events_are_undated(self) -> None:
+        self.assertEqual(
+            MODULE.filter_recent_unique_events(
+                [{"id": 1, "reviewer": "alice", "created_at_dt": None}]
+            ),
+            [],
+        )
+
+    def test_filter_recent_unique_events_uses_id_as_tiebreaker(self) -> None:
+        timestamp = MODULE.parse_github_datetime("2026-03-07T21:10:00Z")
+        filtered = MODULE.filter_recent_unique_events(
+            [
+                {"id": 1, "reviewer": "alice", "created_at_dt": timestamp},
+                {"id": 2, "reviewer": "alice", "created_at_dt": timestamp},
+            ]
+        )
+
+        self.assertEqual(len(filtered), 1)
+        self.assertEqual(filtered[0]["id"], 2)
+
     def test_get_current_branch_reports_missing_git_cleanly(self) -> None:
         with mock.patch.object(
             MODULE.subprocess,
@@ -73,6 +175,13 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
                 "Git is not installed or not available on PATH.",
             ):
                 MODULE.get_current_branch()
+
+    def test_get_repo_rejects_invalid_repo_format(self) -> None:
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Invalid repository format",
+        ):
+            MODULE.get_repo("owner/repo/../../../other")
 
 
 if __name__ == "__main__":
