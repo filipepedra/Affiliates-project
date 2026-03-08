@@ -58,6 +58,7 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
             )
 
     def test_fetch_workflow_runs_merges_paginated_pages(self) -> None:
+        head_sha = "a" * 40
         with mock.patch.object(
             MODULE,
             "run_gh_json",
@@ -67,18 +68,19 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
             ],
         ) as run_gh_json:
             self.assertEqual(
-                MODULE.fetch_workflow_runs("owner/repo", "abc123"),
+                MODULE.fetch_workflow_runs("owner/repo", head_sha),
                 [{"id": 1}, {"id": 2}, {"id": 3}],
             )
             run_gh_json.assert_called_once_with(
                 [
                     "api",
                     "--paginate",
-                    "repos/owner/repo/actions/runs?head_sha=abc123&per_page=100",
+                    f"repos/owner/repo/actions/runs?head_sha={head_sha}&per_page=100",
                 ]
             )
 
     def test_fetch_workflow_runs_rejects_unexpected_page_payload(self) -> None:
+        head_sha = "a" * 40
         with mock.patch.object(
             MODULE,
             "run_gh_json",
@@ -88,7 +90,14 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
                 RuntimeError,
                 "unexpected payload for workflow runs",
             ):
-                MODULE.fetch_workflow_runs("owner/repo", "abc123")
+                MODULE.fetch_workflow_runs("owner/repo", head_sha)
+
+    def test_fetch_workflow_runs_rejects_invalid_head_sha(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError,
+            "Invalid workflow run head SHA format",
+        ):
+            MODULE.fetch_workflow_runs("owner/repo", "abc123")
 
     def test_extract_code_review_section_skips_bot_preamble(self) -> None:
         body = (
@@ -465,6 +474,15 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
             ):
                 MODULE.get_current_branch()
 
+    def test_get_current_branch_rejects_double_dot_substrings(self) -> None:
+        completed = mock.Mock(stdout="feature..test\n")
+        with mock.patch.object(MODULE.subprocess, "run", return_value=completed):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "must not contain '\\.\\.'|must not contain '..'",
+            ):
+                MODULE.get_current_branch()
+
     def test_get_pr_number_uses_detached_head_fallback(self) -> None:
         with mock.patch.object(
             MODULE,
@@ -674,6 +692,64 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
                     poll_interval_seconds=1,
                 )
 
+    def test_wait_for_actions_success_raises_on_cancelled_run(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "fetch_pr",
+            return_value={"head": {"sha": "a" * 40}},
+        ), mock.patch.object(
+            MODULE,
+            "fetch_workflow_runs",
+            return_value=[
+                {
+                    "name": "CI",
+                    "run_number": 17,
+                    "status": "completed",
+                    "conclusion": "cancelled",
+                    "pull_requests": [{"number": 42}],
+                }
+            ],
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "did not all succeed or skip",
+            ):
+                MODULE.wait_for_actions_success(
+                    "owner/repo",
+                    42,
+                    timeout_seconds=30,
+                    poll_interval_seconds=1,
+                )
+
+    def test_wait_for_actions_success_raises_on_timed_out_run(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "fetch_pr",
+            return_value={"head": {"sha": "a" * 40}},
+        ), mock.patch.object(
+            MODULE,
+            "fetch_workflow_runs",
+            return_value=[
+                {
+                    "name": "CI",
+                    "run_number": 17,
+                    "status": "completed",
+                    "conclusion": "timed_out",
+                    "pull_requests": [{"number": 42}],
+                }
+            ],
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "did not all succeed or skip",
+            ):
+                MODULE.wait_for_actions_success(
+                    "owner/repo",
+                    42,
+                    timeout_seconds=30,
+                    poll_interval_seconds=1,
+                )
+
     def test_wait_for_actions_success_raises_on_timeout(self) -> None:
         with mock.patch.object(
             MODULE,
@@ -714,7 +790,7 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
         with mock.patch.object(
             MODULE,
             "fetch_pr",
-            return_value={"head": {"sha": "a" * 40}},
+            return_value={"head": {"sha": "a" * 40, "ref": "feature-branch"}},
         ), mock.patch.object(
             MODULE,
             "fetch_workflow_runs",
@@ -735,15 +811,52 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
                 poll_interval_seconds=1,
             )
 
-    def test_wait_for_actions_success_warns_and_proceeds_when_no_relevant_runs_found(self) -> None:
+    def test_wait_for_actions_success_accepts_unlinked_pr_event_runs_on_head_branch(self) -> None:
         with mock.patch.object(
             MODULE,
             "fetch_pr",
-            return_value={"head": {"sha": "a" * 40}},
+            return_value={"head": {"sha": "a" * 40, "ref": "feature-branch"}},
         ), mock.patch.object(
             MODULE,
             "fetch_workflow_runs",
-            return_value=[],
+            return_value=[
+                {
+                    "name": "CI",
+                    "run_number": 17,
+                    "event": "pull_request",
+                    "head_branch": "feature-branch",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "pull_requests": [],
+                }
+            ],
+        ):
+            MODULE.wait_for_actions_success(
+                "owner/repo",
+                42,
+                timeout_seconds=30,
+                poll_interval_seconds=1,
+            )
+
+    def test_wait_for_actions_success_ignores_unlinked_push_runs_on_head_branch(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "fetch_pr",
+            return_value={"head": {"sha": "a" * 40, "ref": "feature-branch"}},
+        ), mock.patch.object(
+            MODULE,
+            "fetch_workflow_runs",
+            return_value=[
+                {
+                    "name": "CI",
+                    "run_number": 17,
+                    "event": "push",
+                    "head_branch": "feature-branch",
+                    "status": "completed",
+                    "conclusion": "failure",
+                    "pull_requests": [],
+                }
+            ],
         ), mock.patch.object(MODULE.sys, "stderr"):
             MODULE.wait_for_actions_success(
                 "owner/repo",
@@ -752,11 +865,62 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
                 poll_interval_seconds=1,
             )
 
+    def test_wait_for_actions_success_warns_and_proceeds_when_no_relevant_runs_found(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "fetch_pr",
+            return_value={"head": {"sha": "a" * 40, "ref": "feature-branch"}},
+        ), mock.patch.object(
+            MODULE,
+            "fetch_workflow_runs",
+            return_value=[],
+        ), mock.patch.object(
+            MODULE.time,
+            "monotonic",
+            side_effect=[0.0, 0.0, 1.0, 2.0],
+        ), mock.patch.object(
+            MODULE.time,
+            "sleep",
+        ), mock.patch.object(MODULE.sys, "stderr"):
+            MODULE.wait_for_actions_success(
+                "owner/repo",
+                42,
+                timeout_seconds=30,
+                poll_interval_seconds=1,
+            )
+
+    def test_wait_for_actions_success_retries_before_warning_when_no_relevant_runs_found(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "fetch_pr",
+            return_value={"head": {"sha": "a" * 40, "ref": "feature-branch"}},
+        ), mock.patch.object(
+            MODULE,
+            "fetch_workflow_runs",
+            return_value=[],
+        ) as fetch_runs, mock.patch.object(
+            MODULE.time,
+            "monotonic",
+            side_effect=[0.0, 0.0, 1.0, 2.0],
+        ), mock.patch.object(
+            MODULE.time,
+            "sleep",
+        ) as sleep, mock.patch.object(MODULE.sys, "stderr"):
+            MODULE.wait_for_actions_success(
+                "owner/repo",
+                42,
+                timeout_seconds=30,
+                poll_interval_seconds=1,
+            )
+
+            self.assertEqual(fetch_runs.call_count, MODULE.NO_RELEVANT_RUNS_RETRY_LIMIT + 1)
+            self.assertEqual(sleep.call_count, MODULE.NO_RELEVANT_RUNS_RETRY_LIMIT)
+
     def test_wait_for_actions_success_raises_for_missing_head_sha(self) -> None:
         with mock.patch.object(
             MODULE,
             "fetch_pr",
-            return_value={"head": {"sha": "   "}},
+            return_value={"head": {"sha": "   ", "ref": "feature-branch"}},
         ):
             with self.assertRaisesRegex(
                 RuntimeError,
@@ -773,7 +937,7 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
         with mock.patch.object(
             MODULE,
             "fetch_pr",
-            return_value={"head": {"sha": "abc123"}},
+            return_value={"head": {"sha": "abc123", "ref": "feature-branch"}},
         ):
             with self.assertRaisesRegex(
                 RuntimeError,

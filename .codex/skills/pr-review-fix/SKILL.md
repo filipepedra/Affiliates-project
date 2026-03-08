@@ -22,7 +22,9 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
    - Run `python3 .codex/skills/pr-review-fix/scripts/fetch_pr_review_comments.py --format json`.
    - The script now performs GitHub Actions polling before fetching comments:
      - It waits until all workflow runs associated with this PR for the head SHA are `completed`.
-     - When no associated runs are found, it proceeds with a warning rather than failing.
+     - When GitHub omits the PR linkage on a run, it also considers PR-related workflow events on the same head branch as a fallback match.
+     - Association is determined first by each run's `pull_requests` field; runs without that linkage are excluded unless they match the fallback rule above.
+     - When no associated runs are found, it retries briefly and then proceeds with a warning rather than failing.
      - It proceeds when all completed runs conclude as `success` or `skipped`.
      - It fails fast if any run concludes with `failure`, `cancelled`, or any conclusion other than `success` or `skipped`.
      - Default timeout is 15 minutes (override with `--checks-timeout-seconds` when needed).

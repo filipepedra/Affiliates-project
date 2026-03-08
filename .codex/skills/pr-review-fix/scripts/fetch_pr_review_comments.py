@@ -17,6 +17,12 @@ from typing import Any
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]+$")
 GITHUB_SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$", flags=re.IGNORECASE)
+PR_RELATED_WORKFLOW_EVENTS = {
+    "pull_request",
+    "pull_request_target",
+    "pull_request_review",
+    "pull_request_review_comment",
+}
 
 
 def run_gh_json(args: list[str]) -> Any:
@@ -79,6 +85,7 @@ def run_gh_json(args: list[str]) -> Any:
 WINDOW_MINUTES = 15
 DEFAULT_CHECKS_TIMEOUT_SECONDS = 15 * 60
 CHECKS_POLL_INTERVAL_SECONDS = 15
+NO_RELEVANT_RUNS_RETRY_LIMIT = 2
 
 
 def parse_github_datetime(value: str | None) -> datetime | None:
@@ -122,9 +129,9 @@ def get_current_branch() -> str:
         raise RuntimeError(
             f"Invalid branch format: {branch!r}. Branch names must be safe CLI values."
         )
-    if ".." in branch.split("/"):
+    if ".." in branch:
         raise RuntimeError(
-            f"Invalid branch format: {branch!r}. Branch names must not contain '..' components."
+            f"Invalid branch format: {branch!r}. Branch names must not contain '..'."
         )
     return branch
 
@@ -238,6 +245,10 @@ def fetch_pr(repo: str, pr_number: int) -> dict[str, Any]:
 
 
 def fetch_workflow_runs(repo: str, head_sha: str) -> list[dict[str, Any]]:
+    if not isinstance(head_sha, str) or not GITHUB_SHA_PATTERN.fullmatch(head_sha):
+        raise ValueError(
+            f"Invalid workflow run head SHA format: {head_sha!r}. Expected a 40-character hex SHA."
+        )
     payload = run_gh_json(
         [
             "api",
@@ -291,6 +302,7 @@ def wait_for_actions_success(
     pr = fetch_pr(repo, pr_number)
     head = pr.get("head") or {}
     head_sha = head.get("sha")
+    head_ref = head.get("ref")
     if not isinstance(head_sha, str):
         raise RuntimeError(
             f"Pull request #{pr_number} in {repo} has no valid head SHA."
@@ -306,17 +318,34 @@ def wait_for_actions_success(
         )
 
     deadline = time.monotonic() + timeout_seconds
+    no_relevant_runs_attempts = 0
     while True:
         runs = fetch_workflow_runs(repo, head_sha)
         relevant_runs = [
             run
             for run in runs
-            if any(
-                (pr_ref or {}).get("number") == pr_number
-                for pr_ref in run.get("pull_requests", [])
+            if (
+                any(
+                    (pr_ref or {}).get("number") == pr_number
+                    for pr_ref in run.get("pull_requests", [])
+                )
+                or (
+                    not run.get("pull_requests")
+                    and isinstance(head_ref, str)
+                    and head_ref
+                    and (run.get("event") or "").lower() in PR_RELATED_WORKFLOW_EVENTS
+                    and run.get("head_branch") == head_ref
+                )
             )
         ]
         if not relevant_runs:
+            if no_relevant_runs_attempts < NO_RELEVANT_RUNS_RETRY_LIMIT:
+                no_relevant_runs_attempts += 1
+                remaining_seconds = int(deadline - time.monotonic())
+                if remaining_seconds <= 0:
+                    break
+                time.sleep(min(poll_interval_seconds, max(1, remaining_seconds)))
+                continue
             print(
                 f"Warning: no GitHub Actions workflow runs found for PR #{pr_number} head {head_sha}; proceeding.",
                 file=sys.stderr,
@@ -734,17 +763,20 @@ def build_grouped_payload(
     reviewers = []
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for event in recent_events:
-        event_copy = {key: value for key, value in event.items() if key != "created_at_dt"}
-        grouped[event["reviewer"]].append(event_copy)
+        grouped[event["reviewer"]].append(event)
 
     for reviewer in sorted(grouped.keys(), key=lambda k: k.lower()):
         reviewer_comments = sorted(
             grouped[reviewer],
             key=lambda item: (
-                parse_github_datetime(item.get("created_at")) or datetime.min.replace(tzinfo=timezone.utc),
+                item.get("created_at_dt") or datetime.min.replace(tzinfo=timezone.utc),
                 item.get("id") or 0,
             ),
         )
+        reviewer_comments = [
+            {key: value for key, value in item.items() if key != "created_at_dt"}
+            for item in reviewer_comments
+        ]
         reviewers.append(
             {
                 "reviewer": reviewer,
