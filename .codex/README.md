@@ -39,6 +39,7 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `code-quality` — Run code quality checks and fix issues. Activates when the user wants to improve code quality.
 - `commit` — Commit changes.
 - `context7` — Retrieve up-to-date documentation for libraries and frameworks via Context7.
+- `custom-agent` — Create and install Codex custom agent roles and validate their config.
 - `doc-create` — (folder?, filename, context) Create documentation in Markdown.
 - `figma` — Implement UI from Figma designs in code. Use when the task asks to build screens or components based on Figma files, translating layout, typography, spacing, colors, variants, and motion into the project’s frontend.
 - `frontend-code` — Implement and adjust frontend code following project UI conventions.

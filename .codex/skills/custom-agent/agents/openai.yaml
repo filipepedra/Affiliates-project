@@ -1,0 +1,4 @@
+interface:
+  display_name: "Custom Agent"
+  short_description: "Create and install Codex custom agent roles and validate their config."
+  default_prompt: "Use this skill to collect the required role inputs, write the role config, install it into the chosen Codex config, validate the result, and share a spawn_agent example."
