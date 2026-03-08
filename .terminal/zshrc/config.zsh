@@ -33,3 +33,5 @@ c() {
 }
 
 alias y='yazi'
+alias g='gemini --yolo'
+alias cl='claude --dangerously-skip-permissions'

@@ -52,7 +52,7 @@
 ## Configs
 
 - [`starship/starship.toml`](starship/starship.toml): configures the shell prompt shown by Starship, including symbols and enabled/disabled modules.
-- [`zshrc/config.zsh`](zshrc/config.zsh): stores the reusable shell snippet for the Codex wrapper and the `y` alias.
+- [`zshrc/config.zsh`](zshrc/config.zsh): stores the reusable shell snippet for the Codex wrapper plus the `y`, `g`, and `cl` aliases.
 - [`yazi/yazi.toml`](yazi/yazi.toml): defines Yazi behavior such as layout ratio, hidden files, and the default opener.
 - [`yazi/keymap.toml`](yazi/keymap.toml): adds custom Yazi keybindings, including opening LazyGit from inside Yazi.
 - [`lazygit/config.yml`](lazygit/config.yml): customizes LazyGit editor behavior and adds a command to open Yazi from the files view.
@@ -77,13 +77,15 @@ The [`zshrc/config.zsh`](zshrc/config.zsh) snippet defines a `c()` shell functio
 - If approval or sandbox flags are explicitly passed, the wrapper respects them and forwards the command as-is.
 - These defaults intentionally disable approval prompts and grant full filesystem access, so review the wrapper before sourcing it on a machine where that is not appropriate.
 
-### Yazi
+### Other Shell aliases
 
 The same [`zshrc/config.zsh`](zshrc/config.zsh) snippet also defines:
 
 - `y` -> `yazi`
+- `g` -> `gemini --yolo`
+- `cl` -> `claude --dangerously-skip-permissions`
 
-This gives a short shell alias for opening the Yazi file manager.
+These provide short shell aliases for the local terminal tools.
 
 ## Keybinds
 
