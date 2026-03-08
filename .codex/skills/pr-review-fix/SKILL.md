@@ -18,7 +18,7 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
 ## Instructions
 
 1. Collect comments grouped by reviewer:
-   - Always infer PR from current branch with `gh pr view`.
+   - Resolve the PR from the current branch using `gh pr list --repo <repo> --head <branch>` when possible; use `gh pr view --repo <repo>` only as the detached-HEAD fallback.
    - Run `python3 .codex/skills/pr-review-fix/scripts/fetch_pr_review_comments.py --format json`.
    - Include inline review comments, top-level review comments marked with `Code Review`, and PR timeline issue comments whose body contains a `Code Review` section.
    - Treat all inline comments from the same `pull_request_review_id` as a single review event.

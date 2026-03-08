@@ -14,6 +14,7 @@ from typing import Any
 
 
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]+$")
 
 
 def run_gh_json(args: list[str]) -> Any:
@@ -111,6 +112,10 @@ def get_current_branch() -> str:
     branch = (result.stdout or "").strip()
     if not branch or branch == "HEAD":
         raise RuntimeError(DETACHED_HEAD_ERROR)
+    if branch.startswith("-") or not BRANCH_PATTERN.fullmatch(branch):
+        raise RuntimeError(
+            f"Invalid branch format: {branch!r}. Branch names must be safe CLI values."
+        )
     return branch
 
 
@@ -228,14 +233,86 @@ def extract_code_review_section(body: str) -> str | None:
     return None
 
 
-def is_code_review_heading(body: str) -> bool:
-    return extract_code_review_section(body) is not None
-
-
 def is_bot_user(user: dict[str, Any]) -> bool:
     login = user.get("login")
     user_type = user.get("type")
     return bool(user_type == "Bot" or (isinstance(login, str) and login.endswith("[bot]")))
+
+
+def format_comment_entry(comment: dict[str, Any]) -> str:
+    path = comment.get("path") or "unknown-path"
+    line = comment.get("line")
+    line_text = f":{line}" if line is not None else ""
+    body = (comment.get("body") or "").strip() or "(empty)"
+    return f"[{path}{line_text}]\n{body}"
+
+
+def merge_review_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    merged_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+
+    for event in sorted(
+        events,
+        key=lambda item: (
+            item.get("created_at_dt") or datetime.min.replace(tzinfo=timezone.utc),
+            item.get("id") or 0,
+        ),
+    ):
+        source = event.get("source")
+        review_group_key = (
+            f"review:{event.get('id')}"
+            if source in {"review", "review_comment"} and event.get("id") is not None
+            else f"{source}:{event.get('id')}"
+        )
+        key = (event["reviewer"].lower(), review_group_key)
+        existing = merged_by_key.get(key)
+        if existing is None:
+            merged_by_key[key] = {
+                **event,
+                "comments": list(event.get("comments") or []),
+            }
+            continue
+
+        existing_comments = existing.get("comments") or []
+        combined_comments = existing_comments + list(event.get("comments") or [])
+        deduped_comments: list[dict[str, Any]] = []
+        seen_comment_keys: set[tuple[Any, Any, Any]] = set()
+        for comment in combined_comments:
+            comment_key = (
+                comment.get("id"),
+                comment.get("url"),
+                comment.get("created_at"),
+            )
+            if comment_key in seen_comment_keys:
+                continue
+            seen_comment_keys.add(comment_key)
+            deduped_comments.append(comment)
+
+        event_dt = event.get("created_at_dt")
+        existing_dt = existing.get("created_at_dt")
+        if event_dt is not None and (
+            existing_dt is None
+            or (event_dt, event.get("id") or 0) > (existing_dt, existing.get("id") or 0)
+        ):
+            existing["created_at_dt"] = event_dt
+            existing["created_at"] = event.get("created_at")
+            existing["url"] = event.get("url") or existing.get("url")
+            existing["path"] = event.get("path") or existing.get("path")
+            existing["line"] = event.get("line") or existing.get("line")
+            existing["side"] = event.get("side") or existing.get("side")
+            existing["commit_id"] = event.get("commit_id") or existing.get("commit_id")
+
+        body_parts = [
+            part.strip()
+            for part in [existing.get("body") or "", event.get("body") or ""]
+            if part and part.strip()
+        ]
+        existing["body"] = "\n\n".join(dict.fromkeys(body_parts))
+        existing["comments"] = deduped_comments
+        if source == "review":
+            existing["source"] = "review"
+            existing["review_state"] = event.get("review_state") or existing.get("review_state")
+
+    return list(merged_by_key.values())
 
 
 def build_review_events(
@@ -245,6 +322,7 @@ def build_review_events(
     reviewer_filter: set[str],
     exclude_bots: bool,
 ) -> list[dict[str, Any]]:
+    normalized_reviewer_filter = {reviewer.lower() for reviewer in reviewer_filter}
     grouped_inline_reviews: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     standalone_events: list[dict[str, Any]] = []
 
@@ -255,7 +333,7 @@ def build_review_events(
             continue
         if exclude_bots and is_bot_user(user):
             continue
-        if reviewer_filter and login not in reviewer_filter:
+        if normalized_reviewer_filter and login.lower() not in normalized_reviewer_filter:
             continue
 
         review_id = comment.get("pull_request_review_id")
@@ -352,7 +430,7 @@ def build_review_events(
             continue
         if exclude_bots and is_bot_user(user):
             continue
-        if reviewer_filter and login not in reviewer_filter:
+        if normalized_reviewer_filter and login.lower() not in normalized_reviewer_filter:
             continue
         body = extract_code_review_section(review.get("body") or "")
         if not body:
@@ -395,7 +473,7 @@ def build_review_events(
             continue
         if exclude_bots and is_bot_user(user):
             continue
-        if reviewer_filter and login not in reviewer_filter:
+        if normalized_reviewer_filter and login.lower() not in normalized_reviewer_filter:
             continue
         body = extract_code_review_section(issue_comment.get("body") or "")
         if not body:
@@ -433,17 +511,14 @@ def build_review_events(
     return standalone_events + review_events
 
 
-def format_comment_entry(comment: dict[str, Any]) -> str:
-    path = comment.get("path") or "unknown-path"
-    line = comment.get("line")
-    line_text = f":{line}" if line is not None else ""
-    body = (comment.get("body") or "").strip() or "(empty)"
-    return f"[{path}{line_text}]\n{body}"
-
-
 def filter_recent_unique_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     dated_events = [event for event in events if event.get("created_at_dt") is not None]
     if not dated_events:
+        if events:
+            print(
+                "Warning: review events were found but none had parseable timestamps; excluding them from the recent-event window.",
+                file=sys.stderr,
+            )
         return []
 
     latest_event = max(
@@ -461,7 +536,7 @@ def filter_recent_unique_events(events: list[dict[str, Any]]) -> list[dict[str, 
     ]
 
     latest_by_reviewer: dict[str, dict[str, Any]] = {}
-    for event in recent_events:
+    for event in merge_review_events(recent_events):
         reviewer = event["reviewer"]
         current = latest_by_reviewer.get(reviewer)
         if current is None or (
@@ -596,7 +671,7 @@ def main() -> int:
             comments,
             reviews,
             issue_comments,
-            reviewer_filter=set(args.reviewer),
+            reviewer_filter={reviewer.lower() for reviewer in args.reviewer},
             exclude_bots=args.exclude_bots,
         )
 

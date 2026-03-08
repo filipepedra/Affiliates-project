@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 from unittest import mock
 import unittest
 from pathlib import Path
@@ -18,6 +19,34 @@ SPEC.loader.exec_module(MODULE)
 
 
 class FetchPrReviewCommentsTests(unittest.TestCase):
+    def test_run_gh_json_reports_missing_gh_cleanly(self) -> None:
+        with mock.patch.object(
+            MODULE.subprocess,
+            "run",
+            side_effect=FileNotFoundError("gh not found"),
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "GitHub CLI \\(`gh`\\) is not installed",
+            ):
+                MODULE.run_gh_json(["api", "repos/example/repo/pulls/1/comments"])
+
+    def test_run_gh_json_reports_called_process_error(self) -> None:
+        with mock.patch.object(
+            MODULE.subprocess,
+            "run",
+            side_effect=subprocess.CalledProcessError(
+                1,
+                ["gh", "api"],
+                stderr="boom",
+            ),
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "Failed command: gh api",
+            ):
+                MODULE.run_gh_json(["api"])
+
     def test_run_gh_json_merges_paginated_json_arrays(self) -> None:
         stdout = json.dumps([{"id": 1}]) + "\n" + json.dumps([{"id": 2}])
         completed = mock.Mock(stdout=stdout)
@@ -73,6 +102,34 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
         self.assertEqual(grouped[0]["comments"][0]["source"], "issue_comment")
         self.assertTrue(grouped[0]["comments"][0]["body"].startswith("## Code Review"))
 
+    def test_build_review_events_includes_standalone_review_comments(self) -> None:
+        events = MODULE.build_review_events(
+            comments=[
+                {
+                    "id": 4,
+                    "user": {"login": "reviewer", "type": "User"},
+                    "html_url": "https://github.com/example/repo/pull/1#discussion_r4",
+                    "path": "file.py",
+                    "line": 22,
+                    "side": "RIGHT",
+                    "commit_id": "abc",
+                    "body": "Standalone comment",
+                    "created_at": "2026-03-07T21:01:00Z",
+                }
+            ],
+            reviews=[],
+            issue_comments=[],
+            reviewer_filter=set(),
+            exclude_bots=False,
+        )
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["source"], "review_comment")
+        self.assertEqual(
+            MODULE.format_comment_entry(events[0]["comments"][0]),
+            "[file.py:22]\nStandalone comment",
+        )
+
     def test_build_review_events_respects_reviewer_filter_and_exclude_bots(self) -> None:
         comments = [
             {
@@ -121,12 +178,34 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
         self.assertEqual(events[0]["reviewer"], "reviewer")
         self.assertEqual(events[0]["source"], "review")
 
-    def test_filter_recent_unique_events_keeps_latest_per_reviewer(self) -> None:
+    def test_build_review_events_matches_reviewer_filter_case_insensitively(self) -> None:
+        events = MODULE.build_review_events(
+            comments=[],
+            reviews=[
+                {
+                    "id": 2,
+                    "user": {"login": "octocat", "type": "User"},
+                    "html_url": "https://github.com/example/repo/pull/1#pullrequestreview-2",
+                    "body": "## Code Review\n\nReview body",
+                    "submitted_at": "2026-03-07T21:05:00Z",
+                    "commit_id": "def",
+                    "state": "COMMENTED",
+                }
+            ],
+            issue_comments=[],
+            reviewer_filter={"octocat".upper()},
+            exclude_bots=False,
+        )
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["reviewer"], "octocat")
+
+    def test_filter_recent_unique_events_keeps_latest_per_reviewer_and_excludes_old_events(self) -> None:
         events = [
             {
                 "id": 1,
                 "reviewer": "alice",
-                "created_at_dt": MODULE.parse_github_datetime("2026-03-07T21:00:00Z"),
+                "created_at_dt": MODULE.parse_github_datetime("2026-03-07T20:55:00Z"),
             },
             {
                 "id": 2,
@@ -144,13 +223,62 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
 
         self.assertEqual([event["id"] for event in filtered], [2, 3])
 
-    def test_filter_recent_unique_events_returns_empty_when_all_events_are_undated(self) -> None:
-        self.assertEqual(
-            MODULE.filter_recent_unique_events(
-                [{"id": 1, "reviewer": "alice", "created_at_dt": None}]
-            ),
-            [],
+    def test_filter_recent_unique_events_merges_same_review_before_reviewer_dedup(self) -> None:
+        timestamp_a = MODULE.parse_github_datetime("2026-03-08T00:35:00Z")
+        timestamp_b = MODULE.parse_github_datetime("2026-03-08T00:36:00Z")
+        filtered = MODULE.filter_recent_unique_events(
+            [
+                {
+                    "id": 10,
+                    "reviewer": "claude[bot]",
+                    "source": "review_comment",
+                    "created_at_dt": timestamp_a,
+                    "created_at": "2026-03-08T00:35:00Z",
+                    "body": "[file.py:10]\nInline finding",
+                    "comments": [
+                        {
+                            "id": 100,
+                            "url": "inline",
+                            "path": "file.py",
+                            "line": 10,
+                            "body": "Inline finding",
+                            "created_at": "2026-03-08T00:35:00Z",
+                        }
+                    ],
+                },
+                {
+                    "id": 10,
+                    "reviewer": "claude[bot]",
+                    "source": "review",
+                    "created_at_dt": timestamp_b,
+                    "created_at": "2026-03-08T00:36:00Z",
+                    "body": "## Code Review\n\nTop-level finding",
+                    "comments": [
+                        {
+                            "id": 10,
+                            "url": "review",
+                            "body": "## Code Review\n\nTop-level finding",
+                            "created_at": "2026-03-08T00:36:00Z",
+                        }
+                    ],
+                },
+            ]
         )
+
+        self.assertEqual(len(filtered), 1)
+        self.assertEqual(filtered[0]["source"], "review")
+        self.assertEqual(len(filtered[0]["comments"]), 2)
+        self.assertIn("Inline finding", filtered[0]["body"])
+        self.assertIn("Top-level finding", filtered[0]["body"])
+
+    def test_filter_recent_unique_events_returns_empty_when_all_events_are_undated(self) -> None:
+        with mock.patch.object(MODULE.sys, "stderr"):
+            self.assertEqual(
+                MODULE.filter_recent_unique_events(
+                    [{"id": 1, "reviewer": "alice", "created_at_dt": None}]
+                ),
+                [],
+            )
 
     def test_filter_recent_unique_events_uses_id_as_tiebreaker(self) -> None:
         timestamp = MODULE.parse_github_datetime("2026-03-07T21:10:00Z")
@@ -175,6 +303,46 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
                 "Git is not installed or not available on PATH.",
             ):
                 MODULE.get_current_branch()
+
+    def test_get_current_branch_rejects_unsafe_branch_names(self) -> None:
+        completed = mock.Mock(stdout="--json\n")
+        with mock.patch.object(MODULE.subprocess, "run", return_value=completed):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "Invalid branch format",
+            ):
+                MODULE.get_current_branch()
+
+    def test_get_pr_number_uses_detached_head_fallback(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "get_current_branch",
+            side_effect=RuntimeError(MODULE.DETACHED_HEAD_ERROR),
+        ), mock.patch.object(
+            MODULE,
+            "run_gh_json",
+            return_value={"number": 42},
+        ) as run_gh_json:
+            self.assertEqual(MODULE.get_pr_number(None, repo="owner/repo"), 42)
+            run_gh_json.assert_called_once_with(
+                ["pr", "view", "--repo", "owner/repo", "--json", "number"]
+            )
+
+    def test_get_pr_number_raises_explicit_error_when_detached_head_fallback_fails(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "get_current_branch",
+            side_effect=RuntimeError(MODULE.DETACHED_HEAD_ERROR),
+        ), mock.patch.object(
+            MODULE,
+            "run_gh_json",
+            side_effect=RuntimeError("boom"),
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "Current branch is detached, and GitHub CLI could not infer the PR",
+            ):
+                MODULE.get_pr_number(None, repo="owner/repo")
 
     def test_get_repo_rejects_invalid_repo_format(self) -> None:
         with self.assertRaisesRegex(
