@@ -1,35 +1,26 @@
-# Codex
+# Agents
 
 ## Intro
-The `.codex` folder contains Codex configuration files.
+The `.agents` folder contains repository-local agent assets for Teller.
+Use it as the entrypoint for local skills, disabled skills, and saved plans.
 
 ## Root files
-- `config/config.toml`: top-level Codex configuration (agent defaults, feature flags and MCPs).
+- `plans/`: saved implementation plans and working notes.
 - `skills/`: folder with Teller custom skills.
 - `skills-disabled/`: disabled skills kept out of Codex discovery.
-- `.codex/karabiner/codex-macros.json`: macro pack to facilitate switching between GPT models.
+- `.codex/config/config.toml`: top-level Codex configuration (agent defaults, feature flags and MCPs).
 
 ## How to configure Codex on your computer
-1. Copy `.codex/config/config.toml` to `~/codex/config.toml`.
-2. Update the directory paths in `~/codex/config.toml`.
+1. Copy `.codex/config/config.toml` to `~/.codex/config.toml`.
+2. Update the directory paths in `~/.codex/config.toml`.
 3. Restart Codex.
-
-Optional: macOS notifications (helps with agent management)
-1. Install `terminal-notifier` (`brew install terminal-notifier`).
-2. Enable notifications for `terminal-notifier` in macOS settings (add it to Allowed Apps if Do Not Disturb is enabled).
-
-## Karabiner macro installation
-1. Download and install Karabiner Elements.
-2. Place `.codex/karabiner/complex_modifications/codex-macros.json` into `~/.config/karabiner/assets/complex_modifications`.
-3. Open Karabiner and select **Complex Modifications** → **Add rule**.
-4. Under **Codex Macros (Warp only)** click **Enable All**.
 
 ## How to use skills
 Press `$`, type the skill name, and press Enter.
 
 ## How to disable skills (persistent)
 Codex reloads skills on startup, so disabling in the UI is session-only. To disable a skill permanently:
-1. Move it from `.codex/skills/` to `.codex/skills-disabled/`.
+1. Move it from `skills/` to `skills-disabled/`.
 2. Restart Codex.
 
 ### Skill list
@@ -55,18 +46,10 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `rebase-main` — Rebase the current branch onto latest `main` with safe push confirmation.
 - `security-check` — Codebase security check.
 - `vercel-cli` — Deploy, manage, and develop projects on Vercel from the command line.
-- `worktree-create` — Create a new git worktree from origin/main and prepare its environment. Trigger when the user asks to create a new worktree.
-- `worktree-list` — List git worktrees and print them as a numbered list. Trigger when the user asks to list worktrees.
+- `worktree-create` — Create a new git worktree from a chosen base branch and prepare its environment. Trigger when the user asks to create a new worktree.
+- `worktree-list` — List git worktrees exactly as `git worktree list` prints them. Trigger when the user asks to list worktrees.
 - `worktree-remove` — Remove a git worktree and delete its local branch. Trigger when the user asks to remove/delete a worktree and its branch.
-
-## How to use Karabiner macros
-Just press the shortcuts listed below.
-
-### Macro list
-- ⌘⇧1 → gpt-5.1-codex-mini-medium
-- ⌘⇧2 → gpt-5.2-medium
-- ⌘⇧3 → gpt-5.2-high
-- ⌘⇧4 → gpt-5.2-extra-high
 
 ## Maintenance tips
 - Revisit this README whenever files are added or repurposed so future agents can find the right entry point quickly.
+- Keep this file aligned with repo-local skill moves and lifecycle changes; `.agents/README.md` is now the discoverability document for repo-local skills.

@@ -153,7 +153,7 @@ Do not add anything else under `[agents.<role_name>]`.
 
 ```bash
 # 1) Write role config file (required fields only; default behavior)
-.codex/skills/custom-agent/scripts/write_role_config.sh \
+.agents/skills/custom-agent/scripts/write_role_config.sh \
   --output ~/.codex/agents/researcher.toml \
   --role-name researcher \
   --model gpt-5.3-codex \
@@ -161,7 +161,7 @@ Do not add anything else under `[agents.<role_name>]`.
   --developer-instructions "Research code and docs only; no edits; return file:line evidence."
 
 # 1b) Optional controls (only when explicitly requested)
-.codex/skills/custom-agent/scripts/write_role_config.sh \
+.agents/skills/custom-agent/scripts/write_role_config.sh \
   --output ~/.codex/agents/researcher.toml \
   --role-name researcher \
   --model gpt-5.3-codex \
@@ -173,20 +173,20 @@ Do not add anything else under `[agents.<role_name>]`.
   --web-search disabled
 
 # 2) Register role in ~/.codex/config.toml
-.codex/skills/custom-agent/scripts/install_role.sh \
+.agents/skills/custom-agent/scripts/install_role.sh \
   --role-name researcher \
   --description "Read-only codebase research specialist" \
   --role-config-file ~/.codex/agents/researcher.toml
 
 # 2b) Intentionally update an existing role definition
-.codex/skills/custom-agent/scripts/install_role.sh \
+.agents/skills/custom-agent/scripts/install_role.sh \
   --role-name researcher \
   --description "Updated role description" \
   --role-config-file ~/.codex/agents/researcher.toml \
   --update-existing
 
 # 3) Validate role config and declaration keys
-.codex/skills/custom-agent/scripts/validate_role.sh \
+.agents/skills/custom-agent/scripts/validate_role.sh \
   --role-name researcher \
   --config ~/.codex/config.toml \
   --role-config ~/.codex/agents/researcher.toml \
