@@ -1,0 +1,7 @@
+interface:
+  display_name: "Subagent PR Review Fix"
+  short_description: "Run the PR review fix workflow in a separate subagent thread."
+  default_prompt: >
+    Use $subagent-pr-review-fix to resolve the current PR, delegate the full
+    pr-review-fix workflow to one default subagent, wait for completion, and
+    return the consolidated final report with status and blockers.
