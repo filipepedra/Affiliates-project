@@ -314,12 +314,12 @@ def wait_for_actions_success(
             run
             for run in relevant_runs
             if (run.get("status") or "").lower() == "completed"
-            and (run.get("conclusion") or "").lower() != "success"
+            and (run.get("conclusion") or "").lower() not in {"success", "skipped"}
         ]
 
         if failed_runs:
             raise RuntimeError(
-                "GitHub Actions checks did not all succeed for "
+                "GitHub Actions checks did not all succeed or skip for "
                 f"PR #{pr_number}: {describe_runs(failed_runs)}"
             )
 

@@ -524,6 +524,32 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
             )
             fetch_runs.assert_called_once_with("owner/repo", "abc123")
 
+    def test_wait_for_actions_success_returns_when_run_is_skipped(self) -> None:
+        with mock.patch.object(
+            MODULE,
+            "fetch_pr",
+            return_value={"head": {"sha": "abc123"}},
+        ), mock.patch.object(
+            MODULE,
+            "fetch_workflow_runs",
+            return_value=[
+                {
+                    "name": "Claude Code",
+                    "run_number": 17,
+                    "status": "completed",
+                    "conclusion": "skipped",
+                    "pull_requests": [{"number": 42}],
+                }
+            ],
+        ) as fetch_runs:
+            MODULE.wait_for_actions_success(
+                "owner/repo",
+                42,
+                timeout_seconds=30,
+                poll_interval_seconds=1,
+            )
+            fetch_runs.assert_called_once_with("owner/repo", "abc123")
+
     def test_wait_for_actions_success_waits_until_run_completes(self) -> None:
         workflow_runs_responses = [
             [
@@ -587,7 +613,7 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(
                 RuntimeError,
-                "did not all succeed",
+                "did not all succeed or skip",
             ):
                 MODULE.wait_for_actions_success(
                     "owner/repo",
