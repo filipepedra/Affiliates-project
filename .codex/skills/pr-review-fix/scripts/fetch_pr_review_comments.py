@@ -16,6 +16,7 @@ from typing import Any
 
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]+$")
+GITHUB_SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$", flags=re.IGNORECASE)
 
 
 def run_gh_json(args: list[str]) -> Any:
@@ -240,18 +241,25 @@ def fetch_workflow_runs(repo: str, head_sha: str) -> list[dict[str, Any]]:
     payload = run_gh_json(
         [
             "api",
+            "--paginate",
             f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page=100",
         ]
     )
-    if not isinstance(payload, dict):
-        raise RuntimeError(
-            "GitHub API returned unexpected payload for workflow runs."
-        )
-    runs = payload.get("workflow_runs")
-    if not isinstance(runs, list):
-        raise RuntimeError(
-            "GitHub API returned unexpected workflow_runs payload format."
-        )
+    payloads = payload if isinstance(payload, list) else [payload]
+    runs: list[dict[str, Any]] = []
+
+    for page in payloads:
+        if not isinstance(page, dict):
+            raise RuntimeError(
+                "GitHub API returned unexpected payload for workflow runs."
+            )
+        page_runs = page.get("workflow_runs")
+        if not isinstance(page_runs, list):
+            raise RuntimeError(
+                "GitHub API returned unexpected workflow_runs payload format."
+            )
+        runs.extend(page_runs)
+
     return runs
 
 
@@ -280,22 +288,30 @@ def wait_for_actions_success(
     if poll_interval_seconds <= 0:
         raise RuntimeError("Checks poll interval must be greater than zero seconds.")
 
+    pr = fetch_pr(repo, pr_number)
+    head = pr.get("head") or {}
+    head_sha = head.get("sha")
+    if not isinstance(head_sha, str):
+        raise RuntimeError(
+            f"Pull request #{pr_number} in {repo} has no valid head SHA."
+        )
+    head_sha = head_sha.strip()
+    if not head_sha:
+        raise RuntimeError(
+            f"Pull request #{pr_number} in {repo} has no valid head SHA."
+        )
+    if not GITHUB_SHA_PATTERN.fullmatch(head_sha):
+        raise RuntimeError(
+            f"Pull request #{pr_number} in {repo} returned an invalid head SHA format."
+        )
+
     deadline = time.monotonic() + timeout_seconds
     while True:
-        pr = fetch_pr(repo, pr_number)
-        head = pr.get("head") or {}
-        head_sha = head.get("sha")
-        if not isinstance(head_sha, str) or not head_sha.strip():
-            raise RuntimeError(
-                f"Pull request #{pr_number} in {repo} has no valid head SHA."
-            )
-
         runs = fetch_workflow_runs(repo, head_sha)
         relevant_runs = [
             run
             for run in runs
-            if not run.get("pull_requests")
-            or any(
+            if any(
                 (pr_ref or {}).get("number") == pr_number
                 for pr_ref in run.get("pull_requests", [])
             )
@@ -307,15 +323,16 @@ def wait_for_actions_success(
             )
             return
 
-        non_completed_runs = [
-            run for run in relevant_runs if (run.get("status") or "").lower() != "completed"
-        ]
-        failed_runs = [
-            run
-            for run in relevant_runs
-            if (run.get("status") or "").lower() == "completed"
-            and (run.get("conclusion") or "").lower() not in {"success", "skipped"}
-        ]
+        non_completed_runs = []
+        failed_runs = []
+        for run in relevant_runs:
+            status = (run.get("status") or "").lower()
+            if status == "completed":
+                conclusion = (run.get("conclusion") or "").lower()
+                if conclusion not in {"success", "skipped"}:
+                    failed_runs.append(run)
+            else:
+                non_completed_runs.append(run)
 
         if failed_runs:
             raise RuntimeError(
@@ -345,6 +362,10 @@ CODE_REVIEW_HEADING_PATTERN = re.compile(
     r"^\s*(?:#{1,6}\s*)?code\s+review\b",
     flags=re.IGNORECASE,
 )
+CODE_REVIEW_HTML_HEADING_PATTERN = re.compile(
+    r"^\s*<h[1-6][^>]*>\s*code\s+review\b.*?</h[1-6]>\s*$",
+    flags=re.IGNORECASE,
+)
 
 
 def extract_code_review_section(body: str) -> str | None:
@@ -354,7 +375,9 @@ def extract_code_review_section(body: str) -> str | None:
 
     lines = normalized_body.splitlines()
     for index, line in enumerate(lines):
-        if CODE_REVIEW_HEADING_PATTERN.match(line):
+        if CODE_REVIEW_HEADING_PATTERN.match(line) or CODE_REVIEW_HTML_HEADING_PATTERN.match(
+            line
+        ):
             return "\n".join(lines[index:]).strip()
     return None
 
