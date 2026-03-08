@@ -1,0 +1,4 @@
+interface:
+  display_name: "Figma"
+  short_description: "Implement UI from Figma designs in code."
+  default_prompt: "Use this skill to inspect the target Figma design and translate its layout, styling, and behavior into the codebase."

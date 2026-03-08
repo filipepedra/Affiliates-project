@@ -1,0 +1,4 @@
+interface:
+  display_name: "Doc Create"
+  short_description: "Create Markdown documentation files under docs/ for this repository."
+  default_prompt: "Use this skill to create or update repository documentation in the correct docs location based on the requested context."

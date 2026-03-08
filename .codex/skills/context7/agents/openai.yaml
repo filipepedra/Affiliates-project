@@ -1,0 +1,4 @@
+interface:
+  display_name: "Context7"
+  short_description: "Retrieve up-to-date documentation for libraries, frameworks, and components via Context7."
+  default_prompt: "Use this skill to look up current documentation in Context7 and extract the relevant guidance for the task."
