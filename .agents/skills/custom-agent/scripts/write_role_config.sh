@@ -41,6 +41,8 @@ web_search=""
 mcp_clear="false"
 mcp_enable_csv=""
 mcp_disable_csv=""
+mcp_enable_json='[]'
+mcp_disable_json='[]'
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -169,23 +171,13 @@ if [[ "$mcp_clear" == "true" ]]; then
 fi
 
 if [[ -n "$mcp_enable_csv" ]]; then
-  IFS=',' read -r -a mcp_enable_arr <<< "$mcp_enable_csv"
-  for name in "${mcp_enable_arr[@]}"; do
-    trimmed="$(printf '%s' "$name" | xargs)"
-    if [[ -n "$trimmed" ]]; then
-      expr+=" | .mcp_servers[\"$trimmed\"].enabled = true"
-    fi
-  done
+  mcp_enable_json="$(printf '%s' "$mcp_enable_csv" | jq -Rc 'split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))')"
+  expr+=$' | reduce ($MCP_ENABLE_JSON | fromjson)[] as $name (. ; .mcp_servers[$name].enabled = true)'
 fi
 
 if [[ -n "$mcp_disable_csv" ]]; then
-  IFS=',' read -r -a mcp_disable_arr <<< "$mcp_disable_csv"
-  for name in "${mcp_disable_arr[@]}"; do
-    trimmed="$(printf '%s' "$name" | xargs)"
-    if [[ -n "$trimmed" ]]; then
-      expr+=" | .mcp_servers[\"$trimmed\"].enabled = false"
-    fi
-  done
+  mcp_disable_json="$(printf '%s' "$mcp_disable_csv" | jq -Rc 'split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))')"
+  expr+=$' | reduce ($MCP_DISABLE_JSON | fromjson)[] as $name (. ; .mcp_servers[$name].enabled = false)'
 fi
 
 tomlq -n -t \
@@ -196,6 +188,8 @@ tomlq -n -t \
   --arg NETWORK_ACCESS "$network_access" \
   --arg WRITABLE_ROOTS_JSON "$writable_roots_json" \
   --arg WEB_SEARCH "$web_search" \
+  --arg MCP_ENABLE_JSON "$mcp_enable_json" \
+  --arg MCP_DISABLE_JSON "$mcp_disable_json" \
   "$expr" > "$output_path"
 
 echo "Wrote role config to $output_path"

@@ -19,7 +19,7 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
 
 1. Collect comments grouped by reviewer:
    - Resolve the PR from the current branch using `gh pr list --repo <repo> --head <branch>` when possible; use `gh pr view --repo <repo>` only as the detached-HEAD fallback.
-   - Run `python3 .codex/skills/pr-review-fix/scripts/fetch_pr_review_comments.py --format json`.
+   - Run `python3 .agents/skills/pr-review-fix/scripts/fetch_pr_review_comments.py --format json`.
    - The script now performs GitHub Actions polling before fetching comments:
      - It waits until all workflow runs associated with this PR for the head SHA are `completed`.
      - When GitHub omits the PR linkage on a run, it also considers PR-related workflow events on the same head branch as a fallback match.
