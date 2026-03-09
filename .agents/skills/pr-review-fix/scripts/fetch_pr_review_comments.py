@@ -849,8 +849,8 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=DEFAULT_CHECKS_TIMEOUT_SECONDS,
         help=(
-            "Maximum seconds to wait for GitHub Actions checks to complete successfully "
-            "(default: 960)."
+            f"Maximum seconds to wait for GitHub Actions checks to complete successfully "
+            f"(default: {DEFAULT_CHECKS_TIMEOUT_SECONDS})."
         ),
     )
     return parser.parse_args()

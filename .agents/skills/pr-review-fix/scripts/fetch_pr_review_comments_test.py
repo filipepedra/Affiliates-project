@@ -23,7 +23,9 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
         with mock.patch.object(MODULE.sys, "argv", ["fetch_pr_review_comments.py"]):
             args = MODULE.parse_args()
 
-        self.assertEqual(args.checks_timeout_seconds, 16 * 60)
+        self.assertEqual(
+            args.checks_timeout_seconds, MODULE.DEFAULT_CHECKS_TIMEOUT_SECONDS
+        )
 
     def test_run_gh_json_reports_missing_gh_cleanly(self) -> None:
         with mock.patch.object(
