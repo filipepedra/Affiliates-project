@@ -48,6 +48,6 @@ Remove the worktree, delete its local branch, and close any `cmux` workspace who
 ## Output Rules
 
 - Print the script output verbatim.
-- Then report whether a `cmux` workspace named `<NAME>` was found and removed, using one of these formats:
+- Then report whether a `cmux` workspace named `<NAME>` was found and removed immediately on the next line (no blank line in between), using one of these formats:
 - `Cmux workspace '<NAME>' closed (<workspace-ref>)`
 - `No cmux workspace named '<NAME>' found`
