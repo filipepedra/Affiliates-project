@@ -58,13 +58,8 @@ Do the correct procedure to merge a GitHub pull request from the current branch 
   - If result is `UNKNOWN`, wait 5 seconds and retry.
 - If result is not `MERGEABLE` after all retries, stop execution and report current status.
 
-6. Merge PR using `--merge`.
-- `gh pr merge <pr-number> --merge`
-
-7. Delete remote PR head branch.
-- Use the PR head branch captured in step 4 (`headRefName`).
-- Run:
-  - `git push origin --delete "<head-branch>"`
+6. Merge PR using `--merge` and delete the branch only after merge succeeds.
+- `gh pr merge <pr-number> --merge --delete-branch`
 
 ## Output Rules
 
