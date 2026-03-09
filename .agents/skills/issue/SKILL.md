@@ -23,13 +23,17 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 - Infer `Area` from the issue title/body and user context. If it is unclear, use `Dev` as default.
 - Default internal engineering work to `Dev`, including changes to skills, commands, workflows, PR tooling, automation, `plan-execute`, `pr-review-fix`, or subagent orchestration. Use `Teller agent` only for work on the Teller agent product/domain itself, not for internal development tooling.
 - Support an optional `assign` parameter for create/edit flows. Default it to empty when the user does not provide it.
+- Support an optional `milestone` parameter for create/edit flows. Default it to empty when the user does not provide it.
 - When creating an issue and `assign` is omitted, ask whether the user wants the issue assigned to them using this exact question: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?` Prefer `request_user_input` when available.
 - If the user answers yes, read `GITHUB_USER` from `.env` and use that value as the assignee. If `GITHUB_USER` is missing or empty, ask the user for the GitHub username before proceeding.
+- When creating an issue and `milestone` is omitted, ask whether the user wants to set a milestone using this exact question: `Do you want me to add a milestone to this issue?` Prefer `request_user_input` when available.
+- If the user answers yes, list available milestones and ask which one to use.
+- For milestone listing, use `gh api repos/<owner>/<repo>/milestones --paginate --jq '.[].title'`. If it fails, ask for the milestone title manually.
 
 To check labels/milestones before editing or creating issue:
 ```bash
 gh label list --json name | jq -r '.[].name'
-gh milestone list --json title | jq -r '.[].title'
+gh api repos/<owner>/<repo>/milestones --paginate --jq '.[].title'
 ```
 
 Example for safe auto-label selection when label is omitted:
@@ -72,6 +76,8 @@ gh issue view <number> --json body --template "{{.body}}"
 - Always create in the "Teller" Project, set status to "Backlog", and fill `Area`.
 - When `assign` is omitted on create, ask this exact question before defaulting to no assignee: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?`
 - If the answer is yes, resolve the username from `GITHUB_USER` in `.env`.
+- When `milestone` is omitted on create, ask this exact question before defaulting to no milestone: `Do you want me to add a milestone to this issue?`
+- If the answer is yes, resolve/select a valid milestone title before creating the issue.
 
 #### Commands
 
@@ -85,38 +91,51 @@ ASSIGN_VALUE="${ASSIGN_VALUE:-}"
 # If the answer is yes, load GITHUB_USER from .env:
 # ASSIGN_VALUE=$(grep -E '^GITHUB_USER=' .env | tail -n1 | cut -d= -f2-)
 
+# 2. Resolve optional milestone
+MILESTONE_VALUE="${MILESTONE_VALUE:-}"
+# If MILESTONE_VALUE is empty, ask exactly:
+# "Do you want me to add a milestone to this issue?"
+# If the answer is yes, list milestones and ask the user to pick one.
+# gh api repos/<owner>/<repo>/milestones --paginate --jq '.[].title'
+# If listing fails, ask for the milestone title directly.
+
 ASSIGNEE_ARGS=()
 if [ -n "$ASSIGN_VALUE" ]; then
   ASSIGNEE_ARGS=(--assignee "$ASSIGN_VALUE")
 fi
 
-# 2. Create the issue and capture the URL
-ISSUE_URL=$(gh issue create --title "<title>" --label "<label1>" --label "<label2>" --milestone "<milestone>" --project "Teller" --body "(auto)" "${ASSIGNEE_ARGS[@]}")
+MILESTONE_ARGS=()
+if [ -n "$MILESTONE_VALUE" ]; then
+  MILESTONE_ARGS=(--milestone "$MILESTONE_VALUE")
+fi
 
-# 3. Resolve project + item
+# 3. Create the issue and capture the URL
+ISSUE_URL=$(gh issue create --title "<title>" --label "<label1>" --label "<label2>" --project "Teller" --body "(auto)" "${MILESTONE_ARGS[@]}" "${ASSIGNEE_ARGS[@]}")
+
+# 4. Resolve project + item
 PROJECT_JSON=$(gh project list --owner thomaspmach --format json)
 PROJECT_NUMBER=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .number')
 PROJECT_ID=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .id')
 ITEM_ID=$(gh project item-list "$PROJECT_NUMBER" --owner thomaspmach --format json --limit 500 | jq -r --arg url "$ISSUE_URL" '.items[] | select(.content.url==$url) | .id')
 
-# 4. Define area value (infer from title/body/user context; default to Dev when unclear)
+# 5. Define area value (infer from title/body/user context; default to Dev when unclear)
 AREA_VALUE="${AREA_VALUE:-Dev}"
 case "$AREA_VALUE" in
   Dev|Sync|PFM|Split|Notifications|"Teller agent"|Payments) ;;
   *) echo "Invalid AREA_VALUE: $AREA_VALUE" >&2; exit 1 ;;
 esac
 
-# 5. Resolve fields and options (single API call)
+# 6. Resolve fields and options (single API call)
 FIELDS_JSON=$(gh project field-list "$PROJECT_NUMBER" --owner thomaspmach --format json)
 FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .id')
 OPTION_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .options[] | select(.name=="Backlog") | .id')
 AREA_FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Area") | .id')
 AREA_OPTION_ID=$(echo "$FIELDS_JSON" | jq -r --arg area "$AREA_VALUE" '.fields[] | select(.name=="Area") | .options[] | select(.name==$area) | .id')
 
-# 6. Update item status
+# 7. Update item status
 gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$FIELD_ID" --single-select-option-id "$OPTION_ID"
 
-# 7. Update item area
+# 8. Update item area
 gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$AREA_FIELD_ID" --single-select-option-id "$AREA_OPTION_ID"
 ```
 
@@ -126,6 +145,7 @@ Notes:
 - `AREA_VALUE` must be one of: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 - Keep `ASSIGN_VALUE` empty when no assignee is requested.
 - If the user wants self-assignment, source the username from `GITHUB_USER` in `.env`.
+- Keep `MILESTONE_VALUE` empty when no milestone is requested.
 
 #### Chat output format (required after creating issue)
 
@@ -139,6 +159,7 @@ Project: Teller
 Label: <label>
 Status: <status>
 Area: <area>
+Milestone: <milestone-or-empty>
 Assignee: <assign-or-empty>
 ```
 
