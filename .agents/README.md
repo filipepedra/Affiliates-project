@@ -46,9 +46,9 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `rebase-main` — Rebase the current branch onto latest `main` with safe push confirmation.
 - `security-check` — Codebase security check.
 - `vercel-cli` — Deploy, manage, and develop projects on Vercel from the command line.
-- `worktree-create` — Create a new git worktree from a chosen base branch and prepare its environment. Trigger when the user asks to create a new worktree.
+- `worktree-create` — Create a new git worktree from a chosen base branch, prepare it, and open a dedicated `cmux` workspace for it. Trigger when the user asks to create a new worktree.
 - `worktree-list` — List git worktrees exactly as `git worktree list` prints them. Trigger when the user asks to list worktrees.
-- `worktree-remove` — Remove a git worktree and delete its local branch. Trigger when the user asks to remove/delete a worktree and its branch.
+- `worktree-remove` — Remove a git worktree, delete its local branch, and close a matching `cmux` workspace when present. Trigger when the user asks to remove/delete a worktree and its branch.
 
 ## Maintenance tips
 - Revisit this README whenever files are added or repurposed so future agents can find the right entry point quickly.

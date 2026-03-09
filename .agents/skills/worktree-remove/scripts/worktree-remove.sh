@@ -51,7 +51,8 @@ fi
 git -C "$main_worktree" worktree remove "$worktree_dir"
 
 if git -C "$main_worktree" show-ref --verify --quiet "refs/heads/$name"; then
-  git -C "$main_worktree" branch -D "$name"
+  branch_delete_output="$(git -C "$main_worktree" branch -D "$name")"
+  echo "${branch_delete_output/Deleted branch/Deleted local branch}"
 else
   echo "Local branch $name not found; skipped local branch deletion"
 fi
