@@ -27,7 +27,8 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
      - When no associated runs are found, it retries briefly and then proceeds with a warning rather than failing.
      - It proceeds when all completed runs conclude as `success` or `skipped`.
      - It fails fast if any run concludes with `failure`, `cancelled`, or any conclusion other than `success` or `skipped`.
-     - Default timeout is 15 minutes (override with `--checks-timeout-seconds` when needed).
+     - Default timeout is 16 minutes with a 2-minute polling cadence (override with `--checks-timeout-seconds` when needed).
+     - If the fetch step reports in-progress review checks, keep waiting for the scripted gate to finish instead of treating the interim status as a blocker before that timeout.
    - Include inline review comments, top-level review comments marked with `Code Review`, and PR timeline issue comments whose body contains a `Code Review` section.
    - Treat all inline comments from the same `pull_request_review_id` as a single review event.
    - Find the most recent eligible review event, then keep only events created within the 15 minutes before that latest event.
