@@ -22,6 +22,9 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 - Always fill the custom field `Area` for project items. Allowed values: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 - Infer `Area` from the issue title/body and user context. If it is unclear, use `Dev` as default.
 - Default internal engineering work to `Dev`, including changes to skills, commands, workflows, PR tooling, automation, `plan-execute`, `pr-review-fix`, or subagent orchestration. Use `Teller agent` only for work on the Teller agent product/domain itself, not for internal development tooling.
+- Support an optional `assign` parameter for create/edit flows. Default it to empty when the user does not provide it.
+- When creating an issue and `assign` is omitted, ask whether the user wants the issue assigned to them using this exact question: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?` Prefer `request_user_input` when available.
+- If the user answers yes, read `GITHUB_USER` from `.env` and use that value as the assignee. If `GITHUB_USER` is missing or empty, ask the user for the GitHub username before proceeding.
 
 To check labels/milestones before editing or creating issue:
 ```bash
@@ -62,43 +65,58 @@ gh issue view <number> --json body --template "{{.body}}"
 - <area>: Project custom field `Area` (optional; infer and fill if omitted).
 - <status>: Project custom field `Status` (optional; default: `Backlog`).
 - <milestone>: Issue's milestone (optional).
+- <assign>: GitHub assignee username (optional; default: empty).
 
 #### Guidelines
 
 - Always create in the "Teller" Project, set status to "Backlog", and fill `Area`.
+- When `assign` is omitted on create, ask this exact question before defaulting to no assignee: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?`
+- If the answer is yes, resolve the username from `GITHUB_USER` in `.env`.
 
 #### Commands
 
 Create the issue, attach it to the project, and set status to Backlog in one flow:
 
 ```bash
-# 1. Create the issue and capture the URL
-ISSUE_URL=$(gh issue create --title "<title>" --label "<label1>" --label "<label2>" --milestone "<milestone>" --project "Teller" --body "(auto)")
+# 1. Resolve optional assignee
+ASSIGN_VALUE="${ASSIGN_VALUE:-}"
+# If ASSIGN_VALUE is empty, ask exactly:
+# "Do you want me to assign this issue to you using `GITHUB_USER` from `.env`?"
+# If the answer is yes, load GITHUB_USER from .env:
+# ASSIGN_VALUE=$(grep -E '^GITHUB_USER=' .env | tail -n1 | cut -d= -f2-)
 
-# 2. Resolve project + item
+ASSIGNEE_ARGS=()
+if [ -n "$ASSIGN_VALUE" ]; then
+  ASSIGNEE_ARGS=(--assignee "$ASSIGN_VALUE")
+fi
+
+# 2. Create the issue and capture the URL
+ISSUE_URL=$(gh issue create --title "<title>" --label "<label1>" --label "<label2>" --milestone "<milestone>" --project "Teller" --body "(auto)" "${ASSIGNEE_ARGS[@]}")
+
+# 3. Resolve project + item
 PROJECT_JSON=$(gh project list --owner thomaspmach --format json)
 PROJECT_NUMBER=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .number')
 PROJECT_ID=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .id')
 ITEM_ID=$(gh project item-list "$PROJECT_NUMBER" --owner thomaspmach --format json --limit 500 | jq -r --arg url "$ISSUE_URL" '.items[] | select(.content.url==$url) | .id')
 
-# 3. Define area value (infer from title/body/user context; default to Dev when unclear)
+# 4. Define area value (infer from title/body/user context; default to Dev when unclear)
 AREA_VALUE="${AREA_VALUE:-Dev}"
 case "$AREA_VALUE" in
   Dev|Sync|PFM|Split|Notifications|"Teller agent"|Payments) ;;
   *) echo "Invalid AREA_VALUE: $AREA_VALUE" >&2; exit 1 ;;
 esac
 
-# 4. Resolve fields and options (single API call)
+# 5. Resolve fields and options (single API call)
 FIELDS_JSON=$(gh project field-list "$PROJECT_NUMBER" --owner thomaspmach --format json)
 FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .id')
 OPTION_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .options[] | select(.name=="Backlog") | .id')
 AREA_FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Area") | .id')
 AREA_OPTION_ID=$(echo "$FIELDS_JSON" | jq -r --arg area "$AREA_VALUE" '.fields[] | select(.name=="Area") | .options[] | select(.name==$area) | .id')
 
-# 5. Update item status
+# 6. Update item status
 gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$FIELD_ID" --single-select-option-id "$OPTION_ID"
 
-# 6. Update item area
+# 7. Update item area
 gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$AREA_FIELD_ID" --single-select-option-id "$AREA_OPTION_ID"
 ```
 
@@ -106,6 +124,8 @@ Notes:
 - Project owner: `thomaspmach`.
 - If `gh issue create` returns the issue URL, use that URL directly.
 - `AREA_VALUE` must be one of: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
+- Keep `ASSIGN_VALUE` empty when no assignee is requested.
+- If the user wants self-assignment, source the username from `GITHUB_USER` in `.env`.
 
 #### Chat output format (required after creating issue)
 
@@ -119,19 +139,21 @@ Project: Teller
 Label: <label>
 Status: <status>
 Area: <area>
+Assignee: <assign-or-empty>
 ```
 
-### Edit issue title, labels or milestones
+### Edit issue title, labels, milestones or assignee
 
 #### Expected Input
 - <number>: Issue's number.
+- <assign>: GitHub assignee username to add/remove (optional).
 
 #### Commands
 
-- Edit title/labels/milestone:
+- Edit title/labels/milestone/assignee:
 
 ```bash
-gh issue edit <number> --title "<new-title>" --add-label "<label>" --remove-label "<label>" --milestone "<milestone>"
+gh issue edit <number> --title "<new-title>" --add-label "<label>" --remove-label "<label>" --milestone "<milestone>" --add-assignee "<user>" --remove-assignee "<user>"
 ```
 
 ### Edit project fields (Status and Area)
