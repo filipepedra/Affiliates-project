@@ -10,6 +10,9 @@ ERROR_MARKERS = (
     "parse error",
     "lexical error",
     "error parsing diagram",
+    "loading url failed",
+    "decode json",
+    "did you copy the complete url",
 )
 
 

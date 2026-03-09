@@ -143,9 +143,8 @@ Prefer up to 5 iterations before concluding the input is blocked.
 
 Keep the final response focused on only these outputs:
 
-1. Confirm that the diagram is open and working
-2. Explain the diagram in as much detail as is useful for the user
-3. If the render did not succeed, explain what failed and why
+1. Explain the diagram in as much detail as is useful for the user
+2. If the render did not succeed, explain what failed and why
 
 Do not dump the Mermaid code, `.mmd` path, or `mermaid.live` URL in the normal success response unless the user explicitly asks for them.
 
