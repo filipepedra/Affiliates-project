@@ -1,4 +1,4 @@
 interface:
   display_name: "Mermaid Diagram"
   short_description: "Create Mermaid diagrams, open them, and retry until Mermaid Live renders cleanly."
-  default_prompt: "Use $mermaid-diagram to create valid Mermaid, open it in mermaid.live via cmux-browser, detect syntax errors, and retry until the diagram renders cleanly."
+  default_prompt: "Use $mermaid-diagram to create valid Mermaid, open it in mermaid.live via cmux browser, detect syntax errors, and retry until the diagram renders cleanly."

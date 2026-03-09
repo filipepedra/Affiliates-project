@@ -1,13 +1,26 @@
 #!/usr/bin/env node
 
 const fs = require("fs");
+const path = require("path");
 const zlib = require("zlib");
 
-function readDiagram() {
-  const filePath = process.argv[2];
+function resolveAllowedPath(filePath) {
+  const allowedBase = path.resolve(process.env.ROOT_DIR || process.cwd());
+  const resolvedPath = path.resolve(
+    path.isAbsolute(filePath) ? filePath : path.join(allowedBase, filePath),
+  );
+  const relativePath = path.relative(allowedBase, resolvedPath);
 
+  if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
+    throw new Error(`Path not allowed: ${filePath}`);
+  }
+
+  return resolvedPath;
+}
+
+function readDiagram(filePath = process.argv[2]) {
   if (filePath) {
-    return fs.readFileSync(filePath, "utf8");
+    return fs.readFileSync(resolveAllowedPath(filePath), "utf8");
   }
 
   return fs.readFileSync(0, "utf8");
@@ -26,22 +39,31 @@ function buildUrl(diagram) {
 
   const state = {
     code,
-    mermaid: JSON.stringify({
+    mermaid: {
       theme: "default",
-    }),
+    },
     updateDiagram: true,
     rough: false,
     panZoom: true,
   };
 
-  const compressed = zlib.deflateSync(Buffer.from(JSON.stringify(state), "utf8"));
+  const compressed = zlib.deflateRawSync(Buffer.from(JSON.stringify(state), "utf8"));
   return `https://mermaid.live/edit#pako:${toBase64Url(compressed)}`;
 }
 
-try {
-  const diagram = readDiagram();
-  console.log(buildUrl(diagram));
-} catch (error) {
-  console.error(error.message);
-  process.exit(1);
+if (require.main === module) {
+  try {
+    const diagram = readDiagram();
+    console.log(buildUrl(diagram));
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
 }
+
+module.exports = {
+  buildUrl,
+  readDiagram,
+  resolveAllowedPath,
+  toBase64Url,
+};

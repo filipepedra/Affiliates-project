@@ -41,7 +41,9 @@ Guardrails:
 Example:
 
 ```bash
-cat > diagram.mmd <<'EOF'
+DIAGRAM_FILE="diagram.mmd"
+
+cat > "$DIAGRAM_FILE" <<'EOF'
 flowchart TD
     start[User starts sync] --> validate{Consent valid?}
     validate -->|Yes| fetch[Fetch transactions]
@@ -59,7 +61,9 @@ Use the bundled helper to encode the Mermaid source into a `mermaid.live` editor
 ```bash
 ROOT_DIR="$(git rev-parse --show-toplevel)"
 MERMAID_LIVE_URL="$(
-  node "$ROOT_DIR/.agents/skills/mermaid-diagram/scripts/build-mermaid-live-url.js" diagram.mmd
+  ROOT_DIR="$ROOT_DIR" node \
+    "$ROOT_DIR/.agents/skills/mermaid-diagram/scripts/build-mermaid-live-url.js" \
+    "$DIAGRAM_FILE"
 )"
 printf '%s\n' "$MERMAID_LIVE_URL"
 ```
@@ -84,6 +88,17 @@ SURFACE_REF="$(
 cmux browser "$SURFACE_REF" get url
 cmux browser "$SURFACE_REF" wait --load-state complete --timeout-ms 15000
 cmux browser "$SURFACE_REF" snapshot --interactive
+TITLE="$(cmux browser "$SURFACE_REF" get title)"
+CURRENT_URL="$(cmux browser "$SURFACE_REF" get url)"
+BODY="$(cmux browser "$SURFACE_REF" get text body)"
+
+CHECK_RESULT="$(
+  printf '%s' "$BODY" | python3 \
+    "$ROOT_DIR/.agents/skills/mermaid-diagram/scripts/check-mermaid-live-render.py" \
+    --title "$TITLE" \
+    --url "$CURRENT_URL"
+)"
+printf '%s\n' "$CHECK_RESULT"
 ```
 
 If the page loads but interactive snapshotting is noisy, fall back to:
@@ -101,14 +116,7 @@ After the page loads, collect the validation inputs:
 Use the bundled checker:
 
 ```bash
-TITLE="$(cmux browser "$SURFACE_REF" get title)"
-URL="$(cmux browser "$SURFACE_REF" get url)"
-BODY="$(cmux browser "$SURFACE_REF" get text body)"
-
-printf '%s' "$BODY" | python3 \
-  "$ROOT_DIR/.agents/skills/mermaid-diagram/scripts/check-mermaid-live-render.py" \
-  --title "$TITLE" \
-  --url "$URL"
+printf '%s\n' "$CHECK_RESULT"
 ```
 
 ### 5. Retry until the diagram renders cleanly
@@ -167,5 +175,5 @@ Blocker:
 
 ## Script
 
-- `scripts/build-mermaid-live-url.js`: Convert Mermaid source from stdin or file into a `mermaid.live` editor URL using zlib deflate and URL-safe base64.
+- `scripts/build-mermaid-live-url.js`: Convert Mermaid source from stdin or file into a `mermaid.live` editor URL using raw deflate and URL-safe base64. File-path input is restricted to the project root.
 - `scripts/check-mermaid-live-render.py`: Validate `mermaid.live` title, URL, and body text; exits non-zero when syntax or parse errors are detected.

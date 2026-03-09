@@ -9,7 +9,7 @@ ERROR_MARKERS = (
     "syntax error",
     "parse error",
     "lexical error",
-    "error:",
+    "error parsing diagram",
 )
 
 
