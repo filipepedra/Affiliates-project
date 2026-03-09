@@ -1,6 +1,6 @@
 ---
 name: worktree-remove
-description: Remove a git worktree and delete its local branch. Trigger when the user asks to remove/delete a worktree and its branch.
+description: Remove a git worktree, delete its local branch, and close a matching cmux workspace when present. Trigger when the user asks to remove/delete a worktree and its branch.
 metadata:
   short-description: (NAME) Remove a worktree and close its cmux workspace if present
 ---
@@ -38,6 +38,7 @@ Remove the worktree, delete its local branch, and close any `cmux` workspace who
 ```bash
   cmux list-workspaces
 ```
+- Match the row whose workspace name equals `<NAME>` and capture its workspace ref from that row.
 - If there is a workspace named `<NAME>`, close it:
 ```bash
   cmux close-workspace --workspace <workspace-ref>
@@ -47,4 +48,6 @@ Remove the worktree, delete its local branch, and close any `cmux` workspace who
 ## Output Rules
 
 - Print the script output verbatim.
-- Then report whether a `cmux` workspace named `<NAME>` was found and removed.
+- Then report whether a `cmux` workspace named `<NAME>` was found and removed, using one of these formats:
+- `Cmux workspace '<NAME>' closed (<workspace-ref>)`
+- `No cmux workspace named '<NAME>' found`

@@ -38,9 +38,11 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 
 - Use the `cmux` skill workflow after the script succeeds.
 - Capture the current workspace ref before creating anything so you can recover from unintended focus changes (for example via `cmux identify --json`).
-- Create a new workspace whose shell starts inside the new worktree, for example with:
+- Parse `Worktree created at <absolute-path>` from script output and reuse that resolved absolute path as `<WORKTREE_PATH>`.
+- Build the `cmux new-workspace` command from `<WORKTREE_PATH>` only, and shell-escape user-derived values before interpolation.
+- Create a new workspace whose shell starts inside the resolved worktree, for example with:
 ```bash
-  cmux new-workspace --command "cd ../worktrees/<NAME> && exec zsh -l"
+  cmux new-workspace --command "cd <WORKTREE_PATH> && exec zsh -l"
 ```
 - Capture the new workspace ref from `cmux new-workspace` output (for example `OK workspace:14`).
 - Rename the new workspace to `<NAME>` using the explicit workspace flag:
@@ -64,9 +66,10 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 ```
 - Trigger a flash on the resolved terminal surface so the workspace is easy to find.
 - During validation, avoid changing workspace focus by using explicit `--workspace` / `--surface` targeting. Do not force a final workspace selection.
+- If any `cmux` step fails after the worktree is created, report the failure clearly and include `<WORKTREE_PATH>` so the programmer can open/manage the workspace manually.
 
 ## Output Rules
 
 - Return only these two lines (no extra text, no logs):
-- `Worktree created at /Users/thomasmachado/Github/worktrees/<WORKTREE_NAME>`
+- `Worktree created at <WORKTREE_PATH>`
 - `Cmux workspace created/renamed: <workspace-ref> (<WORKTREE_NAME>)`
