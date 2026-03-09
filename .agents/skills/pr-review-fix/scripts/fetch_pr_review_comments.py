@@ -83,8 +83,8 @@ def run_gh_json(args: list[str]) -> Any:
 # The active review window is anchored to the latest eligible event timestamp,
 # not wall clock time, so clustered historical reviews can still be selected.
 WINDOW_MINUTES = 15
-DEFAULT_CHECKS_TIMEOUT_SECONDS = 15 * 60
-CHECKS_POLL_INTERVAL_SECONDS = 15
+DEFAULT_CHECKS_TIMEOUT_SECONDS = 16 * 60
+CHECKS_POLL_INTERVAL_SECONDS = 2 * 60
 NO_RELEVANT_RUNS_RETRY_LIMIT = 2
 
 
@@ -849,8 +849,8 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=DEFAULT_CHECKS_TIMEOUT_SECONDS,
         help=(
-            "Maximum seconds to wait for GitHub Actions checks to complete successfully "
-            "(default: 900)."
+            f"Maximum seconds to wait for GitHub Actions checks to complete successfully "
+            f"(default: {DEFAULT_CHECKS_TIMEOUT_SECONDS})."
         ),
     )
     return parser.parse_args()

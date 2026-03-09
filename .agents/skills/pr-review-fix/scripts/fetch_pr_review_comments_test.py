@@ -19,6 +19,14 @@ SPEC.loader.exec_module(MODULE)
 
 
 class FetchPrReviewCommentsTests(unittest.TestCase):
+    def test_parse_args_uses_16_minute_checks_timeout_default(self) -> None:
+        with mock.patch.object(MODULE.sys, "argv", ["fetch_pr_review_comments.py"]):
+            args = MODULE.parse_args()
+
+        self.assertEqual(
+            args.checks_timeout_seconds, MODULE.DEFAULT_CHECKS_TIMEOUT_SECONDS
+        )
+
     def test_run_gh_json_reports_missing_gh_cleanly(self) -> None:
         with mock.patch.object(
             MODULE.subprocess,
