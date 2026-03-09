@@ -8,6 +8,11 @@ fi
 
 name="$1"
 
+if [[ "$name" == .* || "$name" == */* ]]; then
+  echo "Error: invalid worktree name '$name'. Use a plain name without slashes or leading dots." >&2
+  exit 1
+fi
+
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "Error: run inside a git repository." >&2
   exit 1
@@ -51,7 +56,8 @@ fi
 git -C "$main_worktree" worktree remove "$worktree_dir"
 
 if git -C "$main_worktree" show-ref --verify --quiet "refs/heads/$name"; then
-  git -C "$main_worktree" branch -D "$name"
+  git -C "$main_worktree" branch -D "$name" >/dev/null
+  echo "Deleted local branch $name"
 else
   echo "Local branch $name not found; skipped local branch deletion"
 fi
