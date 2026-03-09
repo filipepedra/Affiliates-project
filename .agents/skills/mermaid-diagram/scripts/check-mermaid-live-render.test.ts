@@ -30,7 +30,7 @@ function runCheck(args: { body: string; title?: string; url?: string }) {
 
     return {
       exitCode: executionError.status ?? 1,
-      result: JSON.parse(stdout),
+      result: stdout ? JSON.parse(stdout) : null,
     };
   }
 }
@@ -61,6 +61,55 @@ describe("check-mermaid-live-render", () => {
       title_ok: true,
       url_ok: true,
       error_markers: ["error parsing diagram"],
+    });
+  });
+
+  it.each([
+    ["Syntax error near node", "syntax error"],
+    ["Parse error at line 2", "parse error"],
+    ["Lexical error in token stream", "lexical error"],
+    ["Loading URL failed in editor", "loading url failed"],
+    ["Decode JSON failed after loading", "decode json"],
+    ["Did you copy the complete URL?", "did you copy the complete url"],
+  ])("flags marker %s", (body, marker) => {
+    const execution = runCheck({ body });
+
+    expect(execution.exitCode).toBe(1);
+    expect(execution.result).toEqual({
+      ok: false,
+      title_ok: true,
+      url_ok: true,
+      error_markers: [marker],
+    });
+  });
+
+  it("reports title mismatch as a failed check", () => {
+    const execution = runCheck({
+      body: "Diagram preview rendered successfully",
+      title: "Not Mermaid",
+    });
+
+    expect(execution.exitCode).toBe(1);
+    expect(execution.result).toEqual({
+      ok: false,
+      title_ok: false,
+      url_ok: true,
+      error_markers: [],
+    });
+  });
+
+  it("reports URL mismatch as a failed check", () => {
+    const execution = runCheck({
+      body: "Diagram preview rendered successfully",
+      url: "https://example.com/not-mermaid",
+    });
+
+    expect(execution.exitCode).toBe(1);
+    expect(execution.result).toEqual({
+      ok: false,
+      title_ok: true,
+      url_ok: false,
+      error_markers: [],
     });
   });
 });

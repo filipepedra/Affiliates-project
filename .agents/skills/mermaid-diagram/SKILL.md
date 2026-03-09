@@ -111,7 +111,9 @@ After the page loads, collect the validation inputs:
 
 - The URL still points to `https://mermaid.live/edit#pako:...`
 - The document title or snapshot identifies Mermaid Live
-- The page body does not show `Syntax error`, `Parse error`, `Lexical error`, or `Error:`
+- The page body does not show known Mermaid Live failure markers:
+  `syntax error`, `parse error`, `lexical error`, `error parsing diagram`,
+  `loading url failed`, `decode json`, `did you copy the complete url`
 
 Use the bundled checker:
 
@@ -174,5 +176,5 @@ Blocker:
 
 ## Script
 
-- `scripts/build-mermaid-live-url.js`: Convert Mermaid source from stdin or file into a `mermaid.live` editor URL using raw deflate and URL-safe base64. File-path input is restricted to the project root.
+- `scripts/build-mermaid-live-url.js`: Convert Mermaid source from stdin or file into a `mermaid.live` editor URL using raw deflate and URL-safe base64. File-path input is restricted to `.mmd` files under the project root, and oversized diagrams are rejected.
 - `scripts/check-mermaid-live-render.py`: Validate `mermaid.live` title, URL, and body text; exits non-zero when syntax or parse errors are detected.

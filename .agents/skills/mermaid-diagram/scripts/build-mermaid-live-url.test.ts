@@ -7,10 +7,12 @@ const {
   buildUrl,
   readDiagram,
   resolveAllowedPath,
+  MAX_DIAGRAM_BYTES,
 } = require("./build-mermaid-live-url.js") as {
   buildUrl: (diagram: string) => string;
   readDiagram: (filePath?: string) => string;
   resolveAllowedPath: (filePath: string) => string;
+  MAX_DIAGRAM_BYTES: number;
 };
 
 function decodeState(url: string) {
@@ -52,5 +54,40 @@ describe("build-mermaid-live-url", () => {
     expect(() => readDiagram(outsideFile)).toThrow(`Path not allowed: ${outsideFile}`);
 
     delete process.env.ROOT_DIR;
+  });
+
+  it("rejects non-.mmd file extensions", () => {
+    const allowedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mermaid-root-"));
+    const invalidFile = path.join(allowedRoot, "diagram.txt");
+    fs.writeFileSync(invalidFile, "flowchart TD\nA-->B", "utf8");
+    process.env.ROOT_DIR = allowedRoot;
+
+    expect(() => readDiagram("diagram.txt")).toThrow(
+      "Unsupported diagram file extension: .txt. Allowed: .mmd",
+    );
+
+    delete process.env.ROOT_DIR;
+  });
+
+  it("rejects symlink traversal outside the allowed root", () => {
+    const allowedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mermaid-root-"));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "mermaid-outside-"));
+    const outsideFile = path.join(outsideDir, "secret.mmd");
+    const symlinkDir = path.join(allowedRoot, "escape");
+    fs.writeFileSync(outsideFile, "flowchart TD\nA-->B", "utf8");
+    fs.symlinkSync(outsideDir, symlinkDir);
+    process.env.ROOT_DIR = allowedRoot;
+
+    expect(() => readDiagram(path.join("escape", "secret.mmd"))).toThrow(
+      `Path not allowed: ${path.join("escape", "secret.mmd")}`,
+    );
+
+    delete process.env.ROOT_DIR;
+  });
+
+  it("rejects diagrams above the URL size safety cap", () => {
+    expect(() => buildUrl(`flowchart TD\nA[${"x".repeat(MAX_DIAGRAM_BYTES)}]`)).toThrow(
+      `Mermaid diagram exceeds maximum size of ${MAX_DIAGRAM_BYTES} bytes.`,
+    );
   });
 });
