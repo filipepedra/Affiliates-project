@@ -3,7 +3,7 @@ import path from "node:path";
 
 const scriptPath = path.join(
   process.cwd(),
-  ".agents/skills/mermaid-diagram/scripts/check-mermaid-live-render.py",
+  ".agents/skills/mermaid-diagram/scripts/check-mermaid-live-render.py"
 );
 
 function runCheck(args: { body: string; title?: string; url?: string }) {
@@ -11,11 +11,15 @@ function runCheck(args: { body: string; title?: string; url?: string }) {
   const url = args.url ?? "https://mermaid.live/edit#pako:demo";
 
   try {
-    const stdout = execFileSync("python3", [scriptPath, "--title", title, "--url", url], {
-      cwd: process.cwd(),
-      encoding: "utf8",
-      input: args.body,
-    });
+    const stdout = execFileSync(
+      "python3",
+      [scriptPath, "--title", title, "--url", url],
+      {
+        cwd: process.cwd(),
+        encoding: "utf8",
+        input: args.body,
+      }
+    );
 
     return {
       exitCode: 0,

@@ -8,9 +8,11 @@ const ALLOWED_EXTENSIONS = new Set([".mmd"]);
 const MAX_DIAGRAM_BYTES = 64 * 1024;
 
 function resolveAllowedPath(filePath) {
-  const allowedBase = fs.realpathSync(path.resolve(process.env.ROOT_DIR || process.cwd()));
+  const allowedBase = fs.realpathSync(
+    path.resolve(process.env.ROOT_DIR || process.cwd())
+  );
   const requestedPath = path.resolve(
-    path.isAbsolute(filePath) ? filePath : path.join(allowedBase, filePath),
+    path.isAbsolute(filePath) ? filePath : path.join(allowedBase, filePath)
   );
   const resolvedPath = fs.realpathSync(requestedPath);
   const relativePath = path.relative(allowedBase, resolvedPath);
@@ -22,7 +24,7 @@ function resolveAllowedPath(filePath) {
   const extension = path.extname(resolvedPath).toLowerCase();
   if (!ALLOWED_EXTENSIONS.has(extension)) {
     throw new Error(
-      `Unsupported diagram file extension: ${extension || "<none>"}. Allowed: .mmd`,
+      `Unsupported diagram file extension: ${extension || "<none>"}. Allowed: .mmd`
     );
   }
 
@@ -45,10 +47,14 @@ function buildUrl(diagram) {
   const code = diagram.trim();
 
   if (!code) {
-    throw new Error("Expected Mermaid code via stdin or as the first file-path argument.");
+    throw new Error(
+      "Expected Mermaid code via stdin or as the first file-path argument."
+    );
   }
   if (Buffer.byteLength(code, "utf8") > MAX_DIAGRAM_BYTES) {
-    throw new Error(`Mermaid diagram exceeds maximum size of ${MAX_DIAGRAM_BYTES} bytes.`);
+    throw new Error(
+      `Mermaid diagram exceeds maximum size of ${MAX_DIAGRAM_BYTES} bytes.`
+    );
   }
 
   const state = {
