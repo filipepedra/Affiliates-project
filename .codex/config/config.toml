@@ -34,7 +34,7 @@ default_mode_request_user_input = true
 
 [mcp_servers.context7]
 command = "npx"
-args = ["-y", "@upstash/context7-mcp", "--api-key", "ctx7sk-82c01a2a-99d8-4a47-b088-0d5f50cf4740"]
+args = ["-y", "@upstash/context7-mcp", "--api-key", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
 enabled = false
 startup_timeout_sec = 20.0
 
@@ -102,7 +102,7 @@ url = "https://stitch.googleapis.com/mcp"
 enabled = false
 
 [mcp_servers.stitch.http_headers]
-X-Goog-Api-Key = "AQ.Ab8RN6LguEjVWzDR8gf8W0Q3tiia1pVwkUSTcFiJB_QIPXpgQg"
+X-Goog-Api-Key = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 
 [mcp_servers.figma-console]
 command = "npx"

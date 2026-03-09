@@ -8,9 +8,9 @@ Use it as the entrypoint for local skills, disabled skills, and saved plans.
 - `plans/`: saved implementation plans and working notes.
 - `skills/`: folder with Teller custom skills.
 - `skills-disabled/`: disabled skills kept out of Codex discovery.
-- `.codex/config/config.toml`: top-level Codex configuration (agent defaults, feature flags and MCPs).
 
 ## How to configure Codex on your computer
+The shared Codex config template for this repo lives at `.codex/config/config.toml`.
 1. Copy `.codex/config/config.toml` to `~/.codex/config.toml`.
 2. Update the directory paths in `~/.codex/config.toml`.
 3. Restart Codex.
