@@ -1,0 +1,4 @@
+interface:
+  display_name: "App Run"
+  short_description: "Run app dev, Inngest, and cmux browser"
+  default_prompt: "Start the local app stack: run npm dev, ensure Inngest is running, and open the app in cmux-browser."
