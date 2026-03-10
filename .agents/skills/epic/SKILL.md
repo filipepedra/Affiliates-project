@@ -29,11 +29,13 @@ Build a complete issue plan around one parent epic. Keep project context in the 
 - Create a child issue list with clear deliverables.
 - Keep each issue independently testable and reviewable.
 - Assign a dependency direction for each issue (`blocks` or `blocked by`).
+- Assign a stable plan index to each child issue (`1.`, `2.`, `3.`, ...). Reuse this same index in the Mermaid node labels.
 
 3. Build dependency diagram
 - Generate a Mermaid `graph TD` showing child issue dependencies.
 - Keep arrows aligned with execution order: `A --> B` means A blocks B.
 - Show only real dependencies between child issues (example: `#358 --> #359`).
+- Prefix every child node label with its plan index from the draft explanation, so boxes and text stay aligned (example: `2. Authenticated category override API`).
 - Never draw dependency arrows from the parent epic node to child issues.
 - If the parent epic appears in the diagram, keep it as a visual label/grouping element only, without dependency edges.
 - Always style the parent epic node with a distinct fill color from child task nodes.
@@ -61,7 +63,7 @@ Build a complete issue plan around one parent epic. Keep project context in the 
 7. Update parent issue through `$issue`
 - Replace placeholders with final child links (`#123`, `#124`, etc.).
 - Add dependency section with concise blocker statements.
-- Insert Mermaid diagram with real issue numbers when available.
+- Insert Mermaid diagram with real issue numbers when available, while preserving the original plan index prefix in each child box label (example: `2. #456 Authenticated category override API`).
 
 8. Return final created issues summary
 - At the end, list all created issues (parent + children) with:
@@ -91,9 +93,9 @@ Use this Mermaid pattern:
 ```mermaid
 graph TD
   E["Epic: <title>"]
-  I1["#<n> <issue 1>"]
-  I2["#<n> <issue 2>"]
-  I3["#<n> <issue 3>"]
+  I1["1. #<n> <issue 1>"]
+  I2["2. #<n> <issue 2>"]
+  I3["3. #<n> <issue 3>"]
 
   %% layout-only anchors to keep Epic on top (not dependency semantics)
   E ~~~ I1
@@ -117,6 +119,7 @@ graph TD
 ## Output Checklist
 
 - Draft shown before creation: issue list + short descriptions + dependency diagram presented via `$mermaid-diagram`.
+- Child issue numbering is explicit in the draft explanation and matches Mermaid child box labels one-to-one.
 - `$mermaid-diagram` executed on the draft and its rendered explanation shown to the user before confirmation.
 - Explicit user confirmation collected before creating/editing GitHub issues.
 - Parent epic created via `$issue`.
