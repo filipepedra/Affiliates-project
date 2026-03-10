@@ -2,14 +2,19 @@ os:
   edit: "micro {{filename}}"
   editAtLine: "micro +{{line}} {{filename}}"
 
+gui:
+  screenMode: half
+  sidePanelWidth: 0.3333
+  enlargedSideViewLocation: top
+  showNumstatInFilesView: true
+
 git:
   pagers:
     - pager: delta --paging=never
 
 customCommands:
   - key: "Y"
-    command: "bash"
-    args: ["-lc", "yazi"]
+    command: "/opt/homebrew/bin/yazi"
     context: "files"
     description: "Open Yazi (file explorer)"
-    subprocess: true
+    output: "terminal"
