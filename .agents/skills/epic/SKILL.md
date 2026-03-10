@@ -70,11 +70,11 @@ Build a complete issue plan around one parent epic. Keep project context in the 
   - issue number and title
   - a short description (1-2 lines)
 - Keep this summary concise and easy to scan.
-- End the final summary with a dedicated line containing the parent issue URL (example: `Parent issue: https://github.com/<org>/<repo>/issues/<n>`).
+- End the final summary with a dedicated line containing the parent issue URL (example: `Epic issue: https://github.com/<org>/<repo>/issues/<n>`).
 
 9. Open parent issue in browser surface
 - After printing the final summary, open the parent issue URL via `$cmux-browser`.
-- If browser automation is unavailable or fails, report that explicitly and still return the same `Parent issue:` URL line as fallback.
+- If browser automation is unavailable or fails, report that explicitly and still return the same `Epic issue:` URL line as fallback.
 
 ## Parent Issue Template
 
@@ -128,7 +128,7 @@ graph TD
 - Parent includes Mermaid dependency diagram.
 - Parent body contains full context and acceptance criteria.
 - Final response includes a concise list of all created issues with short descriptions.
-- Final response ends with a dedicated `Parent issue:` line containing the parent issue URL.
+- Final response ends with a dedicated `Epic issue:` line containing the parent issue URL.
 - Parent issue URL is opened via `$cmux-browser` when available, with explicit fallback reporting if browser open fails.
 
 ## Response Style
