@@ -12,8 +12,10 @@ Build a complete issue plan around one parent epic. Keep project context in the 
 ## Required Delegation
 
 - Always invoke `$issue` for any GitHub issue operation (create, edit, fetch, labels, milestone, project fields).
+- Always invoke `$mermaid-diagram` to present the draft dependency diagram to the user in rendered form before asking for confirmation.
 - Do not reimplement issue creation/edit logic in this skill.
 - Treat this skill as planner and orchestrator; treat `$issue` as issue execution layer.
+- Treat `$mermaid-diagram` as the diagram rendering/validation layer.
 - Always write all issue content in English (parent issue and child issues): title, body, acceptance criteria, dependency notes, and checklist text.
 
 ## Workflow
@@ -38,7 +40,9 @@ Build a complete issue plan around one parent epic. Keep project context in the 
 - Before any GitHub write operation, present:
   - Parent epic draft title and short description.
   - Full list of proposed child issues, each with a short description.
-  - Mermaid diagram showing dependencies and implementation sequence.
+  - Dependency diagram presented via `$mermaid-diagram` (rendered explanation, not raw Mermaid source).
+- Invoke `$mermaid-diagram` with the draft dependency logic and include its rendered explanation in the confirmation message.
+- If `$mermaid-diagram` cannot render cleanly, iterate on the draft diagram first and only ask for confirmation after a successful render (or after reporting a concrete blocker).
 - Ask explicitly whether the user accepts the plan.
 - Do not create or edit any GitHub issue until the user confirms.
 
@@ -78,8 +82,9 @@ Use this Mermaid pattern:
 
 ```mermaid
 graph TD
-  E["Epic: <title>"] --> I1["#<n> <issue 1>"]
-  E --> I2["#<n> <issue 2>"]
+  E["Epic: <title>"]
+  I1["#<n> <issue 1>"]
+  I2["#<n> <issue 2>"]
   I1 --> I3["#<n> <issue 3>"]
 ```
 
@@ -92,7 +97,8 @@ graph TD
 
 ## Output Checklist
 
-- Draft shown before creation: issue list + short descriptions + Mermaid dependency sequence diagram.
+- Draft shown before creation: issue list + short descriptions + dependency diagram presented via `$mermaid-diagram`.
+- `$mermaid-diagram` executed on the draft and its rendered explanation shown to the user before confirmation.
 - Explicit user confirmation collected before creating/editing GitHub issues.
 - Parent epic created via `$issue`.
 - All child issues created via `$issue`.
