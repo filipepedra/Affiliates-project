@@ -22,11 +22,26 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 - Always fill the custom field `Area` for project items. Allowed values: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 - Infer `Area` from the issue title/body and user context. If it is unclear, use `Dev` as default.
 - Default internal engineering work to `Dev`, including changes to skills, commands, workflows, PR tooling, automation, `plan-execute`, `pr-review-fix`, or subagent orchestration. Use `Teller agent` only for work on the Teller agent product/domain itself, not for internal development tooling.
+- Support an optional `assign` parameter for create/edit flows. Default it to empty when the user does not provide it.
+- Support an optional `milestone` parameter for create/edit flows. Default it to empty when the user does not provide it.
+- Support an optional `relationship` parameter for relationship flows. For backward compatibility, also accept `relashionship` as an alias.
+- Support optional sub-issue operations (`parent_issue`, `sub_issues`) for linking an issue hierarchy.
+- When creating an issue and `assign` is omitted, ask whether the user wants the issue assigned to them using this exact question: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?` Prefer `request_user_input` when available.
+- If the user answers yes, extract only `GITHUB_USER` from `.env` and use that value as the assignee (do not read the whole file into context). Use:
+  ```bash
+  GITHUB_USER="$(grep -E '^GITHUB_USER=' .env | cut -d= -f2-)"
+  ```
+  If `GITHUB_USER` is missing or empty, ask the user for the GitHub username before proceeding.
+- When creating an issue and `milestone` is omitted, ask whether the user wants to set a milestone using this exact question: `Do you want me to add a milestone to this issue?` Prefer `request_user_input` when available.
+- If the user answers yes, list available milestones and ask which one to use.
+- For milestone listing, use `gh api repos/<owner>/<repo>/milestones --paginate --jq '.[].title'`. If it fails, ask for the milestone title manually.
+- For relationship and sub-issue updates, use `gh api graphql` mutations on issues (`addBlockedBy`, `removeBlockedBy`, `addSubIssue`, `removeSubIssue`, `reprioritizeSubIssue`) after resolving issue node IDs.
+- Do not attempt to edit relationships through `gh project item-edit`; use issue relationship mutations instead.
 
 To check labels/milestones before editing or creating issue:
 ```bash
 gh label list --json name | jq -r '.[].name'
-gh milestone list --json title | jq -r '.[].title'
+gh api repos/<owner>/<repo>/milestones --paginate --jq '.[].title'
 ```
 
 Example for safe auto-label selection when label is omitted:
@@ -62,50 +77,48 @@ gh issue view <number> --json body --template "{{.body}}"
 - <area>: Project custom field `Area` (optional; infer and fill if omitted).
 - <status>: Project custom field `Status` (optional; default: `Backlog`).
 - <milestone>: Issue's milestone (optional).
+- <assign>: GitHub assignee username (optional; default: empty).
+- <relationship>: Optional relationship action.
+- <related_issue>: Related issue number used by dependency relationships (optional).
+- <parent_issue>: Parent issue number used for sub-issue linking (optional).
+- <sub_issues>: Optional list of child issue numbers/titles when creating and linking sub-issues.
 
 #### Guidelines
 
 - Always create in the "Teller" Project, set status to "Backlog", and fill `Area`.
+- When `assign` is omitted on create, ask this exact question before defaulting to no assignee: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?`
+- If the answer is yes, extract only `GITHUB_USER` from `.env`:
+  ```bash
+  GITHUB_USER="$(grep -E '^GITHUB_USER=' .env | cut -d= -f2-)"
+  ```
+- When `milestone` is omitted on create, ask this exact question before defaulting to no milestone: `Do you want me to add a milestone to this issue?`
+- If the answer is yes, resolve/select a valid milestone title before creating the issue.
 
 #### Commands
 
-Create the issue, attach it to the project, and set status to Backlog in one flow:
+Use the helper script:
 
 ```bash
-# 1. Create the issue and capture the URL
-ISSUE_URL=$(gh issue create --title "<title>" --label "<label1>" --label "<label2>" --milestone "<milestone>" --project "Teller" --body "(auto)")
-
-# 2. Resolve project + item
-PROJECT_JSON=$(gh project list --owner thomaspmach --format json)
-PROJECT_NUMBER=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .number')
-PROJECT_ID=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .id')
-ITEM_ID=$(gh project item-list "$PROJECT_NUMBER" --owner thomaspmach --format json --limit 500 | jq -r --arg url "$ISSUE_URL" '.items[] | select(.content.url==$url) | .id')
-
-# 3. Define area value (infer from title/body/user context; default to Dev when unclear)
-AREA_VALUE="${AREA_VALUE:-Dev}"
-case "$AREA_VALUE" in
-  Dev|Sync|PFM|Split|Notifications|"Teller agent"|Payments) ;;
-  *) echo "Invalid AREA_VALUE: $AREA_VALUE" >&2; exit 1 ;;
-esac
-
-# 4. Resolve fields and options (single API call)
-FIELDS_JSON=$(gh project field-list "$PROJECT_NUMBER" --owner thomaspmach --format json)
-FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .id')
-OPTION_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .options[] | select(.name=="Backlog") | .id')
-AREA_FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Area") | .id')
-AREA_OPTION_ID=$(echo "$FIELDS_JSON" | jq -r --arg area "$AREA_VALUE" '.fields[] | select(.name=="Area") | .options[] | select(.name==$area) | .id')
-
-# 5. Update item status
-gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$FIELD_ID" --single-select-option-id "$OPTION_ID"
-
-# 6. Update item area
-gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$AREA_FIELD_ID" --single-select-option-id "$AREA_OPTION_ID"
+# Resolve ASSIGN_VALUE and MILESTONE_VALUE using the guideline questions first.
+# Then run:
+.agents/skills/issue/scripts/create_issue_with_project_fields.sh \
+  --title "<title>" \
+  --body "(auto)" \
+  --label "<label1>" \
+  --label "<label2>" \
+  --area "${AREA_VALUE:-Dev}" \
+  --status "Backlog" \
+  ${MILESTONE_VALUE:+--milestone "$MILESTONE_VALUE"} \
+  ${ASSIGN_VALUE:+--assignee "$ASSIGN_VALUE"}
 ```
 
 Notes:
 - Project owner: `thomaspmach`.
-- If `gh issue create` returns the issue URL, use that URL directly.
 - `AREA_VALUE` must be one of: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
+- Keep `ASSIGN_VALUE` empty when no assignee is requested.
+- If the user wants self-assignment, extract only `GITHUB_USER` from `.env` with `grep -E '^GITHUB_USER=' .env | cut -d= -f2-`.
+- Keep `MILESTONE_VALUE` empty when no milestone is requested.
+- Script output includes `ISSUE_NUMBER`, `ISSUE_URL`, `STATUS`, and `AREA` for final chat formatting.
 
 #### Chat output format (required after creating issue)
 
@@ -119,19 +132,22 @@ Project: Teller
 Label: <label>
 Status: <status>
 Area: <area>
+Milestone: <milestone-or-empty>
+Assignee: <assign-or-empty>
 ```
 
-### Edit issue title, labels or milestones
+### Edit issue title, labels, milestones or assignee
 
 #### Expected Input
 - <number>: Issue's number.
+- <assign>: GitHub assignee username to add/remove (optional).
 
 #### Commands
 
-- Edit title/labels/milestone:
+- Edit title/labels/milestone/assignee:
 
 ```bash
-gh issue edit <number> --title "<new-title>" --add-label "<label>" --remove-label "<label>" --milestone "<milestone>"
+gh issue edit <number> --title "<new-title>" --add-label "<label>" --remove-label "<label>" --milestone "<milestone>" --add-assignee "<user>" --remove-assignee "<user>"
 ```
 
 ### Edit project fields (Status and Area)
@@ -147,42 +163,89 @@ gh issue edit <number> --title "<new-title>" --add-label "<label>" --remove-labe
 - `Status` must always be one of: `Backlog`, `Stand by`, `Todo`, `In Progress`, `Done`.
 - `Area` must always be one of: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 
-#### Commands (example)
+#### Commands
 
 ```bash
-ISSUE_URL=$(gh issue view <number> --json url --jq '.url')
-PROJECT_JSON=$(gh project list --owner thomaspmach --format json)
-PROJECT_NUMBER=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .number')
-PROJECT_ID=$(echo "$PROJECT_JSON" | jq -r '.projects[] | select(.title=="Teller") | .id')
-ITEM_ID=$(gh project item-list "$PROJECT_NUMBER" --owner thomaspmach --format json --limit 500 | jq -r --arg url "$ISSUE_URL" '.items[] | select(.content.url==$url) | .id')
-FIELDS_JSON=$(gh project field-list "$PROJECT_NUMBER" --owner thomaspmach --format json)
-
-# Update only requested fields
-if [ -n "$STATUS_VALUE" ]; then
-  case "$STATUS_VALUE" in
-    Backlog|"Stand by"|Todo|"In Progress"|Done) ;;
-    *) echo "Invalid STATUS_VALUE: $STATUS_VALUE" >&2; exit 1 ;;
-  esac
-  STATUS_FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .id')
-  STATUS_OPTION_ID=$(echo "$FIELDS_JSON" | jq -r --arg status "$STATUS_VALUE" '.fields[] | select(.name=="Status") | .options[] | select(.name==$status) | .id')
-  gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$STATUS_FIELD_ID" --single-select-option-id "$STATUS_OPTION_ID"
-fi
-
-if [ -n "$AREA_VALUE" ]; then
-  case "$AREA_VALUE" in
-    Dev|Sync|PFM|Split|Notifications|"Teller agent"|Payments) ;;
-    *) echo "Invalid AREA_VALUE: $AREA_VALUE" >&2; exit 1 ;;
-  esac
-  AREA_FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Area") | .id')
-  AREA_OPTION_ID=$(echo "$FIELDS_JSON" | jq -r --arg area "$AREA_VALUE" '.fields[] | select(.name=="Area") | .options[] | select(.name==$area) | .id')
-  gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$AREA_FIELD_ID" --single-select-option-id "$AREA_OPTION_ID"
-fi
+.agents/skills/issue/scripts/edit_issue_project_fields.sh \
+  --issue <number> \
+  ${STATUS_VALUE:+--status "$STATUS_VALUE"} \
+  ${AREA_VALUE:+--area "$AREA_VALUE"}
 ```
 
 Notes:
 - Project owner: `thomaspmach`.
-- Define `STATUS_VALUE` and/or `AREA_VALUE` before resolving option IDs.
+- Define `STATUS_VALUE` and/or `AREA_VALUE` before running the script.
 - If only one field is requested, update only that one.
+
+### Edit issue relationships and sub-issues
+
+#### Expected Input
+- <number>: Source issue number.
+- <relationship>/<relashionship>: Relationship action (optional).
+- <related_issue>: Related issue number for dependency operations (optional).
+- <parent_issue>: Parent issue number for hierarchy operations (optional).
+- <sub_issues>: Optional list of child issue numbers to attach to a parent.
+
+#### Supported values for `relationship`
+- `blocked_by`: `<number>` is blocked by `<related_issue>`.
+- `blocks`: `<number>` blocks `<related_issue>`.
+- `remove_blocked_by`: remove blocked-by relationship from `<number>` to `<related_issue>`.
+- `remove_blocks`: remove blocks relationship from `<number>` to `<related_issue>`.
+- `parent`: attach `<number>` as sub-issue of `<parent_issue>`.
+- `remove_parent`: detach `<number>` from the current parent.
+
+#### Commands
+
+Use the helper script:
+
+```bash
+# Example: issue #410 blocked by #402
+.agents/skills/issue/scripts/manage_issue_relationship.sh --issue 410 --action blocked_by --related 402
+
+# Example: issue #410 blocks #402
+.agents/skills/issue/scripts/manage_issue_relationship.sh --issue 410 --action blocks --related 402
+
+# Example: attach #410 as sub-issue of #300
+.agents/skills/issue/scripts/manage_issue_relationship.sh --issue 410 --action parent --parent 300
+```
+
+### Create sub-issues in one flow (optional)
+
+#### Expected Input
+- <parent_issue>: Parent issue number.
+- <sub_issues>: List of child issue definitions (title required; labels/body optional).
+- <area>/<status>/<milestone>/<assign>: Same optional metadata used by standard create flow.
+
+#### Flow
+1. Resolve the parent issue URL and node ID.
+2. Create each child issue with `gh issue create`.
+3. Set `Status` and `Area` for each created child project item.
+4. Attach each created child to the parent with `addSubIssue`.
+5. Return parent + children summary with issue numbers and URLs.
+
+#### Commands
+
+Use the helper script with a JSON spec file:
+
+```bash
+.agents/skills/issue/scripts/create_subissues.sh --parent 300 --spec-file /tmp/subissues.json
+```
+
+Spec format (`/tmp/subissues.json`):
+
+```json
+[
+  {
+    "title": "Implement split summary endpoint",
+    "body": "Acceptance criteria:\n- ...",
+    "labels": ["feature"],
+    "status": "Backlog",
+    "area": "Split",
+    "milestone": "",
+    "assignee": ""
+  }
+]
+```
 
 ### Edit issue body
 

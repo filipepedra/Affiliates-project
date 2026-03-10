@@ -15,6 +15,15 @@ ERROR_MARKERS = (
     "did you copy the complete url",
 )
 
+EDITOR_MARKERS = (
+    "live editor",
+    "sample diagrams",
+    "flowchart",
+    "sequence diagram",
+    "state diagram",
+    "er diagram",
+)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(
@@ -32,11 +41,15 @@ def main() -> int:
     title_ok = "mermaid live editor" in title.lower()
     url_ok = url.startswith("https://mermaid.live/edit#pako:")
     error_hits = [marker for marker in ERROR_MARKERS if marker in body_lc]
+    body_editor_ok = any(marker in body_lc for marker in EDITOR_MARKERS)
+    transient_title_only = url_ok and not error_hits and not title_ok and body_editor_ok
 
     result = {
-        "ok": title_ok and url_ok and not error_hits,
+        "ok": url_ok and not error_hits and (title_ok or body_editor_ok),
         "title_ok": title_ok,
         "url_ok": url_ok,
+        "body_editor_ok": body_editor_ok,
+        "transient_title_only": transient_title_only,
         "error_markers": error_hits,
     }
 

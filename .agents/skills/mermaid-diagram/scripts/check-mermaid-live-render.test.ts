@@ -50,6 +50,8 @@ describe("check-mermaid-live-render", () => {
       ok: true,
       title_ok: true,
       url_ok: true,
+      body_editor_ok: false,
+      transient_title_only: false,
       error_markers: [],
     });
   });
@@ -64,6 +66,8 @@ describe("check-mermaid-live-render", () => {
       ok: false,
       title_ok: true,
       url_ok: true,
+      body_editor_ok: false,
+      transient_title_only: false,
       error_markers: ["error parsing diagram"],
     });
   });
@@ -83,6 +87,8 @@ describe("check-mermaid-live-render", () => {
       ok: false,
       title_ok: true,
       url_ok: true,
+      body_editor_ok: false,
+      transient_title_only: false,
       error_markers: [marker],
     });
   });
@@ -98,6 +104,8 @@ describe("check-mermaid-live-render", () => {
       ok: false,
       title_ok: false,
       url_ok: true,
+      body_editor_ok: false,
+      transient_title_only: false,
       error_markers: [],
     });
   });
@@ -113,6 +121,42 @@ describe("check-mermaid-live-render", () => {
       ok: false,
       title_ok: true,
       url_ok: false,
+      body_editor_ok: false,
+      transient_title_only: false,
+      error_markers: [],
+    });
+  });
+
+  it("accepts transient title mismatch when editor markers are present in body", () => {
+    const execution = runCheck({
+      body: "Mermaid live editor loaded with sample diagrams",
+      title: "Please wait while loading",
+    });
+
+    expect(execution.exitCode).toBe(0);
+    expect(execution.result).toEqual({
+      ok: true,
+      title_ok: false,
+      url_ok: true,
+      body_editor_ok: true,
+      transient_title_only: true,
+      error_markers: [],
+    });
+  });
+
+  it("fails when neither title nor body indicates mermaid editor", () => {
+    const execution = runCheck({
+      body: "Plain web page without editor markers",
+      title: "Loading complete",
+    });
+
+    expect(execution.exitCode).toBe(1);
+    expect(execution.result).toEqual({
+      ok: false,
+      title_ok: false,
+      url_ok: true,
+      body_editor_ok: false,
+      transient_title_only: false,
       error_markers: [],
     });
   });

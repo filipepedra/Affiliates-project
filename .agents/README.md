@@ -32,6 +32,7 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `context7` — Retrieve up-to-date documentation for libraries and frameworks via Context7.
 - `custom-agent` — Create and install Codex custom agent roles and validate their config.
 - `doc-create` — (folder?, filename, context) Create documentation in Markdown.
+- `epic` — Plan and orchestrate an epic as a parent issue with child issues, explicit dependency mapping, and a Mermaid blocker diagram.
 - `figma` — Implement UI from Figma designs in code. Use when the task asks to build screens or components based on Figma files, translating layout, typography, spacing, colors, variants, and motion into the project’s frontend.
 - `frontend-code` — Implement and adjust frontend code following project UI conventions.
 - `frontend-design` — Create distinctive, production-grade frontend interfaces with high design quality and a deliberate visual direction.
@@ -46,6 +47,8 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `pr-review-fix` — Automate pull request review handling reviewer-by-reviewer and apply safe fixes.
 - `rebase-main` — Rebase the current branch onto latest `main` with safe push confirmation.
 - `security-check` — Codebase security check.
+- `subagent-plan-execute` — Execute approved implementation plans through a subagent-oriented workflow.
+- `subagent-pr-review-fix` — Run PR review-fix flows through a subagent lane and consolidate the reviewer results.
 - `vercel-cli` — Deploy, manage, and develop projects on Vercel from the command line.
 - `worktree-create` — Create a new git worktree from a chosen base branch, prepare it, and open a dedicated `cmux` workspace for it. Trigger when the user asks to create a new worktree.
 - `worktree-list` — List git worktrees exactly as `git worktree list` prints them. Trigger when the user asks to list worktrees.
