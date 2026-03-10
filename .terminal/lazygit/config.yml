@@ -3,14 +3,29 @@ os:
   editAtLine: "micro +{{line}} {{filename}}"
 
 gui:
+  showIcons: true
+  nerdFontsVersion: "3"
   screenMode: half
-  sidePanelWidth: 0.3333
   enlargedSideViewLocation: top
+  sidePanelWidth: 0.3333
   showNumstatInFilesView: true
+  showFileTree: true
+  wrapLinesInStagingView: true
+  splitDiff: auto
+  showCommandLog: true
+  commandLogSize: 10
+  expandFocusedSidePanel: true
+  expandedSidePanelWeight: 2
+  skipDiscardChangeWarning: false
+  skipStashWarning: false
 
 git:
   pagers:
     - pager: delta --paging=never
+  autoFetch: true
+  fetchAll: true
+  autoRefresh: true
+  autoForwardBranches: onlyMainBranches
 
 customCommands:
   - key: "Y"
