@@ -2,6 +2,10 @@ os:
   edit: "micro {{filename}}"
   editAtLine: "micro +{{line}} {{filename}}"
 
+git:
+  pagers:
+    - pager: delta --paging=never
+
 customCommands:
   - key: "Y"
     command: "bash"

@@ -6,6 +6,7 @@
 - Starship: shell prompt with contextual modules and symbols.
 - Yazi: terminal file manager for fast navigation across files and directories.
 - Lazygit: TUI for Git operations in the terminal.
+- Delta: syntax-highlighted pager for Git diffs in terminal workflows.
 - Micro: lightweight text editor used for quick terminal editing.
 - Fd: file search tool that is faster and more ergonomic than `find`.
 
@@ -34,8 +35,11 @@
 ### Lazygit
 
 - Install it with `brew install lazygit`.
-- Copy [`lazygit/config.yml`](lazygit/config.yml) to `~/.config/lazygit/config.yml`.
+- Install Delta with `brew install git-delta` (or `brew install delta`).
+- Copy [`lazygit/config.yml`](lazygit/config.yml) to the Lazygit config directory shown by `lazygit --print-config-dir`.
+- On macOS, this path is usually `~/Library/Application Support/lazygit/config.yml`.
 - Verify the install by running `lazygit`.
+- In this setup, Lazygit uses Delta as its diff pager (Diff panel), while Micro remains the file editor.
 
 ### Micro
 
@@ -55,7 +59,7 @@
 - [`zshrc/config.zsh`](zshrc/config.zsh): stores the reusable shell snippet for the Codex wrapper plus the `y`, `g`, and `cl` aliases.
 - [`yazi/yazi.toml`](yazi/yazi.toml): defines Yazi behavior such as layout ratio, hidden files, and the default opener.
 - [`yazi/keymap.toml`](yazi/keymap.toml): adds custom Yazi keybindings, including opening LazyGit from inside Yazi.
-- [`lazygit/config.yml`](lazygit/config.yml): customizes LazyGit editor behavior and adds a command to open Yazi from the files view.
+- [`lazygit/config.yml`](lazygit/config.yml): customizes LazyGit editor behavior, uses Delta as the diff pager, and adds a command to open Yazi from the files view.
 - [`gh-dash/config.yml`](gh-dash/config.yml): captures a personal `gh-dash` layout and filters for the current Teller fork; update the `repo:` filters before reusing it elsewhere.
 - [`cmux/keybinds.json`](cmux/keybinds.json): versioned backup of the custom cmux keyboard shortcuts exported from local app preferences.
 - [`cmux/ghostty/config.ghostty`](cmux/ghostty/config.ghostty): stores the current Ghostty theme selection.
