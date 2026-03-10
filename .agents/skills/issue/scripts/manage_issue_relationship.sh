@@ -52,17 +52,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+resolve_issue_id() {
+  local number="$1"
+  gh issue view "$number" --json id --jq '.id'
+}
+
 if [[ -z "$ISSUE_NUMBER" || -z "$ACTION" ]]; then
   usage >&2
   exit 1
 fi
 
-ISSUE_ID="$(gh issue view "$ISSUE_NUMBER" --json id --jq '.id')"
-
-resolve_issue_id() {
-  local number="$1"
-  gh issue view "$number" --json id --jq '.id'
-}
+ISSUE_ID="$(resolve_issue_id "$ISSUE_NUMBER")"
 
 add_blocked_by() {
   local issue_id="$1"

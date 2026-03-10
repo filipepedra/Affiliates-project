@@ -25,6 +25,7 @@
 .DS_Store
 *.pem
 .tmp/
+.codex_*_draft.*
 
 # debug
 npm-debug.log*

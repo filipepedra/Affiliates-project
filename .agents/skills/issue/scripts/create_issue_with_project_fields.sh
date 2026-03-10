@@ -111,6 +111,7 @@ fi
 
 ISSUE_URL="$(gh issue create "${create_args[@]}")"
 ISSUE_NUMBER="$(echo "$ISSUE_URL" | sed -E 's|.*/issues/([0-9]+)$|\1|')"
+[[ "$ISSUE_NUMBER" =~ ^[0-9]+$ ]] || { echo "Failed to parse issue number from URL: $ISSUE_URL" >&2; exit 1; }
 
 PROJECT_JSON="$(gh project list --owner "$PROJECT_OWNER" --format json)"
 PROJECT_NUMBER="$(echo "$PROJECT_JSON" | jq -r --arg title "$PROJECT_TITLE" '.projects[] | select(.title==$title) | .number')"
@@ -118,6 +119,7 @@ PROJECT_ID="$(echo "$PROJECT_JSON" | jq -r --arg title "$PROJECT_TITLE" '.projec
 
 ITEM_ID="$(gh project item-list "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json --limit 500 \
   | jq -r --arg url "$ISSUE_URL" '.items[] | select(.content.url==$url) | .id')"
+[[ -n "$ITEM_ID" ]] || { echo "Failed to resolve project item id for issue URL: $ISSUE_URL" >&2; exit 1; }
 
 FIELDS_JSON="$(gh project field-list "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json)"
 STATUS_FIELD_ID="$(echo "$FIELDS_JSON" | jq -r '.fields[] | select(.name=="Status") | .id')"

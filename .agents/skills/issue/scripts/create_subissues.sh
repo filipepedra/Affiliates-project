@@ -87,6 +87,22 @@ for ((i=0; i<count; i++)); do
     exit 1
   fi
 
+  case "$status" in
+    Backlog|"Stand by"|Todo|"In Progress"|Done) ;;
+    *)
+      echo "Item $i has invalid status: $status" >&2
+      exit 1
+      ;;
+  esac
+
+  case "$area" in
+    Dev|Sync|PFM|Split|Notifications|"Teller agent"|Payments) ;;
+    *)
+      echo "Item $i has invalid area: $area" >&2
+      exit 1
+      ;;
+  esac
+
   mapfile -t labels < <(jq -r ".[$i].labels[]? // empty" "$SPEC_FILE")
   label_args=()
   for label in "${labels[@]}"; do
@@ -109,13 +125,17 @@ for ((i=0; i<count; i++)); do
     "${extra_args[@]}")"
 
   ISSUE_NUMBER="$(echo "$ISSUE_URL" | sed -E 's|.*/issues/([0-9]+)$|\1|')"
+  [[ "$ISSUE_NUMBER" =~ ^[0-9]+$ ]] || { echo "Failed to parse issue number from URL: $ISSUE_URL" >&2; exit 1; }
   ISSUE_ID="$(gh issue view "$ISSUE_NUMBER" --json id --jq '.id')"
 
   ITEM_ID="$(gh project item-list "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json --limit 500 \
     | jq -r --arg url "$ISSUE_URL" '.items[] | select(.content.url==$url) | .id')"
+  [[ -n "$ITEM_ID" ]] || { echo "Failed to resolve project item id for issue URL: $ISSUE_URL" >&2; exit 1; }
 
   STATUS_OPTION_ID="$(echo "$FIELDS_JSON" | jq -r --arg status "$status" '.fields[] | select(.name=="Status") | .options[] | select(.name==$status) | .id')"
   AREA_OPTION_ID="$(echo "$FIELDS_JSON" | jq -r --arg area "$area" '.fields[] | select(.name=="Area") | .options[] | select(.name==$area) | .id')"
+  [[ -n "$STATUS_OPTION_ID" ]] || { echo "Failed to resolve Status option id: $status" >&2; exit 1; }
+  [[ -n "$AREA_OPTION_ID" ]] || { echo "Failed to resolve Area option id: $area" >&2; exit 1; }
 
   gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$STATUS_FIELD_ID" --single-select-option-id "$STATUS_OPTION_ID" >/dev/null
   gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$AREA_FIELD_ID" --single-select-option-id "$AREA_OPTION_ID" >/dev/null

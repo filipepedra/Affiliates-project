@@ -27,7 +27,11 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 - Support an optional `relationship` parameter for relationship flows. For backward compatibility, also accept `relashionship` as an alias.
 - Support optional sub-issue operations (`parent_issue`, `sub_issues`) for linking an issue hierarchy.
 - When creating an issue and `assign` is omitted, ask whether the user wants the issue assigned to them using this exact question: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?` Prefer `request_user_input` when available.
-- If the user answers yes, read `GITHUB_USER` from `.env` and use that value as the assignee. If `GITHUB_USER` is missing or empty, ask the user for the GitHub username before proceeding.
+- If the user answers yes, extract only `GITHUB_USER` from `.env` and use that value as the assignee (do not read the whole file into context). Use:
+  ```bash
+  GITHUB_USER="$(grep -E '^GITHUB_USER=' .env | cut -d= -f2-)"
+  ```
+  If `GITHUB_USER` is missing or empty, ask the user for the GitHub username before proceeding.
 - When creating an issue and `milestone` is omitted, ask whether the user wants to set a milestone using this exact question: `Do you want me to add a milestone to this issue?` Prefer `request_user_input` when available.
 - If the user answers yes, list available milestones and ask which one to use.
 - For milestone listing, use `gh api repos/<owner>/<repo>/milestones --paginate --jq '.[].title'`. If it fails, ask for the milestone title manually.
@@ -83,7 +87,10 @@ gh issue view <number> --json body --template "{{.body}}"
 
 - Always create in the "Teller" Project, set status to "Backlog", and fill `Area`.
 - When `assign` is omitted on create, ask this exact question before defaulting to no assignee: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?`
-- If the answer is yes, resolve the username from `GITHUB_USER` in `.env`.
+- If the answer is yes, extract only `GITHUB_USER` from `.env`:
+  ```bash
+  GITHUB_USER="$(grep -E '^GITHUB_USER=' .env | cut -d= -f2-)"
+  ```
 - When `milestone` is omitted on create, ask this exact question before defaulting to no milestone: `Do you want me to add a milestone to this issue?`
 - If the answer is yes, resolve/select a valid milestone title before creating the issue.
 
@@ -109,7 +116,7 @@ Notes:
 - Project owner: `thomaspmach`.
 - `AREA_VALUE` must be one of: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 - Keep `ASSIGN_VALUE` empty when no assignee is requested.
-- If the user wants self-assignment, source the username from `GITHUB_USER` in `.env`.
+- If the user wants self-assignment, extract only `GITHUB_USER` from `.env` with `grep -E '^GITHUB_USER=' .env | cut -d= -f2-`.
 - Keep `MILESTONE_VALUE` empty when no milestone is requested.
 - Script output includes `ISSUE_NUMBER`, `ISSUE_URL`, `STATUS`, and `AREA` for final chat formatting.
 
