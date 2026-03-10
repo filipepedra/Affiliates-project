@@ -13,6 +13,7 @@ Build a complete issue plan around one parent epic. Keep project context in the 
 
 - Always invoke `$issue` for any GitHub issue operation (create, edit, fetch, labels, milestone, project fields).
 - Always invoke `$mermaid-diagram` to present the draft dependency diagram to the user in rendered form before asking for confirmation.
+- After creating/updating issues, invoke `$cmux-browser` to open the parent issue URL when available (unless the user explicitly asks not to open browser surfaces).
 - Do not reimplement issue creation/edit logic in this skill.
 - Treat this skill as planner and orchestrator; treat `$issue` as issue execution layer.
 - Treat `$mermaid-diagram` as the diagram rendering/validation layer.
@@ -35,6 +36,8 @@ Build a complete issue plan around one parent epic. Keep project context in the 
 - Show only real dependencies between child issues (example: `#358 --> #359`).
 - Never draw dependency arrows from the parent epic node to child issues.
 - If the parent epic appears in the diagram, keep it as a visual label/grouping element only, without dependency edges.
+- Always style the parent epic node with a distinct fill color from child task nodes.
+- Keep the parent epic node visually above child tasks. If needed, use Mermaid invisible layout links (`~~~`) only for positioning, never as dependency semantics.
 
 4. Present a draft and ask for confirmation (mandatory gate)
 - Before any GitHub write operation, present:
@@ -65,6 +68,11 @@ Build a complete issue plan around one parent epic. Keep project context in the 
   - issue number and title
   - a short description (1-2 lines)
 - Keep this summary concise and easy to scan.
+- End the final summary with a dedicated line containing the parent issue URL (example: `Parent issue: https://github.com/<org>/<repo>/issues/<n>`).
+
+9. Open parent issue in browser surface
+- After printing the final summary, open the parent issue URL via `$cmux-browser`.
+- If browser automation is unavailable or fails, report that explicitly and still return the same `Parent issue:` URL line as fallback.
 
 ## Parent Issue Template
 
@@ -85,7 +93,18 @@ graph TD
   E["Epic: <title>"]
   I1["#<n> <issue 1>"]
   I2["#<n> <issue 2>"]
-  I1 --> I3["#<n> <issue 3>"]
+  I3["#<n> <issue 3>"]
+
+  %% layout-only anchors to keep Epic on top (not dependency semantics)
+  E ~~~ I1
+  E ~~~ I2
+
+  I1 --> I3
+
+  classDef epic fill:#fde68a,stroke:#92400e,stroke-width:2px,color:#451a03;
+  classDef task fill:#e0e7ff,stroke:#6366f1,stroke-width:1.5px,color:#1f2937;
+  class E epic;
+  class I1,I2,I3 task;
 ```
 
 ## Dependency Rules
@@ -106,6 +125,8 @@ graph TD
 - Parent includes Mermaid dependency diagram.
 - Parent body contains full context and acceptance criteria.
 - Final response includes a concise list of all created issues with short descriptions.
+- Final response ends with a dedicated `Parent issue:` line containing the parent issue URL.
+- Parent issue URL is opened via `$cmux-browser` when available, with explicit fallback reporting if browser open fails.
 
 ## Response Style
 

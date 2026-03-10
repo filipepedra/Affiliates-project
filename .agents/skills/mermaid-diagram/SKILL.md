@@ -125,6 +125,21 @@ printf '%s\n' "$CHECK_RESULT"
 
 If the checker fails, do not report success. Rewrite the Mermaid and try again.
 
+Important retry rule: keep using the same browser surface for the same draft diagram. Do not call `browser open` again unless the surface becomes unusable.
+
+Use:
+
+```bash
+cmux browser "$SURFACE_REF" goto "$MERMAID_LIVE_URL"
+cmux browser "$SURFACE_REF" wait --load-state complete --timeout-ms 15000
+```
+
+Before rewriting Mermaid, classify the failure:
+
+- If `error_markers` contains parser/syntax markers, rewrite/simplify Mermaid and retry.
+- If the checker only indicates a title mismatch (`transient_title_only=true`), treat it as a transient load/read timing issue and re-check title/body on the same surface.
+- Prefer up to 2 quick re-checks for transient title-only failures before any diagram rewrite.
+
 Retry strategy:
 
 1. Simplify the structure first:
@@ -134,7 +149,7 @@ Retry strategy:
    - switch to simple IDs like `A[User] --> B[API]` if descriptive IDs fail
    - reduce the number of nodes and edges
 2. Keep the same diagram meaning, but prefer plain flowchart syntax over fancy layout
-3. Rebuild the URL, reopen in `mermaid.live`, and rerun the checker
+3. Rebuild the URL, navigate the same surface with `goto`, and rerun the checker
 4. Stop only when:
    - the checker passes, or
    - you have a clear blocker that you can explain concretely
