@@ -1,6 +1,11 @@
 ---
 name: app-run
-description: Start the local Teller app stack in one flow: run Next.js dev server with npm run dev, start Inngest worker only when it is not already running for the same app URL, and open the app in cmux-browser on the selected port. Use when the user asks to boot local development quickly and wants browser automation ready immediately.
+description: >-
+  Start the local Teller app stack in one flow: run Next.js dev server with
+  npm run dev, start Inngest worker only when it is not already running for the
+  same app URL, and open the app in cmux-browser on the selected port. Use when
+  the user asks to boot local development quickly and wants browser automation
+  ready immediately.
 ---
 
 # App Run
