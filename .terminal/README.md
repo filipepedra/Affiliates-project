@@ -86,6 +86,7 @@ The [`zshrc/config.zsh`](zshrc/config.zsh) snippet defines a `c()` shell functio
 The same [`zshrc/config.zsh`](zshrc/config.zsh) snippet also defines:
 
 - `y` -> `yazi`
+- `l` -> `lazygit`
 - `g` -> `gemini --yolo`
 - `cl` -> `claude --dangerously-skip-permissions`
 
