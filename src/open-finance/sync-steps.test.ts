@@ -390,6 +390,75 @@ describe("sync-steps consent updates", () => {
     expect(prisma.resource.findMany).not.toHaveBeenCalled();
   });
 
+  it("persists newly supported resource types without failing the whole snapshot", async () => {
+    getAvailableResources.mockResolvedValueOnce({
+      data: [
+        { resourceId: "acc-1", type: "ACCOUNT", status: "AVAILABLE" },
+        {
+          resourceId: "loan-1",
+          type: "LOAN",
+          status: "UNAVAILABLE",
+        },
+        {
+          resourceId: "fund-1",
+          type: "FUND",
+          status: "UNAVAILABLE",
+        },
+      ],
+    });
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    const result = await syncResourcesInventoryForConsents(["consent-mixed"]);
+
+    expect(prisma.resource.upsert).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        create: expect.objectContaining({
+          consentId: "consent-mixed",
+          resourceId: "loan-1",
+          type: "LOAN",
+          status: "UNAVAILABLE",
+        }),
+        update: expect.objectContaining({
+          type: "LOAN",
+          status: "UNAVAILABLE",
+        }),
+      })
+    );
+    expect(prisma.resource.upsert).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
+        create: expect.objectContaining({
+          consentId: "consent-mixed",
+          resourceId: "fund-1",
+          type: "FUND",
+          status: "UNAVAILABLE",
+        }),
+      })
+    );
+    expect(result.hadRefreshFailures).toBe(false);
+    expect(result.byConsent.get("consent-mixed")).toEqual([
+      {
+        consentId: "consent-mixed",
+        resourceId: "acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+      {
+        consentId: "consent-mixed",
+        resourceId: "loan-1",
+        type: "LOAN",
+        status: "UNAVAILABLE",
+      },
+      {
+        consentId: "consent-mixed",
+        resourceId: "fund-1",
+        type: "FUND",
+        status: "UNAVAILABLE",
+      },
+    ]);
+  });
+
   it("treats unknown API envelope as empty snapshot and marks persisted resources unavailable", async () => {
     getAvailableResources.mockResolvedValueOnce({ payload: [] });
     prisma.resource.updateMany.mockResolvedValueOnce({ count: 2 });
