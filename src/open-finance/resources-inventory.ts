@@ -52,7 +52,11 @@ export async function getAvailableResourceIdsForConsent({
         )
       : null;
 
-  const shouldUsePersistedSnapshot = isFreshSnapshot(latestPersistedUpdate);
+  const hasPersistedRequestedType = persistedResources.some(
+    resource => resource.type === resourceType
+  );
+  const shouldUsePersistedSnapshot =
+    isFreshSnapshot(latestPersistedUpdate) && hasPersistedRequestedType;
 
   let consentResources: Array<{
     consentId: string;

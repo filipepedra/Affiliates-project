@@ -434,9 +434,17 @@ describe("sync-steps consent updates", () => {
           type: "FUND",
           status: "UNAVAILABLE",
         }),
+        update: expect.objectContaining({
+          type: "FUND",
+          status: "UNAVAILABLE",
+        }),
       })
     );
     expect(result.hadRefreshFailures).toBe(false);
+    expect(result.resourcesSynced).toBe(3);
+    expect(result.resourcesAvailableAccounts).toBe(1);
+    expect(result.resourcesAvailableCards).toBe(0);
+    expect(result.resourcesUnavailable).toBe(2);
     expect(result.byConsent.get("consent-mixed")).toEqual([
       {
         consentId: "consent-mixed",
@@ -455,6 +463,92 @@ describe("sync-steps consent updates", () => {
         resourceId: "fund-1",
         type: "FUND",
         status: "UNAVAILABLE",
+      },
+    ]);
+  });
+
+  it("persists supported non-account resource snapshots", async () => {
+    getAvailableResources.mockResolvedValueOnce({
+      data: [
+        {
+          resourceId: "financing-1",
+          type: "FINANCING",
+          status: "AVAILABLE",
+        },
+        {
+          resourceId: "invoice-financing-1",
+          type: "INVOICE_FINANCING",
+          status: "UNAVAILABLE",
+        },
+        {
+          resourceId: "treasure-title-1",
+          type: "TREASURE_TITLE",
+          status: "UNAVAILABLE",
+        },
+      ],
+    });
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    const result = await syncResourcesInventoryForConsents([
+      "consent-new-types-only",
+    ]);
+
+    expect(result.hadRefreshFailures).toBe(false);
+    expect(result.resourcesSynced).toBe(3);
+    expect(result.resourcesAvailableAccounts).toBe(0);
+    expect(result.resourcesAvailableCards).toBe(0);
+    expect(result.resourcesUnavailable).toBe(2);
+    expect(result.byConsent.get("consent-new-types-only")).toEqual([
+      {
+        consentId: "consent-new-types-only",
+        resourceId: "financing-1",
+        type: "FINANCING",
+        status: "AVAILABLE",
+      },
+      {
+        consentId: "consent-new-types-only",
+        resourceId: "invoice-financing-1",
+        type: "INVOICE_FINANCING",
+        status: "UNAVAILABLE",
+      },
+      {
+        consentId: "consent-new-types-only",
+        resourceId: "treasure-title-1",
+        type: "TREASURE_TITLE",
+        status: "UNAVAILABLE",
+      },
+    ]);
+  });
+
+  it("skips unknown resource types without failing the whole snapshot", async () => {
+    getAvailableResources.mockResolvedValueOnce({
+      data: [
+        { resourceId: "acc-1", type: "ACCOUNT", status: "AVAILABLE" },
+        {
+          resourceId: "future-1",
+          type: "FUTURE_RESOURCE" as never,
+          status: "UNAVAILABLE",
+        },
+      ],
+    });
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    const result = await syncResourcesInventoryForConsents([
+      "consent-unknown-type",
+    ]);
+
+    expect(prisma.resource.upsert).toHaveBeenCalledTimes(1);
+    expect(result.hadRefreshFailures).toBe(false);
+    expect(result.resourcesSynced).toBe(1);
+    expect(result.resourcesAvailableAccounts).toBe(1);
+    expect(result.resourcesAvailableCards).toBe(0);
+    expect(result.resourcesUnavailable).toBe(0);
+    expect(result.byConsent.get("consent-unknown-type")).toEqual([
+      {
+        consentId: "consent-unknown-type",
+        resourceId: "acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
       },
     ]);
   });
