@@ -834,7 +834,7 @@ describe("categorization runtime env config", () => {
 
   test("uses CATEGORIZATION_WORKER_CONCURRENCY_LIMIT for chunk worker concurrency", async () => {
     const { moduleUnderTest } = await loadCategorizationModule({
-      CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "5",
+      CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "4",
     });
 
     const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
@@ -845,7 +845,7 @@ describe("categorization runtime env config", () => {
       };
     };
 
-    expect(worker.config.concurrency.limit).toBe(5);
+    expect(worker.config.concurrency.limit).toBe(4);
   });
 
   test("uses hardcoded default of 5 when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is not set", async () => {
