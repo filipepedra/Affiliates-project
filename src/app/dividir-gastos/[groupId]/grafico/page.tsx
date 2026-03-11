@@ -44,6 +44,15 @@ function GroupMonthlyChartPage() {
       })) ?? [],
     [summary]
   );
+  const userShareChartData = useMemo(
+    () =>
+      summary?.userShareMonthlyTotals.map(item => ({
+        date: item.month,
+        label: item.label,
+        total: item.total,
+      })) ?? [],
+    [summary]
+  );
 
   const userShareMonthlyTotals = summary?.userShareMonthlyTotals ?? [];
   const initialMonthIndex = chartData.length
@@ -135,6 +144,7 @@ function GroupMonthlyChartPage() {
           <>
             <MonthlyAnalysis
               expenses={chartData}
+              overlayExpenses={userShareChartData}
               selectedMonth={selectedMonth}
               onMonthSelect={monthIndex => setSelectedMonth(monthIndex)}
             />

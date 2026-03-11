@@ -16,6 +16,11 @@ interface MonthlyAnalysisProps {
     total: number | { amount: number };
     label?: string; // Label do mês vindo do backend
   }[];
+  overlayExpenses?: {
+    date: Date | string;
+    total: number | { amount: number };
+    label?: string;
+  }[];
   months?: number;
   type?: "expenses" | "gains" | "result";
   selectedMonth?: number;
@@ -27,6 +32,16 @@ interface MonthlyAnalysisProps {
   categoryMonthTotal?: number;
   selectedCategoryColor?: string;
 }
+
+type OverlayBarShapeProps = {
+  fill?: string;
+  height?: number;
+  payload?: { overlayTotal?: number; total?: number };
+  value?: number;
+  width?: number;
+  x?: number;
+  y?: number;
+};
 
 function getLastXMonthsExpenses(
   expenses: MonthlyAnalysisProps["expenses"],
@@ -73,8 +88,45 @@ const getChartConfig = (type: "expenses" | "gains" | "result" = "expenses") =>
     },
   }) satisfies ChartConfig;
 
+function OverlayBarShape({
+  fill,
+  height = 0,
+  payload,
+  value = 0,
+  width = 0,
+  x = 0,
+  y = 0,
+}: OverlayBarShapeProps) {
+  const overlayWidth = width;
+  const overlayX = x;
+  const overlayValue = payload?.overlayTotal || 0;
+  const totalValue = typeof value === "number" ? value : payload?.total || 0;
+  const overlayRatio =
+    totalValue > 0 ? Math.min(overlayValue / totalValue, 1) : 0;
+  const overlayHeight = height * overlayRatio;
+  const overlayY = y + (height - overlayHeight);
+
+  return (
+    <>
+      <rect x={x} y={y} width={width} height={height} rx={8} ry={8} fill={fill} />
+      {overlayHeight > 0 ? (
+        <rect
+          x={overlayX}
+          y={overlayY}
+          width={overlayWidth}
+          height={overlayHeight}
+          rx={8}
+          ry={8}
+          fill="hsl(var(--primary))"
+        />
+      ) : null}
+    </>
+  );
+}
+
 export function MonthlyAnalysis({
   expenses,
+  overlayExpenses,
   months = 6,
   type = "expenses",
   selectedMonth = 5, // Default: mês atual (último mês)
@@ -97,6 +149,13 @@ export function MonthlyAnalysis({
   }, []);
 
   const data = getLastXMonthsExpenses(expenses, months);
+  const overlayData = overlayExpenses
+    ? getLastXMonthsExpenses(overlayExpenses, months)
+    : [];
+  const chartData = data.map((month, index) => ({
+    ...month,
+    overlayTotal: overlayData[index]?.total || 0,
+  }));
 
   // Calculate average of the first 5 months (excluding current month)
   const averageExpense =
@@ -135,7 +194,7 @@ export function MonthlyAnalysis({
     <Card className="border-0 shadow-none">
       <CardContent className="px-0">
         <ChartContainer config={chartConfig}>
-          <BarChart accessibilityLayer data={data}>
+          <BarChart accessibilityLayer data={chartData}>
             <XAxis
               dataKey="month"
               tickLine={false}
@@ -149,38 +208,65 @@ export function MonthlyAnalysis({
                 content={({ active, payload }) => {
                   if (!active || !payload || payload.length === 0) return null;
 
-                  const data = payload[0];
+                  const totalData = payload.find(item => item.dataKey === "total");
+                  const overlayValue =
+                    typeof totalData?.payload?.overlayTotal === "number"
+                      ? totalData.payload.overlayTotal
+                      : 0;
                   return (
                     <div className="rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
-                      <div className="flex items-center gap-1">
-                        <span className="text-muted-foreground mr-1">
-                          {isGains
-                            ? "Entradas"
-                            : isResult
-                              ? "Resultado"
-                              : "Gastos"}
-                        </span>
-                        <span className="font-mono font-medium tabular-nums text-foreground">
-                          R${" "}
-                          {data.value?.toLocaleString("pt-BR", {
-                            minimumFractionDigits: 2,
-                            useGrouping: true,
-                          })}
-                        </span>
+                      <div className="flex flex-col gap-1">
+                        {overlayExpenses ? (
+                          <div className="flex items-center gap-1">
+                            <span className="text-muted-foreground mr-1">
+                              Sua parte
+                            </span>
+                            <span className="font-mono font-medium tabular-nums text-foreground">
+                              R${" "}
+                              {overlayValue.toLocaleString("pt-BR", {
+                                minimumFractionDigits: 2,
+                                useGrouping: true,
+                              })}
+                            </span>
+                          </div>
+                        ) : null}
+                        <div className="flex items-center gap-1">
+                          <span className="text-muted-foreground mr-1">
+                            {isGains
+                              ? "Entradas"
+                              : isResult
+                                ? "Resultado"
+                                : "Gastos"}
+                          </span>
+                          <span className="font-mono font-medium tabular-nums text-foreground">
+                            R${" "}
+                            {totalData?.value?.toLocaleString("pt-BR", {
+                              minimumFractionDigits: 2,
+                              useGrouping: true,
+                            })}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   );
                 }}
               />
             )}
-            <Bar dataKey="total" radius={8} onClick={handleBarClick}>
-              {data.map((entry, index) => (
+            <Bar
+              dataKey="total"
+              radius={8}
+              shape={overlayExpenses ? <OverlayBarShape /> : undefined}
+              onClick={handleBarClick}
+            >
+              {chartData.map((entry, index) => (
                 <Cell
                   key={`cell-${index}`}
                   fill={
-                    index === selectedMonth
-                      ? selectedCategoryColor || "hsl(var(--primary))"
-                      : "hsl(var(--secondary))"
+                    overlayExpenses
+                      ? "hsl(var(--primary-light))"
+                      : index === selectedMonth
+                        ? selectedCategoryColor || "hsl(var(--primary))"
+                        : "hsl(var(--secondary))"
                   }
                   style={{ cursor: onMonthSelect ? "pointer" : "default" }}
                 />

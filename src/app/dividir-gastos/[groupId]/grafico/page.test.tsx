@@ -6,6 +6,7 @@ import GroupMonthlyChartPage from "./page";
 const pushMock = jest.fn();
 const refetchSummaryMock = jest.fn();
 const refetchGroupMock = jest.fn();
+const monthlyAnalysisSpy = jest.fn();
 
 let mockSummaryState: {
   summary: {
@@ -70,28 +71,34 @@ jest.mock("@/hooks/use-group", () => ({
 jest.mock("@/components/monthly-analysis", () => ({
   MonthlyAnalysis: ({
     expenses,
+    overlayExpenses,
     selectedMonth,
     onMonthSelect,
   }: {
     expenses: Array<{ label: string; total: number }>;
+    overlayExpenses?: Array<{ label: string; total: number }>;
     selectedMonth: number;
     onMonthSelect?: (
       monthIndex: number,
       monthData: { month: string; total: number }
     ) => void;
-  }) => (
-    <div>
-      <div>Monthly chart</div>
-      <div>{`Selected month ${selectedMonth}`}</div>
-      <div>{expenses.map(item => item.label).join(",")}</div>
-      <button
-        type="button"
-        onClick={() => onMonthSelect?.(1, { month: "nov", total: 480 })}
-      >
-        Selecionar nov
-      </button>
-    </div>
-  ),
+  }) => {
+    monthlyAnalysisSpy({ expenses, overlayExpenses, selectedMonth });
+
+    return (
+      <div>
+        <div>Monthly chart</div>
+        <div>{`Selected month ${selectedMonth}`}</div>
+        <div>{expenses.map(item => item.label).join(",")}</div>
+        <button
+          type="button"
+          onClick={() => onMonthSelect?.(1, { month: "nov", total: 480 })}
+        >
+          Selecionar nov
+        </button>
+      </div>
+    );
+  },
 }));
 
 describe("GroupMonthlyChartPage", () => {
@@ -99,6 +106,7 @@ describe("GroupMonthlyChartPage", () => {
     pushMock.mockClear();
     refetchSummaryMock.mockClear();
     refetchGroupMock.mockClear();
+    monthlyAnalysisSpy.mockClear();
     mockSummaryState = {
       summary: {
         monthlyTotals: [
@@ -135,12 +143,19 @@ describe("GroupMonthlyChartPage", () => {
     expect(screen.getByText("Monthly chart")).toBeInTheDocument();
     expect(screen.getByText("Sua parte")).toBeInTheDocument();
     expect(screen.getByText("R$ 279,86")).toBeInTheDocument();
-    expect(screen.getByText("45% do total do grupo")).toBeInTheDocument();
+    expect(screen.getByText("45% do total")).toBeInTheDocument();
+    expect(monthlyAnalysisSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        overlayExpenses: expect.arrayContaining([
+          expect.objectContaining({ label: "fev", total: 279.86 }),
+        ]),
+      })
+    );
 
     fireEvent.click(screen.getByText("Selecionar nov"));
 
     expect(screen.getByText("R$ 180,00")).toBeInTheDocument();
-    expect(screen.getByText("38% do total do grupo")).toBeInTheDocument();
+    expect(screen.getByText("38% do total")).toBeInTheDocument();
   });
 
   it("shows an empty state when there is no split history", () => {
