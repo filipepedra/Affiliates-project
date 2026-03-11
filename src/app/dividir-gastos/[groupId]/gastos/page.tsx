@@ -36,6 +36,7 @@ import { badgeVariants } from "@/components/ui/badge";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
+import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
 import { CheckCircle, Receipt } from "lucide-react";
 import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -250,15 +251,21 @@ function GroupExpensesPage() {
     groupId,
     TRANSACTION_HISTORY_DAYS
   );
-  const { transactions, isLoading: isLoadingEligible } =
-    useEligibleUnifiedTransactions(TRANSACTION_HISTORY_DAYS);
-  const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
-  const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
-
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerStep, setDrawerStep] = useState<"list" | "split" | "success">(
     "list"
   );
+  const [drawerTransactionType, setDrawerTransactionType] = useState<
+    "DEBITO" | "CREDITO"
+  >("DEBITO");
+  const { transactions, isLoading: isLoadingEligible } =
+    useEligibleUnifiedTransactions(
+      TRANSACTION_HISTORY_DAYS,
+      drawerTransactionType
+    );
+  const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
+  const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
+
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingSplitId, setPendingSplitId] = useState<string | null>(null);
   const [showEmptyState, setShowEmptyState] = useState(false);
@@ -368,6 +375,7 @@ function GroupExpensesPage() {
     if (!drawerOpen) {
       setSelectedIds(new Set());
       setDrawerStep("list");
+      setDrawerTransactionType("DEBITO");
       setActiveUserIds(new Set());
       setShareBpsByUserId({});
     }
@@ -460,7 +468,7 @@ function GroupExpensesPage() {
       toast({
         title: "Grupo inválido",
         description:
-          "Para dividir gastos, o grupo precisa ter pelo menos 2 membros ativos.",
+          "Para dividir itens, o grupo precisa ter pelo menos 2 membros ativos.",
         variant: "destructive",
       });
       return;
@@ -920,7 +928,7 @@ function GroupExpensesPage() {
           onClick={() => setDrawerOpen(true)}
           disabled={!hasMinimumMembers}
         >
-          + Adicionar gastos
+          + Adicionar item
         </Button>
       </div>
     </div>
@@ -968,7 +976,7 @@ function GroupExpensesPage() {
         <div className="py-8">
           <EmptyState
             icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
-            titleText="Não foi possível carregar os gastos"
+            titleText="Não foi possível carregar os itens"
             bodyText="Tente novamente mais tarde."
             ctaText="Tentar novamente"
             ctaFunction={() => {
@@ -1111,7 +1119,7 @@ function GroupExpensesPage() {
               {isFetchingNextPage ? (
                 <Spinner
                   className="h-8 w-8"
-                  aria-label="Carregando mais gastos"
+                  aria-label="Carregando mais itens"
                 />
               ) : null}
             </div>
@@ -1140,9 +1148,9 @@ function GroupExpensesPage() {
               >
                 <EmptyState
                   icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
-                  titleText="Nenhum gasto dividido"
-                  bodyText="Adicione gastos no grupo para começar a acompanhar as divisões"
-                  ctaText="+ Adicionar gastos"
+                  titleText="Nenhum item dividido"
+                  bodyText="Adicione itens no grupo para começar a acompanhar as divisões"
+                  ctaText="+ Adicionar item"
                   ctaFunction={() => setDrawerOpen(true)}
                   ctaButtonProps={{
                     variant: "ghost",
@@ -1163,9 +1171,9 @@ function GroupExpensesPage() {
             >
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Remover gasto</AlertDialogTitle>
+                  <AlertDialogTitle>Remover item</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Tem certeza que deseja remover este gasto?
+                    Tem certeza que deseja remover este item?
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -1197,8 +1205,8 @@ function GroupExpensesPage() {
               >
                 <EmptyState
                   icon={successIcon}
-                  titleText="Gastos adicionados"
-                  bodyText="Adicione mais gastos quando quiser"
+                  titleText="Itens adicionados"
+                  bodyText="Adicione mais itens quando quiser"
                 />
               </motion.div>
             ) : (
@@ -1218,9 +1226,16 @@ function GroupExpensesPage() {
                     {drawerStep === "list" ? (
                       <>
                         <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                          <DrawerTitle className="text-center">
-                            Adicionar gastos
+                          <DrawerTitle className="sr-only">
+                            Adicionar transações para dividir
                           </DrawerTitle>
+                          <TransactionTypeToggle
+                            value={drawerTransactionType}
+                            onChange={value => {
+                              setDrawerTransactionType(value);
+                              setSelectedIds(new Set());
+                            }}
+                          />
                         </DrawerHeader>
                         <div className="pb-4">
                           {isLoadingEligible && (

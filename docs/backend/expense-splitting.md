@@ -37,7 +37,7 @@ This document describes the backend-only feature that lets users split a unified
 
 A unified transaction is eligible to be split only when:
 
-- `creditDebitType` is `DEBITO`.
+- `creditDebitType` is `DEBITO` or `CREDITO`.
 - `isInstallment` is `false`.
 - `isBillPayment` is `false`.
 - `isInvestment` is `false`.

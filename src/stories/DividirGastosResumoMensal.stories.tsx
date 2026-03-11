@@ -190,7 +190,7 @@ function CurrentExpensesScreenView({
 
         <div className="flex justify-center pt-2">
           <Button type="button" variant="ghost" className="text-primary">
-            + Adicionar gastos
+            + Adicionar item
           </Button>
         </div>
 

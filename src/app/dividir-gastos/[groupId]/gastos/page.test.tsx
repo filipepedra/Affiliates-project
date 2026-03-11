@@ -8,6 +8,8 @@ let mockSplits: Array<Record<string, unknown>> = [];
 let mockCurrentUser: { id: string } | null = { id: "user-1" };
 let mockIsLoadingCurrentUser = false;
 let mockGroupMembers: Array<Record<string, unknown>> = [];
+let mockEligibleTransactionsByType: Record<string, Array<Record<string, unknown>>> =
+  {};
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -63,15 +65,11 @@ jest.mock("@/hooks/use-transaction-splits", () => ({
 }));
 
 jest.mock("@/hooks/use-eligible-unified-transactions", () => ({
-  useEligibleUnifiedTransactions: () => ({
-    transactions: [
-      {
-        id: "tx-1",
-        name: "Compra no mercado",
-        amount: 120.5,
-        dateTime: new Date().toISOString(),
-      },
-    ],
+  useEligibleUnifiedTransactions: (
+    _days?: number,
+    creditDebitType: "DEBITO" | "CREDITO" = "DEBITO"
+  ) => ({
+    transactions: mockEligibleTransactionsByType[creditDebitType] ?? [],
     isLoading: false,
   }),
 }));
@@ -192,13 +190,31 @@ describe("GroupExpensesPage drawer flow", () => {
         user: { id: "user-2", name: "Member", email: "member@test.com" },
       },
     ];
+    mockEligibleTransactionsByType = {
+      DEBITO: [
+        {
+          id: "tx-1",
+          name: "Compra no mercado",
+          amount: 120.5,
+          dateTime: new Date().toISOString(),
+        },
+      ],
+      CREDITO: [
+        {
+          id: "tx-2",
+          name: "Salário",
+          amount: 3500,
+          dateTime: new Date().toISOString(),
+        },
+      ],
+    };
     createSplitMock.mockClear();
   });
 
   it("opens the drawer and submits selected transactions", async () => {
     render(<GroupExpensesPage />);
 
-    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("+ Adicionar item"));
     expect(screen.getByText("Adicionar")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Compra no mercado"));
@@ -217,7 +233,7 @@ describe("GroupExpensesPage drawer flow", () => {
   it("allows editing shares and auto-balances for two members", async () => {
     render(<GroupExpensesPage />);
 
-    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("+ Adicionar item"));
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
 
@@ -234,6 +250,24 @@ describe("GroupExpensesPage drawer flow", () => {
 
     await waitFor(() => expect(getOwnerInput()).toHaveValue("70"));
     expect(getMemberInput()).toHaveValue("30");
+  });
+
+  it("switches the drawer list between gastos and entradas", async () => {
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+
+    expect(screen.getByText("Compra no mercado")).toBeInTheDocument();
+    expect(screen.queryByText("Salário")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Entradas" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Salário")).toBeInTheDocument()
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Compra no mercado")).not.toBeInTheDocument()
+    );
   });
 
   it("shows validation feedback and clamps over-100 inputs for 3 members", async () => {
@@ -275,7 +309,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     render(<GroupExpensesPage />);
 
-    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("+ Adicionar item"));
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
 
@@ -340,7 +374,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     render(<GroupExpensesPage />);
 
-    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("+ Adicionar item"));
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
 
@@ -603,7 +637,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     render(<GroupExpensesPage />);
 
-    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("+ Adicionar item"));
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
     fireEvent.click(screen.getByText("Confirmar"));

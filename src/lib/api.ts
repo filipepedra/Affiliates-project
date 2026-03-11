@@ -871,10 +871,11 @@ export const deleteTransactionSplit = async (splitId: string) => {
 };
 
 export const getEligibleUnifiedTransactions = async (
-  days: number = 90
+  days: number = 90,
+  creditDebitType: "DEBITO" | "CREDITO" = "DEBITO"
 ): Promise<SerializedTransaction[]> => {
   const response = await api.get<EligibleTransactionsResponse>(
-    `/unified-transactions?view=transactions&type=DEBITO&days=${days}&eligibleOnly=1&limit=500`
+    `/unified-transactions?view=transactions&type=${creditDebitType}&days=${days}&eligibleOnly=1&limit=500`
   );
   if (!response.data.success) {
     throw new Error(response.data.error || "Erro ao buscar transações");

@@ -157,12 +157,12 @@ export function parseUnifiedTransactionsQuery(
       };
     }
 
-    if (eligibleOnly && creditDebitTypeParam !== "DEBITO") {
+    if (eligibleOnly && !isTypeValid) {
       return {
         ok: false,
         error: {
           status: 400,
-          message: "Parâmetro 'eligibleOnly' exige type=DEBITO",
+          message: "Parâmetro 'eligibleOnly' exige type=DEBITO ou type=CREDITO",
         },
       };
     }
@@ -195,12 +195,12 @@ export function parseUnifiedTransactionsQuery(
     ? (creditDebitTypeParam as UnifiedTransactionCreditDebitType)
     : undefined;
 
-  if (eligibleOnly && resolvedCreditDebitType !== "DEBITO") {
+  if (eligibleOnly && !resolvedCreditDebitType) {
     return {
       ok: false,
       error: {
         status: 400,
-        message: "Parâmetro 'eligibleOnly' exige type=DEBITO",
+        message: "Parâmetro 'eligibleOnly' exige type=DEBITO ou type=CREDITO",
       },
     };
   }
@@ -295,9 +295,9 @@ export async function fetchUnifiedTransactions({
   };
 
   if (effectiveView === "transactions") {
-    if (eligibleOnly && creditDebitType !== "DEBITO") {
+    if (eligibleOnly && !creditDebitType) {
       throw new UnifiedTransactionsError(
-        "Parâmetro 'eligibleOnly' exige type=DEBITO",
+        "Parâmetro 'eligibleOnly' exige type=DEBITO ou type=CREDITO",
         400
       );
     }
@@ -314,7 +314,7 @@ export async function fetchUnifiedTransactions({
       baseWhere.isInstallment = false;
       baseWhere.isBillPayment = false;
       baseWhere.isInvestment = false;
-      baseWhere.creditDebitType = "DEBITO";
+      baseWhere.creditDebitType = creditDebitType;
       baseWhere.NOT = {
         transactionSplits: { some: { voidedAt: null } },
       };

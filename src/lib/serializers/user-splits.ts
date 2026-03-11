@@ -35,8 +35,11 @@ export function transformDbSplits(
   { userId, logPrefix }: TransformDbSplitsOptions
 ) {
   return splits.flatMap(split => {
-    if (split.unifiedTransaction.creditDebitType !== "DEBITO") {
-      console.warn(`${logPrefix} Skipping split with non-debit transaction`, {
+    if (
+      split.unifiedTransaction.creditDebitType !== "DEBITO" &&
+      split.unifiedTransaction.creditDebitType !== "CREDITO"
+    ) {
+      console.warn(`${logPrefix} Skipping split with unsupported transaction`, {
         splitId: split.id,
         unifiedTransactionId: split.unifiedTransaction.id,
         creditDebitType: split.unifiedTransaction.creditDebitType,
