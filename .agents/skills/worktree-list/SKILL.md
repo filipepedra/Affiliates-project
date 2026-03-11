@@ -24,6 +24,7 @@ List existing git worktrees exactly as `git worktree list` prints them.
 ### 2) List worktrees
 
 - Run the script. The script runs `git worktree list` and prints the output verbatim.
+
 ```bash
 .agents/skills/worktree-list/scripts/worktree-list.sh
 ```

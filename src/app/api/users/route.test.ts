@@ -3,6 +3,7 @@
 import { GET } from "./route";
 import { prisma } from "@/lib/prisma";
 import { auth, clerkClient } from "@clerk/nextjs/server";
+import { describeIfDb } from "@/test/db-test-helpers";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -46,7 +47,7 @@ async function createUser(overrides?: {
   return user;
 }
 
-describe("GET /api/users imageUrl sync", () => {
+describeIfDb("GET /api/users imageUrl sync", () => {
   let nowSpy: jest.SpyInstance<number, []>;
 
   beforeEach(() => {

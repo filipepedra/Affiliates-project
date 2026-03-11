@@ -3,6 +3,7 @@
 import { POST } from "./route";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
+import { describeIfDb } from "@/test/db-test-helpers";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -24,7 +25,7 @@ const seedContext: SeedContext = {
   groupId: "",
 };
 
-describe("POST /api/split-groups/[groupId]/members", () => {
+describeIfDb("POST /api/split-groups/[groupId]/members", () => {
   beforeAll(async () => {
     seedContext.ownerClerkId = `clerk_owner_${Date.now()}`;
     seedContext.memberClerkId = `clerk_member_${Date.now()}`;

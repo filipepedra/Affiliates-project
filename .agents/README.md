@@ -1,29 +1,37 @@
 # Agents
 
 ## Intro
+
 The `.agents` folder contains repository-local agent assets for Teller.
 Use it as the entrypoint for local skills, disabled skills, and saved plans.
 
 ## Root files
+
 - `plans/`: saved implementation plans and working notes.
 - `skills/`: folder with Teller custom skills.
 - `skills-disabled/`: disabled skills kept out of Codex discovery.
 
 ## How to configure Codex on your computer
+
 The shared Codex config template for this repo lives at `.codex/config/config.toml`.
+
 1. Copy `.codex/config/config.toml` to `~/.codex/config.toml`.
 2. Update the directory paths in `~/.codex/config.toml`.
 3. Restart Codex.
 
 ## How to use skills
+
 Press `$`, type the skill name, and press Enter.
 
 ## How to disable skills (persistent)
+
 Codex reloads skills on startup, so disabling in the UI is session-only. To disable a skill permanently:
+
 1. Move it from `skills/` to `skills-disabled/`.
 2. Restart Codex.
 
 ### Skill list
+
 - `agent-browser` — Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with web pages, fill forms, take screenshots, test web applications, or extract information from web pages.
 - `app-run` — Start the local Teller app stack in one flow: run Next.js dev server, start Inngest worker, and open the app in cmux-browser.
 - `code-disabled` — Disable code generation during technical discussions and conceptual Q&A.
@@ -56,5 +64,6 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `worktree-remove` — Remove a git worktree, delete its local branch, and close a matching `cmux` workspace when present. Trigger when the user asks to remove/delete a worktree and its branch.
 
 ## Maintenance tips
+
 - Revisit this README whenever files are added or repurposed so future agents can find the right entry point quickly.
 - Keep this file aligned with repo-local skill moves and lifecycle changes; `.agents/README.md` is now the discoverability document for repo-local skills.

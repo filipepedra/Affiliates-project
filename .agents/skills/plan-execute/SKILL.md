@@ -16,10 +16,12 @@ description: Execute user-provided plan. Use when the user wants to execute a pr
 ## Test, debug and fix
 
 ### Unit and integration tests
+
 - Run all unit and integration tests included in the plan.
 - Use logs to identify failures and fix the code. Don't stop fixing until all relevant tests in scope pass.
 
 ### Validation and acceptance
+
 - Start app using npm run dev only when validation requires running the app (UI/E2E/manual flow checks).
 - Start Inngest when the plan includes background jobs, event-driven sync, or categorization pipelines; otherwise skip it.
 - If the app was started, wait for the server to be "ready".

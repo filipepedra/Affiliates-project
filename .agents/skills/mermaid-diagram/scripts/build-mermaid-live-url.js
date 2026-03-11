@@ -67,7 +67,7 @@ function buildUrl(diagram) {
     panZoom: true,
   };
 
-  const compressed = zlib.deflateSync(
+  const compressed = zlib.deflateRawSync(
     Buffer.from(JSON.stringify(state), "utf8")
   );
   return `https://mermaid.live/edit#pako:${toBase64Url(compressed)}`;

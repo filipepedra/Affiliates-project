@@ -8,6 +8,7 @@ metadata:
 # Code Quality
 
 ## Objective
+
 Run code quality checks and fix issues.
 
 ## Instructions
@@ -67,5 +68,6 @@ Run code quality checks and fix issues.
    - If any test fails, fix the issues and run the command again. Do not stop until all tests pass.
 
 ## Output Rules
+
 - Report which checks ran and why.
 - If any check failed, show the failure and fix summary.

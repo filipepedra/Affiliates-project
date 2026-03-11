@@ -128,9 +128,14 @@ function buildFacts(args?: {
   return { snapshot, period };
 }
 
-function metric(snapshot: ReturnType<typeof buildFacts>["snapshot"], key: string) {
-  const found = [...snapshot.income.summaryMetrics, ...snapshot.expenses.summaryMetrics]
-    .find(item => item.key === key);
+function metric(
+  snapshot: ReturnType<typeof buildFacts>["snapshot"],
+  key: string
+) {
+  const found = [
+    ...snapshot.income.summaryMetrics,
+    ...snapshot.expenses.summaryMetrics,
+  ].find(item => item.key === key);
   if (!found) {
     throw new Error(`Metric not found: ${key}`);
   }
@@ -422,7 +427,11 @@ describe("buildWeeklySnapshotFromFacts", () => {
       ["Saude", 3000],
       ["Mercado", 2500],
     ]);
-    expect(top3.items.map(i => i.label)).toEqual(["Lazer", "Transporte", "Saude"]);
+    expect(top3.items.map(i => i.label)).toEqual([
+      "Lazer",
+      "Transporte",
+      "Saude",
+    ]);
     expect(top3.items[0]).toMatchObject({ amount: 6000, rank: 1 });
   });
 
@@ -491,10 +500,14 @@ describe("buildWeeklySnapshotFromFacts", () => {
 
     expect(metric(snapshot, "uncategorized_expenses").value).toBe(5000);
     expect(
-      expenseBreakdown(snapshot, "expense_categories_all").items.map(i => i.label)
+      expenseBreakdown(snapshot, "expense_categories_all").items.map(
+        i => i.label
+      )
     ).toEqual(["Mercado"]);
     expect(
-      expenseBreakdown(snapshot, "expense_categories_top3").items.map(i => i.label)
+      expenseBreakdown(snapshot, "expense_categories_top3").items.map(
+        i => i.label
+      )
     ).toEqual(["Mercado"]);
   });
 
@@ -535,12 +548,15 @@ describe("buildWeeklySnapshotFromFacts", () => {
     });
 
     expect(
-      expenseBreakdown(snapshot, "expense_categories_all").items.map(i => i.label)
-    ).toEqual(["Mercado", "Lazer"]);
-    expect(
-      expenseBreakdown(snapshot, "expense_categories_all_previous_week").items.map(
+      expenseBreakdown(snapshot, "expense_categories_all").items.map(
         i => i.label
       )
+    ).toEqual(["Mercado", "Lazer"]);
+    expect(
+      expenseBreakdown(
+        snapshot,
+        "expense_categories_all_previous_week"
+      ).items.map(i => i.label)
     ).toEqual(["Saude", "Mercado"]);
   });
 
@@ -553,7 +569,9 @@ describe("buildWeeklySnapshotFromFacts", () => {
     expect(metric(snapshot, "total_expenses").value).toBe(0);
     expect(metric(snapshot, "net_cashflow").value).toBe(0);
     expect(snapshot.income.notes).toContain("No income transactions in period");
-    expect(snapshot.expenses.notes).toContain("No expense transactions in period");
+    expect(snapshot.expenses.notes).toContain(
+      "No expense transactions in period"
+    );
   });
 
   it("sets deltaPercent to null when previous week value is zero", () => {
@@ -593,9 +611,15 @@ describe("buildWeeklySnapshotFromFacts", () => {
       ],
     });
 
-    expect(snapshot.expenses.notes).toContain("All expense transactions are uncategorized");
-    expect(expenseBreakdown(snapshot, "expense_categories_top3").items).toEqual([]);
-    expect(expenseBreakdown(snapshot, "largest_expense_category").items).toEqual([]);
+    expect(snapshot.expenses.notes).toContain(
+      "All expense transactions are uncategorized"
+    );
+    expect(expenseBreakdown(snapshot, "expense_categories_top3").items).toEqual(
+      []
+    );
+    expect(
+      expenseBreakdown(snapshot, "largest_expense_category").items
+    ).toEqual([]);
     expect(metric(snapshot, "uncategorized_expenses").value).toBe(4000);
   });
 
@@ -698,7 +722,8 @@ describe("buildWeeklySnapshot loader", () => {
     expect(metric(snapshot, "total_income").value).toBe(20000);
     expect(metric(snapshot, "total_expenses").value).toBe(2500);
     expect(
-      expenseBreakdown(snapshot, "expense_categories_all_previous_week").items[0]
+      expenseBreakdown(snapshot, "expense_categories_all_previous_week")
+        .items[0]
     ).toMatchObject({ label: "Mercado", amount: 5000 });
   });
 
@@ -738,13 +763,16 @@ describe("buildWeeklySnapshot loader", () => {
     // Current week should only contain the non-split expense
     expect(metric(snapshot, "total_expenses").value).toBe(3000);
     expect(
-      expenseBreakdown(snapshot, "expense_categories_all").items.map(i => i.label)
+      expenseBreakdown(snapshot, "expense_categories_all").items.map(
+        i => i.label
+      )
     ).toEqual(["Lazer"]);
 
     // Previous week should reflect the split-adjusted amount
     expect(metric(snapshot, "total_expenses").previousValue).toBe(5000);
     expect(
-      expenseBreakdown(snapshot, "expense_categories_all_previous_week").items[0]
+      expenseBreakdown(snapshot, "expense_categories_all_previous_week")
+        .items[0]
     ).toMatchObject({ label: "Mercado", amount: 5000 });
   });
 });

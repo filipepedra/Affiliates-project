@@ -1,107 +1,107 @@
 prSections:
-    - title: My Pull Requests
-      filters: repo:thomaspmach/teller is:open author:@me
-    - title: Needs My Review
-      filters: repo:thomaspmach/teller is:open review-requested:@me
-    - title: Involved
-      filters: repo:thomaspmach/teller is:open involves:@me -author:@me
+  - title: My Pull Requests
+    filters: repo:thomaspmach/teller is:open author:@me
+  - title: Needs My Review
+    filters: repo:thomaspmach/teller is:open review-requested:@me
+  - title: Involved
+    filters: repo:thomaspmach/teller is:open involves:@me -author:@me
 issuesSections:
-    - title: Todo
-      filters: repo:thomaspmach/teller is:open assignee:@me
-    - title: V1
-      filters: repo:thomaspmach/teller is:open milestone:v1
-    - title: Sync
-      filters: repo:thomaspmach/teller is:open label:sync
-    - title: PFM
-      filters: repo:thomaspmach/teller is:open label:pfm
-    - title: Couples
-      filters: repo:thomaspmach/teller is:open label:couples
-    - title: Dev
-      filters: repo:thomaspmach/teller is:open label:dev
-    - title: All
-      filters: repo:thomaspmach/teller is:open
+  - title: Todo
+    filters: repo:thomaspmach/teller is:open assignee:@me
+  - title: V1
+    filters: repo:thomaspmach/teller is:open milestone:v1
+  - title: Sync
+    filters: repo:thomaspmach/teller is:open label:sync
+  - title: PFM
+    filters: repo:thomaspmach/teller is:open label:pfm
+  - title: Couples
+    filters: repo:thomaspmach/teller is:open label:couples
+  - title: Dev
+    filters: repo:thomaspmach/teller is:open label:dev
+  - title: All
+    filters: repo:thomaspmach/teller is:open
 notificationsSections:
-    - title: All
-      filters: ""
-    - title: Created
-      filters: reason:author
-    - title: Participating
-      filters: reason:participating
-    - title: Mentioned
-      filters: reason:mention
-    - title: Review Requested
-      filters: reason:review-requested
-    - title: Assigned
-      filters: reason:assign
-    - title: Subscribed
-      filters: reason:subscribed
-    - title: Team Mentioned
-      filters: reason:team-mention
+  - title: All
+    filters: ""
+  - title: Created
+    filters: reason:author
+  - title: Participating
+    filters: reason:participating
+  - title: Mentioned
+    filters: reason:mention
+  - title: Review Requested
+    filters: reason:review-requested
+  - title: Assigned
+    filters: reason:assign
+  - title: Subscribed
+    filters: reason:subscribed
+  - title: Team Mentioned
+    filters: reason:team-mention
 repo:
-    branchesRefetchIntervalSeconds: 30
-    prsRefetchIntervalSeconds: 60
+  branchesRefetchIntervalSeconds: 30
+  prsRefetchIntervalSeconds: 60
 defaults:
-    preview:
-        open: true
-        width: 65
-    prsLimit: 20
-    prApproveComment: LGTM
-    issuesLimit: 20
-    notificationsLimit: 20
-    view: issues
-    layout:
-        prs:
-            updatedAt:
-                width: 5
-            createdAt:
-                width: 5
-            repo:
-                width: 20
-            author:
-                width: 15
-            authorIcon:
-                hidden: false
-            assignees:
-                width: 20
-                hidden: true
-            base:
-                width: 15
-                hidden: true
-            lines:
-                width: 15
-        issues:
-            updatedAt:
-                width: 5
-                hidden: true
-            createdAt:
-                width: 5
-                hidden: true
-            repo:
-                width: 15
-                hidden: true
-            creator:
-                width: 10
-                hidden: true
-            creatorIcon:
-                hidden: true
-            assignees:
-                width: 2
-                hidden: false
-            comments:
-                hidden: true
-            reactions:
-                hidden: true
-    refetchIntervalMinutes: 30
+  preview:
+    open: true
+    width: 65
+  prsLimit: 20
+  prApproveComment: LGTM
+  issuesLimit: 20
+  notificationsLimit: 20
+  view: issues
+  layout:
+    prs:
+      updatedAt:
+        width: 5
+      createdAt:
+        width: 5
+      repo:
+        width: 20
+      author:
+        width: 15
+      authorIcon:
+        hidden: false
+      assignees:
+        width: 20
+        hidden: true
+      base:
+        width: 15
+        hidden: true
+      lines:
+        width: 15
+    issues:
+      updatedAt:
+        width: 5
+        hidden: true
+      createdAt:
+        width: 5
+        hidden: true
+      repo:
+        width: 15
+        hidden: true
+      creator:
+        width: 10
+        hidden: true
+      creatorIcon:
+        hidden: true
+      assignees:
+        width: 2
+        hidden: false
+      comments:
+        hidden: true
+      reactions:
+        hidden: true
+  refetchIntervalMinutes: 30
 keybindings: {}
 repoPaths: {}
 theme:
-    ui:
-        sectionsShowCount: true
-        table:
-            showSeparator: true
-            compact: false
+  ui:
+    sectionsShowCount: true
+    table:
+      showSeparator: true
+      compact: false
 pager:
-    diff: ""
+  diff: ""
 confirmQuit: false
 showAuthorIcons: true
 smartFilteringAtLaunch: true

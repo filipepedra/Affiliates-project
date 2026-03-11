@@ -35,11 +35,11 @@ jest.mock("@/open-finance/api", () => ({
 }));
 const { creditCardsApi } = jest.requireMock("@/open-finance/api");
 
-jest.mock("@/open-finance/sync-steps", () => ({
-  syncResourcesInventoryForConsents: jest.fn(),
+jest.mock("@/open-finance/resources-inventory", () => ({
+  getAvailableResourceIdsForConsent: jest.fn(),
 }));
-const { syncResourcesInventoryForConsents } = jest.requireMock(
-  "@/open-finance/sync-steps"
+const { getAvailableResourceIdsForConsent } = jest.requireMock(
+  "@/open-finance/resources-inventory"
 );
 
 jest.mock("@/lib/serializers/credit-card", () => ({
@@ -51,27 +51,13 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
     jest.clearAllMocks();
     auth.mockResolvedValue({ userId: "clerk-1" });
     prisma.user.findUnique.mockResolvedValue({ id: "user-1", name: "User" });
-    prisma.resource.findMany.mockResolvedValue([]);
     prisma.consent.findUnique.mockResolvedValue({
       consentId: "consent-1",
       userId: "user-1",
     });
-    syncResourcesInventoryForConsents.mockResolvedValue({
-      byConsent: new Map([
-        [
-          "consent-1",
-          [
-            {
-              consentId: "consent-1",
-              resourceId: "card-1",
-              type: "CREDIT_CARD_ACCOUNT",
-              status: "AVAILABLE",
-            },
-          ],
-        ],
-      ]),
+    getAvailableResourceIdsForConsent.mockResolvedValue({
+      resourceIds: ["card-1"],
       hadRefreshFailures: false,
-      refreshFailedConsentIds: [],
     });
     creditCardsApi.getCreditCardById.mockResolvedValue({
       name: "Card",
@@ -131,10 +117,9 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
   });
 
   it("returns 503 when refresh fails and target card is not available in snapshot", async () => {
-    syncResourcesInventoryForConsents.mockResolvedValueOnce({
-      byConsent: new Map([["consent-1", []]]),
+    getAvailableResourceIdsForConsent.mockResolvedValueOnce({
+      resourceIds: [],
       hadRefreshFailures: true,
-      refreshFailedConsentIds: ["consent-1"],
     });
 
     const request = new Request(
@@ -157,22 +142,9 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
   });
 
   it("continues when refresh fails but target card remains in snapshot", async () => {
-    syncResourcesInventoryForConsents.mockResolvedValueOnce({
-      byConsent: new Map([
-        [
-          "consent-1",
-          [
-            {
-              consentId: "consent-1",
-              resourceId: "card-1",
-              type: "CREDIT_CARD_ACCOUNT",
-              status: "AVAILABLE",
-            },
-          ],
-        ],
-      ]),
+    getAvailableResourceIdsForConsent.mockResolvedValueOnce({
+      resourceIds: ["card-1"],
       hadRefreshFailures: true,
-      refreshFailedConsentIds: ["consent-1"],
     });
 
     const request = new Request(
@@ -212,7 +184,7 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
     });
 
     expect(response.status).toBe(404);
-    expect(syncResourcesInventoryForConsents).not.toHaveBeenCalled();
+    expect(getAvailableResourceIdsForConsent).not.toHaveBeenCalled();
     expect(creditCardsApi.getCreditCardById).not.toHaveBeenCalled();
   });
 
