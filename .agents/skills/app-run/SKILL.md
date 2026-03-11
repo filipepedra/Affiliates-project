@@ -32,7 +32,7 @@ The app-run flow must do exactly this:
 ### Startup Contract (Strict)
 
 1. Verify readiness with `curl -s -o /dev/null -w '%{http_code}' http://localhost:<port>` and require `200`.
-2. If first launch attempt fails, inspect the PTY output, apply one safe retry, and keep the same PTY strategy.
+2. If the first launch attempt fails, inspect the PTY output and retry the entire startup sequence once, keeping the same PTY strategy.
 
 ## Output Requirements
 
