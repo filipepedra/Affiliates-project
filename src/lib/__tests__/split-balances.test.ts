@@ -29,11 +29,13 @@ function makeSplit({
   payerId,
   participants,
   totalCents = 10000,
+  creditDebitType = "DEBITO",
 }: {
   id: string;
   payerId: string;
   participants: TransactionSplitParticipant[];
   totalCents?: number;
+  creditDebitType?: "DEBITO" | "CREDITO";
 }): TransactionSplit {
   return {
     id,
@@ -52,7 +54,7 @@ function makeSplit({
       brazilianAmount: null,
       currency: "BRL",
       transactionDateTime: new Date(),
-      creditDebitType: "DEBITO",
+      creditDebitType,
     },
   };
 }
@@ -213,5 +215,61 @@ describe("buildSplitBalances", () => {
     expect(result.owedToYou[0].amountCents).toBe(
       firstShareCents - secondShareCents
     );
+  });
+
+  it("adds participant shares to youOwe when current user receives a credit", () => {
+    const user1ShareCents = 4000;
+    const user2ShareCents = 4000;
+    const splits = [
+      makeSplit({
+        id: "8",
+        payerId: "user-1",
+        participants: [
+          makeParticipant("user-1", user1ShareCents),
+          makeParticipant("user-2", user2ShareCents),
+        ],
+        totalCents: 8000,
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOweTotalCents).toBe(user2ShareCents);
+    expect(result.youOwe).toHaveLength(1);
+    expect(result.youOwe[0].userId).toBe("user-2");
+    expect(result.youOwe[0].amountCents).toBe(user2ShareCents);
+  });
+
+  it("adds current user share to owedToYou when someone else receives a credit", () => {
+    const user1ShareCents = 4000;
+    const user2ShareCents = 4000;
+    const splits = [
+      makeSplit({
+        id: "9",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", user1ShareCents),
+          makeParticipant("user-2", user2ShareCents),
+        ],
+        totalCents: 8000,
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.owedToYouTotalCents).toBe(user1ShareCents);
+    expect(result.owedToYou).toHaveLength(1);
+    expect(result.owedToYou[0].userId).toBe("user-2");
+    expect(result.owedToYou[0].amountCents).toBe(user1ShareCents);
   });
 });

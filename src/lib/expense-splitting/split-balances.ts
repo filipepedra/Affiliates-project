@@ -57,6 +57,8 @@ export function buildSplitBalances({
 
   splits.forEach(split => {
     const payerId = split.unifiedTransaction.userId;
+    const isCreditTransaction =
+      split.unifiedTransaction.creditDebitType === "CREDITO";
     if (split.participants.length === 0) {
       return;
     }
@@ -71,7 +73,10 @@ export function buildSplitBalances({
           return;
         }
         const prev = netByUserId.get(participant.userId) ?? 0;
-        netByUserId.set(participant.userId, prev + participantShareCents);
+        netByUserId.set(
+          participant.userId,
+          prev + participantShareCents * (isCreditTransaction ? -1 : 1)
+        );
       });
       return;
     }
@@ -91,7 +96,10 @@ export function buildSplitBalances({
     }
 
     const prev = netByUserId.get(payerId) ?? 0;
-    netByUserId.set(payerId, prev - currentParticipantShareCents);
+    netByUserId.set(
+      payerId,
+      prev + currentParticipantShareCents * (isCreditTransaction ? 1 : -1)
+    );
   });
 
   const youOwe: SplitBalanceEntry[] = [];
