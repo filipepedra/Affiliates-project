@@ -133,20 +133,25 @@ function OverlayBarShape({
   const overlayFill = getMonthlyAnalysisOverlayFill(
     payload?.isSelected ?? false
   );
+  const overlayBottomRadius = Math.min(8, overlayWidth / 2, overlayHeight / 2);
+  const overlayPath =
+    overlayHeight > 0
+      ? [
+          `M${overlayX} ${overlayY}`,
+          `H${overlayX + overlayWidth}`,
+          `V${overlayY + overlayHeight - overlayBottomRadius}`,
+          `Q${overlayX + overlayWidth} ${overlayY + overlayHeight} ${overlayX + overlayWidth - overlayBottomRadius} ${overlayY + overlayHeight}`,
+          `H${overlayX + overlayBottomRadius}`,
+          `Q${overlayX} ${overlayY + overlayHeight} ${overlayX} ${overlayY + overlayHeight - overlayBottomRadius}`,
+          "Z",
+        ].join(" ")
+      : "";
 
   return (
     <>
       <rect x={x} y={y} width={width} height={height} rx={8} ry={8} fill={fill} />
       {overlayHeight > 0 ? (
-        <rect
-          x={overlayX}
-          y={overlayY}
-          width={overlayWidth}
-          height={overlayHeight}
-          rx={8}
-          ry={8}
-          fill={overlayFill}
-        />
+        <path d={overlayPath} fill={overlayFill} />
       ) : null}
     </>
   );
