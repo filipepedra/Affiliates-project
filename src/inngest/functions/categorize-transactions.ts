@@ -39,8 +39,9 @@ const CONCURRENT_LIMIT = Math.min(
   parsePositiveIntEnv(process.env.CATEGORIZATION_CONCURRENT_LIMIT, 4),
   MAX_CONCURRENT_LIMIT
 );
+// Keep the default at 5 so the worker stays within the current Inngest plan limit.
 const WORKER_CONCURRENCY_LIMIT = Math.min(
-  parsePositiveIntEnv(process.env.CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 6),
+  parsePositiveIntEnv(process.env.CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 5),
   MAX_WORKER_CONCURRENCY_LIMIT
 );
 const CATEGORY_UPDATE_CONCURRENCY = 3;

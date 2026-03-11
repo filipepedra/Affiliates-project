@@ -101,9 +101,9 @@ Flow:
 ### Current Parameters (Worker)
 
 - `TIME_BUDGET_MS` is env-driven (`CATEGORIZATION_TIME_BUDGET_MS`, fallback `540000`)
-- Worker concurrency is env-driven (`CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`, fallback `6`) and capped at `20`
+- Worker concurrency is env-driven (`CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`, fallback `5`) and capped at `20`
 - `CONCURRENT_LIMIT` is env-driven (`CATEGORIZATION_CONCURRENT_LIMIT`, fallback `4`) inside `categorizeTransactionsBatch`, capped at `20`
-- Scenario 3 profile: `TIME_BUDGET_MS = 540000`, `CONCURRENT_LIMIT = 4`, `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT = 6`
+- Scenario 3 profile: `TIME_BUDGET_MS = 540000`, `CONCURRENT_LIMIT = 4`, `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT = 5`
 
 ### Effective LLM Concurrency
 
@@ -127,16 +127,17 @@ File: `src/inngest/functions/categorize-transactions.ts`
 - `concurrency: { limit: 1, key: "event.data.userId" }` on fanout
 - Chunk events are enqueued in a single batched `inngest.send([...])` per fanout page
 - `retries: 3` on `categorize-uncategorized-transactions` (chunk worker)
-- `concurrency: { limit: Math.min(parsePositiveIntEnv(CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 6), 20), key: "event.data.userId" }` on worker
+- `concurrency: { limit: Math.min(parsePositiveIntEnv(CATEGORIZATION_WORKER_CONCURRENCY_LIMIT, 5), 20), key: "event.data.userId" }` on worker
 - Retry backoff: `Math.min(30, 5 * 2 ** (retry - 1))` seconds
-- Scenario 3 runtime profile: `CHUNK_SIZE=10`, `TIME_BUDGET_MS=540000`, `CONCURRENT_LIMIT=4`, `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=6`
+- Scenario 3 runtime profile: `CHUNK_SIZE=10`, `TIME_BUDGET_MS=540000`, `CONCURRENT_LIMIT=4`, `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=5`
 
 ### Environment Variables (Defaults)
 
 - `CATEGORIZATION_CHUNK_SIZE=10`
 - `CATEGORIZATION_TIME_BUDGET_MS=540000`
 - `CATEGORIZATION_CONCURRENT_LIMIT=4`
-- `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=6`
+- `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=5`
+- If an environment explicitly sets `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT` to `6` or higher, this fallback change does not apply; lower the deployed override to stay within the current plan limit.
 - `CATEGORIZATION_HARD_TIMEOUT_MS=120000`
 - `CATEGORIZATION_STRUCTURED_PARSE_RETRIES=1`
 - `CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS` default is computed as `HARD_TIMEOUT_MS * (STRUCTURED_PARSE_RETRIES + 1)`
@@ -248,7 +249,7 @@ Velocity-induced failures are the primary rollback trigger for this profile:
 
 Rollback sequence:
 
-1. `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`: `6 -> 4`
+1. `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT`: `5 -> 4`
 2. `CATEGORIZATION_CONCURRENT_LIMIT`: `4 -> 3`
 3. `CATEGORIZATION_CHUNK_SIZE`: `10 -> 8`
 

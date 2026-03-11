@@ -754,9 +754,16 @@ describe("categorization runtime env config", () => {
   const originalEnv = process.env;
 
   async function loadCategorizationModule(
-    envOverrides: Record<string, string>
+    envOverrides: Record<string, string | undefined>
   ) {
-    process.env = { ...originalEnv, ...envOverrides };
+    process.env = { ...originalEnv };
+    Object.entries(envOverrides).forEach(([key, value]) => {
+      if (value === undefined) {
+        delete process.env[key];
+        return;
+      }
+      process.env[key] = value;
+    });
     jest.resetModules();
 
     const createFunction = jest.fn((config, trigger, handler) => ({
@@ -827,34 +834,53 @@ describe("categorization runtime env config", () => {
 
   test("uses CATEGORIZATION_WORKER_CONCURRENCY_LIMIT for chunk worker concurrency", async () => {
     const { moduleUnderTest } = await loadCategorizationModule({
-      CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "6",
+      CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "4",
     });
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      config: {
-        concurrency: {
-          limit: number;
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        config: {
+          concurrency: {
+            limit: number;
+          };
         };
       };
-    };
 
-    expect(worker.config.concurrency.limit).toBe(6);
+    expect(worker.config.concurrency.limit).toBe(4);
   });
 
-  test("falls back to aggressive default worker concurrency when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is invalid", async () => {
+  test("uses hardcoded default of 5 when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is not set", async () => {
+    const { moduleUnderTest } = await loadCategorizationModule({
+      CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: undefined,
+    });
+
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        config: {
+          concurrency: {
+            limit: number;
+          };
+        };
+      };
+
+    expect(worker.config.concurrency.limit).toBe(5);
+  });
+
+  test("falls back to default when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is an invalid value", async () => {
     const { moduleUnderTest } = await loadCategorizationModule({
       CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "invalid",
     });
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      config: {
-        concurrency: {
-          limit: number;
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        config: {
+          concurrency: {
+            limit: number;
+          };
         };
       };
-    };
 
-    expect(worker.config.concurrency.limit).toBe(6);
+    expect(worker.config.concurrency.limit).toBe(5);
   });
 
   test("applies scenario runtime env values for chunk/time/concurrency config", async () => {
@@ -863,7 +889,7 @@ describe("categorization runtime env config", () => {
         CATEGORIZATION_CHUNK_SIZE: "10",
         CATEGORIZATION_TIME_BUDGET_MS: "540000",
         CATEGORIZATION_CONCURRENT_LIMIT: "4",
-        CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "6",
+        CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "5",
       });
 
     mockedPrisma.unifiedTransactions.findMany.mockImplementation(
@@ -887,18 +913,19 @@ describe("categorization runtime env config", () => {
       }
     );
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      config: { concurrency: { limit: number } };
-      handler: (arg: {
-        event: { data: { userId: string; transactionIds: string[] } };
-        step: {
-          run: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
-          sleep: (name: string, duration: string) => Promise<void>;
-        };
-      }) => Promise<unknown>;
-    };
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        config: { concurrency: { limit: number } };
+        handler: (arg: {
+          event: { data: { userId: string; transactionIds: string[] } };
+          step: {
+            run: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
+            sleep: (name: string, duration: string) => Promise<void>;
+          };
+        }) => Promise<unknown>;
+      };
     const fanout =
-      moduleUnderTest.categorizeUncategorizedTransactionsFanout as {
+      moduleUnderTest.categorizeUncategorizedTransactionsFanout as unknown as {
         handler: (arg: {
           event: { data: { userId: string } };
           step: {
@@ -931,7 +958,7 @@ describe("categorization runtime env config", () => {
       },
     });
 
-    expect(worker.config.concurrency.limit).toBe(6);
+    expect(worker.config.concurrency.limit).toBe(5);
     expect(categorizeTransactionsBatch).toHaveBeenCalledWith(
       expect.any(Array),
       expect.objectContaining({
@@ -974,13 +1001,14 @@ describe("categorization runtime env config", () => {
       CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "1000",
     });
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      config: {
-        concurrency: {
-          limit: number;
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        config: {
+          concurrency: {
+            limit: number;
+          };
         };
       };
-    };
 
     expect(worker.config.concurrency.limit).toBe(20);
   });
@@ -995,15 +1023,16 @@ describe("categorization runtime env config", () => {
       { id: "db-1", transactionId: "tx-1" },
     ]);
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      handler: (arg: {
-        event: { data: { userId: string; transactionIds: string[] } };
-        step: {
-          run: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
-          sleep: (name: string, duration: string) => Promise<void>;
-        };
-      }) => Promise<unknown>;
-    };
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        handler: (arg: {
+          event: { data: { userId: string; transactionIds: string[] } };
+          step: {
+            run: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
+            sleep: (name: string, duration: string) => Promise<void>;
+          };
+        }) => Promise<unknown>;
+      };
 
     const step = {
       run: async <T>(_name: string, fn: () => Promise<T>) => fn(),
