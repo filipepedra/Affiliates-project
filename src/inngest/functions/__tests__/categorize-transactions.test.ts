@@ -827,7 +827,7 @@ describe("categorization runtime env config", () => {
 
   test("uses CATEGORIZATION_WORKER_CONCURRENCY_LIMIT for chunk worker concurrency", async () => {
     const { moduleUnderTest } = await loadCategorizationModule({
-      CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "6",
+      CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "5",
     });
 
     const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
@@ -838,10 +838,10 @@ describe("categorization runtime env config", () => {
       };
     };
 
-    expect(worker.config.concurrency.limit).toBe(6);
+    expect(worker.config.concurrency.limit).toBe(5);
   });
 
-  test("falls back to aggressive default worker concurrency when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is invalid", async () => {
+  test("falls back to default worker concurrency when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is invalid", async () => {
     const { moduleUnderTest } = await loadCategorizationModule({
       CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "invalid",
     });
@@ -854,7 +854,7 @@ describe("categorization runtime env config", () => {
       };
     };
 
-    expect(worker.config.concurrency.limit).toBe(6);
+    expect(worker.config.concurrency.limit).toBe(5);
   });
 
   test("applies scenario runtime env values for chunk/time/concurrency config", async () => {
@@ -863,7 +863,7 @@ describe("categorization runtime env config", () => {
         CATEGORIZATION_CHUNK_SIZE: "10",
         CATEGORIZATION_TIME_BUDGET_MS: "540000",
         CATEGORIZATION_CONCURRENT_LIMIT: "4",
-        CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "6",
+        CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "5",
       });
 
     mockedPrisma.unifiedTransactions.findMany.mockImplementation(
@@ -931,7 +931,7 @@ describe("categorization runtime env config", () => {
       },
     });
 
-    expect(worker.config.concurrency.limit).toBe(6);
+    expect(worker.config.concurrency.limit).toBe(5);
     expect(categorizeTransactionsBatch).toHaveBeenCalledWith(
       expect.any(Array),
       expect.objectContaining({
