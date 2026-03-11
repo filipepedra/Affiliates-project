@@ -837,13 +837,14 @@ describe("categorization runtime env config", () => {
       CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "4",
     });
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      config: {
-        concurrency: {
-          limit: number;
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        config: {
+          concurrency: {
+            limit: number;
+          };
         };
       };
-    };
 
     expect(worker.config.concurrency.limit).toBe(4);
   });
@@ -853,13 +854,14 @@ describe("categorization runtime env config", () => {
       CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: undefined,
     });
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      config: {
-        concurrency: {
-          limit: number;
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        config: {
+          concurrency: {
+            limit: number;
+          };
         };
       };
-    };
 
     expect(worker.config.concurrency.limit).toBe(5);
   });
@@ -869,13 +871,14 @@ describe("categorization runtime env config", () => {
       CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "invalid",
     });
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      config: {
-        concurrency: {
-          limit: number;
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        config: {
+          concurrency: {
+            limit: number;
+          };
         };
       };
-    };
 
     expect(worker.config.concurrency.limit).toBe(5);
   });
@@ -910,18 +913,19 @@ describe("categorization runtime env config", () => {
       }
     );
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      config: { concurrency: { limit: number } };
-      handler: (arg: {
-        event: { data: { userId: string; transactionIds: string[] } };
-        step: {
-          run: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
-          sleep: (name: string, duration: string) => Promise<void>;
-        };
-      }) => Promise<unknown>;
-    };
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        config: { concurrency: { limit: number } };
+        handler: (arg: {
+          event: { data: { userId: string; transactionIds: string[] } };
+          step: {
+            run: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
+            sleep: (name: string, duration: string) => Promise<void>;
+          };
+        }) => Promise<unknown>;
+      };
     const fanout =
-      moduleUnderTest.categorizeUncategorizedTransactionsFanout as {
+      moduleUnderTest.categorizeUncategorizedTransactionsFanout as unknown as {
         handler: (arg: {
           event: { data: { userId: string } };
           step: {
@@ -997,13 +1001,14 @@ describe("categorization runtime env config", () => {
       CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "1000",
     });
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      config: {
-        concurrency: {
-          limit: number;
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        config: {
+          concurrency: {
+            limit: number;
+          };
         };
       };
-    };
 
     expect(worker.config.concurrency.limit).toBe(20);
   });
@@ -1018,15 +1023,16 @@ describe("categorization runtime env config", () => {
       { id: "db-1", transactionId: "tx-1" },
     ]);
 
-    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
-      handler: (arg: {
-        event: { data: { userId: string; transactionIds: string[] } };
-        step: {
-          run: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
-          sleep: (name: string, duration: string) => Promise<void>;
-        };
-      }) => Promise<unknown>;
-    };
+    const worker =
+      moduleUnderTest.categorizeUncategorizedTransactions as unknown as {
+        handler: (arg: {
+          event: { data: { userId: string; transactionIds: string[] } };
+          step: {
+            run: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
+            sleep: (name: string, duration: string) => Promise<void>;
+          };
+        }) => Promise<unknown>;
+      };
 
     const step = {
       run: async <T>(_name: string, fn: () => Promise<T>) => fn(),
