@@ -139,17 +139,17 @@ function GroupMonthlyChartPage() {
               onMonthSelect={monthIndex => setSelectedMonth(monthIndex)}
             />
 
-            <Card className="rounded-[24px] border-border/70 bg-white shadow-none">
-              <CardContent className="flex items-center justify-between gap-4 px-5 py-5 md:px-6">
-                <div className="space-y-1 text-left">
-                  <p className="text-base font-semibold text-foreground">
+            <Card className="rounded-[20px] border-border bg-white shadow-none">
+              <CardContent className="flex items-center justify-between gap-4 px-6 py-5">
+                <div className="text-left">
+                  <p className="text-[1.0625rem] font-semibold text-foreground">
                     Sua parte
                   </p>
-                  <p className="text-sm text-muted-foreground">
-                    {selectedSharePercent}% do total do grupo
+                  <p className="mt-0.5 text-sm text-muted-foreground leading-none">
+                    {selectedSharePercent}% do total
                   </p>
                 </div>
-                <p className="self-center text-3xl font-semibold tracking-tight text-primary">
+                <p className="self-center text-[1.625rem] font-semibold tracking-tight text-primary">
                   {formatCurrency(selectedUserShare)}
                 </p>
               </CardContent>
