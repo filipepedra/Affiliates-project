@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
+import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
+import { buildGroupMonthlySummary } from "@/lib/expense-splitting/group-monthly-summary";
 import {
   assertEligibleUnifiedTransaction,
   calculateShareAmounts,
@@ -27,7 +29,8 @@ export async function GET(request: NextRequest) {
   const groupId = searchParams.get("groupId") ?? undefined;
   const daysParam = searchParams.get("days");
   const days = daysParam ? parseInt(daysParam, 10) : undefined;
-  const view = searchParams.get("view") === "ids" ? "ids" : "full";
+  const rawView = searchParams.get("view");
+  const view = rawView === "ids" || rawView === "summary" ? rawView : "full";
 
   // Pagination parameters
   const limit = Math.min(
@@ -51,6 +54,72 @@ export async function GET(request: NextRequest) {
     where.unifiedTransaction = {
       transactionDateTime: { gte: windowStart },
     };
+  }
+
+  if (view === "summary") {
+    if (!groupId) {
+      return NextResponse.json(
+        { success: false, error: "Grupo inválido" },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const [currentUser, splits] = await Promise.all([
+        prisma.user.findUnique({
+          where: { id: user.id },
+          select: { monthStartDay: true },
+        }),
+        prisma.transactionSplit.findMany({
+          where,
+          select: {
+            id: true,
+            unifiedTransactionId: true,
+            unifiedTransaction: {
+              select: {
+                transactionDateTime: true,
+              },
+            },
+            participants: {
+              select: {
+                userId: true,
+                shareAmountCents: true,
+              },
+            },
+          },
+        }),
+      ]);
+
+      const summary = buildGroupMonthlySummary({
+        splits: splits.map(split => ({
+          id: split.id,
+          unifiedTransactionId: split.unifiedTransactionId,
+          transactionDateTime: split.unifiedTransaction.transactionDateTime,
+          participants: split.participants,
+        })),
+        currentUserId: user.id,
+        monthStartDay: currentUser?.monthStartDay ?? 1,
+      });
+
+      return NextResponse.json({
+        success: true,
+        data: summary,
+      });
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_summary",
+        },
+        extra: {
+          groupId,
+        },
+      });
+
+      return NextResponse.json(
+        { success: false, error: "Erro ao buscar resumo dos gastos" },
+        { status: 500 }
+      );
+    }
   }
 
   const include =

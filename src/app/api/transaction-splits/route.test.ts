@@ -5,6 +5,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { describeIfDb } from "@/test/db-test-helpers";
+import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -26,20 +27,29 @@ async function createTransactionWithSplit({
   groupId,
   transactionName,
   transactionDateTime,
+  amount = 50,
+  participantShareAmountsCents,
 }: {
   userId: string;
   participantUserId: string;
   groupId: string;
   transactionName: string;
   transactionDateTime: Date;
+  amount?: number;
+  participantShareAmountsCents?: [number, number];
 }) {
+  const totalAmount = amount;
+  const shareAmounts = participantShareAmountsCents ?? [
+    Math.round((totalAmount * 100) / 2),
+    Math.round((totalAmount * 100) / 2),
+  ];
   const transaction = await prisma.unifiedTransactions.create({
     data: {
       sourceType: "TEST",
       transactionId: `tx-${Date.now()}-${Math.random()}`,
       transactionName,
-      amount: 50.0,
-      brazilianAmount: 50.0,
+      amount: totalAmount,
+      brazilianAmount: totalAmount,
       currency: "BRL",
       transactionDate: new Date(transactionDateTime),
       transactionDateTime,
@@ -64,12 +74,12 @@ async function createTransactionWithSplit({
           {
             userId,
             shareBps: 5000,
-            shareAmountCents: 2500,
+            shareAmountCents: shareAmounts[0],
           },
           {
             userId: participantUserId,
             shareBps: 5000,
-            shareAmountCents: 2500,
+            shareAmountCents: shareAmounts[1],
           },
         ],
       },
@@ -606,6 +616,68 @@ describeIfDb("POST /api/transaction-splits", () => {
             third.transaction.id,
           ],
         },
+      },
+    });
+  });
+
+  it("returns monthly summary data for the chart route", async () => {
+    await prisma.user.update({
+      where: { id: seedContext.userId },
+      data: { monthStartDay: 1 },
+    });
+
+    const december = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "December split",
+      transactionDateTime: new Date("2025-12-12T10:00:00Z"),
+      amount: 120,
+      participantShareAmountsCents: [4000, 8000],
+    });
+    const february = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "February split",
+      transactionDateTime: new Date("2026-02-08T10:00:00Z"),
+      amount: 80,
+      participantShareAmountsCents: [3000, 5000],
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=summary`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    const periods = getCustomMonthPeriods(6, 1);
+    const decemberIndex = periods.findIndex(period => period.key === "2025-12");
+    const februaryIndex = periods.findIndex(period => period.key === "2026-02");
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data.monthlyTotals).toHaveLength(6);
+    expect(payload.data.userShareMonthlyTotals).toHaveLength(6);
+    expect(decemberIndex).toBeGreaterThanOrEqual(0);
+    expect(februaryIndex).toBeGreaterThanOrEqual(0);
+    expect(payload.data.monthlyTotals[decemberIndex].total).toBe(120);
+    expect(payload.data.userShareMonthlyTotals[decemberIndex].total).toBe(40);
+    expect(payload.data.monthlyTotals[februaryIndex].total).toBe(80);
+    expect(payload.data.userShareMonthlyTotals[februaryIndex].total).toBe(30);
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: {
+        transactionSplitId: { in: [december.split.id, february.split.id] },
+      },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: { in: [december.split.id, february.split.id] } },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: {
+        id: { in: [december.transaction.id, february.transaction.id] },
       },
     });
   });

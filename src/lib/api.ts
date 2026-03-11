@@ -704,6 +704,22 @@ interface TransactionSplitIdsResponse {
   code?: string;
 }
 
+export interface TransactionSplitsSummaryData {
+  monthlyTotals: Array<{ month: string; label: string; total: number }>;
+  userShareMonthlyTotals: Array<{
+    month: string;
+    label: string;
+    total: number;
+  }>;
+}
+
+interface TransactionSplitsSummaryResponse {
+  success: boolean;
+  data: TransactionSplitsSummaryData;
+  error?: string;
+  code?: string;
+}
+
 interface TransactionSplitResponse {
   success: boolean;
   data: TransactionSplit;
@@ -824,6 +840,22 @@ export const getTransactionSplitIds = async (
   }
 
   return ids;
+};
+
+export const getTransactionSplitsSummary = async (
+  groupId: string
+): Promise<TransactionSplitsSummaryData> => {
+  const query = buildQueryString({
+    groupId,
+    view: "summary",
+  });
+  const response = await api.get<TransactionSplitsSummaryResponse>(
+    `/transaction-splits?${query}`
+  );
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao buscar resumo dos gastos");
+  }
+  return response.data.data;
 };
 
 export const createTransactionSplit = async (payload: {

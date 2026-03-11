@@ -1,0 +1,164 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import * as Sentry from "@sentry/nextjs";
+import { BarChart3 } from "lucide-react";
+import { Layout } from "@/components/layout";
+import { withAuth } from "@/hoc/withAuth";
+import { TitleHeader } from "@/components/title-header";
+import { MonthlyAnalysis } from "@/components/monthly-analysis";
+import { EmptyState } from "@/components/empty-state";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useTransactionSplitsSummary } from "@/hooks/use-transaction-splits-summary";
+import { useGroup } from "@/hooks/use-group";
+import { formatCurrency, getLastMonthWithData } from "@/lib/utils";
+
+function GroupMonthlyChartPage() {
+  const params = useParams();
+  const router = useRouter();
+  const groupId = Array.isArray(params?.groupId)
+    ? params.groupId[0]
+    : params?.groupId;
+
+  const {
+    summary,
+    isLoading: isLoadingSummary,
+    error: summaryError,
+    refetch: refetchSummary,
+  } = useTransactionSplitsSummary(groupId);
+  const {
+    group,
+    isLoading: isLoadingGroup,
+    error: groupError,
+    refetch: refetchGroup,
+  } = useGroup(groupId);
+
+  const chartData = useMemo(
+    () =>
+      summary?.monthlyTotals.map(item => ({
+        date: item.month,
+        label: item.label,
+        total: item.total,
+      })) ?? [],
+    [summary]
+  );
+
+  const userShareMonthlyTotals = summary?.userShareMonthlyTotals ?? [];
+  const initialMonthIndex = chartData.length
+    ? getLastMonthWithData(chartData)
+    : 0;
+  const [selectedMonth, setSelectedMonth] = useState(initialMonthIndex);
+
+  useEffect(() => {
+    setSelectedMonth(initialMonthIndex);
+  }, [initialMonthIndex]);
+
+  useEffect(() => {
+    if (!summaryError) {
+      return;
+    }
+
+    Sentry.captureMessage("Expense splitting chart: failed to load summary", {
+      level: "error",
+      extra: {
+        groupId,
+        errorMessage:
+          summaryError instanceof Error
+            ? summaryError.message
+            : String(summaryError),
+      },
+    });
+  }, [groupId, summaryError]);
+
+  const selectedUserShare = userShareMonthlyTotals[selectedMonth]?.total ?? 0;
+  const selectedTotal = chartData[selectedMonth]?.total ?? 0;
+  const selectedSharePercent =
+    selectedTotal > 0
+      ? Math.round((selectedUserShare / selectedTotal) * 100)
+      : 0;
+  const hasChartData = chartData.some(item => item.total > 0);
+  const hasLoadError = Boolean(summaryError || groupError);
+
+  return (
+    <Layout>
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-8 pb-16 md:pb-24">
+        <div className="flex items-center justify-between">
+          <TitleHeader
+            titleText="Gráfico gastos"
+            backButtonFunction={() => {
+              if (groupId) {
+                router.push(`/dividir-gastos/${groupId}/gastos`);
+                return;
+              }
+              router.push("/dividir-gastos");
+            }}
+          />
+        </div>
+
+        {isLoadingSummary || isLoadingGroup ? (
+          <div className="space-y-6">
+            <Skeleton className="h-[280px] w-full rounded-3xl" />
+            <Skeleton className="h-24 w-full rounded-3xl" />
+          </div>
+        ) : null}
+
+        {hasLoadError && !isLoadingSummary && !isLoadingGroup ? (
+          <EmptyState
+            icon={<BarChart3 className="h-6 w-6 text-muted-foreground" />}
+            titleText="Não foi possível carregar o gráfico"
+            bodyText="Tente novamente em alguns instantes."
+            ctaText="Tentar novamente"
+            ctaFunction={() => {
+              refetchSummary();
+              refetchGroup();
+            }}
+          />
+        ) : null}
+
+        {!isLoadingSummary &&
+        !isLoadingGroup &&
+        !hasLoadError &&
+        !hasChartData ? (
+          <EmptyState
+            icon={<BarChart3 className="h-6 w-6 text-muted-foreground" />}
+            titleText="Nenhum gasto dividido ainda"
+            bodyText={`Adicione gastos em ${group?.name || "seu grupo"} para acompanhar a evolução mensal.`}
+          />
+        ) : null}
+
+        {!isLoadingSummary &&
+        !isLoadingGroup &&
+        !hasLoadError &&
+        hasChartData ? (
+          <>
+            <MonthlyAnalysis
+              expenses={chartData}
+              selectedMonth={selectedMonth}
+              onMonthSelect={monthIndex => setSelectedMonth(monthIndex)}
+            />
+
+            <Card className="rounded-[24px] border-border/70 bg-white shadow-none">
+              <CardContent className="flex items-center justify-between gap-4 px-5 py-5 md:px-6">
+                <div className="space-y-1 text-left">
+                  <p className="text-base font-semibold text-foreground">
+                    Sua parte
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {selectedSharePercent}% do total do grupo
+                  </p>
+                </div>
+                <p className="self-center text-3xl font-semibold tracking-tight text-primary">
+                  {formatCurrency(selectedUserShare)}
+                </p>
+              </CardContent>
+            </Card>
+          </>
+        ) : null}
+      </div>
+    </Layout>
+  );
+}
+
+export default withAuth(GroupMonthlyChartPage);
