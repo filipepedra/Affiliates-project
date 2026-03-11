@@ -2,8 +2,7 @@
 name: app-run
 description: >-
   Start the local Teller app stack in one flow: run Next.js dev server with
-  npm run dev, start Inngest worker only when it is not already running for the
-  same app URL, and open the app in cmux-browser on the selected port. Use when
+  npm run dev, start Inngest worker and open the app in cmux-browser on the selected port. Use when
   the user asks to boot local development quickly and wants browser automation
   ready immediately.
 ---
@@ -16,24 +15,31 @@ Run the full local development startup flow in one command.
 
 ## Rules
 
-- Port selection must be deterministic: start with port `3000` and, if it is already used by an unrelated process, keep incrementing (`3001`, `3002`, `3003`, and so on) until the first available port is found.
-- Run services in persistent background mode.
+- The selected app port must be read from Next.js output (`Local: http://localhost:<port>`) and reused in all following steps.
+- Persistent mode for this skill is mandatory and means long-lived PTY sessions (`exec_command` + `write_stdin`) for each service.
+- Never use `nohup`, `disown`, `setsid`, or relaunch migration patterns to "convert" an already-running service.
 
 ## Instructions
 
 The app-run flow must do exactly this:
 
-1. Start app server with `npm run dev -- --port <port>` only if the app is not already reachable on that port.
-2. Start Inngest with `npx --yes inngest-cli@latest dev -u http://localhost:<port>/api/inngest` only if a matching process is not already running (`--yes` is required so this stays non-interactive in automated skill runs).
-3. Open `http://localhost:<port>` with $cmux-browser.
-4. Report success only if `http://localhost:<port>` returns `200`.
+1. Run `npm run dev` and capture the selected port from the Next.js `Local` URL log line.
+2. Run `npx --yes inngest-cli@latest dev -u http://localhost:<port>/api/inngest`.
+3. Keep both services in their PTY sessions for the rest of the run; do not switch to `nohup`, `disown`, or other detach mechanisms.
+4. Open `http://localhost:<port>` with $cmux-browser.
+5. Report success only if `http://localhost:<port>` returns `200`.
+
+### Startup Contract (Strict)
+
+1. Verify readiness with `curl -s -o /dev/null -w '%{http_code}' http://localhost:<port>` and require `200`.
+2. If first launch attempt fails, inspect the PTY output, apply one safe retry, and keep the same PTY strategy.
 
 ## Output Requirements
 
 Report:
 
 - Selected port.
-- Whether app server was reused or started.
-- Whether Inngest was reused or started.
+- Whether app server was started.
+- Whether Inngest was started.
 - cmux browser surface reference.
-- Log file paths when new processes are started.
+- Verification evidence (`curl` status code and whether readiness passed).
