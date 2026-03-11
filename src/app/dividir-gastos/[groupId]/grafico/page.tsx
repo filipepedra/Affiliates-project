@@ -92,8 +92,8 @@ function GroupMonthlyChartPage() {
 
   return (
     <Layout>
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-8 pb-16 md:pb-24">
-        <div className="flex items-center justify-between">
+      <div className="mx-auto flex w-full max-w-xl flex-col pb-16 md:pb-24">
+        <div className="mb-12 flex items-center justify-between">
           <TitleHeader
             titleText="Gráfico gastos"
             backButtonFunction={() => {
@@ -106,67 +106,69 @@ function GroupMonthlyChartPage() {
           />
         </div>
 
-        {isLoadingSummary || isLoadingGroup ? (
-          <div className="space-y-6">
-            <Skeleton className="h-[280px] w-full rounded-3xl" />
-            <Skeleton className="h-24 w-full rounded-3xl" />
-          </div>
-        ) : null}
+        <div className="flex flex-col gap-6">
+          {isLoadingSummary || isLoadingGroup ? (
+            <div className="space-y-6">
+              <Skeleton className="h-[280px] w-full rounded-3xl" />
+              <Skeleton className="h-24 w-full rounded-3xl" />
+            </div>
+          ) : null}
 
-        {hasLoadError && !isLoadingSummary && !isLoadingGroup ? (
-          <EmptyState
-            icon={<BarChart3 className="h-6 w-6 text-muted-foreground" />}
-            titleText="Não foi possível carregar o gráfico"
-            bodyText="Tente novamente em alguns instantes."
-            ctaText="Tentar novamente"
-            ctaFunction={() => {
-              refetchSummary();
-              refetchGroup();
-            }}
-          />
-        ) : null}
-
-        {!isLoadingSummary &&
-        !isLoadingGroup &&
-        !hasLoadError &&
-        !hasChartData ? (
-          <EmptyState
-            icon={<BarChart3 className="h-6 w-6 text-muted-foreground" />}
-            titleText="Nenhum gasto dividido ainda"
-            bodyText={`Adicione gastos em ${group?.name || "seu grupo"} para acompanhar a evolução mensal.`}
-          />
-        ) : null}
-
-        {!isLoadingSummary &&
-        !isLoadingGroup &&
-        !hasLoadError &&
-        hasChartData ? (
-          <>
-            <MonthlyAnalysis
-              expenses={chartData}
-              overlayExpenses={userShareChartData}
-              selectedMonth={selectedMonth}
-              onMonthSelect={monthIndex => setSelectedMonth(monthIndex)}
-              footerClassName="pb-4"
+          {hasLoadError && !isLoadingSummary && !isLoadingGroup ? (
+            <EmptyState
+              icon={<BarChart3 className="h-6 w-6 text-muted-foreground" />}
+              titleText="Não foi possível carregar o gráfico"
+              bodyText="Tente novamente em alguns instantes."
+              ctaText="Tentar novamente"
+              ctaFunction={() => {
+                refetchSummary();
+                refetchGroup();
+              }}
             />
+          ) : null}
 
-            <Card className="rounded-[20px] border-border bg-white shadow-none">
-              <CardContent className="flex items-center justify-between gap-5 px-6 py-[1.375rem]">
-                <div className="flex flex-col justify-center text-left">
-                  <p className="text-[1.08rem] font-semibold tracking-[-0.02em] text-foreground">
-                    Sua parte
+          {!isLoadingSummary &&
+          !isLoadingGroup &&
+          !hasLoadError &&
+          !hasChartData ? (
+            <EmptyState
+              icon={<BarChart3 className="h-6 w-6 text-muted-foreground" />}
+              titleText="Nenhum gasto dividido ainda"
+              bodyText={`Adicione gastos em ${group?.name || "seu grupo"} para acompanhar a evolução mensal.`}
+            />
+          ) : null}
+
+          {!isLoadingSummary &&
+          !isLoadingGroup &&
+          !hasLoadError &&
+          hasChartData ? (
+            <>
+              <MonthlyAnalysis
+                expenses={chartData}
+                overlayExpenses={userShareChartData}
+                selectedMonth={selectedMonth}
+                onMonthSelect={monthIndex => setSelectedMonth(monthIndex)}
+                footerClassName="pb-4"
+              />
+
+              <Card className="rounded-[20px] border-border bg-white shadow-none">
+                <CardContent className="flex items-center justify-between gap-5 px-6 py-[1.375rem]">
+                  <div className="flex flex-col justify-center text-left">
+                    <p className="text-base font-semibold tracking-[-0.02em] text-foreground">
+                      Sua parte
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground leading-none">
+                      {selectedSharePercent}% do total
+                    </p>
+                  </div>
+                  <p className="self-center text-[1.4rem] font-semibold leading-none tracking-[-0.03em] text-primary">
+                    {formatCurrency(selectedUserShare)}
                   </p>
-                  <p className="mt-1 text-sm text-muted-foreground leading-none">
-                    {selectedSharePercent}% do total
-                  </p>
-                </div>
-                <p className="self-center text-[1.55rem] font-semibold leading-none tracking-[-0.03em] text-primary">
-                  {formatCurrency(selectedUserShare)}
-                </p>
-              </CardContent>
-            </Card>
-          </>
-        ) : null}
+                </CardContent>
+              </Card>
+            </>
+          ) : null}
+        </div>
       </div>
     </Layout>
   );
