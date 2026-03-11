@@ -200,4 +200,43 @@ describe("getAvailableResourceIdsForConsent", () => {
     ]);
     expect(result.resourceIds).toEqual(["acc-fresh"]);
   });
+
+  it("refreshes inventory when the cached snapshot is fresh but missing the requested type", async () => {
+    prisma.resource.findMany.mockResolvedValue([
+      {
+        consentId: "consent-1",
+        resourceId: "acc-1",
+        type: ResourceType.ACCOUNT,
+        status: ResourceStatus.AVAILABLE,
+        updatedAt: new Date(),
+      },
+    ]);
+    syncResourcesInventoryForConsents.mockResolvedValue({
+      byConsent: new Map([
+        [
+          "consent-1",
+          [
+            {
+              consentId: "consent-1",
+              resourceId: "loan-1",
+              type: ResourceType.LOAN,
+              status: ResourceStatus.AVAILABLE,
+            },
+          ],
+        ],
+      ]),
+      hadRefreshFailures: false,
+    });
+
+    const result = await getAvailableResourceIdsForConsent({
+      consentId: "consent-1",
+      resourceType: ResourceType.LOAN,
+    });
+
+    expect(syncResourcesInventoryForConsents).toHaveBeenCalledWith([
+      "consent-1",
+    ]);
+    expect(result.resourceIds).toEqual(["loan-1"]);
+    expect(result.hadRefreshFailures).toBe(false);
+  });
 });

@@ -190,12 +190,63 @@ type SyncCreditCardDetailsResult = {
   creditCards: SyncedCreditCard[];
 };
 
+const VALID_RESOURCE_TYPES = new Set<string>(Object.values(ResourceType));
+const VALID_RESOURCE_STATUSES = new Set<string>(Object.values(ResourceStatus));
+
 function extractResources(response: unknown): Resources[] {
   if (Array.isArray(response)) {
     return response as Resources[];
   }
   const data = (response as { data?: Resources[] } | null)?.data;
   return Array.isArray(data) ? data : [];
+}
+
+function normalizeResourceInventoryEntry(
+  consentId: string,
+  resource: Resources
+): ResourceInventoryEntry | null {
+  if (!VALID_RESOURCE_TYPES.has(resource.type)) {
+    const error = new Error("Unknown resource type returned by provider");
+    captureSyncStepError(
+      error,
+      "syncResourcesInventoryForConsents.unknownResourceType",
+      {
+        consentId,
+        resourceId: resource.resourceId,
+        resourceType: resource.type,
+      },
+      "warning"
+    );
+    console.warn(
+      `Skipping unsupported resource type ${resource.type} for consent ${consentId} resource ${resource.resourceId}`
+    );
+    return null;
+  }
+
+  if (!VALID_RESOURCE_STATUSES.has(resource.status)) {
+    const error = new Error("Unknown resource status returned by provider");
+    captureSyncStepError(
+      error,
+      "syncResourcesInventoryForConsents.unknownResourceStatus",
+      {
+        consentId,
+        resourceId: resource.resourceId,
+        resourceStatus: resource.status,
+      },
+      "warning"
+    );
+    console.warn(
+      `Skipping unsupported resource status ${resource.status} for consent ${consentId} resource ${resource.resourceId}`
+    );
+    return null;
+  }
+
+  return {
+    consentId,
+    resourceId: resource.resourceId,
+    type: resource.type,
+    status: resource.status,
+  };
 }
 
 function getAvailableResourcesByType(
@@ -244,8 +295,17 @@ export async function syncResourcesInventoryForConsents(
         try {
           const resourcesResponse = await getAvailableResources(consentId);
           const resources = extractResources(resourcesResponse);
+          const normalizedResources = resources
+            .map(resource =>
+              normalizeResourceInventoryEntry(consentId, resource)
+            )
+            .filter(
+              (resource): resource is ResourceInventoryEntry => !!resource
+            );
           const resourcesById = new Map(
-            resources.map(resource => [resource.resourceId, resource] as const)
+            normalizedResources.map(
+              resource => [resource.resourceId, resource] as const
+            )
           );
           const snapshot = Array.from(resourcesById.values());
           const snapshotIds = snapshot.map(resource => resource.resourceId);
@@ -260,14 +320,14 @@ export async function syncResourcesInventoryForConsents(
                   },
                 },
                 create: {
-                  consentId,
+                  consentId: resource.consentId,
                   resourceId: resource.resourceId,
-                  type: resource.type as ResourceType,
-                  status: resource.status as ResourceStatus,
+                  type: resource.type,
+                  status: resource.status,
                 },
                 update: {
-                  type: resource.type as ResourceType,
-                  status: resource.status as ResourceStatus,
+                  type: resource.type,
+                  status: resource.status,
                 },
               })
             ),
@@ -303,10 +363,10 @@ export async function syncResourcesInventoryForConsents(
           return {
             consentId,
             resources: snapshot.map(resource => ({
-              consentId,
+              consentId: resource.consentId,
               resourceId: resource.resourceId,
-              type: resource.type as ResourceType,
-              status: resource.status as ResourceStatus,
+              type: resource.type,
+              status: resource.status,
             })),
             resourcesSynced: snapshot.length,
             resourcesAvailableAccounts: availableAccounts,

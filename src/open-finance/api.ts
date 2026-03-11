@@ -219,6 +219,11 @@ export type Resources = {
   type:
     | "ACCOUNT"
     | "CREDIT_CARD_ACCOUNT"
+    | "FINANCING"
+    | "INVOICE_FINANCING"
+    | "LOAN"
+    | "TREASURE_TITLE"
+    | "FUND"
     | "CREDIT_FIXED_INCOME"
     | "BANK_FIXED_INCOME"
     | "VARIABLE_INCOME";
