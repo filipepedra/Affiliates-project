@@ -8,10 +8,12 @@ metadata:
 # Open Pull Request
 
 ## Expected input
+
 - <TITLE>: Title for the pull request.
 - <ISSUE_NUMBER>: Issue to be linked to the pull request.
 
 ## Objective
+
 Generate a complete summary of **all changes introduced in the current branch**, then open a GitHub Pull Request using that summary.
 
 ## Instructions
@@ -35,8 +37,8 @@ Generate a complete summary of **all changes introduced in the current branch**,
 
 ### Safety
 
-- **Never** include secrets, tokens, or sensitive environment variables in the PR  
-- **Never** overwrite existing PRs without validation 
+- **Never** include secrets, tokens, or sensitive environment variables in the PR
+- **Never** overwrite existing PRs without validation
 
 ### Implementation Instructions
 
@@ -49,8 +51,9 @@ The agent **must**:
    - Check for and resolve any merge conflicts
 
 0.1. Run $code-quality:
-   - Invoke the $code-quality skill before any PR actions.
-   - If it fails, fix and stop the PR flow until checks pass.
+
+- Invoke the $code-quality skill before any PR actions.
+- If it fails, fix and stop the PR flow until checks pass.
 
 1. Ensure commits are available on the remote:
    - Run `git push` to push the current branch and all commits to the remote.
@@ -60,8 +63,8 @@ The agent **must**:
 2. Run:
    - `git fetch --all`
    - Auto-detect the base branch (prefer `main`, fallback `master`)
-   - Use the *remote-tracking* base branch for comparisons (`origin/<base>`) so comparisons are up-to-date after fetch
-   - Compare changes with:  
+   - Use the _remote-tracking_ base branch for comparisons (`origin/<base>`) so comparisons are up-to-date after fetch
+   - Compare changes with:
      - Commits unique to the head branch:  
        `git log origin/<base-branch>..HEAD --oneline`
      - File changes as shown by a GitHub PR (merge-base comparison):  
@@ -97,9 +100,10 @@ EOF
 ## Output Rules
 
 The agent must return:
-- Link to the created/updated PR 
+
+- Link to the created/updated PR
 - Pull request title
-- Final Pull Request body  
+- Final Pull Request body
 - Issue's number
-- The detected base branch  
-- The list of commits included in the analysis 
+- The detected base branch
+- The list of commits included in the analysis

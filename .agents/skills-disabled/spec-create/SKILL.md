@@ -20,13 +20,13 @@ Create a SPEC for <FEATURE> according to <DESCRIPTION>.
 
 ### 1. Spec Requirements
 
-Your plan must follow **all** guidelines in `.agents/SPECS.md` with no exceptions.  
+Your plan must follow **all** guidelines in `.agents/SPECS.md` with no exceptions.
 
 - Use **all mandatory sections**, in the exact order defined.
 - Include a **full High-Level Proposed Solution** (Modeling, Flow, Rules, High-Level Technical Elements).
 - Use headings, subheadings, and organization exactly as defined in `SPECS.md`.
 - The SPEC must be **self-contained**, readable on its own, and with no references to external conversations.
-- The SPEC must *not* include implementation steps — these belong to the ExecPlan.
+- The SPEC must _not_ include implementation steps — these belong to the ExecPlan.
 
 When the SPEC is generated, it must be saved **exactly** as `.agents/specs/<FEATURE>.md`, containing **only** the SPEC content. If the `specs` folder does not exist yet, create `.agents/specs/` before saving.
 

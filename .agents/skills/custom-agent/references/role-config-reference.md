@@ -105,6 +105,7 @@ shell_tool = false
 ### 5) MCP server controls (basic and rich)
 
 Basic enable/disable:
+
 ```toml
 [mcp_servers.linear]
 enabled = true
@@ -112,6 +113,7 @@ required = false
 ```
 
 Rich server definition:
+
 ```toml
 [mcp_servers.linear]
 command = "npx"

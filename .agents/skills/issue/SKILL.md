@@ -26,7 +26,7 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 - Support an optional `milestone` parameter for create/edit flows. Default it to empty when the user does not provide it.
 - Support an optional `relationship` parameter for relationship flows. For backward compatibility, also accept `relashionship` as an alias.
 - Support optional sub-issue operations (`parent_issue`, `sub_issues`) for linking an issue hierarchy.
-- When creating an issue and `assign` is omitted, ask whether the user wants the issue assigned to them using this exact question: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?` Prefer `request_user_input` when available.
+- When creating an issue and `assign` is omitted, ask whether the user wants the issue assigned to them using this exact question: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?`Prefer`request_user_input` when available.
 - If the user answers yes, extract only `GITHUB_USER` from `.env` and use that value as the assignee (do not read the whole file into context). Use:
   ```bash
   GITHUB_USER="$(grep -E '^GITHUB_USER=' .env | cut -d= -f2-)"
@@ -39,12 +39,14 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 - Do not attempt to edit relationships through `gh project item-edit`; use issue relationship mutations instead.
 
 To check labels/milestones before editing or creating issue:
+
 ```bash
 gh label list --json name | jq -r '.[].name'
 gh api repos/<owner>/<repo>/milestones --paginate --jq '.[].title'
 ```
 
 Example for safe auto-label selection when label is omitted:
+
 ```bash
 ALLOWED_LABELS=(bug improvement fix documentation feature refactor)
 mapfile -t EXISTING_LABELS < <(gh label list --json name | jq -r '.[].name')
@@ -61,6 +63,7 @@ done
 ### Fetch issue content
 
 #### Expected Input
+
 - <number>: Issue's number.
 
 #### Commands
@@ -72,6 +75,7 @@ gh issue view <number> --json body --template "{{.body}}"
 ### Create issue
 
 #### Expected Input
+
 - <title>: Issue's title.
 - <label>: Issue's labels (optional; auto-assign if omitted).
 - <area>: Project custom field `Area` (optional; infer and fill if omitted).
@@ -113,6 +117,7 @@ Use the helper script:
 ```
 
 Notes:
+
 - Project owner: `thomaspmach`.
 - `AREA_VALUE` must be one of: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 - Keep `ASSIGN_VALUE` empty when no assignee is requested.
@@ -139,6 +144,7 @@ Assignee: <assign-or-empty>
 ### Edit issue title, labels, milestones or assignee
 
 #### Expected Input
+
 - <number>: Issue's number.
 - <assign>: GitHub assignee username to add/remove (optional).
 
@@ -153,6 +159,7 @@ gh issue edit <number> --title "<new-title>" --add-label "<label>" --remove-labe
 ### Edit project fields (Status and Area)
 
 #### Expected Input
+
 - <number>: Issue's number.
 - <status>: Project `Status` value (optional).
 - <area>: Project `Area` value (optional).
@@ -173,6 +180,7 @@ gh issue edit <number> --title "<new-title>" --add-label "<label>" --remove-labe
 ```
 
 Notes:
+
 - Project owner: `thomaspmach`.
 - Define `STATUS_VALUE` and/or `AREA_VALUE` before running the script.
 - If only one field is requested, update only that one.
@@ -180,6 +188,7 @@ Notes:
 ### Edit issue relationships and sub-issues
 
 #### Expected Input
+
 - <number>: Source issue number.
 - <relationship>/<relashionship>: Relationship action (optional).
 - <related_issue>: Related issue number for dependency operations (optional).
@@ -187,6 +196,7 @@ Notes:
 - <sub_issues>: Optional list of child issue numbers to attach to a parent.
 
 #### Supported values for `relationship`
+
 - `blocked_by`: `<number>` is blocked by `<related_issue>`.
 - `blocks`: `<number>` blocks `<related_issue>`.
 - `remove_blocked_by`: remove blocked-by relationship from `<number>` to `<related_issue>`.
@@ -212,11 +222,13 @@ Use the helper script:
 ### Create sub-issues in one flow (optional)
 
 #### Expected Input
+
 - <parent_issue>: Parent issue number.
 - <sub_issues>: List of child issue definitions (title required; labels/body optional).
 - <area>/<status>/<milestone>/<assign>: Same optional metadata used by standard create flow.
 
 #### Flow
+
 1. Resolve the parent issue URL and node ID.
 2. Create each child issue with `gh issue create`.
 3. Set `Status` and `Area` for each created child project item.
@@ -250,22 +262,26 @@ Spec format (`/tmp/subissues.json`):
 ### Edit issue body
 
 #### Expected Input
+
 - <number>: Issue's number.
 
 #### Guidelines
+
 There is no command to partially edit the body. You must **fetch the full body**, edit it, and send it back.
 
 #### Commands (example)
 
 1. Fetch the current body
+
 ```bash
 BODY=$(gh issue view <number> --json body --template "{{.body}}")
 ```
 
 2. Edit body
-Create and edit a temporary file with the updated body content
+   Create and edit a temporary file with the updated body content
 
 3. Re-send edited body
+
 ```bash
 gh issue edit <number> --body-file "<path_to_edited_body_file>"
 ```

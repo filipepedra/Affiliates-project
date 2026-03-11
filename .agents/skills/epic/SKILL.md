@@ -22,16 +22,19 @@ Build a complete issue plan around one parent epic. Keep project context in the 
 ## Workflow
 
 1. Capture project context
+
 - Summarize problem, objective, in-scope, out-of-scope, assumptions, risks, and acceptance criteria.
 - Keep context concise and actionable.
 
 2. Propose issue breakdown
+
 - Create a child issue list with clear deliverables.
 - Keep each issue independently testable and reviewable.
 - Assign a dependency direction for each issue (`blocks` or `blocked by`).
 - Assign a stable plan index to each child issue (`1.`, `2.`, `3.`, ...). Reuse this same index in the Mermaid node labels.
 
 3. Build dependency diagram
+
 - Generate a Mermaid `graph TD` showing child issue dependencies.
 - Keep arrows aligned with execution order: `A --> B` means A blocks B.
 - Show only real dependencies between child issues (example: `#358 --> #359`).
@@ -42,6 +45,7 @@ Build a complete issue plan around one parent epic. Keep project context in the 
 - Keep the parent epic node visually above child tasks. If needed, use Mermaid invisible layout links (`~~~`) only for positioning, never as dependency semantics.
 
 4. Present a draft and ask for confirmation (mandatory gate)
+
 - Before any GitHub write operation, present:
   - Parent epic draft title and short description.
   - Full list of proposed child issues, each with a short description.
@@ -52,20 +56,24 @@ Build a complete issue plan around one parent epic. Keep project context in the 
 - Do not create or edit any GitHub issue until the user confirms.
 
 5. Create parent issue through `$issue`
+
 - Use `$issue` to create the parent epic issue.
 - Include full project context and placeholders for child links.
 - Ensure parent title starts with `Epic:` for scanability.
 
 6. Create child issues through `$issue`
+
 - Use `$issue` once per child issue.
 - Keep title, body, and acceptance criteria aligned with the plan.
 
 7. Update parent issue through `$issue`
+
 - Replace placeholders with final child links (`#123`, `#124`, etc.).
 - Add dependency section with concise blocker statements.
 - Insert Mermaid diagram with real issue numbers when available, while preserving the original plan index prefix in each child box label (example: `2. #456 Authenticated category override API`).
 
 8. Return final created issues summary
+
 - At the end, list all created issues (parent + children) with:
   - issue number and title
   - a short description (1-2 lines)
@@ -73,6 +81,7 @@ Build a complete issue plan around one parent epic. Keep project context in the 
 - End the final summary with a dedicated line containing the parent issue URL (example: `Epic issue: https://github.com/<org>/<repo>/issues/<n>`).
 
 9. Open parent issue in browser surface
+
 - After printing the final summary, open the parent issue URL via `$cmux-browser`.
 - If browser automation is unavailable or fails, report that explicitly and still return the same `Epic issue:` URL line as fallback.
 

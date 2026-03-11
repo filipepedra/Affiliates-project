@@ -28,6 +28,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 ### 2) Create and prepare the worktree
 
 - Run the script. The script creates the worktree, pushes the branch, installs dependencies, and copies `.env`.
+
 ```bash
   .agents/skills/worktree-create/scripts/worktree-create.sh <NAME> <BASE_BRANCH>
 ```
@@ -41,29 +42,37 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 - Parse `Worktree created at <absolute-path>` from script output and reuse that resolved absolute path as `<WORKTREE_PATH>`.
 - Build the `cmux new-workspace` command from `<WORKTREE_PATH>` only, and shell-escape user-derived values before interpolation.
 - Create a new workspace whose shell starts inside the resolved worktree, for example with:
+
 ```bash
   cmux new-workspace --command "cd <WORKTREE_PATH> && exec zsh -l"
 ```
+
 - Capture the new workspace ref from `cmux new-workspace` output (for example `OK workspace:14`).
 - Rename the new workspace to `<NAME>` using the explicit workspace flag:
+
 ```bash
   cmux rename-workspace --workspace <workspace-ref> <NAME>
 ```
+
 - Do not call `cmux rename-workspace <workspace-ref> <NAME>` without `--workspace`; that renames the current workspace instead of the new one.
 - If `cmux new-workspace` auto-focuses the new workspace, immediately restore focus to the original workspace you captured before continuing.
 - Do not force any final focus change at the end of the flow. Only correct focus when `cmux new-workspace` unexpectedly steals it.
 - Prefer finishing rename, validation, and flash by targeting the new workspace and its terminal surface explicitly with `--workspace` / `--surface`, instead of selecting it again.
 - Use `cmux list-pane-surfaces --workspace <workspace-ref>` to resolve the terminal surface for the new workspace before `read-screen` or flash operations.
 - Verify the terminal is really inside the target worktree:
+
 ```bash
   cmux send --workspace <workspace-ref> --surface <surface-ref> "pwd\n"
   cmux read-screen --workspace <workspace-ref> --surface <surface-ref>
 ```
+
 - If `pwd` is not the resolved absolute worktree path for `<NAME>`, `cd` into the worktree from that terminal and verify again.
 - After confirming `pwd`, clean the terminal screen in the new workspace surface so it starts ready for use (Cmd+K-like effect):
+
 ```bash
   cmux send --workspace <workspace-ref> --surface <surface-ref> "printf '\033[3J\033[H\033[2J'\n"
 ```
+
 - Trigger a flash on the resolved terminal surface so the workspace is easy to find.
 - During validation, avoid changing workspace focus by using explicit `--workspace` / `--surface` targeting. Do not force a final workspace selection.
 - If any `cmux` step fails after the worktree is created, report the failure clearly and include `<WORKTREE_PATH>` so the programmer can open/manage the workspace manually.

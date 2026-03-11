@@ -3,6 +3,7 @@
 import { POST } from "./route";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
+import { describeIfDb } from "@/test/db-test-helpers";
 
 jest.setTimeout(30000);
 
@@ -26,7 +27,7 @@ const seedContext: SeedContext = {
   groupId: "",
 };
 
-describe("POST /api/split-group-invitations/accept", () => {
+describeIfDb("POST /api/split-group-invitations/accept", () => {
   beforeAll(async () => {
     seedContext.inviterClerkId = `clerk_inviter_${Date.now()}`;
     seedContext.inviteeClerkId = `clerk_invitee_${Date.now()}`;

@@ -44,6 +44,7 @@ Execute only the selected suggested fixes from the latest `pr-comment-analysis` 
 ### 3. Convert Fixes into Concrete Changes
 
 For each selected item:
+
 - Identify affected files/functions from the analysis text.
 - Merge the base suggested fix with any user override for that same index:
   - `on N add ...`: implement suggested fix `N` plus the extra requirement.
@@ -62,6 +63,7 @@ For each selected item:
 ### 5. Report
 
 Return a compact execution summary with:
+
 - Applied indices
 - Files changed
 - Validations executed and results

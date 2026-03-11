@@ -1,11 +1,13 @@
 # Open Finance Sync Progress Bar
 
 ## Overview
+
 This document explains how the frontend sync progress bar maps backend sync stages into user-facing labels and projected percentages.  
 It covers the full flow from sync trigger to polling, including how `step`, `status`, and `progressPct` are produced and consumed.  
 It also clarifies the difference between backend step progress and frontend projected progress during `categorization-enqueued`.
 
 ## Diagram
+
 ```mermaid
 flowchart LR
   A["POST /api/open-finance/sync"] --> B["SyncJob created/enqueued"]
@@ -19,21 +21,22 @@ flowchart LR
 
 The backend pipeline exposes technical stages (`step`) and progress values, while the frontend groups some stages into macro labels for readability.
 
-| Backend step | Frontend label |
-| --- | --- |
-| `consents` | `Sincronizando conexões` |
-| `resources` | `Sincronizando conexões` |
-| `accounts-details` | `Sincronizando contas` |
-| `accounts-balance` | `Sincronizando contas` |
-| `account-transactions` | `Sincronizando contas` |
-| `credit-cards-details` | `Sincronizando cartões` |
-| `bills` | `Sincronizando cartões` |
-| `credit-cards-limits` | `Sincronizando cartões` |
-| `card-transactions` | `Sincronizando cartões` |
-| `unified` | `Categorizando transações` |
+| Backend step              | Frontend label                                                          |
+| ------------------------- | ----------------------------------------------------------------------- |
+| `consents`                | `Sincronizando conexões`                                                |
+| `resources`               | `Sincronizando conexões`                                                |
+| `accounts-details`        | `Sincronizando contas`                                                  |
+| `accounts-balance`        | `Sincronizando contas`                                                  |
+| `account-transactions`    | `Sincronizando contas`                                                  |
+| `credit-cards-details`    | `Sincronizando cartões`                                                 |
+| `bills`                   | `Sincronizando cartões`                                                 |
+| `credit-cards-limits`     | `Sincronizando cartões`                                                 |
+| `card-transactions`       | `Sincronizando cartões`                                                 |
+| `unified`                 | `Categorizando transações`                                              |
 | `categorization-enqueued` | `Categorizando transações` or `Analisando transações` (projected phase) |
 
 Notes:
+
 - The visual label shown by the bar is derived from `step` and `categorizationPhase`.
 - `QUEUED`, `ERROR`, and `SUCCESS` override stage labels with status-specific messages.
 - Dot animation (`...`) is visual-only and does not affect stage semantics.
@@ -41,10 +44,12 @@ Notes:
 ### `Categorizando transações` vs `Analisando transações`
 
 For `step = categorization-enqueued`, the frontend label is driven by the projected `categorizationPhase` returned by the API:
+
 - `categorizationPhase = "categorizing"` shows `Categorizando transações`.
 - `categorizationPhase = "analyzing"` shows `Analisando transações`.
 
 How this phase is computed:
+
 - The API reads the number of remaining uncategorized eligible transactions for the user.
 - It projects progress in `61..99` (while job is still `RUNNING`).
 - A split threshold at `80` defines the phase:
@@ -52,6 +57,7 @@ How this phase is computed:
   - projected progress `> 80` => `analyzing`.
 
 Terminal behavior:
+
 - When remaining reaches `0`, the API returns completion (`SUCCESS`, `100%`) and phase becomes `null`.
 - On terminal failure/cancel (`ERROR`/`CANCELED`), phase is also `null`, and the bar shows the terminal status label.
 

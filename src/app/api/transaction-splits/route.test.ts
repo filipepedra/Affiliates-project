@@ -4,6 +4,7 @@ import { GET, POST } from "./route";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
+import { describeIfDb } from "@/test/db-test-helpers";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -86,7 +87,7 @@ const seedContext: SeedContext = {
   participantUserId: "",
 };
 
-describe("POST /api/transaction-splits", () => {
+describeIfDb("POST /api/transaction-splits", () => {
   beforeAll(async () => {
     seedContext.clerkId = `clerk_test_${Date.now()}`;
     const participantClerkId = `clerk_test_participant_${Date.now()}`;

@@ -8,10 +8,12 @@ metadata:
 # Open Pull Request
 
 ## Expected input
+
 - <TITLE> (optional): Title for the pull request.
 - <ISSUE_NUMBER>: Issue to be linked to the pull request.
 
 ## Objective
+
 Generate a complete summary of **all changes introduced in the current branch**, then open a GitHub Pull Request using that summary.
 
 ## Instructions
@@ -34,8 +36,8 @@ Generate a complete summary of **all changes introduced in the current branch**,
 
 ### Safety
 
-- **Never** include secrets, tokens, or sensitive environment variables in the PR  
-- **Never** overwrite existing PRs without validation 
+- **Never** include secrets, tokens, or sensitive environment variables in the PR
+- **Never** overwrite existing PRs without validation
 
 ### Implementation Instructions
 
@@ -66,8 +68,8 @@ The agent **must**:
 3. Run:
    - `git fetch --all`
    - Auto-detect the base branch (prefer `main`, fallback `master`)
-   - Use the *remote-tracking* base branch for comparisons (`origin/<base>`) so comparisons are up-to-date after fetch
-   - Compare changes with:  
+   - Use the _remote-tracking_ base branch for comparisons (`origin/<base>`) so comparisons are up-to-date after fetch
+   - Compare changes with:
      - Commits unique to the head branch:  
        `git log origin/<base-branch>..HEAD --oneline`
      - File changes as shown by a GitHub PR (merge-base comparison):  
@@ -103,6 +105,7 @@ EOF
 ## Output Rules
 
 The agent must return:
+
 - Final Pull Request body
 - Other PR details after the body, including:
   - Link to the created/updated PR

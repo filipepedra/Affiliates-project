@@ -62,12 +62,14 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
 ## Automatic Selection Rules
 
 Select a suggested fix when all conditions are true:
+
 - Analysis says valid or partially valid.
 - Suggested fix is actionable and specific.
 - Change scope is local to touched files or clearly related modules.
 - Expected behavior is testable without speculative requirements.
 
 Do not auto-apply when any condition is true:
+
 - Needs product decision or business-rule confirmation.
 - Requires wide refactor unrelated to the PR intent.
 - Conflicts with existing architecture constraints.
@@ -106,16 +108,20 @@ Validation
 ## Programmer Help Needed
 
 ### Pending human decisions
+
 1. <decision needed or "None">
 
 ### Missing context from programmer
+
 1. <missing info or "None">
 
 ### Suggested next action per skipped comment
+
 1. <comment id or short summary> — <what the programmer should confirm/decide/do>
 ```
 
 Keep implementation details concise but concrete (files/functions changed).
+
 - Do not add a `Comment` title/heading in the output.
 - The item title must stay plain text (no bold) and must not include markdown/html badge fragments such as `<sub>`, image syntax, or shield labels.
 - Put the priority label on the same line as the item number and summary, for example `### 1: [High Priority] Example finding title`.

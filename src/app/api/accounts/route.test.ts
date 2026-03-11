@@ -32,11 +32,11 @@ jest.mock("@/open-finance/api", () => ({
 }));
 const { accountsApi } = jest.requireMock("@/open-finance/api");
 
-jest.mock("@/open-finance/sync-steps", () => ({
-  syncResourcesInventoryForConsents: jest.fn(),
+jest.mock("@/open-finance/resources-inventory", () => ({
+  getAvailableResourceIdsForConsent: jest.fn(),
 }));
-const { syncResourcesInventoryForConsents } = jest.requireMock(
-  "@/open-finance/sync-steps"
+const { getAvailableResourceIdsForConsent } = jest.requireMock(
+  "@/open-finance/resources-inventory"
 );
 
 jest.mock("@/lib/serializers/account", () => ({
@@ -51,33 +51,13 @@ describe("POST /api/accounts", () => {
       id: "user-1",
       name: "User",
     });
-    prisma.resource.findMany.mockResolvedValue([]);
     prisma.consent.findUnique.mockResolvedValue({
       consentId: "consent-1",
       userId: "user-1",
     });
-    syncResourcesInventoryForConsents.mockResolvedValue({
-      byConsent: new Map([
-        [
-          "consent-1",
-          [
-            {
-              consentId: "consent-1",
-              resourceId: "acc-1",
-              type: "ACCOUNT",
-              status: "AVAILABLE",
-            },
-            {
-              consentId: "consent-1",
-              resourceId: "acc-2",
-              type: "ACCOUNT",
-              status: "UNAVAILABLE",
-            },
-          ],
-        ],
-      ]),
+    getAvailableResourceIdsForConsent.mockResolvedValue({
+      resourceIds: ["acc-1"],
       hadRefreshFailures: false,
-      refreshFailedConsentIds: [],
     });
     accountsApi.getAccountById.mockResolvedValue({
       type: "CONTA",
@@ -117,9 +97,10 @@ describe("POST /api/accounts", () => {
 
     expect(response.status).toBe(200);
     expect(payload.updatedCount).toBe(1);
-    expect(syncResourcesInventoryForConsents).toHaveBeenCalledWith([
-      "consent-1",
-    ]);
+    expect(getAvailableResourceIdsForConsent).toHaveBeenCalledWith({
+      consentId: "consent-1",
+      resourceType: "ACCOUNT",
+    });
     expect(accountsApi.getAllAccounts).not.toHaveBeenCalled();
     expect(accountsApi.getAccountById).toHaveBeenCalledWith(
       "consent-1",
@@ -140,10 +121,9 @@ describe("POST /api/accounts", () => {
   });
 
   it("returns 503 when resource refresh fails and no account resources are available", async () => {
-    syncResourcesInventoryForConsents.mockResolvedValueOnce({
-      byConsent: new Map([["consent-1", []]]),
+    getAvailableResourceIdsForConsent.mockResolvedValueOnce({
+      resourceIds: [],
       hadRefreshFailures: true,
-      refreshFailedConsentIds: ["consent-1"],
     });
 
     const request = new Request("http://localhost/api/accounts", {
@@ -161,22 +141,9 @@ describe("POST /api/accounts", () => {
   });
 
   it("continues syncing when refresh fails but persisted resources exist", async () => {
-    syncResourcesInventoryForConsents.mockResolvedValueOnce({
-      byConsent: new Map([
-        [
-          "consent-1",
-          [
-            {
-              consentId: "consent-1",
-              resourceId: "acc-1",
-              type: "ACCOUNT",
-              status: "AVAILABLE",
-            },
-          ],
-        ],
-      ]),
+    getAvailableResourceIdsForConsent.mockResolvedValueOnce({
+      resourceIds: ["acc-1"],
       hadRefreshFailures: true,
-      refreshFailedConsentIds: ["consent-1"],
     });
 
     const request = new Request("http://localhost/api/accounts", {
@@ -208,7 +175,7 @@ describe("POST /api/accounts", () => {
     const response = await POST(request);
 
     expect(response.status).toBe(404);
-    expect(syncResourcesInventoryForConsents).not.toHaveBeenCalled();
+    expect(getAvailableResourceIdsForConsent).not.toHaveBeenCalled();
     expect(accountsApi.getAccountById).not.toHaveBeenCalled();
   });
 

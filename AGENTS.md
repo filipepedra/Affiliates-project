@@ -56,6 +56,7 @@
 - Tests live alongside the code they cover (`__tests__` folders or `*.test.ts[x]`) and target business rules (e.g., categorization helpers) via Jest.
 - Use the existing `jest.config.js` mapping (`^@/(.*)$` → `src/$1`) so imports remain rooted at `@/`.
 - Keep each spec focused, give descriptive names (`credit-card-transaction-categorization.test.ts`), and rerun `npm run test` before merging.
+- DB-backed integration specs should be opt-in: gate them behind `RUN_DB_TESTS=true` and require a reachable `DATABASE_URL`, so the default `npm run test` stays deterministic in offline or sandboxed environments.
 
 ## Critical Development Rules
 

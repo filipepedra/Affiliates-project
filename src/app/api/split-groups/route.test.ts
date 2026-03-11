@@ -3,6 +3,7 @@
 import { GET } from "./route";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
+import { describeIfDb } from "@/test/db-test-helpers";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -22,7 +23,7 @@ const seedContext: SeedContext = {
   deletedGroupId: "",
 };
 
-describe("GET /api/split-groups", () => {
+describeIfDb("GET /api/split-groups", () => {
   beforeAll(async () => {
     seedContext.clerkId = `clerk_groups_${Date.now()}`;
 

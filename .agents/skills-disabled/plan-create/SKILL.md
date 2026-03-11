@@ -54,13 +54,13 @@ After my confirmation, generate the plan file and save it **exactly** as `.agent
 
 ### 5. Implementation Phase
 
-- Use the plan as guidance, not as strict law  
-- Refer to phases and steps when useful  
-- Suggest ideas, improvements, and alternatives when helpful  
-- Help evolve the plan to better reflect reality as work progresses  
+- Use the plan as guidance, not as strict law
+- Refer to phases and steps when useful
+- Suggest ideas, improvements, and alternatives when helpful
+- Help evolve the plan to better reflect reality as work progresses
 
 **Only execute the plan after the user explicitly asks you to execute it. If the user specifies particular phases or steps, execute only those; otherwise execute the entire plan.**
- 
+
 ### 6. Test Phase
 
 - Run all tests included in the plan; for end-to-end tests, use $agent-browser.
@@ -73,7 +73,8 @@ After my confirmation, generate the plan file and save it **exactly** as `.agent
 Update the plan continuously as implementation and testing progresses.  
 **Any updates must preserve the structure and conventions defined in `.agents/PLANS.md`.**
 
-If the user asks you to do something that **deviates from the original plan**, you must:  
-- Clearly point out that the request deviates from the plan  
-- Ask whether the user wants to update the plan  
+If the user asks you to do something that **deviates from the original plan**, you must:
+
+- Clearly point out that the request deviates from the plan
+- Ask whether the user wants to update the plan
 - **Only execute the request if the plan is explicitly updated first**

@@ -8,9 +8,11 @@ metadata:
 # Generate Tests
 
 ## Objective
+
 Generate production-ready tests for **all files modified in the current Git branch**, including both committed and uncommitted changes.
 
 ## Instructions
+
 1. Always use the remote branch `origin/main` as the base for comparison.
 2. Collect all files that have been modified in this branch **relative to `origin/main`** by running a diff, for example:  
    `git diff --name-status origin/main...HEAD`.
@@ -20,16 +22,19 @@ Generate production-ready tests for **all files modified in the current Git bran
 6. Use the repository's configured test runner. Prefer Jest if it is present; otherwise use Vitest.
 
 ### What To Test
+
 - **Include**: helpers, utilities, domain logic, services, reducers, API handlers, data mappers, validators, and any file with meaningful behavior.
 - **Skip**: types-only files, configuration files, style-only files, pure re-exports, Storybook stories, and files with no runtime behavior.
 
 ### Test Requirements
+
 - **Unit tests** for all functions, classes, and methods in each eligible file
 - **Edge cases** and error scenarios
 - **Integration tests** when applicable (e.g., modules that orchestrate multiple collaborators or perform I/O)
 - **Mock external dependencies** (APIs, databases, file systems)
 
 ### Test Style
+
 - Follow the **AAA (Arrange, Act, Assert)** pattern
 - Use descriptive test names
 - Include setup/teardown blocks when necessary
@@ -37,6 +42,7 @@ Generate production-ready tests for **all files modified in the current Git bran
 - Test **behavior**, not implementation details
 
 ### Quality Standards
+
 - Aim for **high coverage**, prioritizing critical paths and branch logic
 - Include:
   - Positive tests
@@ -48,6 +54,7 @@ Generate production-ready tests for **all files modified in the current Git bran
 - Tests must target **meaningful, real-world behavior**
 
 ## Output Rules
+
 - Name each test file as: `module-name.test.ts[x]`
 - Place the test file in the **same directory** as the module being tested
 - Preserve all **import aliases** used by the module (e.g., `@/...`)

@@ -17,6 +17,7 @@ description: Add additional planning rules for coding agents. Use when the agent
 
 ```md
 ## Product Analytics
+
 Optional section.
 List events to be added or updated. For each event, include name and properties.
 
@@ -24,12 +25,14 @@ List events to be added or updated. For each event, include name and properties.
   Properties: …
 
 ## Logs
+
 Define what should be captured in Sentry vs. internal logs. Focus on intent (error class / visibility), not full payload details.
 
 - Sentry: …
 - Logs: …
 
 ## UI Reference
+
 Optional section.
 List all Figma links referenced while drafting this plan, each with a one-line explanation.
 
@@ -37,12 +40,15 @@ List all Figma links referenced while drafting this plan, each with a one-line e
   Note: …
 
 ## Documentation
+
 Optional section.
 List all documentation to be created and/or updated.
 
 ## Tests
+
 List automated tests to add or update (unit/integration).
 
 ## Validation and Acceptance
+
 Describe how to start or exercise the system and what to observe. Phrase acceptance as behavior, with specific inputs and outputs. If tests are involved, say: "run <project’s test command> and expect <N> passed; the new test <name> fails before the change and passes after".
 ```

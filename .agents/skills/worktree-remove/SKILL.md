@@ -27,6 +27,7 @@ Remove the worktree, delete its local branch, and close any `cmux` workspace who
 ### 2) Remove the worktree and branch
 
 - Run the script. The script removes the worktree and deletes the local branch.
+
 ```bash
   .agents/skills/worktree-remove/scripts/worktree-remove.sh <NAME>
 ```
@@ -35,14 +36,18 @@ Remove the worktree, delete its local branch, and close any `cmux` workspace who
 
 - Use the `cmux` skill workflow after the script succeeds.
 - Inspect existing workspaces:
+
 ```bash
   cmux list-workspaces
 ```
+
 - Match the row whose workspace name equals `<NAME>` and capture its workspace ref from that row.
 - If there is a workspace named `<NAME>`, close it:
+
 ```bash
   cmux close-workspace --workspace <workspace-ref>
 ```
+
 - If no workspace named `<NAME>` exists, report that no `cmux` cleanup was needed.
 
 ## Output Rules

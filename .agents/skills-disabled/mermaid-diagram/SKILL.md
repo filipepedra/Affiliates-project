@@ -22,6 +22,7 @@ Example of an ideal request:
 Generate a Mermaid diagram that accurately represents the user-provided context.
 
 The output must be:
+
 - Valid Mermaid syntax
 - Self-contained (no external references)
 - Renderable without modification

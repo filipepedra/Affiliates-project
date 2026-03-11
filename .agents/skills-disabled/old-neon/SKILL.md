@@ -40,7 +40,6 @@ Control Neon database using Neon MCP
 
 - Always ask for permission before executing.
 
-
 ### Write Operations guidance
 
 - For any write (INSERT/UPDATE/DELETE/DDL) on non-main branches:
@@ -48,5 +47,3 @@ Control Neon database using Neon MCP
   2. Always prepend the transaction with: SET LOCAL transaction_read_only = off;
   3. If it fails due to read-only, retry once with the same transaction wrapper.
   4. If it is still read-only, run SHOW transaction_read_only; and list_branch_computes to confirm a read_write compute is active.
-
-

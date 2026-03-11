@@ -41,8 +41,6 @@ Execution gate:
 - Do not infer missing required values.
 - Do not start Step 2 (writing files) until all required inputs above are explicitly provided or explicitly accepted as defaults by the user.
 
-
-
 ## Default Policy For Optional Parameters
 
 - Do not set sandbox flags unless explicitly requested.
@@ -105,17 +103,20 @@ Do not add anything else under `[agents.<role_name>]`.
 ## Workflow
 
 1. Collect and confirm required inputs (hard gate).
+
 - Ask for model, reasoning, developer instructions, install scope, role name, description, and role config file path.
 - Confirm whether to use defaults only if user explicitly agrees.
 - Do not write files in this step.
 
 2. Validate environment and resolved paths.
+
 - Ensure repo schema exists: `codex-rs/core/config.schema.json`
 - Resolve config target from scope:
 - `global` -> `~/.codex/config.toml`
 - `project` -> `<project>/.codex/config.toml`
 
 3. Create or update role config file.
+
 - Use `scripts/write_role_config.sh` to write required fields.
 - Add optional controls only if the user explicitly requested them.
 - Optional controls supported by script:
@@ -128,6 +129,7 @@ Do not add anything else under `[agents.<role_name>]`.
 - `Available but not set:` relevant optional keys left to inherit
 
 4. Install role in main config.
+
 - Use `scripts/install_role.sh`.
 - This writes/updates:
 - `features.multi_agent = true`
@@ -138,15 +140,18 @@ Do not add anything else under `[agents.<role_name>]`.
 - Existing role definitions are not overwritten unless `--update-existing` is passed.
 
 5. Validate before reporting success.
+
 - Use `scripts/validate_role.sh`.
 - Confirm required role-config fields are present.
 - Confirm role declaration keys are only `description/config_file`.
 - Confirm top-level role config keys are valid against schema.
 
 6. Share runnable spawn example.
+
 - Example:
+
 ```json
-{"agent_type":"<role_name>","message":"<task>"}
+{ "agent_type": "<role_name>", "message": "<task>" }
 ```
 
 ## Commands

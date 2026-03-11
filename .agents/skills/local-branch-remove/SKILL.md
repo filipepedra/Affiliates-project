@@ -40,6 +40,7 @@ Delete one or more local branches with safe deletion only.
 ### 4. Report
 
 Return a concise result with:
+
 - requested branches
 - deleted branches
 - not deleted branches with reason (for example: not merged)

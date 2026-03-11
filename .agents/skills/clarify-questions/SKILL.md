@@ -16,6 +16,7 @@ Ask the minimum set of clarifying questions needed to avoid wrong work; do not s
 ### 1) Decide whether the request is underspecified
 
 Treat a request as underspecified if after exploring how to perform the work, some or all of the following are not clear:
+
 - Define the objective (what should change vs stay the same)
 - Define "done" (acceptance criteria, examples, edge cases)
 - Define scope (which files/components/users are in/out)
@@ -32,6 +33,7 @@ If the Codex `request_user_input` tool is available, use it for the first clarif
 If `request_user_input` is unavailable in the current environment or mode, ask the same minimum clarification questions as a normal message instead of blocking on the tool.
 
 Build each tool question so it is easy to answer:
+
 - Keep the prompt to a single sentence
 - Use a short header label (12 characters or fewer)
 - Use a unique and stable `snake_case` id
@@ -75,10 +77,12 @@ After the user responds, restate the selected options in plain language before i
 ### 3) Pause before acting
 
 Until must-have answers arrive:
+
 - Do not run commands, edit files, or produce a detailed plan that depends on unknowns
 - Do perform a clearly labeled, low-risk discovery step only if it does not commit you to a direction (e.g., inspect repo structure, read relevant config files)
 
 If the user explicitly asks you to proceed without answers:
+
 - State your assumptions as a short numbered list
 - Ask for confirmation; proceed only after they confirm or correct them
 
@@ -89,6 +93,7 @@ Once you have answers, restate the requirements in 1-3 sentences (including key 
 ## When to fall back to a normal message
 
 Use a normal textual question if `request_user_input` is unavailable or if it cannot express what is needed well enough, such as:
+
 - The user must provide free-form text, code, or a URL
 - The answer space cannot be reduced to 2-3 meaningful options
 - A follow-up depends on interpreting a previous open-ended answer

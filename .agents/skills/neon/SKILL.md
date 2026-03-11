@@ -59,7 +59,6 @@ Control Neon database using Neon CLI
 - <TASK>: what to do in Neon database.
 - <BRANCH>: Neon database branch name to execute the task (optional; default: <DEV_BRANCH>).
 
-
 ### Instructions
 
 - Build `<QUERY>` from `<TASK>`.
