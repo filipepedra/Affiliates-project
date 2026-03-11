@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import type { NotificationsEngineRunResult } from "@/lib/notifications";
 import { requireAdmin } from "@/lib/admin/utils";
+import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import { prisma } from "@/lib/prisma";
 import { runWeeklyDigestManualTrigger } from "@/lib/notifications/control-plane/weekly-digest-manual-trigger";
 import { POST } from "./route";
@@ -30,6 +31,10 @@ jest.mock(
 
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
+}));
+
+jest.mock("@/lib/posthog", () => ({
+  captureServerAnalyticsEvent: jest.fn(),
 }));
 
 jest.mock("crypto", () => {
@@ -224,6 +229,10 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
   const mockCaptureException = Sentry.captureException as jest.MockedFunction<
     typeof Sentry.captureException
   >;
+  const mockCaptureServerAnalyticsEvent =
+    captureServerAnalyticsEvent as jest.MockedFunction<
+      typeof captureServerAnalyticsEvent
+    >;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -478,6 +487,22 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         notificationKind: "weekly_digest",
       })
     );
+    expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
+      event: "notifications_weekly_digest_manual_trigger_requested",
+      properties: {
+        canonical_period_key: "2026-02-15",
+        mode: "dry_run",
+      },
+    });
+    expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
+      event: "notifications_weekly_digest_manual_trigger_completed",
+      properties: {
+        canonical_period_key: "2026-02-15",
+        mode: "dry_run",
+        outcome: "skipped",
+        public_status: "blocked_or_skipped",
+      },
+    });
   });
 
   it("returns structured queued status for live queued outcome", async () => {
@@ -555,6 +580,15 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
       },
     });
     expect(mockCaptureException).toHaveBeenCalledTimes(1);
+    expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
+      event: "notifications_weekly_digest_manual_trigger_failed",
+      properties: {
+        canonical_period_key: "2026-02-15",
+        error_class: "Error",
+        mode: "live",
+        stage: "manual_trigger",
+      },
+    });
   });
 
   it("dedupe_alternative_b_separates_dry_run_from_live_period_keys", async () => {

@@ -118,6 +118,31 @@ This preserves the agent-first boundary: adapters decide when to call the policy
 
 This keeps dry runs observable in persistence without consuming live dedupe capacity for the same canonical week.
 
+## Operational Observability Boundary (Issue #296)
+
+The MVP now treats runtime, manual trigger, scheduler, settings, and delivery as one operable system with explicit boundaries.
+
+- The core runtime emits the canonical stage vocabulary for weekly digest execution.
+- Manual trigger and scheduler must reuse the same stage names in logs, Sentry tags, and coarse-grained analytics where those stages apply.
+- Operational telemetry is descriptive only. It must never become the source of truth for eligibility, dedupe, or delivery state.
+- User correlation in operational telemetry uses opaque references only.
+
+Canonical Sentry tags for the MVP:
+
+- `feature=notifications-weekly-digest`
+- `component=runtime|manual-trigger|scheduler|composer|delivery-adapter`
+- `stage=<canonical stage>`
+- `notification_kind=weekly_digest`
+- `delivery_mode=real|simulated` when applicable
+
+Canonical weekly digest stages:
+
+- runtime: `create_run`, `build_snapshot`, `generate_candidates`, `skip_no_signal`, `resolve_phone`, `evaluate_policy`, `skip_policy_blocked`, `create_pending_delivery`, `render_payloads`, `skip_dry_run`, `send_delivery`, `mark_delivery_skipped`, `mark_delivery_queued`, `mark_delivery_sent`, `mark_delivery_failed`, `mark_run_completed`, `mark_run_failed`
+- scheduler: `batch_started`, `audience_selected`, `batch_completed`, `batch_failed`, `user_started`, `user_attempt_started`, `user_attempt_outcome`, `user_attempt_failed`, `user_terminal_failure`
+- manual trigger: `manual_trigger`
+
+Server-side PostHog is intentionally coarse-grained and non-blocking. The MVP emits lifecycle events for manual trigger, scheduler, and runtime outcome recording, using only safe operational properties such as mode, stage, outcome, delivery mode, counters, and normalized error classes.
+
 ## WhatsApp Delivery Adapter (Issue #293)
 
 `src/lib/notifications/delivery/whatsapp` is the first concrete transport adapter for the notifications module.

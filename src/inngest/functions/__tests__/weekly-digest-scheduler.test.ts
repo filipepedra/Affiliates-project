@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import { ConsentStatus } from "@prisma/client";
+import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import type {
   NotificationDeliverySenderPort,
   NotificationRunInput,
@@ -16,6 +17,39 @@ import {
   fetchWeeklyDigestAudienceUserIds,
   runWeeklyDigestScheduler,
 } from "../weekly-digest-scheduler";
+
+jest.mock("@/lib/posthog", () => ({
+  captureServerAnalyticsEvent: jest.fn(),
+}));
+
+jest.mock(
+  "libphonenumber-js/min",
+  () => ({
+    parsePhoneNumberFromString: jest.fn(),
+  }),
+  { virtual: true }
+);
+
+jest.mock(
+  "@/lib/notifications/adapters/prisma/notification-policy-history",
+  () => ({
+    createPrismaNotificationPolicyHistory: jest.fn(() => ({})),
+  })
+);
+
+jest.mock(
+  "@/lib/notifications/adapters/prisma/notification-run-repository",
+  () => ({
+    createPrismaNotificationRunRepository: jest.fn(() => ({})),
+  })
+);
+
+jest.mock(
+  "@/lib/notifications/adapters/prisma/notification-delivery-repository",
+  () => ({
+    createPrismaNotificationDeliveryRepository: jest.fn(() => ({})),
+  })
+);
 
 function buildRunRecord(input: NotificationRunInput): PersistedNotificationRun {
   return {
@@ -519,6 +553,55 @@ describe("weekly-digest-scheduler", () => {
     expect(outcomeCall?.[1]).not.toHaveProperty("runId");
   });
 
+  it("emits scheduler coarse-grained analytics", async () => {
+    const mockCaptureServerAnalyticsEvent =
+      captureServerAnalyticsEvent as jest.MockedFunction<
+        typeof captureServerAnalyticsEvent
+      >;
+
+    await runWeeklyDigestScheduler({
+      now: jest
+        .fn<Date, []>()
+        .mockReturnValueOnce(new Date("2026-03-09T04:00:00.000Z"))
+        .mockReturnValue(new Date("2026-03-09T04:00:01.000Z")),
+      captureMessage: jest.fn(),
+      captureException: jest.fn(),
+      logger: createSilentLogger(),
+      fetchAudienceUserIds: async () => ["user-1", "user-2"],
+      resolveDeliveryMode: () => "simulated",
+      createDeliverySender: () =>
+        ({
+          send: jest.fn(),
+        }) as unknown as NotificationDeliverySenderPort,
+      createRuntimeDeps: () => ({}) as never,
+      runWeeklyDigestForUser: async input =>
+        buildEngineResult(
+          input,
+          input.userId === "user-1" ? "sent" : "skipped"
+        ),
+    });
+
+    expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
+      event: "notifications_weekly_digest_scheduler_started",
+      properties: {
+        delivery_mode: "simulated",
+        period_key: "2026-W10",
+      },
+    });
+    expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
+      event: "notifications_weekly_digest_scheduler_completed",
+      properties: {
+        audience_size: 2,
+        delivery_mode: "simulated",
+        failed: 0,
+        period_key: "2026-W10",
+        processed: 2,
+        sent: 1,
+        skipped: 1,
+      },
+    });
+  });
+
   it("simulated sender logs userRef without dedupeKey", async () => {
     const logger = {
       info: jest.fn(),
@@ -648,5 +731,43 @@ describe("weekly-digest-scheduler", () => {
     expect(payload).not.toHaveProperty("dedupeKey");
     expect(payload).not.toHaveProperty("idempotencyKey");
     expect(payload).not.toHaveProperty("providerRequestKey");
+  });
+
+  it("runtime analytics include delivery_mode", () => {
+    const logger = createSilentLogger();
+    const deps = createWeeklyDigestRuntimeDeps({
+      period: computeLastClosedWeeklyDigestPeriod(
+        new Date("2026-03-09T04:00:00.000Z")
+      ),
+      deliverySender: {
+        send: jest.fn(),
+      } as unknown as NotificationDeliverySenderPort,
+      deliveryMode: "simulated",
+      logger,
+      prismaClient: {
+        notificationRun: {} as never,
+        notificationDelivery: {} as never,
+        user: {} as never,
+      },
+    });
+
+    deps.captureAnalytics?.(
+      "notifications_weekly_digest_runtime_outcome_recorded",
+      {
+        trigger: "scheduled",
+        outcome: "skipped",
+        stage: "skip_dry_run",
+      }
+    );
+
+    expect(captureServerAnalyticsEvent).toHaveBeenCalledWith({
+      event: "notifications_weekly_digest_runtime_outcome_recorded",
+      properties: {
+        delivery_mode: "simulated",
+        outcome: "skipped",
+        stage: "skip_dry_run",
+        trigger: "scheduled",
+      },
+    });
   });
 });

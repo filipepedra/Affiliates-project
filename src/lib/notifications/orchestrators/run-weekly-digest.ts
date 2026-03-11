@@ -3,6 +3,13 @@ import type {
   NotificationRunInput,
   NotificationSnapshot,
 } from "../contracts";
+import {
+  buildWeeklyDigestLogContext,
+  getObservabilityErrorClass,
+  WEEKLY_DIGEST_COMPONENT,
+  WEEKLY_DIGEST_NOTIFICATION_KIND,
+  WEEKLY_DIGEST_STAGE,
+} from "../observability";
 import type { ResolveUserPhoneOutput } from "../phone-resolver";
 import {
   NotificationDeliverySendError,
@@ -46,10 +53,12 @@ type RunWeeklyDigestForUserDeps = {
     phoneResolution: ResolveUserPhoneOutput;
   }): MaybePromise<PolicyDecision>;
   captureException?: (error: unknown, context: Record<string, unknown>) => void;
+  captureAnalytics?: (
+    event: string,
+    properties: Record<string, unknown>
+  ) => void;
   log?: (event: Record<string, unknown>) => void;
 };
-
-const WEEKLY_DIGEST_NOTIFICATION_KIND = "weekly_digest";
 const WHATSAPP_CHANNEL = "WHATSAPP";
 
 type PersistenceEntityType = "run" | "delivery";
@@ -237,12 +246,37 @@ function logEvent(
   input: NotificationRunInput,
   event: Record<string, unknown>
 ): void {
+  const { userId: _userId, ...safeEvent } = event;
+
   log?.({
-    notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
-    trigger: input.trigger,
-    periodKey: input.idempotency.periodKey,
+    ...buildWeeklyDigestLogContext({
+      component: WEEKLY_DIGEST_COMPONENT.runtime,
+      trigger: input.trigger,
+      stage:
+        typeof event.stage === "string"
+          ? event.stage
+          : WEEKLY_DIGEST_STAGE.manualTrigger,
+      periodKey: input.idempotency.periodKey,
+      mode: input.dryRun ? "dry_run" : "live",
+      notificationRunId:
+        typeof event.notificationRunId === "string" ||
+        event.notificationRunId === null
+          ? (event.notificationRunId as string | null)
+          : undefined,
+      notificationDeliveryId:
+        typeof event.notificationDeliveryId === "string" ||
+        event.notificationDeliveryId === null
+          ? (event.notificationDeliveryId as string | null)
+          : undefined,
+      userId: typeof event.userId === "string" ? event.userId : undefined,
+      outcome: typeof event.outcome === "string" ? event.outcome : undefined,
+      errorClass:
+        typeof event.errorClass === "string" ? event.errorClass : undefined,
+      failureClass:
+        typeof event.failureClass === "string" ? event.failureClass : undefined,
+    }),
     dryRun: input.dryRun,
-    ...event,
+    ...safeEvent,
   });
 }
 
@@ -293,7 +327,7 @@ export async function runWeeklyDigestForUser(
   input: NotificationRunInput,
   deps: RunWeeklyDigestForUserDeps
 ): Promise<NotificationsEngineRunResult> {
-  let currentStage = "create_run";
+  let currentStage: string = WEEKLY_DIGEST_STAGE.createRun;
   let run: PersistedNotificationRun | null = null;
   let delivery: PersistedNotificationDelivery | null = null;
   let snapshot: NotificationsEngineRunResult["snapshot"] = null;
@@ -304,7 +338,7 @@ export async function runWeeklyDigestForUser(
 
   const engine: NotificationsEnginePort = {
     run: async runInput => {
-      currentStage = "create_run";
+      currentStage = WEEKLY_DIGEST_STAGE.createRun;
       run = await persistOrThrow(currentStage, {
         entityType: "run",
         operation: () =>
@@ -330,7 +364,7 @@ export async function runWeeklyDigestForUser(
       });
 
       try {
-        currentStage = "build_snapshot";
+        currentStage = WEEKLY_DIGEST_STAGE.buildSnapshot;
         snapshot = await deps.snapshotBuilder.buildSnapshot(runInput);
 
         logEvent(deps.log, runInput, {
@@ -339,7 +373,7 @@ export async function runWeeklyDigestForUser(
           notificationRunId: run.id,
         });
 
-        currentStage = "generate_candidates";
+        currentStage = WEEKLY_DIGEST_STAGE.generateCandidates;
         candidates = await deps.insightGenerator.generateCandidates({
           input: runInput,
           snapshot,
@@ -388,41 +422,47 @@ export async function runWeeklyDigestForUser(
         }
 
         if (!selectedCandidate.eligible) {
-          currentStage = "skip_no_signal";
+          currentStage = WEEKLY_DIGEST_STAGE.skipNoSignal;
           const skipReasonCodes = dedupeReasonCodes(
             selectedCandidate.suppressionReasons ?? ["NO_SIGNAL"]
           );
 
-          delivery = await persistOrThrow("create_pending_delivery", {
-            entityType: "delivery",
-            operation: () =>
-              deps.deliveryRepository.createPendingDelivery({
-                notificationRunId: requireRun(run).id,
-                userId: runInput.userId,
-                channel: WHATSAPP_CHANNEL,
-                dedupeKey: buildDeliveryDedupeKey(runInput),
-                periodKey: runInput.idempotency.periodKey,
-                destination: null,
-                meta: {
-                  notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+          delivery = await persistOrThrow(
+            WEEKLY_DIGEST_STAGE.createPendingDelivery,
+            {
+              entityType: "delivery",
+              operation: () =>
+                deps.deliveryRepository.createPendingDelivery({
+                  notificationRunId: requireRun(run).id,
+                  userId: runInput.userId,
+                  channel: WHATSAPP_CHANNEL,
+                  dedupeKey: buildDeliveryDedupeKey(runInput),
                   periodKey: runInput.idempotency.periodKey,
-                  dryRun: runInput.dryRun,
-                },
-              }),
-          });
-          delivery = await persistOrThrow("mark_delivery_skipped", {
-            entityType: "delivery",
-            entityId: requireDelivery(delivery).id,
-            operation: () =>
-              deps.deliveryRepository.markSkipped({
-                id: requireDelivery(delivery).id,
-                skipReasonCodes,
-                meta: {
-                  selectedCandidateId: selectedCandidate.id,
-                },
-              }),
-          });
-          run = await persistOrThrow("mark_run_completed", {
+                  destination: null,
+                  meta: {
+                    notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+                    periodKey: runInput.idempotency.periodKey,
+                    dryRun: runInput.dryRun,
+                  },
+                }),
+            }
+          );
+          delivery = await persistOrThrow(
+            WEEKLY_DIGEST_STAGE.markDeliverySkipped,
+            {
+              entityType: "delivery",
+              entityId: requireDelivery(delivery).id,
+              operation: () =>
+                deps.deliveryRepository.markSkipped({
+                  id: requireDelivery(delivery).id,
+                  skipReasonCodes,
+                  meta: {
+                    selectedCandidateId: selectedCandidate.id,
+                  },
+                }),
+            }
+          );
+          run = await persistOrThrow(WEEKLY_DIGEST_STAGE.markRunCompleted, {
             entityType: "run",
             entityId: requireRun(run).id,
             operation: () =>
@@ -440,8 +480,19 @@ export async function runWeeklyDigestForUser(
             stage: currentStage,
             notificationRunId: run.id,
             notificationDeliveryId: delivery.id,
+            outcome: "skipped",
             skipReasonCodes,
           });
+
+          deps.captureAnalytics?.(
+            "notifications_weekly_digest_runtime_outcome_recorded",
+            {
+              trigger: runInput.trigger,
+              stage: currentStage,
+              outcome: "skipped",
+              delivery_mode: runInput.dryRun ? "simulated" : "real",
+            }
+          );
 
           return buildResult({
             outcome: "skipped",
@@ -455,12 +506,12 @@ export async function runWeeklyDigestForUser(
           });
         }
 
-        currentStage = "resolve_phone";
+        currentStage = WEEKLY_DIGEST_STAGE.resolvePhone;
         const phoneResolution = await deps.resolvePhone({
           userId: runInput.userId,
         });
 
-        currentStage = "evaluate_policy";
+        currentStage = WEEKLY_DIGEST_STAGE.evaluatePolicy;
         const policyDecision = await deps.evaluatePolicy({
           notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
           runInput,
@@ -469,42 +520,48 @@ export async function runWeeklyDigestForUser(
         });
 
         if (!runInput.dryRun && !policyDecision.allowed) {
-          currentStage = "skip_policy_blocked";
+          currentStage = WEEKLY_DIGEST_STAGE.skipPolicyBlocked;
           const skipReasonCodes = dedupeReasonCodes(policyDecision.reasons);
 
-          delivery = await persistOrThrow("create_pending_delivery", {
-            entityType: "delivery",
-            operation: () =>
-              deps.deliveryRepository.createPendingDelivery({
-                notificationRunId: requireRun(run).id,
-                userId: runInput.userId,
-                channel: WHATSAPP_CHANNEL,
-                dedupeKey: buildDeliveryDedupeKey(runInput),
-                periodKey: runInput.idempotency.periodKey,
-                destination: phoneResolution.phoneE164,
-                meta: {
-                  notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+          delivery = await persistOrThrow(
+            WEEKLY_DIGEST_STAGE.createPendingDelivery,
+            {
+              entityType: "delivery",
+              operation: () =>
+                deps.deliveryRepository.createPendingDelivery({
+                  notificationRunId: requireRun(run).id,
+                  userId: runInput.userId,
+                  channel: WHATSAPP_CHANNEL,
+                  dedupeKey: buildDeliveryDedupeKey(runInput),
                   periodKey: runInput.idempotency.periodKey,
-                  dryRun: runInput.dryRun,
-                },
-              }),
-          });
-          delivery = await persistOrThrow("mark_delivery_skipped", {
-            entityType: "delivery",
-            entityId: requireDelivery(delivery).id,
-            operation: () =>
-              deps.deliveryRepository.markSkipped({
-                id: requireDelivery(delivery).id,
-                skipReasonCodes,
-                meta: {
-                  policyAllowed: false,
-                  policyReasonCodes: policyDecision.reasons,
-                  policyFacts: policyDecision.facts,
-                  matchedHistory: policyDecision.matchedHistory ?? null,
-                },
-              }),
-          });
-          run = await persistOrThrow("mark_run_completed", {
+                  destination: phoneResolution.phoneE164,
+                  meta: {
+                    notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+                    periodKey: runInput.idempotency.periodKey,
+                    dryRun: runInput.dryRun,
+                  },
+                }),
+            }
+          );
+          delivery = await persistOrThrow(
+            WEEKLY_DIGEST_STAGE.markDeliverySkipped,
+            {
+              entityType: "delivery",
+              entityId: requireDelivery(delivery).id,
+              operation: () =>
+                deps.deliveryRepository.markSkipped({
+                  id: requireDelivery(delivery).id,
+                  skipReasonCodes,
+                  meta: {
+                    policyAllowed: false,
+                    policyReasonCodes: policyDecision.reasons,
+                    policyFacts: policyDecision.facts,
+                    matchedHistory: policyDecision.matchedHistory ?? null,
+                  },
+                }),
+            }
+          );
+          run = await persistOrThrow(WEEKLY_DIGEST_STAGE.markRunCompleted, {
             entityType: "run",
             entityId: requireRun(run).id,
             operation: () =>
@@ -523,8 +580,19 @@ export async function runWeeklyDigestForUser(
             stage: currentStage,
             notificationRunId: run.id,
             notificationDeliveryId: delivery.id,
+            outcome: "skipped",
             skipReasonCodes,
           });
+
+          deps.captureAnalytics?.(
+            "notifications_weekly_digest_runtime_outcome_recorded",
+            {
+              trigger: runInput.trigger,
+              stage: currentStage,
+              outcome: "skipped",
+              delivery_mode: runInput.dryRun ? "simulated" : "real",
+            }
+          );
 
           return buildResult({
             outcome: "skipped",
@@ -538,7 +606,7 @@ export async function runWeeklyDigestForUser(
           });
         }
 
-        currentStage = "create_pending_delivery";
+        currentStage = WEEKLY_DIGEST_STAGE.createPendingDelivery;
         delivery = await persistOrThrow(currentStage, {
           entityType: "delivery",
           operation: () =>
@@ -557,7 +625,7 @@ export async function runWeeklyDigestForUser(
             }),
         });
 
-        currentStage = "render_payloads";
+        currentStage = WEEKLY_DIGEST_STAGE.renderPayloads;
         try {
           payloads = await deps.payloadRenderer.renderPayloads({
             input: runInput,
@@ -566,19 +634,22 @@ export async function runWeeklyDigestForUser(
           });
           validatePayloads(payloads, runInput);
         } catch (error) {
-          delivery = await persistOrThrow("mark_delivery_failed", {
-            entityType: "delivery",
-            entityId: requireDelivery(delivery).id,
-            operation: () =>
-              deps.deliveryRepository.markFailed({
-                id: requireDelivery(delivery).id,
-                error: summarizeError(error),
-                meta: {
-                  stage: currentStage,
-                },
-              }),
-          });
-          run = await persistOrThrow("mark_run_failed", {
+          delivery = await persistOrThrow(
+            WEEKLY_DIGEST_STAGE.markDeliveryFailed,
+            {
+              entityType: "delivery",
+              entityId: requireDelivery(delivery).id,
+              operation: () =>
+                deps.deliveryRepository.markFailed({
+                  id: requireDelivery(delivery).id,
+                  error: summarizeError(error),
+                  meta: {
+                    stage: currentStage,
+                  },
+                }),
+            }
+          );
+          run = await persistOrThrow(WEEKLY_DIGEST_STAGE.markRunFailed, {
             entityType: "run",
             entityId: requireRun(run).id,
             operation: () =>
@@ -602,28 +673,31 @@ export async function runWeeklyDigestForUser(
         });
 
         if (runInput.dryRun) {
-          currentStage = "skip_dry_run";
+          currentStage = WEEKLY_DIGEST_STAGE.skipDryRun;
           const skipReasonCodes = dedupeReasonCodes([
             "DRY_RUN",
             ...policyDecision.reasons,
           ]);
 
-          delivery = await persistOrThrow("mark_delivery_skipped", {
-            entityType: "delivery",
-            entityId: requireDelivery(delivery).id,
-            operation: () =>
-              deps.deliveryRepository.markSkipped({
-                id: requireDelivery(delivery).id,
-                skipReasonCodes,
-                meta: {
-                  policyAllowed: policyDecision.allowed,
-                  policyReasonCodes: policyDecision.reasons,
-                  policyFacts: policyDecision.facts,
-                  matchedHistory: policyDecision.matchedHistory ?? null,
-                },
-              }),
-          });
-          run = await persistOrThrow("mark_run_completed", {
+          delivery = await persistOrThrow(
+            WEEKLY_DIGEST_STAGE.markDeliverySkipped,
+            {
+              entityType: "delivery",
+              entityId: requireDelivery(delivery).id,
+              operation: () =>
+                deps.deliveryRepository.markSkipped({
+                  id: requireDelivery(delivery).id,
+                  skipReasonCodes,
+                  meta: {
+                    policyAllowed: policyDecision.allowed,
+                    policyReasonCodes: policyDecision.reasons,
+                    policyFacts: policyDecision.facts,
+                    matchedHistory: policyDecision.matchedHistory ?? null,
+                  },
+                }),
+            }
+          );
+          run = await persistOrThrow(WEEKLY_DIGEST_STAGE.markRunCompleted, {
             entityType: "run",
             entityId: requireRun(run).id,
             operation: () =>
@@ -643,8 +717,19 @@ export async function runWeeklyDigestForUser(
             stage: currentStage,
             notificationRunId: run.id,
             notificationDeliveryId: delivery.id,
+            outcome: "skipped",
             skipReasonCodes,
           });
+
+          deps.captureAnalytics?.(
+            "notifications_weekly_digest_runtime_outcome_recorded",
+            {
+              trigger: runInput.trigger,
+              stage: currentStage,
+              outcome: "skipped",
+              delivery_mode: "simulated",
+            }
+          );
 
           return buildResult({
             outcome: "skipped",
@@ -658,7 +743,7 @@ export async function runWeeklyDigestForUser(
           });
         }
 
-        currentStage = "send_delivery";
+        currentStage = WEEKLY_DIGEST_STAGE.sendDelivery;
         try {
           const sendResult = await deps.deliverySender.send({
             run,
@@ -667,17 +752,20 @@ export async function runWeeklyDigestForUser(
           });
 
           if (sendResult.status === "queued") {
-            delivery = await persistOrThrow("mark_delivery_queued", {
-              entityType: "delivery",
-              entityId: requireDelivery(delivery).id,
-              operation: () =>
-                deps.deliveryRepository.markQueued({
-                  id: requireDelivery(delivery).id,
-                  providerMessageId: sendResult.providerMessageId,
-                  meta: sendResult.meta,
-                }),
-            });
-            run = await persistOrThrow("mark_run_completed", {
+            delivery = await persistOrThrow(
+              WEEKLY_DIGEST_STAGE.markDeliveryQueued,
+              {
+                entityType: "delivery",
+                entityId: requireDelivery(delivery).id,
+                operation: () =>
+                  deps.deliveryRepository.markQueued({
+                    id: requireDelivery(delivery).id,
+                    providerMessageId: sendResult.providerMessageId,
+                    meta: sendResult.meta,
+                  }),
+              }
+            );
+            run = await persistOrThrow(WEEKLY_DIGEST_STAGE.markRunCompleted, {
               entityType: "run",
               entityId: requireRun(run).id,
               operation: () =>
@@ -695,12 +783,24 @@ export async function runWeeklyDigestForUser(
               stage: currentStage,
               notificationRunId: run.id,
               notificationDeliveryId: delivery.id,
+              outcome: "queued",
               payloadCount: payloads.length,
               ...buildDeliveryProviderLogFields({
                 providerMessageId: sendResult.providerMessageId,
                 meta: sendResult.meta,
               }),
             });
+
+            deps.captureAnalytics?.(
+              "notifications_weekly_digest_runtime_outcome_recorded",
+              {
+                trigger: runInput.trigger,
+                stage: currentStage,
+                outcome: "queued",
+                delivery_mode: runInput.dryRun ? "simulated" : "real",
+                has_provider_message_id: Boolean(sendResult.providerMessageId),
+              }
+            );
 
             return buildResult({
               outcome: "queued",
@@ -715,17 +815,20 @@ export async function runWeeklyDigestForUser(
           }
 
           if (sendResult.status === "sent") {
-            delivery = await persistOrThrow("mark_delivery_sent", {
-              entityType: "delivery",
-              entityId: requireDelivery(delivery).id,
-              operation: () =>
-                deps.deliveryRepository.markSent({
-                  id: requireDelivery(delivery).id,
-                  providerMessageId: sendResult.providerMessageId,
-                  meta: sendResult.meta,
-                }),
-            });
-            run = await persistOrThrow("mark_run_completed", {
+            delivery = await persistOrThrow(
+              WEEKLY_DIGEST_STAGE.markDeliverySent,
+              {
+                entityType: "delivery",
+                entityId: requireDelivery(delivery).id,
+                operation: () =>
+                  deps.deliveryRepository.markSent({
+                    id: requireDelivery(delivery).id,
+                    providerMessageId: sendResult.providerMessageId,
+                    meta: sendResult.meta,
+                  }),
+              }
+            );
+            run = await persistOrThrow(WEEKLY_DIGEST_STAGE.markRunCompleted, {
               entityType: "run",
               entityId: requireRun(run).id,
               operation: () =>
@@ -743,12 +846,24 @@ export async function runWeeklyDigestForUser(
               stage: currentStage,
               notificationRunId: run.id,
               notificationDeliveryId: delivery.id,
+              outcome: "sent",
               payloadCount: payloads.length,
               ...buildDeliveryProviderLogFields({
                 providerMessageId: sendResult.providerMessageId,
                 meta: sendResult.meta,
               }),
             });
+
+            deps.captureAnalytics?.(
+              "notifications_weekly_digest_runtime_outcome_recorded",
+              {
+                trigger: runInput.trigger,
+                stage: currentStage,
+                outcome: "sent",
+                delivery_mode: runInput.dryRun ? "simulated" : "real",
+                has_provider_message_id: Boolean(sendResult.providerMessageId),
+              }
+            );
 
             return buildResult({
               outcome: "sent",
@@ -782,24 +897,27 @@ export async function runWeeklyDigestForUser(
             });
           }
 
-          delivery = await persistOrThrow("mark_delivery_failed", {
-            entityType: "delivery",
-            entityId: requireDelivery(delivery).id,
-            operation: () =>
-              deps.deliveryRepository.markFailed({
-                id: requireDelivery(delivery).id,
-                error:
-                  error instanceof NotificationDeliverySendError
-                    ? error.message
-                    : summarizeError(error),
-                meta: {
-                  stage: currentStage,
-                  ...(normalizedFailureMeta ?? {}),
-                },
-                incrementAttemptCount: true,
-              }),
-          });
-          run = await persistOrThrow("mark_run_failed", {
+          delivery = await persistOrThrow(
+            WEEKLY_DIGEST_STAGE.markDeliveryFailed,
+            {
+              entityType: "delivery",
+              entityId: requireDelivery(delivery).id,
+              operation: () =>
+                deps.deliveryRepository.markFailed({
+                  id: requireDelivery(delivery).id,
+                  error:
+                    error instanceof NotificationDeliverySendError
+                      ? error.message
+                      : summarizeError(error),
+                  meta: {
+                    stage: currentStage,
+                    ...(normalizedFailureMeta ?? {}),
+                  },
+                  incrementAttemptCount: true,
+                }),
+            }
+          );
+          run = await persistOrThrow(WEEKLY_DIGEST_STAGE.markRunFailed, {
             entityType: "run",
             entityId: requireRun(run).id,
             operation: () =>
@@ -821,7 +939,7 @@ export async function runWeeklyDigestForUser(
           !(error instanceof PersistenceError) &&
           run?.status === "PROCESSING"
         ) {
-          run = await persistOrThrow("mark_run_failed", {
+          run = await persistOrThrow(WEEKLY_DIGEST_STAGE.markRunFailed, {
             entityType: "run",
             entityId: requireRun(run).id,
             operation: () =>
@@ -841,6 +959,8 @@ export async function runWeeklyDigestForUser(
           notificationRunId: run?.id ?? null,
           notificationDeliveryId: delivery?.id ?? null,
           error: summarizeError(error),
+          errorClass: getObservabilityErrorClass(error),
+          outcome: "failed",
         });
 
         throw error;
@@ -867,6 +987,16 @@ export async function runWeeklyDigestForUser(
       notificationDeliveryId: capturedDelivery ? capturedDelivery.id : null,
       dryRun: input.dryRun,
     });
+    deps.captureAnalytics?.(
+      "notifications_weekly_digest_runtime_outcome_recorded",
+      {
+        trigger: input.trigger,
+        stage: failureStage,
+        outcome: "failed",
+        delivery_mode: input.dryRun ? "simulated" : "real",
+        error_class: getObservabilityErrorClass(error),
+      }
+    );
 
     throw error;
   }

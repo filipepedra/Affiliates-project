@@ -45,6 +45,12 @@ That route and its control-plane wiring module own authorization, request valida
 
 The Meta Cloud delivery adapter remains transport-only and is called only by runtime orchestration. It must not take ownership of trigger contracts, policy decisions, idempotency strategy, or route-level error mapping.
 
+The same rule applies to the scheduler and settings surfaces:
+
+- the scheduler chooses audience, retries, and environment delivery mode
+- settings own persisted contact and opt-in facts
+- the delivery adapter only translates canonical payloads into provider requests and normalized provider outcomes
+
 ## Configuration
 
 The adapter reads these server-side environment variables:
@@ -109,6 +115,12 @@ The adapter returns transport results to the runtime; the runtime owns persisten
 - `408`, `429`, all `5xx`, timeouts, and network errors are classified as retryable failures
 - The adapter performs one HTTP attempt per invocation and does not retry internally
 
+Operationally, this means:
+
+- `QUEUED` is the expected production acceptance state for the current Meta path
+- `SENT` currently appears in simulated scheduler mode and should not be read as proof of a real Meta delivery
+- downstream webhook reconciliation remains the future mechanism for provider-confirmed sent state
+
 ## Scheduler Simulation Mode (Non-Production)
 
 The weekly scheduler adapter (`src/inngest/functions/weekly-digest-scheduler.ts`) runs with an env-aware sender strategy:
@@ -151,3 +163,10 @@ Do not persist or log:
 - Raw Meta response bodies
 
 Safe metadata for persistence and logs includes provider name, provider message id, provider trace id, template name, language, HTTP status, retry classification, and the delivery dedupe key used as the provider request key.
+
+For MVP observability, delivery-related Sentry or log records should also carry:
+
+- `component=delivery-adapter` or `component=runtime`
+- `stage=send_delivery` or the matching persistence stage
+- `notification_kind=weekly_digest`
+- `delivery_mode=real|simulated` when known

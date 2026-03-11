@@ -26,6 +26,10 @@ type WeeklyDigestManualTriggerParams = {
   mode: WeeklyDigestManualTriggerMode;
   input: NotificationRunInput;
   captureException?: (error: unknown, context: Record<string, unknown>) => void;
+  captureAnalytics?: (
+    event: string,
+    properties: Record<string, unknown>
+  ) => void;
   log?: (event: Record<string, unknown>) => void;
 };
 
@@ -162,6 +166,7 @@ export async function runWeeklyDigestManualTrigger(
       );
     },
     captureException: params.captureException,
+    captureAnalytics: params.captureAnalytics,
     log: params.log,
   });
 }

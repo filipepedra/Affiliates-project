@@ -191,13 +191,21 @@ File: `src/inngest/functions/weekly-digest-scheduler.ts`
 
 - Job logs: `batch_started`, `audience_selected`, `batch_completed`, `batch_failed`
 - User logs: `user_started`, `user_attempt_started`, `user_attempt_outcome`, `user_attempt_failed`, `user_terminal_failure`
+- Runtime logs reuse the canonical weekly digest runtime stages (`create_run`, `build_snapshot`, `generate_candidates`, `resolve_phone`, `evaluate_policy`, `create_pending_delivery`, `render_payloads`, `skip_dry_run`, `send_delivery`, and the matching mark or skip stages)
 - Sentry heartbeat messages:
   - `inngest.notifications.weekly-digest-scheduler.started`
   - `inngest.notifications.weekly-digest-scheduler.completed`
   - `inngest.notifications.weekly-digest-scheduler.failed`
 - Sentry exceptions:
   - user terminal failures as non-fatal with `stage=user_terminal_failure` and opaque user identifiers
-  - batch fatal failures as fatal with `stage=batch_fatal`
+  - batch fatal failures as fatal with `stage=batch_failed`
+- Server-side PostHog:
+  - `notifications_weekly_digest_scheduler_started`
+  - `notifications_weekly_digest_scheduler_completed`
+  - `notifications_weekly_digest_scheduler_failed`
+  - `notifications_weekly_digest_runtime_outcome_recorded`
+
+Safe scheduler analytics properties are limited to coarse operational fields such as `delivery_mode`, `period_key`, `audience_size`, `processed`, `sent`, `skipped`, `failed`, `stage`, `outcome`, and normalized error classes. Do not emit raw user ids, phones, notification text, or provider payloads.
 
 ## Why This Avoids Timeouts
 

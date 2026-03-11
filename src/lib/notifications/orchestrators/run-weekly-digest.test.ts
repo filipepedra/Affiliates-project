@@ -471,6 +471,7 @@ function createDeps(overrides?: {
   };
 
   const captureException = jest.fn();
+  const captureAnalytics = jest.fn();
   const log = jest.fn();
 
   return {
@@ -485,6 +486,7 @@ function createDeps(overrides?: {
       resolvePhone,
       evaluatePolicy,
       captureException,
+      captureAnalytics,
       log,
     },
     callOrder,
@@ -496,6 +498,7 @@ function createDeps(overrides?: {
     runRepository,
     deliveryRepository,
     captureException,
+    captureAnalytics,
     log,
   };
 }
@@ -520,6 +523,15 @@ describe("runWeeklyDigestForUser", () => {
     expect(result.run.status).toBe("COMPLETED");
     expect(result.delivery?.status).toBe("SKIPPED");
     expect(result.skipReasonCodes).toEqual(["WHATSAPP_OPT_IN_REQUIRED"]);
+    expect(setup.captureAnalytics).toHaveBeenCalledWith(
+      "notifications_weekly_digest_runtime_outcome_recorded",
+      expect.objectContaining({
+        delivery_mode: "real",
+        outcome: "skipped",
+        stage: "skip_policy_blocked",
+        trigger: "manual",
+      })
+    );
     expect(setup.deliverySender.send).not.toHaveBeenCalled();
     expect(setup.callOrder).toEqual([
       "runRepository.createProcessingRun",
@@ -587,6 +599,15 @@ describe("runWeeklyDigestForUser", () => {
       "DRY_RUN",
       "WHATSAPP_OPT_IN_REQUIRED",
     ]);
+    expect(setup.captureAnalytics).toHaveBeenCalledWith(
+      "notifications_weekly_digest_runtime_outcome_recorded",
+      expect.objectContaining({
+        delivery_mode: "simulated",
+        outcome: "skipped",
+        stage: "skip_dry_run",
+        trigger: "manual",
+      })
+    );
     expect(setup.deliverySender.send).not.toHaveBeenCalled();
     expect(setup.callOrder).toEqual([
       "runRepository.createProcessingRun",
@@ -616,10 +637,21 @@ describe("runWeeklyDigestForUser", () => {
     expect(result.delivery?.status).toBe("QUEUED");
     expect(result.delivery?.providerMessageId).toBe("provider-queued");
     expect(setup.deliveryRepository.markQueued).toHaveBeenCalledTimes(1);
+    expect(setup.captureAnalytics).toHaveBeenCalledWith(
+      "notifications_weekly_digest_runtime_outcome_recorded",
+      expect.objectContaining({
+        delivery_mode: "real",
+        has_provider_message_id: true,
+        outcome: "queued",
+        stage: "send_delivery",
+        trigger: "manual",
+      })
+    );
     expect(setup.log.mock.calls[0]?.[0]).toMatchObject({
       event: "notification_run_created",
-      userId: "user-1",
+      userRef: expect.any(String),
     });
+    expect(setup.log.mock.calls[0]?.[0]).not.toHaveProperty("userId");
     expect(
       setup.log.mock.calls
         .slice(1)
@@ -702,6 +734,16 @@ describe("runWeeklyDigestForUser", () => {
       },
     });
     expect(setup.captureException).toHaveBeenCalledTimes(1);
+    expect(setup.captureAnalytics).toHaveBeenCalledWith(
+      "notifications_weekly_digest_runtime_outcome_recorded",
+      expect.objectContaining({
+        delivery_mode: "real",
+        error_class: "Error",
+        outcome: "failed",
+        stage: "render_payloads",
+        trigger: "manual",
+      })
+    );
   });
 
   it.each([

@@ -158,6 +158,7 @@ docs/
 │   ├── inngest-jobs.md                        # Inngest categorization fanout + worker flow
 │   ├── notifications-agent-first-adr.md       # Agent-first notifications architecture, contracts, and adapter boundaries
 │   ├── notifications-contact-consent.md       # User contact fields + WhatsApp consent current state and audit history (PR3)
+│   ├── notifications-mvp-runbook.md           # Weekly notifications MVP operation, observability, trigger, scheduler, and debug guide
 │   ├── notifications-operational-persistence.md # Notifications operational schema (run/delivery, dedupe, statuses)
 │   ├── notifications-whatsapp-delivery.md     # Meta Cloud WhatsApp delivery adapter, template mapping, and normalized provider outcomes
 │   ├── open-finance/

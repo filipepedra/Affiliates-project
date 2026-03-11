@@ -3,11 +3,21 @@ import * as Sentry from "@sentry/nextjs";
 import { formatInTimeZone } from "date-fns-tz";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin/utils";
+import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import {
   runWeeklyDigestManualTrigger,
   type WeeklyDigestManualTriggerMode,
 } from "@/lib/notifications/control-plane/weekly-digest-manual-trigger";
 import type { NotificationRunInput } from "@/lib/notifications/contracts";
+import {
+  buildWeeklyDigestLogContext,
+  buildWeeklyDigestSentryTags,
+  getObservabilityErrorClass,
+  hashNotificationUserRef,
+  WEEKLY_DIGEST_ANALYTICS_EVENTS,
+  WEEKLY_DIGEST_COMPONENT,
+  WEEKLY_DIGEST_STAGE,
+} from "@/lib/notifications/observability";
 import {
   getWeeklyPeriodFromWeekRef,
   type WeeklySnapshotPeriod,
@@ -127,7 +137,25 @@ function getRuntimeStage(error: unknown): string {
     return error.stage;
   }
 
-  return "manual_trigger";
+  return WEEKLY_DIGEST_STAGE.manualTrigger;
+}
+
+function getPublicStatus(
+  response: ReturnType<typeof serializeManualWeeklyDigestTriggerResponse>
+): "blocked_or_skipped" | "queued" | "sent" | "failed" {
+  if (response.operationalStatus.failed) {
+    return "failed";
+  }
+
+  if (response.operationalStatus.sent) {
+    return "sent";
+  }
+
+  if (response.operationalStatus.queued) {
+    return "queued";
+  }
+
+  return "blocked_or_skipped";
 }
 
 export async function POST(request: Request) {
@@ -222,11 +250,23 @@ export async function POST(request: Request) {
     };
 
     console.info("manual_weekly_digest_trigger_requested", {
-      adminUserId,
-      targetUserId: payload.userId,
-      mode: payload.mode,
-      canonicalPeriodKey,
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+        trigger: "manual",
+        stage: WEEKLY_DIGEST_STAGE.manualTrigger,
+        periodKey: canonicalPeriodKey,
+        mode: payload.mode,
+        userId: payload.userId,
+      }),
+      adminRef: hashNotificationUserRef(adminUserId),
       runtimePeriodKey,
+    });
+    captureServerAnalyticsEvent({
+      event: WEEKLY_DIGEST_ANALYTICS_EVENTS.manualTriggerRequested,
+      properties: {
+        mode: payload.mode,
+        canonical_period_key: canonicalPeriodKey,
+      },
     });
 
     const runtime = await runWeeklyDigestManualTrigger({
@@ -237,11 +277,15 @@ export async function POST(request: Request) {
 
         Sentry.captureException(error, {
           tags: {
-            route: "admin-weekly-digest-trigger",
-            mode: payload.mode,
-            stage:
-              typeof context.stage === "string" ? context.stage : "runtime",
-            notificationKind: "weekly_digest",
+            ...buildWeeklyDigestSentryTags({
+              component: WEEKLY_DIGEST_COMPONENT.runtime,
+              stage:
+                typeof context.stage === "string"
+                  ? context.stage
+                  : WEEKLY_DIGEST_STAGE.manualTrigger,
+              deliveryMode: payload.mode === "dry_run" ? "simulated" : "real",
+            }),
+            trigger_source: "manual",
           },
           extra: {
             canonicalPeriodKey,
@@ -257,6 +301,11 @@ export async function POST(request: Request) {
           },
         });
       },
+      captureAnalytics: (event, properties) =>
+        captureServerAnalyticsEvent({
+          event,
+          properties,
+        }),
     });
 
     const response = serializeManualWeeklyDigestTriggerResponse({
@@ -271,42 +320,81 @@ export async function POST(request: Request) {
       },
       runtime,
     });
+    const publicStatus = getPublicStatus(response);
 
     console.info("manual_weekly_digest_trigger_completed", {
-      adminUserId,
-      targetUserId: payload.userId,
-      mode: payload.mode,
-      canonicalPeriodKey,
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+        trigger: "manual",
+        stage: WEEKLY_DIGEST_STAGE.manualTrigger,
+        periodKey: canonicalPeriodKey,
+        mode: payload.mode,
+        userId: payload.userId,
+        notificationRunId: response.run?.id ?? null,
+        notificationDeliveryId: response.delivery?.id ?? null,
+        outcome: response.runtimeOutcome,
+      }),
+      adminRef: hashNotificationUserRef(adminUserId),
       runtimePeriodKey,
-      runtimeOutcome: response.runtimeOutcome,
       reasonCodes: response.reasonCodes,
-      notificationRunId: response.run?.id ?? null,
-      notificationDeliveryId: response.delivery?.id ?? null,
+      publicStatus,
       durationMs: Date.now() - startedAtMs,
+    });
+    captureServerAnalyticsEvent({
+      event: WEEKLY_DIGEST_ANALYTICS_EVENTS.manualTriggerCompleted,
+      properties: {
+        mode: payload.mode,
+        outcome: response.runtimeOutcome,
+        public_status: publicStatus,
+        canonical_period_key: canonicalPeriodKey,
+      },
     });
 
     return NextResponse.json(response);
   } catch (error) {
     const stage = getRuntimeStage(error);
+    const errorClass = getObservabilityErrorClass(error);
 
     console.error("manual_weekly_digest_trigger_failed", {
-      adminUserId,
-      targetUserId,
-      mode,
-      canonicalPeriodKey,
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+        trigger: "manual",
+        stage,
+        periodKey: canonicalPeriodKey ?? "unknown",
+        mode: mode ?? undefined,
+        userId: targetUserId ?? undefined,
+        outcome: "failed",
+        errorClass,
+      }),
+      adminRef: hashNotificationUserRef(adminUserId),
       runtimePeriodKey,
-      stage,
-      error: getErrorMessage(error),
+      errorMessage: getErrorMessage(error),
       durationMs: Date.now() - startedAtMs,
+    });
+    captureServerAnalyticsEvent({
+      event: WEEKLY_DIGEST_ANALYTICS_EVENTS.manualTriggerFailed,
+      properties: {
+        mode,
+        stage,
+        error_class: errorClass,
+        canonical_period_key: canonicalPeriodKey,
+      },
     });
 
     if (!runtimeFailureCapturedBySentry) {
       Sentry.captureException(error, {
         tags: {
-          route: "admin-weekly-digest-trigger",
-          mode: mode ?? "unknown",
-          stage,
-          notificationKind: "weekly_digest",
+          ...buildWeeklyDigestSentryTags({
+            component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+            stage,
+            deliveryMode:
+              mode === null
+                ? undefined
+                : mode === "dry_run"
+                  ? "simulated"
+                  : "real",
+          }),
+          trigger_source: "manual",
         },
         extra: {
           canonicalPeriodKey,

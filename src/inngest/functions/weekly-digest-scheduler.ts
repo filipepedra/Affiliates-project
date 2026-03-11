@@ -7,6 +7,7 @@ import type {
   NotificationRunInput,
   NotificationRuntimeOutcome,
 } from "@/lib/notifications";
+import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import {
   createNotificationPayloadRenderer,
   defaultCandidateGeneratorRegistry,
@@ -15,6 +16,16 @@ import {
   resolveUserPhone,
   runWeeklyDigestForUser,
 } from "@/lib/notifications";
+import {
+  buildWeeklyDigestLogContext,
+  buildWeeklyDigestSentryTags,
+  getObservabilityErrorClass,
+  hashNotificationUserRef,
+  WEEKLY_DIGEST_ANALYTICS_EVENTS,
+  WEEKLY_DIGEST_COMPONENT,
+  WEEKLY_DIGEST_STAGE,
+  type WeeklyDigestDeliveryMode,
+} from "@/lib/notifications/observability";
 import { clerkPhoneSource } from "@/lib/notifications/adapters/clerk/clerk-phone-source";
 import { createPrismaNotificationDeliveryRepository } from "@/lib/notifications/adapters/prisma/notification-delivery-repository";
 import { createPrismaNotificationPolicyHistory } from "@/lib/notifications/adapters/prisma/notification-policy-history";
@@ -26,8 +37,6 @@ import { inngest } from "../client";
 
 export const WEEKLY_DIGEST_SCHEDULER_CRON_UTC = "0 4 * * 1";
 export const WEEKLY_DIGEST_TIMEZONE = "America/Sao_Paulo" as const;
-
-const WEEKLY_DIGEST_SENTRY_FEATURE = "notifications-weekly-digest-scheduler";
 const WEEKLY_DIGEST_CONCURRENCY_LIMIT = 10;
 const WEEKLY_DIGEST_MAX_ATTEMPTS = 3;
 
@@ -35,12 +44,19 @@ type WeeklyDigestRunDeps = Parameters<typeof runWeeklyDigestForUser>[1];
 
 type WeeklyDigestBatchLogger = Pick<Console, "info" | "warn" | "error">;
 
-type WeeklyDigestAudiencePrismaClient = Pick<typeof prisma, "consent">;
+type WeeklyDigestAudiencePrismaClient = {
+  consent: {
+    findMany: (...args: any[]) => Promise<Array<{ userId: string }>>;
+  };
+};
 
-type WeeklyDigestRuntimePrismaClient = Pick<
-  typeof prisma,
-  "notificationRun" | "notificationDelivery" | "user"
->;
+type WeeklyDigestRuntimePrismaClient = {
+  notificationRun: unknown;
+  notificationDelivery: unknown;
+  user: {
+    findUnique: (...args: any[]) => Promise<any>;
+  };
+};
 
 type UserAttemptResult =
   | {
@@ -54,8 +70,6 @@ type UserAttemptResult =
       errorClass: string;
       error: unknown;
     };
-
-export type WeeklyDigestDeliveryMode = "real" | "simulated";
 
 export type WeeklyDigestBatchPeriod = {
   kind: "calendar_week";
@@ -130,10 +144,6 @@ function buildBatchRunKey(batchStartedAt: Date): string {
   return batchStartedAt.toISOString().replace(/[^0-9TZ]/g, "");
 }
 
-function hashOpaqueIdentifier(value: string): string {
-  return createHash("sha256").update(value).digest("hex").slice(0, 16);
-}
-
 const RUNTIME_SENSITIVE_KEYS = new Set([
   "runId",
   "userId",
@@ -164,7 +174,7 @@ function sanitizeRuntimeCaptureContext(
   return {
     ...safeContext,
     ...(typeof rawUserId === "string"
-      ? { userRef: hashOpaqueIdentifier(rawUserId) }
+      ? { userRef: hashNotificationUserRef(rawUserId) }
       : {}),
   };
 }
@@ -181,7 +191,7 @@ function sanitizeRuntimeLogEvent(event: unknown): Record<string, unknown> {
   return {
     ...safeEvent,
     ...(typeof rawUserId === "string"
-      ? { userRef: hashOpaqueIdentifier(rawUserId) }
+      ? { userRef: hashNotificationUserRef(rawUserId) }
       : {}),
   };
 }
@@ -377,7 +387,14 @@ export function createSimulatedWeeklyDigestSender(
       );
 
       logger.info("[weekly-digest-scheduler] simulated_whatsapp_delivery", {
-        userRef: hashOpaqueIdentifier(params.delivery.userId),
+        ...buildWeeklyDigestLogContext({
+          component: WEEKLY_DIGEST_COMPONENT.scheduler,
+          trigger: "scheduled",
+          stage: WEEKLY_DIGEST_STAGE.sendDelivery,
+          periodKey: params.delivery.periodKey,
+          mode: "simulated",
+          userId: params.delivery.userId,
+        }),
         providerMessageId,
       });
 
@@ -413,6 +430,7 @@ export function createWeeklyDigestDeliverySender(
 export function createWeeklyDigestRuntimeDeps(params: {
   period: WeeklyDigestBatchPeriod;
   deliverySender: NotificationDeliverySenderPort;
+  deliveryMode?: WeeklyDigestDeliveryMode;
   prismaClient?: WeeklyDigestRuntimePrismaClient;
   captureException?: typeof Sentry.captureException;
   logger?: WeeklyDigestBatchLogger;
@@ -499,11 +517,23 @@ export function createWeeklyDigestRuntimeDeps(params: {
       ),
     captureException: (error, context) =>
       params.captureException?.(error, {
-        tags: {
-          feature: WEEKLY_DIGEST_SENTRY_FEATURE,
-          stage: "runtime",
-        },
+        tags: buildWeeklyDigestSentryTags({
+          component: WEEKLY_DIGEST_COMPONENT.runtime,
+          stage:
+            typeof context.stage === "string"
+              ? context.stage
+              : WEEKLY_DIGEST_STAGE.sendDelivery,
+          deliveryMode: params.deliveryMode,
+        }),
         extra: sanitizeRuntimeCaptureContext(context),
+      }),
+    captureAnalytics: (event, properties) =>
+      captureServerAnalyticsEvent({
+        event,
+        properties: {
+          delivery_mode: params.deliveryMode,
+          ...properties,
+        },
       }),
     log: event =>
       (params.logger ?? console).info(
@@ -528,6 +558,7 @@ const defaultSchedulerDeps: WeeklyDigestSchedulerDeps = {
     createWeeklyDigestRuntimeDeps({
       period,
       deliverySender,
+      deliveryMode: resolveWeeklyDigestDeliveryMode(process.env.VERCEL_ENV),
       captureException: Sentry.captureException,
       logger: console,
     }),
@@ -546,11 +577,17 @@ async function runSingleUserWithRetries(params: {
   captureException: typeof Sentry.captureException;
   logger: WeeklyDigestBatchLogger;
 }): Promise<UserAttemptResult> {
-  const userRef = hashOpaqueIdentifier(params.userId);
+  const userRef = hashNotificationUserRef(params.userId);
 
   params.logger.info("[weekly-digest-scheduler] user_started", {
-    userRef,
-    periodKey: params.period.periodKey,
+    ...buildWeeklyDigestLogContext({
+      component: WEEKLY_DIGEST_COMPONENT.scheduler,
+      trigger: "scheduled",
+      stage: WEEKLY_DIGEST_STAGE.userStarted,
+      periodKey: params.period.periodKey,
+      mode: params.mode,
+      userId: params.userId,
+    }),
   });
 
   for (let attempt = 1; attempt <= params.maxAttempts; attempt += 1) {
@@ -562,10 +599,16 @@ async function runSingleUserWithRetries(params: {
     });
 
     params.logger.info("[weekly-digest-scheduler] user_attempt_started", {
-      userRef,
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.scheduler,
+        trigger: "scheduled",
+        stage: WEEKLY_DIGEST_STAGE.userAttemptStarted,
+        periodKey: params.period.periodKey,
+        mode: params.mode,
+        userId: params.userId,
+      }),
       attempt,
       maxAttempts: params.maxAttempts,
-      periodKey: params.period.periodKey,
     });
 
     try {
@@ -575,9 +618,16 @@ async function runSingleUserWithRetries(params: {
       );
 
       params.logger.info("[weekly-digest-scheduler] user_attempt_outcome", {
-        userRef,
+        ...buildWeeklyDigestLogContext({
+          component: WEEKLY_DIGEST_COMPONENT.scheduler,
+          trigger: "scheduled",
+          stage: WEEKLY_DIGEST_STAGE.userAttemptOutcome,
+          periodKey: params.period.periodKey,
+          mode: params.mode,
+          userId: params.userId,
+          outcome: result.outcome,
+        }),
         attempt,
-        outcome: result.outcome,
       });
 
       return {
@@ -591,28 +641,45 @@ async function runSingleUserWithRetries(params: {
         isRetryableUserError(error) && attempt < params.maxAttempts;
 
       params.logger.warn("[weekly-digest-scheduler] user_attempt_failed", {
-        userRef,
+        ...buildWeeklyDigestLogContext({
+          component: WEEKLY_DIGEST_COMPONENT.scheduler,
+          trigger: "scheduled",
+          stage: WEEKLY_DIGEST_STAGE.userAttemptFailed,
+          periodKey: params.period.periodKey,
+          mode: params.mode,
+          userId: params.userId,
+          outcome: "failed",
+          errorClass,
+        }),
         attempt,
         maxAttempts: params.maxAttempts,
         retrying: canRetry,
-        errorClass,
       });
 
       if (!canRetry) {
         params.logger.error("[weekly-digest-scheduler] user_terminal_failure", {
-          userRef,
+          ...buildWeeklyDigestLogContext({
+            component: WEEKLY_DIGEST_COMPONENT.scheduler,
+            trigger: "scheduled",
+            stage: WEEKLY_DIGEST_STAGE.userTerminalFailure,
+            periodKey: params.period.periodKey,
+            mode: params.mode,
+            userId: params.userId,
+            outcome: "failed",
+            errorClass,
+          }),
           attempts: attempt,
           maxAttempts: params.maxAttempts,
-          periodKey: params.period.periodKey,
-          errorClass,
         });
 
         params.captureException(error, {
           level: "warning",
           tags: {
-            feature: WEEKLY_DIGEST_SENTRY_FEATURE,
-            stage: "user_terminal_failure",
-            delivery_mode: params.mode,
+            ...buildWeeklyDigestSentryTags({
+              component: WEEKLY_DIGEST_COMPONENT.scheduler,
+              stage: WEEKLY_DIGEST_STAGE.userTerminalFailure,
+              deliveryMode: params.mode,
+            }),
             error_class: errorClass,
           },
           extra: {
@@ -670,16 +737,26 @@ function captureBatchHeartbeat(params: {
   period: WeeklyDigestBatchPeriod;
   extra?: Record<string, unknown>;
 }): void {
+  const stage =
+    params.status === "started"
+      ? WEEKLY_DIGEST_STAGE.batchStarted
+      : params.status === "completed"
+        ? WEEKLY_DIGEST_STAGE.batchCompleted
+        : WEEKLY_DIGEST_STAGE.batchFailed;
+
   params.captureMessage(
     `inngest.notifications.weekly-digest-scheduler.${params.status}`,
     {
       level: params.status === "failed" ? "error" : "info",
       tags: {
-        feature: WEEKLY_DIGEST_SENTRY_FEATURE,
+        ...buildWeeklyDigestSentryTags({
+          component: WEEKLY_DIGEST_COMPONENT.scheduler,
+          stage,
+          deliveryMode: params.mode,
+        }),
         trigger: "cron",
         trigger_source: "inngest-cron",
         heartbeat_status: params.status,
-        delivery_mode: params.mode,
       },
       extra: {
         periodKey: params.period.periodKey,
@@ -707,11 +784,23 @@ export async function runWeeklyDigestScheduler(
   const batchRunKey = buildBatchRunKey(startedAtDate);
 
   deps.logger.info("[weekly-digest-scheduler] batch_started", {
-    periodKey: period.periodKey,
+    ...buildWeeklyDigestLogContext({
+      component: WEEKLY_DIGEST_COMPONENT.scheduler,
+      trigger: "scheduled",
+      stage: WEEKLY_DIGEST_STAGE.batchStarted,
+      periodKey: period.periodKey,
+      mode,
+    }),
     periodStartAt: period.startAt,
     periodEndAt: period.endAt,
-    mode,
     timezone: period.timezone,
+  });
+  captureServerAnalyticsEvent({
+    event: WEEKLY_DIGEST_ANALYTICS_EVENTS.schedulerStarted,
+    properties: {
+      delivery_mode: mode,
+      period_key: period.periodKey,
+    },
   });
 
   captureBatchHeartbeat({
@@ -725,9 +814,14 @@ export async function runWeeklyDigestScheduler(
     const audienceUserIds = await deps.fetchAudienceUserIds(startedAtDate);
 
     deps.logger.info("[weekly-digest-scheduler] audience_selected", {
-      periodKey: period.periodKey,
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.scheduler,
+        trigger: "scheduled",
+        stage: WEEKLY_DIGEST_STAGE.audienceSelected,
+        periodKey: period.periodKey,
+        mode,
+      }),
       audienceSize: audienceUserIds.length,
-      mode,
     });
 
     const deliverySender = deps.createDeliverySender(mode);
@@ -797,7 +891,28 @@ export async function runWeeklyDigestScheduler(
       },
     };
 
-    deps.logger.info("[weekly-digest-scheduler] batch_completed", summary);
+    deps.logger.info("[weekly-digest-scheduler] batch_completed", {
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.scheduler,
+        trigger: "scheduled",
+        stage: WEEKLY_DIGEST_STAGE.batchCompleted,
+        periodKey: period.periodKey,
+        mode,
+      }),
+      ...summary,
+    });
+    captureServerAnalyticsEvent({
+      event: WEEKLY_DIGEST_ANALYTICS_EVENTS.schedulerCompleted,
+      properties: {
+        delivery_mode: mode,
+        period_key: period.periodKey,
+        audience_size: summary.audienceSize,
+        processed: summary.processed,
+        sent: summary.sent,
+        skipped: summary.skipped,
+        failed: summary.failed,
+      },
+    });
 
     captureBatchHeartbeat({
       captureMessage: deps.captureMessage,
@@ -821,14 +936,28 @@ export async function runWeeklyDigestScheduler(
     const durationMs = failedAtDate.getTime() - startedAtDate.getTime();
     const errorMessage =
       error instanceof Error ? error.message : "Unknown error";
-    const errorClass = classifyUserError(error);
+    const errorClass = getObservabilityErrorClass(error);
 
     deps.logger.error("[weekly-digest-scheduler] batch_failed", {
-      periodKey: period.periodKey,
-      mode,
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.scheduler,
+        trigger: "scheduled",
+        stage: WEEKLY_DIGEST_STAGE.batchFailed,
+        periodKey: period.periodKey,
+        mode,
+        outcome: "failed",
+        errorClass,
+      }),
       durationMs,
-      errorClass,
       errorMessage,
+    });
+    captureServerAnalyticsEvent({
+      event: WEEKLY_DIGEST_ANALYTICS_EVENTS.schedulerFailed,
+      properties: {
+        delivery_mode: mode,
+        period_key: period.periodKey,
+        error_class: errorClass,
+      },
     });
 
     captureBatchHeartbeat({
@@ -846,9 +975,11 @@ export async function runWeeklyDigestScheduler(
     deps.captureException(error, {
       level: "fatal",
       tags: {
-        feature: WEEKLY_DIGEST_SENTRY_FEATURE,
-        stage: "batch_fatal",
-        delivery_mode: mode,
+        ...buildWeeklyDigestSentryTags({
+          component: WEEKLY_DIGEST_COMPONENT.scheduler,
+          stage: WEEKLY_DIGEST_STAGE.batchFailed,
+          deliveryMode: mode,
+        }),
         error_class: errorClass,
       },
       extra: {
