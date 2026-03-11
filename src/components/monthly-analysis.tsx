@@ -1,4 +1,4 @@
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { format, parseISO, startOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Bar, BarChart, XAxis, Cell } from "recharts";
@@ -28,6 +28,7 @@ interface MonthlyAnalysisProps {
     monthIndex: number,
     monthData: { month: string; total: number }
   ) => void;
+  footerClassName?: string;
   categoryMonthlyAverage?: number;
   categoryMonthTotal?: number;
   selectedCategoryColor?: string;
@@ -36,12 +37,36 @@ interface MonthlyAnalysisProps {
 type OverlayBarShapeProps = {
   fill?: string;
   height?: number;
-  payload?: { overlayTotal?: number; total?: number };
+  payload?: { isSelected?: boolean; overlayTotal?: number; total?: number };
   value?: number;
   width?: number;
   x?: number;
   y?: number;
 };
+
+export function getMonthlyAnalysisBaseFill(params: {
+  hasOverlay: boolean;
+  isSelected: boolean;
+  selectedCategoryColor?: string;
+}) {
+  const { hasOverlay, isSelected, selectedCategoryColor } = params;
+
+  if (hasOverlay) {
+    return isSelected
+      ? "hsl(var(--primary-light))"
+      : "hsl(var(--secondary) / 0.65)";
+  }
+
+  return isSelected
+    ? selectedCategoryColor || "hsl(var(--primary))"
+    : "hsl(var(--secondary))";
+}
+
+export function getMonthlyAnalysisOverlayFill(isSelected: boolean) {
+  return isSelected
+    ? "hsl(var(--primary))"
+    : "hsl(var(--muted-foreground) / 0.06)";
+}
 
 function getLastXMonthsExpenses(
   expenses: MonthlyAnalysisProps["expenses"],
@@ -105,6 +130,9 @@ function OverlayBarShape({
     totalValue > 0 ? Math.min(overlayValue / totalValue, 1) : 0;
   const overlayHeight = height * overlayRatio;
   const overlayY = y + (height - overlayHeight);
+  const overlayFill = getMonthlyAnalysisOverlayFill(
+    payload?.isSelected ?? false
+  );
 
   return (
     <>
@@ -117,7 +145,7 @@ function OverlayBarShape({
           height={overlayHeight}
           rx={8}
           ry={8}
-          fill="hsl(var(--primary))"
+          fill={overlayFill}
         />
       ) : null}
     </>
@@ -131,6 +159,7 @@ export function MonthlyAnalysis({
   type = "expenses",
   selectedMonth = 5, // Default: mês atual (último mês)
   onMonthSelect,
+  footerClassName,
   categoryMonthlyAverage,
   categoryMonthTotal,
   selectedCategoryColor,
@@ -154,6 +183,7 @@ export function MonthlyAnalysis({
     : [];
   const chartData = data.map((month, index) => ({
     ...month,
+    isSelected: index === selectedMonth,
     overlayTotal: overlayData[index]?.total || 0,
   }));
 
@@ -261,13 +291,11 @@ export function MonthlyAnalysis({
               {chartData.map((entry, index) => (
                 <Cell
                   key={`cell-${index}`}
-                  fill={
-                    overlayExpenses
-                      ? "hsl(var(--primary-light))"
-                      : index === selectedMonth
-                        ? selectedCategoryColor || "hsl(var(--primary))"
-                        : "hsl(var(--secondary))"
-                  }
+                  fill={getMonthlyAnalysisBaseFill({
+                    hasOverlay: Boolean(overlayExpenses),
+                    isSelected: index === selectedMonth,
+                    selectedCategoryColor,
+                  })}
                   style={{ cursor: onMonthSelect ? "pointer" : "default" }}
                 />
               ))}
@@ -275,7 +303,12 @@ export function MonthlyAnalysis({
           </BarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex justify-between items-start gap-2 text-sm px-0 pb-8">
+      <CardFooter
+        className={cn(
+          "flex justify-between items-start gap-2 px-0 pb-8 text-sm",
+          footerClassName
+        )}
+      >
         <div className="flex-col items-start gap-2">
           <div className="leading-none font-semibold text-base mb-1">
             {formatCurrency(displayAverage)}

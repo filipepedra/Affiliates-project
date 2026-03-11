@@ -147,19 +147,20 @@ function GroupMonthlyChartPage() {
               overlayExpenses={userShareChartData}
               selectedMonth={selectedMonth}
               onMonthSelect={monthIndex => setSelectedMonth(monthIndex)}
+              footerClassName="pb-4"
             />
 
             <Card className="rounded-[20px] border-border bg-white shadow-none">
-              <CardContent className="flex items-center justify-between gap-4 px-6 py-5">
-                <div className="text-left">
-                  <p className="text-[1.0625rem] font-semibold text-foreground">
+              <CardContent className="flex items-center justify-between gap-5 px-6 py-[1.375rem]">
+                <div className="flex flex-col justify-center text-left">
+                  <p className="text-[1.08rem] font-semibold tracking-[-0.02em] text-foreground">
                     Sua parte
                   </p>
-                  <p className="mt-0.5 text-sm text-muted-foreground leading-none">
+                  <p className="mt-1 text-sm text-muted-foreground leading-none">
                     {selectedSharePercent}% do total
                   </p>
                 </div>
-                <p className="self-center text-[1.625rem] font-semibold tracking-tight text-primary">
+                <p className="self-center text-[1.55rem] font-semibold leading-none tracking-[-0.03em] text-primary">
                   {formatCurrency(selectedUserShare)}
                 </p>
               </CardContent>
