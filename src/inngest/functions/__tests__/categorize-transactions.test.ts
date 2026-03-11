@@ -754,9 +754,16 @@ describe("categorization runtime env config", () => {
   const originalEnv = process.env;
 
   async function loadCategorizationModule(
-    envOverrides: Record<string, string>
+    envOverrides: Record<string, string | undefined>
   ) {
-    process.env = { ...originalEnv, ...envOverrides };
+    process.env = { ...originalEnv };
+    Object.entries(envOverrides).forEach(([key, value]) => {
+      if (value === undefined) {
+        delete process.env[key];
+        return;
+      }
+      process.env[key] = value;
+    });
     jest.resetModules();
 
     const createFunction = jest.fn((config, trigger, handler) => ({
@@ -841,7 +848,23 @@ describe("categorization runtime env config", () => {
     expect(worker.config.concurrency.limit).toBe(5);
   });
 
-  test("falls back to default worker concurrency when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is invalid", async () => {
+  test("uses hardcoded default of 5 when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is not set", async () => {
+    const { moduleUnderTest } = await loadCategorizationModule({
+      CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: undefined,
+    });
+
+    const worker = moduleUnderTest.categorizeUncategorizedTransactions as {
+      config: {
+        concurrency: {
+          limit: number;
+        };
+      };
+    };
+
+    expect(worker.config.concurrency.limit).toBe(5);
+  });
+
+  test("falls back to default when CATEGORIZATION_WORKER_CONCURRENCY_LIMIT is an invalid value", async () => {
     const { moduleUnderTest } = await loadCategorizationModule({
       CATEGORIZATION_WORKER_CONCURRENCY_LIMIT: "invalid",
     });

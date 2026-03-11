@@ -137,6 +137,7 @@ File: `src/inngest/functions/categorize-transactions.ts`
 - `CATEGORIZATION_TIME_BUDGET_MS=540000`
 - `CATEGORIZATION_CONCURRENT_LIMIT=4`
 - `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT=5`
+- If an environment explicitly sets `CATEGORIZATION_WORKER_CONCURRENCY_LIMIT` to `6` or higher, this fallback change does not apply; lower the deployed override to stay within the current plan limit.
 - `CATEGORIZATION_HARD_TIMEOUT_MS=120000`
 - `CATEGORIZATION_STRUCTURED_PARSE_RETRIES=1`
 - `CATEGORIZATION_STRUCTURED_TOTAL_TIMEOUT_MS` default is computed as `HARD_TIMEOUT_MS * (STRUCTURED_PARSE_RETRIES + 1)`
