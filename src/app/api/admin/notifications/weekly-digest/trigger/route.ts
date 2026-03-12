@@ -88,18 +88,11 @@ function resolveSelectedPeriod(payload: ManualWeeklyDigestTriggerRequest): {
   }
 
   const weekRef = formatInTimeZone(startAt, BRAZIL_TIME_ZONE, "yyyy-MM-dd");
-  getWeeklyPeriodFromWeekRef(weekRef);
+  const canonicalPeriod = getWeeklyPeriodFromWeekRef(weekRef);
 
   return {
-    period: {
-      kind: "calendar_week",
-      weekDefinition: "sunday_to_saturday",
-      timezone: BRAZIL_TIME_ZONE,
-      weekRef,
-      startAt: startAt.toISOString(),
-      endAt: endAt.toISOString(),
-    },
-    canonicalPeriodKey: weekRef,
+    period: canonicalPeriod,
+    canonicalPeriodKey: canonicalPeriod.weekRef,
   };
 }
 
