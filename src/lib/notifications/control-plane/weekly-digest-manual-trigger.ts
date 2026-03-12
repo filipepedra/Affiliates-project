@@ -57,9 +57,9 @@ function toWeeklySnapshotPeriod(
     );
   }
 
-  if (period.weekDefinition !== "monday_to_sunday") {
+  if (period.weekDefinition !== "sunday_to_saturday") {
     throw new Error(
-      "Manual weekly digest trigger requires monday_to_sunday weekDefinition."
+      "Manual weekly digest trigger requires sunday_to_saturday weekDefinition."
     );
   }
 
@@ -75,7 +75,7 @@ function toWeeklySnapshotPeriod(
 
   return {
     kind: "calendar_week",
-    weekDefinition: "monday_to_sunday",
+    weekDefinition: "sunday_to_saturday",
     timezone: "America/Sao_Paulo",
     weekRef: periodWithWeeklyFields.weekRef,
     startAt: period.startAt,

@@ -4,7 +4,7 @@ import { getWeeklyPeriodFromWeekRef } from "@/lib/notifications/weekly-snapshot"
 const INVALID_USER_ID_MESSAGE = "userId is required";
 const INVALID_MODE_MESSAGE = "mode must be either dry_run or live";
 const INVALID_WEEK_REF_MESSAGE =
-  "weekRef must be a canonical week reference (YYYY-MM-DD, Monday or Sunday)";
+  "weekRef must be a canonical Sunday (YYYY-MM-DD)";
 const INVALID_EXPLICIT_PERIOD_MESSAGE =
   "explicitPeriod.startAt and explicitPeriod.endAt must be valid ISO datetimes";
 const INVALID_SELECTOR_MESSAGE =
@@ -22,9 +22,7 @@ const explicitPeriodSchema = z.object({
     required_error: INVALID_EXPLICIT_PERIOD_MESSAGE,
     invalid_type_error: INVALID_EXPLICIT_PERIOD_MESSAGE,
   }),
-  weekDefinition: z
-    .enum(["monday_to_sunday", "sunday_to_saturday"])
-    .optional(),
+  weekDefinition: z.literal("sunday_to_saturday").optional(),
 });
 
 export const manualWeeklyDigestTriggerRequestSchema = z

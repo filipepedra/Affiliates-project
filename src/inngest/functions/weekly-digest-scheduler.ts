@@ -76,6 +76,7 @@ export type WeeklyDigestBatchPeriod = {
   weekDefinition: "monday_to_sunday";
   timezone: typeof WEEKLY_DIGEST_TIMEZONE;
   weekRef: string;
+  snapshotWeekRef: string;
   startAt: string;
   endAt: string;
   periodKey: string;
@@ -282,6 +283,9 @@ export function computeLastClosedWeeklyDigestPeriod(
   lastClosedWeekEndLocal.setDate(lastClosedWeekEndLocal.getDate() + 6);
   lastClosedWeekEndLocal.setHours(23, 59, 59, 999);
 
+  const snapshotWeekRefLocal = new Date(lastClosedWeekStartLocal);
+  snapshotWeekRefLocal.setDate(snapshotWeekRefLocal.getDate() - 1);
+
   const startInstant = fromZonedTime(
     lastClosedWeekStartLocal,
     WEEKLY_DIGEST_TIMEZONE
@@ -303,6 +307,9 @@ export function computeLastClosedWeeklyDigestPeriod(
     weekDefinition: "monday_to_sunday",
     timezone: WEEKLY_DIGEST_TIMEZONE,
     weekRef: formatCalendarDayInTimezone(startInstant),
+    snapshotWeekRef: formatCalendarDayInTimezone(
+      fromZonedTime(snapshotWeekRefLocal, WEEKLY_DIGEST_TIMEZONE)
+    ),
     startAt: formatZonedIso(startInstant),
     endAt: formatZonedIso(endInstant),
     periodKey: `${isoWeekYear}-W${isoWeek}`,
@@ -442,9 +449,9 @@ export function createWeeklyDigestRuntimeDeps(params: {
           userId: input.userId,
           period: {
             kind: "calendar_week",
-            weekDefinition: "monday_to_sunday",
+            weekDefinition: "sunday_to_saturday",
             timezone: WEEKLY_DIGEST_TIMEZONE,
-            weekRef: params.period.weekRef,
+            weekRef: params.period.snapshotWeekRef,
             startAt: input.period.startAt,
             endAt: input.period.endAt,
           },

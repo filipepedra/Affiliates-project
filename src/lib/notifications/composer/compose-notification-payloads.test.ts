@@ -17,7 +17,7 @@ function buildInput(
       kind: "calendar_week",
       startAt: "2026-02-22T00:00:00-03:00",
       endAt: "2026-02-28T23:59:59-03:00",
-      weekDefinition: "monday_to_sunday",
+      weekDefinition: "sunday_to_saturday",
       label: "22-28 fev 2026",
     },
     idempotency: {
@@ -38,7 +38,7 @@ function buildSnapshot(
       kind: "calendar_week",
       startAt: "2026-02-22T00:00:00-03:00",
       endAt: "2026-02-28T23:59:59-03:00",
-      weekDefinition: "monday_to_sunday",
+      weekDefinition: "sunday_to_saturday",
     },
     generatedAt: "2026-03-01T01:00:00.000Z",
     schemaVersion: "1",
@@ -110,7 +110,7 @@ function buildCandidate(
       kind: "calendar_week",
       startAt: "2026-02-22T00:00:00-03:00",
       endAt: "2026-02-28T23:59:59-03:00",
-      weekDefinition: "monday_to_sunday",
+      weekDefinition: "sunday_to_saturday",
     },
     score: {
       relevance: 0.8,
@@ -605,4 +605,3 @@ describe("createNotificationPayloadRenderer", () => {
     expect(payload).not.toHaveProperty("providerMessageId");
   });
 });
-

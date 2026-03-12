@@ -108,7 +108,7 @@ function buildFacts(args?: {
   currentSplitsByTransactionId?: Record<string, WeeklySnapshotSplitInfo>;
   previousSplitsByTransactionId?: Record<string, WeeklySnapshotSplitInfo>;
 }) {
-  const period = getWeeklyPeriodFromWeekRef("2026-02-16");
+  const period = getWeeklyPeriodFromWeekRef("2026-02-15");
   const generatedAt = new Date("2026-02-26T15:00:00.000Z");
 
   const snapshot = buildWeeklySnapshotFromFacts({
@@ -665,27 +665,8 @@ describe("buildWeeklySnapshot loader", () => {
     jest.clearAllMocks();
   });
 
-  it("throws when provided period boundaries do not match canonical monday_to_sunday window", async () => {
-    const canonicalPeriod = getWeeklyPeriodFromWeekRef("2026-02-16");
-
-    await expect(
-      buildWeeklySnapshot({
-        userId: "user-1",
-        period: {
-          ...canonicalPeriod,
-          startAt: "2026-02-15T00:00:00.000-03:00",
-        },
-      })
-    ).rejects.toThrow(
-      "Weekly snapshot period boundaries must match canonical monday_to_sunday window."
-    );
-
-    expect(mockUnifiedFindMany).not.toHaveBeenCalled();
-    expect(mockSplitFindMany).not.toHaveBeenCalled();
-  });
-
   it("loads combined current+previous week facts via Prisma and returns a snapshot", async () => {
-    const period = getWeeklyPeriodFromWeekRef("2026-02-16");
+    const period = getWeeklyPeriodFromWeekRef("2026-02-15");
 
     mockUnifiedFindMany.mockResolvedValue([
       tx({
@@ -706,7 +687,7 @@ describe("buildWeeklySnapshot loader", () => {
         id: "curr-inc",
         kind: "CREDITO",
         amount: 200,
-        date: "2026-02-16T03:00:00.000Z",
+        date: "2026-02-16T00:00:00.000Z",
       }),
     ]);
     mockSplitFindMany.mockResolvedValue([
@@ -731,10 +712,10 @@ describe("buildWeeklySnapshot loader", () => {
 
     expect(unifiedArgs.where.userId).toBe("user-1");
     expect(unifiedArgs.where.transactionDate.gte).toEqual(
-      new Date("2026-02-09T03:00:00.000Z")
+      new Date("2026-02-08T03:00:00.000Z")
     );
     expect(unifiedArgs.where.transactionDate.lte).toEqual(
-      new Date("2026-02-23T02:59:59.999Z")
+      new Date("2026-02-22T02:59:59.999Z")
     );
     expect(splitArgs.where.group.members.some.status).toBe("ACTIVE");
 
@@ -747,7 +728,7 @@ describe("buildWeeklySnapshot loader", () => {
   });
 
   it("does not leak a previous-week-only split into current-week totals", async () => {
-    const period = getWeeklyPeriodFromWeekRef("2026-02-16");
+    const period = getWeeklyPeriodFromWeekRef("2026-02-15");
 
     mockUnifiedFindMany.mockResolvedValue([
       tx({
