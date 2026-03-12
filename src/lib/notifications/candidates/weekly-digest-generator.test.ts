@@ -13,7 +13,7 @@ function buildInput(periodKey = "2026-W08"): NotificationRunInput {
       kind: "calendar_week",
       startAt: "2026-02-15T00:00:00.000Z",
       endAt: "2026-02-21T23:59:59.999Z",
-      weekDefinition: "sunday_to_saturday",
+      weekDefinition: "monday_to_sunday",
       label: "15-21 Feb 2026",
     },
     idempotency: {
@@ -33,7 +33,7 @@ function buildSnapshot(
       kind: "calendar_week",
       startAt: "2026-02-15T00:00:00.000Z",
       endAt: "2026-02-21T23:59:59.999Z",
-      weekDefinition: "sunday_to_saturday",
+      weekDefinition: "monday_to_sunday",
     },
     generatedAt: "2026-02-22T01:00:00.000Z",
     schemaVersion: "1",
@@ -381,3 +381,4 @@ describe("generateWeeklyDigestCandidate", () => {
     expect(candidate.tags).toContain("weekly_digest");
   });
 });
+
