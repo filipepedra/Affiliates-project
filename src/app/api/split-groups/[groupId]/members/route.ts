@@ -7,6 +7,8 @@ import {
 } from "@/lib/validations/transaction-splits";
 import { randomBytes } from "crypto";
 
+export const dynamic = "force-dynamic";
+
 const MAX_PENDING_INVITATIONS_PER_GROUP = 100;
 
 type RouteContext = { params: { groupId: string } };

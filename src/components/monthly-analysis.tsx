@@ -291,7 +291,6 @@ export function MonthlyAnalysis({
               dataKey="total"
               radius={8}
               shape={overlayExpenses ? <OverlayBarShape /> : undefined}
-              onClick={handleBarClick}
             >
               {chartData.map((entry, index) => (
                 <Cell
@@ -301,6 +300,7 @@ export function MonthlyAnalysis({
                     isSelected: index === selectedMonth,
                     selectedCategoryColor,
                   })}
+                  onClick={() => handleBarClick(entry, index)}
                   style={{ cursor: onMonthSelect ? "pointer" : "default" }}
                 />
               ))}

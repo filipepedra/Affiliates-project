@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { acceptInviteSchema } from "@/lib/validations/transaction-splits";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(request: Request) {
   const authResult = await requireUser();
   if ("error" in authResult) {

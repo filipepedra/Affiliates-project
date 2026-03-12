@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type React from "react";
-import GroupMonthlyChartPage from "./page";
+import GroupMonthlyChartPage, { getSelectedShareMetrics } from "./page";
 
 const pushMock = jest.fn();
 const refetchSummaryMock = jest.fn();
@@ -156,6 +156,32 @@ describe("GroupMonthlyChartPage", () => {
 
     expect(screen.getByText("R$ 180,00")).toBeInTheDocument();
     expect(screen.getByText("38% do total")).toBeInTheDocument();
+  });
+
+  it("calculates the selected share dynamically by month key", () => {
+    expect(
+      getSelectedShareMetrics({
+        chartData: [
+          { date: "2025-11-01T00:00:00.000Z", total: 480 },
+          { date: "2026-02-01T00:00:00.000Z", total: 620 },
+        ],
+        selectedMonth: 0,
+        summary: {
+          monthlyTotals: [
+            { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 480 },
+            { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 620 },
+          ],
+          userShareMonthlyTotals: [
+            { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 279.86 },
+            { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 180 },
+          ],
+        },
+      })
+    ).toEqual({
+      selectedTotal: 480,
+      selectedUserShare: 180,
+      selectedSharePercent: 38,
+    });
   });
 
   it("shows an empty state when there is no split history", () => {

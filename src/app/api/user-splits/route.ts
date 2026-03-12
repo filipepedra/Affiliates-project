@@ -4,6 +4,8 @@ import { requireUser } from "@/lib/auth-helpers";
 import { subMonths, startOfDay } from "date-fns";
 import { transformDbSplits } from "@/lib/serializers/user-splits";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   const authResult = await requireUser();
   if ("error" in authResult) {

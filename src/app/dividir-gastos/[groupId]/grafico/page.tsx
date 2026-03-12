@@ -13,7 +13,31 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTransactionSplitsSummary } from "@/hooks/use-transaction-splits-summary";
 import { useGroup } from "@/hooks/use-group";
+import type { TransactionSplitsSummaryData } from "@/lib/api";
 import { formatCurrency, getLastMonthWithData } from "@/lib/utils";
+
+export function getSelectedShareMetrics(params: {
+  chartData: Array<{ date: string; total: number }>;
+  selectedMonth: number;
+  summary: TransactionSplitsSummaryData | null | undefined;
+}) {
+  const { chartData, selectedMonth, summary } = params;
+  const selectedMonthKey = chartData[selectedMonth]?.date;
+  const selectedTotal = chartData[selectedMonth]?.total ?? 0;
+  const selectedUserShare =
+    summary?.userShareMonthlyTotals.find(item => item.month === selectedMonthKey)
+      ?.total ?? 0;
+  const selectedSharePercent =
+    selectedTotal > 0
+      ? Math.round((selectedUserShare / selectedTotal) * 100)
+      : 0;
+
+  return {
+    selectedTotal,
+    selectedUserShare,
+    selectedSharePercent,
+  };
+}
 
 function GroupMonthlyChartPage() {
   const params = useParams();
@@ -54,7 +78,6 @@ function GroupMonthlyChartPage() {
     [summary]
   );
 
-  const userShareMonthlyTotals = summary?.userShareMonthlyTotals ?? [];
   const initialMonthIndex = chartData.length
     ? getLastMonthWithData(chartData)
     : 0;
@@ -81,12 +104,11 @@ function GroupMonthlyChartPage() {
     });
   }, [groupId, summaryError]);
 
-  const selectedUserShare = userShareMonthlyTotals[selectedMonth]?.total ?? 0;
-  const selectedTotal = chartData[selectedMonth]?.total ?? 0;
-  const selectedSharePercent =
-    selectedTotal > 0
-      ? Math.round((selectedUserShare / selectedTotal) * 100)
-      : 0;
+  const { selectedUserShare, selectedSharePercent } = getSelectedShareMetrics({
+    chartData,
+    selectedMonth,
+    summary,
+  });
   const hasChartData = chartData.some(item => item.total > 0);
   const hasLoadError = Boolean(summaryError || groupError);
 

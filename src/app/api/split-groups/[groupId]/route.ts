@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { updateGroupSchema } from "@/lib/validations/transaction-splits";
 
+export const dynamic = "force-dynamic";
+
 type RouteContext = { params: { groupId: string } };
 
 async function requireActiveMembership(userId: string, groupId: string) {

@@ -15,6 +15,8 @@ import {
 } from "@/lib/transaction-splits";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 
+export const dynamic = "force-dynamic";
+
 const SPLIT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const SPLIT_RATE_LIMIT_MAX = 20;
 
