@@ -4,7 +4,7 @@ import type { WeeklySnapshotPeriod } from "./snapshot-types";
 
 const BRAZIL_NOTIFICATIONS_TIME_ZONE = "America/Sao_Paulo" as const;
 const WEEKLY_PERIOD_KIND = "calendar_week" as const;
-const WEEKLY_WEEK_DEFINITION = "sunday_to_saturday" as const;
+const WEEKLY_WEEK_DEFINITION = "monday_to_sunday" as const;
 const CANONICAL_WEEK_REF_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 function assertValidDate(date: Date, context: string): void {
@@ -37,11 +37,7 @@ function formatWeekRefFromParts(parts: {
   return `${String(parts.year).padStart(4, "0")}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
 }
 
-function parseCanonicalWeekRef(weekRef: string): {
-  year: number;
-  month: number;
-  day: number;
-} {
+function parseCanonicalWeekRef(weekRef: string): Date {
   if (!CANONICAL_WEEK_REF_REGEX.test(weekRef)) {
     throw new Error("weekRef must match YYYY-MM-DD");
   }
@@ -59,11 +55,41 @@ function parseCanonicalWeekRef(weekRef: string): {
     throw new Error("weekRef must be a valid calendar date");
   }
 
-  if (utcDate.getUTCDay() !== 0) {
-    throw new Error("weekRef must be a Sunday");
+  return utcDate;
+}
+
+function normalizeWeekRefToMonday(weekRefDateUtc: Date): {
+  year: number;
+  month: number;
+  day: number;
+} {
+  const utcDay = weekRefDateUtc.getUTCDay();
+
+  if (utcDay !== 0 && utcDay !== 1) {
+    throw new Error("weekRef must be a Monday or Sunday");
   }
 
-  return { year, month, day };
+  if (utcDay === 1) {
+    return {
+      year: weekRefDateUtc.getUTCFullYear(),
+      month: weekRefDateUtc.getUTCMonth() + 1,
+      day: weekRefDateUtc.getUTCDate(),
+    };
+  }
+
+  const mondayUtcDate = new Date(
+    Date.UTC(
+      weekRefDateUtc.getUTCFullYear(),
+      weekRefDateUtc.getUTCMonth(),
+      weekRefDateUtc.getUTCDate() - 6
+    )
+  );
+
+  return {
+    year: mondayUtcDate.getUTCFullYear(),
+    month: mondayUtcDate.getUTCMonth() + 1,
+    day: mondayUtcDate.getUTCDate(),
+  };
 }
 
 function buildWeeklyPeriodFromWeekRefParts(parts: {
@@ -109,7 +135,9 @@ function buildWeeklyPeriodFromWeekRefParts(parts: {
 export function getWeeklyPeriodFromWeekRef(
   weekRef: string
 ): WeeklySnapshotPeriod {
-  return buildWeeklyPeriodFromWeekRefParts(parseCanonicalWeekRef(weekRef));
+  return buildWeeklyPeriodFromWeekRefParts(
+    normalizeWeekRefToMonday(parseCanonicalWeekRef(weekRef))
+  );
 }
 
 export function shiftWeekRef(weekRef: string, weeksDelta: number): string {
@@ -117,7 +145,9 @@ export function shiftWeekRef(weekRef: string, weeksDelta: number): string {
     throw new Error("weeksDelta must be an integer");
   }
 
-  const { year, month, day } = parseCanonicalWeekRef(weekRef);
+  const { year, month, day } = normalizeWeekRefToMonday(
+    parseCanonicalWeekRef(weekRef)
+  );
   const shiftedUtcDate = new Date(
     Date.UTC(year, month - 1, day + weeksDelta * 7)
   );
@@ -139,10 +169,11 @@ export function getLastCompleteWeeklyPeriod(
     referenceInstant,
     BRAZIL_NOTIFICATIONS_TIME_ZONE
   );
+  const daysSinceMonday = (referenceLocal.getDay() + 6) % 7;
   const currentWeekStartLocal = new Date(
     referenceLocal.getFullYear(),
     referenceLocal.getMonth(),
-    referenceLocal.getDate() - referenceLocal.getDay(),
+    referenceLocal.getDate() - daysSinceMonday,
     0,
     0,
     0,

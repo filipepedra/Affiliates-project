@@ -2,6 +2,7 @@
 
 import { ConsentStatus } from "@prisma/client";
 import { captureServerAnalyticsEvent } from "@/lib/posthog";
+import * as weeklySnapshot from "@/lib/notifications/weekly-snapshot";
 import type {
   NotificationDeliverySenderPort,
   NotificationRunInput,
@@ -21,6 +22,15 @@ import {
 jest.mock("@/lib/posthog", () => ({
   captureServerAnalyticsEvent: jest.fn(),
 }));
+
+jest.mock("@/lib/notifications/weekly-snapshot", () => {
+  const actual = jest.requireActual("@/lib/notifications/weekly-snapshot");
+
+  return {
+    ...actual,
+    buildWeeklySnapshot: jest.fn(),
+  };
+});
 
 jest.mock(
   "libphonenumber-js/min",
@@ -642,6 +652,59 @@ describe("weekly-digest-scheduler", () => {
 
     const payload = logger.info.mock.calls[0][1] as Record<string, unknown>;
     expect(payload).not.toHaveProperty("dedupeKey");
+  });
+
+  it("runtime snapshot builder reuses the same monday weekRef from scheduler period", async () => {
+    const period = computeLastClosedWeeklyDigestPeriod(
+      new Date("2026-03-09T04:00:00.000Z")
+    );
+    const buildWeeklySnapshotMock =
+      weeklySnapshot.buildWeeklySnapshot as jest.MockedFunction<
+        typeof weeklySnapshot.buildWeeklySnapshot
+      >;
+    buildWeeklySnapshotMock.mockResolvedValue({} as never);
+    const deps = createWeeklyDigestRuntimeDeps({
+      period,
+      deliverySender: {
+        send: jest.fn(),
+      } as unknown as NotificationDeliverySenderPort,
+      prismaClient: {
+        notificationRun: {} as never,
+        notificationDelivery: {} as never,
+        user: {} as never,
+      },
+    });
+
+    await deps.snapshotBuilder.buildSnapshot({
+      userId: "user-1",
+      trigger: "scheduled",
+      dryRun: false,
+      maxNotifications: 1,
+      period: {
+        kind: "calendar_week",
+        startAt: period.startAt,
+        endAt: period.endAt,
+        weekDefinition: "monday_to_sunday",
+      },
+      idempotency: {
+        runId: "run-1",
+        idempotencyKey: "notif:user-1:weekly_digest:2026-W10",
+        periodKey: "2026-W10",
+      },
+    });
+
+    expect(buildWeeklySnapshotMock).toHaveBeenCalledWith({
+      userId: "user-1",
+      period: {
+        kind: "calendar_week",
+        weekDefinition: "monday_to_sunday",
+        timezone: "America/Sao_Paulo",
+        weekRef: period.weekRef,
+        startAt: period.startAt,
+        endAt: period.endAt,
+      },
+    });
+    buildWeeklySnapshotMock.mockReset();
   });
 
   it("runtime captureException strips raw user identifiers from sentry extra", () => {
