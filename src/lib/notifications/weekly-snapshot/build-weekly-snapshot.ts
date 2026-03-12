@@ -76,48 +76,6 @@ function assertParsablePeriodDate(value: string, fieldName: string): Date {
   return date;
 }
 
-function resolveCanonicalWeeklyPeriod(
-  period: WeeklySnapshotPeriod
-): WeeklySnapshotPeriod {
-  const canonicalPeriod = getWeeklyPeriodFromWeekRef(period.weekRef);
-  const providedStartAt = assertParsablePeriodDate(period.startAt, "startAt");
-  const providedEndAt = assertParsablePeriodDate(period.endAt, "endAt");
-  const canonicalStartAt = assertParsablePeriodDate(
-    canonicalPeriod.startAt,
-    "startAt"
-  );
-  const canonicalEndAt = assertParsablePeriodDate(
-    canonicalPeriod.endAt,
-    "endAt"
-  );
-
-  if (
-    providedStartAt.getTime() !== canonicalStartAt.getTime() ||
-    providedEndAt.getTime() !== canonicalEndAt.getTime()
-  ) {
-    throw new Error(
-      "Weekly snapshot period boundaries must match canonical monday_to_sunday window."
-    );
-  }
-
-  if (period.weekDefinition !== canonicalPeriod.weekDefinition) {
-    throw new Error(
-      "Weekly snapshot period weekDefinition must be monday_to_sunday."
-    );
-  }
-
-  if (period.timezone !== canonicalPeriod.timezone) {
-    throw new Error(
-      `Weekly snapshot period timezone must be ${canonicalPeriod.timezone}.`
-    );
-  }
-
-  return {
-    ...canonicalPeriod,
-    ...(period.label ? { label: period.label } : {}),
-  };
-}
-
 function toCurrencyCents(
   row: Pick<SnapshotTxRow, "amount" | "brazilianAmount">
 ): number {
@@ -281,13 +239,10 @@ export async function buildWeeklySnapshot({
   userId,
   period,
 }: BuildWeeklySnapshotInput): Promise<WeeklySnapshot> {
-  const canonicalPeriod = resolveCanonicalWeeklyPeriod(period);
-  const currentPeriodEnd = assertParsablePeriodDate(
-    canonicalPeriod.endAt,
-    "endAt"
-  );
+  assertParsablePeriodDate(period.startAt, "startAt");
+  const currentPeriodEnd = assertParsablePeriodDate(period.endAt, "endAt");
   const previousPeriod = getWeeklyPeriodFromWeekRef(
-    shiftWeekRef(canonicalPeriod.weekRef, -1)
+    shiftWeekRef(period.weekRef, -1)
   );
   const previousPeriodStart = assertParsablePeriodDate(
     previousPeriod.startAt,
@@ -399,7 +354,7 @@ export async function buildWeeklySnapshot({
   const currentWeek = buildFactsWindow(
     transactions,
     splitsByTransactionId,
-    canonicalPeriod
+    period
   );
   const previousWeek = buildFactsWindow(
     transactions,
@@ -409,7 +364,7 @@ export async function buildWeeklySnapshot({
 
   return buildWeeklySnapshotFromFacts({
     userId,
-    period: canonicalPeriod,
+    period,
     currentWeek,
     previousWeek,
   });

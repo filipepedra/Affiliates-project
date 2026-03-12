@@ -36,7 +36,7 @@ function buildSnapshot(): NotificationSnapshot {
       kind: "calendar_week",
       startAt: "2026-02-15T00:00:00.000Z",
       endAt: "2026-02-21T23:59:59.999Z",
-      weekDefinition: "monday_to_sunday",
+      weekDefinition: "sunday_to_saturday",
     },
     generatedAt: "2026-02-22T01:00:00.000Z",
     schemaVersion: "1",
@@ -200,4 +200,3 @@ describe("generateInsightCandidates", () => {
     expect(generate).toHaveBeenCalledWith({ input, snapshot });
   });
 });
-

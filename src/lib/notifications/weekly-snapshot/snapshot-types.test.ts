@@ -18,11 +18,11 @@ describe("WeeklySnapshot type compatibility", () => {
       schemaVersion: "1",
       period: {
         kind: "calendar_week",
-        weekDefinition: "monday_to_sunday",
+        weekDefinition: "sunday_to_saturday",
         timezone: "America/Sao_Paulo",
-        weekRef: "2026-02-16",
-        startAt: "2026-02-16T00:00:00.000-03:00",
-        endAt: "2026-02-22T23:59:59.999-03:00",
+        weekRef: "2026-02-15",
+        startAt: "2026-02-15T00:00:00.000-03:00",
+        endAt: "2026-02-21T23:59:59.999-03:00",
       },
       income: section,
       expenses: section,
@@ -30,11 +30,10 @@ describe("WeeklySnapshot type compatibility", () => {
 
     const genericSnapshot: NotificationSnapshot = weeklySnapshot;
 
-    expect(weeklySnapshot.period.weekRef).toBe("2026-02-16");
+    expect(weeklySnapshot.period.weekRef).toBe("2026-02-15");
     expect(genericSnapshot.period.kind).toBe("calendar_week");
     expect(genericSnapshot.period.startAt).toBe(
-      "2026-02-16T00:00:00.000-03:00"
+      "2026-02-15T00:00:00.000-03:00"
     );
   });
 });
-

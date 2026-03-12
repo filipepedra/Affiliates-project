@@ -5,10 +5,7 @@ export type NotificationRunTrigger =
   | "backfill"
   | "reprocess";
 
-export type NotificationWeekDefinition =
-  | "monday_to_sunday"
-  | "sunday_to_saturday"
-  | (string & {});
+export type NotificationWeekDefinition = "sunday_to_saturday" | (string & {});
 
 export type NotificationPeriod = {
   kind: "calendar_week" | (string & {});

@@ -5,7 +5,7 @@ export type WeeklySnapshotPeriod = Omit<
   "kind" | "weekDefinition"
 > & {
   kind: "calendar_week";
-  weekDefinition: "monday_to_sunday";
+  weekDefinition: "sunday_to_saturday";
   timezone: "America/Sao_Paulo";
   weekRef: string;
 };
