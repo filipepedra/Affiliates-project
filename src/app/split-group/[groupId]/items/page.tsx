@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import { usePostHog } from "posthog-js/react";
@@ -70,6 +64,7 @@ import {
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
+import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
 const TRANSACTION_HISTORY_DAYS = 90;
@@ -261,16 +256,17 @@ function GroupExpensesPage() {
   const [drawerStep, setDrawerStep] = useState<"list" | "split" | "success">(
     "list"
   );
-  const [drawerTransactionType, setDrawerTransactionType] = useState<
-    "DEBITO" | "CREDITO"
-  >("DEBITO");
+  const [drawerTransactionType, setDrawerTransactionType] =
+    useState<UnifiedTransactionCreditDebitType>("DEBITO");
   const debitEligibleQuery = useEligibleUnifiedTransactions(
     TRANSACTION_HISTORY_DAYS,
-    "DEBITO"
+    "DEBITO",
+    drawerOpen
   );
   const creditEligibleQuery = useEligibleUnifiedTransactions(
     TRANSACTION_HISTORY_DAYS,
-    "CREDITO"
+    "CREDITO",
+    drawerOpen
   );
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
   const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
@@ -359,8 +355,6 @@ function GroupExpensesPage() {
   const hasSplitBalances =
     splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
 
-  const splitTransactionIds = useMemo(() => splitIds, [splitIds]);
-
   const transactionsBySelectedType =
     drawerTransactionType === "DEBITO"
       ? debitEligibleQuery.transactions
@@ -370,8 +364,8 @@ function GroupExpensesPage() {
       ? debitEligibleQuery.isLoading
       : creditEligibleQuery.isLoading;
   const eligibleTransactions = useMemo(
-    () => transactionsBySelectedType.filter(tx => !splitTransactionIds.has(tx.id)),
-    [transactionsBySelectedType, splitTransactionIds]
+    () => transactionsBySelectedType.filter(tx => !splitIds.has(tx.id)),
+    [transactionsBySelectedType, splitIds]
   );
   useEffect(() => {
     if (drawerOpen) {
@@ -819,7 +813,7 @@ function GroupExpensesPage() {
   };
 
   const handleDrawerTransactionTypeChange = useCallback(
-    (value: "DEBITO" | "CREDITO") => {
+    (value: UnifiedTransactionCreditDebitType) => {
       if (value === drawerTransactionType) {
         return;
       }
@@ -830,27 +824,37 @@ function GroupExpensesPage() {
     [drawerTransactionType]
   );
 
-  const contentTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { type: "spring", duration: 0.45, bounce: 0.25 };
-  const exitTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { duration: 0.25 };
-  const listItemTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { type: "spring", stiffness: 520, damping: 42 };
-  const listItemExitTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { duration: 0.22, ease: "easeInOut" };
-  const toggleHeightTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { duration: 0.32, ease: [0.22, 1, 0.36, 1] };
-  const toggleContentTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] };
-  const toggleContentExitTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { duration: 0.16, ease: [0.4, 0, 1, 1] };
+  const {
+    contentTransition,
+    exitTransition,
+    listItemTransition,
+    listItemExitTransition,
+    toggleHeightTransition,
+    toggleContentTransition,
+    toggleContentExitTransition,
+  } = useMemo(() => {
+    if (prefersReducedMotion) {
+      return {
+        contentTransition: { duration: 0 },
+        exitTransition: { duration: 0 },
+        listItemTransition: { duration: 0 },
+        listItemExitTransition: { duration: 0 },
+        toggleHeightTransition: { duration: 0 },
+        toggleContentTransition: { duration: 0 },
+        toggleContentExitTransition: { duration: 0 },
+      };
+    }
+
+    return {
+      contentTransition: { type: "spring", duration: 0.45, bounce: 0.25 },
+      exitTransition: { duration: 0.25 },
+      listItemTransition: { type: "spring", stiffness: 520, damping: 42 },
+      listItemExitTransition: { duration: 0.22, ease: "easeInOut" },
+      toggleHeightTransition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] },
+      toggleContentTransition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
+      toggleContentExitTransition: { duration: 0.16, ease: [0.4, 0, 1, 1] },
+    };
+  }, [prefersReducedMotion]);
   const successIcon = (
     <motion.div
       className="relative"

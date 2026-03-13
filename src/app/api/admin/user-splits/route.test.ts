@@ -83,7 +83,7 @@ describe("/api/admin/user-splits", () => {
       user: { id: "user-target" },
     });
 
-    const invalidCreditSplit = {
+    const creditSplit = {
       ...baseSplit,
       id: "split-2",
       unifiedTransaction: {
@@ -93,12 +93,22 @@ describe("/api/admin/user-splits", () => {
       },
     };
 
-    const invalidAmountSplit = {
+    const unsupportedTypeSplit = {
       ...baseSplit,
       id: "split-3",
       unifiedTransaction: {
         ...baseSplit.unifiedTransaction,
         id: "txn-3",
+        creditDebitType: "PIX",
+      },
+    };
+
+    const invalidAmountSplit = {
+      ...baseSplit,
+      id: "split-4",
+      unifiedTransaction: {
+        ...baseSplit.unifiedTransaction,
+        id: "txn-4",
         amount: Number.NaN,
         brazilianAmount: undefined,
       },
@@ -106,7 +116,8 @@ describe("/api/admin/user-splits", () => {
 
     mockFindMany.mockResolvedValue([
       baseSplit,
-      invalidCreditSplit,
+      creditSplit,
+      unsupportedTypeSplit,
       invalidAmountSplit,
     ]);
 
@@ -133,11 +144,13 @@ describe("/api/admin/user-splits", () => {
     );
     expect(response.status).toBe(200);
     expect(payload.success).toBe(true);
-    expect(payload.data.splits).toHaveLength(1);
+    expect(payload.data.splits).toHaveLength(2);
     expect(payload.data.splits[0].unifiedTransactionId).toBe("txn-1");
+    expect(payload.data.splits[1].unifiedTransactionId).toBe("txn-2");
     expect(payload.data.byTransactionId).toHaveProperty("txn-1");
-    expect(payload.data.byTransactionId).not.toHaveProperty("txn-2");
+    expect(payload.data.byTransactionId).toHaveProperty("txn-2");
     expect(payload.data.byTransactionId).not.toHaveProperty("txn-3");
+    expect(payload.data.byTransactionId).not.toHaveProperty("txn-4");
     expect(warnSpy).toHaveBeenCalledTimes(2);
 
     warnSpy.mockRestore();

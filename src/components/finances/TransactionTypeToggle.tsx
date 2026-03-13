@@ -1,8 +1,9 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 
-export type TransactionTypeToggleValue = "DEBITO" | "CREDITO";
+export type TransactionTypeToggleValue = UnifiedTransactionCreditDebitType;
 
 interface TransactionTypeToggleProps {
   value: TransactionTypeToggleValue;
@@ -25,6 +26,7 @@ export function TransactionTypeToggle({
     <div
       className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-muted/70 p-1 text-muted-foreground"
       aria-label="Tipo de transação para dividir"
+      role="tablist"
     >
       {TAB_ITEMS.map(item => (
         <button

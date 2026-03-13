@@ -8,8 +8,10 @@ let mockSplits: Array<Record<string, unknown>> = [];
 let mockCurrentUser: { id: string } | null = { id: "user-1" };
 let mockIsLoadingCurrentUser = false;
 let mockGroupMembers: Array<Record<string, unknown>> = [];
-let mockEligibleTransactionsByType: Record<string, Array<Record<string, unknown>>> =
-  {};
+let mockEligibleTransactionsByType: Record<
+  string,
+  Array<Record<string, unknown>>
+> = {};
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -268,6 +270,25 @@ describe("GroupExpensesPage drawer flow", () => {
     await waitFor(() =>
       expect(screen.queryByText("Compra no mercado")).not.toBeInTheDocument()
     );
+  });
+
+  it("submits a selected credit transaction from the entradas drawer", async () => {
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    fireEvent.click(screen.getByRole("tab", { name: "Entradas" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Salário")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("Salário"));
+    fireEvent.click(screen.getByText("Adicionar"));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
+    const firstCall = createSplitMock.mock.calls[0]?.[0];
+    expect(firstCall.unifiedTransactionId).toBe("tx-2");
   });
 
   it("shows validation feedback and clamps over-100 inputs for 3 members", async () => {

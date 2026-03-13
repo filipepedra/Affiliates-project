@@ -42,6 +42,12 @@ A unified transaction is eligible to be split only when:
 - `isBillPayment` is `false`.
 - `isInvestment` is `false`.
 
+## Balance Direction
+
+- For `DEBITO` splits, participants owe their share to the payer.
+- For `CREDITO` splits, direction is inverted: the payer redistributes a gain, so participants are owed their share by the payer.
+- Net balances aggregate both transaction types before final debt netting between member pairs.
+
 ## API Endpoints (Backend Only)
 
 ### Groups

@@ -328,4 +328,44 @@ describe("buildSplitBalances", () => {
     expect(result.owedToYou[0].userId).toBe("user-2");
     expect(result.owedToYou[0].amountCents).toBe(user1ShareCents);
   });
+
+  it("aggregates debit and credit splits together before netting balances", () => {
+    const debitShareCents = 3000;
+    const creditShareCents = 1200;
+    const splits = [
+      makeSplit({
+        id: "10",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", debitShareCents),
+          makeParticipant("user-2", debitShareCents),
+        ],
+        totalCents: 6000,
+        creditDebitType: "DEBITO",
+      }),
+      makeSplit({
+        id: "11",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", creditShareCents),
+          makeParticipant("user-2", creditShareCents),
+        ],
+        totalCents: 2400,
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOwe).toHaveLength(1);
+    expect(result.owedToYou).toHaveLength(0);
+    expect(result.youOwe[0].userId).toBe("user-2");
+    expect(result.youOwe[0].amountCents).toBe(
+      debitShareCents - creditShareCents
+    );
+  });
 });

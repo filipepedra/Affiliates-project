@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { getEligibleUnifiedTransactions } from "@/lib/api";
+import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 
 export function useEligibleUnifiedTransactions(
   days: number = 90,
-  creditDebitType: "DEBITO" | "CREDITO" = "DEBITO",
+  creditDebitType: UnifiedTransactionCreditDebitType = "DEBITO",
   enabled: boolean = true
 ) {
   const query = useQuery({
