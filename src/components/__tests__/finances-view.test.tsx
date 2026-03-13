@@ -128,6 +128,8 @@ describe("FinancesView split transaction merging", () => {
     value: number;
     percentage: number;
   }> = [];
+  let splitsIsLoading = false;
+  let splitsIsError = false;
 
   const hooks: Partial<FinancesViewHooks> = {
     useAccounts: () =>
@@ -168,8 +170,8 @@ describe("FinancesView split transaction merging", () => {
         splitsByTransactionId: Object.fromEntries(
           splits.map(split => [split.unifiedTransactionId, split])
         ),
-        isLoading: false,
-        hasSplits: true,
+        isLoading: splitsIsLoading,
+        isError: splitsIsError,
       }) as unknown as ReturnType<FinancesViewHooks["useUserSplits"]>,
   };
 
@@ -188,6 +190,8 @@ describe("FinancesView split transaction merging", () => {
     splits = [];
     rawExpenseCategoryTransactions = [];
     rawSelectedExpenseCategories = [];
+    splitsIsLoading = false;
+    splitsIsError = false;
   });
 
   it("merges split transactions without duplicating unified ids", () => {
@@ -283,5 +287,43 @@ describe("FinancesView split transaction merging", () => {
     expect(
       screen.queryByText("Nenhum gasto dividido")
     ).not.toBeInTheDocument();
+  });
+
+  it("shows loading skeleton while combined splits are loading", () => {
+    splitsIsLoading = true;
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Food")).not.toBeInTheDocument();
+  });
+
+  it("does not merge splits paid by current user into category drilldown", () => {
+    splits = [
+      buildSplit({
+        id: "split-paid-by-me",
+        unifiedTransactionId: "txn-paid-by-me",
+        transactionName: "Should Not Appear",
+        paidByCurrentUser: true,
+      }),
+    ];
+
+    rawExpenseCategoryTransactions = [];
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+    fireEvent.click(screen.getByText("Food"));
+
+    const lastCall =
+      categoryTransactionListSpy.mock.calls[
+        categoryTransactionListSpy.mock.calls.length - 1
+      ]?.[0];
+    expect(lastCall).toBeDefined();
+    expect(lastCall.transactions).toHaveLength(0);
   });
 });

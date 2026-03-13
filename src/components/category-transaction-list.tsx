@@ -164,7 +164,11 @@ export function CategoryTransactionList({
   }
 
   return (
-    <div ref={parentRef} className="overflow-auto" style={{ height: "600px" }}>
+    <div
+      ref={parentRef}
+      className="overflow-auto"
+      style={{ height: "min(600px, calc(100dvh - 200px))" }}
+    >
       <div
         style={{
           height: `${rowVirtualizer.getTotalSize()}px`,
@@ -185,7 +189,6 @@ export function CategoryTransactionList({
                 top: 0,
                 left: 0,
                 width: "100%",
-                height: `${virtualRow.size}px`,
                 transform: `translateY(${virtualRow.start}px)`,
               }}
             >

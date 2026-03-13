@@ -81,7 +81,6 @@ export function transformDbSplits(
         participants: split.participants.map(p => ({
           userId: p.userId,
           userName: p.user.name,
-          userEmail: p.user.email,
           shareBps: p.shareBps,
           shareAmountCents: p.shareAmountCents,
         })),

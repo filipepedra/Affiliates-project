@@ -15,6 +15,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import { ChevronsUpDown, X } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   useUnifiedTransactions,
   useUnifiedTransactionsForMonth,
@@ -130,7 +131,15 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const {
     splits,
     splitsByTransactionId,
+    isLoading: isSplitsLoading,
+    isError: isSplitsError,
   } = useUserSplitsHook();
+
+  const areSplitsReady = !isSplitsLoading && !isSplitsError;
+  const effectiveSplits = areSplitsReady ? splits : [];
+  const effectiveSplitsByTransactionId = areSplitsReady
+    ? splitsByTransactionId
+    : {};
 
   const { data: expenseData } = useUnifiedTransactionsHook("expenses");
   const { data: incomeData } = useUnifiedTransactionsHook("income");
@@ -156,11 +165,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     () =>
       adjustMonthlyTotalsForSplitMode(
         rawExpenseChartData,
-        splits,
+        effectiveSplits,
         splitMode,
         expenseMonthPeriods
       ),
-    [rawExpenseChartData, splits, splitMode, expenseMonthPeriods]
+    [rawExpenseChartData, effectiveSplits, splitMode, expenseMonthPeriods]
   );
 
   const incomeChartData = useMemo(
@@ -200,11 +209,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const splitsForSelectedMonth = useMemo(() => {
     if (!selectedExpensePeriod) return [];
     return filterSplitsForMonth(
-      splits,
+      effectiveSplits,
       selectedExpensePeriod.start,
       selectedExpensePeriod.end
     );
-  }, [splits, selectedExpensePeriod]);
+  }, [effectiveSplits, selectedExpensePeriod]);
 
   // Apply split mode adjustments to categories
   const selectedExpenseCategories = useMemo(() => {
@@ -232,7 +241,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           {
             splitId: split.id,
             transactionId: split.unifiedTransactionId,
-            category: split.category,
           }
         );
         continue;
@@ -246,7 +254,6 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           {
             splitId: split.id,
             transactionId: split.unifiedTransactionId,
-            amountCents,
           }
         );
         continue;
@@ -290,7 +297,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
     const filteredTransactions = rawExpenseCategoryTransactions.filter(
       transaction => {
-        const hasSplit = !!splitsByTransactionId[transaction.id];
+        const hasSplit = !!effectiveSplitsByTransactionId[transaction.id];
         return shouldShowTransaction(hasSplit, splitMode);
       }
     );
@@ -319,7 +326,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     });
   }, [
     rawExpenseCategoryTransactions,
-    splitsByTransactionId,
+    effectiveSplitsByTransactionId,
     splitMode,
     selectedExpenseCategory,
     selectedExpensePeriod,
@@ -400,14 +407,14 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     }
     return adjustCategoryMonthlyTotalsForSplitMode(
       expenseCategoryMonthlyData,
-      splits,
+      effectiveSplits,
       splitMode,
       selectedExpenseCategory,
       expenseMonthPeriods
     );
   }, [
     expenseCategoryMonthlyData,
-    splits,
+    effectiveSplits,
     splitMode,
     selectedExpenseCategory,
     expenseMonthPeriods,
@@ -496,10 +503,13 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const splitModeContextValue = useMemo<SplitModeContextValue>(
     () => ({
       mode: splitMode,
-      splitsByTransactionId,
+      splitsByTransactionId: effectiveSplitsByTransactionId,
     }),
-    [splitMode, splitsByTransactionId]
+    [splitMode, effectiveSplitsByTransactionId]
   );
+
+  const shouldShowCombinedLoadingState = isSplitsLoading;
+  const shouldShowCombinedErrorState = isSplitsError;
 
   return (
     <SplitModeContext.Provider value={splitModeContextValue}>
@@ -646,50 +656,71 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
         {currentView === "financas" ? (
           <>
-            {hasExpenseChartData && (
-              <MonthlyAnalysis
-                expenses={
-                  selectedExpenseCategory
-                    ? adjustedExpenseCategoryMonthlyData
-                    : expenseChartData
-                }
-                selectedMonth={expenseMonthIndex}
-                onMonthSelect={monthIndex => setSelectedExpenseMonth(monthIndex)}
-                categoryMonthlyAverage={
-                  selectedExpenseCategory
-                    ? adjustedExpenseCategoryAverage
-                    : undefined
-                }
-                categoryMonthTotal={
-                  selectedExpenseCategory
-                    ? adjustedExpenseCategoryMonthTotal
-                    : undefined
-                }
-                selectedCategoryColor={expenseCategoryColors?.progressColor}
-              />
+            {shouldShowCombinedLoadingState ? (
+              <div className="space-y-4">
+                <Skeleton className="h-72 w-full rounded-lg" />
+              </div>
+            ) : shouldShowCombinedErrorState ? (
+              <div className="flex items-center justify-center py-12">
+                <p className="text-muted-foreground">
+                  Não foi possível carregar os gastos divididos agora.
+                </p>
+              </div>
+            ) : (
+              hasExpenseChartData && (
+                <MonthlyAnalysis
+                  expenses={
+                    selectedExpenseCategory
+                      ? adjustedExpenseCategoryMonthlyData
+                      : expenseChartData
+                  }
+                  selectedMonth={expenseMonthIndex}
+                  onMonthSelect={monthIndex =>
+                    setSelectedExpenseMonth(monthIndex)
+                  }
+                  categoryMonthlyAverage={
+                    selectedExpenseCategory
+                      ? adjustedExpenseCategoryAverage
+                      : undefined
+                  }
+                  categoryMonthTotal={
+                    selectedExpenseCategory
+                      ? adjustedExpenseCategoryMonthTotal
+                      : undefined
+                  }
+                  selectedCategoryColor={expenseCategoryColors?.progressColor}
+                />
+              )
             )}
 
-            <div className="space-y-4">
-              {selectedMonthExpenseTotal === 0 ? (
-                <div className="flex items-center justify-center py-12">
-                  <p className="text-muted-foreground">
-                    Nenhuma transação no mês selecionado
-                  </p>
-                </div>
-              ) : (
-                <CategoryList
-                  categories={selectedExpenseCategories}
-                  type="expenses"
-                  onCategoryClick={handleExpenseCategoryClick}
-                  selectedCategory={selectedExpenseCategory}
-                />
-              )}
-              {selectedExpenseCategory && (
-                <CategoryTransactionList
-                  transactions={expenseCategoryTransactions}
-                />
-              )}
-            </div>
+            {shouldShowCombinedLoadingState ? (
+              <div className="space-y-4">
+                <Skeleton className="h-12 w-full rounded-lg" />
+                <Skeleton className="h-48 w-full rounded-lg" />
+              </div>
+            ) : shouldShowCombinedErrorState ? null : (
+              <div className="space-y-4">
+                {selectedMonthExpenseTotal === 0 ? (
+                  <div className="flex items-center justify-center py-12">
+                    <p className="text-muted-foreground">
+                      Nenhuma transação no mês selecionado
+                    </p>
+                  </div>
+                ) : (
+                  <CategoryList
+                    categories={selectedExpenseCategories}
+                    type="expenses"
+                    onCategoryClick={handleExpenseCategoryClick}
+                    selectedCategory={selectedExpenseCategory}
+                  />
+                )}
+                {selectedExpenseCategory && (
+                  <CategoryTransactionList
+                    transactions={expenseCategoryTransactions}
+                  />
+                )}
+              </div>
+            )}
           </>
         ) : currentView === "cartoes" ? (
           <CreditCardsOverview

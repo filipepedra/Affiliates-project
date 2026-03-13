@@ -12,7 +12,7 @@ export const SPLIT_VIEW_MODE_LABELS: Record<SplitViewMode, string> = {
   "mine-and-shared": "Ambos",
 };
 
-export const DEFAULT_SPLIT_VIEW_MODE: SplitViewMode = "mine";
+export const DEFAULT_SPLIT_VIEW_MODE: SplitViewMode = "mine-and-shared";
 
 /**
  * Determines if a transaction should be shown based on the split view mode.

@@ -894,7 +894,6 @@ export const syncUnifiedTransactions =
 export interface UserSplitParticipant {
   userId: string;
   userName: string | null;
-  userEmail: string;
   shareBps: number;
   shareAmountCents: number;
 }
