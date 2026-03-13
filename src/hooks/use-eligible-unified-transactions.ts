@@ -3,11 +3,14 @@ import { getEligibleUnifiedTransactions } from "@/lib/api";
 
 export function useEligibleUnifiedTransactions(
   days: number = 90,
-  creditDebitType: "DEBITO" | "CREDITO" = "DEBITO"
+  creditDebitType: "DEBITO" | "CREDITO" = "DEBITO",
+  enabled: boolean = true
 ) {
   const query = useQuery({
     queryKey: ["eligible-unified-transactions", days, creditDebitType],
     queryFn: () => getEligibleUnifiedTransactions(days, creditDebitType),
+    enabled,
+    staleTime: 5 * 60 * 1000,
   });
 
   return {

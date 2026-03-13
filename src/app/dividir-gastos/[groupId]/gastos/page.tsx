@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useParams, useRouter } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import { usePostHog } from "posthog-js/react";
@@ -258,11 +264,14 @@ function GroupExpensesPage() {
   const [drawerTransactionType, setDrawerTransactionType] = useState<
     "DEBITO" | "CREDITO"
   >("DEBITO");
-  const { transactions, isLoading: isLoadingEligible } =
-    useEligibleUnifiedTransactions(
-      TRANSACTION_HISTORY_DAYS,
-      drawerTransactionType
-    );
+  const debitEligibleQuery = useEligibleUnifiedTransactions(
+    TRANSACTION_HISTORY_DAYS,
+    "DEBITO"
+  );
+  const creditEligibleQuery = useEligibleUnifiedTransactions(
+    TRANSACTION_HISTORY_DAYS,
+    "CREDITO"
+  );
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
   const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
 
@@ -352,9 +361,17 @@ function GroupExpensesPage() {
 
   const splitTransactionIds = useMemo(() => splitIds, [splitIds]);
 
+  const transactionsBySelectedType =
+    drawerTransactionType === "DEBITO"
+      ? debitEligibleQuery.transactions
+      : creditEligibleQuery.transactions;
+  const isLoadingEligible =
+    drawerTransactionType === "DEBITO"
+      ? debitEligibleQuery.isLoading
+      : creditEligibleQuery.isLoading;
   const eligibleTransactions = useMemo(
-    () => transactions.filter(tx => !splitTransactionIds.has(tx.id)),
-    [transactions, splitTransactionIds]
+    () => transactionsBySelectedType.filter(tx => !splitTransactionIds.has(tx.id)),
+    [transactionsBySelectedType, splitTransactionIds]
   );
   useEffect(() => {
     if (drawerOpen) {
@@ -801,6 +818,18 @@ function GroupExpensesPage() {
     setPendingSplitId(null);
   };
 
+  const handleDrawerTransactionTypeChange = useCallback(
+    (value: "DEBITO" | "CREDITO") => {
+      if (value === drawerTransactionType) {
+        return;
+      }
+
+      setDrawerTransactionType(value);
+      setSelectedIds(new Set());
+    },
+    [drawerTransactionType]
+  );
+
   const contentTransition = prefersReducedMotion
     ? { duration: 0 }
     : { type: "spring", duration: 0.45, bounce: 0.25 };
@@ -813,6 +842,15 @@ function GroupExpensesPage() {
   const listItemExitTransition = prefersReducedMotion
     ? { duration: 0 }
     : { duration: 0.22, ease: "easeInOut" };
+  const toggleHeightTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : { duration: 0.32, ease: [0.22, 1, 0.36, 1] };
+  const toggleContentTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] };
+  const toggleContentExitTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : { duration: 0.16, ease: [0.4, 0, 1, 1] };
   const successIcon = (
     <motion.div
       className="relative"
@@ -1221,7 +1259,12 @@ function GroupExpensesPage() {
                   transition: exitTransition,
                 }}
               >
-                <div className="flex-1 overflow-y-auto pb-24">
+                <div
+                  className={cn(
+                    "overflow-y-auto pb-24",
+                    drawerStep === "split" && "flex-1"
+                  )}
+                >
                   <div className="px-6 md:px-[10%] lg:px-[30%]">
                     {drawerStep === "list" ? (
                       <>
@@ -1231,95 +1274,128 @@ function GroupExpensesPage() {
                           </DrawerTitle>
                           <TransactionTypeToggle
                             value={drawerTransactionType}
-                            onChange={value => {
-                              setDrawerTransactionType(value);
-                              setSelectedIds(new Set());
-                            }}
+                            onChange={handleDrawerTransactionTypeChange}
                           />
                         </DrawerHeader>
-                        <div className="pb-4">
-                          {isLoadingEligible && (
-                            <div className="space-y-3">
-                              {Array.from({ length: 4 }).map((_, index) => (
-                                <div
-                                  key={`eligible-skeleton-${index}`}
-                                  className="flex items-center gap-3"
-                                >
-                                  <Skeleton className="h-4 w-4 rounded" />
-                                  <Skeleton className="h-4 w-48" />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          {!isLoadingEligible &&
-                            eligibleTransactions.length === 0 && (
-                              <EmptyState
-                                icon={
-                                  <Receipt className="h-6 w-6 text-muted-foreground" />
-                                }
-                                titleText="Sem transações"
-                                bodyText="Você não tem nenhuma transação elegível para divisão"
-                              />
-                            )}
-                          {!isLoadingEligible &&
-                            eligibleTransactions.length > 0 && (
+                        <AnimatePresence mode="wait" initial={false}>
+                          <motion.div
+                            key={`${drawerTransactionType}-${
+                              isLoadingEligible
+                                ? "loading"
+                                : eligibleTransactions.length === 0
+                                  ? "empty"
+                                  : "list"
+                            }`}
+                            className="overflow-hidden pb-4"
+                            initial={{
+                              opacity: 0,
+                              y: prefersReducedMotion ? 0 : 10,
+                              height: prefersReducedMotion ? "auto" : 0,
+                            }}
+                            animate={{
+                              opacity: 1,
+                              y: 0,
+                              height: "auto",
+                              transition: {
+                                height: toggleHeightTransition,
+                                opacity: toggleContentTransition,
+                                y: toggleContentTransition,
+                              },
+                            }}
+                            exit={{
+                              opacity: 0,
+                              y: prefersReducedMotion ? 0 : -8,
+                              height: prefersReducedMotion ? "auto" : 0,
+                              transition: {
+                                height: toggleHeightTransition,
+                                opacity: toggleContentExitTransition,
+                                y: toggleContentExitTransition,
+                              },
+                            }}
+                          >
+                            {isLoadingEligible && (
                               <div className="space-y-3">
-                                {eligibleTransactions.map(transaction => {
-                                  const date = new Date(transaction.dateTime);
-                                  const amount = formatCurrency(
-                                    transaction.amount ?? 0
-                                  );
-                                  const isSelected = selectedIds.has(
-                                    transaction.id
-                                  );
-                                  return (
-                                    <div
-                                      key={transaction.id}
-                                      role="button"
-                                      tabIndex={0}
-                                      className="flex w-full cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40"
-                                      onClick={() =>
-                                        toggleSelection(transaction.id)
-                                      }
-                                      onKeyDown={event => {
-                                        if (
-                                          event.key === "Enter" ||
-                                          event.key === " "
-                                        ) {
-                                          event.preventDefault();
-                                          toggleSelection(transaction.id);
-                                        }
-                                      }}
-                                    >
-                                      <Checkbox
-                                        checked={isSelected}
-                                        onCheckedChange={() =>
-                                          toggleSelection(transaction.id)
-                                        }
-                                        onClick={event =>
-                                          event.stopPropagation()
-                                        }
-                                      />
-                                      <div className="flex-1">
-                                        <p className="text-sm font-medium">
-                                          {transaction.name}
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                          {formatBrazilDate(
-                                            date,
-                                            "dd 'de' MMM, HH:mm"
-                                          )}
-                                        </p>
-                                      </div>
-                                      <span className="text-sm font-semibold">
-                                        {amount}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
+                                {Array.from({ length: 4 }).map((_, index) => (
+                                  <div
+                                    key={`eligible-skeleton-${index}`}
+                                    className="flex items-center gap-3"
+                                  >
+                                    <Skeleton className="h-4 w-4 rounded" />
+                                    <Skeleton className="h-4 w-48" />
+                                  </div>
+                                ))}
                               </div>
                             )}
-                        </div>
+                            {!isLoadingEligible &&
+                              eligibleTransactions.length === 0 && (
+                                <EmptyState
+                                  icon={
+                                    <Receipt className="h-6 w-6 text-muted-foreground" />
+                                  }
+                                  titleText="Sem transações"
+                                  bodyText="Você não tem nenhuma transação elegível para divisão"
+                                />
+                              )}
+                            {!isLoadingEligible &&
+                              eligibleTransactions.length > 0 && (
+                                <div className="space-y-3">
+                                  {eligibleTransactions.map(transaction => {
+                                    const date = new Date(transaction.dateTime);
+                                    const amount = formatCurrency(
+                                      transaction.amount ?? 0
+                                    );
+                                    const isSelected = selectedIds.has(
+                                      transaction.id
+                                    );
+                                    return (
+                                      <div
+                                        key={transaction.id}
+                                        role="button"
+                                        tabIndex={0}
+                                        className="flex w-full cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40"
+                                        onClick={() =>
+                                          toggleSelection(transaction.id)
+                                        }
+                                        onKeyDown={event => {
+                                          if (
+                                            event.key === "Enter" ||
+                                            event.key === " "
+                                          ) {
+                                            event.preventDefault();
+                                            toggleSelection(transaction.id);
+                                          }
+                                        }}
+                                      >
+                                        <Checkbox
+                                          checked={isSelected}
+                                          onCheckedChange={() =>
+                                            toggleSelection(transaction.id)
+                                          }
+                                          onClick={event =>
+                                            event.stopPropagation()
+                                          }
+                                        />
+                                        <div className="flex-1">
+                                          <p className="text-sm font-medium">
+                                            {transaction.name}
+                                          </p>
+                                          <p className="text-xs text-muted-foreground">
+                                            {formatBrazilDate(
+                                              date,
+                                              "dd 'de' MMM, HH:mm"
+                                            )}
+                                          </p>
+                                        </div>
+                                        <span className="text-sm font-semibold">
+                                          {amount}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                          </motion.div>
+                        </AnimatePresence>
                       </>
                     ) : (
                       <>
