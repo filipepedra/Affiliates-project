@@ -46,19 +46,6 @@ jest.mock("@/components/monthly-analysis", () => ({
   MonthlyAnalysis: () => <div data-testid="monthly-analysis" />,
 }));
 
-jest.mock("@/components/finances/SplitModeToggle", () => ({
-  SplitModeToggle: ({ onChange }: { onChange: (mode: string) => void }) => (
-    <div>
-      <button type="button" onClick={() => onChange("shared")}>
-        shared
-      </button>
-      <button type="button" onClick={() => onChange("mine-and-shared")}>
-        mine-and-shared
-      </button>
-    </div>
-  ),
-}));
-
 jest.mock("@/components/ui/drawer", () => ({
   Drawer: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
@@ -141,6 +128,8 @@ describe("FinancesView split transaction merging", () => {
     value: number;
     percentage: number;
   }> = [];
+  let splitsIsLoading = false;
+  let splitsIsError = false;
 
   const hooks: Partial<FinancesViewHooks> = {
     useAccounts: () =>
@@ -181,8 +170,8 @@ describe("FinancesView split transaction merging", () => {
         splitsByTransactionId: Object.fromEntries(
           splits.map(split => [split.unifiedTransactionId, split])
         ),
-        isLoading: false,
-        hasSplits: true,
+        isLoading: splitsIsLoading,
+        isError: splitsIsError,
       }) as unknown as ReturnType<FinancesViewHooks["useUserSplits"]>,
   };
 
@@ -198,6 +187,11 @@ describe("FinancesView split transaction merging", () => {
 
   beforeEach(() => {
     categoryTransactionListSpy.mockClear();
+    splits = [];
+    rawExpenseCategoryTransactions = [];
+    rawSelectedExpenseCategories = [];
+    splitsIsLoading = false;
+    splitsIsError = false;
   });
 
   it("merges split transactions without duplicating unified ids", () => {
@@ -230,7 +224,6 @@ describe("FinancesView split transaction merging", () => {
 
     render(<FinancesView hooks={hooks} />);
 
-    fireEvent.click(screen.getByText("shared"));
     fireEvent.click(screen.getByText("Food"));
 
     const lastCall =
@@ -261,7 +254,6 @@ describe("FinancesView split transaction merging", () => {
 
     render(<FinancesView hooks={hooks} />);
 
-    fireEvent.click(screen.getByText("shared"));
     fireEvent.click(screen.getByText(UNCATEGORIZED_LABEL));
 
     const lastCall =
@@ -275,5 +267,61 @@ describe("FinancesView split transaction merging", () => {
           transaction.transactionName === "Uncategorized Split"
       )
     ).toBe(true);
+  });
+
+  it("shows regular expenses even when the user has no splits", () => {
+    rawExpenseCategoryTransactions = [
+      buildTransaction({
+        id: "txn-regular",
+        transactionName: "Regular Transaction",
+      }),
+    ];
+
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    expect(screen.getByText("Food")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhum gasto dividido")).not.toBeInTheDocument();
+  });
+
+  it("shows loading skeleton while combined splits are loading", () => {
+    splitsIsLoading = true;
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Food")).not.toBeInTheDocument();
+  });
+
+  it("does not merge splits paid by current user into category drilldown", () => {
+    splits = [
+      buildSplit({
+        id: "split-paid-by-me",
+        unifiedTransactionId: "txn-paid-by-me",
+        transactionName: "Should Not Appear",
+        paidByCurrentUser: true,
+      }),
+    ];
+
+    rawExpenseCategoryTransactions = [];
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+    fireEvent.click(screen.getByText("Food"));
+
+    const lastCall =
+      categoryTransactionListSpy.mock.calls[
+        categoryTransactionListSpy.mock.calls.length - 1
+      ]?.[0];
+    expect(lastCall).toBeDefined();
+    expect(lastCall.transactions).toHaveLength(0);
   });
 });

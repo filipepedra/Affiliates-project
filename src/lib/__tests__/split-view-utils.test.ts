@@ -31,14 +31,12 @@ const baseSplit: UserSplitInfo = {
     {
       userId: "user-1",
       userName: "User",
-      userEmail: "user@example.com",
       shareBps: 4000,
       shareAmountCents: 2000,
     },
     {
       userId: "user-2",
       userName: "Other",
-      userEmail: "other@example.com",
       shareBps: 6000,
       shareAmountCents: 3000,
     },
