@@ -977,7 +977,7 @@ function GroupExpensesPage() {
       <div className="flex flex-wrap items-center justify-between gap-4 pb-16 md:pb-24">
         <TitleHeader
           titleText={group?.name || "Gastos do grupo"}
-          backButtonFunction={() => router.push("/dividir-gastos")}
+          backButtonFunction={() => router.push("/split-group")}
         />
         <div className="flex items-center gap-3">
           <HoverCard>

@@ -14,7 +14,7 @@ let mockEligibleTransactionsByType: Record<string, Array<Record<string, unknown>
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
   useRouter: () => ({ push: jest.fn() }),
-  usePathname: () => "/dividir-gastos/group-1/gastos",
+  usePathname: () => "/split-group/group-1/items",
 }));
 
 jest.mock("@/hoc/withAuth", () => ({

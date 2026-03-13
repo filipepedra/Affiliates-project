@@ -46,7 +46,7 @@ import { TitleHeader } from "@/components/title-header";
 
 <TitleHeader
   titleText="Casal"
-  backButtonFunction={() => router.push("/dividir-gastos")}
+  backButtonFunction={() => router.push("/split-group")}
 />;
 ```
 
