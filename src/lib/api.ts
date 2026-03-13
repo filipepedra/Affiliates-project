@@ -919,7 +919,7 @@ export interface UserSplitInfo {
   transactionDateTime: string;
   transactionDate: string;
   category: string | null;
-  creditDebitType: string;
+  creditDebitType: UnifiedTransactionCreditDebitType;
   totalAmountCents: number;
   userShareAmountCents: number;
   userShareBps: number;

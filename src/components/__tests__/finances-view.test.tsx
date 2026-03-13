@@ -10,6 +10,7 @@ import type { CategoryTransaction } from "@/hooks/use-category-transactions";
 import type { UserSplitInfo } from "@/lib/api";
 
 const categoryTransactionListSpy = jest.fn();
+const monthlyAnalysisSpy = jest.fn();
 
 jest.mock("@/components/category-transaction-list", () => ({
   CategoryTransactionList: (props: { transactions: CategoryTransaction[] }) => {
@@ -43,7 +44,10 @@ jest.mock("@/components/category-list", () => ({
 }));
 
 jest.mock("@/components/monthly-analysis", () => ({
-  MonthlyAnalysis: () => <div data-testid="monthly-analysis" />,
+  MonthlyAnalysis: (props: Record<string, unknown>) => {
+    monthlyAnalysisSpy(props);
+    return <div data-testid="monthly-analysis" />;
+  },
 }));
 
 jest.mock("@/components/ui/drawer", () => ({
@@ -187,6 +191,7 @@ describe("FinancesView split transaction merging", () => {
 
   beforeEach(() => {
     categoryTransactionListSpy.mockClear();
+    monthlyAnalysisSpy.mockClear();
     splits = [];
     rawExpenseCategoryTransactions = [];
     rawSelectedExpenseCategories = [];
@@ -323,5 +328,28 @@ describe("FinancesView split transaction merging", () => {
       ]?.[0];
     expect(lastCall).toBeDefined();
     expect(lastCall.transactions).toHaveLength(0);
+  });
+
+  it("expense aggregates are unaffected by credit splits", () => {
+    splits = [
+      buildSplit({
+        id: "split-credit-only",
+        unifiedTransactionId: "txn-credit-only",
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 100, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    const expenseCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as { type?: string; expenses?: { total: number }[] })
+      .find(call => call.type === undefined);
+
+    expect(expenseCall).toBeDefined();
+    expect(expenseCall?.expenses?.[0]?.total).toBe(100);
   });
 });

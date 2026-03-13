@@ -117,7 +117,8 @@ describe("split-view-utils", () => {
       const result = adjustMonthlyTotalsForSplitMode(
         monthlyTotals,
         [baseSplit],
-        "mine"
+        "mine",
+        "expenses"
       );
       expect(result[0].total).toBe(50);
       expect(result[1].total).toBe(200);
@@ -127,7 +128,8 @@ describe("split-view-utils", () => {
       const result = adjustMonthlyTotalsForSplitMode(
         monthlyTotals,
         [baseSplit],
-        "shared"
+        "shared",
+        "expenses"
       );
       expect(result[0].total).toBe(50);
       expect(result[1].total).toBe(0);
@@ -137,7 +139,8 @@ describe("split-view-utils", () => {
       const result = adjustMonthlyTotalsForSplitMode(
         monthlyTotals,
         [baseSplit],
-        "mine-and-shared"
+        "mine-and-shared",
+        "expenses"
       );
       expect(result[0].total).toBe(70);
       expect(result[1].total).toBe(200);
@@ -147,7 +150,8 @@ describe("split-view-utils", () => {
       const result = adjustMonthlyTotalsForSplitMode(
         monthlyTotals,
         [],
-        "shared"
+        "shared",
+        "expenses"
       );
       expect(result[0].total).toBe(0);
       expect(result[1].total).toBe(0);
@@ -164,7 +168,8 @@ describe("split-view-utils", () => {
       const result = adjustMonthlyTotalsForSplitMode(
         monthlyTotals,
         [otherPaidSplit],
-        "mine"
+        "mine",
+        "expenses"
       );
       expect(result[0].total).toBe(100);
     });
@@ -180,9 +185,29 @@ describe("split-view-utils", () => {
       const result = adjustMonthlyTotalsForSplitMode(
         monthlyTotals,
         [otherPaidSplit],
-        "mine-and-shared"
+        "mine-and-shared",
+        "expenses"
       );
       expect(result[0].total).toBe(120);
+    });
+
+    it("ignores CREDITO splits when adjusting expense monthly totals", () => {
+      const creditSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-credit-monthly",
+        unifiedTransactionId: "txn-credit-monthly",
+        creditDebitType: "CREDITO",
+      };
+
+      const result = adjustMonthlyTotalsForSplitMode(
+        monthlyTotals,
+        [creditSplit],
+        "shared",
+        "expenses"
+      );
+
+      expect(result[0].total).toBe(0);
+      expect(result[1].total).toBe(0);
     });
   });
 
@@ -215,7 +240,8 @@ describe("split-view-utils", () => {
       const result = adjustCategoryTotalsForSplitMode(
         categories,
         [baseSplit, otherSplit],
-        "shared"
+        "shared",
+        "expenses"
       );
 
       const mercado = result.find(item => item.name === "Mercado");
@@ -233,7 +259,8 @@ describe("split-view-utils", () => {
       const result = adjustCategoryTotalsForSplitMode(
         categories,
         [ownedSplit],
-        "mine"
+        "mine",
+        "expenses"
       );
 
       expect(result.find(item => item.name === "Zero")).toBeUndefined();
@@ -253,7 +280,8 @@ describe("split-view-utils", () => {
       const result = adjustCategoryTotalsForSplitMode(
         categories,
         [splitOnly],
-        "mine-and-shared"
+        "mine-and-shared",
+        "expenses"
       );
 
       const eventos = result.find(item => item.name === "Eventos");
@@ -282,7 +310,8 @@ describe("split-view-utils", () => {
       const result = adjustCategoryTotalsForSplitMode(
         categories,
         [duplicatedSplitA, duplicatedSplitB],
-        "shared"
+        "shared",
+        "expenses"
       );
 
       const mercado = result.find(item => item.name === "Mercado");
@@ -302,7 +331,8 @@ describe("split-view-utils", () => {
       const result = adjustCategoryTotalsForSplitMode(
         categories,
         [zeroSplit],
-        "shared"
+        "shared",
+        "expenses"
       );
 
       expect(result.find(item => item.name === "Zero")).toBeUndefined();
@@ -322,11 +352,30 @@ describe("split-view-utils", () => {
       const result = adjustCategoryTotalsForSplitMode(
         categories,
         [invalidShareSplit],
-        "mine-and-shared"
+        "mine-and-shared",
+        "expenses"
       );
 
       const mercado = result.find(item => item.name === "Mercado");
       expect(mercado?.value).toBe(125);
+    });
+
+    it("ignores CREDITO splits when adjusting expense category totals", () => {
+      const creditSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-credit-category",
+        unifiedTransactionId: "txn-credit-category",
+        creditDebitType: "CREDITO",
+      };
+
+      const result = adjustCategoryTotalsForSplitMode(
+        categories,
+        [creditSplit],
+        "shared",
+        "expenses"
+      );
+
+      expect(result).toEqual([]);
     });
   });
 
@@ -341,6 +390,7 @@ describe("split-view-utils", () => {
         monthlyTotals,
         [baseSplit],
         "shared",
+        "expenses",
         "Mercado"
       );
 
@@ -360,6 +410,7 @@ describe("split-view-utils", () => {
         monthlyTotals,
         [otherPaidSplit],
         "mine-and-shared",
+        "expenses",
         "Mercado"
       );
 

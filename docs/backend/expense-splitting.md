@@ -105,6 +105,14 @@ A unified transaction is eligible to be split only when:
 - `DELETE /api/transaction-splits/{splitId}`
   - Voids a split (creator or OWNER only).
 
+### Split Dataset Scoping
+
+- `/api/user-splits` and `/api/admin/user-splits` may return a mixed list containing both `DEBITO` and `CREDITO` splits.
+- Consumers that aggregate split values must scope by dataset before applying split math:
+  - expense datasets aggregate only `DEBITO`
+  - income datasets aggregate only `CREDITO`
+- Current expense-side split adjustments (monthly totals, category totals, and category monthly totals) must ignore `CREDITO` splits unless an explicit income split mode is being implemented.
+
 ## Notes
 
 - This is backend-only; UI work will be built later.

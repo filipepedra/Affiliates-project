@@ -140,6 +140,22 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const effectiveSplitsByTransactionId = areSplitsReady
     ? splitsByTransactionId
     : {};
+  const expenseSplits = useMemo(
+    () => effectiveSplits.filter(split => split.creditDebitType === "DEBITO"),
+    [effectiveSplits]
+  );
+  const expenseSplitsByTransactionId = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(splitsByTransactionId).filter(
+          ([, split]) => split.creditDebitType === "DEBITO"
+        )
+      ),
+    [splitsByTransactionId]
+  );
+  const effectiveExpenseSplitsByTransactionId = areSplitsReady
+    ? expenseSplitsByTransactionId
+    : {};
 
   const { data: expenseData } = useUnifiedTransactionsHook("expenses");
   const { data: incomeData } = useUnifiedTransactionsHook("income");
@@ -167,6 +183,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         rawExpenseChartData,
         effectiveSplits,
         splitMode,
+        "expenses",
         expenseMonthPeriods
       ),
     [rawExpenseChartData, effectiveSplits, splitMode, expenseMonthPeriods]
@@ -209,11 +226,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const splitsForSelectedMonth = useMemo(() => {
     if (!selectedExpensePeriod) return [];
     return filterSplitsForMonth(
-      effectiveSplits,
+      expenseSplits,
       selectedExpensePeriod.start,
       selectedExpensePeriod.end
     );
-  }, [effectiveSplits, selectedExpensePeriod]);
+  }, [expenseSplits, selectedExpensePeriod]);
 
   // Apply split mode adjustments to categories
   const selectedExpenseCategories = useMemo(() => {
@@ -221,7 +238,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     return adjustCategoryTotalsForSplitMode(
       rawSelectedExpenseCategories,
       splitsForSelectedMonth,
-      splitMode
+      splitMode,
+      "expenses"
     );
   }, [rawSelectedExpenseCategories, splitsForSelectedMonth, splitMode]);
 
@@ -297,7 +315,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
     const filteredTransactions = rawExpenseCategoryTransactions.filter(
       transaction => {
-        const hasSplit = !!effectiveSplitsByTransactionId[transaction.id];
+        const hasSplit =
+          !!effectiveExpenseSplitsByTransactionId[transaction.id];
         return shouldShowTransaction(hasSplit, splitMode);
       }
     );
@@ -326,7 +345,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     });
   }, [
     rawExpenseCategoryTransactions,
-    effectiveSplitsByTransactionId,
+    effectiveExpenseSplitsByTransactionId,
     splitMode,
     selectedExpenseCategory,
     selectedExpensePeriod,
@@ -409,6 +428,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       expenseCategoryMonthlyData,
       effectiveSplits,
       splitMode,
+      "expenses",
       selectedExpenseCategory,
       expenseMonthPeriods
     );

@@ -1,10 +1,12 @@
 import { isValid, parseISO } from "date-fns";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import type { UserSplitInfo } from "./api";
+import type { UnifiedTransactionCreditDebitType } from "./unified-transactions";
 
 type MonthPeriod = { start: Date; end: Date; key: string };
 
 export type SplitViewMode = "mine" | "shared" | "mine-and-shared";
+export type SplitAggregationDataset = "expenses" | "income";
 
 export const SPLIT_VIEW_MODE_LABELS: Record<SplitViewMode, string> = {
   mine: "Meus",
@@ -13,6 +15,14 @@ export const SPLIT_VIEW_MODE_LABELS: Record<SplitViewMode, string> = {
 };
 
 export const DEFAULT_SPLIT_VIEW_MODE: SplitViewMode = "mine-and-shared";
+
+const DATASET_CREDIT_DEBIT_TYPE: Record<
+  SplitAggregationDataset,
+  UnifiedTransactionCreditDebitType
+> = {
+  expenses: "DEBITO",
+  income: "CREDITO",
+};
 
 /**
  * Determines if a transaction should be shown based on the split view mode.
@@ -217,6 +227,14 @@ function groupSplitsByMonth(
   });
 }
 
+function filterSplitsForDataset(
+  splits: UserSplitInfo[],
+  dataset: SplitAggregationDataset
+): UserSplitInfo[] {
+  const expectedType = DATASET_CREDIT_DEBIT_TYPE[dataset];
+  return splits.filter(split => split.creditDebitType === expectedType);
+}
+
 /**
  * Groups splits by category.
  * Returns aggregated split data per category.
@@ -243,9 +261,12 @@ export function adjustMonthlyTotalsForSplitMode(
   monthlyTotals: Array<{ date: string; total: number; label: string }>,
   splits: UserSplitInfo[],
   mode: SplitViewMode,
+  dataset: SplitAggregationDataset,
   periods?: MonthPeriod[]
 ): Array<{ date: string; total: number; label: string }> {
-  if (splits.length === 0) {
+  const datasetSplits = filterSplitsForDataset(splits, dataset);
+
+  if (datasetSplits.length === 0) {
     // No splits - in "mine" mode, return as-is; in "shared" mode, return zeros
     if (mode === "shared") {
       return monthlyTotals.map(m => ({ ...m, total: 0 }));
@@ -263,7 +284,7 @@ export function adjustMonthlyTotalsForSplitMode(
     );
   }
 
-  const splitsByMonth = groupSplitsByMonth(splits, effectivePeriods);
+  const splitsByMonth = groupSplitsByMonth(datasetSplits, effectivePeriods);
 
   return monthlyTotals.map((monthData, index) => {
     const periodKey = effectivePeriods?.[index]?.key;
@@ -316,9 +337,12 @@ export function adjustMonthlyTotalsForSplitMode(
 export function adjustCategoryTotalsForSplitMode(
   categories: Array<{ name: string; value: number; percentage: number }>,
   splits: UserSplitInfo[],
-  mode: SplitViewMode
+  mode: SplitViewMode,
+  dataset: SplitAggregationDataset
 ): Array<{ name: string; value: number; percentage: number }> {
-  if (splits.length === 0) {
+  const datasetSplits = filterSplitsForDataset(splits, dataset);
+
+  if (datasetSplits.length === 0) {
     // No splits - in "mine" mode, return as-is; in "shared" mode, return empty
     if (mode === "shared") {
       return [];
@@ -326,7 +350,7 @@ export function adjustCategoryTotalsForSplitMode(
     return categories;
   }
 
-  const splitsByCategory = groupSplitsByCategory(splits);
+  const splitsByCategory = groupSplitsByCategory(datasetSplits);
 
   let grandTotal = 0;
 
@@ -410,6 +434,7 @@ export function adjustCategoryMonthlyTotalsForSplitMode(
   baseMonthlyTotals: Array<{ date: string; total: number; label: string }>,
   splits: UserSplitInfo[],
   mode: SplitViewMode,
+  dataset: SplitAggregationDataset,
   categoryName: string | null,
   periods?: MonthPeriod[]
 ): Array<{ date: string; total: number; label: string }> {
@@ -426,6 +451,7 @@ export function adjustCategoryMonthlyTotalsForSplitMode(
     baseMonthlyTotals,
     splitsForCategory,
     mode,
+    dataset,
     periods
   );
 }
