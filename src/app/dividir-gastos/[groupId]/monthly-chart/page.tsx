@@ -260,7 +260,7 @@ function GroupMonthlyChartPage() {
                 );
               }
             }}
-            className="w-full"
+            className="mb-2 w-full"
             aria-label="Filtro de visualização do gráfico mensal"
           >
             <TabsList className="w-full">
