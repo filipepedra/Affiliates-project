@@ -46,19 +46,6 @@ jest.mock("@/components/monthly-analysis", () => ({
   MonthlyAnalysis: () => <div data-testid="monthly-analysis" />,
 }));
 
-jest.mock("@/components/finances/SplitModeToggle", () => ({
-  SplitModeToggle: ({ onChange }: { onChange: (mode: string) => void }) => (
-    <div>
-      <button type="button" onClick={() => onChange("shared")}>
-        shared
-      </button>
-      <button type="button" onClick={() => onChange("mine-and-shared")}>
-        mine-and-shared
-      </button>
-    </div>
-  ),
-}));
-
 jest.mock("@/components/ui/drawer", () => ({
   Drawer: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
@@ -198,6 +185,9 @@ describe("FinancesView split transaction merging", () => {
 
   beforeEach(() => {
     categoryTransactionListSpy.mockClear();
+    splits = [];
+    rawExpenseCategoryTransactions = [];
+    rawSelectedExpenseCategories = [];
   });
 
   it("merges split transactions without duplicating unified ids", () => {
@@ -230,7 +220,6 @@ describe("FinancesView split transaction merging", () => {
 
     render(<FinancesView hooks={hooks} />);
 
-    fireEvent.click(screen.getByText("shared"));
     fireEvent.click(screen.getByText("Food"));
 
     const lastCall =
@@ -261,7 +250,6 @@ describe("FinancesView split transaction merging", () => {
 
     render(<FinancesView hooks={hooks} />);
 
-    fireEvent.click(screen.getByText("shared"));
     fireEvent.click(screen.getByText(UNCATEGORIZED_LABEL));
 
     const lastCall =
@@ -275,5 +263,25 @@ describe("FinancesView split transaction merging", () => {
           transaction.transactionName === "Uncategorized Split"
       )
     ).toBe(true);
+  });
+
+  it("shows regular expenses even when the user has no splits", () => {
+    rawExpenseCategoryTransactions = [
+      buildTransaction({
+        id: "txn-regular",
+        transactionName: "Regular Transaction",
+      }),
+    ];
+
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    expect(screen.getByText("Food")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Nenhum gasto dividido")
+    ).not.toBeInTheDocument();
   });
 });
