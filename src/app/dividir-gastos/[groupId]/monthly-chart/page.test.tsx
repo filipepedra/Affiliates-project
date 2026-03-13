@@ -1,7 +1,8 @@
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type React from "react";
-import GroupMonthlyChartPage, { getSelectedShareMetrics } from "./page";
+import GroupMonthlyChartPage from "./page";
+import type { TransactionSplitsSummaryData } from "@/lib/api";
 
 const pushMock = jest.fn();
 const refetchSummaryMock = jest.fn();
@@ -9,14 +10,7 @@ const refetchGroupMock = jest.fn();
 const monthlyAnalysisSpy = jest.fn();
 
 let mockSummaryState: {
-  summary: {
-    monthlyTotals: Array<{ month: string; label: string; total: number }>;
-    userShareMonthlyTotals: Array<{
-      month: string;
-      label: string;
-      total: number;
-    }>;
-  } | null;
+  summary: TransactionSplitsSummaryData | null;
   isLoading: boolean;
   error: Error | null;
 } = {
@@ -50,6 +44,33 @@ jest.mock("@/components/layout", () => ({
   ),
 }));
 
+jest.mock("@/components/ui/tabs", () => ({
+  Tabs: ({
+    children,
+    onValueChange,
+  }: {
+    children: React.ReactNode;
+    onValueChange?: (value: string) => void;
+  }) => (
+    <div>
+      {children}
+      <button type="button" onClick={() => onValueChange?.("expenses")}>
+        Tab gastos
+      </button>
+      <button type="button" onClick={() => onValueChange?.("gains")}>
+        Tab receitas
+      </button>
+      <button type="button" onClick={() => onValueChange?.("result")}>
+        Tab saldo
+      </button>
+    </div>
+  ),
+  TabsList: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  TabsTrigger: ({ children }: { children: React.ReactNode }) => (
+    <button type="button">{children}</button>
+  ),
+}));
+
 jest.mock("@/hooks/use-transaction-splits-summary", () => ({
   useTransactionSplitsSummary: () => ({
     summary: mockSummaryState.summary,
@@ -72,22 +93,25 @@ jest.mock("@/components/monthly-analysis", () => ({
   MonthlyAnalysis: ({
     expenses,
     overlayExpenses,
+    type,
     selectedMonth,
     onMonthSelect,
   }: {
     expenses: Array<{ label: string; total: number }>;
     overlayExpenses?: Array<{ label: string; total: number }>;
+    type?: "expenses" | "gains" | "result";
     selectedMonth: number;
     onMonthSelect?: (
       monthIndex: number,
       monthData: { month: string; total: number }
     ) => void;
   }) => {
-    monthlyAnalysisSpy({ expenses, overlayExpenses, selectedMonth });
+    monthlyAnalysisSpy({ expenses, overlayExpenses, selectedMonth, type });
 
     return (
       <div>
         <div>Monthly chart</div>
+        <div>{`View ${type || "expenses"}`}</div>
         <div>{`Selected month ${selectedMonth}`}</div>
         <div>{expenses.map(item => item.label).join(",")}</div>
         <button
@@ -146,6 +170,7 @@ describe("GroupMonthlyChartPage", () => {
     expect(screen.getByText("45% do total")).toBeInTheDocument();
     expect(monthlyAnalysisSpy).toHaveBeenCalledWith(
       expect.objectContaining({
+        type: "expenses",
         overlayExpenses: expect.arrayContaining([
           expect.objectContaining({ label: "fev", total: 279.86 }),
         ]),
@@ -158,30 +183,79 @@ describe("GroupMonthlyChartPage", () => {
     expect(screen.getByText("38% do total")).toBeInTheDocument();
   });
 
-  it("calculates the selected share dynamically by month key", () => {
-    expect(
-      getSelectedShareMetrics({
-        chartData: [
-          { date: "2025-11-01T00:00:00.000Z", total: 480 },
-          { date: "2026-02-01T00:00:00.000Z", total: 620 },
-        ],
-        selectedMonth: 0,
-        summary: {
-          monthlyTotals: [
-            { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 480 },
-            { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 620 },
-          ],
-          userShareMonthlyTotals: [
-            { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 279.86 },
-            { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 180 },
-          ],
-        },
+  it("switches to receitas view with positive values and keeps user-share card", () => {
+    mockSummaryState.summary = {
+      monthlyTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 480 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: -320 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 620 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      userShareMonthlyTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 180 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: -160 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 279.86 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+    };
+
+    render(<GroupMonthlyChartPage />);
+
+    fireEvent.click(screen.getByText("Tab receitas"));
+
+    expect(screen.getByText("Sua parte")).toBeInTheDocument();
+    expect(monthlyAnalysisSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: "gains",
+        expenses: expect.arrayContaining([
+          expect.objectContaining({ label: "jan", total: 320 }),
+        ]),
+        overlayExpenses: expect.arrayContaining([
+          expect.objectContaining({ label: "jan", total: 160 }),
+        ]),
       })
-    ).toEqual({
-      selectedTotal: 480,
-      selectedUserShare: 180,
-      selectedSharePercent: 38,
-    });
+    );
+  });
+
+  it("switches to saldo view, hides user-share card and inverts sign", () => {
+    mockSummaryState.summary = {
+      monthlyTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 480 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: -320 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 620 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      userShareMonthlyTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 180 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: -160 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 279.86 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+    };
+
+    render(<GroupMonthlyChartPage />);
+
+    fireEvent.click(screen.getByText("Tab saldo"));
+
+    expect(screen.queryByText("Sua parte")).not.toBeInTheDocument();
+    expect(monthlyAnalysisSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: "result",
+        overlayExpenses: undefined,
+        expenses: expect.arrayContaining([
+          expect.objectContaining({ label: "jan", total: 320 }),
+          expect.objectContaining({ label: "fev", total: -620 }),
+        ]),
+      })
+    );
   });
 
   it("shows an empty state when there is no split history", () => {
@@ -201,11 +275,11 @@ describe("GroupMonthlyChartPage", () => {
     render(<GroupMonthlyChartPage />);
 
     expect(
-      screen.getByText("Nenhuma movimentação dividida ainda")
+      screen.getByText("Nenhum gasto dividido ainda")
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Adicione movimentações em Viagem para acompanhar a evolução mensal."
+        "Adicione gastos em Viagem para acompanhar a evolução mensal."
       )
     ).toBeInTheDocument();
   });
@@ -216,5 +290,84 @@ describe("GroupMonthlyChartPage", () => {
     fireEvent.click(screen.getByLabelText("Voltar"));
 
     expect(pushMock).toHaveBeenCalledWith("/dividir-gastos/group-1/gastos");
+  });
+
+  it("shows ganhos empty state copy when only expenses exist", () => {
+    render(<GroupMonthlyChartPage />);
+
+    fireEvent.click(screen.getByText("Tab receitas"));
+
+    expect(
+      screen.getByText("Nenhuma receita dividida ainda")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Adicione receitas em Viagem para acompanhar a evolução mensal."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("uses separated expense totals when summary includes mixed net values", () => {
+    mockSummaryState.summary = {
+      monthlyTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 0 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 750 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      userShareMonthlyTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 0 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 428.21 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      monthlyExpenseTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 0 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 1000 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      monthlyGainTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 0 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 250 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      userShareMonthlyExpenseTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 0 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 500 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      userShareMonthlyGainTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 0 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 71.79 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+    };
+
+    render(<GroupMonthlyChartPage />);
+
+    expect(monthlyAnalysisSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: "expenses",
+        expenses: expect.arrayContaining([
+          expect.objectContaining({ label: "fev", total: 1000 }),
+        ]),
+      })
+    );
   });
 });

@@ -11,22 +11,116 @@ import { MonthlyAnalysis } from "@/components/monthly-analysis";
 import { EmptyState } from "@/components/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTransactionSplitsSummary } from "@/hooks/use-transaction-splits-summary";
 import { useGroup } from "@/hooks/use-group";
 import type { TransactionSplitsSummaryData } from "@/lib/api";
 import { formatCurrency, getLastMonthWithData } from "@/lib/utils";
 
-export function getSelectedShareMetrics(params: {
-  chartData: Array<{ date: string; total: number }>;
-  selectedMonth: number;
+type SplitChartView = "expenses" | "gains" | "result";
+
+const SPLIT_CHART_VIEW_LABELS: Record<SplitChartView, string> = {
+  expenses: "Gastos",
+  gains: "Receitas",
+  result: "Saldo",
+};
+
+const SPLIT_CHART_VIEW_ORDER: SplitChartView[] = ["expenses", "gains", "result"];
+
+function getSeriesByView(params: {
   summary: TransactionSplitsSummaryData | null | undefined;
+  view: SplitChartView;
+  kind: "group" | "user";
 }) {
-  const { chartData, selectedMonth, summary } = params;
+  const { summary, view, kind } = params;
+  if (!summary) {
+    return [];
+  }
+
+  const resultSeries =
+    kind === "group" ? summary.monthlyTotals : summary.userShareMonthlyTotals;
+
+  if (view === "result") {
+    return resultSeries.map(item => ({
+      date: item.month,
+      label: item.label,
+      total: item.total * -1,
+    }));
+  }
+
+  if (view === "expenses") {
+    const source =
+      kind === "group"
+        ? summary.monthlyExpenseTotals
+        : summary.userShareMonthlyExpenseTotals;
+
+    if (source && source.length > 0) {
+      return source.map(item => ({
+        date: item.month,
+        label: item.label,
+        total: item.total,
+      }));
+    }
+
+    return resultSeries.map(item => ({
+      date: item.month,
+      label: item.label,
+      total: Math.max(item.total, 0),
+    }));
+  }
+
+  const source =
+    kind === "group" ? summary.monthlyGainTotals : summary.userShareMonthlyGainTotals;
+
+  if (source && source.length > 0) {
+    return source.map(item => ({
+      date: item.month,
+      label: item.label,
+      total: item.total,
+    }));
+  }
+
+  return resultSeries.map(item => ({
+    date: item.month,
+    label: item.label,
+    total: Math.abs(Math.min(item.total, 0)),
+  }));
+}
+
+function getEmptyStateCopy(params: { view: SplitChartView; groupName?: string }) {
+  const { view, groupName } = params;
+  const groupLabel = groupName || "seu grupo";
+
+  if (view === "gains") {
+    return {
+      titleText: "Nenhuma receita dividida ainda",
+      bodyText: `Adicione receitas em ${groupLabel} para acompanhar a evolução mensal.`,
+    };
+  }
+
+  if (view === "result") {
+    return {
+      titleText: "Nenhum saldo disponível ainda",
+      bodyText: `Adicione gastos e receitas em ${groupLabel} para acompanhar o saldo mensal.`,
+    };
+  }
+
+  return {
+    titleText: "Nenhum gasto dividido ainda",
+    bodyText: `Adicione gastos em ${groupLabel} para acompanhar a evolução mensal.`,
+  };
+}
+
+function getSelectedShareMetrics(params: {
+  chartData: Array<{ date: string; total: number }>;
+  userShareChartData: Array<{ date: string; total: number }>;
+  selectedMonth: number;
+}) {
+  const { chartData, userShareChartData, selectedMonth } = params;
   const selectedMonthKey = chartData[selectedMonth]?.date;
   const selectedTotal = chartData[selectedMonth]?.total ?? 0;
   const selectedUserShare =
-    summary?.userShareMonthlyTotals.find(item => item.month === selectedMonthKey)
-      ?.total ?? 0;
+    userShareChartData.find(item => item.date === selectedMonthKey)?.total ?? 0;
   const selectedSharePercent =
     selectedTotal > 0
       ? Math.round((selectedUserShare / selectedTotal) * 100)
@@ -58,24 +152,15 @@ function GroupMonthlyChartPage() {
     error: groupError,
     refetch: refetchGroup,
   } = useGroup(groupId);
+  const [selectedView, setSelectedView] = useState<SplitChartView>("expenses");
 
   const chartData = useMemo(
-    () =>
-      summary?.monthlyTotals.map(item => ({
-        date: item.month,
-        label: item.label,
-        total: item.total,
-      })) ?? [],
-    [summary]
+    () => getSeriesByView({ summary, view: selectedView, kind: "group" }),
+    [selectedView, summary]
   );
   const userShareChartData = useMemo(
-    () =>
-      summary?.userShareMonthlyTotals.map(item => ({
-        date: item.month,
-        label: item.label,
-        total: item.total,
-      })) ?? [],
-    [summary]
+    () => getSeriesByView({ summary, view: selectedView, kind: "user" }),
+    [selectedView, summary]
   );
 
   const initialMonthIndex = chartData.length
@@ -96,21 +181,30 @@ function GroupMonthlyChartPage() {
       level: "error",
       extra: {
         groupId,
+        selectedView,
         errorMessage:
           summaryError instanceof Error
             ? summaryError.message
             : String(summaryError),
       },
     });
-  }, [groupId, summaryError]);
+  }, [groupId, selectedView, summaryError]);
 
   const { selectedUserShare, selectedSharePercent } = getSelectedShareMetrics({
     chartData,
+    userShareChartData,
     selectedMonth,
-    summary,
   });
-  const hasChartData = chartData.some(item => item.total > 0);
+  const hasChartData =
+    selectedView === "result"
+      ? chartData.some(item => item.total !== 0)
+      : chartData.some(item => item.total > 0);
   const hasLoadError = Boolean(summaryError || groupError);
+  const shouldShowUserShareCard = selectedView !== "result";
+  const emptyStateCopy = getEmptyStateCopy({
+    view: selectedView,
+    groupName: group?.name,
+  });
 
   return (
     <Layout>
@@ -129,6 +223,34 @@ function GroupMonthlyChartPage() {
         </div>
 
         <div className="flex flex-col gap-6">
+          <Tabs
+            value={selectedView}
+            onValueChange={newValue => {
+              if (SPLIT_CHART_VIEW_ORDER.includes(newValue as SplitChartView)) {
+                setSelectedView(newValue as SplitChartView);
+              } else {
+                console.warn(
+                  "[GroupMonthlyChartPage] Invalid split chart view",
+                  newValue
+                );
+              }
+            }}
+            className="w-full"
+            aria-label="Filtro de visualização do gráfico mensal"
+          >
+            <TabsList className="w-full">
+              {SPLIT_CHART_VIEW_ORDER.map(view => (
+                <TabsTrigger
+                  key={view}
+                  value={view}
+                  className="flex-1 text-xs sm:text-sm"
+                >
+                  {SPLIT_CHART_VIEW_LABELS[view]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+
           {isLoadingSummary || isLoadingGroup ? (
             <div className="space-y-6">
               <Skeleton className="h-[280px] w-full rounded-3xl" />
@@ -155,8 +277,8 @@ function GroupMonthlyChartPage() {
           !hasChartData ? (
             <EmptyState
               icon={<BarChart3 className="h-6 w-6 text-muted-foreground" />}
-              titleText="Nenhuma movimentação dividida ainda"
-              bodyText={`Adicione movimentações em ${group?.name || "seu grupo"} para acompanhar a evolução mensal.`}
+              titleText={emptyStateCopy.titleText}
+              bodyText={emptyStateCopy.bodyText}
             />
           ) : null}
 
@@ -167,27 +289,32 @@ function GroupMonthlyChartPage() {
             <>
               <MonthlyAnalysis
                 expenses={chartData}
-                overlayExpenses={userShareChartData}
+                overlayExpenses={
+                  shouldShowUserShareCard ? userShareChartData : undefined
+                }
+                type={selectedView}
                 selectedMonth={selectedMonth}
                 onMonthSelect={monthIndex => setSelectedMonth(monthIndex)}
                 footerClassName="pb-4"
               />
 
-              <Card className="rounded-[20px] border-border bg-white shadow-none">
-                <CardContent className="flex items-center justify-between gap-5 px-6 py-[1.375rem]">
-                  <div className="flex flex-col justify-center text-left">
-                    <p className="text-base font-semibold tracking-[-0.02em] text-foreground">
-                      Sua parte
+              {shouldShowUserShareCard ? (
+                <Card className="rounded-[20px] border-border bg-white shadow-none">
+                  <CardContent className="flex items-center justify-between gap-5 px-6 py-[1.375rem]">
+                    <div className="flex flex-col justify-center text-left">
+                      <p className="text-base font-semibold tracking-[-0.02em] text-foreground">
+                        Sua parte
+                      </p>
+                      <p className="mt-1 text-sm text-muted-foreground leading-none">
+                        {selectedSharePercent}% do total
+                      </p>
+                    </div>
+                    <p className="self-center text-[1.4rem] font-semibold leading-none tracking-[-0.03em] text-primary">
+                      {formatCurrency(selectedUserShare)}
                     </p>
-                    <p className="mt-1 text-sm text-muted-foreground leading-none">
-                      {selectedSharePercent}% do total
-                    </p>
-                  </div>
-                  <p className="self-center text-[1.4rem] font-semibold leading-none tracking-[-0.03em] text-primary">
-                    {formatCurrency(selectedUserShare)}
-                  </p>
-                </CardContent>
-              </Card>
+                  </CardContent>
+                </Card>
+              ) : null}
             </>
           ) : null}
         </div>

@@ -711,6 +711,18 @@ export interface TransactionSplitsSummaryData {
     label: string;
     total: number;
   }>;
+  monthlyExpenseTotals?: Array<{ month: string; label: string; total: number }>;
+  monthlyGainTotals?: Array<{ month: string; label: string; total: number }>;
+  userShareMonthlyExpenseTotals?: Array<{
+    month: string;
+    label: string;
+    total: number;
+  }>;
+  userShareMonthlyGainTotals?: Array<{
+    month: string;
+    label: string;
+    total: number;
+  }>;
 }
 
 interface TransactionSplitsSummaryResponse {

@@ -80,6 +80,7 @@ export async function GET(request: NextRequest) {
             unifiedTransaction: {
               select: {
                 transactionDateTime: true,
+                creditDebitType: true,
               },
             },
             participants: {
@@ -97,6 +98,7 @@ export async function GET(request: NextRequest) {
           id: split.id,
           unifiedTransactionId: split.unifiedTransactionId,
           transactionDateTime: split.unifiedTransaction.transactionDateTime,
+          creditDebitType: split.unifiedTransaction.creditDebitType,
           participants: split.participants,
         })),
         currentUserId: user.id,

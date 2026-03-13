@@ -4,6 +4,7 @@ type GroupMonthlySummarySplit = {
   id: string;
   unifiedTransactionId: string;
   transactionDateTime: Date | string | null;
+  creditDebitType?: string | null;
   participants: Array<{
     userId: string;
     shareAmountCents: number;
@@ -15,11 +16,27 @@ export interface GroupMonthlySummaryMonth {
   label: string;
   total: number;
   userShare: number;
+  expenseTotal: number;
+  gainTotal: number;
+  userShareExpense: number;
+  userShareGain: number;
 }
 
 export interface GroupMonthlySummaryData {
   monthlyTotals: Array<{ month: string; label: string; total: number }>;
   userShareMonthlyTotals: Array<{
+    month: string;
+    label: string;
+    total: number;
+  }>;
+  monthlyExpenseTotals: Array<{ month: string; label: string; total: number }>;
+  monthlyGainTotals: Array<{ month: string; label: string; total: number }>;
+  userShareMonthlyExpenseTotals: Array<{
+    month: string;
+    label: string;
+    total: number;
+  }>;
+  userShareMonthlyGainTotals: Array<{
     month: string;
     label: string;
     total: number;
@@ -63,6 +80,10 @@ export function buildGroupMonthlySummary(params: {
     {
       totalCents: number;
       userShareCents: number;
+      expenseTotalCents: number;
+      gainTotalCents: number;
+      userShareExpenseCents: number;
+      userShareGainCents: number;
     }
   >();
 
@@ -70,6 +91,10 @@ export function buildGroupMonthlySummary(params: {
     totalsByKey.set(period.key, {
       totalCents: 0,
       userShareCents: 0,
+      expenseTotalCents: 0,
+      gainTotalCents: 0,
+      userShareExpenseCents: 0,
+      userShareGainCents: 0,
     });
   });
 
@@ -106,12 +131,29 @@ export function buildGroupMonthlySummary(params: {
 
     monthTotals.totalCents += splitTotalCents;
     monthTotals.userShareCents += currentUserShareCents;
+
+    const isCreditTransaction =
+      split.creditDebitType === "CREDITO" ||
+      (split.creditDebitType == null && splitTotalCents < 0);
+
+    if (!isCreditTransaction) {
+      monthTotals.expenseTotalCents += splitTotalCents;
+      monthTotals.userShareExpenseCents += Math.max(currentUserShareCents, 0);
+      return;
+    }
+
+    monthTotals.gainTotalCents += Math.abs(splitTotalCents);
+    monthTotals.userShareGainCents += Math.abs(currentUserShareCents);
   });
 
   const monthlyData: GroupMonthlySummaryMonth[] = periods.map(period => {
     const totals = totalsByKey.get(period.key) ?? {
       totalCents: 0,
       userShareCents: 0,
+      expenseTotalCents: 0,
+      gainTotalCents: 0,
+      userShareExpenseCents: 0,
+      userShareGainCents: 0,
     };
 
     return {
@@ -119,6 +161,10 @@ export function buildGroupMonthlySummary(params: {
       label: period.label,
       total: totals.totalCents / 100,
       userShare: totals.userShareCents / 100,
+      expenseTotal: totals.expenseTotalCents / 100,
+      gainTotal: totals.gainTotalCents / 100,
+      userShareExpense: totals.userShareExpenseCents / 100,
+      userShareGain: totals.userShareGainCents / 100,
     };
   });
 
@@ -133,5 +179,29 @@ export function buildGroupMonthlySummary(params: {
       label,
       total: userShare,
     })),
+    monthlyExpenseTotals: monthlyData.map(({ month, label, expenseTotal }) => ({
+      month,
+      label,
+      total: expenseTotal,
+    })),
+    monthlyGainTotals: monthlyData.map(({ month, label, gainTotal }) => ({
+      month,
+      label,
+      total: gainTotal,
+    })),
+    userShareMonthlyExpenseTotals: monthlyData.map(
+      ({ month, label, userShareExpense }) => ({
+        month,
+        label,
+        total: userShareExpense,
+      })
+    ),
+    userShareMonthlyGainTotals: monthlyData.map(
+      ({ month, label, userShareGain }) => ({
+        month,
+        label,
+        total: userShareGain,
+      })
+    ),
   };
 }
