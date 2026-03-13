@@ -284,9 +284,7 @@ describe("FinancesView split transaction merging", () => {
     render(<FinancesView hooks={hooks} />);
 
     expect(screen.getByText("Food")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Nenhum gasto dividido")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Nenhum gasto dividido")).not.toBeInTheDocument();
   });
 
   it("shows loading skeleton while combined splits are loading", () => {
