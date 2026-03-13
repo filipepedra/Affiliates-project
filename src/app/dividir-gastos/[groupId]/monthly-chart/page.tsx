@@ -117,7 +117,7 @@ function GroupMonthlyChartPage() {
       <div className="mx-auto flex w-full max-w-xl flex-col pb-16 md:pb-24">
         <div className="mb-12 flex items-center justify-between">
           <TitleHeader
-            titleText="Gráfico gastos"
+            titleText="Gráfico mensal"
             backButtonFunction={() => {
               if (groupId) {
                 router.push(`/dividir-gastos/${groupId}/gastos`);
@@ -155,8 +155,8 @@ function GroupMonthlyChartPage() {
           !hasChartData ? (
             <EmptyState
               icon={<BarChart3 className="h-6 w-6 text-muted-foreground" />}
-              titleText="Nenhum gasto dividido ainda"
-              bodyText={`Adicione gastos em ${group?.name || "seu grupo"} para acompanhar a evolução mensal.`}
+              titleText="Nenhuma movimentação dividida ainda"
+              bodyText={`Adicione movimentações em ${group?.name || "seu grupo"} para acompanhar a evolução mensal.`}
             />
           ) : null}
 

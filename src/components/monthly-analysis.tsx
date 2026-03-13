@@ -323,7 +323,7 @@ export function MonthlyAnalysis({
               ? "Entrada média mensal"
               : isResult
                 ? "Resultado médio mensal"
-                : "Gasto médio mensal"}
+                : "Valor médio mensal"}
           </div>
         </div>
         <div className="flex-col items-end gap-2">
@@ -335,7 +335,7 @@ export function MonthlyAnalysis({
               ? `Entradas ${selectedMonthName.slice(0, 3)}`
               : isResult
                 ? `Resultado ${selectedMonthName.slice(0, 3)}`
-                : `Gastos ${selectedMonthName.slice(0, 3)}`}
+                : `Valor ${selectedMonthName.slice(0, 3)}`}
           </div>
         </div>
       </CardFooter>

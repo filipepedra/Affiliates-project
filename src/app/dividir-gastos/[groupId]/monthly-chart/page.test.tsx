@@ -139,7 +139,7 @@ describe("GroupMonthlyChartPage", () => {
   it("renders the chart route and updates the user share when month selection changes", () => {
     render(<GroupMonthlyChartPage />);
 
-    expect(screen.getByText("Gráfico gastos")).toBeInTheDocument();
+    expect(screen.getByText("Gráfico mensal")).toBeInTheDocument();
     expect(screen.getByText("Monthly chart")).toBeInTheDocument();
     expect(screen.getByText("Sua parte")).toBeInTheDocument();
     expect(screen.getByText("R$ 279,86")).toBeInTheDocument();
@@ -200,10 +200,12 @@ describe("GroupMonthlyChartPage", () => {
 
     render(<GroupMonthlyChartPage />);
 
-    expect(screen.getByText("Nenhum gasto dividido ainda")).toBeInTheDocument();
+    expect(
+      screen.getByText("Nenhuma movimentação dividida ainda")
+    ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Adicione gastos em Viagem para acompanhar a evolução mensal."
+        "Adicione movimentações em Viagem para acompanhar a evolução mensal."
       )
     ).toBeInTheDocument();
   });
