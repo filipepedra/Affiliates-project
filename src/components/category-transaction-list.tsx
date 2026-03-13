@@ -45,7 +45,7 @@ function TransactionItem({ transaction, splitInfo }: TransactionItemProps) {
 
   return (
     <div className="flex items-center justify-between py-4 border-b border-gray-100 hover:bg-gray-50 transition-colors">
-      <div className="flex items-center space-x-3">
+      <div className="flex items-center space-x-3 min-w-0 flex-1">
         <div
           className={`p-2 rounded-full ${
             transaction.creditDebitType === "DEBITO"
@@ -59,8 +59,8 @@ function TransactionItem({ transaction, splitInfo }: TransactionItemProps) {
             <ArrowUp className="h-5 w-5 text-green-500" />
           )}
         </div>
-        <div>
-          <p className="font-medium text-gray-900">
+        <div className="min-w-0">
+          <p className="font-medium text-gray-900 break-words leading-tight">
             {transaction.transactionName}
           </p>
           <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -72,7 +72,7 @@ function TransactionItem({ transaction, splitInfo }: TransactionItemProps) {
         </div>
       </div>
       <div
-        className={`text-right ${
+        className={`text-right shrink-0 pl-3 ${
           transaction.creditDebitType === "DEBITO"
             ? "text-red-500"
             : "text-green-500"
@@ -147,9 +147,10 @@ export function CategoryTransactionList({
   const rowVirtualizer = useVirtualizer({
     count: groupedTransactions.length,
     getScrollElement: () => parentRef.current,
+    measureElement: element => element.getBoundingClientRect().height,
     estimateSize: i => {
       const item = groupedTransactions[i];
-      return item.type === "divider" ? 40 : 72;
+      return item.type === "divider" ? 40 : 104;
     },
     overscan: 5,
   });
@@ -176,7 +177,9 @@ export function CategoryTransactionList({
 
           return (
             <div
-              key={virtualRow.index}
+              key={virtualRow.key}
+              data-index={virtualRow.index}
+              ref={rowVirtualizer.measureElement}
               style={{
                 position: "absolute",
                 top: 0,
