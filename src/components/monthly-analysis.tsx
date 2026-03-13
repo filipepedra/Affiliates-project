@@ -68,6 +68,13 @@ export function getMonthlyAnalysisOverlayFill(isSelected: boolean) {
     : "hsl(var(--muted-foreground) / 0.06)";
 }
 
+export function normalizeMonthlyAnalysisTotal(
+  total: number,
+  type: "expenses" | "gains" | "result"
+) {
+  return type === "gains" ? Math.abs(total) : total;
+}
+
 function getLastXMonthsExpenses(
   expenses: MonthlyAnalysisProps["expenses"],
   months: number
@@ -170,6 +177,8 @@ export function MonthlyAnalysis({
   selectedCategoryColor,
 }: MonthlyAnalysisProps) {
   const [isLargeScreen, setIsLargeScreen] = useState(false);
+  const isGains = type === "gains";
+  const isResult = type === "result";
 
   useEffect(() => {
     const checkScreenSize = () => {
@@ -182,9 +191,15 @@ export function MonthlyAnalysis({
     return () => window.removeEventListener("resize", checkScreenSize);
   }, []);
 
-  const data = getLastXMonthsExpenses(expenses, months);
+  const data = getLastXMonthsExpenses(expenses, months).map(month => ({
+    ...month,
+    total: normalizeMonthlyAnalysisTotal(month.total, type),
+  }));
   const overlayData = overlayExpenses
-    ? getLastXMonthsExpenses(overlayExpenses, months)
+    ? getLastXMonthsExpenses(overlayExpenses, months).map(month => ({
+        ...month,
+        total: normalizeMonthlyAnalysisTotal(month.total, type),
+      }))
     : [];
   const chartData = data.map((month, index) => ({
     ...month,
@@ -200,8 +215,6 @@ export function MonthlyAnalysis({
       : 0;
 
   const chartConfig = getChartConfig(type);
-  const isGains = type === "gains";
-  const isResult = type === "result";
 
   // Handle bar click
   const handleBarClick = (
@@ -218,12 +231,23 @@ export function MonthlyAnalysis({
   const selectedMonthName = data[selectedMonth]?.month || "";
 
   // Use category values if provided
-  const displayAverage =
+  const normalizedCategoryMonthlyAverage =
     categoryMonthlyAverage !== undefined
-      ? categoryMonthlyAverage
+      ? normalizeMonthlyAnalysisTotal(categoryMonthlyAverage, type)
+      : undefined;
+  const normalizedCategoryMonthTotal =
+    categoryMonthTotal !== undefined
+      ? normalizeMonthlyAnalysisTotal(categoryMonthTotal, type)
+      : undefined;
+
+  const displayAverage =
+    normalizedCategoryMonthlyAverage !== undefined
+      ? normalizedCategoryMonthlyAverage
       : averageExpense;
   const displayMonthTotal =
-    categoryMonthTotal !== undefined ? categoryMonthTotal : selectedMonthTotal;
+    normalizedCategoryMonthTotal !== undefined
+      ? normalizedCategoryMonthTotal
+      : selectedMonthTotal;
 
   return (
     <Card className="border-0 shadow-none">
@@ -320,7 +344,7 @@ export function MonthlyAnalysis({
           </div>
           <div className="text-muted-foreground leading-none">
             {isGains
-              ? "Entrada média mensal"
+              ? "Receita média mensal"
               : isResult
                 ? "Resultado médio mensal"
                 : "Valor médio mensal"}
@@ -332,7 +356,7 @@ export function MonthlyAnalysis({
           </div>
           <div className="text-muted-foreground leading-none text-right">
             {isGains
-              ? `Entradas ${selectedMonthName.slice(0, 3)}`
+              ? `Receitas ${selectedMonthName.slice(0, 3)}`
               : isResult
                 ? `Resultado ${selectedMonthName.slice(0, 3)}`
                 : `Valor ${selectedMonthName.slice(0, 3)}`}

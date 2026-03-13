@@ -41,10 +41,35 @@ function getSeriesByView(params: {
     kind === "group" ? summary.monthlyTotals : summary.userShareMonthlyTotals;
 
   if (view === "result") {
+    const expenseSource =
+      kind === "group"
+        ? summary.monthlyExpenseTotals
+        : summary.userShareMonthlyExpenseTotals;
+    const gainSource =
+      kind === "group" ? summary.monthlyGainTotals : summary.userShareMonthlyGainTotals;
+
+    if (
+      expenseSource &&
+      expenseSource.length > 0 &&
+      gainSource &&
+      gainSource.length > 0
+    ) {
+      const expenseByMonth = new Map(
+        expenseSource.map(item => [item.month, item.total])
+      );
+      const gainByMonth = new Map(gainSource.map(item => [item.month, item.total]));
+
+      return resultSeries.map(item => ({
+        date: item.month,
+        label: item.label,
+        total: (gainByMonth.get(item.month) || 0) - (expenseByMonth.get(item.month) || 0),
+      }));
+    }
+
     return resultSeries.map(item => ({
       date: item.month,
       label: item.label,
-      total: item.total * -1,
+      total: item.total,
     }));
   }
 

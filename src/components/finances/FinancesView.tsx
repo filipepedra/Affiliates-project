@@ -70,6 +70,28 @@ type ChartDataItem = {
   total: number;
 };
 
+export function getSignedAmountFromTransaction(transaction: {
+  amount: number | null | undefined;
+  creditDebitType: string | null | undefined;
+}) {
+  const rawAmount = transaction.amount;
+  if (rawAmount === null || rawAmount === undefined) {
+    return 0;
+  }
+
+  const absoluteAmount = Math.abs(rawAmount);
+
+  if (transaction.creditDebitType === "CREDITO") {
+    return absoluteAmount;
+  }
+
+  if (transaction.creditDebitType === "DEBITO") {
+    return -absoluteAmount;
+  }
+
+  return 0;
+}
+
 export interface FinancesViewHooks {
   useAccounts: UseAccountsHook;
   useCreditCards: UseCreditCardsHook;
@@ -365,19 +387,14 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       });
 
       if (periodIndex !== -1) {
-        const amount = transaction.amount;
-        if (amount === null || amount === undefined) {
+        if (transaction.amount === null || transaction.amount === undefined) {
           console.warn(
             "[FinancesView] Transaction with null amount",
             transaction.id
           );
           return;
         }
-        if (transaction.creditDebitType === "CREDITO") {
-          result[periodIndex].total += amount;
-        } else if (transaction.creditDebitType === "DEBITO") {
-          result[periodIndex].total -= amount;
-        }
+        result[periodIndex].total += getSignedAmountFromTransaction(transaction);
       }
     });
 

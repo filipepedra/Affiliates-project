@@ -221,7 +221,7 @@ describe("GroupMonthlyChartPage", () => {
     );
   });
 
-  it("switches to saldo view, hides user-share card and inverts sign", () => {
+  it("switches to saldo view, hides user-share card and computes gains minus expenses", () => {
     mockSummaryState.summary = {
       monthlyTotals: [
         { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
@@ -239,6 +239,38 @@ describe("GroupMonthlyChartPage", () => {
         { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 279.86 },
         { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
       ],
+      monthlyExpenseTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 100 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 620 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      monthlyGainTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 420 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      userShareMonthlyExpenseTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 80 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 279.86 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      userShareMonthlyGainTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 240 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
     };
 
     render(<GroupMonthlyChartPage />);
@@ -253,6 +285,72 @@ describe("GroupMonthlyChartPage", () => {
         expenses: expect.arrayContaining([
           expect.objectContaining({ label: "jan", total: 320 }),
           expect.objectContaining({ label: "fev", total: -620 }),
+        ]),
+      })
+    );
+  });
+
+  it("keeps month positive in saldo when gains are greater than expenses", () => {
+    mockSummaryState.summary = {
+      monthlyTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 1100 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      userShareMonthlyTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 550 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      monthlyExpenseTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 350 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      monthlyGainTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 950 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      userShareMonthlyExpenseTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 175 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+      userShareMonthlyGainTotals: [
+        { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+        { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+        { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+        { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 475 },
+        { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
+        { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+      ],
+    };
+
+    render(<GroupMonthlyChartPage />);
+
+    fireEvent.click(screen.getByText("Tab saldo"));
+
+    expect(monthlyAnalysisSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: "result",
+        expenses: expect.arrayContaining([
+          expect.objectContaining({ label: "jan", total: 600 }),
         ]),
       })
     );

@@ -1,6 +1,7 @@
 import {
   getMonthlyAnalysisBaseFill,
   getMonthlyAnalysisOverlayFill,
+  normalizeMonthlyAnalysisTotal,
 } from "@/components/monthly-analysis";
 
 describe("MonthlyAnalysis fills", () => {
@@ -39,5 +40,17 @@ describe("MonthlyAnalysis fills", () => {
     expect(getMonthlyAnalysisOverlayFill(false)).toBe(
       "hsl(var(--muted-foreground) / 0.06)"
     );
+  });
+});
+
+describe("normalizeMonthlyAnalysisTotal", () => {
+  it("normalizes gains values to positive totals", () => {
+    expect(normalizeMonthlyAnalysisTotal(-250, "gains")).toBe(250);
+    expect(normalizeMonthlyAnalysisTotal(250, "gains")).toBe(250);
+  });
+
+  it("keeps non-gains totals unchanged", () => {
+    expect(normalizeMonthlyAnalysisTotal(-120, "expenses")).toBe(-120);
+    expect(normalizeMonthlyAnalysisTotal(-80, "result")).toBe(-80);
   });
 });
