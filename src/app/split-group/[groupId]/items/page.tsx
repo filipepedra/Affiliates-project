@@ -1336,8 +1336,16 @@ function GroupExpensesPage() {
                                   icon={
                                     <Receipt className="h-6 w-6 text-muted-foreground" />
                                   }
-                                  titleText="Sem transações"
-                                  bodyText="Você não tem nenhuma transação elegível para divisão"
+                                  titleText={
+                                    drawerTransactionType === "DEBITO"
+                                      ? "Sem gastos para dividir"
+                                      : "Sem receitas para dividir"
+                                  }
+                                  bodyText={
+                                    drawerTransactionType === "DEBITO"
+                                      ? "Você não tem gastos elegíveis para divisão neste período."
+                                      : "Você não tem receitas elegíveis para divisão neste período."
+                                  }
                                 />
                               )}
                             {!isLoadingEligible &&
