@@ -51,6 +51,20 @@ describe("parseUnifiedTransactionsQuery", () => {
       expect(result.error.status).toBe(400);
     }
   });
+
+  it("caps limit at 500", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      limit: "999999",
+    });
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.params.limit).toBe(500);
+    }
+  });
 });
 
 describe("fetchUnifiedTransactions with eligibleOnly and days", () => {

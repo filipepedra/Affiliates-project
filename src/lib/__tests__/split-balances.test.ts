@@ -368,4 +368,41 @@ describe("buildSplitBalances", () => {
       debitShareCents - creditShareCents
     );
   });
+
+  it("nets to zero when debit and credit cancel out for the same member pair", () => {
+    const shareCents = 2500;
+    const splits = [
+      makeSplit({
+        id: "12",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", shareCents),
+          makeParticipant("user-2", shareCents),
+        ],
+        totalCents: 5000,
+        creditDebitType: "DEBITO",
+      }),
+      makeSplit({
+        id: "13",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", shareCents),
+          makeParticipant("user-2", shareCents),
+        ],
+        totalCents: 5000,
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOweTotalCents).toBe(0);
+    expect(result.owedToYouTotalCents).toBe(0);
+    expect(result.youOwe).toHaveLength(0);
+    expect(result.owedToYou).toHaveLength(0);
+  });
 });

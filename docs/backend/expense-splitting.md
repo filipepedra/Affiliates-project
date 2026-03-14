@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document describes the backend-only feature that lets users split a unified transaction across members of a group, without modifying the original banking data. It introduces the group model, invitations, and transaction split records used by the API.
+This document describes the expense splitting flow that lets users split a unified transaction across members of a group, without modifying the original banking data. It introduces the group model, invitations, transaction split records used by the API, and the current split-group frontend routes.
 
 ## Core Concepts
 
@@ -115,6 +115,6 @@ A unified transaction is eligible to be split only when:
 
 ## Notes
 
-- This is backend-only; UI work will be built later.
+- The split UI is available at `/split-group` and `/split-group/[groupId]/items`.
 - Percentage shares are stored as basis points to avoid floating-point drift.
 - Amount snapshots (`shareAmountCents`) are calculated at split creation time.

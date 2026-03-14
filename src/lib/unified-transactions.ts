@@ -100,7 +100,7 @@ export function parseUnifiedTransactionsQuery(
     typeof parsedLimit === "number" &&
     Number.isFinite(parsedLimit) &&
     parsedLimit > 0
-      ? parsedLimit
+      ? Math.min(parsedLimit, 500)
       : undefined;
 
   const view = UNIFIED_TRANSACTIONS_VIEWS.includes(

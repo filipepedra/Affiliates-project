@@ -258,6 +258,7 @@ function GroupExpensesPage() {
   );
   const [drawerTransactionType, setDrawerTransactionType] =
     useState<UnifiedTransactionCreditDebitType>("DEBITO");
+  const [creditTabActivated, setCreditTabActivated] = useState(false);
   const debitEligibleQuery = useEligibleUnifiedTransactions(
     TRANSACTION_HISTORY_DAYS,
     "DEBITO",
@@ -266,7 +267,7 @@ function GroupExpensesPage() {
   const creditEligibleQuery = useEligibleUnifiedTransactions(
     TRANSACTION_HISTORY_DAYS,
     "CREDITO",
-    drawerOpen
+    drawerOpen && creditTabActivated
   );
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
   const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
@@ -387,10 +388,20 @@ function GroupExpensesPage() {
       setSelectedIds(new Set());
       setDrawerStep("list");
       setDrawerTransactionType("DEBITO");
+      setCreditTabActivated(false);
       setActiveUserIds(new Set());
       setShareBpsByUserId({});
     }
   }, [drawerOpen]);
+
+  useEffect(() => {
+    if (!drawerOpen) {
+      return;
+    }
+    if (drawerTransactionType === "CREDITO") {
+      setCreditTabActivated(true);
+    }
+  }, [drawerOpen, drawerTransactionType]);
 
   useEffect(() => {
     if (isLoadingGroupSplits) {
@@ -648,9 +659,8 @@ function GroupExpensesPage() {
       [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
     });
 
-    for (let index = 0; index < selected.length; index++) {
-      const unifiedTransactionId = selected[index];
-      try {
+    const splitCreationResults = await Promise.allSettled(
+      selected.map((unifiedTransactionId, index) => {
         Sentry.addBreadcrumb({
           category: "expense_splitting",
           message: "Creating split for selected transaction",
@@ -660,63 +670,68 @@ function GroupExpensesPage() {
             remaining_count: selected.length - index,
           },
         });
-
-        await createSplit({
+        return createSplit({
           unifiedTransactionId,
           groupId,
           participants,
         });
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Erro desconhecido";
-        const errorKind = classifyErrorKind({
-          code: (error as { code?: string }).code,
-          message,
-        });
+      })
+    );
+    const firstErrorResult = splitCreationResults.find(
+      result => result.status === "rejected"
+    );
 
-        trackEvent(EXPENSE_SPLITTING_EVENTS.createFailed, {
-          [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
-          [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
-        });
-        posthog?.capture(EXPENSE_SPLITTING_EVENTS.createFailed, {
-          [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
-          [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
-        });
+    if (firstErrorResult?.status === "rejected") {
+      const error = firstErrorResult.reason;
+      const message =
+        error instanceof Error ? error.message : "Erro desconhecido";
+      const errorKind = classifyErrorKind({
+        code: (error as { code?: string }).code,
+        message,
+      });
 
-        if (errorKind === "unknown") {
-          // Add non-PII context for debugging
-          Sentry.addBreadcrumb({
-            category: "expense_splitting",
-            message: "Split creation failed with unknown error",
-            level: "error",
-            data: {
+      trackEvent(EXPENSE_SPLITTING_EVENTS.createFailed, {
+        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+        [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
+      });
+      posthog?.capture(EXPENSE_SPLITTING_EVENTS.createFailed, {
+        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+        [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
+      });
+
+      if (errorKind === "unknown") {
+        // Add non-PII context for debugging
+        Sentry.addBreadcrumb({
+          category: "expense_splitting",
+          message: "Split creation failed with unknown error",
+          level: "error",
+          data: {
+            selected_count: selected.length,
+            existing_splits_count: groupSplits.length,
+          },
+        });
+        hashString(groupId).then(hashedGroupId => {
+          Sentry.captureException(error, {
+            tags: {
+              action: "create_split",
+              group_id_hash: hashedGroupId,
+            },
+            extra: {
               selected_count: selected.length,
+              total_eligible_transactions: eligibleTransactions.length,
               existing_splits_count: groupSplits.length,
+              group_member_count: activeMembers.length,
             },
           });
-          hashString(groupId).then(hashedGroupId => {
-            Sentry.captureException(error, {
-              tags: {
-                action: "create_split",
-                group_id_hash: hashedGroupId,
-              },
-              extra: {
-                selected_count: selected.length,
-                total_eligible_transactions: eligibleTransactions.length,
-                existing_splits_count: groupSplits.length,
-                group_member_count: activeMembers.length,
-              },
-            });
-          });
-        }
-
-        toast({
-          title: "Não foi possível dividir",
-          description: message,
-          variant: "destructive",
         });
-        return;
       }
+
+      toast({
+        title: "Não foi possível dividir",
+        description: message,
+        variant: "destructive",
+      });
+      return;
     }
 
     trackEvent(EXPENSE_SPLITTING_EVENTS.createSuccess, {

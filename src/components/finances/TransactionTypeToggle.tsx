@@ -5,10 +5,10 @@ import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactio
 
 export type TransactionTypeToggleValue = UnifiedTransactionCreditDebitType;
 
-interface TransactionTypeToggleProps {
+type TransactionTypeToggleProps = {
   value: TransactionTypeToggleValue;
   onChange: (value: TransactionTypeToggleValue) => void;
-}
+};
 
 const TAB_ITEMS: Array<{
   label: string;

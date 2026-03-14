@@ -497,6 +497,52 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText(/R\$\s?54,80/)).toBeInTheDocument();
   });
 
+  it("shows debit label direction when a CREDITO split is paid by current user", () => {
+    mockSplits = [
+      {
+        id: "split-credit-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-credit-1",
+        createdByUserId: "user-1",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [
+          {
+            id: "participant-credit-1",
+            userId: "user-1",
+            shareBps: 5000,
+            shareAmountCents: 3000,
+            user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+          },
+          {
+            id: "participant-credit-2",
+            userId: "user-2",
+            shareBps: 5000,
+            shareAmountCents: 3000,
+            user: { id: "user-2", name: "Member", email: "member@test.com" },
+          },
+        ],
+        unifiedTransaction: {
+          id: "tx-credit-1",
+          userId: "user-1",
+          transactionName: "Cashback",
+          amount: 60,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date().toISOString(),
+          creditDebitType: "CREDITO",
+        },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.getByText("Você está devendo")).toBeInTheDocument();
+    expect(screen.queryByText("Está devendo você")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/R\$\s?30,00/).length).toBeGreaterThan(0);
+  });
+
   it("renders avatar image and fallbacks based on member data", () => {
     mockGroupMembers = [
       {
