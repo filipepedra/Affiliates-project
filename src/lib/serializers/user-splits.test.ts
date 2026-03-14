@@ -1,4 +1,7 @@
-import { transformDbSplits, type DbUserSplit } from "@/lib/serializers/user-splits";
+import {
+  transformDbSplits,
+  type DbUserSplit,
+} from "@/lib/serializers/user-splits";
 
 function makeSplit(
   creditDebitType: string,
