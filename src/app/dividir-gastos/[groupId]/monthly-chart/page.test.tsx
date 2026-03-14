@@ -72,7 +72,7 @@ jest.mock("@/components/monthly-analysis", () => ({
   }: {
     expenses: Array<{ label: string; total: number }>;
     overlayExpenses?: Array<{ label: string; total: number }>;
-    type?: "expenses" | "gains" | "result";
+    type?: "expenses";
     selectedMonth: number;
     onMonthSelect?: (
       monthIndex: number,
@@ -119,22 +119,6 @@ describe("GroupMonthlyChartPage", () => {
           { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 180 },
           { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
           { month: "2026-01-01T00:00:00.000Z", label: "jan", total: -160 },
-          { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 279.86 },
-          { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
-        ],
-        monthlyGainTotals: [
-          { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
-          { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 480 },
-          { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
-          { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 320 },
-          { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 620 },
-          { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
-        ],
-        userShareMonthlyGainTotals: [
-          { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
-          { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 180 },
-          { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
-          { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 160 },
           { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 279.86 },
           { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
         ],

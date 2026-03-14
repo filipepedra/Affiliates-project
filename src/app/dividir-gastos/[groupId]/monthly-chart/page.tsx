@@ -16,77 +16,21 @@ import { useGroup } from "@/hooks/use-group";
 import type { TransactionSplitsSummaryData } from "@/lib/api";
 import { formatCurrency, getLastMonthWithData } from "@/lib/utils";
 
-type SplitChartView = "expenses" | "gains" | "result";
-
-function getSeriesByView(params: {
+function getExpenseSeries(params: {
   summary: TransactionSplitsSummaryData | null | undefined;
-  view: SplitChartView;
   kind: "group" | "user";
 }) {
-  const { summary, view, kind } = params;
+  const { summary, kind } = params;
   if (!summary) {
     return [];
   }
 
   const resultSeries =
     kind === "group" ? summary.monthlyTotals : summary.userShareMonthlyTotals;
-
-  if (view === "result") {
-    const expenseSource =
-      kind === "group"
-        ? summary.monthlyExpenseTotals
-        : summary.userShareMonthlyExpenseTotals;
-    const gainSource =
-      kind === "group" ? summary.monthlyGainTotals : summary.userShareMonthlyGainTotals;
-
-    if (
-      expenseSource &&
-      expenseSource.length > 0 &&
-      gainSource &&
-      gainSource.length > 0
-    ) {
-      const expenseByMonth = new Map(
-        expenseSource.map(item => [item.month, item.total])
-      );
-      const gainByMonth = new Map(gainSource.map(item => [item.month, item.total]));
-
-      return resultSeries.map(item => ({
-        date: item.month,
-        label: item.label,
-        total: (gainByMonth.get(item.month) || 0) - (expenseByMonth.get(item.month) || 0),
-      }));
-    }
-
-    return resultSeries.map(item => ({
-      date: item.month,
-      label: item.label,
-      total: item.total,
-    }));
-  }
-
-  if (view === "expenses") {
-    const source =
-      kind === "group"
-        ? summary.monthlyExpenseTotals
-        : summary.userShareMonthlyExpenseTotals;
-
-    if (source && source.length > 0) {
-      return source.map(item => ({
-        date: item.month,
-        label: item.label,
-        total: item.total,
-      }));
-    }
-
-    return resultSeries.map(item => ({
-      date: item.month,
-      label: item.label,
-      total: Math.max(item.total, 0),
-    }));
-  }
-
   const source =
-    kind === "group" ? summary.monthlyGainTotals : summary.userShareMonthlyGainTotals;
+    kind === "group"
+      ? summary.monthlyExpenseTotals
+      : summary.userShareMonthlyExpenseTotals;
 
   if (source && source.length > 0) {
     return source.map(item => ({
@@ -99,32 +43,8 @@ function getSeriesByView(params: {
   return resultSeries.map(item => ({
     date: item.month,
     label: item.label,
-    total: Math.abs(Math.min(item.total, 0)),
+    total: Math.max(item.total, 0),
   }));
-}
-
-function getEmptyStateCopy(params: { view: SplitChartView; groupName?: string }) {
-  const { view, groupName } = params;
-  const groupLabel = groupName || "seu grupo";
-
-  if (view === "gains") {
-    return {
-      titleText: "Nenhuma receita dividida ainda",
-      bodyText: `Adicione receitas em ${groupLabel} para acompanhar a evolução mensal.`,
-    };
-  }
-
-  if (view === "result") {
-    return {
-      titleText: "Nenhum saldo disponível ainda",
-      bodyText: `Adicione gastos e receitas em ${groupLabel} para acompanhar o saldo mensal.`,
-    };
-  }
-
-  return {
-    titleText: "Nenhum gasto dividido ainda",
-    bodyText: `Adicione gastos em ${groupLabel} para acompanhar a evolução mensal.`,
-  };
 }
 
 function getSelectedShareMetrics(params: {
@@ -169,15 +89,13 @@ function GroupMonthlyChartPage() {
     refetch: refetchGroup,
   } = useGroup(groupId);
 
-  const selectedView: SplitChartView = "expenses";
-
   const chartData = useMemo(
-    () => getSeriesByView({ summary, view: selectedView, kind: "group" }),
-    [selectedView, summary]
+    () => getExpenseSeries({ summary, kind: "group" }),
+    [summary]
   );
   const userShareChartData = useMemo(
-    () => getSeriesByView({ summary, view: selectedView, kind: "user" }),
-    [selectedView, summary]
+    () => getExpenseSeries({ summary, kind: "user" }),
+    [summary]
   );
 
   const initialMonthIndex = chartData.length
@@ -198,14 +116,13 @@ function GroupMonthlyChartPage() {
       level: "error",
       extra: {
         groupId,
-        selectedView,
         errorMessage:
           summaryError instanceof Error
             ? summaryError.message
             : String(summaryError),
       },
     });
-  }, [groupId, selectedView, summaryError]);
+  }, [groupId, summaryError]);
 
   const { selectedUserShare, selectedSharePercent } = getSelectedShareMetrics({
     chartData,
@@ -214,10 +131,10 @@ function GroupMonthlyChartPage() {
   });
   const hasChartData = chartData.some(item => item.total > 0);
   const hasLoadError = Boolean(summaryError || groupError);
-  const emptyStateCopy = getEmptyStateCopy({
-    view: selectedView,
-    groupName: group?.name,
-  });
+  const emptyStateCopy = {
+    titleText: "Nenhum gasto dividido ainda",
+    bodyText: `Adicione gastos em ${group?.name || "seu grupo"} para acompanhar a evolução mensal.`,
+  };
 
   return (
     <Layout>
@@ -275,7 +192,7 @@ function GroupMonthlyChartPage() {
               <MonthlyAnalysis
                 expenses={chartData}
                 overlayExpenses={userShareChartData}
-                type={selectedView}
+                type="expenses"
                 selectedMonth={selectedMonth}
                 onMonthSelect={monthIndex => setSelectedMonth(monthIndex)}
                 footerClassName="pb-4"
