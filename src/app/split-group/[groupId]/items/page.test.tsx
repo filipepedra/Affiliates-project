@@ -262,7 +262,7 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("Compra no mercado")).toBeInTheDocument();
     expect(screen.queryByText("Salário")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Entradas" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Receitas" }));
 
     await waitFor(() =>
       expect(screen.getByText("Salário")).toBeInTheDocument()
@@ -276,7 +276,7 @@ describe("GroupExpensesPage drawer flow", () => {
     render(<GroupExpensesPage />);
 
     fireEvent.click(screen.getByText("+ Adicionar item"));
-    fireEvent.click(screen.getByRole("tab", { name: "Entradas" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Receitas" }));
 
     await waitFor(() =>
       expect(screen.getByText("Salário")).toBeInTheDocument()

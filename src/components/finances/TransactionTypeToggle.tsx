@@ -15,7 +15,7 @@ const TAB_ITEMS: Array<{
   value: TransactionTypeToggleValue;
 }> = [
   { label: "Gastos", value: "DEBITO" },
-  { label: "Entradas", value: "CREDITO" },
+  { label: "Receitas", value: "CREDITO" },
 ];
 
 export function TransactionTypeToggle({
