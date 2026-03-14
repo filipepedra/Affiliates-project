@@ -30,12 +30,10 @@ function getTransactionDate(transaction: CategoryTransaction) {
 
 function TransactionItem({ transaction, splitInfo }: TransactionItemProps) {
   const date = getTransactionDate(transaction);
-  const { mode } = useSplitMode();
 
   const displayAmount = getDisplayAmount(
     Math.round(transaction.amount * 100),
-    splitInfo,
-    mode
+    splitInfo
   );
 
   const formattedAmount = formatCurrency(displayAmount.primary / 100);
