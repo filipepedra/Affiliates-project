@@ -11,21 +11,12 @@ import { MonthlyAnalysis } from "@/components/monthly-analysis";
 import { EmptyState } from "@/components/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTransactionSplitsSummary } from "@/hooks/use-transaction-splits-summary";
 import { useGroup } from "@/hooks/use-group";
 import type { TransactionSplitsSummaryData } from "@/lib/api";
 import { formatCurrency, getLastMonthWithData } from "@/lib/utils";
 
 type SplitChartView = "expenses" | "gains" | "result";
-
-const SPLIT_CHART_VIEW_LABELS: Record<SplitChartView, string> = {
-  expenses: "Gastos",
-  gains: "Receitas",
-  result: "Saldo",
-};
-
-const SPLIT_CHART_VIEW_ORDER: SplitChartView[] = ["expenses", "gains", "result"];
 
 function getSeriesByView(params: {
   summary: TransactionSplitsSummaryData | null | undefined;
@@ -177,7 +168,8 @@ function GroupMonthlyChartPage() {
     error: groupError,
     refetch: refetchGroup,
   } = useGroup(groupId);
-  const [selectedView, setSelectedView] = useState<SplitChartView>("expenses");
+
+  const selectedView: SplitChartView = "gains";
 
   const chartData = useMemo(
     () => getSeriesByView({ summary, view: selectedView, kind: "group" }),
@@ -220,12 +212,8 @@ function GroupMonthlyChartPage() {
     userShareChartData,
     selectedMonth,
   });
-  const hasChartData =
-    selectedView === "result"
-      ? chartData.some(item => item.total !== 0)
-      : chartData.some(item => item.total > 0);
+  const hasChartData = chartData.some(item => item.total > 0);
   const hasLoadError = Boolean(summaryError || groupError);
-  const shouldShowUserShareCard = selectedView !== "result";
   const emptyStateCopy = getEmptyStateCopy({
     view: selectedView,
     groupName: group?.name,
@@ -248,34 +236,6 @@ function GroupMonthlyChartPage() {
         </div>
 
         <div className="flex flex-col gap-6">
-          <Tabs
-            value={selectedView}
-            onValueChange={newValue => {
-              if (SPLIT_CHART_VIEW_ORDER.includes(newValue as SplitChartView)) {
-                setSelectedView(newValue as SplitChartView);
-              } else {
-                console.warn(
-                  "[GroupMonthlyChartPage] Invalid split chart view",
-                  newValue
-                );
-              }
-            }}
-            className="mb-2 w-full"
-            aria-label="Filtro de visualização do gráfico mensal"
-          >
-            <TabsList className="w-full">
-              {SPLIT_CHART_VIEW_ORDER.map(view => (
-                <TabsTrigger
-                  key={view}
-                  value={view}
-                  className="flex-1 text-xs sm:text-sm"
-                >
-                  {SPLIT_CHART_VIEW_LABELS[view]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-
           {isLoadingSummary || isLoadingGroup ? (
             <div className="space-y-6">
               <Skeleton className="h-[280px] w-full rounded-3xl" />
@@ -314,32 +274,28 @@ function GroupMonthlyChartPage() {
             <>
               <MonthlyAnalysis
                 expenses={chartData}
-                overlayExpenses={
-                  shouldShowUserShareCard ? userShareChartData : undefined
-                }
+                overlayExpenses={userShareChartData}
                 type={selectedView}
                 selectedMonth={selectedMonth}
                 onMonthSelect={monthIndex => setSelectedMonth(monthIndex)}
                 footerClassName="pb-4"
               />
 
-              {shouldShowUserShareCard ? (
-                <Card className="rounded-[20px] border-border bg-white shadow-none">
-                  <CardContent className="flex items-center justify-between gap-5 px-6 py-[1.375rem]">
-                    <div className="flex flex-col justify-center text-left">
-                      <p className="text-base font-semibold tracking-[-0.02em] text-foreground">
-                        Sua parte
-                      </p>
-                      <p className="mt-1 text-sm text-muted-foreground leading-none">
-                        {selectedSharePercent}% do total
-                      </p>
-                    </div>
-                    <p className="self-center text-[1.4rem] font-semibold leading-none tracking-[-0.03em] text-primary">
-                      {formatCurrency(selectedUserShare)}
+              <Card className="rounded-[20px] border-border bg-white shadow-none">
+                <CardContent className="flex items-center justify-between gap-5 px-6 py-[1.375rem]">
+                  <div className="flex flex-col justify-center text-left">
+                    <p className="text-base font-semibold tracking-[-0.02em] text-foreground">
+                      Sua parte
                     </p>
-                  </CardContent>
-                </Card>
-              ) : null}
+                    <p className="mt-1 text-sm text-muted-foreground leading-none">
+                      {selectedSharePercent}% do total
+                    </p>
+                  </div>
+                  <p className="self-center text-[1.4rem] font-semibold leading-none tracking-[-0.03em] text-primary">
+                    {formatCurrency(selectedUserShare)}
+                  </p>
+                </CardContent>
+              </Card>
             </>
           ) : null}
         </div>
