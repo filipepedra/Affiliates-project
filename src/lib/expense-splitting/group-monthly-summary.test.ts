@@ -45,15 +45,23 @@ describe("buildGroupMonthlySummary", () => {
       monthStartDay,
     });
 
-    expect(getTotalAtMonth(summary, "monthlyTotals", targetMonth.start.toISOString())).toBe(
-      120
-    );
     expect(
-      getTotalAtMonth(summary, "monthlyExpenseTotals", targetMonth.start.toISOString())
+      getTotalAtMonth(summary, "monthlyTotals", targetMonth.start.toISOString())
     ).toBe(120);
-    expect(getTotalAtMonth(summary, "monthlyGainTotals", targetMonth.start.toISOString())).toBe(
-      0
-    );
+    expect(
+      getTotalAtMonth(
+        summary,
+        "monthlyExpenseTotals",
+        targetMonth.start.toISOString()
+      )
+    ).toBe(120);
+    expect(
+      getTotalAtMonth(
+        summary,
+        "monthlyGainTotals",
+        targetMonth.start.toISOString()
+      )
+    ).toBe(0);
   });
 
   it("accumulates CREDITO split totals in gain series", () => {
@@ -74,14 +82,22 @@ describe("buildGroupMonthlySummary", () => {
       monthStartDay,
     });
 
-    expect(getTotalAtMonth(summary, "monthlyTotals", targetMonth.start.toISOString())).toBe(
-      80
-    );
-    expect(getTotalAtMonth(summary, "monthlyGainTotals", targetMonth.start.toISOString())).toBe(
-      80
-    );
     expect(
-      getTotalAtMonth(summary, "userShareMonthlyGainTotals", targetMonth.start.toISOString())
+      getTotalAtMonth(summary, "monthlyTotals", targetMonth.start.toISOString())
+    ).toBe(80);
+    expect(
+      getTotalAtMonth(
+        summary,
+        "monthlyGainTotals",
+        targetMonth.start.toISOString()
+      )
+    ).toBe(80);
+    expect(
+      getTotalAtMonth(
+        summary,
+        "userShareMonthlyGainTotals",
+        targetMonth.start.toISOString()
+      )
     ).toBe(30);
   });
 
@@ -151,7 +167,11 @@ describe("buildGroupMonthlySummary", () => {
     });
 
     expect(
-      getTotalAtMonth(summary, "userShareMonthlyTotals", targetMonth.start.toISOString())
+      getTotalAtMonth(
+        summary,
+        "userShareMonthlyTotals",
+        targetMonth.start.toISOString()
+      )
     ).toBe(0);
     expect(
       getTotalAtMonth(

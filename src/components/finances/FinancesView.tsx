@@ -398,7 +398,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           );
           return;
         }
-        result[periodIndex].total += getSignedAmountFromTransaction(transaction);
+        result[periodIndex].total +=
+          getSignedAmountFromTransaction(transaction);
       }
     });
 

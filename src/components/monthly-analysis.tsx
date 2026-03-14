@@ -156,10 +156,16 @@ function OverlayBarShape({
 
   return (
     <>
-      <rect x={x} y={y} width={width} height={height} rx={8} ry={8} fill={fill} />
-      {overlayHeight > 0 ? (
-        <path d={overlayPath} fill={overlayFill} />
-      ) : null}
+      <rect
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        rx={8}
+        ry={8}
+        fill={fill}
+      />
+      {overlayHeight > 0 ? <path d={overlayPath} fill={overlayFill} /> : null}
     </>
   );
 }
@@ -267,7 +273,9 @@ export function MonthlyAnalysis({
                 content={({ active, payload }) => {
                   if (!active || !payload || payload.length === 0) return null;
 
-                  const totalData = payload.find(item => item.dataKey === "total");
+                  const totalData = payload.find(
+                    item => item.dataKey === "total"
+                  );
                   const overlayValue =
                     typeof totalData?.payload?.overlayTotal === "number"
                       ? totalData.payload.overlayTotal

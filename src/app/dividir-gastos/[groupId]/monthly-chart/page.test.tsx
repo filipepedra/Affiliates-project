@@ -202,9 +202,7 @@ describe("GroupMonthlyChartPage", () => {
 
     render(<GroupMonthlyChartPage />);
 
-    expect(
-      screen.getByText("Nenhum gasto dividido ainda")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Nenhum gasto dividido ainda")).toBeInTheDocument();
     expect(
       screen.getByText(
         "Adicione gastos em Viagem para acompanhar a evolução mensal."

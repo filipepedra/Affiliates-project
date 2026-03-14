@@ -681,14 +681,18 @@ describeIfDb("POST /api/transaction-splits", () => {
     expect(payload.data.monthlyGainTotals[decemberIndex].total).toBe(0);
     expect(payload.data.monthlyExpenseTotals[februaryIndex].total).toBe(0);
     expect(payload.data.monthlyGainTotals[februaryIndex].total).toBe(80);
-    expect(payload.data.userShareMonthlyExpenseTotals[decemberIndex].total).toBe(
-      40
-    );
-    expect(payload.data.userShareMonthlyGainTotals[decemberIndex].total).toBe(0);
-    expect(payload.data.userShareMonthlyExpenseTotals[februaryIndex].total).toBe(
+    expect(
+      payload.data.userShareMonthlyExpenseTotals[decemberIndex].total
+    ).toBe(40);
+    expect(payload.data.userShareMonthlyGainTotals[decemberIndex].total).toBe(
       0
     );
-    expect(payload.data.userShareMonthlyGainTotals[februaryIndex].total).toBe(30);
+    expect(
+      payload.data.userShareMonthlyExpenseTotals[februaryIndex].total
+    ).toBe(0);
+    expect(payload.data.userShareMonthlyGainTotals[februaryIndex].total).toBe(
+      30
+    );
 
     await prisma.transactionSplitParticipant.deleteMany({
       where: {
