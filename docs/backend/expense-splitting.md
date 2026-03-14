@@ -98,6 +98,13 @@ A unified transaction is eligible to be split only when:
 
 - `GET /api/transaction-splits?groupId=...`
   - Lists splits for groups the user belongs to.
+  - Supports `view=summary` for the monthly chart payload used by `/dividir-gastos/[groupId]/monthly-chart`.
+  - `view=summary` returns:
+    - `monthlyTotals` (saldo mensal)
+    - `monthlyExpenseTotals` (gastos mensais)
+    - `monthlyGainTotals` (receitas mensais)
+    - user-share variants for the same series
+  - Summary reads are bounded to the chart horizon window (6 custom month periods based on `monthStartDay`) and also respect the stricter `days` filter when provided.
 
 - `GET /api/transaction-splits/{splitId}`
   - Fetches split details.
@@ -118,3 +125,4 @@ A unified transaction is eligible to be split only when:
 - The split UI is available at `/split-group` and `/split-group/[groupId]/items`.
 - Percentage shares are stored as basis points to avoid floating-point drift.
 - Amount snapshots (`shareAmountCents`) are calculated at split creation time.
+- For better read performance on summary/list flows, `TransactionSplit` includes a composite index on (`groupId`, `voidedAt`) in addition to single-column indexes.

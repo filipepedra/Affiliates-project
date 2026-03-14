@@ -375,6 +375,7 @@ model TransactionSplit {
   unifiedTransaction   UnifiedTransactions           @relation("UnifiedTransactionSplit", fields: [unifiedTransactionId], references: [id])
 
   @@index([groupId])
+  @@index([groupId, voidedAt])
   @@index([createdByUserId])
   @@index([voidedAt])
   @@index([unifiedTransactionId])

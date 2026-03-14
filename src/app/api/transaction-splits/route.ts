@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
+import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
+import { buildGroupMonthlySummary } from "@/lib/expense-splitting/group-monthly-summary";
+import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import {
   assertEligibleUnifiedTransaction,
   calculateShareAmounts,
@@ -12,6 +15,8 @@ import {
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
+
+export const dynamic = "force-dynamic";
 
 const SPLIT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const SPLIT_RATE_LIMIT_MAX = 20;
@@ -27,7 +32,9 @@ export async function GET(request: NextRequest) {
   const groupId = searchParams.get("groupId") ?? undefined;
   const daysParam = searchParams.get("days");
   const days = daysParam ? parseInt(daysParam, 10) : undefined;
-  const view = searchParams.get("view") === "ids" ? "ids" : "full";
+  let daysWindowStart: Date | undefined;
+  const rawView = searchParams.get("view");
+  const view = rawView === "ids" || rawView === "summary" ? rawView : "full";
 
   // Pagination parameters
   const limit = Math.min(
@@ -48,9 +55,96 @@ export async function GET(request: NextRequest) {
 
   if (Number.isFinite(days) && days && days > 0) {
     const windowStart = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    daysWindowStart = windowStart;
     where.unifiedTransaction = {
       transactionDateTime: { gte: windowStart },
     };
+  }
+
+  if (view === "summary") {
+    if (!groupId) {
+      return NextResponse.json(
+        { success: false, error: "Grupo inválido" },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const currentUser = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { monthStartDay: true },
+      });
+      const monthStartDay = currentUser?.monthStartDay ?? 1;
+      const periods = getCustomMonthPeriods(6, monthStartDay);
+      const earliestPeriodStart = periods[0]?.start ?? new Date(0);
+      const summaryWindowStart =
+        daysWindowStart && daysWindowStart > earliestPeriodStart
+          ? daysWindowStart
+          : earliestPeriodStart;
+
+      if (!currentUser) {
+        console.warn(
+          "[transaction-splits][summary] User not found, using default monthStartDay=1",
+          { userId: user.id, groupId }
+        );
+      }
+
+      const splits = await prisma.transactionSplit.findMany({
+        where: {
+          ...where,
+          unifiedTransaction: {
+            transactionDateTime: { gte: summaryWindowStart },
+          },
+        },
+        select: {
+          id: true,
+          unifiedTransactionId: true,
+          unifiedTransaction: {
+            select: {
+              transactionDateTime: true,
+              creditDebitType: true,
+            },
+          },
+          participants: {
+            select: {
+              userId: true,
+              shareAmountCents: true,
+            },
+          },
+        },
+      });
+
+      const summary = buildGroupMonthlySummary({
+        splits: splits.map(split => ({
+          id: split.id,
+          unifiedTransactionId: split.unifiedTransactionId,
+          transactionDateTime: split.unifiedTransaction.transactionDateTime,
+          creditDebitType: split.unifiedTransaction.creditDebitType,
+          participants: split.participants,
+        })),
+        currentUserId: user.id,
+        monthStartDay,
+      });
+
+      return NextResponse.json({
+        success: true,
+        data: summary,
+      });
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_summary",
+        },
+        extra: {
+          groupId,
+        },
+      });
+
+      return NextResponse.json(
+        { success: false, error: "Erro ao buscar resumo dos gastos" },
+        { status: 500 }
+      );
+    }
   }
 
   const include =

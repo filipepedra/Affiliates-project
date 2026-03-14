@@ -4,6 +4,7 @@ import { render, fireEvent, screen } from "@testing-library/react";
 import {
   FinancesView,
   type FinancesViewHooks,
+  getSignedAmountFromTransaction,
 } from "@/components/finances/FinancesView";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import type { CategoryTransaction } from "@/hooks/use-category-transactions";
@@ -351,5 +352,53 @@ describe("FinancesView split transaction merging", () => {
 
     expect(expenseCall).toBeDefined();
     expect(expenseCall?.expenses?.[0]?.total).toBe(100);
+  });
+});
+
+describe("getSignedAmountFromTransaction", () => {
+  it("treats credit as positive and debit as negative regardless of raw sign", () => {
+    expect(
+      getSignedAmountFromTransaction({
+        amount: -250,
+        creditDebitType: "CREDITO",
+      })
+    ).toBe(250);
+
+    expect(
+      getSignedAmountFromTransaction({
+        amount: 250,
+        creditDebitType: "CREDITO",
+      })
+    ).toBe(250);
+
+    expect(
+      getSignedAmountFromTransaction({
+        amount: -250,
+        creditDebitType: "DEBITO",
+      })
+    ).toBe(-250);
+
+    expect(
+      getSignedAmountFromTransaction({
+        amount: 250,
+        creditDebitType: "DEBITO",
+      })
+    ).toBe(-250);
+  });
+
+  it("returns zero when amount is null or type is unknown", () => {
+    expect(
+      getSignedAmountFromTransaction({
+        amount: null,
+        creditDebitType: "CREDITO",
+      })
+    ).toBe(0);
+
+    expect(
+      getSignedAmountFromTransaction({
+        amount: 100,
+        creditDebitType: "UNKNOWN",
+      })
+    ).toBe(0);
   });
 });

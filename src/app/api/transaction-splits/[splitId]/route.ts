@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 
+export const dynamic = "force-dynamic";
+
 type RouteContext = { params: { splitId: string } };
 
 export async function GET(_request: Request, { params }: RouteContext) {
