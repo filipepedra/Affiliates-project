@@ -169,7 +169,7 @@ function GroupMonthlyChartPage() {
     refetch: refetchGroup,
   } = useGroup(groupId);
 
-  const selectedView: SplitChartView = "gains";
+  const selectedView: SplitChartView = "expenses";
 
   const chartData = useMemo(
     () => getSeriesByView({ summary, view: selectedView, kind: "group" }),

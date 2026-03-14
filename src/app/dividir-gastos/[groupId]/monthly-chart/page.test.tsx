@@ -149,23 +149,23 @@ describe("GroupMonthlyChartPage", () => {
     };
   });
 
-  it("renders the chart fixed in receitas view and updates the user share when month changes", () => {
+  it("renders the chart fixed in gastos view and updates the user share when month changes", () => {
     render(<GroupMonthlyChartPage />);
 
     expect(screen.getByText("Gráfico mensal")).toBeInTheDocument();
     expect(screen.getByText("Monthly chart")).toBeInTheDocument();
-    expect(screen.getByText("View gains")).toBeInTheDocument();
+    expect(screen.getByText("View expenses")).toBeInTheDocument();
     expect(screen.getByText("Sua parte")).toBeInTheDocument();
     expect(screen.getByText("R$ 279,86")).toBeInTheDocument();
     expect(screen.getByText("45% do total")).toBeInTheDocument();
     expect(monthlyAnalysisSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        type: "gains",
+        type: "expenses",
         expenses: expect.arrayContaining([
-          expect.objectContaining({ label: "jan", total: 320 }),
+          expect.objectContaining({ label: "fev", total: 620 }),
         ]),
         overlayExpenses: expect.arrayContaining([
-          expect.objectContaining({ label: "jan", total: 160 }),
+          expect.objectContaining({ label: "fev", total: 279.86 }),
         ]),
       })
     );
@@ -176,7 +176,7 @@ describe("GroupMonthlyChartPage", () => {
     expect(screen.getByText("38% do total")).toBeInTheDocument();
   });
 
-  it("shows gains empty state copy when there is no gain history", () => {
+  it("shows expenses empty state copy when there is no split expense history", () => {
     mockSummaryState.summary = {
       monthlyTotals: Array.from({ length: 6 }, (_, index) => ({
         month: `2026-0${index + 1}-01T00:00:00.000Z`,
@@ -188,12 +188,12 @@ describe("GroupMonthlyChartPage", () => {
         label: `m${index + 1}`,
         total: 0,
       })),
-      monthlyGainTotals: Array.from({ length: 6 }, (_, index) => ({
+      monthlyExpenseTotals: Array.from({ length: 6 }, (_, index) => ({
         month: `2026-0${index + 1}-01T00:00:00.000Z`,
         label: `m${index + 1}`,
         total: 0,
       })),
-      userShareMonthlyGainTotals: Array.from({ length: 6 }, (_, index) => ({
+      userShareMonthlyExpenseTotals: Array.from({ length: 6 }, (_, index) => ({
         month: `2026-0${index + 1}-01T00:00:00.000Z`,
         label: `m${index + 1}`,
         total: 0,
@@ -203,11 +203,11 @@ describe("GroupMonthlyChartPage", () => {
     render(<GroupMonthlyChartPage />);
 
     expect(
-      screen.getByText("Nenhuma receita dividida ainda")
+      screen.getByText("Nenhum gasto dividido ainda")
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Adicione receitas em Viagem para acompanhar a evolução mensal."
+        "Adicione gastos em Viagem para acompanhar a evolução mensal."
       )
     ).toBeInTheDocument();
   });
