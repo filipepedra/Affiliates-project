@@ -13,7 +13,10 @@ import {
 import queryString from "query-string";
 import { Links } from "@/open-finance/api";
 import { SyncSummary, UnifiedTransactionsSyncSummary } from "./cron-sync";
-import { UnifiedTransactionsView } from "./unified-transactions";
+import type {
+  UnifiedTransactionCreditDebitType,
+  UnifiedTransactionsView,
+} from "./unified-transactions";
 import { AdminBannerUserRecord } from "@/lib/admin/banner-users";
 import { Group, TransactionSplit } from "@/lib/expense-splitting/types";
 
@@ -174,7 +177,7 @@ function normalizeAdminUnifiedTransactionsSummary(
 export const getAdminUnifiedTransactionsSummary = async (params: {
   userId?: string;
   email?: string;
-  type: "DEBITO" | "CREDITO";
+  type: UnifiedTransactionCreditDebitType;
 }) => {
   const response = await api.get<AdminUnifiedTransactionsSummaryResponse>(
     buildAdminEndpoint(
@@ -202,7 +205,7 @@ interface AdminUnifiedTransactionsCategoryResponse {
 export const getAdminCategoryTransactions = async (params: {
   userId?: string;
   email?: string;
-  type: "DEBITO" | "CREDITO";
+  type: UnifiedTransactionCreditDebitType;
   category: string;
 }) => {
   const response = await api.get<AdminUnifiedTransactionsCategoryResponse>(
@@ -232,7 +235,7 @@ interface AdminUnifiedTransactionsListResponse {
 export const getAdminUnifiedTransactionsList = async (params: {
   userId?: string;
   email?: string;
-  type?: "DEBITO" | "CREDITO";
+  type?: UnifiedTransactionCreditDebitType;
   category?: string;
   limit?: number;
 }) => {
@@ -871,10 +874,18 @@ export const deleteTransactionSplit = async (splitId: string) => {
 };
 
 export const getEligibleUnifiedTransactions = async (
-  days: number = 90
+  days: number = 90,
+  creditDebitType: UnifiedTransactionCreditDebitType = "DEBITO"
 ): Promise<SerializedTransaction[]> => {
+  const query = buildQueryString({
+    view: "transactions",
+    type: creditDebitType,
+    days,
+    eligibleOnly: 1,
+    limit: 500,
+  });
   const response = await api.get<EligibleTransactionsResponse>(
-    `/unified-transactions?view=transactions&type=DEBITO&days=${days}&eligibleOnly=1&limit=500`
+    `/unified-transactions?${query}`
   );
   if (!response.data.success) {
     throw new Error(response.data.error || "Erro ao buscar transações");
@@ -908,7 +919,7 @@ export interface UserSplitInfo {
   transactionDateTime: string;
   transactionDate: string;
   category: string | null;
-  creditDebitType: string;
+  creditDebitType: UnifiedTransactionCreditDebitType;
   totalAmountCents: number;
   userShareAmountCents: number;
   userShareBps: number;

@@ -25,7 +25,7 @@ describe("transaction splits helpers", () => {
     expect(rounded).toEqual([333, 667]);
   });
 
-  it("rejects ineligible transactions", () => {
+  it("accepts debit and credit transactions when other constraints are valid", () => {
     expect(() =>
       assertEligibleUnifiedTransaction({
         creditDebitType: "CREDITO",
@@ -33,7 +33,36 @@ describe("transaction splits helpers", () => {
         isBillPayment: false,
         isInvestment: false,
       })
-    ).toThrow();
+    ).not.toThrow();
+
+    expect(() =>
+      assertEligibleUnifiedTransaction({
+        creditDebitType: "DEBITO",
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      })
+    ).not.toThrow();
+  });
+
+  it("rejects unsupported credit debit types and ineligible flags", () => {
+    expect(() =>
+      assertEligibleUnifiedTransaction({
+        creditDebitType: "PIX",
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      })
+    ).toThrow("Somente transações de débito ou crédito podem ser divididas");
+
+    expect(() =>
+      assertEligibleUnifiedTransaction({
+        creditDebitType: "TED",
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      })
+    ).toThrow("Somente transações de débito ou crédito podem ser divididas");
 
     expect(() =>
       assertEligibleUnifiedTransaction({

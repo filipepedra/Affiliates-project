@@ -142,8 +142,7 @@ function aggregateWindow(window: WeeklySnapshotFactsWindow): WindowTotals {
     const splitInfo = window.splitsByTransactionId[tx.id];
     const effectiveExpenseCents = getEffectiveAmountForAggregation(
       amountCents,
-      splitInfo,
-      "mine-and-shared"
+      splitInfo
     );
 
     if (!Number.isFinite(effectiveExpenseCents)) {

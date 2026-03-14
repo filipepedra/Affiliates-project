@@ -8,11 +8,15 @@ let mockSplits: Array<Record<string, unknown>> = [];
 let mockCurrentUser: { id: string } | null = { id: "user-1" };
 let mockIsLoadingCurrentUser = false;
 let mockGroupMembers: Array<Record<string, unknown>> = [];
+let mockEligibleTransactionsByType: Record<
+  string,
+  Array<Record<string, unknown>>
+> = {};
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
   useRouter: () => ({ push: jest.fn() }),
-  usePathname: () => "/dividir-gastos/group-1/gastos",
+  usePathname: () => "/split-group/group-1/items",
 }));
 
 jest.mock("@/hoc/withAuth", () => ({
@@ -63,15 +67,11 @@ jest.mock("@/hooks/use-transaction-splits", () => ({
 }));
 
 jest.mock("@/hooks/use-eligible-unified-transactions", () => ({
-  useEligibleUnifiedTransactions: () => ({
-    transactions: [
-      {
-        id: "tx-1",
-        name: "Compra no mercado",
-        amount: 120.5,
-        dateTime: new Date().toISOString(),
-      },
-    ],
+  useEligibleUnifiedTransactions: (
+    _days?: number,
+    creditDebitType: "DEBITO" | "CREDITO" = "DEBITO"
+  ) => ({
+    transactions: mockEligibleTransactionsByType[creditDebitType] ?? [],
     isLoading: false,
   }),
 }));
@@ -192,13 +192,31 @@ describe("GroupExpensesPage drawer flow", () => {
         user: { id: "user-2", name: "Member", email: "member@test.com" },
       },
     ];
+    mockEligibleTransactionsByType = {
+      DEBITO: [
+        {
+          id: "tx-1",
+          name: "Compra no mercado",
+          amount: 120.5,
+          dateTime: new Date().toISOString(),
+        },
+      ],
+      CREDITO: [
+        {
+          id: "tx-2",
+          name: "Salário",
+          amount: 3500,
+          dateTime: new Date().toISOString(),
+        },
+      ],
+    };
     createSplitMock.mockClear();
   });
 
   it("opens the drawer and submits selected transactions", async () => {
     render(<GroupExpensesPage />);
 
-    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("+ Adicionar item"));
     expect(screen.getByText("Adicionar")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Compra no mercado"));
@@ -217,7 +235,7 @@ describe("GroupExpensesPage drawer flow", () => {
   it("allows editing shares and auto-balances for two members", async () => {
     render(<GroupExpensesPage />);
 
-    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("+ Adicionar item"));
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
 
@@ -234,6 +252,43 @@ describe("GroupExpensesPage drawer flow", () => {
 
     await waitFor(() => expect(getOwnerInput()).toHaveValue("70"));
     expect(getMemberInput()).toHaveValue("30");
+  });
+
+  it("switches the drawer list between gastos and entradas", async () => {
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+
+    expect(screen.getByText("Compra no mercado")).toBeInTheDocument();
+    expect(screen.queryByText("Salário")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Receitas" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Salário")).toBeInTheDocument()
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Compra no mercado")).not.toBeInTheDocument()
+    );
+  });
+
+  it("submits a selected credit transaction from the entradas drawer", async () => {
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    fireEvent.click(screen.getByRole("tab", { name: "Receitas" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Salário")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("Salário"));
+    fireEvent.click(screen.getByText("Adicionar"));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
+    const firstCall = createSplitMock.mock.calls[0]?.[0];
+    expect(firstCall.unifiedTransactionId).toBe("tx-2");
   });
 
   it("shows validation feedback and clamps over-100 inputs for 3 members", async () => {
@@ -275,7 +330,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     render(<GroupExpensesPage />);
 
-    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("+ Adicionar item"));
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
 
@@ -340,7 +395,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     render(<GroupExpensesPage />);
 
-    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("+ Adicionar item"));
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
 
@@ -440,6 +495,52 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("Está devendo você")).toBeInTheDocument();
     expect(screen.queryByText("Você está devendo")).not.toBeInTheDocument();
     expect(screen.getByText(/R\$\s?54,80/)).toBeInTheDocument();
+  });
+
+  it("shows debit label direction when a CREDITO split is paid by current user", () => {
+    mockSplits = [
+      {
+        id: "split-credit-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-credit-1",
+        createdByUserId: "user-1",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [
+          {
+            id: "participant-credit-1",
+            userId: "user-1",
+            shareBps: 5000,
+            shareAmountCents: 3000,
+            user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+          },
+          {
+            id: "participant-credit-2",
+            userId: "user-2",
+            shareBps: 5000,
+            shareAmountCents: 3000,
+            user: { id: "user-2", name: "Member", email: "member@test.com" },
+          },
+        ],
+        unifiedTransaction: {
+          id: "tx-credit-1",
+          userId: "user-1",
+          transactionName: "Cashback",
+          amount: 60,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date().toISOString(),
+          creditDebitType: "CREDITO",
+        },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.getByText("Você está devendo")).toBeInTheDocument();
+    expect(screen.queryByText("Está devendo você")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/R\$\s?30,00/).length).toBeGreaterThan(0);
   });
 
   it("renders avatar image and fallbacks based on member data", () => {
@@ -603,7 +704,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     render(<GroupExpensesPage />);
 
-    fireEvent.click(screen.getByText("+ Adicionar gastos"));
+    fireEvent.click(screen.getByText("+ Adicionar item"));
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
     fireEvent.click(screen.getByText("Confirmar"));

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document describes the backend-only feature that lets users split a unified transaction across members of a group, without modifying the original banking data. It introduces the group model, invitations, and transaction split records used by the API.
+This document describes the expense splitting flow that lets users split a unified transaction across members of a group, without modifying the original banking data. It introduces the group model, invitations, transaction split records used by the API, and the current split-group frontend routes.
 
 ## Core Concepts
 
@@ -37,10 +37,16 @@ This document describes the backend-only feature that lets users split a unified
 
 A unified transaction is eligible to be split only when:
 
-- `creditDebitType` is `DEBITO`.
+- `creditDebitType` is `DEBITO` or `CREDITO`.
 - `isInstallment` is `false`.
 - `isBillPayment` is `false`.
 - `isInvestment` is `false`.
+
+## Balance Direction
+
+- For `DEBITO` splits, participants owe their share to the payer.
+- For `CREDITO` splits, direction is inverted: the payer redistributes a gain, so participants are owed their share by the payer.
+- Net balances aggregate both transaction types before final debt netting between member pairs.
 
 ## API Endpoints (Backend Only)
 
@@ -99,8 +105,16 @@ A unified transaction is eligible to be split only when:
 - `DELETE /api/transaction-splits/{splitId}`
   - Voids a split (creator or OWNER only).
 
+### Split Dataset Scoping
+
+- `/api/user-splits` and `/api/admin/user-splits` may return a mixed list containing both `DEBITO` and `CREDITO` splits.
+- Consumers that aggregate split values must scope by dataset before applying split math:
+  - expense datasets aggregate only `DEBITO`
+  - income datasets aggregate only `CREDITO`
+- The app now uses a single combined split behavior (legacy `mine`/`shared` modes were removed). Expense-side split adjustments (monthly totals, category totals, and category monthly totals) must ignore `CREDITO` splits.
+
 ## Notes
 
-- This is backend-only; UI work will be built later.
+- The split UI is available at `/split-group` and `/split-group/[groupId]/items`.
 - Percentage shares are stored as basis points to avoid floating-point drift.
 - Amount snapshots (`shareAmountCents`) are calculated at split creation time.

@@ -65,7 +65,7 @@ export function UserNav() {
   };
 
   const handleExpenseSplitting = () => {
-    router.push("/dividir-gastos");
+    router.push("/split-group");
   };
 
   const handleNotificationSettings = () => {

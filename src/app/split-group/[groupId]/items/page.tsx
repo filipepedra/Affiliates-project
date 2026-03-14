@@ -36,6 +36,7 @@ import { badgeVariants } from "@/components/ui/badge";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
+import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
 import { CheckCircle, Receipt } from "lucide-react";
 import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -63,6 +64,7 @@ import {
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
+import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
 const TRANSACTION_HISTORY_DAYS = 90;
@@ -250,15 +252,26 @@ function GroupExpensesPage() {
     groupId,
     TRANSACTION_HISTORY_DAYS
   );
-  const { transactions, isLoading: isLoadingEligible } =
-    useEligibleUnifiedTransactions(TRANSACTION_HISTORY_DAYS);
-  const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
-  const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
-
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerStep, setDrawerStep] = useState<"list" | "split" | "success">(
     "list"
   );
+  const [drawerTransactionType, setDrawerTransactionType] =
+    useState<UnifiedTransactionCreditDebitType>("DEBITO");
+  const [creditTabActivated, setCreditTabActivated] = useState(false);
+  const debitEligibleQuery = useEligibleUnifiedTransactions(
+    TRANSACTION_HISTORY_DAYS,
+    "DEBITO",
+    drawerOpen
+  );
+  const creditEligibleQuery = useEligibleUnifiedTransactions(
+    TRANSACTION_HISTORY_DAYS,
+    "CREDITO",
+    drawerOpen && creditTabActivated
+  );
+  const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
+  const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
+
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingSplitId, setPendingSplitId] = useState<string | null>(null);
   const [showEmptyState, setShowEmptyState] = useState(false);
@@ -343,11 +356,17 @@ function GroupExpensesPage() {
   const hasSplitBalances =
     splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
 
-  const splitTransactionIds = useMemo(() => splitIds, [splitIds]);
-
+  const transactionsBySelectedType =
+    drawerTransactionType === "DEBITO"
+      ? debitEligibleQuery.transactions
+      : creditEligibleQuery.transactions;
+  const isLoadingEligible =
+    drawerTransactionType === "DEBITO"
+      ? debitEligibleQuery.isLoading
+      : creditEligibleQuery.isLoading;
   const eligibleTransactions = useMemo(
-    () => transactions.filter(tx => !splitTransactionIds.has(tx.id)),
-    [transactions, splitTransactionIds]
+    () => transactionsBySelectedType.filter(tx => !splitIds.has(tx.id)),
+    [transactionsBySelectedType, splitIds]
   );
   useEffect(() => {
     if (drawerOpen) {
@@ -368,10 +387,21 @@ function GroupExpensesPage() {
     if (!drawerOpen) {
       setSelectedIds(new Set());
       setDrawerStep("list");
+      setDrawerTransactionType("DEBITO");
+      setCreditTabActivated(false);
       setActiveUserIds(new Set());
       setShareBpsByUserId({});
     }
   }, [drawerOpen]);
+
+  useEffect(() => {
+    if (!drawerOpen) {
+      return;
+    }
+    if (drawerTransactionType === "CREDITO") {
+      setCreditTabActivated(true);
+    }
+  }, [drawerOpen, drawerTransactionType]);
 
   useEffect(() => {
     if (isLoadingGroupSplits) {
@@ -460,7 +490,7 @@ function GroupExpensesPage() {
       toast({
         title: "Grupo inválido",
         description:
-          "Para dividir gastos, o grupo precisa ter pelo menos 2 membros ativos.",
+          "Para dividir itens, o grupo precisa ter pelo menos 2 membros ativos.",
         variant: "destructive",
       });
       return;
@@ -629,9 +659,8 @@ function GroupExpensesPage() {
       [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
     });
 
-    for (let index = 0; index < selected.length; index++) {
-      const unifiedTransactionId = selected[index];
-      try {
+    const splitCreationResults = await Promise.allSettled(
+      selected.map((unifiedTransactionId, index) => {
         Sentry.addBreadcrumb({
           category: "expense_splitting",
           message: "Creating split for selected transaction",
@@ -641,63 +670,68 @@ function GroupExpensesPage() {
             remaining_count: selected.length - index,
           },
         });
-
-        await createSplit({
+        return createSplit({
           unifiedTransactionId,
           groupId,
           participants,
         });
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Erro desconhecido";
-        const errorKind = classifyErrorKind({
-          code: (error as { code?: string }).code,
-          message,
-        });
+      })
+    );
+    const firstErrorResult = splitCreationResults.find(
+      result => result.status === "rejected"
+    );
 
-        trackEvent(EXPENSE_SPLITTING_EVENTS.createFailed, {
-          [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
-          [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
-        });
-        posthog?.capture(EXPENSE_SPLITTING_EVENTS.createFailed, {
-          [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
-          [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
-        });
+    if (firstErrorResult?.status === "rejected") {
+      const error = firstErrorResult.reason;
+      const message =
+        error instanceof Error ? error.message : "Erro desconhecido";
+      const errorKind = classifyErrorKind({
+        code: (error as { code?: string }).code,
+        message,
+      });
 
-        if (errorKind === "unknown") {
-          // Add non-PII context for debugging
-          Sentry.addBreadcrumb({
-            category: "expense_splitting",
-            message: "Split creation failed with unknown error",
-            level: "error",
-            data: {
+      trackEvent(EXPENSE_SPLITTING_EVENTS.createFailed, {
+        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+        [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
+      });
+      posthog?.capture(EXPENSE_SPLITTING_EVENTS.createFailed, {
+        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+        [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
+      });
+
+      if (errorKind === "unknown") {
+        // Add non-PII context for debugging
+        Sentry.addBreadcrumb({
+          category: "expense_splitting",
+          message: "Split creation failed with unknown error",
+          level: "error",
+          data: {
+            selected_count: selected.length,
+            existing_splits_count: groupSplits.length,
+          },
+        });
+        hashString(groupId).then(hashedGroupId => {
+          Sentry.captureException(error, {
+            tags: {
+              action: "create_split",
+              group_id_hash: hashedGroupId,
+            },
+            extra: {
               selected_count: selected.length,
+              total_eligible_transactions: eligibleTransactions.length,
               existing_splits_count: groupSplits.length,
+              group_member_count: activeMembers.length,
             },
           });
-          hashString(groupId).then(hashedGroupId => {
-            Sentry.captureException(error, {
-              tags: {
-                action: "create_split",
-                group_id_hash: hashedGroupId,
-              },
-              extra: {
-                selected_count: selected.length,
-                total_eligible_transactions: eligibleTransactions.length,
-                existing_splits_count: groupSplits.length,
-                group_member_count: activeMembers.length,
-              },
-            });
-          });
-        }
-
-        toast({
-          title: "Não foi possível dividir",
-          description: message,
-          variant: "destructive",
         });
-        return;
       }
+
+      toast({
+        title: "Não foi possível dividir",
+        description: message,
+        variant: "destructive",
+      });
+      return;
     }
 
     trackEvent(EXPENSE_SPLITTING_EVENTS.createSuccess, {
@@ -793,18 +827,49 @@ function GroupExpensesPage() {
     setPendingSplitId(null);
   };
 
-  const contentTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { type: "spring", duration: 0.45, bounce: 0.25 };
-  const exitTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { duration: 0.25 };
-  const listItemTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { type: "spring", stiffness: 520, damping: 42 };
-  const listItemExitTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { duration: 0.22, ease: "easeInOut" };
+  const handleDrawerTransactionTypeChange = useCallback(
+    (value: UnifiedTransactionCreditDebitType) => {
+      if (value === drawerTransactionType) {
+        return;
+      }
+
+      setDrawerTransactionType(value);
+      setSelectedIds(new Set());
+    },
+    [drawerTransactionType]
+  );
+
+  const {
+    contentTransition,
+    exitTransition,
+    listItemTransition,
+    listItemExitTransition,
+    toggleHeightTransition,
+    toggleContentTransition,
+    toggleContentExitTransition,
+  } = useMemo(() => {
+    if (prefersReducedMotion) {
+      return {
+        contentTransition: { duration: 0 },
+        exitTransition: { duration: 0 },
+        listItemTransition: { duration: 0 },
+        listItemExitTransition: { duration: 0 },
+        toggleHeightTransition: { duration: 0 },
+        toggleContentTransition: { duration: 0 },
+        toggleContentExitTransition: { duration: 0 },
+      };
+    }
+
+    return {
+      contentTransition: { type: "spring", duration: 0.45, bounce: 0.25 },
+      exitTransition: { duration: 0.25 },
+      listItemTransition: { type: "spring", stiffness: 520, damping: 42 },
+      listItemExitTransition: { duration: 0.22, ease: "easeInOut" },
+      toggleHeightTransition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] },
+      toggleContentTransition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
+      toggleContentExitTransition: { duration: 0.16, ease: [0.4, 0, 1, 1] },
+    };
+  }, [prefersReducedMotion]);
   const successIcon = (
     <motion.div
       className="relative"
@@ -837,7 +902,7 @@ function GroupExpensesPage() {
   );
   const balanceIndicatorSkeleton = (
     <div className="space-y-6 pb-3">
-      {Array.from({ length: 2 }).map((_, index) => (
+      {Array.from({ length: 1 }).map((_, index) => (
         <div key={`balance-skeleton-${index}`} className="space-y-4 pt-4">
           <div className="flex items-center justify-center gap-2">
             <Skeleton className="h-5 w-5 rounded-full" />
@@ -920,7 +985,7 @@ function GroupExpensesPage() {
           onClick={() => setDrawerOpen(true)}
           disabled={!hasMinimumMembers}
         >
-          + Adicionar gastos
+          + Adicionar item
         </Button>
       </div>
     </div>
@@ -931,7 +996,7 @@ function GroupExpensesPage() {
       <div className="flex flex-wrap items-center justify-between gap-4 pb-16 md:pb-24">
         <TitleHeader
           titleText={group?.name || "Gastos do grupo"}
-          backButtonFunction={() => router.push("/dividir-gastos")}
+          backButtonFunction={() => router.push("/split-group")}
         />
         <div className="flex items-center gap-3">
           <HoverCard>
@@ -968,7 +1033,7 @@ function GroupExpensesPage() {
         <div className="py-8">
           <EmptyState
             icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
-            titleText="Não foi possível carregar os gastos"
+            titleText="Não foi possível carregar os itens"
             bodyText="Tente novamente mais tarde."
             ctaText="Tentar novamente"
             ctaFunction={() => {
@@ -1111,7 +1176,7 @@ function GroupExpensesPage() {
               {isFetchingNextPage ? (
                 <Spinner
                   className="h-8 w-8"
-                  aria-label="Carregando mais gastos"
+                  aria-label="Carregando mais itens"
                 />
               ) : null}
             </div>
@@ -1140,9 +1205,9 @@ function GroupExpensesPage() {
               >
                 <EmptyState
                   icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
-                  titleText="Nenhum gasto dividido"
-                  bodyText="Adicione gastos no grupo para começar a acompanhar as divisões"
-                  ctaText="+ Adicionar gastos"
+                  titleText="Nenhum item dividido"
+                  bodyText="Adicione itens no grupo para começar a acompanhar as divisões"
+                  ctaText="+ Adicionar item"
                   ctaFunction={() => setDrawerOpen(true)}
                   ctaButtonProps={{
                     variant: "ghost",
@@ -1163,9 +1228,9 @@ function GroupExpensesPage() {
             >
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Remover gasto</AlertDialogTitle>
+                  <AlertDialogTitle>Remover item</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Tem certeza que deseja remover este gasto?
+                    Tem certeza que deseja remover este item?
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -1197,8 +1262,8 @@ function GroupExpensesPage() {
               >
                 <EmptyState
                   icon={successIcon}
-                  titleText="Gastos adicionados"
-                  bodyText="Adicione mais gastos quando quiser"
+                  titleText="Itens adicionados"
+                  bodyText="Adicione mais itens quando quiser"
                 />
               </motion.div>
             ) : (
@@ -1213,98 +1278,151 @@ function GroupExpensesPage() {
                   transition: exitTransition,
                 }}
               >
-                <div className="flex-1 overflow-y-auto pb-24">
+                <div
+                  className={cn(
+                    "overflow-y-auto pb-24",
+                    drawerStep === "split" && "flex-1"
+                  )}
+                >
                   <div className="px-6 md:px-[10%] lg:px-[30%]">
                     {drawerStep === "list" ? (
                       <>
                         <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                          <DrawerTitle className="text-center">
-                            Adicionar gastos
+                          <DrawerTitle className="sr-only">
+                            Adicionar transações para dividir
                           </DrawerTitle>
+                          <TransactionTypeToggle
+                            value={drawerTransactionType}
+                            onChange={handleDrawerTransactionTypeChange}
+                          />
                         </DrawerHeader>
-                        <div className="pb-4">
-                          {isLoadingEligible && (
-                            <div className="space-y-3">
-                              {Array.from({ length: 4 }).map((_, index) => (
-                                <div
-                                  key={`eligible-skeleton-${index}`}
-                                  className="flex items-center gap-3"
-                                >
-                                  <Skeleton className="h-4 w-4 rounded" />
-                                  <Skeleton className="h-4 w-48" />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          {!isLoadingEligible &&
-                            eligibleTransactions.length === 0 && (
-                              <EmptyState
-                                icon={
-                                  <Receipt className="h-6 w-6 text-muted-foreground" />
-                                }
-                                titleText="Sem transações"
-                                bodyText="Você não tem nenhuma transação elegível para divisão"
-                              />
-                            )}
-                          {!isLoadingEligible &&
-                            eligibleTransactions.length > 0 && (
+                        <AnimatePresence mode="wait" initial={false}>
+                          <motion.div
+                            key={`${drawerTransactionType}-${
+                              isLoadingEligible
+                                ? "loading"
+                                : eligibleTransactions.length === 0
+                                  ? "empty"
+                                  : "list"
+                            }`}
+                            className="overflow-hidden pb-4"
+                            initial={{
+                              opacity: 0,
+                              y: prefersReducedMotion ? 0 : 10,
+                              height: prefersReducedMotion ? "auto" : 0,
+                            }}
+                            animate={{
+                              opacity: 1,
+                              y: 0,
+                              height: "auto",
+                              transition: {
+                                height: toggleHeightTransition,
+                                opacity: toggleContentTransition,
+                                y: toggleContentTransition,
+                              },
+                            }}
+                            exit={{
+                              opacity: 0,
+                              y: prefersReducedMotion ? 0 : -8,
+                              height: prefersReducedMotion ? "auto" : 0,
+                              transition: {
+                                height: toggleHeightTransition,
+                                opacity: toggleContentExitTransition,
+                                y: toggleContentExitTransition,
+                              },
+                            }}
+                          >
+                            {isLoadingEligible && (
                               <div className="space-y-3">
-                                {eligibleTransactions.map(transaction => {
-                                  const date = new Date(transaction.dateTime);
-                                  const amount = formatCurrency(
-                                    transaction.amount ?? 0
-                                  );
-                                  const isSelected = selectedIds.has(
-                                    transaction.id
-                                  );
-                                  return (
-                                    <div
-                                      key={transaction.id}
-                                      role="button"
-                                      tabIndex={0}
-                                      className="flex w-full cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40"
-                                      onClick={() =>
-                                        toggleSelection(transaction.id)
-                                      }
-                                      onKeyDown={event => {
-                                        if (
-                                          event.key === "Enter" ||
-                                          event.key === " "
-                                        ) {
-                                          event.preventDefault();
-                                          toggleSelection(transaction.id);
-                                        }
-                                      }}
-                                    >
-                                      <Checkbox
-                                        checked={isSelected}
-                                        onCheckedChange={() =>
-                                          toggleSelection(transaction.id)
-                                        }
-                                        onClick={event =>
-                                          event.stopPropagation()
-                                        }
-                                      />
-                                      <div className="flex-1">
-                                        <p className="text-sm font-medium">
-                                          {transaction.name}
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                          {formatBrazilDate(
-                                            date,
-                                            "dd 'de' MMM, HH:mm"
-                                          )}
-                                        </p>
-                                      </div>
-                                      <span className="text-sm font-semibold">
-                                        {amount}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
+                                {Array.from({ length: 4 }).map((_, index) => (
+                                  <div
+                                    key={`eligible-skeleton-${index}`}
+                                    className="flex items-center gap-3"
+                                  >
+                                    <Skeleton className="h-4 w-4 rounded" />
+                                    <Skeleton className="h-4 w-48" />
+                                  </div>
+                                ))}
                               </div>
                             )}
-                        </div>
+                            {!isLoadingEligible &&
+                              eligibleTransactions.length === 0 && (
+                                <EmptyState
+                                  icon={
+                                    <Receipt className="h-6 w-6 text-muted-foreground" />
+                                  }
+                                  titleText={
+                                    drawerTransactionType === "DEBITO"
+                                      ? "Sem gastos para dividir"
+                                      : "Sem receitas para dividir"
+                                  }
+                                  bodyText={
+                                    drawerTransactionType === "DEBITO"
+                                      ? "Você não tem gastos elegíveis para divisão neste período."
+                                      : "Você não tem receitas elegíveis para divisão neste período."
+                                  }
+                                />
+                              )}
+                            {!isLoadingEligible &&
+                              eligibleTransactions.length > 0 && (
+                                <div className="space-y-3">
+                                  {eligibleTransactions.map(transaction => {
+                                    const date = new Date(transaction.dateTime);
+                                    const amount = formatCurrency(
+                                      transaction.amount ?? 0
+                                    );
+                                    const isSelected = selectedIds.has(
+                                      transaction.id
+                                    );
+                                    return (
+                                      <div
+                                        key={transaction.id}
+                                        role="button"
+                                        tabIndex={0}
+                                        className="flex w-full cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40"
+                                        onClick={() =>
+                                          toggleSelection(transaction.id)
+                                        }
+                                        onKeyDown={event => {
+                                          if (
+                                            event.key === "Enter" ||
+                                            event.key === " "
+                                          ) {
+                                            event.preventDefault();
+                                            toggleSelection(transaction.id);
+                                          }
+                                        }}
+                                      >
+                                        <Checkbox
+                                          checked={isSelected}
+                                          onCheckedChange={() =>
+                                            toggleSelection(transaction.id)
+                                          }
+                                          onClick={event =>
+                                            event.stopPropagation()
+                                          }
+                                        />
+                                        <div className="flex-1">
+                                          <p className="text-sm font-medium">
+                                            {transaction.name}
+                                          </p>
+                                          <p className="text-xs text-muted-foreground">
+                                            {formatBrazilDate(
+                                              date,
+                                              "dd 'de' MMM, HH:mm"
+                                            )}
+                                          </p>
+                                        </div>
+                                        <span className="text-sm font-semibold">
+                                          {amount}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                          </motion.div>
+                        </AnimatePresence>
                       </>
                     ) : (
                       <>

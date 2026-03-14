@@ -29,11 +29,13 @@ function makeSplit({
   payerId,
   participants,
   totalCents = 10000,
+  creditDebitType = "DEBITO",
 }: {
   id: string;
   payerId: string;
   participants: TransactionSplitParticipant[];
   totalCents?: number;
+  creditDebitType?: "DEBITO" | "CREDITO";
 }): TransactionSplit {
   return {
     id,
@@ -52,7 +54,7 @@ function makeSplit({
       brazilianAmount: null,
       currency: "BRL",
       transactionDateTime: new Date(),
-      creditDebitType: "DEBITO",
+      creditDebitType,
     },
   };
 }
@@ -213,5 +215,194 @@ describe("buildSplitBalances", () => {
     expect(result.owedToYou[0].amountCents).toBe(
       firstShareCents - secondShareCents
     );
+  });
+
+  it("adds participant shares to youOwe when current user receives a credit", () => {
+    const user1ShareCents = 4000;
+    const user2ShareCents = 4000;
+    const splits = [
+      makeSplit({
+        id: "8",
+        payerId: "user-1",
+        participants: [
+          makeParticipant("user-1", user1ShareCents),
+          makeParticipant("user-2", user2ShareCents),
+        ],
+        totalCents: 8000,
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOweTotalCents).toBe(user2ShareCents);
+    expect(result.youOwe).toHaveLength(1);
+    expect(result.youOwe[0].userId).toBe("user-2");
+    expect(result.youOwe[0].amountCents).toBe(user2ShareCents);
+  });
+
+  it("uses only the other member share when current user receives a partial credit", () => {
+    const user1ShareCents = 6000;
+    const user2ShareCents = 2000;
+    const splits = [
+      makeSplit({
+        id: "8b",
+        payerId: "user-1",
+        participants: [
+          makeParticipant("user-1", user1ShareCents),
+          makeParticipant("user-2", user2ShareCents),
+        ],
+        totalCents: 8000,
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOweTotalCents).toBe(user2ShareCents);
+    expect(result.youOwe).toHaveLength(1);
+    expect(result.youOwe[0].userId).toBe("user-2");
+    expect(result.youOwe[0].amountCents).toBe(user2ShareCents);
+  });
+
+  it("adds the full participant share when current user receives a credit allocated entirely to the other member", () => {
+    const user1ShareCents = 0;
+    const user2ShareCents = 8000;
+    const splits = [
+      makeSplit({
+        id: "8c",
+        payerId: "user-1",
+        participants: [
+          makeParticipant("user-1", user1ShareCents),
+          makeParticipant("user-2", user2ShareCents),
+        ],
+        totalCents: 8000,
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOweTotalCents).toBe(user2ShareCents);
+    expect(result.youOwe).toHaveLength(1);
+    expect(result.youOwe[0].userId).toBe("user-2");
+    expect(result.youOwe[0].amountCents).toBe(user2ShareCents);
+  });
+
+  it("adds current user share to owedToYou when someone else receives a credit", () => {
+    const user1ShareCents = 4000;
+    const user2ShareCents = 4000;
+    const splits = [
+      makeSplit({
+        id: "9",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", user1ShareCents),
+          makeParticipant("user-2", user2ShareCents),
+        ],
+        totalCents: 8000,
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.owedToYouTotalCents).toBe(user1ShareCents);
+    expect(result.owedToYou).toHaveLength(1);
+    expect(result.owedToYou[0].userId).toBe("user-2");
+    expect(result.owedToYou[0].amountCents).toBe(user1ShareCents);
+  });
+
+  it("aggregates debit and credit splits together before netting balances", () => {
+    const debitShareCents = 3000;
+    const creditShareCents = 1200;
+    const splits = [
+      makeSplit({
+        id: "10",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", debitShareCents),
+          makeParticipant("user-2", debitShareCents),
+        ],
+        totalCents: 6000,
+        creditDebitType: "DEBITO",
+      }),
+      makeSplit({
+        id: "11",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", creditShareCents),
+          makeParticipant("user-2", creditShareCents),
+        ],
+        totalCents: 2400,
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOwe).toHaveLength(1);
+    expect(result.owedToYou).toHaveLength(0);
+    expect(result.youOwe[0].userId).toBe("user-2");
+    expect(result.youOwe[0].amountCents).toBe(
+      debitShareCents - creditShareCents
+    );
+  });
+
+  it("nets to zero when debit and credit cancel out for the same member pair", () => {
+    const shareCents = 2500;
+    const splits = [
+      makeSplit({
+        id: "12",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", shareCents),
+          makeParticipant("user-2", shareCents),
+        ],
+        totalCents: 5000,
+        creditDebitType: "DEBITO",
+      }),
+      makeSplit({
+        id: "13",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", shareCents),
+          makeParticipant("user-2", shareCents),
+        ],
+        totalCents: 5000,
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOweTotalCents).toBe(0);
+    expect(result.owedToYouTotalCents).toBe(0);
+    expect(result.youOwe).toHaveLength(0);
+    expect(result.owedToYou).toHaveLength(0);
   });
 });

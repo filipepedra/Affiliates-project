@@ -53,7 +53,7 @@ function GroupsPage() {
             const Icon = getGroupIcon(group.icon);
             const memberCount = group.members?.length ?? 0;
             return (
-              <Link key={group.id} href={`/dividir-gastos/${group.id}/gastos`}>
+              <Link key={group.id} href={`/split-group/${group.id}/items`}>
                 <BoxButton
                   icon={<Icon className="h-6 w-6 text-muted-foreground" />}
                   titleText={group.name}
