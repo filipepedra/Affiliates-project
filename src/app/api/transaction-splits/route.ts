@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
 import { buildGroupMonthlySummary } from "@/lib/expense-splitting/group-monthly-summary";
+import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import {
   assertEligibleUnifiedTransaction,
   calculateShareAmounts,
@@ -31,6 +32,7 @@ export async function GET(request: NextRequest) {
   const groupId = searchParams.get("groupId") ?? undefined;
   const daysParam = searchParams.get("days");
   const days = daysParam ? parseInt(daysParam, 10) : undefined;
+  let daysWindowStart: Date | undefined;
   const rawView = searchParams.get("view");
   const view = rawView === "ids" || rawView === "summary" ? rawView : "full";
 
@@ -53,6 +55,7 @@ export async function GET(request: NextRequest) {
 
   if (Number.isFinite(days) && days && days > 0) {
     const windowStart = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    daysWindowStart = windowStart;
     where.unifiedTransaction = {
       transactionDateTime: { gte: windowStart },
     };
@@ -67,31 +70,49 @@ export async function GET(request: NextRequest) {
     }
 
     try {
-      const [currentUser, splits] = await Promise.all([
-        prisma.user.findUnique({
-          where: { id: user.id },
-          select: { monthStartDay: true },
-        }),
-        prisma.transactionSplit.findMany({
-          where,
-          select: {
-            id: true,
-            unifiedTransactionId: true,
-            unifiedTransaction: {
-              select: {
-                transactionDateTime: true,
-                creditDebitType: true,
-              },
-            },
-            participants: {
-              select: {
-                userId: true,
-                shareAmountCents: true,
-              },
+      const currentUser = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { monthStartDay: true },
+      });
+      const monthStartDay = currentUser?.monthStartDay ?? 1;
+      const periods = getCustomMonthPeriods(6, monthStartDay);
+      const earliestPeriodStart = periods[0]?.start ?? new Date(0);
+      const summaryWindowStart =
+        daysWindowStart && daysWindowStart > earliestPeriodStart
+          ? daysWindowStart
+          : earliestPeriodStart;
+
+      if (!currentUser) {
+        console.warn(
+          "[transaction-splits][summary] User not found, using default monthStartDay=1",
+          { userId: user.id, groupId }
+        );
+      }
+
+      const splits = await prisma.transactionSplit.findMany({
+        where: {
+          ...where,
+          unifiedTransaction: {
+            transactionDateTime: { gte: summaryWindowStart },
+          },
+        },
+        select: {
+          id: true,
+          unifiedTransactionId: true,
+          unifiedTransaction: {
+            select: {
+              transactionDateTime: true,
+              creditDebitType: true,
             },
           },
-        }),
-      ]);
+          participants: {
+            select: {
+              userId: true,
+              shareAmountCents: true,
+            },
+          },
+        },
+      });
 
       const summary = buildGroupMonthlySummary({
         splits: splits.map(split => ({
@@ -102,7 +123,7 @@ export async function GET(request: NextRequest) {
           participants: split.participants,
         })),
         currentUserId: user.id,
-        monthStartDay: currentUser?.monthStartDay ?? 1,
+        monthStartDay,
       });
 
       return NextResponse.json({

@@ -4,12 +4,7 @@ import { getTransactionSplitsSummary } from "@/lib/api";
 export function useTransactionSplitsSummary(groupId: string | undefined) {
   const query = useQuery({
     queryKey: ["transaction-splits-summary", groupId],
-    queryFn: () => {
-      if (!groupId) {
-        throw new Error("Grupo inválido");
-      }
-      return getTransactionSplitsSummary(groupId);
-    },
+    queryFn: () => getTransactionSplitsSummary(groupId as string),
     enabled: Boolean(groupId),
     staleTime: 60_000,
   });

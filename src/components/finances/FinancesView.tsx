@@ -89,6 +89,10 @@ export function getSignedAmountFromTransaction(transaction: {
     return -absoluteAmount;
   }
 
+  console.warn("[FinancesView] Unknown creditDebitType", {
+    creditDebitType: transaction.creditDebitType,
+  });
+
   return 0;
 }
 

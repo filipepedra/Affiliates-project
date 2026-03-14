@@ -25,38 +25,26 @@ function getExpenseSeries(params: {
     return [];
   }
 
-  const resultSeries =
-    kind === "group" ? summary.monthlyTotals : summary.userShareMonthlyTotals;
   const source =
     kind === "group"
       ? summary.monthlyExpenseTotals
       : summary.userShareMonthlyExpenseTotals;
 
-  if (source && source.length > 0) {
-    return source.map(item => ({
-      date: item.month,
-      label: item.label,
-      total: item.total,
-    }));
-  }
-
-  return resultSeries.map(item => ({
+  return source.map(item => ({
     date: item.month,
     label: item.label,
-    total: Math.max(item.total, 0),
+    total: item.total,
   }));
 }
 
 function getSelectedShareMetrics(params: {
-  chartData: Array<{ date: string; total: number }>;
-  userShareChartData: Array<{ date: string; total: number }>;
+  chartData: Array<{ total: number }>;
+  userShareChartData: Array<{ total: number }>;
   selectedMonth: number;
 }) {
   const { chartData, userShareChartData, selectedMonth } = params;
-  const selectedMonthKey = chartData[selectedMonth]?.date;
   const selectedTotal = chartData[selectedMonth]?.total ?? 0;
-  const selectedUserShare =
-    userShareChartData.find(item => item.date === selectedMonthKey)?.total ?? 0;
+  const selectedUserShare = userShareChartData[selectedMonth]?.total ?? 0;
   const selectedSharePercent =
     selectedTotal > 0
       ? Math.round((selectedUserShare / selectedTotal) * 100)

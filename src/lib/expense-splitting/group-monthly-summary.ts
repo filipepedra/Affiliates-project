@@ -129,12 +129,18 @@ export function buildGroupMonthlySummary(params: {
         participant => participant.userId === currentUserId
       )?.shareAmountCents ?? 0;
 
+    if (split.creditDebitType == null) {
+      logger.warn("[buildGroupMonthlySummary] Split missing creditDebitType", {
+        splitId: split.id,
+        unifiedTransactionId: split.unifiedTransactionId,
+      });
+      return;
+    }
+
     monthTotals.totalCents += splitTotalCents;
     monthTotals.userShareCents += currentUserShareCents;
 
-    const isCreditTransaction =
-      split.creditDebitType === "CREDITO" ||
-      (split.creditDebitType == null && splitTotalCents < 0);
+    const isCreditTransaction = split.creditDebitType === "CREDITO";
 
     if (!isCreditTransaction) {
       monthTotals.expenseTotalCents += splitTotalCents;

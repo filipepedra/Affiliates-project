@@ -4,11 +4,15 @@ import { GET, POST } from "./route";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
+import * as Sentry from "@sentry/nextjs";
 import { describeIfDb } from "@/test/db-test-helpers";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
+}));
+jest.mock("@sentry/nextjs", () => ({
+  captureException: jest.fn(),
 }));
 
 jest.setTimeout(20000);
@@ -29,6 +33,7 @@ async function createTransactionWithSplit({
   transactionDateTime,
   amount = 50,
   participantShareAmountsCents,
+  creditDebitType = "DEBITO",
 }: {
   userId: string;
   participantUserId: string;
@@ -37,6 +42,7 @@ async function createTransactionWithSplit({
   transactionDateTime: Date;
   amount?: number;
   participantShareAmountsCents?: [number, number];
+  creditDebitType?: "DEBITO" | "CREDITO" | null;
 }) {
   const totalAmount = amount;
   const shareAmounts = participantShareAmountsCents ?? [
@@ -53,7 +59,7 @@ async function createTransactionWithSplit({
       currency: "BRL",
       transactionDate: new Date(transactionDateTime),
       transactionDateTime,
-      creditDebitType: "DEBITO",
+      creditDebitType,
       userId,
       monthYear: "2025-12",
       dayOfWeek: 1,
@@ -643,6 +649,7 @@ describeIfDb("POST /api/transaction-splits", () => {
       transactionDateTime: new Date("2026-02-08T10:00:00Z"),
       amount: 80,
       participantShareAmountsCents: [3000, 5000],
+      creditDebitType: "CREDITO",
     });
 
     const request = new NextRequest(
@@ -672,10 +679,16 @@ describeIfDb("POST /api/transaction-splits", () => {
     expect(payload.data.userShareMonthlyTotals[februaryIndex].total).toBe(30);
     expect(payload.data.monthlyExpenseTotals[decemberIndex].total).toBe(120);
     expect(payload.data.monthlyGainTotals[decemberIndex].total).toBe(0);
+    expect(payload.data.monthlyExpenseTotals[februaryIndex].total).toBe(0);
+    expect(payload.data.monthlyGainTotals[februaryIndex].total).toBe(80);
     expect(payload.data.userShareMonthlyExpenseTotals[decemberIndex].total).toBe(
       40
     );
     expect(payload.data.userShareMonthlyGainTotals[decemberIndex].total).toBe(0);
+    expect(payload.data.userShareMonthlyExpenseTotals[februaryIndex].total).toBe(
+      0
+    );
+    expect(payload.data.userShareMonthlyGainTotals[februaryIndex].total).toBe(30);
 
     await prisma.transactionSplitParticipant.deleteMany({
       where: {
@@ -690,5 +703,47 @@ describeIfDb("POST /api/transaction-splits", () => {
         id: { in: [december.transaction.id, february.transaction.id] },
       },
     });
+  });
+
+  it("returns 400 when summary view is requested without groupId", async () => {
+    const request = new NextRequest(
+      "http://localhost/api/transaction-splits?view=summary"
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({ success: false, error: "Grupo inválido" });
+  });
+
+  it("returns 500 and captures sentry exception when summary query fails", async () => {
+    const captureExceptionMock = jest.mocked(Sentry.captureException);
+    captureExceptionMock.mockClear();
+    const findManySpy = jest
+      .spyOn(prisma.transactionSplit, "findMany")
+      .mockRejectedValueOnce(new Error("summary db error"));
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=summary`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toEqual({
+      success: false,
+      error: "Erro ao buscar resumo dos gastos",
+    });
+    expect(captureExceptionMock).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: { action: "transaction_splits_summary" },
+        extra: { groupId: seedContext.groupId },
+      })
+    );
+
+    findManySpy.mockRestore();
   });
 });
