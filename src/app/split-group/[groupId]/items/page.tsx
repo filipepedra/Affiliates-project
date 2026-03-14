@@ -887,7 +887,7 @@ function GroupExpensesPage() {
   );
   const balanceIndicatorSkeleton = (
     <div className="space-y-6 pb-3">
-      {Array.from({ length: 2 }).map((_, index) => (
+      {Array.from({ length: 1 }).map((_, index) => (
         <div key={`balance-skeleton-${index}`} className="space-y-4 pt-4">
           <div className="flex items-center justify-center gap-2">
             <Skeleton className="h-5 w-5 rounded-full" />
