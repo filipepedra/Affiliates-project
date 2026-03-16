@@ -115,7 +115,9 @@
 - Write plans in English.
 - When generating a plan in Plan mode, include the following information:
   - Logs: define what should be captured in Sentry vs internal logs. Focus on intent (error class / visibility), not full payload details.
-  - Validation and Acceptance: describe how to start or exercise the system and what to observe. Phrase acceptance as behavior, with specific inputs and outputs. If tests are involved, say: "run <project’s test command> and expect <N> passed; the new test <name> fails before the change and passes after"
+  - Validation and Acceptance:
+  	- Describe how to start or exercise the system and what to observe. Phrase acceptance as behavior, with specific inputs and outputs. If tests are involved, say: "run <project’s test command> and expect <N> passed; the new test <name> fails before the change and passes after"
+  	- When the plan includes manual or UI validation, make it operational and explicit. Include exact URL(s)/route(s)  and concrete observable checks. Do not use only generic wording such as "validate manually" or "visit page X".
   - (Optional) Product Analytics: list events to be added or updated. For each event, include the event name and properties.
   - (Optional) UI Reference: List all Figma links referenced while drafting this plan, each with a one-line explanation.
   - (Optional) Documentation: list all documentation to be created and/or updated. To create documentation, use `$doc-create`:

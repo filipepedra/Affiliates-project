@@ -19,11 +19,10 @@ agent-browser close             # Close browser
 ## Core workflow
 
 1. Reset: `agent-browser close`
-2. Load profile: `export AGENT_BROWSER_PROFILE="$HOME/.agent-browser/teller"`
-3. Navigate: `agent-browser open <url>`
-4. Snapshot: `agent-browser snapshot -i` (returns elements with refs like `@e1`, `@e2`)
-5. Interact using refs from the snapshot
-6. Re-snapshot after navigation or significant DOM changes
+2. Navigate: `agent-browser open <url>`
+3. Snapshot: `agent-browser snapshot -i` (returns elements with refs like `@e1`, `@e2`)
+4. Interact using refs from the snapshot
+5. Re-snapshot after navigation or significant DOM changes
 
 ## Commands
 
@@ -358,7 +357,3 @@ For sites with self-signed or invalid certificates:
 ```bash
 agent-browser open https://localhost:8443 --ignore-https-errors
 ```
-
-## Login with test account
-
-If the session expired, you can log in again at `/demo-login` using `DEMO_LOGIN_EMAIL` and `DEMO_LOGIN_PASSWORD` from your environment.
