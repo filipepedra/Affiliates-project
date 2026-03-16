@@ -44,7 +44,7 @@ export type CreateConsentRequest = {
       };
     };
     permissions: string[];
-    expirationDateTime?: string | null;
+    expirationDateTime?: string;
   };
   brandId: string;
 };
@@ -71,7 +71,7 @@ export async function createConsentDirectly(
   cpf: string,
   brandId: string,
   permissions: string[],
-  expirationDateTime?: string | null
+  expirationDateTime?: string
 ): Promise<CreateConsentResponse> {
   const body: CreateConsentRequest = {
     data: {
@@ -82,7 +82,7 @@ export async function createConsentDirectly(
         },
       },
       permissions,
-      ...(expirationDateTime !== undefined ? { expirationDateTime } : {}),
+      ...(expirationDateTime != null ? { expirationDateTime } : {}),
     },
     brandId,
   };
@@ -99,9 +99,10 @@ export async function createConsentDirectly(
         },
       }
     );
-    console.log(
-      `[Open Finance] Consent created successfully. Authorization URL: ${data.authorizationUrl}`
-    );
+    console.log("[Open Finance] Consent created successfully", {
+      consentId: data.id,
+      hasAuthorizationUrl: Boolean(data.authorizationUrl),
+    });
     return data;
   } catch (error) {
     logOpenFinanceError("createConsentDirectly", error);

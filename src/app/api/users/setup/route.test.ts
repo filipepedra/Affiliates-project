@@ -53,7 +53,7 @@ describe("POST /api/users/setup", () => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        cpf: "52998224725",
+        cpf: "5299822472",
       }),
     });
 
@@ -111,5 +111,102 @@ describe("POST /api/users/setup", () => {
 
     expect(response.status).toBe(200);
     expect(prisma.user.upsert).toHaveBeenCalledTimes(1);
+    expect(prisma.user.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          cpf: "52998224725",
+        }),
+        create: expect.objectContaining({
+          cpf: "52998224725",
+        }),
+      })
+    );
+  });
+
+  it("forwards valid monthStartDay", async () => {
+    (prisma.user.upsert as jest.Mock).mockResolvedValue({
+      id: "user_1",
+      clerkId: "clerk_user_1",
+      email: "user@example.com",
+      name: "User Test",
+      cpf: "52998224725",
+    });
+
+    const request = new Request("http://localhost/api/users/setup", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        cpf: "529.982.247-25",
+        monthStartDay: 10,
+      }),
+    });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(200);
+    expect(prisma.user.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          monthStartDay: 10,
+        }),
+        create: expect.objectContaining({
+          monthStartDay: 10,
+        }),
+      })
+    );
+  });
+
+  it("returns 400 when monthStartDay is invalid", async () => {
+    const request = new Request("http://localhost/api/users/setup", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        cpf: "529.982.247-25",
+        monthStartDay: 29,
+      }),
+    });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(400);
+    expect(prisma.user.upsert).not.toHaveBeenCalled();
+  });
+
+  it("does not send monthStartDay when omitted", async () => {
+    (prisma.user.upsert as jest.Mock).mockResolvedValue({
+      id: "user_1",
+      clerkId: "clerk_user_1",
+      email: "user@example.com",
+      name: "User Test",
+      cpf: "52998224725",
+    });
+
+    const request = new Request("http://localhost/api/users/setup", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        cpf: "529.982.247-25",
+      }),
+    });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(200);
+    expect(prisma.user.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.not.objectContaining({
+          monthStartDay: expect.anything(),
+        }),
+        create: expect.not.objectContaining({
+          monthStartDay: expect.anything(),
+        }),
+      })
+    );
   });
 });

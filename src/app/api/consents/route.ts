@@ -12,14 +12,9 @@ import {
 } from "@/open-finance/consent-replay";
 import { ConsentStatus, SyncJobStatus, SyncTrigger } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
+import { normalizeCpf } from "@/lib/validations/cpf";
 
-const syncConsentsSchema = z.object({
-  cpf: z
-    .string()
-    .min(11, "CPF must be 11 digits")
-    .max(11, "CPF must be 11 digits")
-    .regex(/^\d+$/, "CPF must contain only numbers"),
-});
+const syncConsentsSchema = z.object({}).passthrough();
 
 // Sync consents from the Open Finance API to the database
 export async function POST(request: Request) {
@@ -36,7 +31,6 @@ export async function POST(request: Request) {
   }
 
   // Validate request body
-  let validatedData;
   try {
     const body = await request.json();
     const result = syncConsentsSchema.safeParse(body);
@@ -50,14 +44,10 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-
-    validatedData = result.data;
   } catch (error) {
     console.error("Error validating request body:", error);
     return new NextResponse("Invalid request body", { status: 400 });
   }
-
-  const { cpf } = validatedData;
 
   // Get user from database
   let dbUser;
@@ -72,6 +62,11 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("Error fetching user from database:", error);
     return new NextResponse("Database error", { status: 500 });
+  }
+
+  const cpf = normalizeCpf(dbUser.cpf);
+  if (cpf.length !== 11) {
+    return new NextResponse("CPF do usuário inválido", { status: 400 });
   }
 
   let apiConsents: Consent[] = [];
