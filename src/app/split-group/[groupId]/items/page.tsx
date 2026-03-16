@@ -1245,8 +1245,12 @@ function GroupExpensesPage() {
         </>
       )}
 
-      <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0">
+      <Drawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        repositionInputs={false}
+      >
+        <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 [&>div:first-child]:shrink-0">
           <AnimatePresence mode="wait" initial={false}>
             {drawerStep === "success" ? (
               <motion.div
@@ -1269,7 +1273,7 @@ function GroupExpensesPage() {
             ) : (
               <motion.div
                 key={`drawer-${drawerStep}`}
-                className="flex max-h-[90vh] flex-col"
+                className="flex max-h-[90vh] min-h-0 flex-col"
                 initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
                 animate={{ opacity: 1, y: 0, transition: contentTransition }}
                 exit={{
@@ -1278,12 +1282,7 @@ function GroupExpensesPage() {
                   transition: exitTransition,
                 }}
               >
-                <div
-                  className={cn(
-                    "overflow-y-auto pb-24",
-                    drawerStep === "split" && "flex-1"
-                  )}
-                >
+                <div className="flex-1 overflow-y-auto">
                   <div className="px-6 md:px-[10%] lg:px-[30%]">
                     {drawerStep === "list" ? (
                       <>
@@ -1458,7 +1457,7 @@ function GroupExpensesPage() {
                     )}
                   </div>
                 </div>
-                <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">
+                <div className="w-full shrink-0 border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">
                   {drawerStep === "list" ? (
                     <Button
                       className="w-full"

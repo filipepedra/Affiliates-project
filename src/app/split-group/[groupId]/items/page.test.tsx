@@ -718,4 +718,12 @@ describe("GroupExpensesPage drawer flow", () => {
       { userId: "user-3", shareBps: 3334 },
     ]);
   });
+
+  it("does not apply after:hidden on this screen drawer content", () => {
+    const { container } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+
+    expect(container.querySelector(".after\\:hidden")).not.toBeInTheDocument();
+  });
 });
