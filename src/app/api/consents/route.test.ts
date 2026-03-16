@@ -86,7 +86,10 @@ describe("POST /api/consents", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     auth.mockResolvedValue({ userId: "clerk-1" });
-    prisma.user.findUnique.mockResolvedValue({ id: "user-1" });
+    prisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      cpf: "12345678900",
+    });
     prisma.consent.findMany.mockResolvedValue([]);
     prisma.consent.upsert.mockImplementation(
       async ({
@@ -120,7 +123,7 @@ describe("POST /api/consents", () => {
       new Request("http://localhost/api/consents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cpf: "12345678900" }),
+        body: JSON.stringify({}),
       })
     );
     const data = await response.json();
@@ -146,7 +149,7 @@ describe("POST /api/consents", () => {
       new Request("http://localhost/api/consents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cpf: "12345678900" }),
+        body: JSON.stringify({}),
       })
     );
 
@@ -171,7 +174,7 @@ describe("POST /api/consents", () => {
       new Request("http://localhost/api/consents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cpf: "12345678900" }),
+        body: JSON.stringify({}),
       })
     );
 
@@ -203,7 +206,7 @@ describe("POST /api/consents", () => {
       new Request("http://localhost/api/consents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cpf: "12345678900" }),
+        body: JSON.stringify({}),
       })
     );
 
@@ -224,7 +227,7 @@ describe("POST /api/consents", () => {
       new Request("http://localhost/api/consents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cpf: "12345678900" }),
+        body: JSON.stringify({}),
       })
     );
     const data = await response.json();
@@ -252,7 +255,7 @@ describe("POST /api/consents", () => {
       new Request("http://localhost/api/consents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cpf: "12345678900" }),
+        body: JSON.stringify({}),
       })
     );
     const data = await response.json();
@@ -277,7 +280,7 @@ describe("POST /api/consents", () => {
       new Request("http://localhost/api/consents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cpf: "12345678900" }),
+        body: JSON.stringify({}),
       })
     );
     expect(unauthorized.status).toBe(401);
@@ -287,9 +290,27 @@ describe("POST /api/consents", () => {
       new Request("http://localhost/api/consents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cpf: "123" }),
+        body: "{",
       })
     );
     expect(invalidBody.status).toBe(400);
+  });
+
+  it("returns 400 when authenticated user cpf is invalid", async () => {
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: "user-1",
+      cpf: "123",
+    });
+
+    const response = await POST(
+      new Request("http://localhost/api/consents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(getConsentList).not.toHaveBeenCalled();
   });
 });

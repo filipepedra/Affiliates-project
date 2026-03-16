@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
 import { getHttpsImageUrlOrNull } from "@/lib/user-image-url";
 import { optionalMonthStartDaySchema } from "@/lib/validations/user";
+import { isValidCpf, normalizeCpf } from "@/lib/validations/cpf";
 
 export async function POST(request: Request) {
   try {
@@ -16,15 +17,22 @@ export async function POST(request: Request) {
     const { cpf, monthStartDay } = body;
 
     if (!cpf) {
-      return new NextResponse("CPF is required", { status: 400 });
+      return new NextResponse("CPF é obrigatório", { status: 400 });
     }
 
-    // Validate CPF format (999.999.999-99)
-    const cpfRegex = /^\d{3}\.\d{3}\.\d{3}-\d{2}$/;
-    if (!cpfRegex.test(cpf)) {
-      return new NextResponse("CPF must be in format 999.999.999-99", {
+    const normalizedCpf = normalizeCpf(cpf);
+    if (normalizedCpf.length !== 11) {
+      return new NextResponse("CPF deve conter 11 dígitos", {
         status: 400,
       });
+    }
+
+    if (!isValidCpf(normalizedCpf)) {
+      console.warn("[USERS_SETUP] Invalid CPF check digits", {
+        clerkId: user.id,
+        route: "/api/users/setup",
+      });
+      return new NextResponse("CPF inválido", { status: 400 });
     }
 
     // Validate monthStartDay if provided
@@ -49,7 +57,7 @@ export async function POST(request: Request) {
       name: user.fullName,
       imageUrl,
       imageUrlSyncedAt,
-      cpf: cpf,
+      cpf: normalizedCpf,
       ...(validatedMonthStartDay !== undefined && {
         monthStartDay: validatedMonthStartDay,
       }),

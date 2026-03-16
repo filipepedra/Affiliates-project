@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
 import { createConsentDirectly as createConsentFromOpenFinance } from "@/open-finance/api";
 import { validateOpenFinanceEnv } from "@/lib/api/env-validation";
+import { prisma } from "@/lib/prisma";
+import { isValidCpf, normalizeCpf } from "@/lib/validations/cpf";
+import { OPEN_FINANCE_CONSENT_PERMISSIONS_SET } from "@/lib/open-finance/consent-permissions";
 
 export interface CreateConsentRequest {
   cpf: string;
@@ -14,6 +18,12 @@ export interface CreateConsentResponse {
   id: string;
 }
 
+function isRfc3339DateTime(value: string) {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/.test(
+    value
+  );
+}
+
 /**
  * POST /api/consents/create
  *
@@ -25,6 +35,11 @@ export interface CreateConsentResponse {
  */
 export async function POST(request: Request) {
   try {
+    const session = await auth();
+    if (!session?.userId) {
+      return new NextResponse("Não autorizado", { status: 401 });
+    }
+
     // Validate environment configuration
     const envError = validateOpenFinanceEnv({
       requireCelcoinCredentials: true,
@@ -49,9 +64,90 @@ export async function POST(request: Request) {
       );
     }
 
+    const normalizedCpf = normalizeCpf(cpf);
+    if (normalizedCpf.length !== 11 || !isValidCpf(normalizedCpf)) {
+      return NextResponse.json(
+        {
+          error: "Invalid request",
+          message: "CPF inválido",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (
+      !permissions.every(
+        permission => OPEN_FINANCE_CONSENT_PERMISSIONS_SET.has(permission)
+      )
+    ) {
+      return NextResponse.json(
+        {
+          error: "Invalid request",
+          message: "permissions contém valores inválidos",
+        },
+        { status: 400 }
+      );
+    }
+
+    const dbUser = await prisma.user.findUnique({
+      where: { clerkId: session.userId },
+      select: { cpf: true },
+    });
+
+    if (!dbUser) {
+      return new NextResponse("Usuário não encontrado", { status: 404 });
+    }
+
+    if (normalizeCpf(dbUser.cpf) !== normalizedCpf) {
+      return new NextResponse("CPF não pertence ao usuário autenticado", {
+        status: 403,
+      });
+    }
+
+    if (expirationDateTime !== undefined) {
+      if (
+        typeof expirationDateTime !== "string" ||
+        !isRfc3339DateTime(expirationDateTime)
+      ) {
+        return NextResponse.json(
+          {
+            error: "Invalid request",
+            message: "expirationDateTime deve estar no formato ISO-8601",
+          },
+          { status: 400 }
+        );
+      }
+
+      const parsedExpirationDate = new Date(expirationDateTime);
+      if (
+        Number.isNaN(parsedExpirationDate.getTime()) ||
+        parsedExpirationDate <= new Date()
+      ) {
+        return NextResponse.json(
+          {
+            error: "Invalid request",
+            message: "expirationDateTime deve ser uma data futura",
+          },
+          { status: 400 }
+        );
+      }
+
+      const twelveMonthsFromNow = new Date();
+      twelveMonthsFromNow.setFullYear(twelveMonthsFromNow.getFullYear() + 1);
+      if (parsedExpirationDate > twelveMonthsFromNow) {
+        return NextResponse.json(
+          {
+            error: "Invalid request",
+            message: "expirationDateTime não pode ultrapassar 12 meses",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     // Create consent using the Open Finance API (server-side)
     const consentResponse = await createConsentFromOpenFinance(
-      cpf,
+      normalizedCpf,
       brandId,
       permissions,
       expirationDateTime

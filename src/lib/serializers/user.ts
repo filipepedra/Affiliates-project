@@ -1,5 +1,6 @@
 import { AccessLevel } from "@prisma/client";
 import { z } from "zod";
+import { maskCpf, normalizeCpf } from "@/lib/validations/cpf";
 
 export const UserSchema = z
   .object({
@@ -22,10 +23,10 @@ export const UserSchema = z
     name: user.name,
     imageUrl: user.imageUrl,
     imageUrlSyncedAt: user.imageUrlSyncedAt,
-    cpf: user.cpf,
+    cpf: maskCpf(user.cpf),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
-    cpfNumbers: user.cpf.replace(/\D/g, ""),
+    cpfNumbers: normalizeCpf(user.cpf),
     accessLevel: user.accessLevel,
     monthStartDay: user.monthStartDay,
   }));

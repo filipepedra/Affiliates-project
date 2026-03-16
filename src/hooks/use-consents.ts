@@ -13,7 +13,7 @@ export function useConsents() {
   });
 
   const syncConsentsMutation = useMutation({
-    mutationFn: (cpf: string) => syncConsents(cpf),
+    mutationFn: () => syncConsents(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["consents"] });
     },

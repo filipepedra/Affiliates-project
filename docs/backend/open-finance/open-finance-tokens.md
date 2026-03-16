@@ -33,7 +33,8 @@ The project uses two types of tokens. The most important thing is knowing WHEN t
 const { authorizationUrl, id: consentId } = await createConsentDirectly(
   cpf,
   brandId,
-  permissions
+  permissions,
+  expirationDateTime // optional ISO-8601 string for limited duration
 );
 
 // Redirect the user to authorize at the bank
@@ -42,6 +43,8 @@ redirect(authorizationUrl);
 // After authorization (bank callback), use consentId to fetch data
 const accounts = await accountsApi.getAllAccounts(consentId);
 ```
+
+When duration is "indefinite" in the product flow, the request omits `expirationDateTime`.
 
 ### 2) Already authorized user (active consent)
 

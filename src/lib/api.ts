@@ -346,10 +346,8 @@ export interface SyncConsentsResponse {
 }
 
 // Sync consents from the Open Finance API to the database
-export const syncConsents = async (
-  cpf: string
-): Promise<SyncConsentsResponse> => {
-  const response = await api.post<SyncConsentsResponse>("/consents", { cpf });
+export const syncConsents = async (): Promise<SyncConsentsResponse> => {
+  const response = await api.post<SyncConsentsResponse>("/consents", {});
   return response.data;
 };
 

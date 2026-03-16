@@ -8,6 +8,12 @@ import { logOpenFinanceError } from "./helper";
 const getBaseURL = () => process.env.NEXT_PUBLIC_CELCOIN_API_URL;
 const getConsentBaseURL = () => process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT;
 
+function maskCpfForLog(cpf: string): string {
+  const digits = cpf.replace(/\D/g, "");
+  if (digits.length !== 11) return "[INVALID_CPF]";
+  return `${digits.slice(0, 3)}*****${digits.slice(-3)}`;
+}
+
 export type Links = {
   self: string;
   first?: string;
@@ -76,7 +82,7 @@ export async function createConsentDirectly(
         },
       },
       permissions,
-      ...(expirationDateTime && { expirationDateTime }),
+      ...(expirationDateTime != null ? { expirationDateTime } : {}),
     },
     brandId,
   };
@@ -93,9 +99,10 @@ export async function createConsentDirectly(
         },
       }
     );
-    console.log(
-      `[Open Finance] Consent created successfully. Authorization URL: ${data.authorizationUrl}`
-    );
+    console.log("[Open Finance] Consent created successfully", {
+      consentId: data.id,
+      hasAuthorizationUrl: Boolean(data.authorizationUrl),
+    });
     return data;
   } catch (error) {
     logOpenFinanceError("createConsentDirectly", error);
@@ -148,7 +155,9 @@ export async function getConsentList(cpf: string) {
   } catch (error) {
     // Se é 404, significa que não há consentimentos (não é erro)
     if (axios.isAxiosError(error) && error.response?.status === 404) {
-      console.log(`[Open Finance] No consents found for CPF: ${cpf}`);
+      console.log(
+        `[Open Finance] No consents found for CPF: ${maskCpfForLog(cpf)}`
+      );
       return [];
     }
 

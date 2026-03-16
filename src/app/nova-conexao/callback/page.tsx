@@ -6,11 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Layout } from "@/components/layout";
 import { CheckCircle, Loader2 } from "lucide-react";
 import { useConsents } from "@/hooks/use-consents";
-import { useCurrentUser } from "@/hooks/use-current-user";
 
 function CallbackPage() {
   const router = useRouter();
-  const { user } = useCurrentUser();
   const { syncConsentsAsync } = useConsents();
   const [status, setStatus] = useState<"loading" | "success">("loading");
   const [message, setMessage] = useState("");
@@ -20,15 +18,11 @@ function CallbackPage() {
       // Limpar banco selecionado do localStorage
       localStorage.removeItem("selectedBank");
 
-      // Sincronizar consentimentos se o usuário estiver disponível
-      if (user?.cpfNumbers && user.cpfNumbers.length > 0) {
-        try {
-          // Sincronizar com o CPF disponível
-          await syncConsentsAsync(user.cpfNumbers);
-        } catch (error) {
-          console.error("Error syncing consents:", error);
-          // Continuar mesmo se houver erro na sincronização
-        }
+      try {
+        await syncConsentsAsync();
+      } catch (error) {
+        console.error("Error syncing consents:", error);
+        // Continuar mesmo se houver erro na sincronização
       }
 
       setStatus("success");
@@ -41,7 +35,7 @@ function CallbackPage() {
     };
 
     handleCallback();
-  }, [router, user, syncConsentsAsync]);
+  }, [router, syncConsentsAsync]);
 
   return (
     <Layout showTellerButton={false}>
