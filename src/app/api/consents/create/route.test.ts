@@ -47,6 +47,37 @@ describe("POST /api/consents/create", () => {
     );
   });
 
+  it("passes null expirationDateTime when explicitly provided", async () => {
+    const mockResponse = {
+      authorizationUrl: "https://example.com/authorize",
+      id: "consent-123",
+    };
+    (createConsentDirectly as jest.Mock).mockResolvedValue(mockResponse);
+
+    const request = new NextRequest("http://localhost/api/consents/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cpf: "12345678900",
+        brandId: "brand-123",
+        permissions: ["ACCOUNTS_READ", "TRANSACTIONS_READ"],
+        expirationDateTime: null,
+      }),
+    });
+
+    const response = await POST(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data).toEqual(mockResponse);
+    expect(createConsentDirectly).toHaveBeenCalledWith(
+      "12345678900",
+      "brand-123",
+      ["ACCOUNTS_READ", "TRANSACTIONS_READ"],
+      null
+    );
+  });
+
   it("returns a 400 error if required fields are missing", async () => {
     const requestMissingCpf = new NextRequest(
       "http://localhost/api/consents/create",

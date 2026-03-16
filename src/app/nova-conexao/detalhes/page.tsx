@@ -85,7 +85,7 @@ function DadosPage() {
       ];
 
       // Calcular expirationDateTime baseado na seleção
-      let expirationDateTime: string | undefined;
+      let expirationDateTime: string | null = null;
       if (connectionDuration === "12-meses") {
         const expirationDate = new Date();
         expirationDate.setFullYear(expirationDate.getFullYear() + 1);

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
 import { getHttpsImageUrlOrNull } from "@/lib/user-image-url";
 import { optionalMonthStartDaySchema } from "@/lib/validations/user";
+import { isValidCpf } from "@/lib/validations/cpf";
 
 export async function POST(request: Request) {
   try {
@@ -25,6 +26,14 @@ export async function POST(request: Request) {
       return new NextResponse("CPF must be in format 999.999.999-99", {
         status: 400,
       });
+    }
+
+    if (!isValidCpf(cpf)) {
+      console.warn("[USERS_SETUP] Invalid CPF check digits", {
+        clerkId: user.id,
+        route: "/api/users/setup",
+      });
+      return new NextResponse("CPF inválido", { status: 400 });
     }
 
     // Validate monthStartDay if provided

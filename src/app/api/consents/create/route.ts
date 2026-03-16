@@ -6,7 +6,7 @@ export interface CreateConsentRequest {
   cpf: string;
   brandId: string;
   permissions: string[];
-  expirationDateTime?: string;
+  expirationDateTime?: string | null;
 }
 
 export interface CreateConsentResponse {

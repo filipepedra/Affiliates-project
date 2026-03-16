@@ -38,7 +38,7 @@ export type CreateConsentRequest = {
       };
     };
     permissions: string[];
-    expirationDateTime?: string;
+    expirationDateTime?: string | null;
   };
   brandId: string;
 };
@@ -65,7 +65,7 @@ export async function createConsentDirectly(
   cpf: string,
   brandId: string,
   permissions: string[],
-  expirationDateTime?: string
+  expirationDateTime?: string | null
 ): Promise<CreateConsentResponse> {
   const body: CreateConsentRequest = {
     data: {
@@ -76,7 +76,7 @@ export async function createConsentDirectly(
         },
       },
       permissions,
-      ...(expirationDateTime && { expirationDateTime }),
+      ...(expirationDateTime !== undefined ? { expirationDateTime } : {}),
     },
     brandId,
   };

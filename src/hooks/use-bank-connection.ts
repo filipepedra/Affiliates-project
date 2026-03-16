@@ -12,7 +12,7 @@ const createConsentDirectly = async (
   cpf: string,
   brandId: string,
   permissions: string[],
-  expirationDateTime?: string
+  expirationDateTime?: string | null
 ): Promise<CreateConsentResponse> => {
   // Call server-side API route that handles the consent creation
   // Server-side credentials and token management are never exposed to client
@@ -38,7 +38,7 @@ export interface ConnectBankParams {
     originalId?: string; // ID original da instituição
   };
   permissions: string[];
-  expirationDateTime?: string; // RFC3339 / ISO-8601 em UTC
+  expirationDateTime?: string | null; // RFC3339 / ISO-8601 em UTC
 }
 
 export function useBankConnection() {
