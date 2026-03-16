@@ -1,17 +1,20 @@
 ---
-name: app-run
+name: browser-test
 description: >-
   Start the local Teller app stack in one flow: run Next.js dev server with
-  npm run dev, start the pinned Inngest worker and open the app in cmux-browser on the selected port. Use when
-  the user asks to boot local development quickly and wants browser automation
-  ready immediately.
+  npm run dev, start the pinned Inngest worker and open `/demo-login` in
+  agent-browser to authenticate the session, then execute all plan-specific
+  browser checks inside this same workflow. Use when the user asks to do
+  browser manual validation.
 ---
 
-# App Run
+# Browser Test
 
 ## Overview
 
-Run the full local development startup flow in one command.
+Run the full local development startup flow in one command, authenticate via
+`/demo-login`, and execute all plan-specific browser checks inside this
+`browser-test` workflow.
 
 ## Rules
 
@@ -22,20 +25,23 @@ Run the full local development startup flow in one command.
 
 ## Instructions
 
-The app-run flow must do exactly this:
+The browser-test flow must do exactly this:
 
 1. Run `npm run dev` in a PTY session and wait for the Next.js `Local` URL log line before continuing.
 2. Treat the `Local:` capture as a required readiness milestone: poll PTY output for up to 120 seconds, then abort and report the visible error if the line never appears.
-3. After the `Local:` line is present, run `curl -sS --max-time 5 --max-redirs 0 -o /dev/null -w '%{http_code}' http://localhost:<port>` every 5 seconds for up to 60 seconds and require `200` before opening the browser.
+3. After the `Local:` line is present, run `curl -sS --max-time 5 --max-redirs 0 -o /dev/null -w '%{http_code}' http://localhost:<port>/demo-login` every 5 seconds for up to 60 seconds and require `200` before opening the browser.
+   Note: this readiness check intentionally validates only the Next.js app endpoint; Inngest startup is verified separately in steps 4-5.
 4. Run `npm run inngest:dev -- -u http://localhost:<port>/api/inngest` in its own PTY session.
 5. Confirm Inngest readiness from PTY output before reporting it as started. Accept explicit success lines such as `Registered`, `Connected`, or equivalent function-registration output; if those do not appear within 60 seconds, report Inngest as not ready.
 6. Keep both services in their PTY sessions for the rest of the run; do not switch to `nohup`, `disown`, or other detach mechanisms.
-7. Open `http://localhost:<port>` with $cmux-browser only after the app readiness check passes.
-8. Report success only if `http://localhost:<port>` returned `200` during the readiness polling step.
+7. Open `http://localhost:<port>/demo-login` with $agent-browser only after the app readiness check passes.
+8. Report startup success if `http://localhost:<port>/demo-login` returned `200` during the readiness polling step.
+9. Log in again at `/demo-login` using `DEMO_LOGIN_EMAIL` and `DEMO_LOGIN_PASSWORD` from your environment.
+10. After authentication, execute browser validation on the exact routes and checks defined in the user-provided plan within this same `browser-test` run.
 
 ### Startup Contract (Strict)
 
-1. Verify app readiness only after the `Local:` line appears, using `curl -sS --max-time 5 --max-redirs 0 -o /dev/null -w '%{http_code}' http://localhost:<port>` every 5 seconds for up to 60 seconds. Require `200`.
+1. Verify app readiness only after the `Local:` line appears, reusing the exact readiness check defined in step 3 (`/demo-login`, 5-second polling, up to 60 seconds, require `200`).
 2. Apply at most one safe retry to the app readiness polling only when `curl` fails with a transient connection error or non-`200` status and the PTY output does not show a compile error, port conflict, or missing-environment failure. The safe retry is: wait 10 seconds, then repeat the same 60-second readiness polling window once.
 3. Do not retry when the PTY output shows a compile error, port conflict, missing env var, or another deterministic startup failure. Abort and report the relevant PTY evidence instead.
 4. Do not restart `npm run dev` or Inngest automatically as part of the safe retry path; the retry covers readiness polling only.
@@ -48,5 +54,6 @@ Report:
 - Selected port.
 - Whether app server was started.
 - Whether Inngest was started.
-- cmux browser surface reference.
+- Whether authentication bootstrap via `/demo-login` succeeded.
 - Verification evidence (`curl` status code and whether readiness passed).
+- Manual validation results (routes visited, key observed outcomes, and pass/fail per check).

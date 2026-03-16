@@ -23,6 +23,7 @@ Run an approved plan in a separate subagent thread while keeping the main thread
 - Confirm the plan is complete enough to execute without reopening brainstorming.
 - If the plan is still missing key decisions, stop and ask for those decisions before spawning a subagent.
 - Treat the approved plan as the source of intent and expected outcomes.
+- When the plan requests manual/UI validation, confirm it includes runnable details (URL/route and expected observations). If not, stop and ask for the missing details before spawning.
 
 ### 2) Create one execution subagent
 
@@ -36,6 +37,7 @@ Run an approved plan in a separate subagent thread while keeping the main thread
 - Include any required repository, branch, environment, or validation context that is not already obvious from the current thread.
 - Explicitly instruct the subagent to execute the plan using the `plan-execute` skill.
 - Tell the subagent to report meaningful deviations from the plan instead of silently changing scope.
+- If the plan includes manual/UI/browser validation, make it mandatory in the handoff: explicit URL/route checks, and `browser-test` execution for validation evidence.
 
 Use this handoff structure:
 
@@ -51,6 +53,7 @@ Extra context:
 Escalation rules:
 - Adapt implementation details when needed, but report meaningful deviations.
 - If you hit a real blocker or a risky decision, stop escalating on your own and report it clearly.
+- If the plan includes manual/UI/browser validation, do not mark status as `completed` unless those checks were executed with `browser-test` (or a concrete blocker is reported).
 
 Final response format:
 1. Final status: completed, partially completed, or blocked
