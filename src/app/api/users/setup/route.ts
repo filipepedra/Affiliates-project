@@ -17,13 +17,13 @@ export async function POST(request: Request) {
     const { cpf, monthStartDay } = body;
 
     if (!cpf) {
-      return new NextResponse("CPF is required", { status: 400 });
+      return new NextResponse("CPF é obrigatório", { status: 400 });
     }
 
     // Validate CPF format (999.999.999-99)
     const cpfRegex = /^\d{3}\.\d{3}\.\d{3}-\d{2}$/;
     if (!cpfRegex.test(cpf)) {
-      return new NextResponse("CPF must be in format 999.999.999-99", {
+      return new NextResponse("CPF deve estar no formato 999.999.999-99", {
         status: 400,
       });
     }

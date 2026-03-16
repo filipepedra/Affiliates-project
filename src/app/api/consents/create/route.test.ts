@@ -168,4 +168,29 @@ describe("POST /api/consents/create", () => {
       "Celcoin credentials are not properly configured"
     );
   });
+
+  it("returns a 500 error when createConsentDirectly throws", async () => {
+    (createConsentDirectly as jest.Mock).mockRejectedValueOnce(
+      new Error("upstream error")
+    );
+
+    const request = new NextRequest("http://localhost/api/consents/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cpf: "12345678900",
+        brandId: "brand-123",
+        permissions: ["ACCOUNTS_READ"],
+      }),
+    });
+
+    const response = await POST(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(data.error).toBe("Failed to create consent");
+    expect(data.message).toBe(
+      "An unexpected error occurred while creating the consent."
+    );
+  });
 });

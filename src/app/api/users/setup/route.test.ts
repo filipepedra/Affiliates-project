@@ -46,6 +46,42 @@ describe("POST /api/users/setup", () => {
     expect(prisma.user.upsert).not.toHaveBeenCalled();
   });
 
+  it("returns 400 when cpf format is invalid", async () => {
+    const request = new Request("http://localhost/api/users/setup", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        cpf: "52998224725",
+      }),
+    });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(400);
+    expect(prisma.user.upsert).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 when user is not authenticated", async () => {
+    (currentUser as jest.Mock).mockResolvedValueOnce(null);
+
+    const request = new Request("http://localhost/api/users/setup", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        cpf: "529.982.247-25",
+      }),
+    });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(401);
+    expect(prisma.user.upsert).not.toHaveBeenCalled();
+  });
+
   it("upserts user when cpf is valid", async () => {
     (prisma.user.upsert as jest.Mock).mockResolvedValue({
       id: "user_1",
