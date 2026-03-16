@@ -1248,7 +1248,7 @@ function GroupExpensesPage() {
       <Drawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
-        repositionInputs={false}
+        disableKeyboardReposition
       >
         <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 [&>div:first-child]:shrink-0">
           <AnimatePresence mode="wait" initial={false}>

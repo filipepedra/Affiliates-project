@@ -5,12 +5,21 @@ import { Drawer as DrawerPrimitive } from "vaul";
 
 import { cn } from "@/lib/utils";
 
+type DrawerProps = React.ComponentProps<typeof DrawerPrimitive.Root> & {
+  disableKeyboardReposition?: boolean;
+};
+
 const Drawer = ({
   shouldScaleBackground = true,
+  repositionInputs,
+  disableKeyboardReposition = false,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Root>) => (
+}: DrawerProps) => (
   <DrawerPrimitive.Root
     shouldScaleBackground={shouldScaleBackground}
+    repositionInputs={
+      disableKeyboardReposition ? false : repositionInputs
+    }
     {...props}
   />
 );
