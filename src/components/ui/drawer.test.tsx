@@ -1,19 +1,20 @@
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import React, { type ReactNode } from "react";
 
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 
-var mockDrawerRoot: jest.Mock;
+let mockDrawerRoot: jest.Mock;
 
 jest.mock("vaul", () => {
-  const React = require("react") as typeof import("react");
-
-  const withRef = <T extends HTMLElement>(tag: keyof JSX.IntrinsicElements) =>
-    React.forwardRef<T, React.HTMLAttributes<T>>(
+  const withRef = <T extends HTMLElement>(tag: keyof JSX.IntrinsicElements) => {
+    const Component = React.forwardRef<T, React.HTMLAttributes<T>>(
       ({ children, ...props }, ref) =>
         React.createElement(tag, { ...props, ref }, children)
     );
+    Component.displayName = `MockVaul${String(tag)}`;
+    return Component;
+  };
 
   mockDrawerRoot = jest.fn(
     ({
