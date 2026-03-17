@@ -990,6 +990,21 @@ function GroupExpensesPage() {
       </div>
     </div>
   );
+  const drawerStickyAction =
+    drawerStep === "list"
+      ? {
+          label: "Adicionar",
+          onClick: handleProceedToSplit,
+          disabled: selectedIds.size === 0 || !hasMinimumMembers,
+        }
+      : drawerStep === "split"
+        ? {
+            label: "Confirmar",
+            onClick: handleConfirmSplit,
+            disabled: selectedIds.size === 0 || !isShareValid,
+            loading: isCreating,
+          }
+        : undefined;
 
   return (
     <Layout>
@@ -1245,8 +1260,15 @@ function GroupExpensesPage() {
         </>
       )}
 
-      <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0">
+      <Drawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        repositionInputs={false}
+      >
+        <DrawerContent
+          className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 [&>div:first-child]:shrink-0"
+          stickyAction={drawerStickyAction}
+        >
           <AnimatePresence mode="wait" initial={false}>
             {drawerStep === "success" ? (
               <motion.div
@@ -1269,7 +1291,7 @@ function GroupExpensesPage() {
             ) : (
               <motion.div
                 key={`drawer-${drawerStep}`}
-                className="flex max-h-[90vh] flex-col"
+                className="flex max-h-[90vh] min-h-0 flex-col"
                 initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
                 animate={{ opacity: 1, y: 0, transition: contentTransition }}
                 exit={{
@@ -1278,12 +1300,7 @@ function GroupExpensesPage() {
                   transition: exitTransition,
                 }}
               >
-                <div
-                  className={cn(
-                    "overflow-y-auto pb-24",
-                    drawerStep === "split" && "flex-1"
-                  )}
-                >
+                <div className="flex-1 overflow-y-auto">
                   <div className="px-6 md:px-[10%] lg:px-[30%]">
                     {drawerStep === "list" ? (
                       <>
@@ -1457,34 +1474,6 @@ function GroupExpensesPage() {
                       </>
                     )}
                   </div>
-                </div>
-                <div className="absolute bottom-0 left-0 w-full border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">
-                  {drawerStep === "list" ? (
-                    <Button
-                      className="w-full"
-                      onClick={handleProceedToSplit}
-                      disabled={selectedIds.size === 0 || !hasMinimumMembers}
-                    >
-                      Adicionar
-                    </Button>
-                  ) : (
-                    <Button
-                      className="w-full flex items-center justify-center"
-                      onClick={handleConfirmSplit}
-                      disabled={
-                        isCreating || selectedIds.size === 0 || !isShareValid
-                      }
-                    >
-                      {isCreating ? (
-                        <>
-                          <Spinner size="sm" className="text-white" />
-                          <span className="sr-only">Dividindo...</span>
-                        </>
-                      ) : (
-                        "Confirmar"
-                      )}
-                    </Button>
-                  )}
                 </div>
               </motion.div>
             )}

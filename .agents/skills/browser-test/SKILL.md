@@ -22,6 +22,7 @@ Run the full local development startup flow in one command, authenticate via
 - Persistent mode for this skill is mandatory and means long-lived PTY sessions (`exec_command` + `write_stdin`) for each service.
 - Never use `nohup`, `disown`, `setsid`, or relaunch migration patterns to "convert" an already-running service.
 - Never launch Inngest with `npx --yes ...@latest` or any other floating remote package execution pattern; use the pinned repo script instead.
+- This workflow MUST use `agent-browser` cli for all browser interactions. For usage instructions, see the $agent-browser skill.
 
 ## Instructions
 

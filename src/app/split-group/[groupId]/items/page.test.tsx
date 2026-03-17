@@ -218,10 +218,16 @@ describe("GroupExpensesPage drawer flow", () => {
 
     fireEvent.click(screen.getByText("+ Adicionar item"));
     expect(screen.getByText("Adicionar")).toBeInTheDocument();
+    expect(screen.getByTestId("drawer-sticky-action")).toHaveTextContent(
+      "Adicionar"
+    );
 
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
     expect(screen.getByText("Defina como dividir")).toBeInTheDocument();
+    expect(screen.getByTestId("drawer-sticky-action")).toHaveTextContent(
+      "Confirmar"
+    );
     fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
@@ -717,5 +723,13 @@ describe("GroupExpensesPage drawer flow", () => {
       { userId: "user-2", shareBps: 3333 },
       { userId: "user-3", shareBps: 3334 },
     ]);
+  });
+
+  it("does not apply after:hidden on this screen drawer content", () => {
+    const { container } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+
+    expect(container.querySelector(".after\\:hidden")).not.toBeInTheDocument();
   });
 });
