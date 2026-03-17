@@ -537,6 +537,28 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText(/R\$\s?54,80/)).toBeInTheDocument();
   });
 
+  it("renders retry empty state when balances query fails", async () => {
+    mockBalancesError = new Error("Erro ao buscar saldo");
+
+    render(<GroupExpensesPage />);
+
+    expect(
+      screen.getByText("Não foi possível carregar os itens")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Tentar novamente")).toBeInTheDocument();
+  });
+
+  it("renders loading skeleton while balances query is loading", () => {
+    mockIsLoadingBalances = true;
+
+    const { container } = render(<GroupExpensesPage />);
+
+    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(
+      0
+    );
+    expect(screen.queryByText("Está devendo você")).not.toBeInTheDocument();
+  });
+
   it("shows debit label direction when a CREDITO split is paid by current user", () => {
     mockSplits = [
       {
@@ -728,7 +750,6 @@ describe("GroupExpensesPage drawer flow", () => {
         {
           userId: "user-2",
           name: "Bia",
-          email: "bia@test.com",
           imageUrl: "https://example.com/avatar.png",
           amountCents: 2500,
         },

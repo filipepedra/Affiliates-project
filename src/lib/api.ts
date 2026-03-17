@@ -729,14 +729,12 @@ export interface TransactionSplitsBalancesData {
   youOwe: Array<{
     userId: string;
     name: string;
-    email: string | null;
     imageUrl: string | null;
     amountCents: number;
   }>;
   owedToYou: Array<{
     userId: string;
     name: string;
-    email: string | null;
     imageUrl: string | null;
     amountCents: number;
   }>;

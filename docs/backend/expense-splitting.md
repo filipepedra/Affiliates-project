@@ -116,6 +116,8 @@ A unified transaction is eligible to be split only when:
     - `DEBITO`: participants owe their share to the payer.
     - `CREDITO`: direction is inverted; participants are owed by the payer.
     - Final `youOwe` and `owedToYou` are the net result after combining both directions and transaction types.
+  - Ordering contract:
+    - Both `youOwe[]` and `owedToYou[]` are sorted by `amountCents` descending.
   - Usage split:
     - `/split-group/[groupId]/items` calls `view=balances`.
     - `/dividir-gastos/[groupId]/monthly-chart` keeps using `view=summary`.

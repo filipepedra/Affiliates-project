@@ -59,7 +59,7 @@ async function createTransactionWithSplit({
       currency: "BRL",
       transactionDate: new Date(transactionDateTime),
       transactionDateTime,
-      creditDebitType,
+      creditDebitType: creditDebitType ?? "DEBITO",
       userId,
       monthYear: "2025-12",
       dayOfWeek: 1,
@@ -93,6 +93,32 @@ async function createTransactionWithSplit({
   });
 
   return { transaction, split };
+}
+
+async function cleanupTransactionWithSplitItems(
+  items: Array<{
+    transaction: { id: string };
+    split: { id: string };
+  }>
+) {
+  const splitIds = items.map(item => item.split.id);
+  const transactionIds = items.map(item => item.transaction.id);
+
+  await prisma.transactionSplitParticipant.deleteMany({
+    where: {
+      transactionSplitId: { in: splitIds },
+    },
+  });
+  await prisma.transactionSplit.deleteMany({
+    where: {
+      id: { in: splitIds },
+    },
+  });
+  await prisma.unifiedTransactions.deleteMany({
+    where: {
+      id: { in: transactionIds },
+    },
+  });
 }
 
 const seedContext: SeedContext = {
@@ -771,30 +797,9 @@ describeIfDb("POST /api/transaction-splits", () => {
         amountCents: 3800,
       }),
     ]);
+    expect(payload.data.owedToYou[0]).not.toHaveProperty("email");
 
-    await prisma.transactionSplitParticipant.deleteMany({
-      where: {
-        transactionSplitId: {
-          in: [debit.split.id, credit.split.id, otherPayerDebit.split.id],
-        },
-      },
-    });
-    await prisma.transactionSplit.deleteMany({
-      where: {
-        id: { in: [debit.split.id, credit.split.id, otherPayerDebit.split.id] },
-      },
-    });
-    await prisma.unifiedTransactions.deleteMany({
-      where: {
-        id: {
-          in: [
-            debit.transaction.id,
-            credit.transaction.id,
-            otherPayerDebit.transaction.id,
-          ],
-        },
-      },
-    });
+    await cleanupTransactionWithSplitItems([debit, credit, otherPayerDebit]);
   });
 
   it("excludes voided splits from balances view", async () => {
@@ -842,19 +847,7 @@ describeIfDb("POST /api/transaction-splits", () => {
       }),
     ]);
 
-    await prisma.transactionSplitParticipant.deleteMany({
-      where: {
-        transactionSplitId: { in: [active.split.id, voided.split.id] },
-      },
-    });
-    await prisma.transactionSplit.deleteMany({
-      where: { id: { in: [active.split.id, voided.split.id] } },
-    });
-    await prisma.unifiedTransactions.deleteMany({
-      where: {
-        id: { in: [active.transaction.id, voided.transaction.id] },
-      },
-    });
+    await cleanupTransactionWithSplitItems([active, voided]);
   });
 
   it("returns 400 when summary view is requested without groupId", async () => {
@@ -892,6 +885,36 @@ describeIfDb("POST /api/transaction-splits", () => {
       expect.any(Error),
       expect.objectContaining({
         tags: { action: "transaction_splits_summary" },
+        extra: { groupId: seedContext.groupId },
+      })
+    );
+
+    findManySpy.mockRestore();
+  });
+
+  it("returns 500 and captures sentry exception when balances query fails", async () => {
+    const captureExceptionMock = jest.mocked(Sentry.captureException);
+    captureExceptionMock.mockClear();
+    const findManySpy = jest
+      .spyOn(prisma.transactionSplit, "findMany")
+      .mockRejectedValueOnce(new Error("balances db error"));
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toEqual({
+      success: false,
+      error: "Erro ao buscar saldo de divisão",
+    });
+    expect(captureExceptionMock).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: { action: "transaction_splits_balances" },
         extra: { groupId: seedContext.groupId },
       })
     );

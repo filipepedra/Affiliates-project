@@ -1,9 +1,6 @@
-import type { GroupMemberUser } from "@/lib/expense-splitting/types";
-
 export type SplitBalanceEntry = {
   userId: string;
   name: string;
-  email: string | null;
   imageUrl: string | null;
   amountCents: number;
 };
@@ -27,19 +24,27 @@ type BuildSplitBalancesArgs = {
     };
   }>;
   currentUserId: string | null | undefined;
-  membersById: Record<string, GroupMemberUser | undefined>;
+  membersById: Record<
+    string,
+    | {
+        id: string;
+        name: string | null;
+        email?: string | null;
+        imageUrl?: string | null;
+      }
+    | undefined
+  >;
 };
 
 function buildEntry(
   userId: string,
   amountCents: number,
-  membersById: Record<string, GroupMemberUser | undefined>
+  membersById: BuildSplitBalancesArgs["membersById"]
 ) {
   const member = membersById[userId];
   return {
     userId,
     name: member?.name || member?.email || "Membro",
-    email: member?.email ?? null,
     imageUrl: member?.imageUrl ?? null,
     amountCents,
   };

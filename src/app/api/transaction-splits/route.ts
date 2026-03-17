@@ -160,17 +160,35 @@ export async function GET(request: NextRequest) {
     }
 
     try {
+      const hasActiveMembership = await prisma.splitGroupMember.findFirst({
+        where: {
+          groupId,
+          userId: user.id,
+          status: "ACTIVE",
+          group: {
+            deletedAt: null,
+          },
+        },
+        select: { id: true },
+      });
+
+      if (!hasActiveMembership) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            youOweTotalCents: 0,
+            owedToYouTotalCents: 0,
+            youOwe: [],
+            owedToYou: [],
+          },
+        });
+      }
+
       const [splits, activeMembers] = await Promise.all([
         prisma.transactionSplit.findMany({
           where: {
             groupId,
             voidedAt: null,
-            group: {
-              deletedAt: null,
-              members: {
-                some: { userId: user.id, status: "ACTIVE" },
-              },
-            },
           },
           select: {
             unifiedTransaction: {
@@ -191,12 +209,6 @@ export async function GET(request: NextRequest) {
           where: {
             groupId,
             status: "ACTIVE",
-            group: {
-              deletedAt: null,
-              members: {
-                some: { userId: user.id, status: "ACTIVE" },
-              },
-            },
           },
           select: {
             userId: true,
@@ -204,7 +216,6 @@ export async function GET(request: NextRequest) {
               select: {
                 id: true,
                 name: true,
-                email: true,
                 imageUrl: true,
               },
             },
@@ -218,7 +229,6 @@ export async function GET(request: NextRequest) {
           {
             id: member.user.id,
             name: member.user.name,
-            email: member.user.email,
             imageUrl: member.user.imageUrl,
           },
         ])

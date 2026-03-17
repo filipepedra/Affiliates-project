@@ -947,7 +947,7 @@ function GroupExpensesPage() {
                         <AvatarImage src={entry.imageUrl} alt={entry.name} />
                       ) : null}
                       <AvatarFallback>
-                        {getInitials(entry.name || entry.email || "Membro")}
+                        {getInitials(entry.name || "Membro")}
                       </AvatarFallback>
                     </Avatar>
                     <p className="text-sm font-medium">
