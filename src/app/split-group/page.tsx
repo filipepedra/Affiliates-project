@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 import { useGroups } from "@/hooks/use-groups";
@@ -13,13 +14,17 @@ import { BoxButton } from "@/components/box-button";
 import { Card, CardContent } from "@/components/ui/card";
 
 function GroupsPage() {
+  const router = useRouter();
   const { groups, isLoading } = useGroups();
 
   return (
     <Layout>
       <div className="flex items-center justify-between pb-6">
         <div>
-          <TitleHeader titleText="Dividir gastos" />
+          <TitleHeader
+            titleText="Dividir gastos"
+            backButtonFunction={() => router.push("/")}
+          />
         </div>
       </div>
 
