@@ -14,6 +14,9 @@ export function useDeleteTransactionSplit() {
       queryClient.invalidateQueries({
         queryKey: ["eligible-unified-transactions"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["transaction-splits-balances"],
+      });
     },
   });
 

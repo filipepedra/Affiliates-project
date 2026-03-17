@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
 import { buildGroupMonthlySummary } from "@/lib/expense-splitting/group-monthly-summary";
+import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import {
   assertEligibleUnifiedTransaction,
@@ -34,7 +35,10 @@ export async function GET(request: NextRequest) {
   const days = daysParam ? parseInt(daysParam, 10) : undefined;
   let daysWindowStart: Date | undefined;
   const rawView = searchParams.get("view");
-  const view = rawView === "ids" || rawView === "summary" ? rawView : "full";
+  const view =
+    rawView === "ids" || rawView === "summary" || rawView === "balances"
+      ? rawView
+      : "full";
 
   // Pagination parameters
   const limit = Math.min(
@@ -142,6 +146,124 @@ export async function GET(request: NextRequest) {
 
       return NextResponse.json(
         { success: false, error: "Erro ao buscar resumo dos gastos" },
+        { status: 500 }
+      );
+    }
+  }
+
+  if (view === "balances") {
+    if (!groupId) {
+      return NextResponse.json(
+        { success: false, error: "Grupo inválido" },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const hasActiveMembership = await prisma.splitGroupMember.findFirst({
+        where: {
+          groupId,
+          userId: user.id,
+          status: "ACTIVE",
+          group: {
+            deletedAt: null,
+          },
+        },
+        select: { id: true },
+      });
+
+      if (!hasActiveMembership) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            youOweTotalCents: 0,
+            owedToYouTotalCents: 0,
+            youOwe: [],
+            owedToYou: [],
+          },
+        });
+      }
+
+      const [splits, activeMembers] = await Promise.all([
+        prisma.transactionSplit.findMany({
+          where: {
+            groupId,
+            voidedAt: null,
+          },
+          select: {
+            unifiedTransaction: {
+              select: {
+                userId: true,
+                creditDebitType: true,
+              },
+            },
+            participants: {
+              select: {
+                userId: true,
+                shareAmountCents: true,
+              },
+            },
+          },
+        }),
+        prisma.splitGroupMember.findMany({
+          where: {
+            groupId,
+            status: "ACTIVE",
+          },
+          select: {
+            userId: true,
+            user: {
+              select: {
+                id: true,
+                name: true,
+                imageUrl: true,
+              },
+            },
+          },
+        }),
+      ]);
+
+      const membersById = Object.fromEntries(
+        activeMembers.map(member => [
+          member.userId,
+          {
+            id: member.user.id,
+            name: member.user.name,
+            imageUrl: member.user.imageUrl,
+          },
+        ])
+      );
+
+      const balances = buildSplitBalances({
+        splits,
+        currentUserId: user.id,
+        membersById,
+      });
+
+      return NextResponse.json({
+        success: true,
+        data: balances,
+      });
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_balances",
+        },
+        extra: {
+          groupId,
+        },
+      });
+
+      console.error(
+        "[transaction-splits][balances] Failed to compute balances",
+        {
+          groupId,
+          userId: user.id,
+        }
+      );
+
+      return NextResponse.json(
+        { success: false, error: "Erro ao buscar saldo de divisão" },
         { status: 500 }
       );
     }

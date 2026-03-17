@@ -723,9 +723,33 @@ export interface TransactionSplitsSummaryData {
   }>;
 }
 
+export interface TransactionSplitsBalancesData {
+  youOweTotalCents: number;
+  owedToYouTotalCents: number;
+  youOwe: Array<{
+    userId: string;
+    name: string;
+    imageUrl: string | null;
+    amountCents: number;
+  }>;
+  owedToYou: Array<{
+    userId: string;
+    name: string;
+    imageUrl: string | null;
+    amountCents: number;
+  }>;
+}
+
 interface TransactionSplitsSummaryResponse {
   success: boolean;
   data: TransactionSplitsSummaryData;
+  error?: string;
+  code?: string;
+}
+
+interface TransactionSplitsBalancesResponse {
+  success: boolean;
+  data: TransactionSplitsBalancesData;
   error?: string;
   code?: string;
 }
@@ -864,6 +888,22 @@ export const getTransactionSplitsSummary = async (
   );
   if (!response.data.success) {
     throw new Error(response.data.error || "Erro ao buscar resumo dos gastos");
+  }
+  return response.data.data;
+};
+
+export const getTransactionSplitBalances = async (
+  groupId: string
+): Promise<TransactionSplitsBalancesData> => {
+  const query = buildQueryString({
+    groupId,
+    view: "balances",
+  });
+  const response = await api.get<TransactionSplitsBalancesResponse>(
+    `/transaction-splits?${query}`
+  );
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao buscar saldos do grupo");
   }
   return response.data.data;
 };

@@ -12,6 +12,14 @@ let mockEligibleTransactionsByType: Record<
   string,
   Array<Record<string, unknown>>
 > = {};
+let mockBalances = {
+  youOweTotalCents: 0,
+  owedToYouTotalCents: 0,
+  youOwe: [] as Array<Record<string, unknown>>,
+  owedToYou: [] as Array<Record<string, unknown>>,
+};
+let mockIsLoadingBalances = false;
+let mockBalancesError: Error | null = null;
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -73,6 +81,15 @@ jest.mock("@/hooks/use-eligible-unified-transactions", () => ({
   ) => ({
     transactions: mockEligibleTransactionsByType[creditDebitType] ?? [],
     isLoading: false,
+  }),
+}));
+
+jest.mock("@/hooks/use-transaction-split-balances", () => ({
+  useTransactionSplitBalances: () => ({
+    balances: mockBalances,
+    isLoading: mockIsLoadingBalances,
+    error: mockBalancesError,
+    refetch: jest.fn(),
   }),
 }));
 
@@ -210,6 +227,14 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
     };
+    mockBalances = {
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 0,
+      youOwe: [],
+      owedToYou: [],
+    };
+    mockIsLoadingBalances = false;
+    mockBalancesError = null;
     createSplitMock.mockClear();
   });
 
@@ -422,7 +447,7 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(member2Input).toHaveValue("0");
   });
 
-  it("shows the balance indicator when splits exist", () => {
+  it("renders balance indicator from backend balances payload", () => {
     mockSplits = [
       {
         id: "split-1",
@@ -496,11 +521,48 @@ describe("GroupExpensesPage drawer flow", () => {
       },
     ];
 
+    mockBalances = {
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 5480,
+      youOwe: [],
+      owedToYou: [
+        {
+          userId: "user-2",
+          name: "Member",
+          email: "member@test.com",
+          imageUrl: null,
+          amountCents: 5480,
+        },
+      ],
+    };
+
     render(<GroupExpensesPage />);
 
     expect(screen.getByText("Está devendo você")).toBeInTheDocument();
     expect(screen.queryByText("Você está devendo")).not.toBeInTheDocument();
     expect(screen.getByText(/R\$\s?54,80/)).toBeInTheDocument();
+  });
+
+  it("renders retry empty state when balances query fails", async () => {
+    mockBalancesError = new Error("Erro ao buscar saldo");
+
+    render(<GroupExpensesPage />);
+
+    expect(
+      screen.getByText("Não foi possível carregar os itens")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Tentar novamente")).toBeInTheDocument();
+  });
+
+  it("renders loading skeleton while balances query is loading", () => {
+    mockIsLoadingBalances = true;
+
+    const { container } = render(<GroupExpensesPage />);
+
+    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(
+      0
+    );
+    expect(screen.queryByText("Está devendo você")).not.toBeInTheDocument();
   });
 
   it("shows debit label direction when a CREDITO split is paid by current user", () => {
@@ -541,6 +603,21 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       },
     ];
+
+    mockBalances = {
+      youOweTotalCents: 3000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          email: "member@test.com",
+          imageUrl: null,
+          amountCents: 3000,
+        },
+      ],
+      owedToYou: [],
+    };
 
     render(<GroupExpensesPage />);
 
@@ -663,6 +740,27 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       },
     ];
+    mockBalances = {
+      youOweTotalCents: 2500,
+      owedToYouTotalCents: 2500,
+      youOwe: [
+        {
+          userId: "user-3",
+          name: "Membro",
+          email: "",
+          imageUrl: null,
+          amountCents: 2500,
+        },
+      ],
+      owedToYou: [
+        {
+          userId: "user-2",
+          name: "Bia",
+          imageUrl: "https://example.com/avatar.png",
+          amountCents: 2500,
+        },
+      ],
+    };
 
     render(<GroupExpensesPage />);
 
