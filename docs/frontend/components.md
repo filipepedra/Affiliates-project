@@ -145,3 +145,31 @@ import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification
 
 <WhatsAppNotificationSettings />;
 ```
+
+## DrawerContent
+
+**Name**: `DrawerContent`
+
+**Import**: `@/components/ui/drawer`
+
+**Parameters**
+
+- `stickyAction` (`{ label: string; onClick: () => void; disabled?: boolean; loading?: boolean }`, optional): Renderiza um CTA único no footer fixo do drawer.
+- `stickyFooter` (`ReactNode`, optional): Renderiza um footer custom (por exemplo, 2+ botões). Tem precedência sobre `stickyAction`.
+
+**Usage**
+
+```tsx
+import { DrawerContent } from "@/components/ui/drawer";
+
+<DrawerContent
+  stickyAction={{
+    label: "Confirmar",
+    onClick: handleConfirm,
+    disabled: !canSubmit,
+    loading: isSubmitting,
+  }}
+>
+  {/* conteúdo do drawer */}
+</DrawerContent>;
+```

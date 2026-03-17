@@ -218,10 +218,16 @@ describe("GroupExpensesPage drawer flow", () => {
 
     fireEvent.click(screen.getByText("+ Adicionar item"));
     expect(screen.getByText("Adicionar")).toBeInTheDocument();
+    expect(screen.getByTestId("drawer-sticky-action")).toHaveTextContent(
+      "Adicionar"
+    );
 
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
     expect(screen.getByText("Defina como dividir")).toBeInTheDocument();
+    expect(screen.getByTestId("drawer-sticky-action")).toHaveTextContent(
+      "Confirmar"
+    );
     fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() => expect(createSplitMock).toHaveBeenCalled());

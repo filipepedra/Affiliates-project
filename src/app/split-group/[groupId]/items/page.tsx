@@ -990,6 +990,21 @@ function GroupExpensesPage() {
       </div>
     </div>
   );
+  const drawerStickyAction =
+    drawerStep === "list"
+      ? {
+          label: "Adicionar",
+          onClick: handleProceedToSplit,
+          disabled: selectedIds.size === 0 || !hasMinimumMembers,
+        }
+      : drawerStep === "split"
+        ? {
+            label: "Confirmar",
+            onClick: handleConfirmSplit,
+            disabled: selectedIds.size === 0 || !isShareValid,
+            loading: isCreating,
+          }
+        : undefined;
 
   return (
     <Layout>
@@ -1250,7 +1265,10 @@ function GroupExpensesPage() {
         onOpenChange={setDrawerOpen}
         disableKeyboardReposition
       >
-        <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 [&>div:first-child]:shrink-0">
+        <DrawerContent
+          className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 [&>div:first-child]:shrink-0"
+          stickyAction={drawerStickyAction}
+        >
           <AnimatePresence mode="wait" initial={false}>
             {drawerStep === "success" ? (
               <motion.div
@@ -1456,34 +1474,6 @@ function GroupExpensesPage() {
                       </>
                     )}
                   </div>
-                </div>
-                <div className="w-full shrink-0 border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">
-                  {drawerStep === "list" ? (
-                    <Button
-                      className="w-full"
-                      onClick={handleProceedToSplit}
-                      disabled={selectedIds.size === 0 || !hasMinimumMembers}
-                    >
-                      Adicionar
-                    </Button>
-                  ) : (
-                    <Button
-                      className="w-full flex items-center justify-center"
-                      onClick={handleConfirmSplit}
-                      disabled={
-                        isCreating || selectedIds.size === 0 || !isShareValid
-                      }
-                    >
-                      {isCreating ? (
-                        <>
-                          <Spinner size="sm" className="text-white" />
-                          <span className="sr-only">Dividindo...</span>
-                        </>
-                      ) : (
-                        "Confirmar"
-                      )}
-                    </Button>
-                  )}
                 </div>
               </motion.div>
             )}
