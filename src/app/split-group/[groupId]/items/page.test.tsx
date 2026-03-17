@@ -12,6 +12,14 @@ let mockEligibleTransactionsByType: Record<
   string,
   Array<Record<string, unknown>>
 > = {};
+let mockBalances = {
+  youOweTotalCents: 0,
+  owedToYouTotalCents: 0,
+  youOwe: [] as Array<Record<string, unknown>>,
+  owedToYou: [] as Array<Record<string, unknown>>,
+};
+let mockIsLoadingBalances = false;
+let mockBalancesError: Error | null = null;
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -73,6 +81,15 @@ jest.mock("@/hooks/use-eligible-unified-transactions", () => ({
   ) => ({
     transactions: mockEligibleTransactionsByType[creditDebitType] ?? [],
     isLoading: false,
+  }),
+}));
+
+jest.mock("@/hooks/use-transaction-split-balances", () => ({
+  useTransactionSplitBalances: () => ({
+    balances: mockBalances,
+    isLoading: mockIsLoadingBalances,
+    error: mockBalancesError,
+    refetch: jest.fn(),
   }),
 }));
 
@@ -210,6 +227,14 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
     };
+    mockBalances = {
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 0,
+      youOwe: [],
+      owedToYou: [],
+    };
+    mockIsLoadingBalances = false;
+    mockBalancesError = null;
     createSplitMock.mockClear();
   });
 
@@ -416,7 +441,7 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(member2Input).toHaveValue("0");
   });
 
-  it("shows the balance indicator when splits exist", () => {
+  it("renders balance indicator from backend balances payload", () => {
     mockSplits = [
       {
         id: "split-1",
@@ -490,6 +515,21 @@ describe("GroupExpensesPage drawer flow", () => {
       },
     ];
 
+    mockBalances = {
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 5480,
+      youOwe: [],
+      owedToYou: [
+        {
+          userId: "user-2",
+          name: "Member",
+          email: "member@test.com",
+          imageUrl: null,
+          amountCents: 5480,
+        },
+      ],
+    };
+
     render(<GroupExpensesPage />);
 
     expect(screen.getByText("Está devendo você")).toBeInTheDocument();
@@ -535,6 +575,21 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       },
     ];
+
+    mockBalances = {
+      youOweTotalCents: 3000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          email: "member@test.com",
+          imageUrl: null,
+          amountCents: 3000,
+        },
+      ],
+      owedToYou: [],
+    };
 
     render(<GroupExpensesPage />);
 
@@ -657,6 +712,28 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       },
     ];
+    mockBalances = {
+      youOweTotalCents: 2500,
+      owedToYouTotalCents: 2500,
+      youOwe: [
+        {
+          userId: "user-3",
+          name: "Membro",
+          email: "",
+          imageUrl: null,
+          amountCents: 2500,
+        },
+      ],
+      owedToYou: [
+        {
+          userId: "user-2",
+          name: "Bia",
+          email: "bia@test.com",
+          imageUrl: "https://example.com/avatar.png",
+          amountCents: 2500,
+        },
+      ],
+    };
 
     render(<GroupExpensesPage />);
 

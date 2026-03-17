@@ -1,7 +1,4 @@
-import type {
-  GroupMemberUser,
-  TransactionSplit,
-} from "@/lib/expense-splitting/types";
+import type { GroupMemberUser } from "@/lib/expense-splitting/types";
 
 export type SplitBalanceEntry = {
   userId: string;
@@ -19,7 +16,16 @@ export type SplitBalances = {
 };
 
 type BuildSplitBalancesArgs = {
-  splits: TransactionSplit[];
+  splits: Array<{
+    participants: Array<{
+      userId: string;
+      shareAmountCents: number;
+    }>;
+    unifiedTransaction: {
+      userId: string;
+      creditDebitType: string | null;
+    };
+  }>;
   currentUserId: string | null | undefined;
   membersById: Record<string, GroupMemberUser | undefined>;
 };

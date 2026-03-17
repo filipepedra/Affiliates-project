@@ -709,6 +709,154 @@ describeIfDb("POST /api/transaction-splits", () => {
     });
   });
 
+  it("returns 400 when balances view is requested without groupId", async () => {
+    const request = new NextRequest(
+      "http://localhost/api/transaction-splits?view=balances"
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({ success: false, error: "Grupo inválido" });
+  });
+
+  it("returns net balances for view=balances with mixed DEBITO/CREDITO", async () => {
+    const debit = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Balance debit transaction",
+      transactionDateTime: new Date("2026-01-10T10:00:00Z"),
+      amount: 100,
+      participantShareAmountsCents: [2000, 8000],
+      creditDebitType: "DEBITO",
+    });
+    const credit = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Balance credit transaction",
+      transactionDateTime: new Date("2026-01-11T10:00:00Z"),
+      amount: 60,
+      participantShareAmountsCents: [3000, 3000],
+      creditDebitType: "CREDITO",
+    });
+    const otherPayerDebit = await createTransactionWithSplit({
+      userId: seedContext.participantUserId,
+      participantUserId: seedContext.userId,
+      groupId: seedContext.groupId,
+      transactionName: "Balance reverse debit transaction",
+      transactionDateTime: new Date("2026-01-12T10:00:00Z"),
+      amount: 24,
+      participantShareAmountsCents: [1200, 1200],
+      creditDebitType: "DEBITO",
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data.youOweTotalCents).toBe(0);
+    expect(payload.data.owedToYouTotalCents).toBe(3800);
+    expect(payload.data.youOwe).toEqual([]);
+    expect(payload.data.owedToYou).toEqual([
+      expect.objectContaining({
+        userId: seedContext.participantUserId,
+        amountCents: 3800,
+      }),
+    ]);
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: {
+        transactionSplitId: {
+          in: [debit.split.id, credit.split.id, otherPayerDebit.split.id],
+        },
+      },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: {
+        id: { in: [debit.split.id, credit.split.id, otherPayerDebit.split.id] },
+      },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: {
+        id: {
+          in: [
+            debit.transaction.id,
+            credit.transaction.id,
+            otherPayerDebit.transaction.id,
+          ],
+        },
+      },
+    });
+  });
+
+  it("excludes voided splits from balances view", async () => {
+    const active = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Active balance split",
+      transactionDateTime: new Date("2026-01-13T10:00:00Z"),
+      amount: 100,
+      participantShareAmountsCents: [5000, 5000],
+      creditDebitType: "DEBITO",
+    });
+    const voided = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Voided balance split",
+      transactionDateTime: new Date("2026-01-14T10:00:00Z"),
+      amount: 100,
+      participantShareAmountsCents: [3000, 7000],
+      creditDebitType: "DEBITO",
+    });
+
+    await prisma.transactionSplit.update({
+      where: { id: voided.split.id },
+      data: { voidedAt: new Date() },
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data.youOweTotalCents).toBe(0);
+    expect(payload.data.owedToYouTotalCents).toBe(5000);
+    expect(payload.data.owedToYou).toEqual([
+      expect.objectContaining({
+        userId: seedContext.participantUserId,
+        amountCents: 5000,
+      }),
+    ]);
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: {
+        transactionSplitId: { in: [active.split.id, voided.split.id] },
+      },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: { in: [active.split.id, voided.split.id] } },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: {
+        id: { in: [active.transaction.id, voided.transaction.id] },
+      },
+    });
+  });
+
   it("returns 400 when summary view is requested without groupId", async () => {
     const request = new NextRequest(
       "http://localhost/api/transaction-splits?view=summary"

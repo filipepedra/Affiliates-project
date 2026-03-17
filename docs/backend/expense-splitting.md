@@ -99,12 +99,26 @@ A unified transaction is eligible to be split only when:
 - `GET /api/transaction-splits?groupId=...`
   - Lists splits for groups the user belongs to.
   - Supports `view=summary` for the monthly chart payload used by `/dividir-gastos/[groupId]/monthly-chart`.
+  - Supports `view=balances` for the net balance payload used by `/split-group/[groupId]/items`.
   - `view=summary` returns:
     - `monthlyTotals` (saldo mensal)
     - `monthlyExpenseTotals` (gastos mensais)
     - `monthlyGainTotals` (receitas mensais)
     - user-share variants for the same series
   - Summary reads are bounded to the chart horizon window (6 custom month periods based on `monthStartDay`) and also respect the stricter `days` filter when provided.
+  - `view=balances` returns:
+    - `youOweTotalCents`
+    - `owedToYouTotalCents`
+    - `youOwe[]`
+    - `owedToYou[]`
+  - Balances are computed over all non-voided splits in the group (not paginated subsets).
+  - Netting semantics:
+    - `DEBITO`: participants owe their share to the payer.
+    - `CREDITO`: direction is inverted; participants are owed by the payer.
+    - Final `youOwe` and `owedToYou` are the net result after combining both directions and transaction types.
+  - Usage split:
+    - `/split-group/[groupId]/items` calls `view=balances`.
+    - `/dividir-gastos/[groupId]/monthly-chart` keeps using `view=summary`.
 
 - `GET /api/transaction-splits/{splitId}`
   - Fetches split details.

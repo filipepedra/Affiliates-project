@@ -46,6 +46,7 @@ import {
   useTransactionSplitIds,
   useTransactionSplitsInfinite,
 } from "@/hooks/use-transaction-splits";
+import { useTransactionSplitBalances } from "@/hooks/use-transaction-split-balances";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
 import { useCreateTransactionSplit } from "@/hooks/use-create-transaction-split";
 import { useDeleteTransactionSplit } from "@/hooks/use-delete-transaction-split";
@@ -63,7 +64,6 @@ import {
   calculateShareBpsFromWeights,
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
-import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
@@ -248,6 +248,12 @@ function GroupExpensesPage() {
     hasMore,
     isFetchingNextPage,
   } = useTransactionSplitsInfinite(groupId);
+  const {
+    balances: splitBalances,
+    isLoading: isLoadingSplitBalances,
+    error: splitBalancesError,
+    refetch: refetchSplitBalances,
+  } = useTransactionSplitBalances(groupId);
   const { splitIds } = useTransactionSplitIds(
     groupId,
     TRANSACTION_HISTORY_DAYS
@@ -282,7 +288,7 @@ function GroupExpensesPage() {
   >({});
   const prefersReducedMotion = useReducedMotion();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  const hasLoadError = Boolean(groupError || groupSplitsError);
+  const hasLoadError = Boolean(groupError || groupSplitsError || splitBalancesError);
   const lastReportedErrorRef = useRef<string | null>(null);
   const groupErrorMessage =
     groupError instanceof Error ? groupError.message : String(groupError ?? "");
@@ -290,7 +296,11 @@ function GroupExpensesPage() {
     groupSplitsError instanceof Error
       ? groupSplitsError.message
       : String(groupSplitsError ?? "");
-  const loadErrorSignature = `${groupErrorMessage}::${groupSplitsErrorMessage}`;
+  const splitBalancesErrorMessage =
+    splitBalancesError instanceof Error
+      ? splitBalancesError.message
+      : String(splitBalancesError ?? "");
+  const loadErrorSignature = `${groupErrorMessage}::${groupSplitsErrorMessage}::${splitBalancesErrorMessage}`;
 
   useEffect(() => {
     if (!hasLoadError) {
@@ -307,6 +317,7 @@ function GroupExpensesPage() {
         groupId,
         groupErrorMessage,
         groupSplitsErrorMessage,
+        splitBalancesErrorMessage,
       },
     });
   }, [
@@ -315,6 +326,7 @@ function GroupExpensesPage() {
     groupId,
     groupErrorMessage,
     groupSplitsErrorMessage,
+    splitBalancesErrorMessage,
   ]);
 
   const activeMembers = useMemo(
@@ -331,28 +343,9 @@ function GroupExpensesPage() {
       activeMembers.map((member, index) => [member.userId, shares[index]])
     );
   }, [activeMembers]);
-  const membersById = useMemo(() => {
-    return activeMembers.reduce<
-      Record<string, (typeof activeMembers)[number]["user"]>
-    >((acc, member) => {
-      if (member.user) {
-        acc[member.userId] = member.user;
-      }
-      return acc;
-    }, {});
-  }, [activeMembers]);
   const memberCount = activeMembers.length;
   const memberLabel = memberCount === 1 ? "1 membro" : `${memberCount} membros`;
   const hasMinimumMembers = activeMembers.length >= 2;
-  const splitBalances = useMemo(
-    () =>
-      buildSplitBalances({
-        splits: groupSplits,
-        currentUserId: currentUser?.id,
-        membersById,
-      }),
-    [groupSplits, currentUser?.id, membersById]
-  );
   const hasSplitBalances =
     splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
 
@@ -1029,7 +1022,10 @@ function GroupExpensesPage() {
         </div>
       </div>
 
-      {hasLoadError && !isLoadingGroup && !isLoadingGroupSplits && (
+      {hasLoadError &&
+        !isLoadingGroup &&
+        !isLoadingGroupSplits &&
+        !isLoadingSplitBalances && (
         <div className="py-8">
           <EmptyState
             icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
@@ -1039,12 +1035,14 @@ function GroupExpensesPage() {
             ctaFunction={() => {
               refetchGroup();
               refetchGroupSplits();
+              refetchSplitBalances();
             }}
           />
         </div>
       )}
 
-      {!hasLoadError && (isLoadingGroup || isLoadingGroupSplits) && (
+      {!hasLoadError &&
+        (isLoadingGroup || isLoadingGroupSplits || isLoadingSplitBalances) && (
         <>
           {balanceIndicatorSkeleton}
           {addExpenseButton}
@@ -1062,7 +1060,7 @@ function GroupExpensesPage() {
         </>
       )}
 
-      {!hasLoadError && !isLoadingGroupSplits && (
+      {!hasLoadError && !isLoadingGroupSplits && !isLoadingSplitBalances && (
         <>
           {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
           {groupSplits.length > 0 && addExpenseButton}

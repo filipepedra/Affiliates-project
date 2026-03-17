@@ -59,6 +59,9 @@ export function useCreateTransactionSplit() {
       queryClient.invalidateQueries({
         queryKey: ["eligible-unified-transactions"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["transaction-splits-balances"],
+      });
     },
   });
 
