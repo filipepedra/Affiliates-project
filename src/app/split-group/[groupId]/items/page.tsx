@@ -902,12 +902,12 @@ function GroupExpensesPage() {
             <Skeleton className="h-5 w-5 rounded-full" />
             <Skeleton className="h-4 w-32" />
           </div>
-          <div className="flex min-h-14 items-center justify-between rounded-xl border bg-white px-6 py-4">
-            <div className="flex items-center gap-3">
+          <div className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4">
+            <div className="flex min-w-0 items-center gap-3">
               <Skeleton className="h-9 w-9 rounded-full" />
               <Skeleton className="h-4 w-24" />
             </div>
-            <Skeleton className="h-4 w-16" />
+            <Skeleton className="ml-auto h-4 w-16 shrink-0" />
           </div>
         </div>
       ))}
@@ -1004,7 +1004,7 @@ function GroupExpensesPage() {
     <Layout>
       <div className="flex flex-wrap items-center justify-between gap-4 pb-16 md:pb-24">
         <TitleHeader
-          titleText={group?.name || "Gastos do grupo"}
+          titleText="Grupo"
           backButtonFunction={() => router.push("/split-group")}
         />
         <div className="flex items-center gap-3">
