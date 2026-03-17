@@ -7,19 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
-type DrawerProps = React.ComponentProps<typeof DrawerPrimitive.Root> & {
-  disableKeyboardReposition?: boolean;
-};
+type DrawerProps = React.ComponentProps<typeof DrawerPrimitive.Root>;
 
-const Drawer = ({
-  shouldScaleBackground = true,
-  repositionInputs,
-  disableKeyboardReposition = false,
-  ...props
-}: DrawerProps) => (
+const Drawer = ({ shouldScaleBackground = true, ...props }: DrawerProps) => (
   <DrawerPrimitive.Root
     shouldScaleBackground={shouldScaleBackground}
-    repositionInputs={disableKeyboardReposition ? false : repositionInputs}
     {...props}
   />
 );
@@ -83,21 +75,29 @@ const DrawerContent = React.forwardRef<
           >
             {stickyFooter ? (
               stickyFooter
-            ) : (
+            ) : stickyAction ? (
               <Button
                 data-testid="drawer-sticky-action"
                 className="w-full"
-                onClick={stickyAction?.onClick}
+                onClick={stickyAction.onClick}
                 disabled={Boolean(
-                  stickyAction?.disabled || stickyAction?.loading
+                  stickyAction.disabled || stickyAction.loading
                 )}
               >
-                {stickyAction?.loading && (
-                  <Spinner size="sm" className="text-white" />
+                {stickyAction.loading ? (
+                  <>
+                    <Spinner
+                      data-testid="drawer-sticky-action-spinner"
+                      size="sm"
+                      className="text-white"
+                    />
+                    <span className="sr-only">Carregando...</span>
+                  </>
+                ) : (
+                  <span>{stickyAction.label}</span>
                 )}
-                <span>{stickyAction?.label}</span>
               </Button>
-            )}
+            ) : null}
           </div>
         )}
       </DrawerPrimitive.Content>

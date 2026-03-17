@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 
-import { DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
+
+var mockDrawerRoot: jest.Mock;
 
 jest.mock("vaul", () => {
   const React = require("react") as typeof import("react");
@@ -12,10 +15,22 @@ jest.mock("vaul", () => {
         React.createElement(tag, { ...props, ref }, children)
     );
 
+  mockDrawerRoot = jest.fn(
+    ({
+      children,
+      ...props
+    }: {
+      children: ReactNode;
+      repositionInputs?: boolean;
+    }) => (
+      <div data-testid="drawer-root-props" data-props={JSON.stringify(props)}>
+        {children}
+      </div>
+    )
+  );
+
   const Drawer = {
-    Root: ({ children }: { children: React.ReactNode }) => (
-      <div>{children}</div>
-    ),
+    Root: mockDrawerRoot,
     Trigger: ({ children }: { children: React.ReactNode }) => (
       <button type="button">{children}</button>
     ),
@@ -43,7 +58,7 @@ describe("DrawerContent sticky footer", () => {
 
   it("renders stickyAction, supports loading/disabled and triggers onClick", () => {
     const onClick = jest.fn();
-    const { container, rerender } = render(
+    const { rerender } = render(
       <DrawerContent
         stickyAction={{
           label: "Salvar",
@@ -72,7 +87,15 @@ describe("DrawerContent sticky footer", () => {
 
     const action = screen.getByTestId("drawer-sticky-action");
     expect(action).toBeDisabled();
-    expect(container.querySelector(".animate-spin")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("drawer-sticky-action-spinner")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Carregando...")).toHaveClass("sr-only");
+    expect(
+      screen.queryByRole("button", {
+        name: "Salvar",
+      })
+    ).not.toBeInTheDocument();
   });
 
   it("renders stickyFooter custom content with precedence over stickyAction", () => {
@@ -100,5 +123,21 @@ describe("DrawerContent sticky footer", () => {
     expect(
       screen.queryByTestId("drawer-sticky-action")
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("Drawer root props forwarding", () => {
+  beforeEach(() => {
+    mockDrawerRoot.mockClear();
+  });
+
+  it("forwards repositionInputs as provided", () => {
+    render(<Drawer repositionInputs />);
+    const firstCallProps = mockDrawerRoot.mock.calls.at(-1)?.[0];
+    expect(firstCallProps?.repositionInputs).toBe(true);
+
+    render(<Drawer repositionInputs={false} />);
+    const secondCallProps = mockDrawerRoot.mock.calls.at(-1)?.[0];
+    expect(secondCallProps?.repositionInputs).toBe(false);
   });
 });
