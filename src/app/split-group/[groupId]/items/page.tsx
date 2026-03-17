@@ -237,8 +237,7 @@ function GroupExpensesPage() {
     error: groupError,
     refetch: refetchGroup,
   } = useGroup(groupId);
-  const { user: currentUser, isLoading: isLoadingCurrentUser } =
-    useCurrentUser();
+  const { isLoading: isLoadingCurrentUser } = useCurrentUser();
   const {
     splits: groupSplits,
     isLoading: isLoadingGroupSplits,
@@ -288,7 +287,9 @@ function GroupExpensesPage() {
   >({});
   const prefersReducedMotion = useReducedMotion();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  const hasLoadError = Boolean(groupError || groupSplitsError || splitBalancesError);
+  const hasLoadError = Boolean(
+    groupError || groupSplitsError || splitBalancesError
+  );
   const lastReportedErrorRef = useRef<string | null>(null);
   const groupErrorMessage =
     groupError instanceof Error ? groupError.message : String(groupError ?? "");
@@ -1026,39 +1027,39 @@ function GroupExpensesPage() {
         !isLoadingGroup &&
         !isLoadingGroupSplits &&
         !isLoadingSplitBalances && (
-        <div className="py-8">
-          <EmptyState
-            icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
-            titleText="Não foi possível carregar os itens"
-            bodyText="Tente novamente mais tarde."
-            ctaText="Tentar novamente"
-            ctaFunction={() => {
-              refetchGroup();
-              refetchGroupSplits();
-              refetchSplitBalances();
-            }}
-          />
-        </div>
-      )}
+          <div className="py-8">
+            <EmptyState
+              icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
+              titleText="Não foi possível carregar os itens"
+              bodyText="Tente novamente mais tarde."
+              ctaText="Tentar novamente"
+              ctaFunction={() => {
+                refetchGroup();
+                refetchGroupSplits();
+                refetchSplitBalances();
+              }}
+            />
+          </div>
+        )}
 
       {!hasLoadError &&
         (isLoadingGroup || isLoadingGroupSplits || isLoadingSplitBalances) && (
-        <>
-          {balanceIndicatorSkeleton}
-          {addExpenseButton}
-          <div className="grid gap-4">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <Card key={`split-skeleton-${index}`}>
-                <CardContent className="space-y-3 py-6">
-                  <Skeleton className="h-4 w-40" />
-                  <Skeleton className="h-3 w-32" />
-                  <Skeleton className="h-3 w-24" />
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </>
-      )}
+          <>
+            {balanceIndicatorSkeleton}
+            {addExpenseButton}
+            <div className="grid gap-4">
+              {Array.from({ length: 3 }).map((_, index) => (
+                <Card key={`split-skeleton-${index}`}>
+                  <CardContent className="space-y-3 py-6">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-32" />
+                    <Skeleton className="h-3 w-24" />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </>
+        )}
 
       {!hasLoadError && !isLoadingGroupSplits && !isLoadingSplitBalances && (
         <>
