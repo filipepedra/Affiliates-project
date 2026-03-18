@@ -263,7 +263,7 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Gráfico mensal"));
 
     expect(pushMock).toHaveBeenCalledWith(
-      "/dividir-gastos/group-1/monthly-chart"
+      "/split-group/group-1/monthly-chart"
     );
   });
 

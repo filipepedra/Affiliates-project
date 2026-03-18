@@ -100,7 +100,7 @@ A unified transaction is eligible to be split only when:
 
 - `GET /api/transaction-splits?groupId=...`
   - Lists splits for groups the user belongs to.
-  - Supports `view=summary` for the monthly chart payload used by `/dividir-gastos/[groupId]/monthly-chart`.
+  - Supports `view=summary` for the monthly chart payload used by `/split-group/[groupId]/monthly-chart`.
   - Supports `view=balances` for the net balance payload used by `/split-group/[groupId]/items`.
   - `view=summary` returns:
     - `monthlyTotals` (saldo mensal)
@@ -122,7 +122,7 @@ A unified transaction is eligible to be split only when:
     - Both `youOwe[]` and `owedToYou[]` are sorted by `amountCents` descending.
   - Usage split:
     - `/split-group/[groupId]/items` calls `view=balances`.
-    - `/dividir-gastos/[groupId]/monthly-chart` keeps using `view=summary`.
+    - `/split-group/[groupId]/monthly-chart` keeps using `view=summary`.
 
 - `GET /api/transaction-splits/{splitId}`
   - Fetches split details.
