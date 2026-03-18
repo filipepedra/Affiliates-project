@@ -125,6 +125,19 @@ describe("DrawerContent sticky footer", () => {
       screen.queryByTestId("drawer-sticky-action")
     ).not.toBeInTheDocument();
   });
+
+  it("uses the base handle dimensions", () => {
+    const { container } = render(
+      <DrawerContent>
+        <div>Conteúdo</div>
+      </DrawerContent>
+    );
+
+    const content = container.firstElementChild as HTMLElement;
+    const handle = content.firstElementChild as HTMLElement;
+
+    expect(handle).toHaveClass("h-[0.3rem]", "w-[36px]");
+  });
 });
 
 describe("Drawer root props forwarding", () => {
