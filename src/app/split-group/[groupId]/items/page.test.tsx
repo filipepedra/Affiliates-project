@@ -6,6 +6,7 @@ import type React from "react";
 const createSplitMock = jest.fn().mockResolvedValue({});
 const leaveGroupMock = jest.fn().mockResolvedValue({});
 const pushMock = jest.fn();
+const replaceMock = jest.fn();
 let mockSplits: Array<Record<string, unknown>> = [];
 let mockCurrentUser: { id: string } | null = { id: "user-1" };
 let mockIsLoadingCurrentUser = false;
@@ -25,7 +26,7 @@ let mockBalancesError: Error | null = null;
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
-  useRouter: () => ({ push: pushMock }),
+  useRouter: () => ({ push: pushMock, replace: replaceMock }),
   usePathname: () => "/split-group/group-1/items",
 }));
 
@@ -192,6 +193,7 @@ jest.mock("@/components/ui/avatar", () => ({
 describe("GroupExpensesPage drawer flow", () => {
   beforeEach(() => {
     pushMock.mockClear();
+    replaceMock.mockClear();
     leaveGroupMock.mockClear();
     mockSplits = [];
     mockCurrentUser = { id: "user-1" };
@@ -343,6 +345,7 @@ describe("GroupExpensesPage drawer flow", () => {
         nextOwnerUserId: "user-2",
       })
     );
+    expect(replaceMock).toHaveBeenCalledWith("/split-group?leaveSuccess=1");
   });
 
   it("allows owner leave directly when no replacement member exists", async () => {
@@ -375,6 +378,7 @@ describe("GroupExpensesPage drawer flow", () => {
         nextOwnerUserId: undefined,
       })
     );
+    expect(replaceMock).toHaveBeenCalledWith("/split-group?leaveSuccess=1");
   });
 
   it("opens the drawer and submits selected transactions", async () => {

@@ -920,12 +920,8 @@ function GroupExpensesPage() {
           nextOwnerUserId: ownerUserId,
         });
 
-        toast({
-          title: "Você saiu do grupo",
-          description: "O grupo não aparecerá mais na sua lista.",
-        });
-        setGroupActionsDrawerOpen(false);
-        router.push("/split-group");
+        setNextOwnerUserId(null);
+        router.replace("/split-group?leaveSuccess=1");
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Erro desconhecido";
@@ -1397,10 +1393,10 @@ function GroupExpensesPage() {
                     resumos deste grupo.
                   </p>
                 </>
-              ) : (
+              ) : groupActionsStep === "select-owner" ? (
                 <>
                   <DrawerHeader className="px-0 pb-4 pt-12 text-center sm:text-center">
-                  <DrawerTitle>Defina o dono do grupo</DrawerTitle>
+                    <DrawerTitle>Defina o dono do grupo</DrawerTitle>
                   </DrawerHeader>
                   <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
                     Antes de sair, escolha um membro ativo para continuar como dono
@@ -1444,7 +1440,7 @@ function GroupExpensesPage() {
                     })}
                   </div>
                 </>
-              )}
+              ) : null}
             </div>
 
             <div className="bg-background px-6 pt-12 pb-9 md:px-[10%] lg:px-[30%]">
