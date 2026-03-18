@@ -1,8 +1,8 @@
 {
-  "title": "Codex Macros (Warp only)",
+  "title": "Codex Macros (CMUX + Warp)",
   "rules": [
     {
-      "description": "Warp only — ⌘⇧1 → / enter 4 1",
+      "description": "CMUX + Warp — ⌘⇧1 → / enter 2 3",
       "manipulators": [
         {
           "type": "basic",
@@ -11,7 +11,8 @@
               "type": "frontmost_application_if",
               "bundle_identifiers": [
                 "^dev\\.warp\\.Warp-Stable$",
-                "^dev\\.warp\\.Warp$"
+                "^dev\\.warp\\.Warp$",
+                "^com\\.cmuxterm\\.app$"
               ]
             }
           ],
@@ -25,15 +26,15 @@
             { "key_code": "slash" },
             { "key_code": "m" },
             { "key_code": "return_or_enter" },
-            { "key_code": "4" },
-            { "key_code": "1" },
+            { "key_code": "2" },
+            { "key_code": "3" },
             { "key_code": "delete_or_backspace" }
           ]
         }
       ]
     },
     {
-      "description": "Warp only — ⌘⇧2 → / enter 1 2",
+      "description": "CMUX + Warp — ⌘⇧2 → / enter 1 2",
       "manipulators": [
         {
           "type": "basic",
@@ -42,7 +43,8 @@
               "type": "frontmost_application_if",
               "bundle_identifiers": [
                 "^dev\\.warp\\.Warp-Stable$",
-                "^dev\\.warp\\.Warp$"
+                "^dev\\.warp\\.Warp$",
+                "^com\\.cmuxterm\\.app$"
               ]
             }
           ],
@@ -64,7 +66,7 @@
       ]
     },
     {
-      "description": "Warp only — ⌘⇧3 → / enter 1 3",
+      "description": "CMUX + Warp — ⌘⇧3 → / enter 1 3",
       "manipulators": [
         {
           "type": "basic",
@@ -73,7 +75,8 @@
               "type": "frontmost_application_if",
               "bundle_identifiers": [
                 "^dev\\.warp\\.Warp-Stable$",
-                "^dev\\.warp\\.Warp$"
+                "^dev\\.warp\\.Warp$",
+                "^com\\.cmuxterm\\.app$"
               ]
             }
           ],
@@ -95,7 +98,7 @@
       ]
     },
     {
-      "description": "Warp only — ⌘⇧4 → / enter 1 4",
+      "description": "CMUX + Warp — ⌘⇧4 → / enter 1 4",
       "manipulators": [
         {
           "type": "basic",
@@ -104,7 +107,8 @@
               "type": "frontmost_application_if",
               "bundle_identifiers": [
                 "^dev\\.warp\\.Warp-Stable$",
-                "^dev\\.warp\\.Warp$"
+                "^dev\\.warp\\.Warp$",
+                "^com\\.cmuxterm\\.app$"
               ]
             }
           ],
