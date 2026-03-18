@@ -275,11 +275,26 @@ export async function DELETE(request: Request, { params }: RouteContext) {
       select: { id: true, userId: true },
     });
 
-    // Allow the last owner to leave when there are no remaining active members.
+    // Allow the last owner to leave only when there are no active members
+    // and no pending invitations that could reactivate the group without an owner.
     if (eligibleNextOwners.length === 0) {
+      const pendingInviteCount = await prisma.splitGroupInvitation.count({
+        where: { groupId, status: "PENDING" },
+      });
+
+      if (pendingInviteCount > 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Não é possível sair com convites pendentes",
+          },
+          { status: 400 }
+        );
+      }
+
       const updated = await prisma.splitGroupMember.update({
         where: { id: targetMember.id },
-        data: { status: "LEFT", leftAt: new Date() },
+        data: { role: "MEMBER", status: "LEFT", leftAt: new Date() },
       });
 
       return NextResponse.json({ success: true, data: updated });
@@ -306,18 +321,19 @@ export async function DELETE(request: Request, { params }: RouteContext) {
       );
     }
 
-    const [, updated] = await prisma.$transaction([
-      prisma.splitGroupMember.update({
+    const updatedMember = await prisma.$transaction(async tx => {
+      await tx.splitGroupMember.update({
         where: { id: nextOwner.id },
         data: { role: "OWNER" },
-      }),
-      prisma.splitGroupMember.update({
-        where: { id: targetMember.id },
-        data: { status: "LEFT", leftAt: new Date() },
-      }),
-    ]);
+      });
 
-    return NextResponse.json({ success: true, data: updated });
+      return tx.splitGroupMember.update({
+        where: { id: targetMember.id },
+        data: { role: "MEMBER", status: "LEFT", leftAt: new Date() },
+      });
+    });
+
+    return NextResponse.json({ success: true, data: updatedMember });
   }
 
   if (targetMember.role === "OWNER") {
@@ -335,7 +351,10 @@ export async function DELETE(request: Request, { params }: RouteContext) {
 
   const updated = await prisma.splitGroupMember.update({
     where: { id: targetMember.id },
-    data: { status: "LEFT", leftAt: new Date() },
+    data:
+      targetMember.role === "OWNER"
+        ? { role: "MEMBER", status: "LEFT", leftAt: new Date() }
+        : { status: "LEFT", leftAt: new Date() },
   });
 
   return NextResponse.json({ success: true, data: updated });

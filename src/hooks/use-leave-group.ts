@@ -6,9 +6,8 @@ export function useLeaveGroup() {
 
   const mutation = useMutation({
     mutationFn: removeGroupMember,
-    onSuccess: (_data, payload) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["groups"] });
-      queryClient.invalidateQueries({ queryKey: ["group", payload.groupId] });
       queryClient.invalidateQueries({ queryKey: ["group"] });
     },
   });

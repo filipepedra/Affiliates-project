@@ -211,10 +211,13 @@ describeIfDb("split-group members routes", () => {
       );
 
       expect(owner?.status).toBe("LEFT");
+      expect(owner?.role).toBe("MEMBER");
       expect(promoted?.role).toBe("OWNER");
       expect(promoted?.status).toBe("ACTIVE");
     } finally {
-      await prisma.splitGroupMember.deleteMany({ where: { groupId: group.id } });
+      await prisma.splitGroupMember.deleteMany({
+        where: { groupId: group.id },
+      });
       await prisma.splitGroup.delete({ where: { id: group.id } });
     }
   });
@@ -258,12 +261,82 @@ describeIfDb("split-group members routes", () => {
 
       const owner = await prisma.splitGroupMember.findFirst({
         where: { groupId: group.id, userId: seedContext.ownerUserId },
-        select: { status: true },
+        select: { status: true, role: true },
       });
 
       expect(owner?.status).toBe("LEFT");
+      expect(owner?.role).toBe("MEMBER");
     } finally {
-      await prisma.splitGroupMember.deleteMany({ where: { groupId: group.id } });
+      await prisma.splitGroupMember.deleteMany({
+        where: { groupId: group.id },
+      });
+      await prisma.splitGroup.delete({ where: { id: group.id } });
+    }
+  });
+
+  it("blocks the last owner from leaving when pending invitations exist", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.ownerClerkId });
+
+    const group = await prisma.splitGroup.create({
+      data: {
+        name: `Grupo Convite Pendente ${Date.now()}`,
+        icon: "home",
+        createdByUserId: seedContext.ownerUserId,
+        members: {
+          create: {
+            userId: seedContext.ownerUserId,
+            role: "OWNER",
+            status: "ACTIVE",
+            defaultWeight: 1,
+          },
+        },
+      },
+    });
+
+    try {
+      await prisma.splitGroupInvitation.create({
+        data: {
+          groupId: group.id,
+          email: `pending-${Date.now()}@example.com`,
+          token: `pending-token-${Date.now()}`,
+          invitedByUserId: seedContext.ownerUserId,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          status: "PENDING",
+        },
+      });
+
+      const request = new Request("http://localhost/api/split-groups/members", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: seedContext.ownerUserId,
+        }),
+      });
+
+      const response = await DELETE(request, { params: { groupId: group.id } });
+      if (!response) {
+        throw new Error("Expected response to be defined");
+      }
+
+      const payload = await response.json();
+      expect(response.status).toBe(400);
+      expect(payload.success).toBe(false);
+      expect(payload.error).toBe("Não é possível sair com convites pendentes");
+
+      const owner = await prisma.splitGroupMember.findFirst({
+        where: { groupId: group.id, userId: seedContext.ownerUserId },
+        select: { status: true, role: true },
+      });
+
+      expect(owner?.status).toBe("ACTIVE");
+      expect(owner?.role).toBe("OWNER");
+    } finally {
+      await prisma.splitGroupInvitation.deleteMany({
+        where: { groupId: group.id },
+      });
+      await prisma.splitGroupMember.deleteMany({
+        where: { groupId: group.id },
+      });
       await prisma.splitGroup.delete({ where: { id: group.id } });
     }
   });

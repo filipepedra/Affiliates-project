@@ -1455,7 +1455,7 @@ function GroupExpensesPage() {
                         return;
                       }
                       setGroupActionsDrawerOpen(false);
-                      router.push(`/dividir-gastos/${groupId}/monthly-chart`);
+                      router.push(`/split-group/${groupId}/monthly-chart`);
                     }}
                   >
                     <BarChart3 className="h-5 w-5" />
