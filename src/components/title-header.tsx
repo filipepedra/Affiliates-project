@@ -41,7 +41,7 @@ export function TitleHeader({
           className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground transition hover:bg-muted"
           aria-label={menuButtonAriaLabel}
         >
-          <MoreVertical className="h-5 w-5" aria-hidden />
+          <MoreVertical className="h-6 w-6" aria-hidden />
         </button>
       ) : null}
     </div>
