@@ -296,11 +296,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
     fireEvent.click(screen.getByText("Sair do grupo"));
 
-    expect(
-      screen.getByText(/Tem certeza que deseja sair deste grupo\?/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Tem certeza que deseja sair\?/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByText("Sair do grupo")[1]);
+    fireEvent.click(screen.getByText("Sair"));
 
     await waitFor(() =>
       expect(leaveGroupMock).toHaveBeenCalledWith({
@@ -317,11 +315,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
     fireEvent.click(screen.getByText("Sair do grupo"));
 
-    expect(
-      screen.getByText(/Tem certeza que deseja sair deste grupo\?/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Tem certeza que deseja sair\?/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByText("Sair do grupo")[1]);
+    fireEvent.click(screen.getByText("Sair"));
 
     expect(screen.getByText("Defina o novo owner")).toBeInTheDocument();
     expect(screen.getByText("Transferir owner e sair")).toBeDisabled();
@@ -359,7 +355,7 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Sair do grupo"));
 
     expect(screen.queryByText("Defina o novo owner")).not.toBeInTheDocument();
-    fireEvent.click(screen.getAllByText("Sair do grupo")[1]);
+    fireEvent.click(screen.getByText("Sair"));
 
     await waitFor(() =>
       expect(leaveGroupMock).toHaveBeenCalledWith({

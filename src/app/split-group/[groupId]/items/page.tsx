@@ -1363,7 +1363,7 @@ function GroupExpensesPage() {
                   <DrawerHeader className="px-0 pb-16 pt-8">
                     <DrawerTitle className="sr-only">Ações do grupo</DrawerTitle>
                     <div className="flex items-center justify-center gap-3 text-center">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-muted">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
                         <GroupIcon className="h-5 w-5 text-foreground" />
                       </div>
                       <p className="text-lg font-medium">
@@ -1389,12 +1389,12 @@ function GroupExpensesPage() {
                 </>
               ) : groupActionsStep === "confirm-leave" ? (
                 <>
-                  <DrawerHeader className="px-0 pb-2 pt-8 text-left">
+                  <DrawerHeader className="px-0 pb-4 pt-12 text-center">
                     <DrawerTitle>Sair do grupo</DrawerTitle>
                   </DrawerHeader>
-                  <p className="text-sm text-muted-foreground">
-                    Tem certeza que deseja sair deste grupo? Você deixará de ver
-                    os itens e resumos desse grupo.
+                  <p className="mx-auto max-w-[20rem] text-center text-sm text-muted-foreground">
+                    Tem certeza que deseja sair? Você não verá mais os itens e
+                    resumos deste grupo.
                   </p>
                 </>
               ) : (
@@ -1475,14 +1475,6 @@ function GroupExpensesPage() {
                 <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
                   <Button
                     type="button"
-                    variant="outline"
-                    onClick={() => setGroupActionsStep("menu")}
-                    disabled={isLeavingGroup}
-                  >
-                    Voltar
-                  </Button>
-                  <Button
-                    type="button"
                     onClick={() => {
                       if (isCurrentUserOwner && remainingActiveMembers.length > 0) {
                         setGroupActionsStep("select-owner");
@@ -1499,8 +1491,16 @@ function GroupExpensesPage() {
                         <span className="sr-only">Saindo do grupo...</span>
                       </>
                     ) : (
-                      "Sair do grupo"
+                      "Sair"
                     )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setGroupActionsStep("menu")}
+                    disabled={isLeavingGroup}
+                  >
+                    Cancelar
                   </Button>
                 </div>
               ) : (
