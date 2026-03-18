@@ -1372,7 +1372,7 @@ function GroupExpensesPage() {
                     </div>
                   </DrawerHeader>
 
-                  <div className="space-y-3">
+                  <div className="mx-auto w-full max-w-md space-y-3">
                     {activeMembers.map(member => {
                       const displayName = getDisplayName(member.user);
                       const memberShare = defaultShareBpsByUserId[member.userId] ?? 0;
@@ -1389,24 +1389,24 @@ function GroupExpensesPage() {
                 </>
               ) : groupActionsStep === "confirm-leave" ? (
                 <>
-                  <DrawerHeader className="px-0 pb-4 pt-12 text-center">
+                  <DrawerHeader className="px-0 pb-4 pt-12 text-center sm:text-center">
                     <DrawerTitle>Sair do grupo</DrawerTitle>
                   </DrawerHeader>
-                  <p className="mx-auto max-w-[20rem] text-center text-sm text-muted-foreground">
+                  <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
                     Tem certeza que deseja sair? Você não verá mais os itens e
                     resumos deste grupo.
                   </p>
                 </>
               ) : (
                 <>
-                  <DrawerHeader className="px-0 pb-2 pt-8 text-left">
-                    <DrawerTitle>Defina o novo owner</DrawerTitle>
+                  <DrawerHeader className="px-0 pb-4 pt-12 text-center sm:text-center">
+                  <DrawerTitle>Defina o dono do grupo</DrawerTitle>
                   </DrawerHeader>
-                  <p className="text-sm text-muted-foreground">
-                    Escolha um membro ativo para continuar como owner antes de
-                    sair.
+                  <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
+                    Antes de sair, escolha um membro ativo para continuar como dono
+                    do grupo.
                   </p>
-                  <div className="mt-4 space-y-3">
+                  <div className="mx-auto mt-6 w-full max-w-md space-y-3">
                     {remainingActiveMembers.map(member => {
                       const displayName = getDisplayName(member.user);
                       const isSelected = nextOwnerUserId === member.userId;
@@ -1414,9 +1414,13 @@ function GroupExpensesPage() {
                         <button
                           key={member.id}
                           type="button"
-                          onClick={() => setNextOwnerUserId(member.userId)}
+                          onClick={() =>
+                            setNextOwnerUserId(current =>
+                              current === member.userId ? undefined : member.userId
+                            )
+                          }
                           className={cn(
-                            "flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition",
+                            "mx-auto flex w-full max-w-md items-center gap-3 rounded-2xl border px-4 py-3 text-left transition",
                             isSelected
                               ? "border-primary bg-primary/5"
                               : "border-border bg-white hover:bg-muted/30"
@@ -1472,9 +1476,10 @@ function GroupExpensesPage() {
                   </Button>
                 </div>
               ) : groupActionsStep === "confirm-leave" ? (
-                <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <div className="flex flex-col items-center gap-2">
                   <Button
                     type="button"
+                    className="w-full max-w-md"
                     onClick={() => {
                       if (isCurrentUserOwner && remainingActiveMembers.length > 0) {
                         setGroupActionsStep("select-owner");
@@ -1497,6 +1502,7 @@ function GroupExpensesPage() {
                   <Button
                     type="button"
                     variant="outline"
+                    className="w-full max-w-md"
                     onClick={() => setGroupActionsStep("menu")}
                     disabled={isLeavingGroup}
                   >
@@ -1504,17 +1510,10 @@ function GroupExpensesPage() {
                   </Button>
                 </div>
               ) : (
-                <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <div className="flex flex-col items-center gap-2">
                   <Button
                     type="button"
-                    variant="outline"
-                    onClick={() => setGroupActionsStep("menu")}
-                    disabled={isLeavingGroup}
-                  >
-                    Voltar
-                  </Button>
-                  <Button
-                    type="button"
+                    className="w-full max-w-md"
                     onClick={() =>
                       nextOwnerUserId
                         ? handleLeaveGroup(nextOwnerUserId)
@@ -1526,12 +1525,21 @@ function GroupExpensesPage() {
                       <>
                         <Spinner size="sm" className="text-white" />
                         <span className="sr-only">
-                          Transferindo owner e saindo...
+                          Transferindo dono do grupo e saindo...
                         </span>
                       </>
                     ) : (
-                      "Transferir owner e sair"
+                      "Confirmar"
                     )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full max-w-md"
+                    onClick={() => setGroupActionsStep("confirm-leave")}
+                    disabled={isLeavingGroup}
+                  >
+                    Voltar
                   </Button>
                 </div>
               )}

@@ -319,11 +319,22 @@ describe("GroupExpensesPage drawer flow", () => {
 
     fireEvent.click(screen.getByText("Sair"));
 
-    expect(screen.getByText("Defina o novo owner")).toBeInTheDocument();
-    expect(screen.getByText("Transferir owner e sair")).toBeDisabled();
+    expect(screen.getByText("Defina o dono do grupo")).toBeInTheDocument();
+    expect(screen.getByText("Confirmar")).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: /Member/ }));
-    fireEvent.click(screen.getByText("Transferir owner e sair"));
+    expect(screen.getByText("Confirmar")).not.toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    expect(screen.getByText("Confirmar")).toBeDisabled();
+
+    fireEvent.click(screen.getByText("Voltar"));
+    expect(screen.getByText(/Tem certeza que deseja sair\?/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Sair"));
+    expect(screen.getByText("Defina o dono do grupo")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() =>
       expect(leaveGroupMock).toHaveBeenCalledWith({
@@ -354,7 +365,7 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
     fireEvent.click(screen.getByText("Sair do grupo"));
 
-    expect(screen.queryByText("Defina o novo owner")).not.toBeInTheDocument();
+    expect(screen.queryByText("Defina o dono do grupo")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Sair"));
 
     await waitFor(() =>

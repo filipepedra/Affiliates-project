@@ -19,7 +19,7 @@ function GroupsPage() {
 
   return (
     <Layout>
-      <div className="flex items-center justify-between pb-6">
+      <div className="flex items-center justify-between pb-9">
         <div>
           <TitleHeader
             titleText="Dividir gastos"
@@ -48,7 +48,7 @@ function GroupsPage() {
         <EmptyState
           icon={<Users className="h-6 w-6 text-muted-foreground" />}
           titleText="Nenhum grupo por aqui"
-          bodyText="Assim que um grupo for criado, ele aparecerá aqui para você dividir gastos com seu par."
+          bodyText="Assim que você entrar em um grupo, ele aparecerá aqui para você dividir transacões com seus membros."
         />
       )}
 
