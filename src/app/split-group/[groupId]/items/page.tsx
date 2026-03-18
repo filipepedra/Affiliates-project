@@ -156,6 +156,29 @@ function formatPercent(bps: number) {
   return Math.round(bps / 100).toString();
 }
 
+function IdentityValueRow({
+  name,
+  imageUrl,
+  value,
+}: {
+  name: string;
+  imageUrl?: string | null;
+  value: string;
+}) {
+  return (
+    <div className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4">
+      <div className="flex min-w-0 items-center gap-5">
+        <Avatar className="h-9 w-9">
+          {imageUrl ? <AvatarImage src={imageUrl} alt={name} /> : null}
+          <AvatarFallback>{getInitials(name)}</AvatarFallback>
+        </Avatar>
+        <p className="truncate text-base font-medium">{name}</p>
+      </div>
+      <p className="ml-auto shrink-0 text-base font-semibold">{value}</p>
+    </div>
+  );
+}
+
 type SplitMember = {
   userId: string;
   user?: {
@@ -1008,7 +1031,7 @@ function GroupExpensesPage() {
   const balanceIndicatorSkeleton = (
     <div className="space-y-6 pb-3">
       {Array.from({ length: 1 }).map((_, index) => (
-        <div key={`balance-skeleton-${index}`} className="space-y-4 pt-4">
+        <div key={`balance-skeleton-${index}`} className="space-y-5 pt-4">
           <div className="flex items-center justify-center gap-2">
             <Skeleton className="h-5 w-5 rounded-full" />
             <Skeleton className="h-4 w-32" />
@@ -1042,34 +1065,19 @@ function GroupExpensesPage() {
       ]
         .filter(section => section.entries.length > 0)
         .map(section => (
-          <div key={section.key} className="space-y-4 pt-4">
+          <div key={section.key} className="space-y-5 pt-4">
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <section.icon size={18} aria-hidden />
               <span>{section.label}</span>
             </div>
             <div className="space-y-4">
               {section.entries.map(entry => (
-                <div
+                <IdentityValueRow
                   key={entry.userId}
-                  className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Avatar className="h-9 w-9">
-                      {entry.imageUrl ? (
-                        <AvatarImage src={entry.imageUrl} alt={entry.name} />
-                      ) : null}
-                      <AvatarFallback>
-                        {getInitials(entry.name || "Membro")}
-                      </AvatarFallback>
-                    </Avatar>
-                    <p className="text-sm font-medium">
-                      {getDisplayName(entry)}
-                    </p>
-                  </div>
-                  <p className="ml-auto shrink-0 text-sm font-semibold">
-                    {formatCurrency(entry.amountCents / 100)}
-                  </p>
-                </div>
+                  name={getDisplayName(entry)}
+                  imageUrl={entry.imageUrl}
+                  value={formatCurrency(entry.amountCents / 100)}
+                />
               ))}
             </div>
           </div>
@@ -1349,16 +1357,16 @@ function GroupExpensesPage() {
             <DrawerDescription className="sr-only">
               Ações do grupo, incluindo gráfico mensal e saída do grupo.
             </DrawerDescription>
-            <div className="flex-1 overflow-y-auto px-6 pb-6 md:px-[10%] lg:px-[30%]">
+            <div className="flex-1 overflow-y-auto px-6 pb-0 md:px-[10%] lg:px-[30%]">
               {groupActionsStep === "menu" ? (
                 <>
-                  <DrawerHeader className="px-0 pb-6 pt-8">
+                  <DrawerHeader className="px-0 pb-16 pt-8">
                     <DrawerTitle className="sr-only">Ações do grupo</DrawerTitle>
-                    <div className="flex items-center gap-4">
-                      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-                        <GroupIcon className="h-8 w-8 text-foreground" />
+                    <div className="flex items-center justify-center gap-3 text-center">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-muted">
+                        <GroupIcon className="h-5 w-5 text-foreground" />
                       </div>
-                      <p className="text-2xl font-semibold">
+                      <p className="text-lg font-medium">
                         {group?.name || "Grupo"}
                       </p>
                     </div>
@@ -1369,28 +1377,12 @@ function GroupExpensesPage() {
                       const displayName = getDisplayName(member.user);
                       const memberShare = defaultShareBpsByUserId[member.userId] ?? 0;
                       return (
-                        <div
+                        <IdentityValueRow
                           key={member.id}
-                          className="flex items-center gap-4 rounded-2xl border bg-white px-4 py-3"
-                        >
-                          <Avatar className="h-12 w-12">
-                            {member.user?.imageUrl ? (
-                              <AvatarImage
-                                src={member.user.imageUrl}
-                                alt={displayName}
-                              />
-                            ) : null}
-                            <AvatarFallback>
-                              {getInitials(displayName)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <p className="min-w-0 flex-1 truncate text-2xl font-semibold leading-none tracking-[-0.02em]">
-                            {displayName}
-                          </p>
-                          <p className="text-2xl font-semibold leading-none tracking-[-0.02em]">
-                            {formatPercent(memberShare)}%
-                          </p>
-                        </div>
+                          name={displayName}
+                          imageUrl={member.user?.imageUrl}
+                          value={`${formatPercent(memberShare)}%`}
+                        />
                       );
                     })}
                   </div>
@@ -1451,13 +1443,13 @@ function GroupExpensesPage() {
               )}
             </div>
 
-            <div className="border-t bg-background px-6 py-4 md:px-[10%] lg:px-[30%]">
+            <div className="bg-background px-6 pt-12 pb-9 md:px-[10%] lg:px-[30%]">
               {groupActionsStep === "menu" ? (
-                <div className="space-y-1">
+                <div className="flex flex-col items-center gap-2">
                   <Button
                     type="button"
                     variant="ghost"
-                    className="w-full justify-start gap-2 text-primary"
+                    className="gap-2 px-6 text-primary"
                     onClick={() => {
                       if (!groupId) {
                         return;
@@ -1472,7 +1464,7 @@ function GroupExpensesPage() {
                   <Button
                     type="button"
                     variant="ghost"
-                    className="w-full justify-start gap-2 text-primary"
+                    className="gap-2 px-6 text-primary"
                     onClick={handleOpenLeaveFlow}
                   >
                     <LogOut className="h-5 w-5" />
