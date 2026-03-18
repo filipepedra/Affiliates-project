@@ -38,6 +38,8 @@ import { EmptyState } from "@/components/empty-state";
 
 - `titleText` (string): Title text for the header.
 - `backButtonFunction` (() => void, optional): Handler for the back button; when omitted, the button is hidden.
+- `menuButtonFunction` (() => void, optional): Handler for the 3-dots action button on the right; when omitted, the menu button is hidden.
+- `menuButtonAriaLabel` (string, optional): Accessible label for the 3-dots button (default: `"Abrir menu"`).
 
 **Usage**
 
@@ -47,6 +49,8 @@ import { TitleHeader } from "@/components/title-header";
 <TitleHeader
   titleText="Casal"
   backButtonFunction={() => router.push("/split-group")}
+  menuButtonFunction={() => setDrawerOpen(true)}
+  menuButtonAriaLabel="Abrir ações do grupo"
 />;
 ```
 

@@ -22,4 +22,21 @@ describe("TitleHeader", () => {
 
     expect(handleBack).toHaveBeenCalledTimes(1);
   });
+
+  it("renders menu button when handler provided", () => {
+    const handleMenu = jest.fn();
+
+    render(
+      <TitleHeader
+        titleText="Dividir gastos"
+        menuButtonFunction={handleMenu}
+        menuButtonAriaLabel="Abrir menu do grupo"
+      />
+    );
+
+    const button = screen.getByLabelText("Abrir menu do grupo");
+    fireEvent.click(button);
+
+    expect(handleMenu).toHaveBeenCalledTimes(1);
+  });
 });

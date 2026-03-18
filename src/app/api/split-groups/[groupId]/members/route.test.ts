@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { POST } from "./route";
+import { DELETE, POST } from "./route";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { describeIfDb } from "@/test/db-test-helpers";
@@ -25,7 +25,7 @@ const seedContext: SeedContext = {
   groupId: "",
 };
 
-describeIfDb("POST /api/split-groups/[groupId]/members", () => {
+describeIfDb("split-group members routes", () => {
   beforeAll(async () => {
     seedContext.ownerClerkId = `clerk_owner_${Date.now()}`;
     seedContext.memberClerkId = `clerk_member_${Date.now()}`;
@@ -55,7 +55,7 @@ describeIfDb("POST /api/split-groups/[groupId]/members", () => {
     const group = await prisma.splitGroup.create({
       data: {
         name: "Grupo Convite",
-        icon: "GC",
+        icon: "users",
         createdByUserId: owner.id,
         members: {
           create: [
@@ -150,5 +150,121 @@ describeIfDb("POST /api/split-groups/[groupId]/members", () => {
 
     expect(response.status).toBe(403);
     expect(payload.success).toBe(false);
+  });
+
+  it("transfers ownership when owner leaves and selects a new owner", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.ownerClerkId });
+
+    const group = await prisma.splitGroup.create({
+      data: {
+        name: `Grupo Transfer ${Date.now()}`,
+        icon: "home",
+        createdByUserId: seedContext.ownerUserId,
+        members: {
+          create: [
+            {
+              userId: seedContext.ownerUserId,
+              role: "OWNER",
+              status: "ACTIVE",
+              defaultWeight: 1,
+            },
+            {
+              userId: seedContext.memberUserId,
+              role: "MEMBER",
+              status: "ACTIVE",
+              defaultWeight: 1,
+            },
+          ],
+        },
+      },
+    });
+
+    try {
+      const request = new Request("http://localhost/api/split-groups/members", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: seedContext.ownerUserId,
+          nextOwnerUserId: seedContext.memberUserId,
+        }),
+      });
+
+      const response = await DELETE(request, { params: { groupId: group.id } });
+      if (!response) {
+        throw new Error("Expected response to be defined");
+      }
+
+      const payload = await response.json();
+      expect(response.status).toBe(200);
+      expect(payload.success).toBe(true);
+
+      const members = await prisma.splitGroupMember.findMany({
+        where: { groupId: group.id },
+        select: { userId: true, role: true, status: true },
+      });
+
+      const owner = members.find(
+        member => member.userId === seedContext.ownerUserId
+      );
+      const promoted = members.find(
+        member => member.userId === seedContext.memberUserId
+      );
+
+      expect(owner?.status).toBe("LEFT");
+      expect(promoted?.role).toBe("OWNER");
+      expect(promoted?.status).toBe("ACTIVE");
+    } finally {
+      await prisma.splitGroupMember.deleteMany({ where: { groupId: group.id } });
+      await prisma.splitGroup.delete({ where: { id: group.id } });
+    }
+  });
+
+  it("allows the last owner to leave when no active replacement exists", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.ownerClerkId });
+
+    const group = await prisma.splitGroup.create({
+      data: {
+        name: `Grupo Solo ${Date.now()}`,
+        icon: "home",
+        createdByUserId: seedContext.ownerUserId,
+        members: {
+          create: {
+            userId: seedContext.ownerUserId,
+            role: "OWNER",
+            status: "ACTIVE",
+            defaultWeight: 1,
+          },
+        },
+      },
+    });
+
+    try {
+      const request = new Request("http://localhost/api/split-groups/members", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: seedContext.ownerUserId,
+        }),
+      });
+
+      const response = await DELETE(request, { params: { groupId: group.id } });
+      if (!response) {
+        throw new Error("Expected response to be defined");
+      }
+
+      const payload = await response.json();
+      expect(response.status).toBe(200);
+      expect(payload.success).toBe(true);
+
+      const owner = await prisma.splitGroupMember.findFirst({
+        where: { groupId: group.id, userId: seedContext.ownerUserId },
+        select: { status: true },
+      });
+
+      expect(owner?.status).toBe("LEFT");
+    } finally {
+      await prisma.splitGroupMember.deleteMany({ where: { groupId: group.id } });
+      await prisma.splitGroup.delete({ where: { id: group.id } });
+    }
   });
 });

@@ -78,8 +78,10 @@ A unified transaction is eligible to be split only when:
   - Creates a group invitation (OWNER only).
 
 - `DELETE /api/split-groups/{groupId}/members`
-  - Body: `{ "userId": "..." }`
+  - Body: `{ "userId": "...", "nextOwnerUserId"?: "..." }`
   - Removes a member (OWNER) or allows self-leave.
+  - If an OWNER leaves and there are other ACTIVE members, `nextOwnerUserId` is required to transfer ownership in the same operation.
+  - If an OWNER leaves and no ACTIVE member remains, self-leave is allowed without transfer.
 
 - `GET /api/split-group-invitations`
   - Lists pending invitations for the current user’s email.

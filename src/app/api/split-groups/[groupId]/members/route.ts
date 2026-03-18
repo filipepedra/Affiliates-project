@@ -243,7 +243,7 @@ export async function DELETE(request: Request, { params }: RouteContext) {
     );
   }
 
-  const { userId } = parsed.data;
+  const { userId, nextOwnerUserId } = parsed.data;
   const isSelf = userId === user.id;
 
   if (!isSelf && membership.role !== "OWNER") {
@@ -263,6 +263,61 @@ export async function DELETE(request: Request, { params }: RouteContext) {
       { success: false, error: "Membro não encontrado" },
       { status: 404 }
     );
+  }
+
+  if (isSelf && targetMember.role === "OWNER") {
+    const eligibleNextOwners = await prisma.splitGroupMember.findMany({
+      where: {
+        groupId,
+        status: "ACTIVE",
+        userId: { not: userId },
+      },
+      select: { id: true, userId: true },
+    });
+
+    // Allow the last owner to leave when there are no remaining active members.
+    if (eligibleNextOwners.length === 0) {
+      const updated = await prisma.splitGroupMember.update({
+        where: { id: targetMember.id },
+        data: { status: "LEFT", leftAt: new Date() },
+      });
+
+      return NextResponse.json({ success: true, data: updated });
+    }
+
+    if (!nextOwnerUserId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Selecione um novo owner para sair do grupo",
+        },
+        { status: 400 }
+      );
+    }
+
+    const nextOwner = eligibleNextOwners.find(
+      member => member.userId === nextOwnerUserId
+    );
+
+    if (!nextOwner) {
+      return NextResponse.json(
+        { success: false, error: "Novo owner inválido" },
+        { status: 400 }
+      );
+    }
+
+    const [, updated] = await prisma.$transaction([
+      prisma.splitGroupMember.update({
+        where: { id: nextOwner.id },
+        data: { role: "OWNER" },
+      }),
+      prisma.splitGroupMember.update({
+        where: { id: targetMember.id },
+        data: { status: "LEFT", leftAt: new Date() },
+      }),
+    ]);
+
+    return NextResponse.json({ success: true, data: updated });
   }
 
   if (targetMember.role === "OWNER") {

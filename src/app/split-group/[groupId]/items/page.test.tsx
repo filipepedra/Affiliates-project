@@ -4,6 +4,8 @@ import GroupExpensesPage from "./page";
 import type React from "react";
 
 const createSplitMock = jest.fn().mockResolvedValue({});
+const leaveGroupMock = jest.fn().mockResolvedValue({});
+const pushMock = jest.fn();
 let mockSplits: Array<Record<string, unknown>> = [];
 let mockCurrentUser: { id: string } | null = { id: "user-1" };
 let mockIsLoadingCurrentUser = false;
@@ -23,7 +25,7 @@ let mockBalancesError: Error | null = null;
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: pushMock }),
   usePathname: () => "/split-group/group-1/items",
 }));
 
@@ -107,6 +109,13 @@ jest.mock("@/hooks/use-delete-transaction-split", () => ({
   }),
 }));
 
+jest.mock("@/hooks/use-leave-group", () => ({
+  useLeaveGroup: () => ({
+    leaveGroup: leaveGroupMock,
+    isLoading: false,
+  }),
+}));
+
 jest.mock("@/hooks/use-toast", () => ({
   useToast: () => ({ toast: jest.fn() }),
 }));
@@ -182,6 +191,8 @@ jest.mock("@/components/ui/avatar", () => ({
 
 describe("GroupExpensesPage drawer flow", () => {
   beforeEach(() => {
+    pushMock.mockClear();
+    leaveGroupMock.mockClear();
     mockSplits = [];
     mockCurrentUser = { id: "user-1" };
     mockIsLoadingCurrentUser = false;
@@ -236,6 +247,127 @@ describe("GroupExpensesPage drawer flow", () => {
     mockIsLoadingBalances = false;
     mockBalancesError = null;
     createSplitMock.mockClear();
+  });
+
+  it("opens the group actions drawer and navigates to monthly chart", () => {
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
+
+    expect(screen.getAllByText("Grupo Teste").length).toBeGreaterThan(0);
+    expect(screen.getByText("Owner")).toBeInTheDocument();
+    expect(screen.getAllByText("50%").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByText("Gráfico mensal"));
+
+    expect(pushMock).toHaveBeenCalledWith(
+      "/dividir-gastos/group-1/monthly-chart"
+    );
+  });
+
+  it("keeps leave confirmation inside the drawer for non-owner members", async () => {
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-2", name: "Member", email: "member@test.com" },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
+    fireEvent.click(screen.getByText("Sair do grupo"));
+
+    expect(
+      screen.getByText(/Tem certeza que deseja sair deste grupo\?/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Sair do grupo")[1]);
+
+    await waitFor(() =>
+      expect(leaveGroupMock).toHaveBeenCalledWith({
+        groupId: "group-1",
+        userId: "user-1",
+        nextOwnerUserId: undefined,
+      })
+    );
+  });
+
+  it("asks owner to select a new owner before leaving", async () => {
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
+    fireEvent.click(screen.getByText("Sair do grupo"));
+
+    expect(
+      screen.getByText(/Tem certeza que deseja sair deste grupo\?/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Sair do grupo")[1]);
+
+    expect(screen.getByText("Defina o novo owner")).toBeInTheDocument();
+    expect(screen.getByText("Transferir owner e sair")).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Transferir owner e sair"));
+
+    await waitFor(() =>
+      expect(leaveGroupMock).toHaveBeenCalledWith({
+        groupId: "group-1",
+        userId: "user-1",
+        nextOwnerUserId: "user-2",
+      })
+    );
+  });
+
+  it("allows owner leave directly when no replacement member exists", async () => {
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
+    fireEvent.click(screen.getByText("Sair do grupo"));
+
+    expect(screen.queryByText("Defina o novo owner")).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByText("Sair do grupo")[1]);
+
+    await waitFor(() =>
+      expect(leaveGroupMock).toHaveBeenCalledWith({
+        groupId: "group-1",
+        userId: "user-1",
+        nextOwnerUserId: undefined,
+      })
+    );
   });
 
   it("opens the drawer and submits selected transactions", async () => {

@@ -132,10 +132,10 @@ function GroupMonthlyChartPage() {
             titleText="Gráfico mensal"
             backButtonFunction={() => {
               if (groupId) {
-                router.push(`/dividir-gastos/${groupId}/gastos`);
+                router.push(`/split-group/${groupId}/items`);
                 return;
               }
-              router.push("/dividir-gastos");
+              router.push("/split-group");
             }}
           />
         </div>

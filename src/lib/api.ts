@@ -674,6 +674,22 @@ interface GroupResponse {
   error?: string;
 }
 
+interface RemoveGroupMemberResponse {
+  success: boolean;
+  data: {
+    id: string;
+    userId: string;
+    groupId: string;
+    role: "OWNER" | "MEMBER";
+    status: "INVITED" | "ACTIVE" | "LEFT";
+    defaultWeight: number;
+    joinedAt: string | Date | null;
+    leftAt: string | Date | null;
+  };
+  error?: string;
+  code?: string;
+}
+
 interface TransactionSplitsResponse {
   success: boolean;
   data: TransactionSplit[];
@@ -815,6 +831,33 @@ export const getGroup = async (groupId: string): Promise<Group> => {
     throw new Error(response.data.error || "Erro ao buscar grupo");
   }
   return response.data.data;
+};
+
+export const removeGroupMember = async (payload: {
+  groupId: string;
+  userId: string;
+  nextOwnerUserId?: string;
+}) => {
+  const { groupId, ...body } = payload;
+  try {
+    const response = await api.delete<RemoveGroupMemberResponse>(
+      `/split-groups/${groupId}/members`,
+      { data: body }
+    );
+    if (!response.data.success) {
+      throw buildApiError(
+        response.data.error || "Erro ao sair do grupo",
+        response.data.code
+      );
+    }
+    return response.data.data;
+  } catch (error) {
+    const apiError = mapAxiosError(error);
+    if (apiError) {
+      throw apiError;
+    }
+    throw error;
+  }
 };
 
 export const getTransactionSplits = async (
