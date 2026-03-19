@@ -146,9 +146,7 @@ export function buildWeeklyDigestLogContext(params: {
             : null,
         }
       : {}),
-    ...(params.userId
-      ? { userRef: hashNotificationRef(params.userId) }
-      : {}),
+    ...(params.userId ? { userRef: hashNotificationRef(params.userId) } : {}),
     ...(params.clerkUserId
       ? { clerkUserRef: hashNotificationRef(params.clerkUserId) }
       : {}),

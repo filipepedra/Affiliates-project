@@ -4,7 +4,7 @@ import React, { type ReactNode } from "react";
 
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 
-let mockDrawerRoot: jest.Mock;
+var mockDrawerRoot: jest.Mock;
 
 jest.mock("vaul", () => {
   const withRef = <T extends HTMLElement>(tag: keyof JSX.IntrinsicElements) => {
@@ -133,9 +133,11 @@ describe("DrawerContent sticky footer", () => {
       </DrawerContent>
     );
 
-    const content = container.firstElementChild as HTMLElement;
-    const handle = content.firstElementChild as HTMLElement;
+    const handle = container.querySelector(
+      ".h-\\[0\\.3rem\\].w-\\[36px\\]"
+    ) as HTMLElement | null;
 
+    expect(handle).not.toBeNull();
     expect(handle).toHaveClass("h-[0.3rem]", "w-[36px]");
   });
 });

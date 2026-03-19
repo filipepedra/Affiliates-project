@@ -656,11 +656,14 @@ describe("runWeeklyDigestForUser", () => {
       call => call[0] as Record<string, unknown>
     );
     expect(
-      logEntries.every(entry => !Object.prototype.hasOwnProperty.call(entry, "userId"))
+      logEntries.every(
+        entry => !Object.prototype.hasOwnProperty.call(entry, "userId")
+      )
     ).toBe(true);
     expect(
       logEntries.every(
-        entry => !Object.prototype.hasOwnProperty.call(entry, "notificationRunId")
+        entry =>
+          !Object.prototype.hasOwnProperty.call(entry, "notificationRunId")
       )
     ).toBe(true);
     expect(

@@ -75,9 +75,12 @@ class PersistenceError extends Error {
     entityId?: string;
     cause: unknown;
   }) {
-    super(`Persistence failed during ${params.stage} for ${params.entityType}`, {
-      cause: params.cause,
-    });
+    super(
+      `Persistence failed during ${params.stage} for ${params.entityType}`,
+      {
+        cause: params.cause,
+      }
+    );
     this.name = "PersistenceError";
     this.stage = params.stage;
     this.entityType = params.entityType;
