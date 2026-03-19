@@ -1,6 +1,7 @@
 import { NotificationContactSource } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import type { ClerkPhoneSourcePort } from "@/lib/notifications/ports";
+import type { ResolveUserPhoneOutput } from "@/lib/notifications/phone-resolver";
 import {
   buildWeeklyDigestSentryTags,
   hashNotificationUserRef,
@@ -24,6 +25,8 @@ type WeeklyDigestSchedulerAudienceQueryClient = {
   };
 };
 
+const WEEKLY_DIGEST_AUDIENCE_PAGE_SIZE = 500;
+
 export type WeeklyDigestSchedulerAudienceStats = {
   audienceSizeBeforePrefilter: number;
   audienceSizeAfterPrefilter: number;
@@ -35,6 +38,7 @@ export type WeeklyDigestSchedulerAudienceStats = {
 export type WeeklyDigestSchedulerAudiencePrefilterResult = {
   users: WeeklyDigestSchedulerAudienceUser[];
   stats: WeeklyDigestSchedulerAudienceStats;
+  resolvedPhonesByUserId: Record<string, ResolveUserPhoneOutput>;
 };
 
 type WeeklyDigestAudienceLogger = Pick<Console, "info" | "warn" | "error">;
@@ -57,6 +61,29 @@ function isPersistedPhonePresent(user: WeeklyDigestSchedulerAudienceUser): boole
   return typeof user.phone === "string" && user.phone.trim().length > 0;
 }
 
+function buildPersistedPhoneResolution(
+  user: WeeklyDigestSchedulerAudienceUser
+): ResolveUserPhoneOutput {
+  const source =
+    user.phoneSource === NotificationContactSource.CLERK
+      ? "clerk"
+      : "user_input";
+
+  return {
+    phoneE164: user.phone,
+    source,
+    status: "resolved",
+    reasons: [
+      "WHATSAPP_OPT_IN_PRESENT",
+      "USER_PHONE_PRESENT",
+      source === "clerk"
+        ? "PHONE_RESOLVED_FROM_CLERK"
+        : "PHONE_RESOLVED_FROM_USER_INPUT",
+    ],
+    consentState: "opted_in",
+  };
+}
+
 async function updatePersistedClerkPhone(params: {
   prismaClient: WeeklyDigestSchedulerAudienceQueryClient;
   userId: string;
@@ -74,29 +101,41 @@ async function updatePersistedClerkPhone(params: {
 }
 
 export async function fetchWeeklyDigestAudienceUsers(params: {
-  prismaClient?: WeeklyDigestSchedulerAudienceQueryClient;
+  prismaClient: WeeklyDigestSchedulerAudienceQueryClient;
 }): Promise<WeeklyDigestSchedulerAudienceUser[]> {
   const prismaClient = params.prismaClient;
+  const users: WeeklyDigestSchedulerAudienceUser[] = [];
+  let cursor: { id: string } | undefined;
 
-  if (!prismaClient) {
-    throw new Error("prismaClient is required to fetch weekly digest audience");
+  while (true) {
+    const page = await prismaClient.user.findMany({
+      where: {
+        OR: [{ phone: { not: null } }, { whatsappOptIn: true }],
+      },
+      select: {
+        id: true,
+        clerkId: true,
+        phone: true,
+        phoneSource: true,
+        whatsappOptIn: true,
+      },
+      orderBy: {
+        id: "asc",
+      },
+      take: WEEKLY_DIGEST_AUDIENCE_PAGE_SIZE,
+      ...(cursor ? { cursor, skip: 1 } : {}),
+    });
+
+    users.push(...page);
+
+    if (page.length < WEEKLY_DIGEST_AUDIENCE_PAGE_SIZE) {
+      break;
+    }
+
+    cursor = { id: page[page.length - 1]!.id };
   }
 
-  return prismaClient.user.findMany({
-    where: {
-      OR: [{ phone: { not: null } }, { whatsappOptIn: true }],
-    },
-    select: {
-      id: true,
-      clerkId: true,
-      phone: true,
-      phoneSource: true,
-      whatsappOptIn: true,
-    },
-    orderBy: {
-      id: "asc",
-    },
-  });
+  return users;
 }
 
 export async function prefilterWeeklyDigestSchedulerAudience(params: {
@@ -116,23 +155,46 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
   };
 
   const eligibleUsers: WeeklyDigestSchedulerAudienceUser[] = [];
+  const resolvedPhonesByUserId: Record<string, ResolveUserPhoneOutput> = {};
   const userChunks = chunkItems(params.users, params.concurrencyLimit);
 
   for (const userChunk of userChunks) {
     const chunkResults = await Promise.all(
       userChunk.map(async user => {
         if (!user.whatsappOptIn) {
-          stats.excludedByConsentCount += 1;
-          return null;
+          return {
+            user: null as WeeklyDigestSchedulerAudienceUser | null,
+            resolution: null as ResolveUserPhoneOutput | null,
+            excludedByConsent: 1,
+            excludedByContact: 0,
+            materializedPhone: 0,
+            persistedPhoneUpdate: null as
+              | { userId: string; phoneE164: string }
+              | null,
+          };
         }
 
         if (isPersistedPhonePresent(user)) {
-          return user;
+          const resolution = buildPersistedPhoneResolution(user);
+          return {
+            user,
+            resolution,
+            excludedByConsent: 0,
+            excludedByContact: 0,
+            materializedPhone: 0,
+            persistedPhoneUpdate: null,
+          };
         }
 
         if (!user.clerkId) {
-          stats.excludedByContactCount += 1;
-          return null;
+          return {
+            user: null,
+            resolution: null,
+            excludedByConsent: 0,
+            excludedByContact: 1,
+            materializedPhone: 0,
+            persistedPhoneUpdate: null,
+          };
         }
 
         try {
@@ -153,29 +215,38 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
             phoneResolution.source === "clerk" &&
             phoneResolution.phoneE164
           ) {
-            if (
+            const shouldPersistPhone =
               user.phone !== phoneResolution.phoneE164 ||
-              user.phoneSource !== NotificationContactSource.CLERK
-            ) {
-              await updatePersistedClerkPhone({
-                prismaClient: params.prismaClient,
-                userId: user.id,
-                phoneE164: phoneResolution.phoneE164,
-              });
-            }
+              user.phoneSource !== NotificationContactSource.CLERK;
 
-            stats.materializedPhoneCount += 1;
             return {
-              ...user,
-              phone: phoneResolution.phoneE164,
-              phoneSource: NotificationContactSource.CLERK,
+              user: {
+                ...user,
+                phone: phoneResolution.phoneE164,
+                phoneSource: NotificationContactSource.CLERK,
+              },
+              resolution: phoneResolution,
+              excludedByConsent: 0,
+              excludedByContact: 0,
+              materializedPhone: 1,
+              persistedPhoneUpdate: shouldPersistPhone
+                ? {
+                    userId: user.id,
+                    phoneE164: phoneResolution.phoneE164,
+                  }
+                : null,
             };
           }
 
-          stats.excludedByContactCount += 1;
-          return null;
+          return {
+            user: null,
+            resolution: null,
+            excludedByConsent: 0,
+            excludedByContact: 1,
+            materializedPhone: 0,
+            persistedPhoneUpdate: null,
+          };
         } catch (error) {
-          stats.excludedByContactCount += 1;
           params.captureException(error, {
             level: "warning",
             tags: buildWeeklyDigestSentryTags({
@@ -186,20 +257,46 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
               userRef: hashNotificationUserRef(user.id),
             },
           });
-          params.logger.warn("[weekly-digest-scheduler] phone_materialization_failed", {
-            component: WEEKLY_DIGEST_COMPONENT.scheduler,
-            notificationKind: "weekly_digest",
-            stage: WEEKLY_DIGEST_STAGE.materializePhone,
-            userRef: hashNotificationUserRef(user.id),
-          });
-          return null;
+          params.logger.warn(
+            "[weekly-digest-scheduler] phone_materialization_failed",
+            {
+              component: WEEKLY_DIGEST_COMPONENT.scheduler,
+              notificationKind: "weekly_digest",
+              stage: WEEKLY_DIGEST_STAGE.materializePhone,
+              userRef: hashNotificationUserRef(user.id),
+            }
+          );
+          return {
+            user: null,
+            resolution: null,
+            excludedByConsent: 0,
+            excludedByContact: 1,
+            materializedPhone: 0,
+            persistedPhoneUpdate: null,
+          };
         }
       })
     );
 
-    for (const chunkResult of chunkResults) {
-      if (chunkResult) {
-        eligibleUsers.push(chunkResult);
+    for (const result of chunkResults) {
+      stats.excludedByConsentCount += result.excludedByConsent;
+      stats.excludedByContactCount += result.excludedByContact;
+      stats.materializedPhoneCount += result.materializedPhone;
+
+      if (result.user) {
+        eligibleUsers.push(result.user);
+      }
+
+      if (result.user && result.resolution) {
+        resolvedPhonesByUserId[result.user.id] = result.resolution;
+      }
+
+      if (result.persistedPhoneUpdate) {
+        await updatePersistedClerkPhone({
+          prismaClient: params.prismaClient,
+          userId: result.persistedPhoneUpdate.userId,
+          phoneE164: result.persistedPhoneUpdate.phoneE164,
+        });
       }
     }
   }
@@ -209,5 +306,6 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
   return {
     users: eligibleUsers,
     stats,
+    resolvedPhonesByUserId,
   };
 }

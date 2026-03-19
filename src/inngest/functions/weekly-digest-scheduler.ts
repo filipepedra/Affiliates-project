@@ -6,6 +6,7 @@ import type {
   NotificationRunInput,
   NotificationRuntimeOutcome,
   WeeklyDigestFreshnessInput,
+  ResolveUserPhoneOutput,
 } from "@/lib/notifications";
 import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import {
@@ -175,6 +176,7 @@ type WeeklyDigestSchedulerDeps = {
   createRuntimeDeps: (params: {
     period: WeeklyDigestBatchPeriod;
     deliverySender: NotificationDeliverySenderPort;
+    resolvedPhoneByUserId?: Record<string, ResolveUserPhoneOutput>;
   }) => WeeklyDigestRunDeps;
   runWeeklyDigestForUser: typeof runWeeklyDigestForUser;
   logger: WeeklyDigestBatchLogger;
@@ -589,6 +591,7 @@ export function createWeeklyDigestRuntimeDeps(params: {
   prismaClient?: WeeklyDigestRuntimePrismaClient;
   captureException?: typeof Sentry.captureException;
   logger?: WeeklyDigestBatchLogger;
+  resolvedPhoneByUserId?: Record<string, ResolveUserPhoneOutput>;
 }): WeeklyDigestRunDeps {
   const prismaClient = (params.prismaClient ?? prisma) as typeof prisma;
   const runRepository = createPrismaNotificationRunRepository(prismaClient);
@@ -627,6 +630,11 @@ export function createWeeklyDigestRuntimeDeps(params: {
     deliveryRepository,
     deliverySender: params.deliverySender,
     resolvePhone: async ({ userId }) => {
+      const cachedResolution = params.resolvedPhoneByUserId?.[userId];
+      if (cachedResolution) {
+        return cachedResolution;
+      }
+
       const user = await prismaClient.user.findUnique({
         where: {
           id: userId,
@@ -719,10 +727,11 @@ const defaultSchedulerDeps: WeeklyDigestSchedulerDeps = {
   fetchUserFreshness: userId => fetchWeeklyDigestUserFreshness({ userId }),
   resolveDeliveryMode: resolveWeeklyDigestDeliveryMode,
   createDeliverySender: createWeeklyDigestDeliverySender,
-  createRuntimeDeps: ({ period, deliverySender }) =>
+  createRuntimeDeps: ({ period, deliverySender, resolvedPhoneByUserId }) =>
     createWeeklyDigestRuntimeDeps({
       period,
       deliverySender,
+      resolvedPhoneByUserId,
       deliveryMode: resolveWeeklyDigestDeliveryMode(process.env.VERCEL_ENV),
       captureException: Sentry.captureException,
       logger: console,
@@ -1085,6 +1094,11 @@ export async function runWeeklyDigestScheduler(
     });
 
     const deliverySender = deps.createDeliverySender(mode);
+    const runtimeDeps = deps.createRuntimeDeps({
+      period,
+      deliverySender,
+      resolvedPhoneByUserId: prefilteredAudience.resolvedPhonesByUserId,
+    });
 
     const counters = {
       processed: 0,

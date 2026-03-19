@@ -192,6 +192,7 @@ function createPrefilteredAudienceResult(
       excludedByConsentCount: 0,
       excludedByContactCount: 0,
     },
+    resolvedPhonesByUserId: {},
   };
 }
 
@@ -240,22 +241,27 @@ describe("weekly-digest-scheduler", () => {
   });
 
   it("audience query uses persisted eligibility signals and selects users", async () => {
-    const findMany = jest.fn().mockResolvedValue([
+    const firstPage = Array.from({ length: 500 }, (_, index) => ({
+      id: `user-${index + 1}`,
+      clerkId: `clerk-${index + 1}`,
+      phone: index % 2 === 0 ? null : "+5511999999999",
+      phoneSource:
+        index % 2 === 0 ? null : NotificationContactSource.USER_INPUT,
+      whatsappOptIn: index % 2 === 0,
+    }));
+    const secondPage = [
       {
-        id: "user-1",
-        clerkId: "clerk-1",
-        phone: null,
-        phoneSource: null,
+        id: "user-501",
+        clerkId: "clerk-501",
+        phone: "+5511888888888",
+        phoneSource: NotificationContactSource.USER_INPUT,
         whatsappOptIn: true,
       },
-      {
-        id: "user-2",
-        clerkId: "clerk-2",
-        phone: "+5511999999999",
-        phoneSource: NotificationContactSource.USER_INPUT,
-        whatsappOptIn: false,
-      },
-    ]);
+    ];
+    const findMany = jest
+      .fn()
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce(secondPage);
 
     const result = await fetchWeeklyDigestAudienceUsers({
       prismaClient: {
@@ -266,7 +272,7 @@ describe("weekly-digest-scheduler", () => {
       } as never,
     });
 
-    expect(findMany).toHaveBeenCalledWith({
+    expect(findMany).toHaveBeenNthCalledWith(1, {
       where: {
         OR: [{ phone: { not: null } }, { whatsappOptIn: true }],
       },
@@ -280,23 +286,29 @@ describe("weekly-digest-scheduler", () => {
       orderBy: {
         id: "asc",
       },
+      take: 500,
     });
-    expect(result).toEqual([
-      {
-        id: "user-1",
-        clerkId: "clerk-1",
-        phone: null,
-        phoneSource: null,
+    expect(findMany).toHaveBeenNthCalledWith(2, {
+      where: {
+        OR: [{ phone: { not: null } }, { whatsappOptIn: true }],
+      },
+      select: {
+        id: true,
+        clerkId: true,
+        phone: true,
+        phoneSource: true,
         whatsappOptIn: true,
       },
-      {
-        id: "user-2",
-        clerkId: "clerk-2",
-        phone: "+5511999999999",
-        phoneSource: NotificationContactSource.USER_INPUT,
-        whatsappOptIn: false,
+      orderBy: {
+        id: "asc",
       },
-    ]);
+      take: 500,
+      cursor: {
+        id: "user-500",
+      },
+      skip: 1,
+    });
+    expect(result).toEqual([...firstPage, ...secondPage]);
   });
 
   it("materializes a valid Clerk phone before the scheduler runtime runs", async () => {
@@ -362,6 +374,53 @@ describe("weekly-digest-scheduler", () => {
     );
   });
 
+  it("skips Clerk persistence when the phone is already materialized", async () => {
+    const update = jest.fn();
+    const clerkPhoneSource = {
+      getPhoneCandidates: jest.fn().mockResolvedValue({
+        status: "success",
+        candidates: [
+          {
+            rawPhone: "11999999999",
+            source: "primary_phone_number",
+          },
+        ],
+      }),
+    };
+
+    const result = await prefilterWeeklyDigestSchedulerAudience({
+      users: [
+        {
+          id: "user-1",
+          clerkId: "clerk-1",
+          phone: "+5511999999999",
+          phoneSource: NotificationContactSource.CLERK,
+          whatsappOptIn: true,
+        },
+      ],
+      clerkPhoneSource,
+      prismaClient: {
+        user: {
+          findMany: jest.fn(),
+          update,
+        },
+      } as never,
+      concurrencyLimit: 10,
+      captureException: jest.fn(),
+      logger: createSilentLogger(),
+    });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(result.resolvedPhonesByUserId["user-1"]).toEqual(
+      expect.objectContaining({
+        phoneE164: "+5511999999999",
+        source: "clerk",
+        status: "resolved",
+      })
+    );
+    expect(result.stats.materializedPhoneCount).toBe(0);
+  });
+
   it("excludes users that remain without contact after Clerk lookup", async () => {
     const update = jest.fn();
     const clerkPhoneSource = {
@@ -411,6 +470,60 @@ describe("weekly-digest-scheduler", () => {
         excludedByContactCount: 1,
       })
     );
+  });
+
+  it("captures Clerk lookup failures during prefilter", async () => {
+    const captureException = jest.fn();
+    const logger = createSilentLogger();
+    const clerkPhoneSource = {
+      getPhoneCandidates: jest.fn().mockRejectedValue(new Error("Clerk down")),
+    };
+
+    const result = await prefilterWeeklyDigestSchedulerAudience({
+      users: [
+        {
+          id: "user-error",
+          clerkId: "clerk-error",
+          phone: null,
+          phoneSource: null,
+          whatsappOptIn: true,
+        },
+      ],
+      clerkPhoneSource,
+      prismaClient: {
+        user: {
+          findMany: jest.fn(),
+          update: jest.fn(),
+        },
+      } as never,
+      concurrencyLimit: 10,
+      captureException,
+      logger,
+    });
+
+    expect(captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        level: "warning",
+        tags: expect.objectContaining({
+          component: "scheduler",
+          stage: "materialize_phone",
+        }),
+        extra: expect.objectContaining({
+          userRef: expect.any(String),
+        }),
+      })
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[weekly-digest-scheduler] phone_materialization_failed",
+      expect.objectContaining({
+        component: "scheduler",
+        stage: "materialize_phone",
+        userRef: expect.any(String),
+      })
+    );
+    expect(result.stats.excludedByContactCount).toBe(1);
+    expect(result.users).toEqual([]);
   });
 
   it("processes users with concurrency 10", async () => {
@@ -1138,6 +1251,51 @@ describe("weekly-digest-scheduler", () => {
       },
     });
     buildWeeklySnapshotMock.mockReset();
+  });
+
+  it("runtime resolvePhone reuses cached scheduler resolution when provided", async () => {
+    const prismaClient = {
+      notificationRun: {} as never,
+      notificationDelivery: {} as never,
+      user: {
+        findUnique: jest.fn(),
+      },
+    } as {
+      notificationRun: never;
+      notificationDelivery: never;
+      user: {
+        findUnique: jest.Mock;
+      };
+    };
+    const deps = createWeeklyDigestRuntimeDeps({
+      period: computeLastClosedWeeklyDigestPeriod(
+        new Date("2026-03-09T04:00:00.000Z")
+      ),
+      deliverySender: {
+        send: jest.fn(),
+      } as unknown as NotificationDeliverySenderPort,
+      resolvedPhoneByUserId: {
+        "user-cached": {
+          phoneE164: "+5511999999999",
+          source: "clerk",
+          status: "resolved",
+          reasons: ["PHONE_RESOLVED_FROM_CLERK"],
+          consentState: "opted_in",
+        },
+      },
+      prismaClient: prismaClient as never,
+    });
+
+    const resolution = await deps.resolvePhone({ userId: "user-cached" });
+
+    expect(prismaClient.user.findUnique).not.toHaveBeenCalled();
+    expect(resolution).toEqual(
+      expect.objectContaining({
+        phoneE164: "+5511999999999",
+        source: "clerk",
+        status: "resolved",
+      })
+    );
   });
 
   it("runtime captureException strips raw user identifiers from sentry extra", () => {

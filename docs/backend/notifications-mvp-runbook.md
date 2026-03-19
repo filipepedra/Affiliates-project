@@ -196,7 +196,7 @@ Current schedule:
 Audience selection:
 
 - users with persisted notification signals (`User.phone` or `whatsappOptIn`)
-- users with `whatsappOptIn = true` are kept for the runtime path
+- users with `whatsappOptIn = true` remain eligible for the runtime path only if a usable phone is present or materialized via Clerk lookup
 - if a selected user has no persisted phone but Clerk returns a valid phone, the scheduler writes `User.phone` and `User.phoneSource = CLERK` before handing the user to runtime
 - users that still lack a usable phone after Clerk lookup are excluded before runtime
 - user-level freshness gate based on the newest `Account.lastTransactionSync` or `CreditCard.lastTransactionSync`

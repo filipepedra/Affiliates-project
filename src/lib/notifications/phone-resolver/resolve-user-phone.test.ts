@@ -216,4 +216,27 @@ describe("resolve-user-phone", () => {
     expect(withoutFallback.source).toBe("none");
     expect(withoutFallback.reasons).toContain("PHONE_UNRESOLVED");
   });
+
+  it("logs hashed user refs instead of raw user ids", async () => {
+    const consoleInfo = jest.spyOn(console, "info").mockImplementation(() => {});
+
+    await resolveUserPhone(
+      createInput({ fallbackUserPhone: "fallback-valid", whatsappOptIn: true }),
+      createDeps({
+        clerkResult: { status: "success", candidates: [] },
+      })
+    );
+
+    expect(consoleInfo).toHaveBeenCalledWith(
+      "PHONE_RESOLUTION_RESULT",
+      expect.objectContaining({
+        userRef: expect.any(String),
+      })
+    );
+
+    const payload = consoleInfo.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty("userId");
+
+    consoleInfo.mockRestore();
+  });
 });

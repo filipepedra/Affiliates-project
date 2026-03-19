@@ -522,6 +522,8 @@ model User {
   groupInvitationsSent         SplitGroupInvitation[]        @relation("SplitGroupInvitationInvitedBy")
   transactionSplitsCreated     TransactionSplit[]            @relation("TransactionSplitCreatedBy")
   transactionSplitParticipants TransactionSplitParticipant[]
+
+  @@index([whatsappOptIn])
 }
 
 enum AccessLevel {
