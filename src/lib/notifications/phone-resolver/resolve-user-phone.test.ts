@@ -228,10 +228,12 @@ describe("resolve-user-phone", () => {
     expect(withoutFallback.reasons).toContain("PHONE_UNRESOLVED");
   });
 
-  it("logs only userRef in telemetry context", async () => {
+  it("logs hashed user refs instead of raw user ids", async () => {
     await resolveUserPhone(
-      createInput({ fallbackUserPhone: "fallback-valid" }),
-      createDeps({ clerkResult: { status: "success", candidates: [] } })
+      createInput({ fallbackUserPhone: "fallback-valid", whatsappOptIn: true }),
+      createDeps({
+        clerkResult: { status: "success", candidates: [] },
+      })
     );
 
     expect(infoSpy).toHaveBeenCalledWith(
@@ -241,10 +243,7 @@ describe("resolve-user-phone", () => {
       })
     );
 
-    const lastLogContext = infoSpy.mock.calls.at(-1)?.[1] as
-      | Record<string, unknown>
-      | undefined;
-    expect(lastLogContext).toBeDefined();
-    expect(lastLogContext).not.toHaveProperty("userId");
+    const payload = infoSpy.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty("userId");
   });
 });

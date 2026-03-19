@@ -1,17 +1,19 @@
 import { createHash } from "crypto";
 import * as Sentry from "@sentry/nextjs";
-import { ConsentStatus } from "@prisma/client";
 import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import type {
   NotificationDeliverySenderPort,
   NotificationRunInput,
   NotificationRuntimeOutcome,
+  WeeklyDigestFreshnessInput,
+  ResolveUserPhoneOutput,
 } from "@/lib/notifications";
 import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import {
   createNotificationPayloadRenderer,
   defaultCandidateGeneratorRegistry,
   evaluateWhatsAppWeeklyDigestPolicy,
+  evaluateWeeklyDigestFreshness,
   generateInsightCandidates,
   resolveUserPhone,
   runWeeklyDigestForUser,
@@ -26,6 +28,13 @@ import {
   WEEKLY_DIGEST_STAGE,
   type WeeklyDigestDeliveryMode,
 } from "@/lib/notifications/observability";
+import {
+  fetchWeeklyDigestAudienceUsers,
+  prefilterWeeklyDigestSchedulerAudience,
+  type WeeklyDigestSchedulerAudiencePrefilterResult,
+  type WeeklyDigestSchedulerAudienceUser,
+} from "@/lib/notifications/scheduler/weekly-digest-audience";
+import { chunkItems } from "@/lib/notifications/scheduler/chunk-items";
 import { clerkPhoneSource } from "@/lib/notifications/adapters/clerk/clerk-phone-source";
 import { createPrismaNotificationDeliveryRepository } from "@/lib/notifications/adapters/prisma/notification-delivery-repository";
 import { createPrismaNotificationPolicyHistory } from "@/lib/notifications/adapters/prisma/notification-policy-history";
@@ -44,24 +53,69 @@ type WeeklyDigestRunDeps = Parameters<typeof runWeeklyDigestForUser>[1];
 
 type WeeklyDigestBatchLogger = Pick<Console, "info" | "warn" | "error">;
 
-type WeeklyDigestAudiencePrismaClient = {
-  consent: {
-    findMany: (...args: any[]) => Promise<Array<{ userId: string }>>;
+type WeeklyDigestRuntimePrismaClient = typeof prisma;
+
+type WeeklyDigestFreshnessRecord = {
+  accounts: Array<{ lastTransactionSync: Date | null }>;
+  creditCards: Array<{ lastTransactionSync: Date | null }>;
+};
+
+type WeeklyDigestFreshnessPrismaClient = {
+  user: {
+    findUnique: (
+      ...args: unknown[]
+    ) => Promise<WeeklyDigestFreshnessRecord | null>;
   };
 };
 
-type WeeklyDigestRuntimePrismaClient = {
-  notificationRun: unknown;
-  notificationDelivery: unknown;
-  user: {
-    findUnique: (...args: any[]) => Promise<any>;
-  };
-};
+class WeeklyDigestFreshnessLookupError extends Error {
+  public override cause?: unknown;
+
+  constructor(message: string, cause?: unknown) {
+    super(message);
+    this.name = "WeeklyDigestFreshnessLookupError";
+    this.cause = cause;
+  }
+}
+
+function toWeeklyDigestFreshnessLookupError(
+  error: unknown
+): WeeklyDigestFreshnessLookupError {
+  if (error instanceof WeeklyDigestFreshnessLookupError) {
+    return error;
+  }
+
+  if (error instanceof Error) {
+    return new WeeklyDigestFreshnessLookupError(error.message, error);
+  }
+
+  return new WeeklyDigestFreshnessLookupError(
+    "Failed to lookup weekly digest freshness.",
+    error
+  );
+}
 
 type UserAttemptResult =
   | {
       status: "succeeded";
       outcome: NotificationRuntimeOutcome;
+      attempts: number;
+    }
+  | {
+      status: "failed";
+      attempts: number;
+      errorClass: string;
+      error: unknown;
+    };
+
+type FreshnessLookupResult =
+  | {
+      status: "fresh";
+      freshness: WeeklyDigestFreshnessInput;
+      attempts: number;
+    }
+  | {
+      status: "stale";
       attempts: number;
     }
   | {
@@ -108,7 +162,14 @@ type WeeklyDigestSchedulerDeps = {
   concurrencyLimit: number;
   captureMessage: typeof Sentry.captureMessage;
   captureException: typeof Sentry.captureException;
-  fetchAudienceUserIds: (batchStartedAt: Date) => Promise<string[]>;
+  fetchAudienceUsers: () => Promise<WeeklyDigestSchedulerAudienceUser[]>;
+  prepareAudience: (params: {
+    audienceUsers: WeeklyDigestSchedulerAudienceUser[];
+    concurrencyLimit: number;
+    captureException: typeof Sentry.captureException;
+    logger: WeeklyDigestBatchLogger;
+  }) => Promise<WeeklyDigestSchedulerAudiencePrefilterResult>;
+  fetchUserFreshness: (userId: string) => Promise<WeeklyDigestFreshnessInput>;
   resolveDeliveryMode: (vercelEnv?: string) => WeeklyDigestDeliveryMode;
   createDeliverySender: (
     mode: WeeklyDigestDeliveryMode
@@ -116,6 +177,7 @@ type WeeklyDigestSchedulerDeps = {
   createRuntimeDeps: (params: {
     period: WeeklyDigestBatchPeriod;
     deliverySender: NotificationDeliverySenderPort;
+    resolvedPhoneByUserId?: Record<string, ResolveUserPhoneOutput>;
   }) => WeeklyDigestRunDeps;
   runWeeklyDigestForUser: typeof runWeeklyDigestForUser;
   logger: WeeklyDigestBatchLogger;
@@ -197,6 +259,10 @@ function sanitizeRuntimeLogEvent(event: unknown): Record<string, unknown> {
 
 function classifyUserError(error: unknown): string {
   if (error instanceof Error) {
+    if (error.name === "WeeklyDigestFreshnessLookupError") {
+      return "freshness_lookup_failed";
+    }
+
     if (error.name === "NotificationDeliverySendError") {
       return "delivery_send_failed";
     }
@@ -244,20 +310,132 @@ function isRetryableUserError(error: unknown): boolean {
   return true;
 }
 
-function chunkItems<T>(items: T[], chunkSize: number): T[][] {
-  if (chunkSize <= 0) {
-    throw new Error("chunkSize must be greater than zero");
+async function fetchWeeklyDigestUserFreshness(params: {
+  userId: string;
+  prismaClient?: WeeklyDigestFreshnessPrismaClient;
+}): Promise<WeeklyDigestFreshnessInput> {
+  const prismaClient = (params.prismaClient ??
+    prisma) as WeeklyDigestFreshnessPrismaClient;
+
+  try {
+    const user = await prismaClient.user.findUnique({
+      where: {
+        id: params.userId,
+      },
+      select: {
+        accounts: {
+          select: {
+            lastTransactionSync: true,
+          },
+        },
+        creditCards: {
+          select: {
+            lastTransactionSync: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new WeeklyDigestFreshnessLookupError(
+        "User not found while evaluating weekly digest freshness."
+      );
+    }
+
+    return {
+      accounts: user.accounts,
+      creditCards: user.creditCards,
+    };
+  } catch (error) {
+    throw toWeeklyDigestFreshnessLookupError(error);
   }
-
-  const chunks: T[][] = [];
-
-  for (let index = 0; index < items.length; index += chunkSize) {
-    chunks.push(items.slice(index, index + chunkSize));
-  }
-
-  return chunks;
 }
 
+async function resolveFreshnessForWeeklyDigestUser(params: {
+  userId: string;
+  period: WeeklyDigestBatchPeriod;
+  mode: WeeklyDigestDeliveryMode;
+  freshnessReferenceAt: Date;
+  maxAttempts: number;
+  fetchUserFreshness: WeeklyDigestSchedulerDeps["fetchUserFreshness"];
+  logger: WeeklyDigestBatchLogger;
+}): Promise<FreshnessLookupResult> {
+  for (let attempt = 1; attempt <= params.maxAttempts; attempt += 1) {
+    try {
+      const freshnessInput = await params.fetchUserFreshness(params.userId);
+      const freshness = evaluateWeeklyDigestFreshness({
+        ...freshnessInput,
+        now: params.freshnessReferenceAt,
+      });
+
+      if (freshness.status === "stale") {
+        params.logger.info("[weekly-digest-scheduler] user_attempt_outcome", {
+          ...buildWeeklyDigestLogContext({
+            component: WEEKLY_DIGEST_COMPONENT.scheduler,
+            trigger: "scheduled",
+            stage: WEEKLY_DIGEST_STAGE.userAttemptOutcome,
+            periodKey: params.period.periodKey,
+            mode: params.mode,
+            userId: params.userId,
+            outcome: "skipped",
+            skipReason: "open_finance_data_stale",
+          }),
+          attempt,
+          freshnessDays: freshness.freshnessDays,
+          latestTransactionSyncAt:
+            freshness.latestTransactionSyncAt?.toISOString() ?? null,
+        });
+
+        return {
+          status: "stale",
+          attempts: attempt,
+        };
+      }
+
+      return {
+        status: "fresh",
+        freshness: freshnessInput,
+        attempts: attempt,
+      };
+    } catch (error) {
+      const errorClass = classifyUserError(error);
+      const canRetry =
+        isRetryableUserError(error) && attempt < params.maxAttempts;
+
+      params.logger.warn("[weekly-digest-scheduler] user_attempt_failed", {
+        ...buildWeeklyDigestLogContext({
+          component: WEEKLY_DIGEST_COMPONENT.scheduler,
+          trigger: "scheduled",
+          stage: WEEKLY_DIGEST_STAGE.userAttemptFailed,
+          periodKey: params.period.periodKey,
+          mode: params.mode,
+          userId: params.userId,
+          outcome: "failed",
+          errorClass,
+        }),
+        attempt,
+        maxAttempts: params.maxAttempts,
+        retrying: canRetry,
+      });
+
+      if (!canRetry) {
+        return {
+          status: "failed",
+          attempts: attempt,
+          errorClass,
+          error,
+        };
+      }
+    }
+  }
+
+  return {
+    status: "failed",
+    attempts: params.maxAttempts,
+    errorClass: "max_attempts_exhausted",
+    error: new Error("Max attempts exhausted."),
+  };
+}
 export function computeLastClosedWeeklyDigestPeriod(
   referenceInstant: Date
 ): WeeklyDigestBatchPeriod {
@@ -307,34 +485,6 @@ export function computeLastClosedWeeklyDigestPeriod(
     endAt: formatZonedIso(endInstant),
     periodKey: `${isoWeekYear}-W${isoWeek}`,
   };
-}
-
-export async function fetchWeeklyDigestAudienceUserIds(params: {
-  batchStartedAt: Date;
-  prismaClient?: WeeklyDigestAudiencePrismaClient;
-}): Promise<string[]> {
-  const prismaClient = params.prismaClient ?? prisma;
-  const consents = await prismaClient.consent.findMany({
-    where: {
-      status: ConsentStatus.AUTHORISED,
-      OR: [
-        { expirationDateTime: null },
-        {
-          expirationDateTime: {
-            gte: params.batchStartedAt,
-          },
-        },
-      ],
-    },
-    select: {
-      userId: true,
-    },
-    orderBy: {
-      userId: "asc",
-    },
-  });
-
-  return Array.from(new Set(consents.map(consent => consent.userId)));
 }
 
 export function buildWeeklyDigestRuntimeInput(params: {
@@ -427,8 +577,9 @@ export function createWeeklyDigestRuntimeDeps(params: {
   prismaClient?: WeeklyDigestRuntimePrismaClient;
   captureException?: typeof Sentry.captureException;
   logger?: WeeklyDigestBatchLogger;
+  resolvedPhoneByUserId?: Record<string, ResolveUserPhoneOutput>;
 }): WeeklyDigestRunDeps {
-  const prismaClient = params.prismaClient ?? prisma;
+  const prismaClient = (params.prismaClient ?? prisma) as typeof prisma;
   const runRepository = createPrismaNotificationRunRepository(prismaClient);
   const deliveryRepository =
     createPrismaNotificationDeliveryRepository(prismaClient);
@@ -465,6 +616,11 @@ export function createWeeklyDigestRuntimeDeps(params: {
     deliveryRepository,
     deliverySender: params.deliverySender,
     resolvePhone: async ({ userId }) => {
+      const cachedResolution = params.resolvedPhoneByUserId?.[userId];
+      if (cachedResolution) {
+        return cachedResolution;
+      }
+
       const user = await prismaClient.user.findUnique({
         where: {
           id: userId,
@@ -543,14 +699,30 @@ const defaultSchedulerDeps: WeeklyDigestSchedulerDeps = {
   concurrencyLimit: WEEKLY_DIGEST_CONCURRENCY_LIMIT,
   captureMessage: Sentry.captureMessage,
   captureException: Sentry.captureException,
-  fetchAudienceUserIds: batchStartedAt =>
-    fetchWeeklyDigestAudienceUserIds({ batchStartedAt }),
+  fetchAudienceUsers: () =>
+    fetchWeeklyDigestAudienceUsers({ prismaClient: prisma }),
+  prepareAudience: ({
+    audienceUsers,
+    concurrencyLimit,
+    captureException,
+    logger,
+  }) =>
+    prefilterWeeklyDigestSchedulerAudience({
+      users: audienceUsers,
+      clerkPhoneSource,
+      prismaClient: prisma,
+      concurrencyLimit,
+      captureException,
+      logger,
+    }),
+  fetchUserFreshness: userId => fetchWeeklyDigestUserFreshness({ userId }),
   resolveDeliveryMode: resolveWeeklyDigestDeliveryMode,
   createDeliverySender: createWeeklyDigestDeliverySender,
-  createRuntimeDeps: ({ period, deliverySender }) =>
+  createRuntimeDeps: ({ period, deliverySender, resolvedPhoneByUserId }) =>
     createWeeklyDigestRuntimeDeps({
       period,
       deliverySender,
+      resolvedPhoneByUserId,
       deliveryMode: resolveWeeklyDigestDeliveryMode(process.env.VERCEL_ENV),
       captureException: Sentry.captureException,
       logger: console,
@@ -564,9 +736,12 @@ async function runSingleUserWithRetries(params: {
   period: WeeklyDigestBatchPeriod;
   batchRunKey: string;
   mode: WeeklyDigestDeliveryMode;
+  freshnessReferenceAt: Date;
   maxAttempts: number;
   runWeeklyDigestForUserImpl: typeof runWeeklyDigestForUser;
   runtimeDeps: WeeklyDigestRunDeps;
+  fetchUserFreshness: WeeklyDigestSchedulerDeps["fetchUserFreshness"];
+  deliverySender: NotificationDeliverySenderPort;
   captureException: typeof Sentry.captureException;
   logger: WeeklyDigestBatchLogger;
 }): Promise<UserAttemptResult> {
@@ -582,6 +757,66 @@ async function runSingleUserWithRetries(params: {
       userId: params.userId,
     }),
   });
+
+  const freshnessResult = await resolveFreshnessForWeeklyDigestUser({
+    userId: params.userId,
+    period: params.period,
+    mode: params.mode,
+    freshnessReferenceAt: params.freshnessReferenceAt,
+    maxAttempts: params.maxAttempts,
+    fetchUserFreshness: params.fetchUserFreshness,
+    logger: params.logger,
+  });
+
+  if (freshnessResult.status === "stale") {
+    return {
+      status: "succeeded",
+      outcome: "skipped",
+      attempts: freshnessResult.attempts,
+    };
+  }
+
+  if (freshnessResult.status === "failed") {
+    params.logger.error("[weekly-digest-scheduler] user_terminal_failure", {
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.scheduler,
+        trigger: "scheduled",
+        stage: WEEKLY_DIGEST_STAGE.userTerminalFailure,
+        periodKey: params.period.periodKey,
+        mode: params.mode,
+        userId: params.userId,
+        outcome: "failed",
+        errorClass: freshnessResult.errorClass,
+      }),
+      attempts: freshnessResult.attempts,
+      maxAttempts: params.maxAttempts,
+    });
+
+    params.captureException(freshnessResult.error, {
+      level: "warning",
+      tags: {
+        ...buildWeeklyDigestSentryTags({
+          component: WEEKLY_DIGEST_COMPONENT.scheduler,
+          stage: WEEKLY_DIGEST_STAGE.userTerminalFailure,
+          deliveryMode: params.mode,
+        }),
+        error_class: freshnessResult.errorClass,
+      },
+      extra: {
+        userRef,
+        periodKey: params.period.periodKey,
+        attempt: freshnessResult.attempts,
+        maxAttempts: params.maxAttempts,
+      },
+    });
+
+    return {
+      status: "failed",
+      attempts: freshnessResult.attempts,
+      errorClass: freshnessResult.errorClass,
+      error: freshnessResult.error,
+    };
+  }
 
   for (let attempt = 1; attempt <= params.maxAttempts; attempt += 1) {
     const runtimeInput = buildWeeklyDigestRuntimeInput({
@@ -804,7 +1039,7 @@ export async function runWeeklyDigestScheduler(
   });
 
   try {
-    const audienceUserIds = await deps.fetchAudienceUserIds(startedAtDate);
+    const audienceUsers = await deps.fetchAudienceUsers();
 
     deps.logger.info("[weekly-digest-scheduler] audience_selected", {
       ...buildWeeklyDigestLogContext({
@@ -814,13 +1049,38 @@ export async function runWeeklyDigestScheduler(
         periodKey: period.periodKey,
         mode,
       }),
-      audienceSize: audienceUserIds.length,
+      audienceSize: audienceUsers.length,
+    });
+
+    const prefilteredAudience = await deps.prepareAudience({
+      audienceUsers,
+      concurrencyLimit: deps.concurrencyLimit,
+      captureException: deps.captureException,
+      logger: deps.logger,
+    });
+
+    deps.logger.info("[weekly-digest-scheduler] audience_prefiltered", {
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.scheduler,
+        trigger: "scheduled",
+        stage: WEEKLY_DIGEST_STAGE.audiencePrefiltered,
+        periodKey: period.periodKey,
+        mode,
+      }),
+      audienceSizeBeforePrefilter:
+        prefilteredAudience.stats.audienceSizeBeforePrefilter,
+      audienceSizeAfterPrefilter:
+        prefilteredAudience.stats.audienceSizeAfterPrefilter,
+      materializedPhoneCount: prefilteredAudience.stats.materializedPhoneCount,
+      excludedByConsentCount: prefilteredAudience.stats.excludedByConsentCount,
+      excludedByContactCount: prefilteredAudience.stats.excludedByContactCount,
     });
 
     const deliverySender = deps.createDeliverySender(mode);
     const runtimeDeps = deps.createRuntimeDeps({
       period,
       deliverySender,
+      resolvedPhoneByUserId: prefilteredAudience.resolvedPhonesByUserId,
     });
 
     const counters = {
@@ -830,7 +1090,10 @@ export async function runWeeklyDigestScheduler(
       failed: 0,
     };
 
-    const userChunks = chunkItems(audienceUserIds, deps.concurrencyLimit);
+    const userChunks = chunkItems(
+      prefilteredAudience.users.map(user => user.id),
+      deps.concurrencyLimit
+    );
 
     for (const userChunk of userChunks) {
       const chunkResults = await Promise.all(
@@ -842,7 +1105,10 @@ export async function runWeeklyDigestScheduler(
             mode,
             maxAttempts: deps.maxAttempts,
             runWeeklyDigestForUserImpl: deps.runWeeklyDigestForUser,
+            freshnessReferenceAt: startedAtDate,
             runtimeDeps,
+            fetchUserFreshness: deps.fetchUserFreshness,
+            deliverySender,
             captureException: deps.captureException,
             logger: deps.logger,
           })
@@ -869,7 +1135,7 @@ export async function runWeeklyDigestScheduler(
       finishedAt: finishedAtDate.toISOString(),
       durationMs,
       mode,
-      audienceSize: audienceUserIds.length,
+      audienceSize: prefilteredAudience.users.length,
       processed: counters.processed,
       sent: counters.sent,
       skipped: counters.skipped,
@@ -915,6 +1181,7 @@ export async function runWeeklyDigestScheduler(
       extra: {
         durationMs,
         audienceSize: summary.audienceSize,
+        audienceSizeBeforePrefilter: audienceUsers.length,
         processed: summary.processed,
         sent: summary.sent,
         skipped: summary.skipped,

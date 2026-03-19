@@ -33,7 +33,7 @@ Functions are registered in `src/app/api/inngest/route.ts`:
   Scheduled function with `cron: "0 7 * * *"` (UTC), enabled only in production registration. It runs `markStaleSyncJobs()` and `enqueueDailyOpenFinanceSync()` to enqueue one `SyncJob` per user with authorized consent (`trigger=CRON`).
 
 - **Weekly Digest Scheduler**  
-  Scheduled function with `cron: "0 4 * * 1"` (UTC), enabled by default in all environments. It is disabled only when `INNGEST_DISABLE_WEEKLY_DIGEST=true`. The function computes the last closed Monday-Sunday period in `America/Sao_Paulo`, selects users with active authorized consent, and invokes `runWeeklyDigestForUser(...)` once per user.
+  Scheduled function with `cron: "0 4 * * 1"` (UTC), enabled by default in all environments. It is disabled only when `INNGEST_DISABLE_WEEKLY_DIGEST=true`. The function computes the last closed Monday-Sunday period in `America/Sao_Paulo`, prefilters users from persisted notification signals, materializes a valid Clerk phone into `User.phone` when needed, checks the newest `Account.lastTransactionSync` / `CreditCard.lastTransactionSync` per user, and invokes `runWeeklyDigestForUser(...)` once per eligible user.
 
 ## Events and Triggers
 
@@ -176,12 +176,18 @@ File: `src/inngest/functions/weekly-digest-scheduler.ts`
 - Fixed run period: last closed Monday-Sunday in `America/Sao_Paulo`
 - Batch summary counters: `processed`, `sent`, `skipped`, `failed`
   - `sent` includes runtime outcomes `sent` and `queued`
+  - `skipped` includes runtime skips and preflight freshness skips before runtime execution
 
 ### Weekly Scheduler Gate and Delivery Mode
 
 - Gate behavior:
   - default: enabled
   - disabled only when `INNGEST_DISABLE_WEEKLY_DIGEST=true`
+- Freshness gate behavior:
+  - looks at the newest transaction sync across accounts and credit cards for each user
+  - fresh means the newest sync is inside the existing 6-day UTC window already used by Open Finance sync
+  - stale users are skipped immediately with `skipReason=open_finance_data_stale`
+  - freshness lookup failures are treated as retryable user attempts and remain visible in scheduler logs and Sentry
 - Delivery mode by environment:
   - production (`VERCEL_ENV=production`): real Meta Cloud sender
   - non-production: simulated sender (returns `status="sent"` with deterministic fake provider id and `meta.simulated=true`)
@@ -189,8 +195,9 @@ File: `src/inngest/functions/weekly-digest-scheduler.ts`
 
 ### Weekly Scheduler Observability
 
-- Job logs: `batch_started`, `audience_selected`, `batch_completed`, `batch_failed`
+- Job logs: `batch_started`, `audience_selected`, `audience_prefiltered`, `batch_completed`, `batch_failed`
 - User logs: `user_started`, `user_attempt_started`, `user_attempt_outcome`, `user_attempt_failed`, `user_terminal_failure`
+- Freshness skip logs: `user_attempt_outcome` with `outcome=skipped` and `skipReason=open_finance_data_stale`
 - Runtime logs reuse the canonical weekly digest runtime stages (`create_run`, `build_snapshot`, `generate_candidates`, `resolve_phone`, `evaluate_policy`, `create_pending_delivery`, `render_payloads`, `skip_dry_run`, `send_delivery`, and the matching mark or skip stages)
 - Sentry heartbeat messages:
   - `inngest.notifications.weekly-digest-scheduler.started`
@@ -198,6 +205,7 @@ File: `src/inngest/functions/weekly-digest-scheduler.ts`
   - `inngest.notifications.weekly-digest-scheduler.failed`
 - Sentry exceptions:
   - user terminal failures as non-fatal with `stage=user_terminal_failure` and opaque user identifiers
+  - freshness lookup failures as warning-level `captureException` during the user attempt
   - batch fatal failures as fatal with `stage=batch_failed`
 - Server-side PostHog:
   - `notifications_weekly_digest_scheduler_started`

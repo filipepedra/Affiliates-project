@@ -32,6 +32,8 @@ export const WEEKLY_DIGEST_STAGE = {
   markRunFailed: "mark_run_failed",
   batchStarted: "batch_started",
   audienceSelected: "audience_selected",
+  audiencePrefiltered: "audience_prefiltered",
+  materializePhone: "materialize_phone",
   batchCompleted: "batch_completed",
   batchFailed: "batch_failed",
   userStarted: "user_started",
@@ -105,6 +107,7 @@ export function buildWeeklyDigestLogContext(params: {
   outcome?: string;
   runId?: string | null;
   idempotencyKey?: string | null;
+  skipReason?: string;
   notificationRunId?: string | null;
   notificationDeliveryId?: string | null;
   userId?: string | null;
@@ -132,6 +135,7 @@ export function buildWeeklyDigestLogContext(params: {
             : null,
         }
       : {}),
+    ...(params.skipReason ? { skipReason: params.skipReason } : {}),
     ...(params.notificationRunId !== undefined
       ? {
           notificationRunRef: params.notificationRunId
