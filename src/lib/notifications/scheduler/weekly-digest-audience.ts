@@ -1,7 +1,8 @@
-import { NotificationContactSource } from "@prisma/client";
+import { NotificationContactSource, Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import type { ClerkPhoneSourcePort } from "@/lib/notifications/ports";
 import type { ResolveUserPhoneOutput } from "@/lib/notifications/phone-resolver";
+import { chunkItems } from "./chunk-items";
 import {
   buildWeeklyDigestSentryTags,
   hashNotificationUserRef,
@@ -21,8 +22,8 @@ export type WeeklyDigestSchedulerAudienceUser = {
 type WeeklyDigestSchedulerAudienceQueryClient = {
   user: {
     findMany: (...args: any[]) => Promise<WeeklyDigestSchedulerAudienceUser[]>;
-    update: (...args: any[]) => Promise<unknown>;
   };
+  $executeRaw: (...args: any[]) => Promise<unknown>;
 };
 
 const WEEKLY_DIGEST_AUDIENCE_PAGE_SIZE = 500;
@@ -42,20 +43,6 @@ export type WeeklyDigestSchedulerAudiencePrefilterResult = {
 };
 
 type WeeklyDigestAudienceLogger = Pick<Console, "info" | "warn" | "error">;
-
-function chunkItems<T>(items: T[], chunkSize: number): T[][] {
-  if (chunkSize <= 0) {
-    throw new Error("chunkSize must be greater than zero");
-  }
-
-  const chunks: T[][] = [];
-
-  for (let index = 0; index < items.length; index += chunkSize) {
-    chunks.push(items.slice(index, index + chunkSize));
-  }
-
-  return chunks;
-}
 
 function isPersistedPhonePresent(user: WeeklyDigestSchedulerAudienceUser): boolean {
   return typeof user.phone === "string" && user.phone.trim().length > 0;
@@ -86,18 +73,31 @@ function buildPersistedPhoneResolution(
 
 async function updatePersistedClerkPhone(params: {
   prismaClient: WeeklyDigestSchedulerAudienceQueryClient;
-  userId: string;
-  phoneE164: string;
+  updates: Array<{
+    userId: string;
+    phoneE164: string;
+  }>;
 }): Promise<void> {
-  await params.prismaClient.user.update({
-    where: {
-      id: params.userId,
-    },
-    data: {
-      phone: params.phoneE164,
-      phoneSource: NotificationContactSource.CLERK,
-    },
-  });
+  if (params.updates.length === 0) {
+    return;
+  }
+
+  const valueRows = Prisma.join(
+    params.updates.map(update =>
+      Prisma.sql`(${update.userId}, ${update.phoneE164})`
+    )
+  );
+
+  await params.prismaClient.$executeRaw(
+    Prisma.sql`
+      UPDATE "User" AS u
+      SET
+        phone = v.phone,
+        "phoneSource" = ${NotificationContactSource.CLERK}::"NotificationContactSource"
+      FROM (VALUES ${valueRows}) AS v(id, phone)
+      WHERE u.id = v.id
+    `
+  );
 }
 
 export async function fetchWeeklyDigestAudienceUsers(params: {
@@ -156,6 +156,10 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
 
   const eligibleUsers: WeeklyDigestSchedulerAudienceUser[] = [];
   const resolvedPhonesByUserId: Record<string, ResolveUserPhoneOutput> = {};
+  const persistedPhoneUpdates: Array<{
+    userId: string;
+    phoneE164: string;
+  }> = [];
   const userChunks = chunkItems(params.users, params.concurrencyLimit);
 
   for (const userChunk of userChunks) {
@@ -292,14 +296,15 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
       }
 
       if (result.persistedPhoneUpdate) {
-        await updatePersistedClerkPhone({
-          prismaClient: params.prismaClient,
-          userId: result.persistedPhoneUpdate.userId,
-          phoneE164: result.persistedPhoneUpdate.phoneE164,
-        });
+        persistedPhoneUpdates.push(result.persistedPhoneUpdate);
       }
     }
   }
+
+  await updatePersistedClerkPhone({
+    prismaClient: params.prismaClient,
+    updates: persistedPhoneUpdates,
+  });
 
   stats.audienceSizeAfterPrefilter = eligibleUsers.length;
 

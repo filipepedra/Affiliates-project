@@ -267,7 +267,6 @@ describe("weekly-digest-scheduler", () => {
       prismaClient: {
         user: {
           findMany,
-          update: jest.fn(),
         },
       } as never,
     });
@@ -312,7 +311,7 @@ describe("weekly-digest-scheduler", () => {
   });
 
   it("materializes a valid Clerk phone before the scheduler runtime runs", async () => {
-    const update = jest.fn().mockResolvedValue({});
+    const executeRaw = jest.fn().mockResolvedValue({});
     const clerkPhoneSource = {
       getPhoneCandidates: jest.fn().mockResolvedValue({
         status: "success",
@@ -339,23 +338,15 @@ describe("weekly-digest-scheduler", () => {
       prismaClient: {
         user: {
           findMany: jest.fn(),
-          update,
         },
+        $executeRaw: executeRaw,
       } as never,
       concurrencyLimit: 10,
       captureException: jest.fn(),
       logger: createSilentLogger(),
     });
 
-    expect(update).toHaveBeenCalledWith({
-      where: {
-        id: "user-1",
-      },
-      data: {
-        phone: "+5511999999999",
-        phoneSource: NotificationContactSource.CLERK,
-      },
-    });
+    expect(executeRaw).toHaveBeenCalledTimes(1);
     expect(result.users).toEqual([
       expect.objectContaining({
         id: "user-1",
@@ -374,8 +365,67 @@ describe("weekly-digest-scheduler", () => {
     );
   });
 
+  it("batches Clerk persistence for multiple materialized phones", async () => {
+    const executeRaw = jest.fn().mockResolvedValue({});
+    const clerkPhoneSource = {
+      getPhoneCandidates: jest
+        .fn()
+        .mockResolvedValueOnce({
+          status: "success",
+          candidates: [
+            {
+              rawPhone: "11999999999",
+              source: "primary_phone_number",
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          status: "success",
+          candidates: [
+            {
+              rawPhone: "11888888888",
+              source: "primary_phone_number",
+            },
+          ],
+        }),
+    };
+
+    const result = await prefilterWeeklyDigestSchedulerAudience({
+      users: [
+        {
+          id: "user-1",
+          clerkId: "clerk-1",
+          phone: null,
+          phoneSource: null,
+          whatsappOptIn: true,
+        },
+        {
+          id: "user-2",
+          clerkId: "clerk-2",
+          phone: null,
+          phoneSource: null,
+          whatsappOptIn: true,
+        },
+      ],
+      clerkPhoneSource,
+      prismaClient: {
+        user: {
+          findMany: jest.fn(),
+        },
+        $executeRaw: executeRaw,
+      } as never,
+      concurrencyLimit: 10,
+      captureException: jest.fn(),
+      logger: createSilentLogger(),
+    });
+
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+    expect(result.stats.materializedPhoneCount).toBe(2);
+    expect(result.users).toHaveLength(2);
+  });
+
   it("skips Clerk persistence when the phone is already materialized", async () => {
-    const update = jest.fn();
+    const executeRaw = jest.fn();
     const clerkPhoneSource = {
       getPhoneCandidates: jest.fn().mockResolvedValue({
         status: "success",
@@ -402,15 +452,15 @@ describe("weekly-digest-scheduler", () => {
       prismaClient: {
         user: {
           findMany: jest.fn(),
-          update,
         },
+        $executeRaw: executeRaw,
       } as never,
       concurrencyLimit: 10,
       captureException: jest.fn(),
       logger: createSilentLogger(),
     });
 
-    expect(update).not.toHaveBeenCalled();
+    expect(executeRaw).not.toHaveBeenCalled();
     expect(result.resolvedPhonesByUserId["user-1"]).toEqual(
       expect.objectContaining({
         phoneE164: "+5511999999999",
@@ -422,7 +472,7 @@ describe("weekly-digest-scheduler", () => {
   });
 
   it("excludes users that remain without contact after Clerk lookup", async () => {
-    const update = jest.fn();
+    const executeRaw = jest.fn();
     const clerkPhoneSource = {
       getPhoneCandidates: jest.fn().mockResolvedValue({
         status: "success",
@@ -451,15 +501,15 @@ describe("weekly-digest-scheduler", () => {
       prismaClient: {
         user: {
           findMany: jest.fn(),
-          update,
         },
+        $executeRaw: executeRaw,
       } as never,
       concurrencyLimit: 10,
       captureException: jest.fn(),
       logger: createSilentLogger(),
     });
 
-    expect(update).not.toHaveBeenCalled();
+    expect(executeRaw).not.toHaveBeenCalled();
     expect(result.users).toEqual([]);
     expect(result.stats).toEqual(
       expect.objectContaining({
@@ -493,8 +543,8 @@ describe("weekly-digest-scheduler", () => {
       prismaClient: {
         user: {
           findMany: jest.fn(),
-          update: jest.fn(),
         },
+        $executeRaw: jest.fn(),
       } as never,
       concurrencyLimit: 10,
       captureException,

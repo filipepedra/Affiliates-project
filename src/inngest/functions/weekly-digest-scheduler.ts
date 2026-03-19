@@ -34,6 +34,7 @@ import {
   type WeeklyDigestSchedulerAudiencePrefilterResult,
   type WeeklyDigestSchedulerAudienceUser,
 } from "@/lib/notifications/scheduler/weekly-digest-audience";
+import { chunkItems } from "@/lib/notifications/scheduler/chunk-items";
 import { clerkPhoneSource } from "@/lib/notifications/adapters/clerk/clerk-phone-source";
 import { createPrismaNotificationDeliveryRepository } from "@/lib/notifications/adapters/prisma/notification-delivery-repository";
 import { createPrismaNotificationPolicyHistory } from "@/lib/notifications/adapters/prisma/notification-policy-history";
@@ -309,20 +310,6 @@ function isRetryableUserError(error: unknown): boolean {
   return true;
 }
 
-function chunkItems<T>(items: T[], chunkSize: number): T[][] {
-  if (chunkSize <= 0) {
-    throw new Error("chunkSize must be greater than zero");
-  }
-
-  const chunks: T[][] = [];
-
-  for (let index = 0; index < items.length; index += chunkSize) {
-    chunks.push(items.slice(index, index + chunkSize));
-  }
-
-  return chunks;
-}
-
 async function fetchWeeklyDigestUserFreshness(params: {
   userId: string;
   prismaClient?: WeeklyDigestFreshnessPrismaClient;
@@ -449,7 +436,6 @@ async function resolveFreshnessForWeeklyDigestUser(params: {
     error: new Error("Max attempts exhausted."),
   };
 }
-
 export function computeLastClosedWeeklyDigestPeriod(
   referenceInstant: Date
 ): WeeklyDigestBatchPeriod {
