@@ -48,24 +48,37 @@ type WeeklyDigestBatchLogger = Pick<Console, "info" | "warn" | "error">;
 
 type WeeklyDigestAudiencePrismaClient = {
   consent: {
-    findMany: (...args: any[]) => Promise<Array<{ userId: string }>>;
+    findMany: (...args: unknown[]) => Promise<Array<{ userId: string }>>;
   };
+};
+
+type WeeklyDigestRuntimeUserRecord = {
+  id: string;
+  clerkId: string | null;
+  phone: string | null;
+  whatsappOptIn: boolean | null;
 };
 
 type WeeklyDigestRuntimePrismaClient = {
   notificationRun: unknown;
   notificationDelivery: unknown;
   user: {
-    findUnique: (...args: any[]) => Promise<any>;
+    findUnique: (
+      ...args: unknown[]
+    ) => Promise<WeeklyDigestRuntimeUserRecord | null>;
   };
+};
+
+type WeeklyDigestFreshnessRecord = {
+  accounts: Array<{ lastTransactionSync: Date | null }>;
+  creditCards: Array<{ lastTransactionSync: Date | null }>;
 };
 
 type WeeklyDigestFreshnessPrismaClient = {
   user: {
-    findUnique: (...args: any[]) => Promise<{
-      accounts: Array<{ lastTransactionSync: Date | null }>;
-      creditCards: Array<{ lastTransactionSync: Date | null }>;
-    } | null>;
+    findUnique: (
+      ...args: unknown[]
+    ) => Promise<WeeklyDigestFreshnessRecord | null>;
   };
 };
 
@@ -407,7 +420,8 @@ async function resolveFreshnessForWeeklyDigestUser(params: {
       };
     } catch (error) {
       const errorClass = classifyUserError(error);
-      const canRetry = isRetryableUserError(error) && attempt < params.maxAttempts;
+      const canRetry =
+        isRetryableUserError(error) && attempt < params.maxAttempts;
 
       params.logger.warn("[weekly-digest-scheduler] user_attempt_failed", {
         ...buildWeeklyDigestLogContext({
