@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, MoreVertical } from "lucide-react";
+import { ArrowLeft, MoreHorizontal } from "lucide-react";
 
 type TitleHeaderProps = {
   titleText: string;
@@ -41,7 +41,7 @@ export function TitleHeader({
           className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground transition hover:bg-muted"
           aria-label={menuButtonAriaLabel}
         >
-          <MoreVertical className="h-6 w-6" aria-hidden />
+          <MoreHorizontal className="h-6 w-6" aria-hidden />
         </button>
       ) : null}
     </div>
