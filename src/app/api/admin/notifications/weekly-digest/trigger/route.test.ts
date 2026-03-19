@@ -404,6 +404,33 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
     });
   });
 
+  it("returns 400 when explicitPeriod.startAt is not Monday or Sunday in Brazil timezone", async () => {
+    const response = assertResponse(
+      await POST(
+        buildRequest({
+          userId: "user-target",
+          mode: "live",
+          explicitPeriod: {
+            startAt: "2026-02-17T03:00:00.000Z",
+            endAt: "2026-02-24T02:59:59.999Z",
+            weekDefinition: "monday_to_sunday",
+          },
+        })
+      )
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: {
+        code: "INVALID_REQUEST",
+        message:
+          "explicitPeriod.startAt must resolve to a Monday or Sunday in America/Sao_Paulo",
+      },
+    });
+  });
+
   it("returns 400 when explicitPeriod range is invalid", async () => {
     const response = assertResponse(
       await POST(
@@ -667,4 +694,3 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
     expect(livePayload.request.runtimePeriodKey).toBe("2026-02-16");
   });
 });
-

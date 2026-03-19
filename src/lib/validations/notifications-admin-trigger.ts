@@ -1,12 +1,16 @@
 import { z } from "zod";
+import { formatInTimeZone } from "date-fns-tz";
 import { getWeeklyPeriodFromWeekRef } from "@/lib/notifications/weekly-snapshot";
 
+const BRAZIL_TIME_ZONE = "America/Sao_Paulo" as const;
 const INVALID_USER_ID_MESSAGE = "userId is required";
 const INVALID_MODE_MESSAGE = "mode must be either dry_run or live";
 const INVALID_WEEK_REF_MESSAGE =
   "weekRef must be a canonical week reference (YYYY-MM-DD, Monday or Sunday)";
 const INVALID_EXPLICIT_PERIOD_MESSAGE =
   "explicitPeriod.startAt and explicitPeriod.endAt must be valid ISO datetimes";
+const INVALID_EXPLICIT_PERIOD_WEEK_REF_MESSAGE =
+  "explicitPeriod.startAt must resolve to a Monday or Sunday in America/Sao_Paulo";
 const INVALID_SELECTOR_MESSAGE =
   "Exactly one selector is required: weekRef or explicitPeriod";
 const INVALID_MAX_NOTIFICATIONS_MESSAGE = "maxNotifications must be 1";
@@ -93,6 +97,22 @@ export const manualWeeklyDigestTriggerRequestSchema = z
         code: z.ZodIssueCode.custom,
         message: INVALID_EXPLICIT_PERIOD_MESSAGE,
         path: ["explicitPeriod"],
+      });
+      return;
+    }
+
+    const explicitPeriodWeekRef = formatInTimeZone(
+      startAt,
+      BRAZIL_TIME_ZONE,
+      "yyyy-MM-dd"
+    );
+    try {
+      getWeeklyPeriodFromWeekRef(explicitPeriodWeekRef);
+    } catch {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: INVALID_EXPLICIT_PERIOD_WEEK_REF_MESSAGE,
+        path: ["explicitPeriod", "startAt"],
       });
       return;
     }
