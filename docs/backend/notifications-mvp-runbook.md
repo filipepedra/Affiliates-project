@@ -54,6 +54,8 @@ Scheduler stages:
 
 - `batch_started`
 - `audience_selected`
+- `audience_prefiltered`
+- `materialize_phone`
 - `batch_completed`
 - `batch_failed`
 - `user_started`
@@ -193,8 +195,10 @@ Current schedule:
 
 Audience selection:
 
-- users with `ConsentStatus.AUTHORISED`
-- consent not expired at batch start
+- users with persisted notification signals (`User.phone` or `whatsappOptIn`)
+- users with `whatsappOptIn = true` are kept for the runtime path
+- if a selected user has no persisted phone but Clerk returns a valid phone, the scheduler writes `User.phone` and `User.phoneSource = CLERK` before handing the user to runtime
+- users that still lack a usable phone after Clerk lookup are excluded before runtime
 - user-level freshness gate based on the newest `Account.lastTransactionSync` or `CreditCard.lastTransactionSync`
 - stale users are skipped before `runWeeklyDigestForUser(...)` runs
 
@@ -219,6 +223,8 @@ Note:
 
 `/api/settings/notifications` is the source for persisted notification contact and opt-in state. The runtime consumes those facts through phone resolution and policy evaluation; it does not let the manual trigger or scheduler override them.
 
+The recurring scheduler may materialize a valid Clerk phone into `User.phone` before runtime, but runtime policy remains the final eligibility check.
+
 WhatsApp delivery status semantics for the MVP:
 
 - `PENDING`: delivery row created before transport
@@ -238,7 +244,7 @@ If a manual trigger fails:
 
 If the scheduler behaves unexpectedly:
 
-1. Check `batch_started` and `audience_selected`.
+1. Check `batch_started`, `audience_selected`, and `audience_prefiltered`.
 2. Confirm `delivery_mode` is the expected one for the environment.
 3. Inspect `user_attempt_outcome` for `outcome=skipped` and `skipReason=open_finance_data_stale` when users are skipped by the freshness gate.
 4. Inspect `user_attempt_failed` and `user_terminal_failure` events for retry exhaustion, terminal provider errors, or freshness lookup failures.

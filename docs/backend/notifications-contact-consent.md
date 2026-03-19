@@ -123,6 +123,8 @@ PR290 now adds the first downstream policy consumer:
 - Snapshot sufficiency requires both `income.status` and `expenses.status` to be `available`
 - Read-only dedupe/suppression checks use `NotificationDelivery` history (`QUEUED` / `SENT`) as the blocking source of truth
 
+The recurring scheduler can materialize a valid Clerk phone into `User.phone` before runtime, but this does not change the contract for the settings route or the runtime policy boundary.
+
 Still pending in downstream PRs (for example `#299`, `#293`):
 
 - API/UI flows for fallback phone entry and consent capture
@@ -148,7 +150,7 @@ Persistence rules in this flow:
 - The route only persists app-managed fallback data:
   - valid fallback input sets `User.phone` to normalized E.164 and `User.phoneSource = USER_INPUT`
   - removing the fallback sets `User.phone = NULL` and `User.phoneSource = NULL`
-- The route never writes Clerk-detected phones into `User.phone`
+- The route never writes Clerk-detected phones into `User.phone`; only the scheduler prefilter may materialize Clerk contact data into the table for recurring execution
 - `whatsappOptInAt` is set when changing from opted out to opted in
 - `whatsappOptInAt` is preserved when remaining opted in
 - `whatsappOptInAt` is cleared whenever the saved state is opted out

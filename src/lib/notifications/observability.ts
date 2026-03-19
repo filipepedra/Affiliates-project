@@ -32,6 +32,8 @@ export const WEEKLY_DIGEST_STAGE = {
   markRunFailed: "mark_run_failed",
   batchStarted: "batch_started",
   audienceSelected: "audience_selected",
+  audiencePrefiltered: "audience_prefiltered",
+  materializePhone: "materialize_phone",
   batchCompleted: "batch_completed",
   batchFailed: "batch_failed",
   userStarted: "user_started",

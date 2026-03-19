@@ -33,7 +33,7 @@ Functions are registered in `src/app/api/inngest/route.ts`:
   Scheduled function with `cron: "0 7 * * *"` (UTC), enabled only in production registration. It runs `markStaleSyncJobs()` and `enqueueDailyOpenFinanceSync()` to enqueue one `SyncJob` per user with authorized consent (`trigger=CRON`).
 
 - **Weekly Digest Scheduler**  
-  Scheduled function with `cron: "0 4 * * 1"` (UTC), enabled by default in all environments. It is disabled only when `INNGEST_DISABLE_WEEKLY_DIGEST=true`. The function computes the last closed Monday-Sunday period in `America/Sao_Paulo`, selects users with active authorized consent, checks the newest `Account.lastTransactionSync` / `CreditCard.lastTransactionSync` per user, and invokes `runWeeklyDigestForUser(...)` only for users whose Open Finance data is still fresh enough.
+  Scheduled function with `cron: "0 4 * * 1"` (UTC), enabled by default in all environments. It is disabled only when `INNGEST_DISABLE_WEEKLY_DIGEST=true`. The function computes the last closed Monday-Sunday period in `America/Sao_Paulo`, prefilters users from persisted notification signals, materializes a valid Clerk phone into `User.phone` when needed, checks the newest `Account.lastTransactionSync` / `CreditCard.lastTransactionSync` per user, and invokes `runWeeklyDigestForUser(...)` once per eligible user.
 
 ## Events and Triggers
 
@@ -195,7 +195,7 @@ File: `src/inngest/functions/weekly-digest-scheduler.ts`
 
 ### Weekly Scheduler Observability
 
-- Job logs: `batch_started`, `audience_selected`, `batch_completed`, `batch_failed`
+- Job logs: `batch_started`, `audience_selected`, `audience_prefiltered`, `batch_completed`, `batch_failed`
 - User logs: `user_started`, `user_attempt_started`, `user_attempt_outcome`, `user_attempt_failed`, `user_terminal_failure`
 - Freshness skip logs: `user_attempt_outcome` with `outcome=skipped` and `skipReason=open_finance_data_stale`
 - Runtime logs reuse the canonical weekly digest runtime stages (`create_run`, `build_snapshot`, `generate_candidates`, `resolve_phone`, `evaluate_policy`, `create_pending_delivery`, `render_payloads`, `skip_dry_run`, `send_delivery`, and the matching mark or skip stages)

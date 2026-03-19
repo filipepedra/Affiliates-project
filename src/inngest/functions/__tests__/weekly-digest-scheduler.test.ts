@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { ConsentStatus } from "@prisma/client";
+import { NotificationContactSource } from "@prisma/client";
 import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import * as weeklySnapshot from "@/lib/notifications/weekly-snapshot";
 import type {
@@ -12,10 +12,15 @@ import type {
   PersistedNotificationRun,
 } from "@/lib/notifications";
 import {
+  fetchWeeklyDigestAudienceUsers,
+  prefilterWeeklyDigestSchedulerAudience,
+  type WeeklyDigestSchedulerAudiencePrefilterResult,
+  type WeeklyDigestSchedulerAudienceUser,
+} from "@/lib/notifications/scheduler/weekly-digest-audience";
+import {
   computeLastClosedWeeklyDigestPeriod,
   createWeeklyDigestRuntimeDeps,
   createSimulatedWeeklyDigestSender,
-  fetchWeeklyDigestAudienceUserIds,
   runWeeklyDigestScheduler,
 } from "../weekly-digest-scheduler";
 import type { WeeklyDigestFreshnessInput } from "@/lib/notifications";
@@ -51,7 +56,24 @@ jest.mock("@/lib/notifications/weekly-snapshot", () => {
 jest.mock(
   "libphonenumber-js/min",
   () => ({
-    parsePhoneNumberFromString: jest.fn(),
+    parsePhoneNumberFromString: jest.fn(
+      (raw: string, defaultCountry?: string) => {
+        const trimmed = raw.trim();
+        const normalized =
+          trimmed.startsWith("+") || !defaultCountry
+            ? trimmed
+            : `+55${trimmed}`;
+
+        if (/^\+55\d{11}$/.test(normalized)) {
+          return {
+            isValid: () => true,
+            number: normalized,
+          };
+        }
+
+        return null;
+      }
+    ),
   }),
   { virtual: true }
 );
@@ -144,6 +166,39 @@ function createSilentLogger() {
   };
 }
 
+function createAudienceUser(
+  id: string,
+  overrides: Partial<WeeklyDigestSchedulerAudienceUser> = {}
+): WeeklyDigestSchedulerAudienceUser {
+  return {
+    id,
+    clerkId: `clerk-${id}`,
+    phone: null,
+    phoneSource: null,
+    whatsappOptIn: true,
+    ...overrides,
+  };
+}
+
+function createPrefilteredAudienceResult(
+  users: WeeklyDigestSchedulerAudienceUser[]
+): WeeklyDigestSchedulerAudiencePrefilterResult {
+  return {
+    users,
+    stats: {
+      audienceSizeBeforePrefilter: users.length,
+      audienceSizeAfterPrefilter: users.length,
+      materializedPhoneCount: 0,
+      excludedByConsentCount: 0,
+      excludedByContactCount: 0,
+    },
+  };
+}
+
+function passthroughPrepareAudience(params: any): Promise<WeeklyDigestSchedulerAudiencePrefilterResult> {
+  return Promise.resolve(createPrefilteredAudienceResult(params.audienceUsers));
+}
+
 function buildFreshnessInput(params?: {
   accounts?: Array<Date | null>;
   creditCards?: Array<Date | null>;
@@ -184,45 +239,178 @@ describe("weekly-digest-scheduler", () => {
     expect(period.periodKey).toBe("2026-W10");
   });
 
-  it("audience query uses authorized + valid consent and dedupes by user", async () => {
-    const batchStartedAt = new Date("2026-03-09T04:00:00.000Z");
-    const findMany = jest
-      .fn()
-      .mockResolvedValue([
-        { userId: "user-1" },
-        { userId: "user-1" },
-        { userId: "user-2" },
-      ]);
+  it("audience query uses persisted eligibility signals and selects users", async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: "user-1",
+        clerkId: "clerk-1",
+        phone: null,
+        phoneSource: null,
+        whatsappOptIn: true,
+      },
+      {
+        id: "user-2",
+        clerkId: "clerk-2",
+        phone: "+5511999999999",
+        phoneSource: NotificationContactSource.USER_INPUT,
+        whatsappOptIn: false,
+      },
+    ]);
 
-    const result = await fetchWeeklyDigestAudienceUserIds({
-      batchStartedAt,
+    const result = await fetchWeeklyDigestAudienceUsers({
       prismaClient: {
-        consent: {
+        user: {
           findMany,
+          update: jest.fn(),
         },
       } as never,
     });
 
     expect(findMany).toHaveBeenCalledWith({
       where: {
-        status: ConsentStatus.AUTHORISED,
-        OR: [
-          { expirationDateTime: null },
-          {
-            expirationDateTime: {
-              gte: batchStartedAt,
-            },
-          },
-        ],
+        OR: [{ phone: { not: null } }, { whatsappOptIn: true }],
       },
       select: {
-        userId: true,
+        id: true,
+        clerkId: true,
+        phone: true,
+        phoneSource: true,
+        whatsappOptIn: true,
       },
       orderBy: {
-        userId: "asc",
+        id: "asc",
       },
     });
-    expect(result).toEqual(["user-1", "user-2"]);
+    expect(result).toEqual([
+      {
+        id: "user-1",
+        clerkId: "clerk-1",
+        phone: null,
+        phoneSource: null,
+        whatsappOptIn: true,
+      },
+      {
+        id: "user-2",
+        clerkId: "clerk-2",
+        phone: "+5511999999999",
+        phoneSource: NotificationContactSource.USER_INPUT,
+        whatsappOptIn: false,
+      },
+    ]);
+  });
+
+  it("materializes a valid Clerk phone before the scheduler runtime runs", async () => {
+    const update = jest.fn().mockResolvedValue({});
+    const clerkPhoneSource = {
+      getPhoneCandidates: jest.fn().mockResolvedValue({
+        status: "success",
+        candidates: [
+          {
+            rawPhone: "11999999999",
+            source: "primary_phone_number",
+          },
+        ],
+      }),
+    };
+
+    const result = await prefilterWeeklyDigestSchedulerAudience({
+      users: [
+        {
+          id: "user-1",
+          clerkId: "clerk-1",
+          phone: null,
+          phoneSource: null,
+          whatsappOptIn: true,
+        },
+      ],
+      clerkPhoneSource,
+      prismaClient: {
+        user: {
+          findMany: jest.fn(),
+          update,
+        },
+      } as never,
+      concurrencyLimit: 10,
+      captureException: jest.fn(),
+      logger: createSilentLogger(),
+    });
+
+    expect(update).toHaveBeenCalledWith({
+      where: {
+        id: "user-1",
+      },
+      data: {
+        phone: "+5511999999999",
+        phoneSource: NotificationContactSource.CLERK,
+      },
+    });
+    expect(result.users).toEqual([
+      expect.objectContaining({
+        id: "user-1",
+        phone: "+5511999999999",
+        phoneSource: NotificationContactSource.CLERK,
+      }),
+    ]);
+    expect(result.stats).toEqual(
+      expect.objectContaining({
+        audienceSizeBeforePrefilter: 1,
+        audienceSizeAfterPrefilter: 1,
+        materializedPhoneCount: 1,
+        excludedByConsentCount: 0,
+        excludedByContactCount: 0,
+      })
+    );
+  });
+
+  it("excludes users that remain without contact after Clerk lookup", async () => {
+    const update = jest.fn();
+    const clerkPhoneSource = {
+      getPhoneCandidates: jest.fn().mockResolvedValue({
+        status: "success",
+        candidates: [],
+      }),
+    };
+
+    const result = await prefilterWeeklyDigestSchedulerAudience({
+      users: [
+        {
+          id: "user-consent-off",
+          clerkId: "clerk-1",
+          phone: "+5511988887777",
+          phoneSource: NotificationContactSource.USER_INPUT,
+          whatsappOptIn: false,
+        },
+        {
+          id: "user-no-contact",
+          clerkId: "clerk-2",
+          phone: null,
+          phoneSource: null,
+          whatsappOptIn: true,
+        },
+      ],
+      clerkPhoneSource,
+      prismaClient: {
+        user: {
+          findMany: jest.fn(),
+          update,
+        },
+      } as never,
+      concurrencyLimit: 10,
+      captureException: jest.fn(),
+      logger: createSilentLogger(),
+    });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(result.users).toEqual([]);
+    expect(result.stats).toEqual(
+      expect.objectContaining({
+        audienceSizeBeforePrefilter: 2,
+        audienceSizeAfterPrefilter: 0,
+        materializedPhoneCount: 0,
+        excludedByConsentCount: 1,
+        excludedByContactCount: 1,
+      })
+    );
   });
 
   it("processes users with concurrency 10", async () => {
@@ -255,7 +443,13 @@ describe("weekly-digest-scheduler", () => {
       captureMessage,
       captureException,
       logger,
-      fetchAudienceUserIds: async () => audience,
+      fetchAudienceUsers: async () =>
+        audience.map((userId, index) =>
+          createAudienceUser(userId, {
+            clerkId: `clerk-${index}`,
+          })
+        ),
+      prepareAudience: passthroughPrepareAudience,
       resolveDeliveryMode: () => "simulated",
       createDeliverySender: () =>
         ({
@@ -288,7 +482,8 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException: jest.fn(),
       logger,
-      fetchAudienceUserIds: async () => ["user-fresh"],
+      fetchAudienceUsers: async () => [createAudienceUser("user-fresh")],
+      prepareAudience: passthroughPrepareAudience,
       fetchUserFreshness: async () =>
         buildFreshnessInput({
           accounts: [new Date("2026-03-08T10:00:00.000Z")],
@@ -322,7 +517,8 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException: jest.fn(),
       logger,
-      fetchAudienceUserIds: async () => ["user-stale"],
+      fetchAudienceUsers: async () => [createAudienceUser("user-stale")],
+      prepareAudience: passthroughPrepareAudience,
       fetchUserFreshness: async () =>
         buildFreshnessInput({
           accounts: [new Date("2026-03-01T10:00:00.000Z")],
@@ -388,7 +584,8 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException,
       logger,
-      fetchAudienceUserIds: async () => ["user-failure"],
+      fetchAudienceUsers: async () => [createAudienceUser("user-failure")],
+      prepareAudience: passthroughPrepareAudience,
       fetchUserFreshness,
       resolveDeliveryMode: () => "simulated",
       createDeliverySender: () =>
@@ -431,7 +628,8 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException,
       logger,
-      fetchAudienceUserIds: async () => ["user-failure"],
+      fetchAudienceUsers: async () => [createAudienceUser("user-failure")],
+      prepareAudience: passthroughPrepareAudience,
       fetchUserFreshness,
       resolveDeliveryMode: () => "simulated",
       createDeliverySender: () =>
@@ -485,7 +683,8 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException: jest.fn(),
       logger,
-      fetchAudienceUserIds: async () => ["user-retry"],
+      fetchAudienceUsers: async () => [createAudienceUser("user-retry")],
+      prepareAudience: passthroughPrepareAudience,
       resolveDeliveryMode: () => "simulated",
       createDeliverySender: () =>
         ({
@@ -527,7 +726,11 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException: jest.fn(),
       logger,
-      fetchAudienceUserIds: async () => ["user-fail", "user-ok"],
+      fetchAudienceUsers: async () => [
+        createAudienceUser("user-fail"),
+        createAudienceUser("user-ok"),
+      ],
+      prepareAudience: passthroughPrepareAudience,
       resolveDeliveryMode: () => "simulated",
       createDeliverySender: () =>
         ({
@@ -551,7 +754,8 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException: jest.fn(),
       logger: createSilentLogger(),
-      fetchAudienceUserIds: async () => ["user-queued"],
+      fetchAudienceUsers: async () => [createAudienceUser("user-queued")],
+      prepareAudience: passthroughPrepareAudience,
       resolveDeliveryMode: () => "simulated",
       createDeliverySender: () =>
         ({
@@ -608,7 +812,8 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException: jest.fn(),
       logger: createSilentLogger(),
-      fetchAudienceUserIds: async () => ["user-simulated"],
+      fetchAudienceUsers: async () => [createAudienceUser("user-simulated")],
+      prepareAudience: passthroughPrepareAudience,
       createDeliverySender,
       createRuntimeDeps: ({ deliverySender }) =>
         ({
@@ -670,7 +875,8 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException: jest.fn(),
       logger: createSilentLogger(),
-      fetchAudienceUserIds: async () => ["user-prod"],
+      fetchAudienceUsers: async () => [createAudienceUser("user-prod")],
+      prepareAudience: passthroughPrepareAudience,
       createDeliverySender,
       createRuntimeDeps: ({ deliverySender }) =>
         ({
@@ -700,12 +906,13 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException: jest.fn(),
       logger: createSilentLogger(),
-      fetchAudienceUserIds: async () => [
-        "user-sent",
-        "user-queued",
-        "user-skipped",
-        "user-failed",
+      fetchAudienceUsers: async () => [
+        createAudienceUser("user-sent"),
+        createAudienceUser("user-queued"),
+        createAudienceUser("user-skipped"),
+        createAudienceUser("user-failed"),
       ],
+      prepareAudience: passthroughPrepareAudience,
       resolveDeliveryMode: () => "simulated",
       createDeliverySender: () =>
         ({
@@ -751,7 +958,8 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException: jest.fn(),
       logger,
-      fetchAudienceUserIds: async () => ["user-log-check"],
+      fetchAudienceUsers: async () => [createAudienceUser("user-log-check")],
+      prepareAudience: passthroughPrepareAudience,
       resolveDeliveryMode: () => "simulated",
       createDeliverySender: () =>
         ({
@@ -798,7 +1006,11 @@ describe("weekly-digest-scheduler", () => {
       captureMessage: jest.fn(),
       captureException: jest.fn(),
       logger: createSilentLogger(),
-      fetchAudienceUserIds: async () => ["user-1", "user-2"],
+      fetchAudienceUsers: async () => [
+        createAudienceUser("user-1"),
+        createAudienceUser("user-2"),
+      ],
+      prepareAudience: passthroughPrepareAudience,
       resolveDeliveryMode: () => "simulated",
       createDeliverySender: () =>
         ({
@@ -893,7 +1105,7 @@ describe("weekly-digest-scheduler", () => {
         notificationRun: {} as never,
         notificationDelivery: {} as never,
         user: {} as never,
-      },
+      } as never,
     });
 
     await deps.snapshotBuilder.buildSnapshot({
@@ -944,7 +1156,7 @@ describe("weekly-digest-scheduler", () => {
         notificationRun: {} as never,
         notificationDelivery: {} as never,
         user: {} as never,
-      },
+      } as never,
     });
 
     deps.captureException?.(new Error("runtime failure"), {
@@ -987,7 +1199,7 @@ describe("weekly-digest-scheduler", () => {
         notificationRun: {} as never,
         notificationDelivery: {} as never,
         user: {} as never,
-      },
+      } as never,
     });
 
     deps.log?.({
@@ -1032,7 +1244,7 @@ describe("weekly-digest-scheduler", () => {
         notificationRun: {} as never,
         notificationDelivery: {} as never,
         user: {} as never,
-      },
+      } as never,
     });
 
     deps.captureAnalytics?.(
