@@ -734,7 +734,7 @@ async function runSingleUserWithRetries(params: {
   freshnessReferenceAt: Date;
   maxAttempts: number;
   runWeeklyDigestForUserImpl: typeof runWeeklyDigestForUser;
-  createRuntimeDeps: WeeklyDigestSchedulerDeps["createRuntimeDeps"];
+  runtimeDeps: WeeklyDigestRunDeps;
   fetchUserFreshness: WeeklyDigestSchedulerDeps["fetchUserFreshness"];
   deliverySender: NotificationDeliverySenderPort;
   captureException: typeof Sentry.captureException;
@@ -813,11 +813,6 @@ async function runSingleUserWithRetries(params: {
     };
   }
 
-  const runtimeDeps = params.createRuntimeDeps({
-    period: params.period,
-    deliverySender: params.deliverySender,
-  });
-
   for (let attempt = 1; attempt <= params.maxAttempts; attempt += 1) {
     const runtimeInput = buildWeeklyDigestRuntimeInput({
       userId: params.userId,
@@ -842,7 +837,7 @@ async function runSingleUserWithRetries(params: {
     try {
       const result = await params.runWeeklyDigestForUserImpl(
         runtimeInput,
-        runtimeDeps
+        params.runtimeDeps
       );
 
       params.logger.info("[weekly-digest-scheduler] user_attempt_outcome", {
@@ -1109,7 +1104,7 @@ export async function runWeeklyDigestScheduler(
             maxAttempts: deps.maxAttempts,
             runWeeklyDigestForUserImpl: deps.runWeeklyDigestForUser,
             freshnessReferenceAt: startedAtDate,
-            createRuntimeDeps: deps.createRuntimeDeps,
+            runtimeDeps,
             fetchUserFreshness: deps.fetchUserFreshness,
             deliverySender,
             captureException: deps.captureException,

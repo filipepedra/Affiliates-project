@@ -697,7 +697,7 @@ describe("weekly-digest-scheduler", () => {
     });
 
     expect(runWeeklyDigestMock).not.toHaveBeenCalled();
-    expect(createRuntimeDeps).not.toHaveBeenCalled();
+    expect(createRuntimeDeps).toHaveBeenCalledTimes(1);
     expect(summary.processed).toBe(1);
     expect(summary.skipped).toBe(1);
     expect(summary.failed).toBe(0);
@@ -805,7 +805,7 @@ describe("weekly-digest-scheduler", () => {
 
     expect(fetchUserFreshness).toHaveBeenCalledTimes(3);
     expect(runWeeklyDigestMock).not.toHaveBeenCalled();
-    expect(createRuntimeDeps).not.toHaveBeenCalled();
+    expect(createRuntimeDeps).toHaveBeenCalledTimes(1);
     expect(summary.processed).toBe(1);
     expect(summary.failed).toBe(1);
     expect(summary.skipped).toBe(0);
