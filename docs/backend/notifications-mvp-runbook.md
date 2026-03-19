@@ -74,8 +74,12 @@ Common operational fields:
 - `stage`
 - `periodKey`
 - `mode`
-- `notificationRunId`
-- `notificationDeliveryId`
+- `runRef`
+- `idempotencyRef`
+- `notificationRunRef`
+- `notificationDeliveryRef`
+- `userRef`
+- `clerkUserRef`
 - `outcome`
 - `errorClass`
 - `failureClass`
@@ -229,7 +233,7 @@ If a manual trigger fails:
 1. Check route log entries `manual_weekly_digest_trigger_requested` and `manual_weekly_digest_trigger_failed`.
 2. Inspect the Sentry event for `component=manual-trigger` or `component=runtime`.
 3. Confirm the stage tag matches the failing step.
-4. Check whether the runtime returned sanitized identifiers (`notificationRunId`, `notificationDeliveryId`) for DB lookup.
+4. Check whether the runtime returned sanitized identifiers (`notificationRunRef`, `notificationDeliveryRef`) for DB lookup.
 
 If the scheduler behaves unexpectedly:
 

@@ -16,6 +16,7 @@ import {
   extractNumericTokens,
   findUnsupportedChannelInstruction,
 } from "./numeric-guard";
+import { hashNotificationRef } from "../observability";
 
 export type ComposerFallbackReason =
   | "facts_construction"
@@ -214,8 +215,8 @@ function captureStageFailure(params: {
       "notifications.stage": stage,
     },
     extra: {
-      runId: input.idempotency.runId,
-      idempotencyKey: input.idempotency.idempotencyKey,
+      runRef: hashNotificationRef(input.idempotency.runId),
+      idempotencyRef: hashNotificationRef(input.idempotency.idempotencyKey),
       periodKey: input.idempotency.periodKey,
       notificationKind: candidate.notificationKind,
       candidateId: candidate.id,

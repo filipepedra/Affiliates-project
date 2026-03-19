@@ -6,6 +6,7 @@ import type {
 import {
   buildWeeklyDigestLogContext,
   getObservabilityErrorClass,
+  hashNotificationRef,
   WEEKLY_DIGEST_COMPONENT,
   WEEKLY_DIGEST_NOTIFICATION_KIND,
   WEEKLY_DIGEST_STAGE,
@@ -246,7 +247,13 @@ function logEvent(
   input: NotificationRunInput,
   event: Record<string, unknown>
 ): void {
-  const { userId: _userId, ...safeEvent } = event;
+  const safeEvent = { ...event };
+  delete safeEvent.userId;
+  delete safeEvent.clerkUserId;
+  delete safeEvent.runId;
+  delete safeEvent.idempotencyKey;
+  delete safeEvent.notificationRunId;
+  delete safeEvent.notificationDeliveryId;
 
   log?.({
     ...buildWeeklyDigestLogContext({
@@ -258,6 +265,11 @@ function logEvent(
           : WEEKLY_DIGEST_STAGE.manualTrigger,
       periodKey: input.idempotency.periodKey,
       mode: input.dryRun ? "dry_run" : "live",
+      runId: typeof event.runId === "string" ? event.runId : undefined,
+      idempotencyKey:
+        typeof event.idempotencyKey === "string"
+          ? event.idempotencyKey
+          : undefined,
       notificationRunId:
         typeof event.notificationRunId === "string" ||
         event.notificationRunId === null
@@ -269,6 +281,8 @@ function logEvent(
           ? (event.notificationDeliveryId as string | null)
           : undefined,
       userId: typeof event.userId === "string" ? event.userId : undefined,
+      clerkUserId:
+        typeof event.clerkUserId === "string" ? event.clerkUserId : undefined,
       outcome: typeof event.outcome === "string" ? event.outcome : undefined,
       errorClass:
         typeof event.errorClass === "string" ? event.errorClass : undefined,
@@ -982,9 +996,13 @@ export async function runWeeklyDigestForUser(
       channel: capturedDelivery ? capturedDelivery.channel : WHATSAPP_CHANNEL,
       trigger: input.trigger,
       periodKey: input.idempotency.periodKey,
-      runId: input.idempotency.runId,
-      notificationRunId: capturedRun ? capturedRun.id : null,
-      notificationDeliveryId: capturedDelivery ? capturedDelivery.id : null,
+      runRef: hashNotificationRef(input.idempotency.runId),
+      notificationRunRef: capturedRun
+        ? hashNotificationRef(capturedRun.id)
+        : null,
+      notificationDeliveryRef: capturedDelivery
+        ? hashNotificationRef(capturedDelivery.id)
+        : null,
       dryRun: input.dryRun,
     });
     deps.captureAnalytics?.(

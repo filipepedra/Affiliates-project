@@ -13,6 +13,7 @@ import type {
   PersistedNotificationDelivery,
   PersistedNotificationRun,
 } from "../ports";
+import { hashNotificationRef } from "../observability";
 import { NotificationDeliverySendError } from "../ports";
 import { runWeeklyDigestForUser } from "./run-weekly-digest";
 
@@ -651,11 +652,32 @@ describe("runWeeklyDigestForUser", () => {
       event: "notification_run_created",
       userRef: expect.any(String),
     });
-    expect(setup.log.mock.calls[0]?.[0]).not.toHaveProperty("userId");
+    const logEntries = setup.log.mock.calls.map(
+      call => call[0] as Record<string, unknown>
+    );
     expect(
-      setup.log.mock.calls
-        .slice(1)
-        .every(call => !Object.prototype.hasOwnProperty.call(call[0], "userId"))
+      logEntries.every(entry => !Object.prototype.hasOwnProperty.call(entry, "userId"))
+    ).toBe(true);
+    expect(
+      logEntries.every(
+        entry => !Object.prototype.hasOwnProperty.call(entry, "notificationRunId")
+      )
+    ).toBe(true);
+    expect(
+      logEntries.every(
+        entry =>
+          !Object.prototype.hasOwnProperty.call(entry, "notificationDeliveryId")
+      )
+    ).toBe(true);
+    expect(
+      logEntries.some(entry =>
+        Object.prototype.hasOwnProperty.call(entry, "notificationRunRef")
+      )
+    ).toBe(true);
+    expect(
+      logEntries.some(entry =>
+        Object.prototype.hasOwnProperty.call(entry, "notificationDeliveryRef")
+      )
     ).toBe(true);
   });
 
@@ -734,6 +756,21 @@ describe("runWeeklyDigestForUser", () => {
       },
     });
     expect(setup.captureException).toHaveBeenCalledTimes(1);
+    expect(setup.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        runRef: hashNotificationRef("run-idempotency-1"),
+        notificationRunRef: hashNotificationRef("run-1"),
+        notificationDeliveryRef: hashNotificationRef("delivery-1"),
+      })
+    );
+    const captureContext = setup.captureException.mock.calls[0]?.[1] as
+      | Record<string, unknown>
+      | undefined;
+    expect(captureContext).toBeDefined();
+    expect(captureContext).not.toHaveProperty("runId");
+    expect(captureContext).not.toHaveProperty("notificationRunId");
+    expect(captureContext).not.toHaveProperty("notificationDeliveryId");
     expect(setup.captureAnalytics).toHaveBeenCalledWith(
       "notifications_weekly_digest_runtime_outcome_recorded",
       expect.objectContaining({
@@ -868,8 +905,9 @@ describe("runWeeklyDigestForUser", () => {
     expect(setup.captureException).toHaveBeenCalledTimes(1);
     expect(setup.captureException.mock.calls[0]?.[1]).toMatchObject({
       stage: "create_run",
-      notificationRunId: null,
-      notificationDeliveryId: null,
+      runRef: hashNotificationRef("run-idempotency-1"),
+      notificationRunRef: null,
+      notificationDeliveryRef: null,
     });
   });
 
@@ -890,8 +928,9 @@ describe("runWeeklyDigestForUser", () => {
     expect(setup.captureException).toHaveBeenCalledTimes(1);
     expect(setup.captureException.mock.calls[0]?.[1]).toMatchObject({
       stage: "create_pending_delivery",
-      notificationRunId: "run-1",
-      notificationDeliveryId: null,
+      runRef: hashNotificationRef("run-idempotency-1"),
+      notificationRunRef: hashNotificationRef("run-1"),
+      notificationDeliveryRef: null,
     });
   });
 
@@ -1126,4 +1165,3 @@ describe("runWeeklyDigestForUser", () => {
     });
   });
 });
-

@@ -3,6 +3,7 @@ import type {
   NotificationRunInput,
   NotificationSnapshot,
 } from "../contracts";
+import { hashNotificationRef } from "../observability";
 import { createNotificationPayloadRenderer } from "./compose-notification-payloads";
 
 function buildInput(
@@ -278,9 +279,19 @@ describe("createNotificationPayloadRenderer", () => {
       expect.objectContaining({
         extra: expect.objectContaining({
           fallbackReason: "empty_response",
+          runRef: hashNotificationRef("run-1"),
+          idempotencyRef: hashNotificationRef(
+            "notif:user-1:weekly_digest:2026-W09"
+          ),
         }),
       })
     );
+    const fallbackExtra = setup.captureException.mock.calls[0]?.[1]?.extra as
+      | Record<string, unknown>
+      | undefined;
+    expect(fallbackExtra).toBeDefined();
+    expect(fallbackExtra).not.toHaveProperty("runId");
+    expect(fallbackExtra).not.toHaveProperty("idempotencyKey");
   });
 
   it("falls back when the AI returns invalid JSON", async () => {
@@ -605,4 +616,3 @@ describe("createNotificationPayloadRenderer", () => {
     expect(payload).not.toHaveProperty("providerMessageId");
   });
 });
-

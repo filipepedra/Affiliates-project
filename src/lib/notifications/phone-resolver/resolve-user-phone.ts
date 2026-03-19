@@ -5,6 +5,7 @@ import type {
   ResolveUserPhoneRequiredDeps,
 } from "./types";
 import { normalizePhone as defaultNormalizePhone } from "./normalize-phone";
+import { hashNotificationRef } from "../observability";
 
 function getConsentState(
   whatsappOptIn: boolean | null
@@ -22,7 +23,7 @@ function getConsentState(
 
 function logResolution(result: ResolveUserPhoneOutput, userId: string) {
   console.info("PHONE_RESOLUTION_RESULT", {
-    userId,
+    userRef: hashNotificationRef(userId),
     status: result.status,
     source: result.source,
     reasonCodes: result.reasons,

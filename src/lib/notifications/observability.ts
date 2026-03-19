@@ -62,8 +62,12 @@ export type WeeklyDigestStage =
 export type WeeklyDigestTriggerMode = "dry_run" | "live";
 export type WeeklyDigestDeliveryMode = "real" | "simulated";
 
-export function hashNotificationUserRef(value: string): string {
+export function hashNotificationRef(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 16);
+}
+
+export function hashNotificationUserRef(value: string): string {
+  return hashNotificationRef(value);
 }
 
 export function getObservabilityErrorClass(error: unknown): string {
@@ -99,9 +103,12 @@ export function buildWeeklyDigestLogContext(params: {
   periodKey: string;
   mode?: string;
   outcome?: string;
+  runId?: string | null;
+  idempotencyKey?: string | null;
   notificationRunId?: string | null;
   notificationDeliveryId?: string | null;
   userId?: string | null;
+  clerkUserId?: string | null;
   errorClass?: string;
   failureClass?: string;
 }): Record<string, unknown> {
@@ -113,14 +120,37 @@ export function buildWeeklyDigestLogContext(params: {
     periodKey: params.periodKey,
     ...(params.mode ? { mode: params.mode } : {}),
     ...(params.outcome ? { outcome: params.outcome } : {}),
+    ...(params.runId !== undefined
+      ? {
+          runRef: params.runId ? hashNotificationRef(params.runId) : null,
+        }
+      : {}),
+    ...(params.idempotencyKey !== undefined
+      ? {
+          idempotencyRef: params.idempotencyKey
+            ? hashNotificationRef(params.idempotencyKey)
+            : null,
+        }
+      : {}),
     ...(params.notificationRunId !== undefined
-      ? { notificationRunId: params.notificationRunId }
+      ? {
+          notificationRunRef: params.notificationRunId
+            ? hashNotificationRef(params.notificationRunId)
+            : null,
+        }
       : {}),
     ...(params.notificationDeliveryId !== undefined
-      ? { notificationDeliveryId: params.notificationDeliveryId }
+      ? {
+          notificationDeliveryRef: params.notificationDeliveryId
+            ? hashNotificationRef(params.notificationDeliveryId)
+            : null,
+        }
       : {}),
     ...(params.userId
-      ? { userRef: hashNotificationUserRef(params.userId) }
+      ? { userRef: hashNotificationRef(params.userId) }
+      : {}),
+    ...(params.clerkUserId
+      ? { clerkUserRef: hashNotificationRef(params.clerkUserId) }
       : {}),
     ...(params.errorClass ? { errorClass: params.errorClass } : {}),
     ...(params.failureClass ? { failureClass: params.failureClass } : {}),

@@ -1,4 +1,5 @@
 import { resolveUserPhone } from "./resolve-user-phone";
+import { hashNotificationRef } from "../observability";
 import type {
   NormalizePhoneResult,
   ResolveUserPhoneDeps,
@@ -52,6 +53,16 @@ function createDeps(params?: {
 }
 
 describe("resolve-user-phone", () => {
+  let infoSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    infoSpy = jest.spyOn(console, "info").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    infoSpy.mockRestore();
+  });
+
   it("resolves from Clerk when candidate is valid", async () => {
     const result = await resolveUserPhone(
       createInput({ fallbackUserPhone: "fallback-valid", whatsappOptIn: true }),
@@ -215,5 +226,25 @@ describe("resolve-user-phone", () => {
     expect(withoutFallback.status).toBe("unresolved");
     expect(withoutFallback.source).toBe("none");
     expect(withoutFallback.reasons).toContain("PHONE_UNRESOLVED");
+  });
+
+  it("logs only userRef in telemetry context", async () => {
+    await resolveUserPhone(
+      createInput({ fallbackUserPhone: "fallback-valid" }),
+      createDeps({ clerkResult: { status: "success", candidates: [] } })
+    );
+
+    expect(infoSpy).toHaveBeenCalledWith(
+      "PHONE_RESOLUTION_RESULT",
+      expect.objectContaining({
+        userRef: hashNotificationRef("user_123"),
+      })
+    );
+
+    const lastLogContext = infoSpy.mock.calls.at(-1)?.[1] as
+      | Record<string, unknown>
+      | undefined;
+    expect(lastLogContext).toBeDefined();
+    expect(lastLogContext).not.toHaveProperty("userId");
   });
 });
