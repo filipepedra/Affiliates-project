@@ -40,6 +40,13 @@ export { NotificationDeliverySendError } from "./ports";
 export { normalizePhone, resolveUserPhone } from "./phone-resolver";
 export { evaluateWhatsAppWeeklyDigestPolicy } from "./policies";
 export {
+  evaluateWeeklyDigestFreshness,
+  WEEKLY_DIGEST_FRESHNESS_DAYS,
+  type WeeklyDigestFreshnessEvaluation,
+  type WeeklyDigestFreshnessInput,
+  type WeeklyDigestSyncRecord,
+} from "./freshness";
+export {
   buildNotificationSettingsSnapshot,
   type NotificationSettingsSnapshot,
 } from "./settings/build-notification-settings-snapshot";

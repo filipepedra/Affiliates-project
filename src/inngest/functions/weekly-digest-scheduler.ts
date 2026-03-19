@@ -6,12 +6,14 @@ import type {
   NotificationDeliverySenderPort,
   NotificationRunInput,
   NotificationRuntimeOutcome,
+  WeeklyDigestFreshnessInput,
 } from "@/lib/notifications";
 import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import {
   createNotificationPayloadRenderer,
   defaultCandidateGeneratorRegistry,
   evaluateWhatsAppWeeklyDigestPolicy,
+  evaluateWeeklyDigestFreshness,
   generateInsightCandidates,
   resolveUserPhone,
   runWeeklyDigestForUser,
@@ -57,6 +59,33 @@ type WeeklyDigestRuntimePrismaClient = {
     findUnique: (...args: any[]) => Promise<any>;
   };
 };
+
+type WeeklyDigestFreshnessPrismaClient = {
+  user: {
+    findUnique: (...args: any[]) => Promise<{
+      accounts: Array<{ lastTransactionSync: Date | null }>;
+      creditCards: Array<{ lastTransactionSync: Date | null }>;
+    } | null>;
+  };
+};
+
+class WeeklyDigestFreshnessLookupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WeeklyDigestFreshnessLookupError";
+  }
+}
+
+function toWeeklyDigestFreshnessLookupError(error: unknown): Error {
+  if (error instanceof Error) {
+    error.name = "WeeklyDigestFreshnessLookupError";
+    return error;
+  }
+
+  return new WeeklyDigestFreshnessLookupError(
+    "Failed to lookup weekly digest freshness."
+  );
+}
 
 type UserAttemptResult =
   | {
@@ -109,6 +138,7 @@ type WeeklyDigestSchedulerDeps = {
   captureMessage: typeof Sentry.captureMessage;
   captureException: typeof Sentry.captureException;
   fetchAudienceUserIds: (batchStartedAt: Date) => Promise<string[]>;
+  fetchUserFreshness: (userId: string) => Promise<WeeklyDigestFreshnessInput>;
   resolveDeliveryMode: (vercelEnv?: string) => WeeklyDigestDeliveryMode;
   createDeliverySender: (
     mode: WeeklyDigestDeliveryMode
@@ -197,6 +227,10 @@ function sanitizeRuntimeLogEvent(event: unknown): Record<string, unknown> {
 
 function classifyUserError(error: unknown): string {
   if (error instanceof Error) {
+    if (error.name === "WeeklyDigestFreshnessLookupError") {
+      return "freshness_lookup_failed";
+    }
+
     if (error.name === "NotificationDeliverySendError") {
       return "delivery_send_failed";
     }
@@ -256,6 +290,50 @@ function chunkItems<T>(items: T[], chunkSize: number): T[][] {
   }
 
   return chunks;
+}
+
+async function fetchWeeklyDigestUserFreshness(params: {
+  userId: string;
+  prismaClient?: WeeklyDigestFreshnessPrismaClient;
+}): Promise<WeeklyDigestFreshnessInput> {
+  const prismaClient = (params.prismaClient ??
+    prisma) as WeeklyDigestFreshnessPrismaClient;
+
+  try {
+    const user = (await prismaClient.user.findUnique({
+      where: {
+        id: params.userId,
+      },
+      select: {
+        accounts: {
+          select: {
+            lastTransactionSync: true,
+          },
+        },
+        creditCards: {
+          select: {
+            lastTransactionSync: true,
+          },
+        },
+      },
+    })) as {
+      accounts: Array<{ lastTransactionSync: Date | null }>;
+      creditCards: Array<{ lastTransactionSync: Date | null }>;
+    } | null;
+
+    if (!user) {
+      throw new WeeklyDigestFreshnessLookupError(
+        "User not found while evaluating weekly digest freshness."
+      );
+    }
+
+    return {
+      accounts: user.accounts,
+      creditCards: user.creditCards,
+    };
+  } catch (error) {
+    throw toWeeklyDigestFreshnessLookupError(error);
+  }
 }
 
 export function computeLastClosedWeeklyDigestPeriod(
@@ -428,7 +506,7 @@ export function createWeeklyDigestRuntimeDeps(params: {
   captureException?: typeof Sentry.captureException;
   logger?: WeeklyDigestBatchLogger;
 }): WeeklyDigestRunDeps {
-  const prismaClient = params.prismaClient ?? prisma;
+  const prismaClient = (params.prismaClient ?? prisma) as typeof prisma;
   const runRepository = createPrismaNotificationRunRepository(prismaClient);
   const deliveryRepository =
     createPrismaNotificationDeliveryRepository(prismaClient);
@@ -545,6 +623,7 @@ const defaultSchedulerDeps: WeeklyDigestSchedulerDeps = {
   captureException: Sentry.captureException,
   fetchAudienceUserIds: batchStartedAt =>
     fetchWeeklyDigestAudienceUserIds({ batchStartedAt }),
+  fetchUserFreshness: userId => fetchWeeklyDigestUserFreshness({ userId }),
   resolveDeliveryMode: resolveWeeklyDigestDeliveryMode,
   createDeliverySender: createWeeklyDigestDeliverySender,
   createRuntimeDeps: ({ period, deliverySender }) =>
@@ -564,9 +643,12 @@ async function runSingleUserWithRetries(params: {
   period: WeeklyDigestBatchPeriod;
   batchRunKey: string;
   mode: WeeklyDigestDeliveryMode;
+  freshnessReferenceAt: Date;
   maxAttempts: number;
   runWeeklyDigestForUserImpl: typeof runWeeklyDigestForUser;
-  runtimeDeps: WeeklyDigestRunDeps;
+  createRuntimeDeps: WeeklyDigestSchedulerDeps["createRuntimeDeps"];
+  fetchUserFreshness: WeeklyDigestSchedulerDeps["fetchUserFreshness"];
+  deliverySender: NotificationDeliverySenderPort;
   captureException: typeof Sentry.captureException;
   logger: WeeklyDigestBatchLogger;
 }): Promise<UserAttemptResult> {
@@ -605,9 +687,44 @@ async function runSingleUserWithRetries(params: {
     });
 
     try {
+      const freshness = evaluateWeeklyDigestFreshness({
+        ...(await params.fetchUserFreshness(params.userId)),
+        now: params.freshnessReferenceAt,
+      });
+
+      if (freshness.status === "stale") {
+        params.logger.info("[weekly-digest-scheduler] user_attempt_outcome", {
+          ...buildWeeklyDigestLogContext({
+            component: WEEKLY_DIGEST_COMPONENT.scheduler,
+            trigger: "scheduled",
+            stage: WEEKLY_DIGEST_STAGE.userAttemptOutcome,
+            periodKey: params.period.periodKey,
+            mode: params.mode,
+            userId: params.userId,
+            outcome: "skipped",
+            skipReason: "open_finance_data_stale",
+          }),
+          attempt,
+          freshnessDays: freshness.freshnessDays,
+          latestTransactionSyncAt:
+            freshness.latestTransactionSyncAt?.toISOString() ?? null,
+        });
+
+        return {
+          status: "succeeded",
+          outcome: "skipped",
+          attempts: attempt,
+        };
+      }
+
+      const runtimeDeps = params.createRuntimeDeps({
+        period: params.period,
+        deliverySender: params.deliverySender,
+      });
+
       const result = await params.runWeeklyDigestForUserImpl(
         runtimeInput,
-        params.runtimeDeps
+        runtimeDeps
       );
 
       params.logger.info("[weekly-digest-scheduler] user_attempt_outcome", {
@@ -632,6 +749,7 @@ async function runSingleUserWithRetries(params: {
       const errorClass = classifyUserError(error);
       const canRetry =
         isRetryableUserError(error) && attempt < params.maxAttempts;
+      const isFreshnessLookupFailure = errorClass === "freshness_lookup_failed";
 
       params.logger.warn("[weekly-digest-scheduler] user_attempt_failed", {
         ...buildWeeklyDigestLogContext({
@@ -649,6 +767,26 @@ async function runSingleUserWithRetries(params: {
         retrying: canRetry,
       });
 
+      if (isFreshnessLookupFailure) {
+        params.captureException(error, {
+          level: "warning",
+          tags: {
+            ...buildWeeklyDigestSentryTags({
+              component: WEEKLY_DIGEST_COMPONENT.scheduler,
+              stage: WEEKLY_DIGEST_STAGE.userAttemptFailed,
+              deliveryMode: params.mode,
+            }),
+            error_class: errorClass,
+          },
+          extra: {
+            userRef,
+            periodKey: params.period.periodKey,
+            attempt,
+            maxAttempts: params.maxAttempts,
+          },
+        });
+      }
+
       if (!canRetry) {
         params.logger.error("[weekly-digest-scheduler] user_terminal_failure", {
           ...buildWeeklyDigestLogContext({
@@ -665,23 +803,25 @@ async function runSingleUserWithRetries(params: {
           maxAttempts: params.maxAttempts,
         });
 
-        params.captureException(error, {
-          level: "warning",
-          tags: {
-            ...buildWeeklyDigestSentryTags({
-              component: WEEKLY_DIGEST_COMPONENT.scheduler,
-              stage: WEEKLY_DIGEST_STAGE.userTerminalFailure,
-              deliveryMode: params.mode,
-            }),
-            error_class: errorClass,
-          },
-          extra: {
-            userRef,
-            periodKey: params.period.periodKey,
-            attempt,
-            maxAttempts: params.maxAttempts,
-          },
-        });
+        if (!isFreshnessLookupFailure) {
+          params.captureException(error, {
+            level: "warning",
+            tags: {
+              ...buildWeeklyDigestSentryTags({
+                component: WEEKLY_DIGEST_COMPONENT.scheduler,
+                stage: WEEKLY_DIGEST_STAGE.userTerminalFailure,
+                deliveryMode: params.mode,
+              }),
+              error_class: errorClass,
+            },
+            extra: {
+              userRef,
+              periodKey: params.period.periodKey,
+              attempt,
+              maxAttempts: params.maxAttempts,
+            },
+          });
+        }
 
         return {
           status: "failed",
@@ -818,10 +958,6 @@ export async function runWeeklyDigestScheduler(
     });
 
     const deliverySender = deps.createDeliverySender(mode);
-    const runtimeDeps = deps.createRuntimeDeps({
-      period,
-      deliverySender,
-    });
 
     const counters = {
       processed: 0,
@@ -842,7 +978,10 @@ export async function runWeeklyDigestScheduler(
             mode,
             maxAttempts: deps.maxAttempts,
             runWeeklyDigestForUserImpl: deps.runWeeklyDigestForUser,
-            runtimeDeps,
+            freshnessReferenceAt: startedAtDate,
+            createRuntimeDeps: deps.createRuntimeDeps,
+            fetchUserFreshness: deps.fetchUserFreshness,
+            deliverySender,
             captureException: deps.captureException,
             logger: deps.logger,
           })

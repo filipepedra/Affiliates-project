@@ -99,6 +99,7 @@ export function buildWeeklyDigestLogContext(params: {
   periodKey: string;
   mode?: string;
   outcome?: string;
+  skipReason?: string;
   notificationRunId?: string | null;
   notificationDeliveryId?: string | null;
   userId?: string | null;
@@ -113,6 +114,7 @@ export function buildWeeklyDigestLogContext(params: {
     periodKey: params.periodKey,
     ...(params.mode ? { mode: params.mode } : {}),
     ...(params.outcome ? { outcome: params.outcome } : {}),
+    ...(params.skipReason ? { skipReason: params.skipReason } : {}),
     ...(params.notificationRunId !== undefined
       ? { notificationRunId: params.notificationRunId }
       : {}),
