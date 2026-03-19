@@ -57,7 +57,7 @@ type RuntimeResultParams = {
 function buildRuntimeResult(
   params: RuntimeResultParams = {}
 ): NotificationsEngineRunResult {
-  const periodKey = params.periodKey ?? "2026-02-15";
+  const periodKey = params.periodKey ?? "2026-02-16";
   const outcome = params.outcome ?? "queued";
   const deliveryStatus = params.deliveryStatus ?? "QUEUED";
   const payloadLocales = params.payloadLocales ?? ["pt-BR"];
@@ -119,7 +119,7 @@ function buildRuntimeResult(
           kind: "calendar_week",
           startAt: "2026-02-16T03:00:00.000Z",
           endAt: "2026-02-23T02:59:59.999Z",
-          weekDefinition: "sunday_to_saturday",
+          weekDefinition: "monday_to_sunday",
         },
         score: {
           relevance: 0.8,
@@ -149,7 +149,7 @@ function buildRuntimeResult(
           kind: "calendar_week",
           startAt: "2026-02-16T03:00:00.000Z",
           endAt: "2026-02-23T02:59:59.999Z",
-          weekDefinition: "sunday_to_saturday",
+          weekDefinition: "monday_to_sunday",
         },
         score: {
           relevance: 0.8,
@@ -176,7 +176,7 @@ function buildRuntimeResult(
         kind: "calendar_week",
         startAt: "2026-02-16T03:00:00.000Z",
         endAt: "2026-02-23T02:59:59.999Z",
-        weekDefinition: "sunday_to_saturday",
+        weekDefinition: "monday_to_sunday",
       },
       content: {
         title: "Resumo semanal",
@@ -258,7 +258,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "user-target",
           mode: "dry_run",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -276,7 +276,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "user-target",
           mode: "dry_run",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -289,7 +289,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
       await POST(
         buildRequest({
           mode: "dry_run",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -332,11 +332,11 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "user-target",
           mode: "dry_run",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
           explicitPeriod: {
             startAt: "2026-02-16T03:00:00.000Z",
             endAt: "2026-02-23T02:59:59.999Z",
-            weekDefinition: "sunday_to_saturday",
+            weekDefinition: "monday_to_sunday",
           },
         })
       )
@@ -354,9 +354,9 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
           userId: "user-target",
           mode: "live",
           explicitPeriod: {
-            startAt: "2026-02-15T03:00:00.000Z",
-            endAt: "2026-02-22T02:59:59.999Z",
-            weekDefinition: "sunday_to_saturday",
+            startAt: "2026-02-16T03:00:00.000Z",
+            endAt: "2026-02-23T02:59:59.999Z",
+            weekDefinition: "monday_to_sunday",
           },
         })
       )
@@ -365,16 +365,69 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
     const runtimeCall = mockRunWeeklyDigestManualTrigger.mock.calls[0]?.[0];
 
     expect(response.status).toBe(200);
-    expect(payload.request.canonicalPeriodKey).toBe("2026-02-15");
-    expect(payload.request.runtimePeriodKey).toBe("2026-02-15");
+    expect(payload.request.canonicalPeriodKey).toBe("2026-02-16");
+    expect(payload.request.runtimePeriodKey).toBe("2026-02-16");
     expect(payload.request.weekRef).toBeUndefined();
     expect(runtimeCall?.input.period).toMatchObject({
       kind: "calendar_week",
-      weekDefinition: "sunday_to_saturday",
-      weekRef: "2026-02-15",
+      weekDefinition: "monday_to_sunday",
+      weekRef: "2026-02-16",
       timezone: "America/Sao_Paulo",
-      startAt: "2026-02-15T03:00:00.000Z",
-      endAt: "2026-02-22T02:59:59.999Z",
+      startAt: "2026-02-16T00:00:00.000-03:00",
+      endAt: "2026-02-22T23:59:59.999-03:00",
+    });
+  });
+
+  it("normalizes sunday weekRef input to monday canonicalPeriodKey", async () => {
+    const response = assertResponse(
+      await POST(
+        buildRequest({
+          userId: "user-target",
+          mode: "live",
+          weekRef: "2026-02-22",
+        })
+      )
+    );
+    const payload = await response.json();
+    const runtimeCall = mockRunWeeklyDigestManualTrigger.mock.calls[0]?.[0];
+
+    expect(response.status).toBe(200);
+    expect(payload.request.canonicalPeriodKey).toBe("2026-02-16");
+    expect(payload.request.runtimePeriodKey).toBe("2026-02-16");
+    expect(payload.request.weekRef).toBe("2026-02-16");
+    expect(runtimeCall?.input.idempotency.periodKey).toBe("2026-02-16");
+    expect(runtimeCall?.input.period).toMatchObject({
+      weekRef: "2026-02-16",
+      weekDefinition: "monday_to_sunday",
+      startAt: "2026-02-16T00:00:00.000-03:00",
+      endAt: "2026-02-22T23:59:59.999-03:00",
+    });
+  });
+
+  it("returns 400 when explicitPeriod.startAt is not Monday or Sunday in Brazil timezone", async () => {
+    const response = assertResponse(
+      await POST(
+        buildRequest({
+          userId: "user-target",
+          mode: "live",
+          explicitPeriod: {
+            startAt: "2026-02-17T03:00:00.000Z",
+            endAt: "2026-02-24T02:59:59.999Z",
+            weekDefinition: "monday_to_sunday",
+          },
+        })
+      )
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: {
+        code: "INVALID_REQUEST",
+        message:
+          "explicitPeriod.startAt must resolve to a Monday or Sunday in America/Sao_Paulo",
+      },
     });
   });
 
@@ -386,8 +439,8 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
           mode: "live",
           explicitPeriod: {
             startAt: "2026-02-22T02:59:59.999Z",
-            endAt: "2026-02-15T03:00:00.000Z",
-            weekDefinition: "sunday_to_saturday",
+            endAt: "2026-02-16T03:00:00.000Z",
+            weekDefinition: "monday_to_sunday",
           },
         })
       )
@@ -406,7 +459,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "missing-user",
           mode: "dry_run",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -431,7 +484,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "user-target",
           mode: "dry_run",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -468,7 +521,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "user-target",
           mode: "dry_run",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -490,14 +543,14 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
     expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
       event: "notifications_weekly_digest_manual_trigger_requested",
       properties: {
-        canonical_period_key: "2026-02-15",
+        canonical_period_key: "2026-02-16",
         mode: "dry_run",
       },
     });
     expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
       event: "notifications_weekly_digest_manual_trigger_completed",
       properties: {
-        canonical_period_key: "2026-02-15",
+        canonical_period_key: "2026-02-16",
         mode: "dry_run",
         outcome: "skipped",
         public_status: "blocked_or_skipped",
@@ -518,7 +571,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "user-target",
           mode: "live",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -543,7 +596,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "user-target",
           mode: "live",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -565,7 +618,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "user-target",
           mode: "live",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -583,7 +636,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
     expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
       event: "notifications_weekly_digest_manual_trigger_failed",
       properties: {
-        canonical_period_key: "2026-02-15",
+        canonical_period_key: "2026-02-16",
         error_class: "Error",
         mode: "live",
         stage: "manual_trigger",
@@ -610,7 +663,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "user-target",
           mode: "dry_run",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -619,7 +672,7 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
         buildRequest({
           userId: "user-target",
           mode: "live",
-          weekRef: "2026-02-15",
+          weekRef: "2026-02-16",
         })
       )
     );
@@ -630,14 +683,14 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
     const liveCall = mockRunWeeklyDigestManualTrigger.mock.calls[1]?.[0];
 
     expect(dryRunCall?.input.idempotency.periodKey).toBe(
-      "2026-02-15:dryrun:00000000-0000-0000-0000-000000000111"
+      "2026-02-16:dryrun:00000000-0000-0000-0000-000000000111"
     );
-    expect(liveCall?.input.idempotency.periodKey).toBe("2026-02-15");
-    expect(dryRunPayload.request.canonicalPeriodKey).toBe("2026-02-15");
-    expect(livePayload.request.canonicalPeriodKey).toBe("2026-02-15");
+    expect(liveCall?.input.idempotency.periodKey).toBe("2026-02-16");
+    expect(dryRunPayload.request.canonicalPeriodKey).toBe("2026-02-16");
+    expect(livePayload.request.canonicalPeriodKey).toBe("2026-02-16");
     expect(dryRunPayload.request.runtimePeriodKey).toBe(
-      "2026-02-15:dryrun:00000000-0000-0000-0000-000000000111"
+      "2026-02-16:dryrun:00000000-0000-0000-0000-000000000111"
     );
-    expect(livePayload.request.runtimePeriodKey).toBe("2026-02-15");
+    expect(livePayload.request.runtimePeriodKey).toBe("2026-02-16");
   });
 });

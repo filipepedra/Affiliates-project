@@ -197,10 +197,10 @@ const runInput = {
   maxNotifications: 1,
   period: {
     kind: "calendar_week",
-    startAt: "2026-02-15T00:00:00-03:00",
-    endAt: "2026-02-21T23:59:59-03:00",
-    weekDefinition: "sunday_to_saturday",
-    label: "15-21 fev 2026",
+    startAt: "2026-02-16T00:00:00-03:00",
+    endAt: "2026-02-22T23:59:59-03:00",
+    weekDefinition: "monday_to_sunday",
+    label: "16-22 fev 2026",
   },
   idempotency: {
     runId: "run_abc",
@@ -290,9 +290,9 @@ const payload = {
 const runContext = {
   period: {
     kind: "calendar_week",
-    startAt: "2026-02-22T00:00:00-03:00",
-    endAt: "2026-02-28T23:59:59-03:00",
-    weekDefinition: "sunday_to_saturday",
+    startAt: "2026-02-23T00:00:00-03:00",
+    endAt: "2026-03-01T23:59:59-03:00",
+    weekDefinition: "monday_to_sunday",
   },
   idempotency: {
     runId: "run_def",

@@ -164,7 +164,7 @@ Minimum dry run example:
 {
   "userId": "user_x",
   "mode": "dry_run",
-  "weekRef": "2026-02-15"
+  "weekRef": "2026-02-16"
 }
 ```
 
