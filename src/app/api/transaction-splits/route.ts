@@ -6,6 +6,10 @@ import { requireUser } from "@/lib/auth-helpers";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
 import { buildGroupMonthlySummary } from "@/lib/expense-splitting/group-monthly-summary";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
+import {
+  getSplitBalanceWindow,
+  maybeCreateSplitBalanceCheckpoint,
+} from "@/lib/expense-splitting/split-balance-checkpoints";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import {
   assertEligibleUnifiedTransaction,
@@ -36,7 +40,11 @@ export async function GET(request: NextRequest) {
   let daysWindowStart: Date | undefined;
   const rawView = searchParams.get("view");
   const view =
-    rawView === "ids" || rawView === "summary" || rawView === "balances"
+    rawView === "ids" ||
+    rawView === "summary" ||
+    rawView === "balances" ||
+    rawView === "history" ||
+    rawView === "checkpoint"
       ? rawView
       : "full";
 
@@ -184,11 +192,19 @@ export async function GET(request: NextRequest) {
         });
       }
 
+      const { activeWindowCreatedAfter } = await getSplitBalanceWindow(
+        prisma,
+        groupId
+      );
+
       const [splits, activeMembers] = await Promise.all([
         prisma.transactionSplit.findMany({
           where: {
             groupId,
             voidedAt: null,
+            ...(activeWindowCreatedAfter
+              ? { createdAt: { gt: activeWindowCreatedAfter } }
+              : {}),
           },
           select: {
             unifiedTransaction: {
@@ -269,8 +285,102 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  if (view === "checkpoint") {
+    if (!groupId) {
+      return NextResponse.json(
+        { success: false, error: "Grupo inválido" },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const hasActiveMembership = await prisma.splitGroupMember.findFirst({
+        where: {
+          groupId,
+          userId: user.id,
+          status: "ACTIVE",
+          group: {
+            deletedAt: null,
+          },
+        },
+        select: { id: true },
+      });
+
+      if (!hasActiveMembership) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            latestCheckpointAt: null,
+            historicalSplitCount: 0,
+          },
+        });
+      }
+
+      const { latestCheckpointAt } = await getSplitBalanceWindow(prisma, groupId);
+      const historicalSplitCount = latestCheckpointAt
+        ? await prisma.transactionSplit.count({
+            where: {
+              groupId,
+              voidedAt: null,
+              createdAt: { lte: latestCheckpointAt },
+            },
+          })
+        : 0;
+
+      return NextResponse.json({
+        success: true,
+        data: {
+          latestCheckpointAt,
+          historicalSplitCount,
+        },
+      });
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_checkpoint",
+        },
+        extra: {
+          groupId,
+        },
+      });
+
+      return NextResponse.json(
+        { success: false, error: "Erro ao buscar checkpoint do grupo" },
+        { status: 500 }
+      );
+    }
+  }
+
+  let latestCheckpointAt: Date | null = null;
+  if (groupId && (view === "full" || view === "history")) {
+    const checkpointWindow = await getSplitBalanceWindow(prisma, groupId);
+    latestCheckpointAt = checkpointWindow.latestCheckpointAt;
+  }
+
+  if (view === "history" && !latestCheckpointAt) {
+    return NextResponse.json({
+      success: true,
+      data: [],
+      pagination: {
+        nextCursor: null,
+        hasMore: false,
+        limit,
+      },
+    });
+  }
+
+  const listWhere: Prisma.TransactionSplitWhereInput = {
+    ...where,
+    ...(view === "full" && latestCheckpointAt
+      ? { createdAt: { gt: latestCheckpointAt } }
+      : {}),
+    ...(view === "history" && latestCheckpointAt
+      ? { createdAt: { lte: latestCheckpointAt } }
+      : {}),
+  };
+
   const include =
-    view === "full"
+    view === "full" || view === "history"
       ? {
           group: { select: { id: true, name: true, icon: true } },
           participants: {
@@ -306,7 +416,7 @@ export async function GET(request: NextRequest) {
       : undefined;
 
   const splits = await prisma.transactionSplit.findMany({
-    where,
+    where: listWhere,
     ...(include ? { include } : {}),
     ...(select ? { select } : {}),
     orderBy: [
@@ -596,6 +706,30 @@ export async function POST(request: Request) {
       );
     }
     throw error;
+  }
+
+  try {
+    await maybeCreateSplitBalanceCheckpoint({
+      db: prisma,
+      groupId,
+    });
+  } catch (checkpointError) {
+    Sentry.captureException(checkpointError, {
+      tags: {
+        action: "transaction_splits_checkpoint_recompute",
+        route: "transaction-splits.post",
+        phase: "after_create",
+      },
+      extra: {
+        groupId,
+      },
+    });
+
+    console.error("[transaction-splits][checkpoint] recompute failed", {
+      groupId,
+      routeAction: "post",
+      phase: "after_create",
+    });
   }
 
   return NextResponse.json(

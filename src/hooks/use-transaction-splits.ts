@@ -1,9 +1,16 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getTransactionSplitIds, getTransactionSplits } from "@/lib/api";
 
-export function useTransactionSplitsInfinite(groupId: string | undefined) {
+export function useTransactionSplitsInfinite(
+  groupId: string | undefined,
+  options?: {
+    view?: "full" | "history";
+    enabled?: boolean;
+  }
+) {
+  const view = options?.view ?? "full";
   const query = useInfiniteQuery({
-    queryKey: ["transaction-splits-infinite", groupId],
+    queryKey: ["transaction-splits-infinite", view, groupId],
     queryFn: ({ pageParam }) => {
       if (!groupId) {
         throw new Error("Grupo inválido");
@@ -11,11 +18,12 @@ export function useTransactionSplitsInfinite(groupId: string | undefined) {
       return getTransactionSplits(groupId, {
         cursor: pageParam,
         limit: 20,
+        view,
       });
     },
     getNextPageParam: lastPage =>
       lastPage.pagination.hasMore ? lastPage.pagination.nextCursor : undefined,
-    enabled: Boolean(groupId),
+    enabled: Boolean(groupId) && (options?.enabled ?? true),
     initialPageParam: undefined as string | undefined,
   });
 

@@ -62,6 +62,9 @@ export function useCreateTransactionSplit() {
       queryClient.invalidateQueries({
         queryKey: ["transaction-splits-balances"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["transaction-split-checkpoint"],
+      });
     },
   });
 

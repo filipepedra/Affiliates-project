@@ -9,6 +9,7 @@ const pushMock = jest.fn();
 const replaceMock = jest.fn();
 const toastMock = jest.fn();
 let mockSplits: Array<Record<string, unknown>> = [];
+let mockHistoricalSplits: Array<Record<string, unknown>> = [];
 let mockCurrentUser: { id: string } | null = { id: "user-1" };
 let mockIsLoadingCurrentUser = false;
 let mockGroupMembers: Array<Record<string, unknown>> = [];
@@ -24,6 +25,12 @@ let mockBalances = {
 };
 let mockIsLoadingBalances = false;
 let mockBalancesError: Error | null = null;
+let mockCheckpoint = {
+  latestCheckpointAt: null as string | null,
+  historicalSplitCount: 0,
+};
+let mockIsLoadingCheckpoint = false;
+let mockCheckpointError: Error | null = null;
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -63,18 +70,31 @@ jest.mock("@/hooks/use-current-user", () => ({
 }));
 
 jest.mock("@/hooks/use-transaction-splits", () => ({
-  useTransactionSplitsInfinite: () => ({
-    splits: mockSplits,
+  useTransactionSplitsInfinite: (
+    _groupId?: string,
+    options?: { view?: "full" | "history"; enabled?: boolean }
+  ) => ({
+    splits: options?.view === "history" ? mockHistoricalSplits : mockSplits,
     isLoading: false,
     hasMore: false,
     isFetchingNextPage: false,
     fetchNextPage: jest.fn(),
+    refetch: jest.fn(),
   }),
   useTransactionSplitIds: () => ({
     splitIds: new Set(
       mockSplits.map(split => split.unifiedTransactionId as string)
     ),
     isLoading: false,
+  }),
+}));
+
+jest.mock("@/hooks/use-transaction-split-checkpoint", () => ({
+  useTransactionSplitCheckpoint: () => ({
+    checkpoint: mockCheckpoint,
+    isLoading: mockIsLoadingCheckpoint,
+    error: mockCheckpointError,
+    refetch: jest.fn(),
   }),
 }));
 
@@ -198,6 +218,7 @@ describe("GroupExpensesPage drawer flow", () => {
     leaveGroupMock.mockClear();
     toastMock.mockClear();
     mockSplits = [];
+    mockHistoricalSplits = [];
     mockCurrentUser = { id: "user-1" };
     mockIsLoadingCurrentUser = false;
     mockGroupMembers = [
@@ -250,6 +271,12 @@ describe("GroupExpensesPage drawer flow", () => {
     };
     mockIsLoadingBalances = false;
     mockBalancesError = null;
+    mockCheckpoint = {
+      latestCheckpointAt: null,
+      historicalSplitCount: 0,
+    };
+    mockIsLoadingCheckpoint = false;
+    mockCheckpointError = null;
     createSplitMock.mockClear();
   });
 
@@ -1003,6 +1030,101 @@ describe("GroupExpensesPage drawer flow", () => {
       { userId: "user-2", shareBps: 3333 },
       { userId: "user-3", shareBps: 3334 },
     ]);
+  });
+
+  it("renders checkpoint divider and hides historical items by default", () => {
+    mockSplits = [
+      {
+        id: "split-current-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-current-1",
+        createdByUserId: "user-1",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [],
+        unifiedTransaction: {
+          id: "tx-current-1",
+          userId: "user-1",
+          transactionName: "Compra atual",
+          amount: 100,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date().toISOString(),
+          creditDebitType: "DEBITO",
+        },
+      },
+    ];
+    mockHistoricalSplits = [
+      {
+        id: "split-old-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-old-1",
+        createdByUserId: "user-1",
+        createdAt: new Date("2026-03-01T10:00:00.000Z"),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [],
+        unifiedTransaction: {
+          id: "tx-old-1",
+          userId: "user-1",
+          transactionName: "Compra antiga",
+          amount: 90,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date("2026-03-01T10:00:00.000Z").toISOString(),
+          creditDebitType: "DEBITO",
+        },
+      },
+    ];
+    mockCheckpoint = {
+      latestCheckpointAt: new Date("2026-03-04T10:00:00.000Z").toISOString(),
+      historicalSplitCount: 1,
+    };
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.getByText(/CONTAS ACERTADAS/i)).toBeInTheDocument();
+    expect(screen.getByText("Mostrar todos os itens")).toBeInTheDocument();
+    expect(screen.queryByText("Compra antiga")).not.toBeInTheDocument();
+  });
+
+  it("reveals historical items after clicking Mostrar todos os itens", async () => {
+    mockSplits = [];
+    mockHistoricalSplits = [
+      {
+        id: "split-old-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-old-1",
+        createdByUserId: "user-1",
+        createdAt: new Date("2026-03-01T10:00:00.000Z"),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [],
+        unifiedTransaction: {
+          id: "tx-old-1",
+          userId: "user-1",
+          transactionName: "Compra antiga",
+          amount: 90,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date("2026-03-01T10:00:00.000Z").toISOString(),
+          creditDebitType: "DEBITO",
+        },
+      },
+    ];
+    mockCheckpoint = {
+      latestCheckpointAt: new Date("2026-03-04T10:00:00.000Z").toISOString(),
+      historicalSplitCount: 1,
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Mostrar todos os itens"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Compra antiga")).toBeInTheDocument();
+    });
   });
 
   it("does not apply after:hidden on this screen drawer content", () => {

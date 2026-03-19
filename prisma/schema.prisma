@@ -310,17 +310,18 @@ model UnifiedTransactions {
 }
 
 model SplitGroup {
-  id              String                 @id @default(cuid())
-  name            String
-  icon            String
-  createdAt       DateTime               @default(now())
-  updatedAt       DateTime               @updatedAt
-  deletedAt       DateTime?
-  createdByUserId String
-  createdBy       User                   @relation("SplitGroupCreatedBy", fields: [createdByUserId], references: [id])
-  members         SplitGroupMember[]
-  invitations     SplitGroupInvitation[]
-  splits          TransactionSplit[]
+  id                 String                   @id @default(cuid())
+  name               String
+  icon               String
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  deletedAt          DateTime?
+  createdByUserId    String
+  createdBy          User                     @relation("SplitGroupCreatedBy", fields: [createdByUserId], references: [id])
+  members            SplitGroupMember[]
+  invitations        SplitGroupInvitation[]
+  splits             TransactionSplit[]
+  balanceCheckpoints SplitBalanceCheckpoint[]
 
   @@index([createdByUserId])
   @@index([deletedAt])
@@ -395,6 +396,15 @@ model TransactionSplitParticipant {
 
   @@unique([transactionSplitId, userId])
   @@index([userId])
+}
+
+model SplitBalanceCheckpoint {
+  id        String     @id @default(cuid())
+  groupId   String
+  createdAt DateTime   @default(now())
+  group     SplitGroup @relation(fields: [groupId], references: [id])
+
+  @@index([groupId, createdAt(sort: Desc)])
 }
 
 model SyncJob {
@@ -482,14 +492,14 @@ model NotificationDelivery {
 }
 
 model NotificationConsentEvent {
-  id         String                      @id @default(cuid())
-  userId      String
-  user        User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  channel     NotificationChannel
-  eventType   NotificationConsentEventType
-  source      NotificationContactSource
-  occurredAt  DateTime
-  createdAt   DateTime                    @default(now())
+  id         String                       @id @default(cuid())
+  userId     String
+  user       User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel    NotificationChannel
+  eventType  NotificationConsentEventType
+  source     NotificationContactSource
+  occurredAt DateTime
+  createdAt  DateTime                     @default(now())
 }
 
 model User {

@@ -42,6 +42,7 @@ import {
   useTransactionSplitsInfinite,
 } from "@/hooks/use-transaction-splits";
 import { useTransactionSplitBalances } from "@/hooks/use-transaction-split-balances";
+import { useTransactionSplitCheckpoint } from "@/hooks/use-transaction-split-checkpoint";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
 import { useCreateTransactionSplit } from "@/hooks/use-create-transaction-split";
 import { useDeleteTransactionSplit } from "@/hooks/use-delete-transaction-split";
@@ -261,19 +262,38 @@ function GroupExpensesPage() {
   const { user: currentUser, isLoading: isLoadingCurrentUser } =
     useCurrentUser();
   const {
-    splits: groupSplits,
-    isLoading: isLoadingGroupSplits,
-    error: groupSplitsError,
-    refetch: refetchGroupSplits,
+    splits: currentSplits,
+    isLoading: isLoadingCurrentSplits,
+    error: currentSplitsError,
+    refetch: refetchCurrentSplits,
     fetchNextPage,
     hasMore,
     isFetchingNextPage,
-  } = useTransactionSplitsInfinite(groupId);
+  } = useTransactionSplitsInfinite(groupId, { view: "full" });
+  const [showHistoricalSplits, setShowHistoricalSplits] = useState(false);
+  const {
+    splits: historicalSplits,
+    isLoading: isLoadingHistoricalSplits,
+    error: historicalSplitsError,
+    refetch: refetchHistoricalSplits,
+    fetchNextPage: fetchNextHistoricalPage,
+    hasMore: hasMoreHistorical,
+    isFetchingNextPage: isFetchingNextHistoricalPage,
+  } = useTransactionSplitsInfinite(groupId, {
+    view: "history",
+    enabled: showHistoricalSplits,
+  });
   const {
     isLoading: isLoadingSplitBalances,
     error: splitBalancesError,
     refetch: refetchSplitBalances,
   } = useTransactionSplitBalances(groupId);
+  const {
+    checkpoint,
+    isLoading: isLoadingCheckpoint,
+    error: checkpointError,
+    refetch: refetchCheckpoint,
+  } = useTransactionSplitCheckpoint(groupId);
   const { splitIds } = useTransactionSplitIds(
     groupId,
     TRANSACTION_HISTORY_DAYS
@@ -315,21 +335,34 @@ function GroupExpensesPage() {
   >({});
   const prefersReducedMotion = useReducedMotion();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const historyLoadMoreRef = useRef<HTMLDivElement | null>(null);
   const hasLoadError = Boolean(
-    groupError || groupSplitsError || splitBalancesError
+    groupError ||
+      currentSplitsError ||
+      splitBalancesError ||
+      checkpointError ||
+      (showHistoricalSplits && historicalSplitsError)
   );
   const lastReportedErrorRef = useRef<string | null>(null);
   const groupErrorMessage =
     groupError instanceof Error ? groupError.message : String(groupError ?? "");
-  const groupSplitsErrorMessage =
-    groupSplitsError instanceof Error
-      ? groupSplitsError.message
-      : String(groupSplitsError ?? "");
+  const currentSplitsErrorMessage =
+    currentSplitsError instanceof Error
+      ? currentSplitsError.message
+      : String(currentSplitsError ?? "");
+  const historicalSplitsErrorMessage =
+    historicalSplitsError instanceof Error
+      ? historicalSplitsError.message
+      : String(historicalSplitsError ?? "");
   const splitBalancesErrorMessage =
     splitBalancesError instanceof Error
       ? splitBalancesError.message
       : String(splitBalancesError ?? "");
-  const loadErrorSignature = `${groupErrorMessage}::${groupSplitsErrorMessage}::${splitBalancesErrorMessage}`;
+  const checkpointErrorMessage =
+    checkpointError instanceof Error
+      ? checkpointError.message
+      : String(checkpointError ?? "");
+  const loadErrorSignature = `${groupErrorMessage}::${currentSplitsErrorMessage}::${historicalSplitsErrorMessage}::${splitBalancesErrorMessage}::${checkpointErrorMessage}`;
 
   useEffect(() => {
     if (!hasLoadError) {
@@ -345,8 +378,10 @@ function GroupExpensesPage() {
       extra: {
         groupId,
         groupErrorMessage,
-        groupSplitsErrorMessage,
+        currentSplitsErrorMessage,
+        historicalSplitsErrorMessage,
         splitBalancesErrorMessage,
+        checkpointErrorMessage,
       },
     });
   }, [
@@ -354,8 +389,10 @@ function GroupExpensesPage() {
     loadErrorSignature,
     groupId,
     groupErrorMessage,
-    groupSplitsErrorMessage,
+    currentSplitsErrorMessage,
+    historicalSplitsErrorMessage,
     splitBalancesErrorMessage,
+    checkpointErrorMessage,
   ]);
 
   const activeMembers = useMemo(
@@ -402,6 +439,11 @@ function GroupExpensesPage() {
   );
   const hasSplitBalances =
     splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
+  const latestCheckpointDate = checkpoint.latestCheckpointAt
+    ? new Date(checkpoint.latestCheckpointAt)
+    : null;
+  const hasHistoricalSection =
+    Boolean(latestCheckpointDate) && checkpoint.historicalSplitCount > 0;
 
   const transactionsBySelectedType =
     drawerTransactionType === "DEBITO"
@@ -420,15 +462,15 @@ function GroupExpensesPage() {
       trackEvent(EXPENSE_SPLITTING_EVENTS.drawerOpened, {
         [EXPENSE_SPLITTING_PROPERTIES.groupMemberCount]: activeMembers.length,
         [EXPENSE_SPLITTING_PROPERTIES.hasExistingSplits]:
-          groupSplits.length > 0,
+          currentSplits.length > 0,
       });
       posthog?.capture(EXPENSE_SPLITTING_EVENTS.drawerOpened, {
         [EXPENSE_SPLITTING_PROPERTIES.groupMemberCount]: activeMembers.length,
         [EXPENSE_SPLITTING_PROPERTIES.hasExistingSplits]:
-          groupSplits.length > 0,
+          currentSplits.length > 0,
       });
     }
-  }, [drawerOpen, activeMembers.length, groupSplits.length, posthog]);
+  }, [drawerOpen, activeMembers.length, currentSplits.length, posthog]);
 
   useEffect(() => {
     if (!drawerOpen) {
@@ -458,18 +500,18 @@ function GroupExpensesPage() {
   }, [drawerOpen, drawerTransactionType]);
 
   useEffect(() => {
-    if (isLoadingGroupSplits) {
+    if (isLoadingCurrentSplits) {
       return;
     }
-    if (groupSplits.length > 0) {
+    if (currentSplits.length > 0) {
       setHasRenderedSplits(true);
       setShowEmptyState(false);
     } else if (!hasRenderedSplits || prefersReducedMotion) {
       setShowEmptyState(true);
     }
   }, [
-    groupSplits.length,
-    isLoadingGroupSplits,
+    currentSplits.length,
+    isLoadingCurrentSplits,
     prefersReducedMotion,
     hasRenderedSplits,
   ]);
@@ -497,6 +539,35 @@ function GroupExpensesPage() {
       observer.disconnect();
     };
   }, [fetchNextPage, hasMore, isFetchingNextPage]);
+
+  useEffect(() => {
+    if (!showHistoricalSplits || !hasMoreHistorical || isFetchingNextHistoricalPage) {
+      return;
+    }
+    const target = historyLoadMoreRef.current;
+    if (!target) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          fetchNextHistoricalPage();
+        }
+      },
+      { rootMargin: "250px" }
+    );
+
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+    };
+  }, [
+    fetchNextHistoricalPage,
+    hasMoreHistorical,
+    isFetchingNextHistoricalPage,
+    showHistoricalSplits,
+  ]);
 
   const toggleSelection = (transactionId: string) => {
     setSelectedIds(prev => {
@@ -702,7 +773,7 @@ function GroupExpensesPage() {
       data: {
         selected_count: selected.length,
         group_member_count: activeMembers.length,
-        existing_splits_count: groupSplits.length,
+        existing_splits_count: currentSplits.length,
       },
     });
 
@@ -761,7 +832,7 @@ function GroupExpensesPage() {
           level: "error",
           data: {
             selected_count: selected.length,
-            existing_splits_count: groupSplits.length,
+            existing_splits_count: currentSplits.length,
           },
         });
         hashString(groupId).then(hashedGroupId => {
@@ -773,7 +844,7 @@ function GroupExpensesPage() {
             extra: {
               selected_count: selected.length,
               total_eligible_transactions: eligibleTransactions.length,
-              existing_splits_count: groupSplits.length,
+              existing_splits_count: currentSplits.length,
               group_member_count: activeMembers.length,
             },
           });
@@ -806,7 +877,7 @@ function GroupExpensesPage() {
         message: "Split void requested",
         level: "info",
         data: {
-          existing_splits_count: groupSplits.length,
+          existing_splits_count: currentSplits.length,
           group_member_count: activeMembers.length,
         },
       });
@@ -839,7 +910,7 @@ function GroupExpensesPage() {
         level: "error",
         data: {
           error_kind: errorKind,
-          existing_splits_count: groupSplits.length,
+          existing_splits_count: currentSplits.length,
         },
       });
 
@@ -859,7 +930,7 @@ function GroupExpensesPage() {
               group_id_hash: hashedGroupId,
             },
             extra: {
-              existing_splits_count: groupSplits.length,
+              existing_splits_count: currentSplits.length,
               group_member_count: activeMembers.length,
             },
           });
@@ -1082,7 +1153,7 @@ function GroupExpensesPage() {
           </div>
         ))}
     </div>
-  ) : groupSplits.length > 0 ? (
+  ) : currentSplits.length > 0 ? (
     <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
       Sem divisões pendentes
     </div>
@@ -1117,6 +1188,100 @@ function GroupExpensesPage() {
             loading: isCreating,
           }
         : undefined;
+  const renderSplitCard = (
+    split: (typeof currentSplits)[number],
+    options?: { animated?: boolean; isLastItem?: boolean }
+  ) => {
+    const amount =
+      split.unifiedTransaction.brazilianAmount ?? split.unifiedTransaction.amount;
+    const date = new Date(split.unifiedTransaction.transactionDateTime);
+    const animated = options?.animated ?? false;
+
+    const content = (
+      <Card>
+        <button
+          type="button"
+          className="w-full text-left"
+          onClick={() => setPendingSplitId(split.id)}
+          disabled={isDeleting}
+        >
+          <CardContent className="space-y-4 py-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-base font-semibold">
+                  {split.unifiedTransaction.transactionName}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-base font-semibold">{formatCurrency(amount)}</p>
+              </div>
+            </div>
+            <div className="rounded-lg border">
+              {split.participants.map((participant, index) => (
+                <div
+                  key={participant.id}
+                  className={cn(
+                    "flex items-center justify-between gap-4 px-3 py-2 text-sm",
+                    index > 0 && "border-t"
+                  )}
+                >
+                  <p className="font-medium">
+                    {participant.user?.name || participant.user?.email || "Membro"}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {formatCurrency(participant.shareAmountCents / 100)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </button>
+      </Card>
+    );
+
+    if (!animated) {
+      return <div key={split.id}>{content}</div>;
+    }
+
+    const isLastItem = options?.isLastItem ?? false;
+    return (
+      <motion.div
+        key={split.id}
+        layout
+        initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 8 }}
+        animate={{
+          opacity: 1,
+          y: 0,
+          transition: listItemTransition,
+        }}
+        exit={
+          isLastItem
+            ? {
+                opacity: 0,
+                y: prefersReducedMotion ? 0 : 6,
+                scale: prefersReducedMotion ? 1 : 0.985,
+                transition: prefersReducedMotion
+                  ? { duration: 0 }
+                  : { duration: 0.3, ease: "easeOut" },
+              }
+            : {
+                opacity: 0,
+                x: prefersReducedMotion ? 0 : 24,
+                height: 0,
+                marginTop: 0,
+                marginBottom: 0,
+                transition: listItemExitTransition,
+              }
+        }
+        style={{ overflow: "hidden" }}
+      >
+        {content}
+      </motion.div>
+    );
+  };
 
   return (
     <Layout>
@@ -1131,8 +1296,10 @@ function GroupExpensesPage() {
 
       {hasLoadError &&
         !isLoadingGroup &&
-        !isLoadingGroupSplits &&
-        !isLoadingSplitBalances && (
+        !isLoadingCurrentSplits &&
+        !isLoadingSplitBalances &&
+        !isLoadingCheckpoint &&
+        (!showHistoricalSplits || !isLoadingHistoricalSplits) && (
           <div className="py-8">
             <EmptyState
               icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
@@ -1141,15 +1308,22 @@ function GroupExpensesPage() {
               ctaText="Tentar novamente"
               ctaFunction={() => {
                 refetchGroup();
-                refetchGroupSplits();
+                refetchCurrentSplits();
                 refetchSplitBalances();
+                refetchCheckpoint();
+                if (showHistoricalSplits) {
+                  refetchHistoricalSplits();
+                }
               }}
             />
           </div>
         )}
 
       {!hasLoadError &&
-        (isLoadingGroup || isLoadingGroupSplits || isLoadingSplitBalances) && (
+        (isLoadingGroup ||
+          isLoadingCurrentSplits ||
+          isLoadingSplitBalances ||
+          isLoadingCheckpoint) && (
           <>
             {balanceIndicatorSkeleton}
             {addExpenseButton}
@@ -1167,112 +1341,31 @@ function GroupExpensesPage() {
           </>
         )}
 
-      {!hasLoadError && !isLoadingGroupSplits && !isLoadingSplitBalances && (
+      {!hasLoadError &&
+        !isLoadingCurrentSplits &&
+        !isLoadingSplitBalances &&
+        !isLoadingCheckpoint && (
         <>
           {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
-          {groupSplits.length > 0 && addExpenseButton}
+          {(currentSplits.length > 0 || hasHistoricalSection) && addExpenseButton}
           <div className="grid gap-4">
             <AnimatePresence
               initial={false}
               onExitComplete={() => {
-                if (groupSplits.length === 0 && !prefersReducedMotion) {
+                if (currentSplits.length === 0 && !prefersReducedMotion) {
                   setShowEmptyState(true);
                 }
               }}
             >
-              {groupSplits.map(split => {
-                const amount =
-                  split.unifiedTransaction.brazilianAmount ??
-                  split.unifiedTransaction.amount;
-                const date = new Date(
-                  split.unifiedTransaction.transactionDateTime
-                );
-                const isLastItem = groupSplits.length === 1;
-                return (
-                  <motion.div
-                    key={split.id}
-                    layout
-                    initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 8 }}
-                    animate={{
-                      opacity: 1,
-                      y: 0,
-                      transition: listItemTransition,
-                    }}
-                    exit={
-                      isLastItem
-                        ? {
-                            opacity: 0,
-                            y: prefersReducedMotion ? 0 : 6,
-                            scale: prefersReducedMotion ? 1 : 0.985,
-                            transition: prefersReducedMotion
-                              ? { duration: 0 }
-                              : { duration: 0.3, ease: "easeOut" },
-                          }
-                        : {
-                            opacity: 0,
-                            x: prefersReducedMotion ? 0 : 24,
-                            height: 0,
-                            marginTop: 0,
-                            marginBottom: 0,
-                            transition: listItemExitTransition,
-                          }
-                    }
-                    style={{ overflow: "hidden" }}
-                  >
-                    <Card>
-                      <button
-                        type="button"
-                        className="w-full text-left"
-                        onClick={() => setPendingSplitId(split.id)}
-                        disabled={isDeleting}
-                      >
-                        <CardContent className="space-y-4 py-6">
-                          <div className="flex items-start justify-between gap-4">
-                            <div>
-                              <p className="text-base font-semibold">
-                                {split.unifiedTransaction.transactionName}
-                              </p>
-                              <p className="text-sm text-muted-foreground">
-                                {formatBrazilDate(date, "dd 'de' MMM, HH:mm")}
-                              </p>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-base font-semibold">
-                                {formatCurrency(amount)}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="rounded-lg border">
-                            {split.participants.map((participant, index) => (
-                              <div
-                                key={participant.id}
-                                className={cn(
-                                  "flex items-center justify-between gap-4 px-3 py-2 text-sm",
-                                  index > 0 && "border-t"
-                                )}
-                              >
-                                <p className="font-medium">
-                                  {participant.user?.name ||
-                                    participant.user?.email ||
-                                    "Membro"}
-                                </p>
-                                <p className="text-muted-foreground">
-                                  {formatCurrency(
-                                    participant.shareAmountCents / 100
-                                  )}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-                        </CardContent>
-                      </button>
-                    </Card>
-                  </motion.div>
-                );
-              })}
+              {currentSplits.map((split, index) =>
+                renderSplitCard(split, {
+                  animated: true,
+                  isLastItem: currentSplits.length === 1 || index === currentSplits.length - 1,
+                })
+              )}
             </AnimatePresence>
           </div>
-          {groupSplits.length > 0 && hasMore && (
+          {currentSplits.length > 0 && hasMore && (
             <div
               ref={loadMoreRef}
               className="flex justify-center pt-10 pb-6"
@@ -1286,8 +1379,52 @@ function GroupExpensesPage() {
               ) : null}
             </div>
           )}
+          {hasHistoricalSection && (
+            <div className="pt-2 pb-6">
+              <div className="flex items-center gap-2 py-6">
+                <div className="h-px flex-1 bg-border" />
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                  {`CONTAS ACERTADAS • ${formatBrazilDate(
+                    latestCheckpointDate as Date,
+                    "dd MMM"
+                  ).toUpperCase()}`}
+                </p>
+                <div className="h-px flex-1 bg-border" />
+              </div>
+              {!showHistoricalSplits ? (
+                <div className="pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full text-primary"
+                    onClick={() => setShowHistoricalSplits(true)}
+                  >
+                    Mostrar todos os itens
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid gap-4 pt-2">
+                  {historicalSplits.map(split => renderSplitCard(split))}
+                  {hasMoreHistorical && (
+                    <div
+                      ref={historyLoadMoreRef}
+                      className="flex justify-center pt-4"
+                      aria-live="polite"
+                    >
+                      {isFetchingNextHistoricalPage ? (
+                        <Spinner
+                          className="h-8 w-8"
+                          aria-label="Carregando mais itens históricos"
+                        />
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <AnimatePresence initial={false} mode="wait">
-            {showEmptyState && groupSplits.length === 0 && (
+            {showEmptyState && currentSplits.length === 0 && !hasHistoricalSection && (
               <motion.div
                 key="splits-empty"
                 className="pt-6"
@@ -1322,7 +1459,7 @@ function GroupExpensesPage() {
               </motion.div>
             )}
           </AnimatePresence>
-          {groupSplits.length > 0 && (
+          {(currentSplits.length > 0 || historicalSplits.length > 0) && (
             <AlertDialog
               open={pendingSplitId !== null}
               onOpenChange={open => {
