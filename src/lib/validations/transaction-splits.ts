@@ -60,6 +60,7 @@ export const acceptInviteSchema = z.object({
 
 export const removeMemberSchema = z.object({
   userId: nonEmptyString,
+  nextOwnerUserId: nonEmptyString.optional(),
 });
 
 export const transactionSplitParticipantSchema = z.object({

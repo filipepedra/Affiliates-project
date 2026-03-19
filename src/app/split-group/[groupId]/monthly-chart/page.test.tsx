@@ -138,6 +138,22 @@ describe("GroupMonthlyChartPage", () => {
           { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 279.86 },
           { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
         ],
+        monthlyGainTotals: [
+          { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+          { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+          { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+          { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 0 },
+          { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
+          { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+        ],
+        userShareMonthlyGainTotals: [
+          { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
+          { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
+          { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
+          { month: "2026-01-01T00:00:00.000Z", label: "jan", total: 0 },
+          { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
+          { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
+        ],
       },
       isLoading: false,
       error: null,
@@ -198,6 +214,16 @@ describe("GroupMonthlyChartPage", () => {
         label: `m${index + 1}`,
         total: 0,
       })),
+      monthlyGainTotals: Array.from({ length: 6 }, (_, index) => ({
+        month: `2026-0${index + 1}-01T00:00:00.000Z`,
+        label: `m${index + 1}`,
+        total: 0,
+      })),
+      userShareMonthlyGainTotals: Array.from({ length: 6 }, (_, index) => ({
+        month: `2026-0${index + 1}-01T00:00:00.000Z`,
+        label: `m${index + 1}`,
+        total: 0,
+      })),
     };
 
     render(<GroupMonthlyChartPage />);
@@ -215,7 +241,7 @@ describe("GroupMonthlyChartPage", () => {
 
     fireEvent.click(screen.getByLabelText("Voltar"));
 
-    expect(pushMock).toHaveBeenCalledWith("/dividir-gastos/group-1/gastos");
+    expect(pushMock).toHaveBeenCalledWith("/split-group/group-1/items");
   });
 
   it("retries when loading summary fails", () => {

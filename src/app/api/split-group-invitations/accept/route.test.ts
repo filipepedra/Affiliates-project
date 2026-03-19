@@ -169,4 +169,84 @@ describeIfDb("POST /api/split-group-invitations/accept", () => {
 
     expect(invitation?.status).toBe("EXPIRED");
   });
+
+  it("resets role to MEMBER when accepting an invite after leaving as owner", async () => {
+    const token = `token_rejoin_${Date.now()}`;
+    const invitee = await prisma.user.findUnique({
+      where: { id: seedContext.inviteeId },
+      select: { email: true },
+    });
+    if (!invitee?.email) {
+      throw new Error("Expected invitee email");
+    }
+
+    const group = await prisma.splitGroup.create({
+      data: {
+        name: `Grupo Rejoin ${Date.now()}`,
+        icon: "GR",
+        createdByUserId: seedContext.inviterId,
+        members: {
+          create: [
+            {
+              userId: seedContext.inviterId,
+              role: "OWNER",
+              status: "ACTIVE",
+              defaultWeight: 1,
+            },
+            {
+              userId: seedContext.inviteeId,
+              role: "OWNER",
+              status: "LEFT",
+              defaultWeight: 1,
+              leftAt: new Date(),
+            },
+          ],
+        },
+      },
+    });
+
+    try {
+      await prisma.splitGroupInvitation.create({
+        data: {
+          groupId: group.id,
+          email: invitee.email,
+          token,
+          invitedByUserId: seedContext.inviterId,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        },
+      });
+
+      (auth as jest.Mock).mockResolvedValue({
+        userId: seedContext.inviteeClerkId,
+      });
+
+      const request = new Request(
+        "http://localhost/api/split-group-invitations/accept",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) {
+        throw new Error("Expected response to be defined");
+      }
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(payload.success).toBe(true);
+      expect(payload.data.member.status).toBe("ACTIVE");
+      expect(payload.data.member.role).toBe("MEMBER");
+    } finally {
+      await prisma.splitGroupInvitation.deleteMany({
+        where: { groupId: group.id },
+      });
+      await prisma.splitGroupMember.deleteMany({
+        where: { groupId: group.id },
+      });
+      await prisma.splitGroup.delete({ where: { id: group.id } });
+    }
+  });
 });

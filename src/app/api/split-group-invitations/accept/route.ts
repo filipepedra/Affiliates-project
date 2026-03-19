@@ -89,6 +89,7 @@ export async function POST(request: Request) {
         joinedAt: new Date(),
       },
       update: {
+        role: "MEMBER",
         status: "ACTIVE",
         leftAt: null,
         joinedAt: new Date(),

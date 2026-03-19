@@ -78,8 +78,10 @@ A unified transaction is eligible to be split only when:
   - Creates a group invitation (OWNER only).
 
 - `DELETE /api/split-groups/{groupId}/members`
-  - Body: `{ "userId": "..." }`
+  - Body: `{ "userId": "...", "nextOwnerUserId"?: "..." }`
   - Removes a member (OWNER) or allows self-leave.
+  - If an OWNER leaves and there are other ACTIVE members, `nextOwnerUserId` is required to transfer ownership in the same operation.
+  - If an OWNER leaves and no ACTIVE member remains, self-leave is allowed without transfer.
 
 - `GET /api/split-group-invitations`
   - Lists pending invitations for the current user’s email.
@@ -98,7 +100,7 @@ A unified transaction is eligible to be split only when:
 
 - `GET /api/transaction-splits?groupId=...`
   - Lists splits for groups the user belongs to.
-  - Supports `view=summary` for the monthly chart payload used by `/dividir-gastos/[groupId]/monthly-chart`.
+  - Supports `view=summary` for the monthly chart payload used by `/split-group/[groupId]/monthly-chart`.
   - Supports `view=balances` for the net balance payload used by `/split-group/[groupId]/items`.
   - `view=summary` returns:
     - `monthlyTotals` (saldo mensal)
@@ -120,7 +122,7 @@ A unified transaction is eligible to be split only when:
     - Both `youOwe[]` and `owedToYou[]` are sorted by `amountCents` descending.
   - Usage split:
     - `/split-group/[groupId]/items` calls `view=balances`.
-    - `/dividir-gastos/[groupId]/monthly-chart` keeps using `view=summary`.
+    - `/split-group/[groupId]/monthly-chart` keeps using `view=summary`.
 
 - `GET /api/transaction-splits/{splitId}`
   - Fetches split details.

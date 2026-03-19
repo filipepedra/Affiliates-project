@@ -1,25 +1,37 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 import { useGroups } from "@/hooks/use-groups";
-import { Users } from "lucide-react";
+import { CheckCircle, Users } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
 import { EmptyState } from "@/components/empty-state";
 import { TitleHeader } from "@/components/title-header";
 import { BoxButton } from "@/components/box-button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+} from "@/components/ui/drawer";
 
 function GroupsPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { groups, isLoading } = useGroups();
+  const showLeaveSuccess = searchParams.get("leaveSuccess") === "1";
 
   return (
     <Layout>
-      <div className="flex items-center justify-between pb-6">
+      <div className="flex items-center justify-between pb-9">
         <div>
-          <TitleHeader titleText="Dividir gastos" />
+          <TitleHeader
+            titleText="Dividir gastos"
+            backButtonFunction={() => router.push("/")}
+          />
         </div>
       </div>
 
@@ -43,7 +55,7 @@ function GroupsPage() {
         <EmptyState
           icon={<Users className="h-6 w-6 text-muted-foreground" />}
           titleText="Nenhum grupo por aqui"
-          bodyText="Assim que um grupo for criado, ele aparecerá aqui para você dividir gastos com seu par."
+          bodyText="Assim que você entrar em um grupo, ele aparecerá aqui para você dividir transacões com seus membros."
         />
       )}
 
@@ -66,6 +78,36 @@ function GroupsPage() {
           })}
         </div>
       )}
+
+      <Drawer
+        open={showLeaveSuccess}
+        onOpenChange={open => {
+          if (!open) {
+            router.replace("/split-group");
+          }
+        }}
+      >
+        <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0">
+          <div className="flex max-h-[90vh] flex-col">
+            <DrawerDescription className="sr-only">
+              Você saiu do grupo com sucesso.
+            </DrawerDescription>
+            <div className="flex-1 px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]">
+              <div className="px-0 pt-6 pb-8">
+                <EmptyState
+                  icon={
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted/70">
+                      <CheckCircle className="h-6 w-6 text-emerald-600" />
+                    </div>
+                  }
+                  titleText="Saída concluída"
+                  bodyText="Você saiu do grupo com sucesso."
+                />
+              </div>
+            </div>
+          </div>
+        </DrawerContent>
+      </Drawer>
     </Layout>
   );
 }

@@ -340,6 +340,7 @@ model SplitGroupMember {
 
   @@unique([groupId, userId])
   @@index([groupId, leftAt])
+  @@index([groupId, status])
   @@index([userId])
 }
 
@@ -359,6 +360,7 @@ model SplitGroupInvitation {
   @@index([email])
   @@index([status])
   @@index([groupId])
+  @@index([groupId, status])
 }
 
 model TransactionSplit {

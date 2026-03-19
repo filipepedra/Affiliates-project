@@ -1,33 +1,49 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, MoreHorizontal } from "lucide-react";
 
 type TitleHeaderProps = {
   titleText: string;
   backButtonFunction?: () => void;
+  menuButtonFunction?: () => void;
+  menuButtonAriaLabel?: string;
 };
 
 export function TitleHeader({
   titleText,
   backButtonFunction,
+  menuButtonFunction,
+  menuButtonAriaLabel = "Abrir menu",
 }: TitleHeaderProps) {
   return (
-    <div className="mt-2 flex items-center gap-3 lg:gap-4">
-      {backButtonFunction && (
+    <div className="mt-2 flex w-full items-center justify-between gap-3 lg:gap-4">
+      <div className="flex min-w-0 items-center gap-3 lg:gap-4">
+        {backButtonFunction && (
+          <button
+            type="button"
+            onClick={backButtonFunction}
+            className="group inline-flex h-8 w-8 items-center justify-center rounded-full border border-muted-foreground/40 bg-white shadow-sm transition hover:border-muted-foreground/80"
+            aria-label="Voltar"
+          >
+            <ArrowLeft
+              size={24}
+              className="text-black transition group-hover:text-primary"
+              aria-hidden
+            />
+          </button>
+        )}
+        <h1 className="truncate text-2xl font-semibold">{titleText}</h1>
+      </div>
+      {menuButtonFunction ? (
         <button
           type="button"
-          onClick={backButtonFunction}
-          className="group inline-flex h-8 w-8 items-center justify-center rounded-full border border-muted-foreground/40 bg-white shadow-sm transition hover:border-muted-foreground/80"
-          aria-label="Voltar"
+          onClick={menuButtonFunction}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground transition hover:bg-muted"
+          aria-label={menuButtonAriaLabel}
         >
-          <ArrowLeft
-            size={24}
-            className="text-black transition group-hover:text-primary"
-            aria-hidden
-          />
+          <MoreHorizontal className="h-6 w-6" aria-hidden />
         </button>
-      )}
-      <h1 className="text-2xl font-semibold">{titleText}</h1>
+      ) : null}
     </div>
   );
 }
