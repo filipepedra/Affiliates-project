@@ -79,6 +79,7 @@ Common operational fields:
 - `outcome`
 - `errorClass`
 - `failureClass`
+- `skipReason`
 
 Rules:
 
@@ -100,6 +101,7 @@ Expected Sentry usage:
 - runtime unexpected failures: `captureException`
 - scheduler heartbeat: `captureMessage` on `started`, `completed`, `failed`
 - scheduler user terminal failures: warning-level `captureException`
+- scheduler freshness lookup failures: warning-level `captureException`
 - manual trigger route/runtime failures: `captureException`
 
 ## PostHog Contract
@@ -193,6 +195,8 @@ Audience selection:
 
 - users with `ConsentStatus.AUTHORISED`
 - consent not expired at batch start
+- user-level freshness gate based on the newest `Account.lastTransactionSync` or `CreditCard.lastTransactionSync`
+- stale users are skipped before `runWeeklyDigestForUser(...)` runs
 
 Delivery mode:
 
@@ -209,6 +213,7 @@ Counters in the batch summary:
 Note:
 
 - scheduler `sent` aggregates runtime outcomes `queued` and `sent`
+- scheduler `skipped` includes runtime skips and preflight freshness skips with `skipReason=open_finance_data_stale`
 
 ## Settings and Delivery Relationship
 
@@ -235,8 +240,9 @@ If the scheduler behaves unexpectedly:
 
 1. Check `batch_started` and `audience_selected`.
 2. Confirm `delivery_mode` is the expected one for the environment.
-3. Inspect `user_terminal_failure` events for retry exhaustion or terminal provider errors.
-4. Compare batch summary counters against persisted `NotificationRun` and `NotificationDelivery` rows.
+3. Inspect `user_attempt_outcome` for `outcome=skipped` and `skipReason=open_finance_data_stale` when users are skipped by the freshness gate.
+4. Inspect `user_attempt_failed` and `user_terminal_failure` events for retry exhaustion, terminal provider errors, or freshness lookup failures.
+5. Compare batch summary counters against persisted `NotificationRun` and `NotificationDelivery` rows.
 
 If delivery looks wrong:
 

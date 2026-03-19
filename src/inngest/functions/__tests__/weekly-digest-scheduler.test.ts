@@ -18,9 +18,25 @@ import {
   fetchWeeklyDigestAudienceUserIds,
   runWeeklyDigestScheduler,
 } from "../weekly-digest-scheduler";
+import type { WeeklyDigestFreshnessInput } from "@/lib/notifications";
 
 jest.mock("@/lib/posthog", () => ({
   captureServerAnalyticsEvent: jest.fn(),
+}));
+
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    user: {
+      findUnique: jest.fn(async () => ({
+        accounts: [
+          {
+            lastTransactionSync: new Date("2026-03-08T04:00:00.000Z"),
+          },
+        ],
+        creditCards: [],
+      })),
+    },
+  },
 }));
 
 jest.mock("@/lib/notifications/weekly-snapshot", () => {
@@ -125,6 +141,21 @@ function createSilentLogger() {
     info: jest.fn(),
     warn: jest.fn(),
     error: jest.fn(),
+  };
+}
+
+function buildFreshnessInput(params?: {
+  accounts?: Array<Date | null>;
+  creditCards?: Array<Date | null>;
+}): WeeklyDigestFreshnessInput {
+  return {
+    accounts:
+      params?.accounts?.map(lastTransactionSync => ({ lastTransactionSync })) ??
+      [],
+    creditCards:
+      params?.creditCards?.map(lastTransactionSync => ({
+        lastTransactionSync,
+      })) ?? [],
   };
 }
 
@@ -237,6 +268,196 @@ describe("weekly-digest-scheduler", () => {
     expect(maxInFlight).toBe(10);
     expect(summary.processed).toBe(25);
     expect(summary.failed).toBe(0);
+  });
+
+  it("runs fresh users through the runtime after freshness lookup", async () => {
+    const logger = createSilentLogger();
+    const runWeeklyDigestMock = jest.fn(
+      async (
+        input: NotificationRunInput
+      ): Promise<NotificationsEngineRunResult> =>
+        buildEngineResult(input, "skipped")
+    );
+    const createRuntimeDeps = jest.fn(() => ({}));
+
+    const summary = await runWeeklyDigestScheduler({
+      now: jest
+        .fn<Date, []>()
+        .mockReturnValueOnce(new Date("2026-03-09T04:00:00.000Z"))
+        .mockReturnValue(new Date("2026-03-09T04:00:01.000Z")),
+      captureMessage: jest.fn(),
+      captureException: jest.fn(),
+      logger,
+      fetchAudienceUserIds: async () => ["user-fresh"],
+      fetchUserFreshness: async () =>
+        buildFreshnessInput({
+          accounts: [new Date("2026-03-08T10:00:00.000Z")],
+          creditCards: [],
+        }),
+      resolveDeliveryMode: () => "simulated",
+      createDeliverySender: () =>
+        ({
+          send: jest.fn(),
+        }) as unknown as NotificationDeliverySenderPort,
+      createRuntimeDeps: createRuntimeDeps as never,
+      runWeeklyDigestForUser: runWeeklyDigestMock,
+    });
+
+    expect(runWeeklyDigestMock).toHaveBeenCalledTimes(1);
+    expect(createRuntimeDeps).toHaveBeenCalledTimes(1);
+    expect(summary.skipped).toBe(1);
+    expect(summary.failed).toBe(0);
+  });
+
+  it("skips stale users before runtime execution", async () => {
+    const logger = createSilentLogger();
+    const runWeeklyDigestMock = jest.fn();
+    const createRuntimeDeps = jest.fn(() => ({}));
+
+    const summary = await runWeeklyDigestScheduler({
+      now: jest
+        .fn<Date, []>()
+        .mockReturnValueOnce(new Date("2026-03-09T04:00:00.000Z"))
+        .mockReturnValue(new Date("2026-03-09T04:00:01.000Z")),
+      captureMessage: jest.fn(),
+      captureException: jest.fn(),
+      logger,
+      fetchAudienceUserIds: async () => ["user-stale"],
+      fetchUserFreshness: async () =>
+        buildFreshnessInput({
+          accounts: [new Date("2026-03-01T10:00:00.000Z")],
+          creditCards: [],
+        }),
+      resolveDeliveryMode: () => "simulated",
+      createDeliverySender: () =>
+        ({
+          send: jest.fn(),
+        }) as unknown as NotificationDeliverySenderPort,
+      createRuntimeDeps: createRuntimeDeps as never,
+      runWeeklyDigestForUser: runWeeklyDigestMock,
+    });
+
+    expect(runWeeklyDigestMock).not.toHaveBeenCalled();
+    expect(createRuntimeDeps).not.toHaveBeenCalled();
+    expect(summary.processed).toBe(1);
+    expect(summary.skipped).toBe(1);
+    expect(summary.failed).toBe(0);
+
+    const staleSkipCall = logger.info.mock.calls.find(
+      call => call[0] === "[weekly-digest-scheduler] user_attempt_outcome"
+    );
+
+    expect(staleSkipCall?.[1]).toEqual(
+      expect.objectContaining({
+        outcome: "skipped",
+        skipReason: "open_finance_data_stale",
+      })
+    );
+  });
+
+  it("retries freshness lookups before running the runtime", async () => {
+    const logger = createSilentLogger();
+    const captureException = jest.fn();
+    const runWeeklyDigestMock = jest.fn(
+      async (
+        input: NotificationRunInput
+      ): Promise<NotificationsEngineRunResult> =>
+        buildEngineResult(input, "skipped")
+    );
+    const createRuntimeDeps = jest.fn(() => ({}));
+    const freshnessError = Object.assign(new Error("lookup failed"), {
+      name: "WeeklyDigestFreshnessLookupError",
+    });
+    const fetchUserFreshness = jest
+      .fn()
+      .mockRejectedValueOnce(freshnessError)
+      .mockRejectedValueOnce(freshnessError)
+      .mockResolvedValue(
+        buildFreshnessInput({
+          accounts: [new Date("2026-03-08T10:00:00.000Z")],
+          creditCards: [],
+        })
+      );
+
+    const summary = await runWeeklyDigestScheduler({
+      now: jest
+        .fn<Date, []>()
+        .mockReturnValueOnce(new Date("2026-03-09T04:00:00.000Z"))
+        .mockReturnValue(new Date("2026-03-09T04:00:01.000Z")),
+      maxAttempts: 3,
+      captureMessage: jest.fn(),
+      captureException,
+      logger,
+      fetchAudienceUserIds: async () => ["user-failure"],
+      fetchUserFreshness,
+      resolveDeliveryMode: () => "simulated",
+      createDeliverySender: () =>
+        ({
+          send: jest.fn(),
+        }) as unknown as NotificationDeliverySenderPort,
+      createRuntimeDeps: createRuntimeDeps as never,
+      runWeeklyDigestForUser: runWeeklyDigestMock,
+    });
+
+    expect(fetchUserFreshness).toHaveBeenCalledTimes(3);
+    expect(runWeeklyDigestMock).toHaveBeenCalledTimes(1);
+    expect(createRuntimeDeps).toHaveBeenCalledTimes(1);
+    expect(summary.processed).toBe(1);
+    expect(summary.failed).toBe(0);
+    expect(summary.skipped).toBe(1);
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it("captures freshness lookup failures once after exhausting retries", async () => {
+    const logger = createSilentLogger();
+    const captureException = jest.fn();
+    const runWeeklyDigestMock = jest.fn();
+    const createRuntimeDeps = jest.fn(() => ({}));
+    const freshnessError = Object.assign(new Error("lookup failed"), {
+      name: "WeeklyDigestFreshnessLookupError",
+    });
+    const fetchUserFreshness = jest
+      .fn()
+      .mockRejectedValueOnce(freshnessError)
+      .mockRejectedValueOnce(freshnessError)
+      .mockRejectedValueOnce(freshnessError);
+
+    const summary = await runWeeklyDigestScheduler({
+      now: jest
+        .fn<Date, []>()
+        .mockReturnValueOnce(new Date("2026-03-09T04:00:00.000Z"))
+        .mockReturnValue(new Date("2026-03-09T04:00:01.000Z")),
+      maxAttempts: 3,
+      captureMessage: jest.fn(),
+      captureException,
+      logger,
+      fetchAudienceUserIds: async () => ["user-failure"],
+      fetchUserFreshness,
+      resolveDeliveryMode: () => "simulated",
+      createDeliverySender: () =>
+        ({
+          send: jest.fn(),
+        }) as unknown as NotificationDeliverySenderPort,
+      createRuntimeDeps: createRuntimeDeps as never,
+      runWeeklyDigestForUser: runWeeklyDigestMock,
+    });
+
+    expect(fetchUserFreshness).toHaveBeenCalledTimes(3);
+    expect(runWeeklyDigestMock).not.toHaveBeenCalled();
+    expect(createRuntimeDeps).not.toHaveBeenCalled();
+    expect(summary.processed).toBe(1);
+    expect(summary.failed).toBe(1);
+    expect(summary.skipped).toBe(0);
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException).toHaveBeenCalledWith(
+      freshnessError,
+      expect.objectContaining({
+        level: "warning",
+        tags: expect.objectContaining({
+          stage: "user_terminal_failure",
+        }),
+      })
+    );
   });
 
   it("retries each user up to 2 extra attempts", async () => {
