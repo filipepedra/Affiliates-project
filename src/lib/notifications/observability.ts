@@ -68,10 +68,6 @@ export function hashNotificationRef(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 16);
 }
 
-export function hashNotificationUserRef(value: string): string {
-  return hashNotificationRef(value);
-}
-
 export function getObservabilityErrorClass(error: unknown): string {
   if (error instanceof Error) {
     return error.name || "Error";

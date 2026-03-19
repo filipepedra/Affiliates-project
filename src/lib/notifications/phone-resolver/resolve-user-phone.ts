@@ -1,4 +1,4 @@
-import { hashNotificationUserRef } from "../observability";
+import { hashNotificationRef } from "../observability";
 import type {
   ResolveUserPhoneInput,
   ResolveUserPhoneOptionalDeps,
@@ -23,7 +23,7 @@ function getConsentState(
 
 function logResolution(result: ResolveUserPhoneOutput, userId: string) {
   console.info("PHONE_RESOLUTION_RESULT", {
-    userRef: hashNotificationUserRef(userId),
+    userRef: hashNotificationRef(userId),
     status: result.status,
     source: result.source,
     reasonCodes: result.reasons,

@@ -67,7 +67,7 @@ type PersistenceEntityType = "run" | "delivery";
 class PersistenceError extends Error {
   readonly stage: string;
   readonly entityType: PersistenceEntityType;
-  readonly entityId?: string;
+  readonly entityRef?: string;
 
   constructor(params: {
     stage: string;
@@ -75,18 +75,15 @@ class PersistenceError extends Error {
     entityId?: string;
     cause: unknown;
   }) {
-    super(
-      `Persistence failed during ${params.stage} for ${params.entityType}${
-        params.entityId ? ` ${params.entityId}` : ""
-      }`,
-      {
-        cause: params.cause,
-      }
-    );
+    super(`Persistence failed during ${params.stage} for ${params.entityType}`, {
+      cause: params.cause,
+    });
     this.name = "PersistenceError";
     this.stage = params.stage;
     this.entityType = params.entityType;
-    this.entityId = params.entityId;
+    this.entityRef = params.entityId
+      ? hashNotificationRef(params.entityId)
+      : undefined;
   }
 }
 
@@ -247,6 +244,8 @@ function logEvent(
   input: NotificationRunInput,
   event: Record<string, unknown>
 ): void {
+  // Defense-in-depth: raw identifiers must never flow through safeEvent.
+  // Use buildWeeklyDigestLogContext input fields to produce the sanitized *Ref keys.
   const safeEvent = { ...event };
   delete safeEvent.userId;
   delete safeEvent.clerkUserId;
