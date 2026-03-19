@@ -1,4 +1,5 @@
 import { NotificationContactSource, Prisma } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import type { ClerkPhoneSourcePort } from "@/lib/notifications/ports";
 import type { ResolveUserPhoneOutput } from "@/lib/notifications/phone-resolver";
@@ -19,12 +20,7 @@ export type WeeklyDigestSchedulerAudienceUser = {
   whatsappOptIn: boolean;
 };
 
-type WeeklyDigestSchedulerAudienceQueryClient = {
-  user: {
-    findMany: (...args: any[]) => Promise<WeeklyDigestSchedulerAudienceUser[]>;
-  };
-  $executeRaw: (...args: any[]) => Promise<unknown>;
-};
+type WeeklyDigestSchedulerAudienceQueryClient = PrismaClient;
 
 const WEEKLY_DIGEST_AUDIENCE_PAGE_SIZE = 500;
 
@@ -44,7 +40,9 @@ export type WeeklyDigestSchedulerAudiencePrefilterResult = {
 
 type WeeklyDigestAudienceLogger = Pick<Console, "info" | "warn" | "error">;
 
-function isPersistedPhonePresent(user: WeeklyDigestSchedulerAudienceUser): boolean {
+function isPersistedPhonePresent(
+  user: WeeklyDigestSchedulerAudienceUser
+): boolean {
   return typeof user.phone === "string" && user.phone.trim().length > 0;
 }
 
@@ -83,8 +81,8 @@ async function updatePersistedClerkPhone(params: {
   }
 
   const valueRows = Prisma.join(
-    params.updates.map(update =>
-      Prisma.sql`(${update.userId}, ${update.phoneE164})`
+    params.updates.map(
+      update => Prisma.sql`(${update.userId}, ${update.phoneE164})`
     )
   );
 
@@ -106,8 +104,9 @@ export async function fetchWeeklyDigestAudienceUsers(params: {
   const prismaClient = params.prismaClient;
   const users: WeeklyDigestSchedulerAudienceUser[] = [];
   let cursor: { id: string } | undefined;
+  let hasMore = true;
 
-  while (true) {
+  while (hasMore) {
     const page = await prismaClient.user.findMany({
       where: {
         OR: [{ phone: { not: null } }, { whatsappOptIn: true }],
@@ -129,7 +128,8 @@ export async function fetchWeeklyDigestAudienceUsers(params: {
     users.push(...page);
 
     if (page.length < WEEKLY_DIGEST_AUDIENCE_PAGE_SIZE) {
-      break;
+      hasMore = false;
+      continue;
     }
 
     cursor = { id: page[page.length - 1]!.id };
@@ -172,9 +172,10 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
             excludedByConsent: 1,
             excludedByContact: 0,
             materializedPhone: 0,
-            persistedPhoneUpdate: null as
-              | { userId: string; phoneE164: string }
-              | null,
+            persistedPhoneUpdate: null as {
+              userId: string;
+              phoneE164: string;
+            } | null,
           };
         }
 

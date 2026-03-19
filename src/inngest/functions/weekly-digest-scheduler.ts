@@ -701,7 +701,12 @@ const defaultSchedulerDeps: WeeklyDigestSchedulerDeps = {
   captureException: Sentry.captureException,
   fetchAudienceUsers: () =>
     fetchWeeklyDigestAudienceUsers({ prismaClient: prisma }),
-  prepareAudience: ({ audienceUsers, concurrencyLimit, captureException, logger }) =>
+  prepareAudience: ({
+    audienceUsers,
+    concurrencyLimit,
+    captureException,
+    logger,
+  }) =>
     prefilterWeeklyDigestSchedulerAudience({
       users: audienceUsers,
       clerkPhoneSource,
@@ -1066,12 +1071,9 @@ export async function runWeeklyDigestScheduler(
         prefilteredAudience.stats.audienceSizeBeforePrefilter,
       audienceSizeAfterPrefilter:
         prefilteredAudience.stats.audienceSizeAfterPrefilter,
-      materializedPhoneCount:
-        prefilteredAudience.stats.materializedPhoneCount,
-      excludedByConsentCount:
-        prefilteredAudience.stats.excludedByConsentCount,
-      excludedByContactCount:
-        prefilteredAudience.stats.excludedByContactCount,
+      materializedPhoneCount: prefilteredAudience.stats.materializedPhoneCount,
+      excludedByConsentCount: prefilteredAudience.stats.excludedByConsentCount,
+      excludedByContactCount: prefilteredAudience.stats.excludedByContactCount,
     });
 
     const deliverySender = deps.createDeliverySender(mode);

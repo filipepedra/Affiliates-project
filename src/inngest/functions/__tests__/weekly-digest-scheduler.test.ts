@@ -196,7 +196,9 @@ function createPrefilteredAudienceResult(
   };
 }
 
-function passthroughPrepareAudience(params: any): Promise<WeeklyDigestSchedulerAudiencePrefilterResult> {
+function passthroughPrepareAudience(params: {
+  audienceUsers: WeeklyDigestSchedulerAudienceUser[];
+}): Promise<WeeklyDigestSchedulerAudiencePrefilterResult> {
   return Promise.resolve(createPrefilteredAudienceResult(params.audienceUsers));
 }
 

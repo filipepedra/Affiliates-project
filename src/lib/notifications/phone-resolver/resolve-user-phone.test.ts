@@ -218,7 +218,9 @@ describe("resolve-user-phone", () => {
   });
 
   it("logs hashed user refs instead of raw user ids", async () => {
-    const consoleInfo = jest.spyOn(console, "info").mockImplementation(() => {});
+    const consoleInfo = jest
+      .spyOn(console, "info")
+      .mockImplementation(() => {});
 
     await resolveUserPhone(
       createInput({ fallbackUserPhone: "fallback-valid", whatsappOptIn: true }),
