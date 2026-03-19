@@ -1,4 +1,5 @@
 import { clerkPhoneSource } from "@/lib/notifications/adapters/clerk/clerk-phone-source";
+import { hashNotificationRef } from "@/lib/notifications/observability";
 import { clerkClient } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
 
@@ -15,8 +16,15 @@ jest.mock("@sentry/nextjs", () => ({
 }));
 
 describe("clerk-phone-source", () => {
+  let warnSpy: jest.SpyInstance;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    warnSpy = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    warnSpy.mockRestore();
   });
 
   it("returns empty candidates without calling Clerk when clerkUserId is null", async () => {
@@ -111,9 +119,6 @@ describe("clerk-phone-source", () => {
     (clerkClient.users.getUser as jest.Mock).mockRejectedValue(
       new Error("Clerk timeout")
     );
-    const consoleWarn = jest
-      .spyOn(console, "warn")
-      .mockImplementation(() => {});
 
     const result = await clerkPhoneSource.getPhoneCandidates({
       clerkUserId: "clerk_4",
@@ -125,21 +130,22 @@ describe("clerk-phone-source", () => {
       expect.any(Error),
       expect.objectContaining({
         extra: expect.objectContaining({
-          clerkUserIdHash: expect.any(String),
+          clerkUserRef: expect.any(String),
         }),
       })
     );
     expect(
       (Sentry.captureException as jest.Mock).mock.calls[0][1]?.extra
-        ?.clerkUserIdHash
-    ).not.toBe("clerk_4");
-    expect(consoleWarn).toHaveBeenCalledWith(
-      "CLERK_READ_FAILED_FALLBACK_USED",
-      {
-        clerkUserIdHash: expect.any(String),
-      }
-    );
-
-    consoleWarn.mockRestore();
+        ?.clerkUserRef
+    ).toBe(hashNotificationRef("clerk_4"));
+    expect(warnSpy).toHaveBeenCalledWith("CLERK_READ_FAILED_FALLBACK_USED", {
+      clerkUserRef: hashNotificationRef("clerk_4"),
+    });
+    expect(
+      (warnSpy.mock.calls[0]?.[1] as Record<string, unknown>) ?? {}
+    ).not.toHaveProperty("userId");
+    expect(
+      (warnSpy.mock.calls[0]?.[1] as Record<string, unknown>) ?? {}
+    ).not.toHaveProperty("clerkUserId");
   });
 });

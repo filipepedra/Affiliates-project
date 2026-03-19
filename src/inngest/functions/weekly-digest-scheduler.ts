@@ -22,7 +22,7 @@ import {
   buildWeeklyDigestLogContext,
   buildWeeklyDigestSentryTags,
   getObservabilityErrorClass,
-  hashNotificationUserRef,
+  hashNotificationRef,
   WEEKLY_DIGEST_ANALYTICS_EVENTS,
   WEEKLY_DIGEST_COMPONENT,
   WEEKLY_DIGEST_STAGE,
@@ -235,7 +235,7 @@ function sanitizeRuntimeCaptureContext(
   return {
     ...safeContext,
     ...(typeof rawUserId === "string"
-      ? { userRef: hashNotificationUserRef(rawUserId) }
+      ? { userRef: hashNotificationRef(rawUserId) }
       : {}),
   };
 }
@@ -252,7 +252,7 @@ function sanitizeRuntimeLogEvent(event: unknown): Record<string, unknown> {
   return {
     ...safeEvent,
     ...(typeof rawUserId === "string"
-      ? { userRef: hashNotificationUserRef(rawUserId) }
+      ? { userRef: hashNotificationRef(rawUserId) }
       : {}),
   };
 }
@@ -745,7 +745,7 @@ async function runSingleUserWithRetries(params: {
   captureException: typeof Sentry.captureException;
   logger: WeeklyDigestBatchLogger;
 }): Promise<UserAttemptResult> {
-  const userRef = hashNotificationUserRef(params.userId);
+  const userRef = hashNotificationRef(params.userId);
 
   params.logger.info("[weekly-digest-scheduler] user_started", {
     ...buildWeeklyDigestLogContext({

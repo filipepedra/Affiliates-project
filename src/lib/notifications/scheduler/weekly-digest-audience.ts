@@ -6,7 +6,7 @@ import type { ResolveUserPhoneOutput } from "@/lib/notifications/phone-resolver"
 import { chunkItems } from "./chunk-items";
 import {
   buildWeeklyDigestSentryTags,
-  hashNotificationUserRef,
+  hashNotificationRef,
   WEEKLY_DIGEST_COMPONENT,
   WEEKLY_DIGEST_STAGE,
 } from "../observability";
@@ -259,7 +259,7 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
               stage: WEEKLY_DIGEST_STAGE.materializePhone,
             }),
             extra: {
-              userRef: hashNotificationUserRef(user.id),
+              userRef: hashNotificationRef(user.id),
             },
           });
           params.logger.warn(
@@ -268,7 +268,7 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
               component: WEEKLY_DIGEST_COMPONENT.scheduler,
               notificationKind: "weekly_digest",
               stage: WEEKLY_DIGEST_STAGE.materializePhone,
-              userRef: hashNotificationUserRef(user.id),
+              userRef: hashNotificationRef(user.id),
             }
           );
           return {

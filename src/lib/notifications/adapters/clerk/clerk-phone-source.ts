@@ -1,4 +1,3 @@
-import { createHash } from "crypto";
 import type { User } from "@clerk/backend";
 import * as Sentry from "@sentry/nextjs";
 import { clerkClient } from "@clerk/nextjs/server";
@@ -6,13 +5,10 @@ import type {
   ClerkPhoneCandidatesResult,
   ClerkPhoneSourcePort,
 } from "@/lib/notifications/ports";
+import { hashNotificationRef } from "@/lib/notifications/observability";
 
 function asStringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value : null;
-}
-
-function hashUserIdentifier(value: string): string {
-  return createHash("sha256").update(value).digest("hex").slice(0, 16);
 }
 
 function pushCandidate(
@@ -73,7 +69,7 @@ export const clerkPhoneSource: ClerkPhoneSourcePort = {
 
       return { status: "success", candidates };
     } catch (error) {
-      const clerkUserIdHash = hashUserIdentifier(clerkUserId);
+      const clerkUserRef = hashNotificationRef(clerkUserId);
 
       Sentry.captureException(error, {
         tags: {
@@ -82,12 +78,12 @@ export const clerkPhoneSource: ClerkPhoneSourcePort = {
           adapter: "clerk_phone_source",
         },
         extra: {
-          clerkUserIdHash,
+          clerkUserRef,
         },
       });
 
       console.warn("CLERK_READ_FAILED_FALLBACK_USED", {
-        clerkUserIdHash,
+        clerkUserRef,
       });
 
       return {
