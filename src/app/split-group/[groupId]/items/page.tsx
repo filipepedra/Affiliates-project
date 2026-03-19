@@ -258,7 +258,8 @@ function GroupExpensesPage() {
     error: groupError,
     refetch: refetchGroup,
   } = useGroup(groupId);
-  const { isLoading: isLoadingCurrentUser } = useCurrentUser();
+  const { user: currentUser, isLoading: isLoadingCurrentUser } =
+    useCurrentUser();
   const {
     splits: groupSplits,
     isLoading: isLoadingGroupSplits,
@@ -1412,7 +1413,7 @@ function GroupExpensesPage() {
                           type="button"
                           onClick={() =>
                             setNextOwnerUserId(current =>
-                              current === member.userId ? undefined : member.userId
+                              current === member.userId ? null : member.userId
                             )
                           }
                           className={cn(

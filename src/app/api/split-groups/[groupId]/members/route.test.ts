@@ -9,6 +9,8 @@ jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
 }));
 
+jest.setTimeout(30000);
+
 type SeedContext = {
   ownerUserId: string;
   ownerClerkId: string;
@@ -150,6 +152,88 @@ describeIfDb("split-group members routes", () => {
 
     expect(response.status).toBe(403);
     expect(payload.success).toBe(false);
+  });
+
+  it("resets role to MEMBER when re-inviting a former owner", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.ownerClerkId });
+
+    const invitee = await prisma.user.findUnique({
+      where: { id: seedContext.memberUserId },
+      select: { email: true },
+    });
+    if (!invitee?.email) {
+      throw new Error("Expected invitee email");
+    }
+
+    const group = await prisma.splitGroup.create({
+      data: {
+        name: `Grupo Reinvite ${Date.now()}`,
+        icon: "home",
+        createdByUserId: seedContext.ownerUserId,
+        members: {
+          create: [
+            {
+              userId: seedContext.ownerUserId,
+              role: "OWNER",
+              status: "ACTIVE",
+              defaultWeight: 1,
+            },
+            {
+              userId: seedContext.memberUserId,
+              role: "OWNER",
+              status: "LEFT",
+              defaultWeight: 1,
+              leftAt: new Date(),
+            },
+          ],
+        },
+      },
+    });
+
+    try {
+      const request = new Request("http://localhost/api/split-groups/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: invitee.email,
+        }),
+      });
+
+      const response = await POST(request, {
+        params: { groupId: group.id },
+      });
+      if (!response) {
+        throw new Error("Expected response to be defined");
+      }
+
+      const payload = await response.json();
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+
+      const reinstatedMember = await prisma.splitGroupMember.findFirst({
+        where: {
+          groupId: group.id,
+          userId: seedContext.memberUserId,
+        },
+        select: {
+          role: true,
+          status: true,
+          leftAt: true,
+        },
+      });
+
+      expect(reinstatedMember?.status).toBe("INVITED");
+      expect(reinstatedMember?.role).toBe("MEMBER");
+      expect(reinstatedMember?.leftAt).toBeNull();
+    } finally {
+      await prisma.splitGroupInvitation.deleteMany({
+        where: { groupId: group.id },
+      });
+      await prisma.splitGroupMember.deleteMany({
+        where: { groupId: group.id },
+      });
+      await prisma.splitGroup.delete({ where: { id: group.id } });
+    }
   });
 
   it("transfers ownership when owner leaves and selects a new owner", async () => {

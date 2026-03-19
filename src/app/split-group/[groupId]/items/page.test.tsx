@@ -7,6 +7,7 @@ const createSplitMock = jest.fn().mockResolvedValue({});
 const leaveGroupMock = jest.fn().mockResolvedValue({});
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
+const toastMock = jest.fn();
 let mockSplits: Array<Record<string, unknown>> = [];
 let mockCurrentUser: { id: string } | null = { id: "user-1" };
 let mockIsLoadingCurrentUser = false;
@@ -118,7 +119,7 @@ jest.mock("@/hooks/use-leave-group", () => ({
 }));
 
 jest.mock("@/hooks/use-toast", () => ({
-  useToast: () => ({ toast: jest.fn() }),
+  useToast: () => ({ toast: toastMock }),
 }));
 
 jest.mock("@/lib/analytics", () => ({
@@ -195,6 +196,7 @@ describe("GroupExpensesPage drawer flow", () => {
     pushMock.mockClear();
     replaceMock.mockClear();
     leaveGroupMock.mockClear();
+    toastMock.mockClear();
     mockSplits = [];
     mockCurrentUser = { id: "user-1" };
     mockIsLoadingCurrentUser = false;
@@ -379,6 +381,37 @@ describe("GroupExpensesPage drawer flow", () => {
       })
     );
     expect(replaceMock).toHaveBeenCalledWith("/split-group?leaveSuccess=1");
+  });
+
+  it("shows an error toast and keeps the user on page when leave fails", async () => {
+    leaveGroupMock.mockRejectedValueOnce(new Error("Falha na saída"));
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
+    fireEvent.click(screen.getByText("Sair do grupo"));
+    fireEvent.click(screen.getByText("Sair"));
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(leaveGroupMock).toHaveBeenCalledWith({
+        groupId: "group-1",
+        userId: "user-1",
+        nextOwnerUserId: "user-2",
+      })
+    );
+
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Não foi possível sair do grupo",
+          description: "Falha na saída",
+          variant: "destructive",
+        })
+      )
+    );
+    expect(replaceMock).not.toHaveBeenCalledWith("/split-group?leaveSuccess=1");
   });
 
   it("opens the drawer and submits selected transactions", async () => {

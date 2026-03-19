@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import GroupsPage from "./page";
 import type React from "react";
 
@@ -119,5 +119,15 @@ describe("GroupsPage leave success drawer", () => {
     expect(
       screen.getAllByText("Você saiu do grupo com sucesso.")
     ).toHaveLength(2);
+  });
+
+  it("navigates back to /split-group when success drawer is closed", () => {
+    mockSearchParams = new URLSearchParams("leaveSuccess=1");
+
+    render(<GroupsPage />);
+
+    fireEvent.click(screen.getByTestId("drawer"));
+
+    expect(replaceMock).toHaveBeenCalledWith("/split-group");
   });
 });
