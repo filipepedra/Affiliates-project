@@ -70,20 +70,29 @@ type WeeklyDigestFreshnessPrismaClient = {
 };
 
 class WeeklyDigestFreshnessLookupError extends Error {
-  constructor(message: string) {
+  public override cause?: unknown;
+
+  constructor(message: string, cause?: unknown) {
     super(message);
     this.name = "WeeklyDigestFreshnessLookupError";
+    this.cause = cause;
   }
 }
 
-function toWeeklyDigestFreshnessLookupError(error: unknown): Error {
-  if (error instanceof Error) {
-    error.name = "WeeklyDigestFreshnessLookupError";
+function toWeeklyDigestFreshnessLookupError(
+  error: unknown
+): WeeklyDigestFreshnessLookupError {
+  if (error instanceof WeeklyDigestFreshnessLookupError) {
     return error;
   }
 
+  if (error instanceof Error) {
+    return new WeeklyDigestFreshnessLookupError(error.message, error);
+  }
+
   return new WeeklyDigestFreshnessLookupError(
-    "Failed to lookup weekly digest freshness."
+    "Failed to lookup weekly digest freshness.",
+    error
   );
 }
 
@@ -91,6 +100,23 @@ type UserAttemptResult =
   | {
       status: "succeeded";
       outcome: NotificationRuntimeOutcome;
+      attempts: number;
+    }
+  | {
+      status: "failed";
+      attempts: number;
+      errorClass: string;
+      error: unknown;
+    };
+
+type FreshnessLookupResult =
+  | {
+      status: "fresh";
+      freshness: WeeklyDigestFreshnessInput;
+      attempts: number;
+    }
+  | {
+      status: "stale";
       attempts: number;
     }
   | {
@@ -300,7 +326,7 @@ async function fetchWeeklyDigestUserFreshness(params: {
     prisma) as WeeklyDigestFreshnessPrismaClient;
 
   try {
-    const user = (await prismaClient.user.findUnique({
+    const user = await prismaClient.user.findUnique({
       where: {
         id: params.userId,
       },
@@ -316,10 +342,7 @@ async function fetchWeeklyDigestUserFreshness(params: {
           },
         },
       },
-    })) as {
-      accounts: Array<{ lastTransactionSync: Date | null }>;
-      creditCards: Array<{ lastTransactionSync: Date | null }>;
-    } | null;
+    });
 
     if (!user) {
       throw new WeeklyDigestFreshnessLookupError(
@@ -334,6 +357,91 @@ async function fetchWeeklyDigestUserFreshness(params: {
   } catch (error) {
     throw toWeeklyDigestFreshnessLookupError(error);
   }
+}
+
+async function resolveFreshnessForWeeklyDigestUser(params: {
+  userId: string;
+  period: WeeklyDigestBatchPeriod;
+  mode: WeeklyDigestDeliveryMode;
+  freshnessReferenceAt: Date;
+  maxAttempts: number;
+  fetchUserFreshness: WeeklyDigestSchedulerDeps["fetchUserFreshness"];
+  logger: WeeklyDigestBatchLogger;
+}): Promise<FreshnessLookupResult> {
+  for (let attempt = 1; attempt <= params.maxAttempts; attempt += 1) {
+    try {
+      const freshnessInput = await params.fetchUserFreshness(params.userId);
+      const freshness = evaluateWeeklyDigestFreshness({
+        ...freshnessInput,
+        now: params.freshnessReferenceAt,
+      });
+
+      if (freshness.status === "stale") {
+        params.logger.info("[weekly-digest-scheduler] user_attempt_outcome", {
+          ...buildWeeklyDigestLogContext({
+            component: WEEKLY_DIGEST_COMPONENT.scheduler,
+            trigger: "scheduled",
+            stage: WEEKLY_DIGEST_STAGE.userAttemptOutcome,
+            periodKey: params.period.periodKey,
+            mode: params.mode,
+            userId: params.userId,
+            outcome: "skipped",
+            skipReason: "open_finance_data_stale",
+          }),
+          attempt,
+          freshnessDays: freshness.freshnessDays,
+          latestTransactionSyncAt:
+            freshness.latestTransactionSyncAt?.toISOString() ?? null,
+        });
+
+        return {
+          status: "stale",
+          attempts: attempt,
+        };
+      }
+
+      return {
+        status: "fresh",
+        freshness: freshnessInput,
+        attempts: attempt,
+      };
+    } catch (error) {
+      const errorClass = classifyUserError(error);
+      const canRetry = isRetryableUserError(error) && attempt < params.maxAttempts;
+
+      params.logger.warn("[weekly-digest-scheduler] user_attempt_failed", {
+        ...buildWeeklyDigestLogContext({
+          component: WEEKLY_DIGEST_COMPONENT.scheduler,
+          trigger: "scheduled",
+          stage: WEEKLY_DIGEST_STAGE.userAttemptFailed,
+          periodKey: params.period.periodKey,
+          mode: params.mode,
+          userId: params.userId,
+          outcome: "failed",
+          errorClass,
+        }),
+        attempt,
+        maxAttempts: params.maxAttempts,
+        retrying: canRetry,
+      });
+
+      if (!canRetry) {
+        return {
+          status: "failed",
+          attempts: attempt,
+          errorClass,
+          error,
+        };
+      }
+    }
+  }
+
+  return {
+    status: "failed",
+    attempts: params.maxAttempts,
+    errorClass: "max_attempts_exhausted",
+    error: new Error("Max attempts exhausted."),
+  };
 }
 
 export function computeLastClosedWeeklyDigestPeriod(
@@ -665,6 +773,71 @@ async function runSingleUserWithRetries(params: {
     }),
   });
 
+  const freshnessResult = await resolveFreshnessForWeeklyDigestUser({
+    userId: params.userId,
+    period: params.period,
+    mode: params.mode,
+    freshnessReferenceAt: params.freshnessReferenceAt,
+    maxAttempts: params.maxAttempts,
+    fetchUserFreshness: params.fetchUserFreshness,
+    logger: params.logger,
+  });
+
+  if (freshnessResult.status === "stale") {
+    return {
+      status: "succeeded",
+      outcome: "skipped",
+      attempts: freshnessResult.attempts,
+    };
+  }
+
+  if (freshnessResult.status === "failed") {
+    params.logger.error("[weekly-digest-scheduler] user_terminal_failure", {
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.scheduler,
+        trigger: "scheduled",
+        stage: WEEKLY_DIGEST_STAGE.userTerminalFailure,
+        periodKey: params.period.periodKey,
+        mode: params.mode,
+        userId: params.userId,
+        outcome: "failed",
+        errorClass: freshnessResult.errorClass,
+      }),
+      attempts: freshnessResult.attempts,
+      maxAttempts: params.maxAttempts,
+    });
+
+    params.captureException(freshnessResult.error, {
+      level: "warning",
+      tags: {
+        ...buildWeeklyDigestSentryTags({
+          component: WEEKLY_DIGEST_COMPONENT.scheduler,
+          stage: WEEKLY_DIGEST_STAGE.userTerminalFailure,
+          deliveryMode: params.mode,
+        }),
+        error_class: freshnessResult.errorClass,
+      },
+      extra: {
+        userRef,
+        periodKey: params.period.periodKey,
+        attempt: freshnessResult.attempts,
+        maxAttempts: params.maxAttempts,
+      },
+    });
+
+    return {
+      status: "failed",
+      attempts: freshnessResult.attempts,
+      errorClass: freshnessResult.errorClass,
+      error: freshnessResult.error,
+    };
+  }
+
+  const runtimeDeps = params.createRuntimeDeps({
+    period: params.period,
+    deliverySender: params.deliverySender,
+  });
+
   for (let attempt = 1; attempt <= params.maxAttempts; attempt += 1) {
     const runtimeInput = buildWeeklyDigestRuntimeInput({
       userId: params.userId,
@@ -687,41 +860,6 @@ async function runSingleUserWithRetries(params: {
     });
 
     try {
-      const freshness = evaluateWeeklyDigestFreshness({
-        ...(await params.fetchUserFreshness(params.userId)),
-        now: params.freshnessReferenceAt,
-      });
-
-      if (freshness.status === "stale") {
-        params.logger.info("[weekly-digest-scheduler] user_attempt_outcome", {
-          ...buildWeeklyDigestLogContext({
-            component: WEEKLY_DIGEST_COMPONENT.scheduler,
-            trigger: "scheduled",
-            stage: WEEKLY_DIGEST_STAGE.userAttemptOutcome,
-            periodKey: params.period.periodKey,
-            mode: params.mode,
-            userId: params.userId,
-            outcome: "skipped",
-            skipReason: "open_finance_data_stale",
-          }),
-          attempt,
-          freshnessDays: freshness.freshnessDays,
-          latestTransactionSyncAt:
-            freshness.latestTransactionSyncAt?.toISOString() ?? null,
-        });
-
-        return {
-          status: "succeeded",
-          outcome: "skipped",
-          attempts: attempt,
-        };
-      }
-
-      const runtimeDeps = params.createRuntimeDeps({
-        period: params.period,
-        deliverySender: params.deliverySender,
-      });
-
       const result = await params.runWeeklyDigestForUserImpl(
         runtimeInput,
         runtimeDeps
@@ -749,7 +887,6 @@ async function runSingleUserWithRetries(params: {
       const errorClass = classifyUserError(error);
       const canRetry =
         isRetryableUserError(error) && attempt < params.maxAttempts;
-      const isFreshnessLookupFailure = errorClass === "freshness_lookup_failed";
 
       params.logger.warn("[weekly-digest-scheduler] user_attempt_failed", {
         ...buildWeeklyDigestLogContext({
@@ -767,26 +904,6 @@ async function runSingleUserWithRetries(params: {
         retrying: canRetry,
       });
 
-      if (isFreshnessLookupFailure) {
-        params.captureException(error, {
-          level: "warning",
-          tags: {
-            ...buildWeeklyDigestSentryTags({
-              component: WEEKLY_DIGEST_COMPONENT.scheduler,
-              stage: WEEKLY_DIGEST_STAGE.userAttemptFailed,
-              deliveryMode: params.mode,
-            }),
-            error_class: errorClass,
-          },
-          extra: {
-            userRef,
-            periodKey: params.period.periodKey,
-            attempt,
-            maxAttempts: params.maxAttempts,
-          },
-        });
-      }
-
       if (!canRetry) {
         params.logger.error("[weekly-digest-scheduler] user_terminal_failure", {
           ...buildWeeklyDigestLogContext({
@@ -803,25 +920,23 @@ async function runSingleUserWithRetries(params: {
           maxAttempts: params.maxAttempts,
         });
 
-        if (!isFreshnessLookupFailure) {
-          params.captureException(error, {
-            level: "warning",
-            tags: {
-              ...buildWeeklyDigestSentryTags({
-                component: WEEKLY_DIGEST_COMPONENT.scheduler,
-                stage: WEEKLY_DIGEST_STAGE.userTerminalFailure,
-                deliveryMode: params.mode,
-              }),
-              error_class: errorClass,
-            },
-            extra: {
-              userRef,
-              periodKey: params.period.periodKey,
-              attempt,
-              maxAttempts: params.maxAttempts,
-            },
-          });
-        }
+        params.captureException(error, {
+          level: "warning",
+          tags: {
+            ...buildWeeklyDigestSentryTags({
+              component: WEEKLY_DIGEST_COMPONENT.scheduler,
+              stage: WEEKLY_DIGEST_STAGE.userTerminalFailure,
+              deliveryMode: params.mode,
+            }),
+            error_class: errorClass,
+          },
+          extra: {
+            userRef,
+            periodKey: params.period.periodKey,
+            attempt,
+            maxAttempts: params.maxAttempts,
+          },
+        });
 
         return {
           status: "failed",

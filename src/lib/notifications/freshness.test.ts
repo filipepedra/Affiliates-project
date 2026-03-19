@@ -40,6 +40,26 @@ describe("evaluateWeeklyDigestFreshness", () => {
     );
   });
 
+  it("is stale when accounts exist but every sync timestamp is null", () => {
+    const result = evaluateWeeklyDigestFreshness({
+      accounts: [
+        {
+          lastTransactionSync: null,
+        },
+      ],
+      creditCards: [],
+      now: new Date("2026-03-09T12:00:00.000Z"),
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: "stale",
+        latestTransactionSyncAt: null,
+        freshnessDays: WEEKLY_DIGEST_FRESHNESS_DAYS,
+      })
+    );
+  });
+
   it("is stale when all transaction sync timestamps are older than the threshold", () => {
     const result = evaluateWeeklyDigestFreshness({
       accounts: [
@@ -58,6 +78,25 @@ describe("evaluateWeeklyDigestFreshness", () => {
     expect(result.status).toBe("stale");
     expect(result.latestTransactionSyncAt).toEqual(
       new Date("2026-03-02T12:00:00.000Z")
+    );
+  });
+
+  it("is stale at the exact six day cutoff", () => {
+    const result = evaluateWeeklyDigestFreshness({
+      accounts: [
+        {
+          lastTransactionSync: new Date("2026-03-03T00:00:00.000Z"),
+        },
+      ],
+      creditCards: [],
+      now: new Date("2026-03-09T12:00:00.000Z"),
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: "stale",
+        latestTransactionSyncAt: new Date("2026-03-03T00:00:00.000Z"),
+      })
     );
   });
 

@@ -278,6 +278,7 @@ describe("weekly-digest-scheduler", () => {
       ): Promise<NotificationsEngineRunResult> =>
         buildEngineResult(input, "skipped")
     );
+    const createRuntimeDeps = jest.fn(() => ({}));
 
     const summary = await runWeeklyDigestScheduler({
       now: jest
@@ -298,11 +299,12 @@ describe("weekly-digest-scheduler", () => {
         ({
           send: jest.fn(),
         }) as unknown as NotificationDeliverySenderPort,
-      createRuntimeDeps: () => ({}) as never,
+      createRuntimeDeps: createRuntimeDeps as never,
       runWeeklyDigestForUser: runWeeklyDigestMock,
     });
 
     expect(runWeeklyDigestMock).toHaveBeenCalledTimes(1);
+    expect(createRuntimeDeps).toHaveBeenCalledTimes(1);
     expect(summary.skipped).toBe(1);
     expect(summary.failed).toBe(0);
   });
@@ -310,6 +312,7 @@ describe("weekly-digest-scheduler", () => {
   it("skips stale users before runtime execution", async () => {
     const logger = createSilentLogger();
     const runWeeklyDigestMock = jest.fn();
+    const createRuntimeDeps = jest.fn(() => ({}));
 
     const summary = await runWeeklyDigestScheduler({
       now: jest
@@ -330,11 +333,12 @@ describe("weekly-digest-scheduler", () => {
         ({
           send: jest.fn(),
         }) as unknown as NotificationDeliverySenderPort,
-      createRuntimeDeps: () => ({}) as never,
+      createRuntimeDeps: createRuntimeDeps as never,
       runWeeklyDigestForUser: runWeeklyDigestMock,
     });
 
     expect(runWeeklyDigestMock).not.toHaveBeenCalled();
+    expect(createRuntimeDeps).not.toHaveBeenCalled();
     expect(summary.processed).toBe(1);
     expect(summary.skipped).toBe(1);
     expect(summary.failed).toBe(0);
@@ -351,46 +355,106 @@ describe("weekly-digest-scheduler", () => {
     );
   });
 
-  it("marks freshness lookup failures as retryable user attempts", async () => {
+  it("retries freshness lookups before running the runtime", async () => {
     const logger = createSilentLogger();
     const captureException = jest.fn();
-    const runWeeklyDigestMock = jest.fn();
+    const runWeeklyDigestMock = jest.fn(
+      async (
+        input: NotificationRunInput
+      ): Promise<NotificationsEngineRunResult> =>
+        buildEngineResult(input, "skipped")
+    );
+    const createRuntimeDeps = jest.fn(() => ({}));
     const freshnessError = Object.assign(new Error("lookup failed"), {
       name: "WeeklyDigestFreshnessLookupError",
     });
+    const fetchUserFreshness = jest
+      .fn()
+      .mockRejectedValueOnce(freshnessError)
+      .mockRejectedValueOnce(freshnessError)
+      .mockResolvedValue(
+        buildFreshnessInput({
+          accounts: [new Date("2026-03-08T10:00:00.000Z")],
+          creditCards: [],
+        })
+      );
 
     const summary = await runWeeklyDigestScheduler({
       now: jest
         .fn<Date, []>()
         .mockReturnValueOnce(new Date("2026-03-09T04:00:00.000Z"))
         .mockReturnValue(new Date("2026-03-09T04:00:01.000Z")),
-      maxAttempts: 1,
+      maxAttempts: 3,
       captureMessage: jest.fn(),
       captureException,
       logger,
       fetchAudienceUserIds: async () => ["user-failure"],
-      fetchUserFreshness: async () => {
-        throw freshnessError;
-      },
+      fetchUserFreshness,
       resolveDeliveryMode: () => "simulated",
       createDeliverySender: () =>
         ({
           send: jest.fn(),
         }) as unknown as NotificationDeliverySenderPort,
-      createRuntimeDeps: () => ({}) as never,
+      createRuntimeDeps: createRuntimeDeps as never,
       runWeeklyDigestForUser: runWeeklyDigestMock,
     });
 
+    expect(fetchUserFreshness).toHaveBeenCalledTimes(3);
+    expect(runWeeklyDigestMock).toHaveBeenCalledTimes(1);
+    expect(createRuntimeDeps).toHaveBeenCalledTimes(1);
+    expect(summary.processed).toBe(1);
+    expect(summary.failed).toBe(0);
+    expect(summary.skipped).toBe(1);
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it("captures freshness lookup failures once after exhausting retries", async () => {
+    const logger = createSilentLogger();
+    const captureException = jest.fn();
+    const runWeeklyDigestMock = jest.fn();
+    const createRuntimeDeps = jest.fn(() => ({}));
+    const freshnessError = Object.assign(new Error("lookup failed"), {
+      name: "WeeklyDigestFreshnessLookupError",
+    });
+    const fetchUserFreshness = jest
+      .fn()
+      .mockRejectedValueOnce(freshnessError)
+      .mockRejectedValueOnce(freshnessError)
+      .mockRejectedValueOnce(freshnessError);
+
+    const summary = await runWeeklyDigestScheduler({
+      now: jest
+        .fn<Date, []>()
+        .mockReturnValueOnce(new Date("2026-03-09T04:00:00.000Z"))
+        .mockReturnValue(new Date("2026-03-09T04:00:01.000Z")),
+      maxAttempts: 3,
+      captureMessage: jest.fn(),
+      captureException,
+      logger,
+      fetchAudienceUserIds: async () => ["user-failure"],
+      fetchUserFreshness,
+      resolveDeliveryMode: () => "simulated",
+      createDeliverySender: () =>
+        ({
+          send: jest.fn(),
+        }) as unknown as NotificationDeliverySenderPort,
+      createRuntimeDeps: createRuntimeDeps as never,
+      runWeeklyDigestForUser: runWeeklyDigestMock,
+    });
+
+    expect(fetchUserFreshness).toHaveBeenCalledTimes(3);
     expect(runWeeklyDigestMock).not.toHaveBeenCalled();
+    expect(createRuntimeDeps).not.toHaveBeenCalled();
     expect(summary.processed).toBe(1);
     expect(summary.failed).toBe(1);
     expect(summary.skipped).toBe(0);
+    expect(captureException).toHaveBeenCalledTimes(1);
     expect(captureException).toHaveBeenCalledWith(
       freshnessError,
       expect.objectContaining({
         level: "warning",
         tags: expect.objectContaining({
-          stage: "user_attempt_failed",
+          stage: "user_terminal_failure",
         }),
       })
     );
