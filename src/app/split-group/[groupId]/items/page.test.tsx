@@ -264,9 +264,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     fireEvent.click(screen.getByText("Gráfico mensal"));
 
-    expect(pushMock).toHaveBeenCalledWith(
-      "/split-group/group-1/monthly-chart"
-    );
+    expect(pushMock).toHaveBeenCalledWith("/split-group/group-1/monthly-chart");
   });
 
   it("keeps leave confirmation inside the drawer for non-owner members", async () => {
@@ -300,7 +298,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
     fireEvent.click(screen.getByText("Sair do grupo"));
 
-    expect(screen.getByText(/Tem certeza que deseja sair\?/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Tem certeza que deseja sair\?/)
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Sair"));
 
@@ -319,7 +319,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
     fireEvent.click(screen.getByText("Sair do grupo"));
 
-    expect(screen.getByText(/Tem certeza que deseja sair\?/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Tem certeza que deseja sair\?/)
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Sair"));
 
@@ -332,7 +334,9 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("Confirmar")).toBeDisabled();
 
     fireEvent.click(screen.getByText("Voltar"));
-    expect(screen.getByText(/Tem certeza que deseja sair\?/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Tem certeza que deseja sair\?/)
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Sair"));
     expect(screen.getByText("Defina o dono do grupo")).toBeInTheDocument();
@@ -370,7 +374,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByLabelText("Abrir ações do grupo"));
     fireEvent.click(screen.getByText("Sair do grupo"));
 
-    expect(screen.queryByText("Defina o dono do grupo")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Defina o dono do grupo")
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Sair"));
 
     await waitFor(() =>

@@ -116,9 +116,9 @@ describe("GroupsPage leave success drawer", () => {
     render(<GroupsPage />);
 
     expect(screen.getByText("Saída concluída")).toBeInTheDocument();
-    expect(
-      screen.getAllByText("Você saiu do grupo com sucesso.")
-    ).toHaveLength(2);
+    expect(screen.getAllByText("Você saiu do grupo com sucesso.")).toHaveLength(
+      2
+    );
   });
 
   it("navigates back to /split-group when success drawer is closed", () => {

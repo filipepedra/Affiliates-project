@@ -935,7 +935,9 @@ function GroupExpensesPage() {
           hashString(groupId).then(hashedGroupId => {
             Sentry.captureException(error, {
               tags: {
-                action: ownerUserId ? "transfer_owner_and_leave" : "leave_group",
+                action: ownerUserId
+                  ? "transfer_owner_and_leave"
+                  : "leave_group",
                 group_id_hash: hashedGroupId,
               },
               extra: {
@@ -1348,7 +1350,10 @@ function GroupExpensesPage() {
         </>
       )}
 
-      <Drawer open={groupActionsDrawerOpen} onOpenChange={setGroupActionsDrawerOpen}>
+      <Drawer
+        open={groupActionsDrawerOpen}
+        onOpenChange={setGroupActionsDrawerOpen}
+      >
         <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 [&>div:first-child]:shrink-0">
           <div className="flex max-h-[90vh] flex-col">
             <DrawerDescription className="sr-only">
@@ -1358,7 +1363,9 @@ function GroupExpensesPage() {
               {groupActionsStep === "menu" ? (
                 <>
                   <DrawerHeader className="px-0 pb-16 pt-8">
-                    <DrawerTitle className="sr-only">Ações do grupo</DrawerTitle>
+                    <DrawerTitle className="sr-only">
+                      Ações do grupo
+                    </DrawerTitle>
                     <div className="flex items-center justify-center gap-3 text-center">
                       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
                         <GroupIcon className="h-5 w-5 text-foreground" />
@@ -1372,7 +1379,8 @@ function GroupExpensesPage() {
                   <div className="mx-auto w-full max-w-md space-y-3">
                     {activeMembers.map(member => {
                       const displayName = getDisplayName(member.user);
-                      const memberShare = defaultShareBpsByUserId[member.userId] ?? 0;
+                      const memberShare =
+                        defaultShareBpsByUserId[member.userId] ?? 0;
                       return (
                         <IdentityValueRow
                           key={member.id}
@@ -1400,8 +1408,8 @@ function GroupExpensesPage() {
                     <DrawerTitle>Defina o dono do grupo</DrawerTitle>
                   </DrawerHeader>
                   <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
-                    Antes de sair, escolha um membro ativo para continuar como dono
-                    do grupo.
+                    Antes de sair, escolha um membro ativo para continuar como
+                    dono do grupo.
                   </p>
                   <div className="mx-auto mt-6 w-full max-w-md space-y-3">
                     {remainingActiveMembers.map(member => {
@@ -1478,7 +1486,10 @@ function GroupExpensesPage() {
                     type="button"
                     className="w-full max-w-md"
                     onClick={() => {
-                      if (isCurrentUserOwner && remainingActiveMembers.length > 0) {
+                      if (
+                        isCurrentUserOwner &&
+                        remainingActiveMembers.length > 0
+                      ) {
                         setGroupActionsStep("select-owner");
                         return;
                       }
