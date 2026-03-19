@@ -203,4 +203,6 @@ PR2 alone is not enough to answer notification eligibility questions. Operationa
 - Cannot receive (ineligible): missing phone and/or `whatsappOptIn = false`
 - Should receive but failed: requires PR2 `NotificationDelivery` status analysis (for example `FAILED` or `SKIPPED`)
 
+The recurring scheduler may populate `User.phone` from Clerk before runtime when a valid Clerk phone exists, but runtime policy still decides the final send eligibility.
+
 This separation is intentional: PR2 tracks what the notification system attempted, while PR3 tracks whether the user is contactable and opted in for WhatsApp.

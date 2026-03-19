@@ -1,12 +1,12 @@
 import { createHash } from "crypto";
 import * as Sentry from "@sentry/nextjs";
-import { ConsentStatus } from "@prisma/client";
 import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import type {
   NotificationDeliverySenderPort,
   NotificationRunInput,
   NotificationRuntimeOutcome,
   WeeklyDigestFreshnessInput,
+  ResolveUserPhoneOutput,
 } from "@/lib/notifications";
 import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import {
@@ -28,6 +28,13 @@ import {
   WEEKLY_DIGEST_STAGE,
   type WeeklyDigestDeliveryMode,
 } from "@/lib/notifications/observability";
+import {
+  fetchWeeklyDigestAudienceUsers,
+  prefilterWeeklyDigestSchedulerAudience,
+  type WeeklyDigestSchedulerAudiencePrefilterResult,
+  type WeeklyDigestSchedulerAudienceUser,
+} from "@/lib/notifications/scheduler/weekly-digest-audience";
+import { chunkItems } from "@/lib/notifications/scheduler/chunk-items";
 import { clerkPhoneSource } from "@/lib/notifications/adapters/clerk/clerk-phone-source";
 import { createPrismaNotificationDeliveryRepository } from "@/lib/notifications/adapters/prisma/notification-delivery-repository";
 import { createPrismaNotificationPolicyHistory } from "@/lib/notifications/adapters/prisma/notification-policy-history";
@@ -46,28 +53,7 @@ type WeeklyDigestRunDeps = Parameters<typeof runWeeklyDigestForUser>[1];
 
 type WeeklyDigestBatchLogger = Pick<Console, "info" | "warn" | "error">;
 
-type WeeklyDigestAudiencePrismaClient = {
-  consent: {
-    findMany: (...args: unknown[]) => Promise<Array<{ userId: string }>>;
-  };
-};
-
-type WeeklyDigestRuntimeUserRecord = {
-  id: string;
-  clerkId: string | null;
-  phone: string | null;
-  whatsappOptIn: boolean | null;
-};
-
-type WeeklyDigestRuntimePrismaClient = {
-  notificationRun: unknown;
-  notificationDelivery: unknown;
-  user: {
-    findUnique: (
-      ...args: unknown[]
-    ) => Promise<WeeklyDigestRuntimeUserRecord | null>;
-  };
-};
+type WeeklyDigestRuntimePrismaClient = typeof prisma;
 
 type WeeklyDigestFreshnessRecord = {
   accounts: Array<{ lastTransactionSync: Date | null }>;
@@ -176,7 +162,13 @@ type WeeklyDigestSchedulerDeps = {
   concurrencyLimit: number;
   captureMessage: typeof Sentry.captureMessage;
   captureException: typeof Sentry.captureException;
-  fetchAudienceUserIds: (batchStartedAt: Date) => Promise<string[]>;
+  fetchAudienceUsers: () => Promise<WeeklyDigestSchedulerAudienceUser[]>;
+  prepareAudience: (params: {
+    audienceUsers: WeeklyDigestSchedulerAudienceUser[];
+    concurrencyLimit: number;
+    captureException: typeof Sentry.captureException;
+    logger: WeeklyDigestBatchLogger;
+  }) => Promise<WeeklyDigestSchedulerAudiencePrefilterResult>;
   fetchUserFreshness: (userId: string) => Promise<WeeklyDigestFreshnessInput>;
   resolveDeliveryMode: (vercelEnv?: string) => WeeklyDigestDeliveryMode;
   createDeliverySender: (
@@ -185,6 +177,7 @@ type WeeklyDigestSchedulerDeps = {
   createRuntimeDeps: (params: {
     period: WeeklyDigestBatchPeriod;
     deliverySender: NotificationDeliverySenderPort;
+    resolvedPhoneByUserId?: Record<string, ResolveUserPhoneOutput>;
   }) => WeeklyDigestRunDeps;
   runWeeklyDigestForUser: typeof runWeeklyDigestForUser;
   logger: WeeklyDigestBatchLogger;
@@ -317,20 +310,6 @@ function isRetryableUserError(error: unknown): boolean {
   return true;
 }
 
-function chunkItems<T>(items: T[], chunkSize: number): T[][] {
-  if (chunkSize <= 0) {
-    throw new Error("chunkSize must be greater than zero");
-  }
-
-  const chunks: T[][] = [];
-
-  for (let index = 0; index < items.length; index += chunkSize) {
-    chunks.push(items.slice(index, index + chunkSize));
-  }
-
-  return chunks;
-}
-
 async function fetchWeeklyDigestUserFreshness(params: {
   userId: string;
   prismaClient?: WeeklyDigestFreshnessPrismaClient;
@@ -457,7 +436,6 @@ async function resolveFreshnessForWeeklyDigestUser(params: {
     error: new Error("Max attempts exhausted."),
   };
 }
-
 export function computeLastClosedWeeklyDigestPeriod(
   referenceInstant: Date
 ): WeeklyDigestBatchPeriod {
@@ -507,34 +485,6 @@ export function computeLastClosedWeeklyDigestPeriod(
     endAt: formatZonedIso(endInstant),
     periodKey: `${isoWeekYear}-W${isoWeek}`,
   };
-}
-
-export async function fetchWeeklyDigestAudienceUserIds(params: {
-  batchStartedAt: Date;
-  prismaClient?: WeeklyDigestAudiencePrismaClient;
-}): Promise<string[]> {
-  const prismaClient = params.prismaClient ?? prisma;
-  const consents = await prismaClient.consent.findMany({
-    where: {
-      status: ConsentStatus.AUTHORISED,
-      OR: [
-        { expirationDateTime: null },
-        {
-          expirationDateTime: {
-            gte: params.batchStartedAt,
-          },
-        },
-      ],
-    },
-    select: {
-      userId: true,
-    },
-    orderBy: {
-      userId: "asc",
-    },
-  });
-
-  return Array.from(new Set(consents.map(consent => consent.userId)));
 }
 
 export function buildWeeklyDigestRuntimeInput(params: {
@@ -627,6 +577,7 @@ export function createWeeklyDigestRuntimeDeps(params: {
   prismaClient?: WeeklyDigestRuntimePrismaClient;
   captureException?: typeof Sentry.captureException;
   logger?: WeeklyDigestBatchLogger;
+  resolvedPhoneByUserId?: Record<string, ResolveUserPhoneOutput>;
 }): WeeklyDigestRunDeps {
   const prismaClient = (params.prismaClient ?? prisma) as typeof prisma;
   const runRepository = createPrismaNotificationRunRepository(prismaClient);
@@ -665,6 +616,11 @@ export function createWeeklyDigestRuntimeDeps(params: {
     deliveryRepository,
     deliverySender: params.deliverySender,
     resolvePhone: async ({ userId }) => {
+      const cachedResolution = params.resolvedPhoneByUserId?.[userId];
+      if (cachedResolution) {
+        return cachedResolution;
+      }
+
       const user = await prismaClient.user.findUnique({
         where: {
           id: userId,
@@ -743,15 +699,30 @@ const defaultSchedulerDeps: WeeklyDigestSchedulerDeps = {
   concurrencyLimit: WEEKLY_DIGEST_CONCURRENCY_LIMIT,
   captureMessage: Sentry.captureMessage,
   captureException: Sentry.captureException,
-  fetchAudienceUserIds: batchStartedAt =>
-    fetchWeeklyDigestAudienceUserIds({ batchStartedAt }),
+  fetchAudienceUsers: () =>
+    fetchWeeklyDigestAudienceUsers({ prismaClient: prisma }),
+  prepareAudience: ({
+    audienceUsers,
+    concurrencyLimit,
+    captureException,
+    logger,
+  }) =>
+    prefilterWeeklyDigestSchedulerAudience({
+      users: audienceUsers,
+      clerkPhoneSource,
+      prismaClient: prisma,
+      concurrencyLimit,
+      captureException,
+      logger,
+    }),
   fetchUserFreshness: userId => fetchWeeklyDigestUserFreshness({ userId }),
   resolveDeliveryMode: resolveWeeklyDigestDeliveryMode,
   createDeliverySender: createWeeklyDigestDeliverySender,
-  createRuntimeDeps: ({ period, deliverySender }) =>
+  createRuntimeDeps: ({ period, deliverySender, resolvedPhoneByUserId }) =>
     createWeeklyDigestRuntimeDeps({
       period,
       deliverySender,
+      resolvedPhoneByUserId,
       deliveryMode: resolveWeeklyDigestDeliveryMode(process.env.VERCEL_ENV),
       captureException: Sentry.captureException,
       logger: console,
@@ -768,7 +739,7 @@ async function runSingleUserWithRetries(params: {
   freshnessReferenceAt: Date;
   maxAttempts: number;
   runWeeklyDigestForUserImpl: typeof runWeeklyDigestForUser;
-  createRuntimeDeps: WeeklyDigestSchedulerDeps["createRuntimeDeps"];
+  runtimeDeps: WeeklyDigestRunDeps;
   fetchUserFreshness: WeeklyDigestSchedulerDeps["fetchUserFreshness"];
   deliverySender: NotificationDeliverySenderPort;
   captureException: typeof Sentry.captureException;
@@ -847,11 +818,6 @@ async function runSingleUserWithRetries(params: {
     };
   }
 
-  const runtimeDeps = params.createRuntimeDeps({
-    period: params.period,
-    deliverySender: params.deliverySender,
-  });
-
   for (let attempt = 1; attempt <= params.maxAttempts; attempt += 1) {
     const runtimeInput = buildWeeklyDigestRuntimeInput({
       userId: params.userId,
@@ -876,7 +842,7 @@ async function runSingleUserWithRetries(params: {
     try {
       const result = await params.runWeeklyDigestForUserImpl(
         runtimeInput,
-        runtimeDeps
+        params.runtimeDeps
       );
 
       params.logger.info("[weekly-digest-scheduler] user_attempt_outcome", {
@@ -1073,7 +1039,7 @@ export async function runWeeklyDigestScheduler(
   });
 
   try {
-    const audienceUserIds = await deps.fetchAudienceUserIds(startedAtDate);
+    const audienceUsers = await deps.fetchAudienceUsers();
 
     deps.logger.info("[weekly-digest-scheduler] audience_selected", {
       ...buildWeeklyDigestLogContext({
@@ -1083,10 +1049,39 @@ export async function runWeeklyDigestScheduler(
         periodKey: period.periodKey,
         mode,
       }),
-      audienceSize: audienceUserIds.length,
+      audienceSize: audienceUsers.length,
+    });
+
+    const prefilteredAudience = await deps.prepareAudience({
+      audienceUsers,
+      concurrencyLimit: deps.concurrencyLimit,
+      captureException: deps.captureException,
+      logger: deps.logger,
+    });
+
+    deps.logger.info("[weekly-digest-scheduler] audience_prefiltered", {
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.scheduler,
+        trigger: "scheduled",
+        stage: WEEKLY_DIGEST_STAGE.audiencePrefiltered,
+        periodKey: period.periodKey,
+        mode,
+      }),
+      audienceSizeBeforePrefilter:
+        prefilteredAudience.stats.audienceSizeBeforePrefilter,
+      audienceSizeAfterPrefilter:
+        prefilteredAudience.stats.audienceSizeAfterPrefilter,
+      materializedPhoneCount: prefilteredAudience.stats.materializedPhoneCount,
+      excludedByConsentCount: prefilteredAudience.stats.excludedByConsentCount,
+      excludedByContactCount: prefilteredAudience.stats.excludedByContactCount,
     });
 
     const deliverySender = deps.createDeliverySender(mode);
+    const runtimeDeps = deps.createRuntimeDeps({
+      period,
+      deliverySender,
+      resolvedPhoneByUserId: prefilteredAudience.resolvedPhonesByUserId,
+    });
 
     const counters = {
       processed: 0,
@@ -1095,7 +1090,10 @@ export async function runWeeklyDigestScheduler(
       failed: 0,
     };
 
-    const userChunks = chunkItems(audienceUserIds, deps.concurrencyLimit);
+    const userChunks = chunkItems(
+      prefilteredAudience.users.map(user => user.id),
+      deps.concurrencyLimit
+    );
 
     for (const userChunk of userChunks) {
       const chunkResults = await Promise.all(
@@ -1108,7 +1106,7 @@ export async function runWeeklyDigestScheduler(
             maxAttempts: deps.maxAttempts,
             runWeeklyDigestForUserImpl: deps.runWeeklyDigestForUser,
             freshnessReferenceAt: startedAtDate,
-            createRuntimeDeps: deps.createRuntimeDeps,
+            runtimeDeps,
             fetchUserFreshness: deps.fetchUserFreshness,
             deliverySender,
             captureException: deps.captureException,
@@ -1137,7 +1135,7 @@ export async function runWeeklyDigestScheduler(
       finishedAt: finishedAtDate.toISOString(),
       durationMs,
       mode,
-      audienceSize: audienceUserIds.length,
+      audienceSize: prefilteredAudience.users.length,
       processed: counters.processed,
       sent: counters.sent,
       skipped: counters.skipped,
@@ -1183,6 +1181,7 @@ export async function runWeeklyDigestScheduler(
       extra: {
         durationMs,
         audienceSize: summary.audienceSize,
+        audienceSizeBeforePrefilter: audienceUsers.length,
         processed: summary.processed,
         sent: summary.sent,
         skipped: summary.skipped,

@@ -87,7 +87,7 @@ export const clerkPhoneSource: ClerkPhoneSourcePort = {
       });
 
       console.warn("CLERK_READ_FAILED_FALLBACK_USED", {
-        userId: clerkUserId,
+        clerkUserIdHash,
       });
 
       return {

@@ -95,6 +95,7 @@ This preserves the agent-first boundary: adapters decide when to call the policy
 `src/inngest/functions/weekly-digest-scheduler.ts` is a control-plane adapter for recurring execution.
 
 - It owns only scheduling, audience selection, deterministic runtime input creation, and operational retry or concurrency orchestration
+- The scheduler audience path is a persisted-signal prefilter: it selects users from `User` using stored opt-in/contact signals, materializes a valid Clerk phone into `User.phone` when needed, and still leaves the runtime policy as the final eligibility gate
 - It must not duplicate policy, candidate, composer, or delivery business logic from the notifications core
 - Weekly schedule decision is fixed for MVP: Monday 01:00 (`America/Sao_Paulo`)
 - Runtime period decision is fixed for MVP: last closed Monday-Sunday (`America/Sao_Paulo`) with canonical `periodKey` for idempotency and history checks
@@ -138,7 +139,7 @@ Canonical Sentry tags for the MVP:
 Canonical weekly digest stages:
 
 - runtime: `create_run`, `build_snapshot`, `generate_candidates`, `skip_no_signal`, `resolve_phone`, `evaluate_policy`, `skip_policy_blocked`, `create_pending_delivery`, `render_payloads`, `skip_dry_run`, `send_delivery`, `mark_delivery_skipped`, `mark_delivery_queued`, `mark_delivery_sent`, `mark_delivery_failed`, `mark_run_completed`, `mark_run_failed`
-- scheduler: `batch_started`, `audience_selected`, `batch_completed`, `batch_failed`, `user_started`, `user_attempt_started`, `user_attempt_outcome`, `user_attempt_failed`, `user_terminal_failure`
+- scheduler: `batch_started`, `audience_selected`, `audience_prefiltered`, `materialize_phone`, `batch_completed`, `batch_failed`, `user_started`, `user_attempt_started`, `user_attempt_outcome`, `user_attempt_failed`, `user_terminal_failure`
 - manual trigger: `manual_trigger`
 
 Server-side PostHog is intentionally coarse-grained and non-blocking. The MVP emits lifecycle events for manual trigger, scheduler, and runtime outcome recording, using only safe operational properties such as mode, stage, outcome, delivery mode, counters, and normalized error classes.

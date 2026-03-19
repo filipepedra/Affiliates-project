@@ -111,6 +111,9 @@ describe("clerk-phone-source", () => {
     (clerkClient.users.getUser as jest.Mock).mockRejectedValue(
       new Error("Clerk timeout")
     );
+    const consoleWarn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => {});
 
     const result = await clerkPhoneSource.getPhoneCandidates({
       clerkUserId: "clerk_4",
@@ -130,5 +133,13 @@ describe("clerk-phone-source", () => {
       (Sentry.captureException as jest.Mock).mock.calls[0][1]?.extra
         ?.clerkUserIdHash
     ).not.toBe("clerk_4");
+    expect(consoleWarn).toHaveBeenCalledWith(
+      "CLERK_READ_FAILED_FALLBACK_USED",
+      {
+        clerkUserIdHash: expect.any(String),
+      }
+    );
+
+    consoleWarn.mockRestore();
   });
 });
