@@ -13,5 +13,4 @@ description: Implement and adjust frontend code following project UI conventions
 - Add PostHog events for meaningful user actions; use centralized event/property names and include necessary properties.
 - Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
 - For frontend animations, use `framer-motion` library to maintain consistency.
-- If Figma links were provided, use $figma to check each detail and implement it as closely as possible.
 - Validate non-trivial UI changes using `$agent-browser` (layout/structure updates, interaction or navigation/flow changes, responsive behavior, and form states). For strictly cosmetic token-level changes (e.g., color/spacing only), validation is optional unless explicitly requested.

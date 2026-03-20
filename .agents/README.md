@@ -49,6 +49,7 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `local-branch-remove` — Safely delete one or more local git branches using non-force deletion.
 - `mermaid-diagram` — Create Mermaid diagrams, open them in Mermaid Live through cmux-browser, and retry until the render succeeds without syntax errors.
 - `neon` — Instructions to use Neon CLI for database tasks.
+- `paper` — Short alias for Paper MCP operations. Use when the user asks to implement existing Paper layouts in code, create new canvas layouts, adjust styles/text, duplicate nodes, or inspect structure.
 - `plan-execute` — Execute approved implementation plans for coding agents.
 - `pr-comment-analysis` — (comments) Analyze PR review comments and suggest fixes.
 - `pr-merge` — Merge a GitHub pull request from the current branch and clean up the remote branch.
