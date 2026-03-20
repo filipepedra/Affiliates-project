@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper"
+  short_description: "Use Paper MCP to edit and inspect canvas designs."
+  default_prompt: "Use this skill when the user asks to create, edit, duplicate, or adjust layouts in Paper MCP."
