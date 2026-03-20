@@ -7,6 +7,7 @@ import {
 const EMPTY_CHECKPOINT: TransactionSplitCheckpointData = {
   latestCheckpointAt: null,
   historicalSplitCount: 0,
+  checkpoints: [],
 };
 
 export function useTransactionSplitCheckpoint(groupId: string | undefined) {

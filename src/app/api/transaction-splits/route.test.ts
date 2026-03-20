@@ -697,6 +697,12 @@ describeIfDb("POST /api/transaction-splits", () => {
         checkpoint.createdAt.toISOString()
       );
       expect(checkpointPayload.data.historicalSplitCount).toBe(1);
+      expect(checkpointPayload.data.checkpoints).toEqual([
+        {
+          checkpointAt: checkpoint.createdAt.toISOString(),
+          previousCheckpointAt: null,
+        },
+      ]);
 
       const balancesRequest = new NextRequest(
         `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
@@ -726,6 +732,128 @@ describeIfDb("POST /api/transaction-splits", () => {
         where: { groupId: seedContext.groupId },
       });
     }
+  });
+
+  it("returns segmented history when history range params are provided", async () => {
+    const splitBeforeOldest = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Split before oldest checkpoint",
+      transactionDateTime: new Date("2025-12-10T10:00:00Z"),
+    });
+
+    const olderCheckpoint = await prisma.splitBalanceCheckpoint.create({
+      data: { groupId: seedContext.groupId },
+    });
+
+    const splitBetween = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Split between checkpoints",
+      transactionDateTime: new Date("2025-12-15T10:00:00Z"),
+    });
+
+    const newestCheckpoint = await prisma.splitBalanceCheckpoint.create({
+      data: { groupId: seedContext.groupId },
+    });
+
+    const splitCurrent = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Split after newest checkpoint",
+      transactionDateTime: new Date("2025-12-20T10:00:00Z"),
+    });
+
+    try {
+      const checkpointRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=checkpoint`
+      );
+      const checkpointResponse = await GET(checkpointRequest);
+      if (!checkpointResponse) {
+        throw new Error("No response from checkpoint GET");
+      }
+      const checkpointPayload = await checkpointResponse.json();
+
+      expect(checkpointResponse.status).toBe(200);
+      expect(checkpointPayload.data.checkpoints).toEqual([
+        {
+          checkpointAt: newestCheckpoint.createdAt.toISOString(),
+          previousCheckpointAt: olderCheckpoint.createdAt.toISOString(),
+        },
+        {
+          checkpointAt: olderCheckpoint.createdAt.toISOString(),
+          previousCheckpointAt: null,
+        },
+      ]);
+
+      const middleHistoryRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=history&historyEndAt=${encodeURIComponent(
+          newestCheckpoint.createdAt.toISOString()
+        )}&historyStartAfter=${encodeURIComponent(olderCheckpoint.createdAt.toISOString())}`
+      );
+      const middleHistoryResponse = await GET(middleHistoryRequest);
+      if (!middleHistoryResponse) {
+        throw new Error("No response from segmented history GET");
+      }
+      const middleHistoryPayload = await middleHistoryResponse.json();
+
+      expect(middleHistoryResponse.status).toBe(200);
+      expect(middleHistoryPayload.data).toHaveLength(1);
+      expect(middleHistoryPayload.data[0].id).toBe(splitBetween.split.id);
+
+      const oldestHistoryRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=history&historyEndAt=${encodeURIComponent(
+          olderCheckpoint.createdAt.toISOString()
+        )}`
+      );
+      const oldestHistoryResponse = await GET(oldestHistoryRequest);
+      if (!oldestHistoryResponse) {
+        throw new Error("No response from oldest history GET");
+      }
+      const oldestHistoryPayload = await oldestHistoryResponse.json();
+
+      expect(oldestHistoryResponse.status).toBe(200);
+      expect(oldestHistoryPayload.data).toHaveLength(1);
+      expect(oldestHistoryPayload.data[0].id).toBe(splitBeforeOldest.split.id);
+
+      const currentRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}`
+      );
+      const currentResponse = await GET(currentRequest);
+      if (!currentResponse) throw new Error("No response from full GET");
+      const currentPayload = await currentResponse.json();
+
+      expect(currentResponse.status).toBe(200);
+      expect(currentPayload.data).toHaveLength(1);
+      expect(currentPayload.data[0].id).toBe(splitCurrent.split.id);
+    } finally {
+      await cleanupTransactionWithSplitItems([
+        splitBeforeOldest,
+        splitBetween,
+        splitCurrent,
+      ]);
+      await prisma.splitBalanceCheckpoint.deleteMany({
+        where: { groupId: seedContext.groupId },
+      });
+    }
+  });
+
+  it("returns 400 for invalid history range params", async () => {
+    const invalidRequest = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=history&historyEndAt=not-a-date`
+    );
+    const invalidResponse = await GET(invalidRequest);
+    if (!invalidResponse) throw new Error("No response from invalid GET");
+    const invalidPayload = await invalidResponse.json();
+
+    expect(invalidResponse.status).toBe(400);
+    expect(invalidPayload).toEqual({
+      success: false,
+      error: "Parâmetro de histórico inválido",
+    });
   });
 
   it("filters by days window when provided", async () => {

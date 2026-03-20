@@ -26,6 +26,19 @@ export const dynamic = "force-dynamic";
 const SPLIT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const SPLIT_RATE_LIMIT_MAX = 20;
 
+function parseHistoryDateParam(value: string | null): Date | null {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  return parsed;
+}
+
 export async function GET(request: NextRequest) {
   const authResult = await requireUser();
   if ("error" in authResult) {
@@ -54,6 +67,50 @@ export async function GET(request: NextRequest) {
     100
   );
   const cursor = searchParams.get("cursor") ?? undefined;
+  const historyEndAtParam = searchParams.get("historyEndAt");
+  const historyStartAfterParam = searchParams.get("historyStartAfter");
+  const hasHistoryRangeParams =
+    Boolean(historyEndAtParam) || Boolean(historyStartAfterParam);
+  const historyEndAt = parseHistoryDateParam(historyEndAtParam);
+  const historyStartAfter = parseHistoryDateParam(historyStartAfterParam);
+
+  if (view === "history" && hasHistoryRangeParams) {
+    if (historyEndAtParam && !historyEndAt) {
+      console.warn("[transaction-splits][history] Invalid historyEndAt param", {
+        groupId,
+        userId: user.id,
+      });
+      return NextResponse.json(
+        { success: false, error: "Parâmetro de histórico inválido" },
+        { status: 400 }
+      );
+    }
+
+    if (historyStartAfterParam && !historyStartAfter) {
+      console.warn(
+        "[transaction-splits][history] Invalid historyStartAfter param",
+        {
+          groupId,
+          userId: user.id,
+        }
+      );
+      return NextResponse.json(
+        { success: false, error: "Parâmetro de histórico inválido" },
+        { status: 400 }
+      );
+    }
+
+    if (historyEndAt && historyStartAfter && historyStartAfter >= historyEndAt) {
+      console.warn("[transaction-splits][history] Invalid history range", {
+        groupId,
+        userId: user.id,
+      });
+      return NextResponse.json(
+        { success: false, error: "Parâmetro de histórico inválido" },
+        { status: 400 }
+      );
+    }
+  }
 
   const where: Prisma.TransactionSplitWhereInput = {
     voidedAt: null,
@@ -312,17 +369,24 @@ export async function GET(request: NextRequest) {
           data: {
             latestCheckpointAt: null,
             historicalSplitCount: 0,
+            checkpoints: [],
           },
         });
       }
 
-      const { latestCheckpointAt } = await getSplitBalanceWindow(prisma, groupId);
-      const historicalSplitCount = latestCheckpointAt
+      const checkpoints = await prisma.splitBalanceCheckpoint.findMany({
+        where: { groupId },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      });
+
+      const latestCheckpointAtDate = checkpoints[0]?.createdAt ?? null;
+      const historicalSplitCount = latestCheckpointAtDate
         ? await prisma.transactionSplit.count({
             where: {
               groupId,
               voidedAt: null,
-              createdAt: { lte: latestCheckpointAt },
+              createdAt: { lte: latestCheckpointAtDate },
             },
           })
         : 0;
@@ -330,8 +394,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         success: true,
         data: {
-          latestCheckpointAt,
+          latestCheckpointAt: latestCheckpointAtDate?.toISOString() ?? null,
           historicalSplitCount,
+          checkpoints: checkpoints.map((checkpoint, index) => ({
+            checkpointAt: checkpoint.createdAt.toISOString(),
+            previousCheckpointAt:
+              checkpoints[index + 1]?.createdAt.toISOString() ?? null,
+          })),
         },
       });
     } catch (error) {
@@ -374,8 +443,19 @@ export async function GET(request: NextRequest) {
     ...(view === "full" && latestCheckpointAt
       ? { createdAt: { gt: latestCheckpointAt } }
       : {}),
-    ...(view === "history" && latestCheckpointAt
-      ? { createdAt: { lte: latestCheckpointAt } }
+    ...(view === "history"
+      ? {
+          ...(hasHistoryRangeParams
+            ? {
+                createdAt: {
+                  ...(historyEndAt ? { lte: historyEndAt } : {}),
+                  ...(historyStartAfter ? { gt: historyStartAfter } : {}),
+                },
+              }
+            : latestCheckpointAt
+              ? { createdAt: { lte: latestCheckpointAt } }
+              : {}),
+        }
       : {}),
   };
 
@@ -415,23 +495,39 @@ export async function GET(request: NextRequest) {
         }
       : undefined;
 
-  const splits = await prisma.transactionSplit.findMany({
-    where: listWhere,
-    ...(include ? { include } : {}),
-    ...(select ? { select } : {}),
-    orderBy: [
-      {
-        unifiedTransaction: {
-          transactionDateTime: "desc",
+  let splits;
+  try {
+    splits = await prisma.transactionSplit.findMany({
+      where: listWhere,
+      ...(include ? { include } : {}),
+      ...(select ? { select } : {}),
+      orderBy: [
+        {
+          unifiedTransaction: {
+            transactionDateTime: "desc",
+          },
         },
-      },
-      {
-        id: "desc",
-      },
-    ],
-    take: limit + 1, // Fetch one extra to determine if there are more results
-    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-  });
+        {
+          id: "desc",
+        },
+      ],
+      take: limit + 1, // Fetch one extra to determine if there are more results
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+  } catch (error) {
+    if (view === "history" && hasHistoryRangeParams) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_history_segment",
+        },
+        extra: {
+          groupId,
+          hasHistoryRangeParams,
+        },
+      });
+    }
+    throw error;
+  }
 
   // Check if there are more results
   const hasMore = splits.length > limit;

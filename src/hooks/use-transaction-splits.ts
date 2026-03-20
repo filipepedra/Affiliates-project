@@ -6,11 +6,19 @@ export function useTransactionSplitsInfinite(
   options?: {
     view?: "full" | "history";
     enabled?: boolean;
+    historyEndAt?: string;
+    historyStartAfter?: string;
   }
 ) {
   const view = options?.view ?? "full";
   const query = useInfiniteQuery({
-    queryKey: ["transaction-splits-infinite", view, groupId],
+    queryKey: [
+      "transaction-splits-infinite",
+      view,
+      groupId,
+      options?.historyEndAt,
+      options?.historyStartAfter,
+    ],
     queryFn: ({ pageParam }) => {
       if (!groupId) {
         throw new Error("Grupo inválido");
@@ -19,6 +27,8 @@ export function useTransactionSplitsInfinite(
         cursor: pageParam,
         limit: 20,
         view,
+        historyEndAt: options?.historyEndAt,
+        historyStartAfter: options?.historyStartAfter,
       });
     },
     getNextPageParam: lastPage =>

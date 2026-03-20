@@ -759,6 +759,10 @@ export interface TransactionSplitsBalancesData {
 export interface TransactionSplitCheckpointData {
   latestCheckpointAt: string | null;
   historicalSplitCount: number;
+  checkpoints: Array<{
+    checkpointAt: string;
+    previousCheckpointAt: string | null;
+  }>;
 }
 
 interface TransactionSplitsSummaryResponse {
@@ -878,6 +882,8 @@ export const getTransactionSplits = async (
     limit?: number;
     cursor?: string;
     view?: "full" | "history";
+    historyEndAt?: string;
+    historyStartAfter?: string;
   }
 ): Promise<{
   data: TransactionSplit[];
@@ -888,6 +894,8 @@ export const getTransactionSplits = async (
     limit: params?.limit,
     cursor: params?.cursor,
     view: params?.view,
+    historyEndAt: params?.historyEndAt,
+    historyStartAfter: params?.historyStartAfter,
   });
   const response = await api.get<TransactionSplitsResponse>(
     `/transaction-splits?${query}`

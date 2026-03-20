@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useId,
+  type ReactNode,
+} from "react";
 import { useParams, useRouter } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import { usePostHog } from "posthog-js/react";
@@ -198,6 +206,11 @@ type SplitMemberRowProps = {
   onShareBlur: (userId: string, rawValue: string) => void;
 };
 
+type CheckpointTimelineEntry = {
+  checkpointAt: string;
+  previousCheckpointAt: string | null;
+};
+
 function SplitMemberRow({
   member,
   shareBps,
@@ -244,6 +257,153 @@ function SplitMemberRow({
   );
 }
 
+function CheckpointHistorySection({
+  groupId,
+  checkpoint,
+  sectionIndex,
+  expanded,
+  onExpand,
+  onSettled,
+  renderSplitCard,
+}: {
+  groupId: string;
+  checkpoint: CheckpointTimelineEntry;
+  sectionIndex: number;
+  expanded: boolean;
+  onExpand: () => void;
+  onSettled: (sectionIndex: number, checkpointAt: string) => void;
+  renderSplitCard: (
+    split: any,
+    options?: { animated?: boolean; isLastItem?: boolean }
+  ) => ReactNode;
+}) {
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const hasNotifiedSettledRef = useRef(false);
+  const sectionContentId = useId();
+  const {
+    splits,
+    isLoading,
+    error,
+    hasMore,
+    isFetchingNextPage,
+    fetchNextPage,
+    refetch,
+  } = useTransactionSplitsInfinite(groupId, {
+    view: "history",
+    enabled: expanded,
+    historyEndAt: checkpoint.checkpointAt,
+    historyStartAfter: checkpoint.previousCheckpointAt ?? undefined,
+  });
+
+  useEffect(() => {
+    if (!expanded) {
+      hasNotifiedSettledRef.current = false;
+      return;
+    }
+
+    if (isLoading || hasNotifiedSettledRef.current) {
+      return;
+    }
+
+    hasNotifiedSettledRef.current = true;
+    onSettled(sectionIndex, checkpoint.checkpointAt);
+  }, [checkpoint.checkpointAt, expanded, isLoading, onSettled, sectionIndex]);
+
+  useEffect(() => {
+    if (!expanded || !hasMore || isFetchingNextPage) {
+      return;
+    }
+    const target = loadMoreRef.current;
+    if (!target) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          fetchNextPage();
+        }
+      },
+      { rootMargin: "250px" }
+    );
+
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+    };
+  }, [expanded, fetchNextPage, hasMore, isFetchingNextPage]);
+
+  const checkpointDate = new Date(checkpoint.checkpointAt);
+  const hasError = Boolean(error);
+
+  return (
+    <div className="pt-2 pb-6">
+      <div className="flex items-center gap-2 py-6">
+        <div className="h-px flex-1 bg-border" />
+        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          {`CONTAS ACERTADAS • ${formatBrazilDate(
+            checkpointDate,
+            "dd MMM"
+          ).toUpperCase()}`}
+        </p>
+        <div className="h-px flex-1 bg-border" />
+      </div>
+      {!expanded ? (
+        <div className="pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full text-primary"
+            onClick={onExpand}
+            aria-expanded={expanded}
+            aria-controls={sectionContentId}
+          >
+            Mostrar todos os itens
+          </Button>
+        </div>
+      ) : (
+        <div id={sectionContentId} className="grid gap-4 pt-2">
+          {hasError ? (
+            <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
+              <p>Não foi possível carregar este histórico</p>
+              <Button
+                type="button"
+                variant="ghost"
+                className="mt-2 text-primary"
+                onClick={() => refetch()}
+              >
+                Tentar novamente
+              </Button>
+            </div>
+          ) : null}
+          {!hasError &&
+            splits.map(split => renderSplitCard(split, { animated: false }))}
+          {!hasError && !isLoading && splits.length === 0 ? (
+            <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
+              Nenhum item neste checkpoint
+            </div>
+          ) : null}
+          {isLoading ? (
+            <div className="flex justify-center py-4">
+              <Spinner className="h-8 w-8" aria-label="Carregando histórico" />
+            </div>
+          ) : null}
+          {hasMore && !hasError ? (
+            <div ref={loadMoreRef} className="flex justify-center pt-4" aria-live="polite">
+              {isFetchingNextPage ? (
+                <Spinner
+                  className="h-8 w-8"
+                  aria-label="Carregando mais itens históricos"
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function GroupExpensesPage() {
   const params = useParams();
   const router = useRouter();
@@ -270,19 +430,6 @@ function GroupExpensesPage() {
     hasMore,
     isFetchingNextPage,
   } = useTransactionSplitsInfinite(groupId, { view: "full" });
-  const [showHistoricalSplits, setShowHistoricalSplits] = useState(false);
-  const {
-    splits: historicalSplits,
-    isLoading: isLoadingHistoricalSplits,
-    error: historicalSplitsError,
-    refetch: refetchHistoricalSplits,
-    fetchNextPage: fetchNextHistoricalPage,
-    hasMore: hasMoreHistorical,
-    isFetchingNextPage: isFetchingNextHistoricalPage,
-  } = useTransactionSplitsInfinite(groupId, {
-    view: "history",
-    enabled: showHistoricalSplits,
-  });
   const {
     isLoading: isLoadingSplitBalances,
     error: splitBalancesError,
@@ -335,13 +482,11 @@ function GroupExpensesPage() {
   >({});
   const prefersReducedMotion = useReducedMotion();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  const historyLoadMoreRef = useRef<HTMLDivElement | null>(null);
   const hasLoadError = Boolean(
     groupError ||
       currentSplitsError ||
       splitBalancesError ||
-      checkpointError ||
-      (showHistoricalSplits && historicalSplitsError)
+      checkpointError
   );
   const lastReportedErrorRef = useRef<string | null>(null);
   const groupErrorMessage =
@@ -350,10 +495,6 @@ function GroupExpensesPage() {
     currentSplitsError instanceof Error
       ? currentSplitsError.message
       : String(currentSplitsError ?? "");
-  const historicalSplitsErrorMessage =
-    historicalSplitsError instanceof Error
-      ? historicalSplitsError.message
-      : String(historicalSplitsError ?? "");
   const splitBalancesErrorMessage =
     splitBalancesError instanceof Error
       ? splitBalancesError.message
@@ -362,7 +503,7 @@ function GroupExpensesPage() {
     checkpointError instanceof Error
       ? checkpointError.message
       : String(checkpointError ?? "");
-  const loadErrorSignature = `${groupErrorMessage}::${currentSplitsErrorMessage}::${historicalSplitsErrorMessage}::${splitBalancesErrorMessage}::${checkpointErrorMessage}`;
+  const loadErrorSignature = `${groupErrorMessage}::${currentSplitsErrorMessage}::${splitBalancesErrorMessage}::${checkpointErrorMessage}`;
 
   useEffect(() => {
     if (!hasLoadError) {
@@ -379,7 +520,6 @@ function GroupExpensesPage() {
         groupId,
         groupErrorMessage,
         currentSplitsErrorMessage,
-        historicalSplitsErrorMessage,
         splitBalancesErrorMessage,
         checkpointErrorMessage,
       },
@@ -390,7 +530,6 @@ function GroupExpensesPage() {
     groupId,
     groupErrorMessage,
     currentSplitsErrorMessage,
-    historicalSplitsErrorMessage,
     splitBalancesErrorMessage,
     checkpointErrorMessage,
   ]);
@@ -442,8 +581,22 @@ function GroupExpensesPage() {
   const latestCheckpointDate = checkpoint.latestCheckpointAt
     ? new Date(checkpoint.latestCheckpointAt)
     : null;
+  const checkpoints = checkpoint.checkpoints ?? [];
+  const [visibleCheckpointCount, setVisibleCheckpointCount] = useState(1);
+  const [expandedCheckpointIds, setExpandedCheckpointIds] = useState<Set<string>>(
+    new Set()
+  );
+  const checkpointTimelineSignature = checkpoints
+    .map(item => `${item.checkpointAt}:${item.previousCheckpointAt ?? "null"}`)
+    .join("|");
   const hasHistoricalSection =
-    Boolean(latestCheckpointDate) && checkpoint.historicalSplitCount > 0;
+    Boolean(latestCheckpointDate) && checkpoints.length > 0;
+  const visibleCheckpoints = checkpoints.slice(0, visibleCheckpointCount);
+
+  useEffect(() => {
+    setVisibleCheckpointCount(1);
+    setExpandedCheckpointIds(new Set());
+  }, [checkpointTimelineSignature]);
 
   const transactionsBySelectedType =
     drawerTransactionType === "DEBITO"
@@ -539,35 +692,6 @@ function GroupExpensesPage() {
       observer.disconnect();
     };
   }, [fetchNextPage, hasMore, isFetchingNextPage]);
-
-  useEffect(() => {
-    if (!showHistoricalSplits || !hasMoreHistorical || isFetchingNextHistoricalPage) {
-      return;
-    }
-    const target = historyLoadMoreRef.current;
-    if (!target) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          fetchNextHistoricalPage();
-        }
-      },
-      { rootMargin: "250px" }
-    );
-
-    observer.observe(target);
-    return () => {
-      observer.disconnect();
-    };
-  }, [
-    fetchNextHistoricalPage,
-    hasMoreHistorical,
-    isFetchingNextHistoricalPage,
-    showHistoricalSplits,
-  ]);
 
   const toggleSelection = (transactionId: string) => {
     setSelectedIds(prev => {
@@ -1283,6 +1407,34 @@ function GroupExpensesPage() {
     );
   };
 
+  const handleExpandCheckpoint = useCallback(
+    (checkpointAt: string) => {
+      setExpandedCheckpointIds(prev => {
+        if (prev.has(checkpointAt)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.add(checkpointAt);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleCheckpointSettled = useCallback(
+    (sectionIndex: number, checkpointAt: string) => {
+      if (!expandedCheckpointIds.has(checkpointAt)) {
+        return;
+      }
+      setVisibleCheckpointCount(prev => {
+        const shouldRevealNext =
+          sectionIndex === prev - 1 && prev < checkpoints.length;
+        return shouldRevealNext ? prev + 1 : prev;
+      });
+    },
+    [checkpoints.length, expandedCheckpointIds]
+  );
+
   return (
     <Layout>
       <div className="flex flex-wrap items-center justify-between gap-4 pb-16 md:pb-24">
@@ -1298,8 +1450,7 @@ function GroupExpensesPage() {
         !isLoadingGroup &&
         !isLoadingCurrentSplits &&
         !isLoadingSplitBalances &&
-        !isLoadingCheckpoint &&
-        (!showHistoricalSplits || !isLoadingHistoricalSplits) && (
+        !isLoadingCheckpoint && (
           <div className="py-8">
             <EmptyState
               icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
@@ -1311,9 +1462,6 @@ function GroupExpensesPage() {
                 refetchCurrentSplits();
                 refetchSplitBalances();
                 refetchCheckpoint();
-                if (showHistoricalSplits) {
-                  refetchHistoricalSplits();
-                }
               }}
             />
           </div>
@@ -1379,50 +1527,22 @@ function GroupExpensesPage() {
               ) : null}
             </div>
           )}
-          {hasHistoricalSection && (
-            <div className="pt-2 pb-6">
-              <div className="flex items-center gap-2 py-6">
-                <div className="h-px flex-1 bg-border" />
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                  {`CONTAS ACERTADAS • ${formatBrazilDate(
-                    latestCheckpointDate as Date,
-                    "dd MMM"
-                  ).toUpperCase()}`}
-                </p>
-                <div className="h-px flex-1 bg-border" />
-              </div>
-              {!showHistoricalSplits ? (
-                <div className="pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full text-primary"
-                    onClick={() => setShowHistoricalSplits(true)}
-                  >
-                    Mostrar todos os itens
-                  </Button>
-                </div>
-              ) : (
-                <div className="grid gap-4 pt-2">
-                  {historicalSplits.map(split => renderSplitCard(split))}
-                  {hasMoreHistorical && (
-                    <div
-                      ref={historyLoadMoreRef}
-                      className="flex justify-center pt-4"
-                      aria-live="polite"
-                    >
-                      {isFetchingNextHistoricalPage ? (
-                        <Spinner
-                          className="h-8 w-8"
-                          aria-label="Carregando mais itens históricos"
-                        />
-                      ) : null}
-                    </div>
+          {hasHistoricalSection
+            ? visibleCheckpoints.map((checkpointEntry, index) => (
+                <CheckpointHistorySection
+                  key={checkpointEntry.checkpointAt}
+                  groupId={groupId as string}
+                  checkpoint={checkpointEntry}
+                  sectionIndex={index}
+                  expanded={expandedCheckpointIds.has(
+                    checkpointEntry.checkpointAt
                   )}
-                </div>
-              )}
-            </div>
-          )}
+                  onExpand={() => handleExpandCheckpoint(checkpointEntry.checkpointAt)}
+                  onSettled={handleCheckpointSettled}
+                  renderSplitCard={renderSplitCard}
+                />
+              ))
+            : null}
           <AnimatePresence initial={false} mode="wait">
             {showEmptyState && currentSplits.length === 0 && !hasHistoricalSection && (
               <motion.div
@@ -1459,7 +1579,7 @@ function GroupExpensesPage() {
               </motion.div>
             )}
           </AnimatePresence>
-          {(currentSplits.length > 0 || historicalSplits.length > 0) && (
+          {(currentSplits.length > 0 || hasHistoricalSection) && (
             <AlertDialog
               open={pendingSplitId !== null}
               onOpenChange={open => {
