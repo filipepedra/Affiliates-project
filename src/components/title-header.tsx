@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, MoreHorizontal } from "lucide-react";
+import { ArrowLeft, MoreVertical } from "lucide-react";
 
 type TitleHeaderProps = {
   titleText: string;
@@ -17,12 +17,12 @@ export function TitleHeader({
 }: TitleHeaderProps) {
   return (
     <div className="mt-2 flex w-full items-center justify-between gap-3 lg:gap-4">
-      <div className="flex min-w-0 items-center gap-3 lg:gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3 lg:gap-4">
         {backButtonFunction && (
           <button
             type="button"
             onClick={backButtonFunction}
-            className="group inline-flex h-8 w-8 items-center justify-center rounded-full border border-muted-foreground/40 bg-white shadow-sm transition hover:border-muted-foreground/80"
+            className="group inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-muted-foreground/40 bg-white shadow-sm transition hover:border-muted-foreground/80"
             aria-label="Voltar"
           >
             <ArrowLeft
@@ -32,7 +32,7 @@ export function TitleHeader({
             />
           </button>
         )}
-        <h1 className="truncate text-2xl font-semibold">{titleText}</h1>
+        <h1 className="min-w-0 truncate text-2xl font-semibold">{titleText}</h1>
       </div>
       {menuButtonFunction ? (
         <button
@@ -41,7 +41,7 @@ export function TitleHeader({
           className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground transition hover:bg-muted"
           aria-label={menuButtonAriaLabel}
         >
-          <MoreHorizontal className="h-6 w-6" aria-hidden />
+          <MoreVertical className="h-6 w-6" aria-hidden />
         </button>
       ) : null}
     </div>

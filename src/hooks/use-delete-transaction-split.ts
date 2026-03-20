@@ -17,6 +17,9 @@ export function useDeleteTransactionSplit() {
       queryClient.invalidateQueries({
         queryKey: ["transaction-splits-balances"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["transaction-split-checkpoint"],
+      });
     },
   });
 

@@ -756,6 +756,15 @@ export interface TransactionSplitsBalancesData {
   }>;
 }
 
+export interface TransactionSplitCheckpointData {
+  latestCheckpointAt: string | null;
+  historicalSplitCount: number;
+  checkpoints: Array<{
+    checkpointAt: string;
+    previousCheckpointAt: string | null;
+  }>;
+}
+
 interface TransactionSplitsSummaryResponse {
   success: boolean;
   data: TransactionSplitsSummaryData;
@@ -766,6 +775,13 @@ interface TransactionSplitsSummaryResponse {
 interface TransactionSplitsBalancesResponse {
   success: boolean;
   data: TransactionSplitsBalancesData;
+  error?: string;
+  code?: string;
+}
+
+interface TransactionSplitCheckpointResponse {
+  success: boolean;
+  data: TransactionSplitCheckpointData;
   error?: string;
   code?: string;
 }
@@ -862,7 +878,13 @@ export const removeGroupMember = async (payload: {
 
 export const getTransactionSplits = async (
   groupId: string,
-  params?: { limit?: number; cursor?: string }
+  params?: {
+    limit?: number;
+    cursor?: string;
+    view?: "full" | "history";
+    historyEndAt?: string;
+    historyStartAfter?: string;
+  }
 ): Promise<{
   data: TransactionSplit[];
   pagination: TransactionSplitsResponse["pagination"];
@@ -871,6 +893,9 @@ export const getTransactionSplits = async (
     groupId,
     limit: params?.limit,
     cursor: params?.cursor,
+    view: params?.view,
+    historyEndAt: params?.historyEndAt,
+    historyStartAfter: params?.historyStartAfter,
   });
   const response = await api.get<TransactionSplitsResponse>(
     `/transaction-splits?${query}`
@@ -947,6 +972,24 @@ export const getTransactionSplitBalances = async (
   );
   if (!response.data.success) {
     throw new Error(response.data.error || "Erro ao buscar saldos do grupo");
+  }
+  return response.data.data;
+};
+
+export const getTransactionSplitCheckpoint = async (
+  groupId: string
+): Promise<TransactionSplitCheckpointData> => {
+  const query = buildQueryString({
+    groupId,
+    view: "checkpoint",
+  });
+  const response = await api.get<TransactionSplitCheckpointResponse>(
+    `/transaction-splits?${query}`
+  );
+  if (!response.data.success) {
+    throw new Error(
+      response.data.error || "Erro ao buscar checkpoint do grupo"
+    );
   }
   return response.data.data;
 };

@@ -10,6 +10,7 @@ This document describes the expense splitting flow that lets users split a unifi
 - **SplitGroup member**: A user in a group with a role (OWNER or MEMBER), a status (INVITED, ACTIVE, LEFT), and a default weight used for split defaults.
 - **Invitation**: An email-based invitation that allows a user to join a group via a token.
 - **Transaction split**: A record that references a unified transaction and stores a per-user percentage share (basis points) and per-user amount snapshot (cents).
+- **Split balance checkpoint**: A group-level marker that closes one balance window and starts the next one. Current balances and default item list only consider splits created after the latest checkpoint.
 
 ## Data Model Summary
 
@@ -23,6 +24,8 @@ This document describes the expense splitting flow that lets users split a unifi
   - `unifiedTransactionId` (unique), `groupId`, `createdByUserId`, `voidedAt`
 - `TransactionSplitParticipant`
   - `userId`, `shareBps` (0–10000), `shareAmountCents`
+- `SplitBalanceCheckpoint`
+  - `groupId`, `createdAt`
 
 ## Invariants
 
@@ -32,6 +35,7 @@ This document describes the expense splitting flow that lets users split a unifi
 - Participants must be ACTIVE members of the group.
 - Splits are soft-deleted via `voidedAt`.
 - Groups are soft-deleted via `deletedAt`.
+- A checkpoint is automatically created when the open split window (from the last checkpoint to now) becomes fully settled for all members.
 
 ## Eligibility Rules
 
@@ -98,8 +102,17 @@ A unified transaction is eligible to be split only when:
   - Body (default weights):
     - `{ "unifiedTransactionId": "...", "groupId": "...", "useDefaultWeights": true, "participants": [{ "userId": "..." }, ...] }`
 
+  - Automatic checkpoint behavior:
+    - After creating a split, backend recomputes the active balance window.
+    - If the active window has at least one non-voided split and all debts net to zero, a new `SplitBalanceCheckpoint` is created.
+
 - `GET /api/transaction-splits?groupId=...`
   - Lists splits for groups the user belongs to.
+  - Default view (`full`) returns only splits from the active window (created after the latest checkpoint).
+  - Supports `view=history` for pre-checkpoint splits (created at or before latest checkpoint), used by the inline "Mostrar todos os itens" reveal.
+  - Supports `view=checkpoint` to return:
+    - `latestCheckpointAt`
+    - `historicalSplitCount`
   - Supports `view=summary` for the monthly chart payload used by `/split-group/[groupId]/monthly-chart`.
   - Supports `view=balances` for the net balance payload used by `/split-group/[groupId]/items`.
   - `view=summary` returns:
@@ -113,7 +126,7 @@ A unified transaction is eligible to be split only when:
     - `owedToYouTotalCents`
     - `youOwe[]`
     - `owedToYou[]`
-  - Balances are computed over all non-voided splits in the group (not paginated subsets).
+  - Balances are computed over non-voided splits in the active window only (post-checkpoint).
   - Netting semantics:
     - `DEBITO`: participants owe their share to the payer.
     - `CREDITO`: direction is inverted; participants are owed by the payer.
@@ -123,12 +136,17 @@ A unified transaction is eligible to be split only when:
   - Usage split:
     - `/split-group/[groupId]/items` calls `view=balances`.
     - `/split-group/[groupId]/monthly-chart` keeps using `view=summary`.
+    - `/split-group/[groupId]/items` calls `view=checkpoint` and `view=history` for checkpoint divider + historical reveal.
+  - `view=ids` intentionally remains unscoped by checkpoint to keep split eligibility blocking stable even for older items.
 
 - `GET /api/transaction-splits/{splitId}`
   - Fetches split details.
 
 - `DELETE /api/transaction-splits/{splitId}`
   - Voids a split (creator or OWNER only).
+  - Automatic checkpoint behavior:
+    - After voiding, backend recomputes the active balance window.
+    - If the window still has at least one split and all debts net to zero, a new `SplitBalanceCheckpoint` is created.
 
 ### Settlements
 
