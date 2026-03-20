@@ -987,7 +987,9 @@ export const getTransactionSplitCheckpoint = async (
     `/transaction-splits?${query}`
   );
   if (!response.data.success) {
-    throw new Error(response.data.error || "Erro ao buscar checkpoint do grupo");
+    throw new Error(
+      response.data.error || "Erro ao buscar checkpoint do grupo"
+    );
   }
   return response.data.data;
 };

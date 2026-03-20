@@ -111,7 +111,10 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     );
   }
 
-  const { latestCheckpointAt } = await getSplitBalanceWindow(prisma, split.groupId);
+  const { latestCheckpointAt } = await getSplitBalanceWindow(
+    prisma,
+    split.groupId
+  );
   const isHistoricalSplit =
     latestCheckpointAt !== null && split.createdAt <= latestCheckpointAt;
   if (isHistoricalSplit) {

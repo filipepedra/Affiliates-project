@@ -40,7 +40,13 @@ import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
-import { BarChart3, CheckCircle, Handshake, LogOut, Receipt } from "lucide-react";
+import {
+  BarChart3,
+  CheckCircle,
+  Handshake,
+  LogOut,
+  Receipt,
+} from "lucide-react";
 import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
@@ -73,6 +79,7 @@ import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
+type SplitItem = ReturnType<typeof useTransactionSplitsInfinite>["splits"][number];
 const TRANSACTION_HISTORY_DAYS = 90;
 
 function classifyErrorKind({
@@ -272,7 +279,7 @@ function CheckpointHistorySection({
   onExpand: () => void;
   onSettled: (sectionIndex: number, checkpointAt: string) => void;
   renderSplitCard: (
-    split: any,
+    split: SplitItem,
     options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
   ) => ReactNode;
 }) {
@@ -390,7 +397,11 @@ function CheckpointHistorySection({
             </div>
           ) : null}
           {hasMore && !hasError ? (
-            <div ref={loadMoreRef} className="flex justify-center pt-4" aria-live="polite">
+            <div
+              ref={loadMoreRef}
+              className="flex justify-center pt-4"
+              aria-live="polite"
+            >
               {isFetchingNextPage ? (
                 <Spinner
                   className="h-8 w-8"
@@ -485,10 +496,7 @@ function GroupExpensesPage() {
   const prefersReducedMotion = useReducedMotion();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const hasLoadError = Boolean(
-    groupError ||
-      currentSplitsError ||
-      splitBalancesError ||
-      checkpointError
+    groupError || currentSplitsError || splitBalancesError || checkpointError
   );
   const lastReportedErrorRef = useRef<string | null>(null);
   const groupErrorMessage =
@@ -566,9 +574,9 @@ function GroupExpensesPage() {
     : null;
   const checkpoints = checkpoint.checkpoints ?? [];
   const [visibleCheckpointCount, setVisibleCheckpointCount] = useState(1);
-  const [expandedCheckpointIds, setExpandedCheckpointIds] = useState<Set<string>>(
-    new Set()
-  );
+  const [expandedCheckpointIds, setExpandedCheckpointIds] = useState<
+    Set<string>
+  >(new Set());
   const checkpointTimelineSignature = checkpoints
     .map(item => `${item.checkpointAt}:${item.previousCheckpointAt ?? "null"}`)
     .join("|");
@@ -1341,7 +1349,8 @@ function GroupExpensesPage() {
     options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
   ) => {
     const amount =
-      split.unifiedTransaction.brazilianAmount ?? split.unifiedTransaction.amount;
+      split.unifiedTransaction.brazilianAmount ??
+      split.unifiedTransaction.amount;
     const date = new Date(split.unifiedTransaction.transactionDateTime);
     const animated = options?.animated ?? false;
     const canVoid = options?.canVoid ?? true;
@@ -1370,7 +1379,9 @@ function GroupExpensesPage() {
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-base font-semibold">{formatCurrency(amount)}</p>
+                <p className="text-base font-semibold">
+                  {formatCurrency(amount)}
+                </p>
               </div>
             </div>
             <div className="rounded-lg border">
@@ -1383,7 +1394,9 @@ function GroupExpensesPage() {
                   )}
                 >
                   <p className="font-medium">
-                    {participant.user?.name || participant.user?.email || "Membro"}
+                    {participant.user?.name ||
+                      participant.user?.email ||
+                      "Membro"}
                   </p>
                   <p className="text-muted-foreground">
                     {formatCurrency(participant.shareAmountCents / 100)}
@@ -1437,19 +1450,16 @@ function GroupExpensesPage() {
     );
   };
 
-  const handleExpandCheckpoint = useCallback(
-    (checkpointAt: string) => {
-      setExpandedCheckpointIds(prev => {
-        if (prev.has(checkpointAt)) {
-          return prev;
-        }
-        const next = new Set(prev);
-        next.add(checkpointAt);
-        return next;
-      });
-    },
-    []
-  );
+  const handleExpandCheckpoint = useCallback((checkpointAt: string) => {
+    setExpandedCheckpointIds(prev => {
+      if (prev.has(checkpointAt)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.add(checkpointAt);
+      return next;
+    });
+  }, []);
 
   const handleCheckpointSettled = useCallback(
     (sectionIndex: number, checkpointAt: string) => {
@@ -1523,119 +1533,128 @@ function GroupExpensesPage() {
         !isLoadingCurrentSplits &&
         !isLoadingSplitBalances &&
         !isLoadingCheckpoint && (
-        <>
-          {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
-          {(currentSplits.length > 0 || hasHistoricalSection) && addExpenseButton}
-          <div className="grid gap-4">
-            <AnimatePresence
-              initial={false}
-              onExitComplete={() => {
-                if (currentSplits.length === 0 && !prefersReducedMotion) {
-                  setShowEmptyState(true);
-                }
-              }}
-            >
-              {currentSplits.map((split, index) =>
-                renderSplitCard(split, {
-                  animated: true,
-                  isLastItem: currentSplits.length === 1 || index === currentSplits.length - 1,
-                })
-              )}
-            </AnimatePresence>
-          </div>
-          {currentSplits.length > 0 && hasMore && (
-            <div
-              ref={loadMoreRef}
-              className="flex justify-center pt-10 pb-6"
-              aria-live="polite"
-            >
-              {isFetchingNextPage ? (
-                <Spinner
-                  className="h-8 w-8"
-                  aria-label="Carregando mais itens"
-                />
-              ) : null}
-            </div>
-          )}
-          {hasHistoricalSection
-            ? visibleCheckpoints.map((checkpointEntry, index) => (
-                <CheckpointHistorySection
-                  key={checkpointEntry.checkpointAt}
-                  groupId={groupId as string}
-                  checkpoint={checkpointEntry}
-                  sectionIndex={index}
-                  expanded={expandedCheckpointIds.has(
-                    checkpointEntry.checkpointAt
-                  )}
-                  onExpand={() => handleExpandCheckpoint(checkpointEntry.checkpointAt)}
-                  onSettled={handleCheckpointSettled}
-                  renderSplitCard={renderSplitCard}
-                />
-              ))
-            : null}
-          <AnimatePresence initial={false} mode="wait">
-            {showEmptyState && currentSplits.length === 0 && !hasHistoricalSection && (
-              <motion.div
-                key="splits-empty"
-                className="pt-6"
-                initial={{
-                  opacity: 0,
-                  y: prefersReducedMotion ? 0 : 6,
-                }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  transition: prefersReducedMotion
-                    ? { duration: 0 }
-                    : { duration: 0.3, ease: "easeOut" },
-                }}
-                exit={{
-                  opacity: 0,
-                  y: prefersReducedMotion ? 0 : -12,
-                  transition: exitTransition,
+          <>
+            {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
+            {(currentSplits.length > 0 || hasHistoricalSection) &&
+              addExpenseButton}
+            <div className="grid gap-4">
+              <AnimatePresence
+                initial={false}
+                onExitComplete={() => {
+                  if (currentSplits.length === 0 && !prefersReducedMotion) {
+                    setShowEmptyState(true);
+                  }
                 }}
               >
-                <EmptyState
-                  icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
-                  titleText="Nenhum item dividido"
-                  bodyText="Adicione itens no grupo para começar a acompanhar as divisões"
-                  ctaText="+ Adicionar item"
-                  ctaFunction={() => setDrawerOpen(true)}
-                  ctaButtonProps={{
-                    variant: "ghost",
-                    className: "text-primary",
-                  }}
-                />
-              </motion.div>
+                {currentSplits.map((split, index) =>
+                  renderSplitCard(split, {
+                    animated: true,
+                    isLastItem:
+                      currentSplits.length === 1 ||
+                      index === currentSplits.length - 1,
+                  })
+                )}
+              </AnimatePresence>
+            </div>
+            {currentSplits.length > 0 && hasMore && (
+              <div
+                ref={loadMoreRef}
+                className="flex justify-center pt-10 pb-6"
+                aria-live="polite"
+              >
+                {isFetchingNextPage ? (
+                  <Spinner
+                    className="h-8 w-8"
+                    aria-label="Carregando mais itens"
+                  />
+                ) : null}
+              </div>
             )}
-          </AnimatePresence>
-          {(currentSplits.length > 0 || hasHistoricalSection) && (
-            <AlertDialog
-              open={pendingSplitId !== null}
-              onOpenChange={open => {
-                if (!open) {
-                  setPendingSplitId(null);
-                }
-              }}
-            >
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Remover item</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Tem certeza que deseja remover este item?
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                  <AlertDialogAction onClick={handleConfirmRemoveSplit}>
-                    Remover
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
-        </>
-      )}
+            {hasHistoricalSection
+              ? visibleCheckpoints.map((checkpointEntry, index) => (
+                  <CheckpointHistorySection
+                    key={checkpointEntry.checkpointAt}
+                    groupId={groupId as string}
+                    checkpoint={checkpointEntry}
+                    sectionIndex={index}
+                    expanded={expandedCheckpointIds.has(
+                      checkpointEntry.checkpointAt
+                    )}
+                    onExpand={() =>
+                      handleExpandCheckpoint(checkpointEntry.checkpointAt)
+                    }
+                    onSettled={handleCheckpointSettled}
+                    renderSplitCard={renderSplitCard}
+                  />
+                ))
+              : null}
+            <AnimatePresence initial={false} mode="wait">
+              {showEmptyState &&
+                currentSplits.length === 0 &&
+                !hasHistoricalSection && (
+                  <motion.div
+                    key="splits-empty"
+                    className="pt-6"
+                    initial={{
+                      opacity: 0,
+                      y: prefersReducedMotion ? 0 : 6,
+                    }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      transition: prefersReducedMotion
+                        ? { duration: 0 }
+                        : { duration: 0.3, ease: "easeOut" },
+                    }}
+                    exit={{
+                      opacity: 0,
+                      y: prefersReducedMotion ? 0 : -12,
+                      transition: exitTransition,
+                    }}
+                  >
+                    <EmptyState
+                      icon={
+                        <Receipt className="h-6 w-6 text-muted-foreground" />
+                      }
+                      titleText="Nenhum item dividido"
+                      bodyText="Adicione itens no grupo para começar a acompanhar as divisões"
+                      ctaText="+ Adicionar item"
+                      ctaFunction={() => setDrawerOpen(true)}
+                      ctaButtonProps={{
+                        variant: "ghost",
+                        className: "text-primary",
+                      }}
+                    />
+                  </motion.div>
+                )}
+            </AnimatePresence>
+            {(currentSplits.length > 0 || hasHistoricalSection) && (
+              <AlertDialog
+                open={pendingSplitId !== null}
+                onOpenChange={open => {
+                  if (!open) {
+                    setPendingSplitId(null);
+                  }
+                }}
+              >
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Remover item</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Tem certeza que deseja remover este item?
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleConfirmRemoveSplit}>
+                      Remover
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+          </>
+        )}
 
       <Drawer
         open={groupActionsDrawerOpen}

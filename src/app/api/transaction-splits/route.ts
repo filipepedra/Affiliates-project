@@ -100,7 +100,11 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (historyEndAt && historyStartAfter && historyStartAfter >= historyEndAt) {
+    if (
+      historyEndAt &&
+      historyStartAfter &&
+      historyStartAfter >= historyEndAt
+    ) {
       console.warn("[transaction-splits][history] Invalid history range", {
         groupId,
         userId: user.id,

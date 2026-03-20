@@ -9,8 +9,10 @@ const pushMock = jest.fn();
 const replaceMock = jest.fn();
 const toastMock = jest.fn();
 let mockSplits: Array<Record<string, unknown>> = [];
-let mockHistoricalSplitsByRange: Record<string, Array<Record<string, unknown>>> =
-  {};
+let mockHistoricalSplitsByRange: Record<
+  string,
+  Array<Record<string, unknown>>
+> = {};
 let mockCurrentUser: { id: string } | null = { id: "user-1" };
 let mockIsLoadingCurrentUser = false;
 let mockGroupMembers: Array<Record<string, unknown>> = [];
@@ -93,12 +95,12 @@ jest.mock("@/hooks/use-transaction-splits", () => ({
   ) => ({
     splits:
       options?.view === "history"
-        ? mockHistoricalSplitsByRange[
+        ? (mockHistoricalSplitsByRange[
             buildHistoryRangeKey(
               options.historyEndAt,
               options.historyStartAfter
             )
-          ] ?? []
+          ] ?? [])
         : mockSplits,
     isLoading: false,
     hasMore: false,
@@ -1212,27 +1214,29 @@ describe("GroupExpensesPage drawer flow", () => {
     const checkpointAt = new Date("2026-03-04T10:00:00.000Z").toISOString();
     mockHistoricalSplitsByRange = {
       [buildHistoryRangeKey(checkpointAt, null)]: [
-      {
-        id: "split-old-1",
-        groupId: "group-1",
-        unifiedTransactionId: "tx-old-1",
-        createdByUserId: "user-1",
-        createdAt: new Date("2026-03-01T10:00:00.000Z"),
-        voidedAt: null,
-        group: { id: "group-1", name: "Grupo", icon: null },
-        participants: [],
-        unifiedTransaction: {
-          id: "tx-old-1",
-          userId: "user-1",
-          transactionName: "Compra antiga",
-          amount: 90,
-          brazilianAmount: null,
-          currency: "BRL",
-          transactionDateTime: new Date("2026-03-01T10:00:00.000Z").toISOString(),
-          creditDebitType: "DEBITO",
+        {
+          id: "split-old-1",
+          groupId: "group-1",
+          unifiedTransactionId: "tx-old-1",
+          createdByUserId: "user-1",
+          createdAt: new Date("2026-03-01T10:00:00.000Z"),
+          voidedAt: null,
+          group: { id: "group-1", name: "Grupo", icon: null },
+          participants: [],
+          unifiedTransaction: {
+            id: "tx-old-1",
+            userId: "user-1",
+            transactionName: "Compra antiga",
+            amount: 90,
+            brazilianAmount: null,
+            currency: "BRL",
+            transactionDateTime: new Date(
+              "2026-03-01T10:00:00.000Z"
+            ).toISOString(),
+            creditDebitType: "DEBITO",
+          },
         },
-      },
-    ],
+      ],
     };
     mockCheckpoint = {
       latestCheckpointAt: checkpointAt,
@@ -1257,27 +1261,29 @@ describe("GroupExpensesPage drawer flow", () => {
     const checkpointAt = new Date("2026-03-04T10:00:00.000Z").toISOString();
     mockHistoricalSplitsByRange = {
       [buildHistoryRangeKey(checkpointAt, null)]: [
-      {
-        id: "split-old-1",
-        groupId: "group-1",
-        unifiedTransactionId: "tx-old-1",
-        createdByUserId: "user-1",
-        createdAt: new Date("2026-03-01T10:00:00.000Z"),
-        voidedAt: null,
-        group: { id: "group-1", name: "Grupo", icon: null },
-        participants: [],
-        unifiedTransaction: {
-          id: "tx-old-1",
-          userId: "user-1",
-          transactionName: "Compra antiga",
-          amount: 90,
-          brazilianAmount: null,
-          currency: "BRL",
-          transactionDateTime: new Date("2026-03-01T10:00:00.000Z").toISOString(),
-          creditDebitType: "DEBITO",
+        {
+          id: "split-old-1",
+          groupId: "group-1",
+          unifiedTransactionId: "tx-old-1",
+          createdByUserId: "user-1",
+          createdAt: new Date("2026-03-01T10:00:00.000Z"),
+          voidedAt: null,
+          group: { id: "group-1", name: "Grupo", icon: null },
+          participants: [],
+          unifiedTransaction: {
+            id: "tx-old-1",
+            userId: "user-1",
+            transactionName: "Compra antiga",
+            amount: 90,
+            brazilianAmount: null,
+            currency: "BRL",
+            transactionDateTime: new Date(
+              "2026-03-01T10:00:00.000Z"
+            ).toISOString(),
+            creditDebitType: "DEBITO",
+          },
         },
-      },
-    ],
+      ],
     };
     mockCheckpoint = {
       latestCheckpointAt: checkpointAt,
@@ -1300,8 +1306,12 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("reveals historical checkpoints in cascade (latest first)", async () => {
-    const newestCheckpointAt = new Date("2026-03-10T10:00:00.000Z").toISOString();
-    const olderCheckpointAt = new Date("2026-03-04T10:00:00.000Z").toISOString();
+    const newestCheckpointAt = new Date(
+      "2026-03-10T10:00:00.000Z"
+    ).toISOString();
+    const olderCheckpointAt = new Date(
+      "2026-03-04T10:00:00.000Z"
+    ).toISOString();
 
     mockSplits = [];
     mockHistoricalSplitsByRange = {
@@ -1322,7 +1332,9 @@ describe("GroupExpensesPage drawer flow", () => {
             amount: 110,
             brazilianAmount: null,
             currency: "BRL",
-            transactionDateTime: new Date("2026-03-08T10:00:00.000Z").toISOString(),
+            transactionDateTime: new Date(
+              "2026-03-08T10:00:00.000Z"
+            ).toISOString(),
             creditDebitType: "DEBITO",
           },
         },
@@ -1344,7 +1356,9 @@ describe("GroupExpensesPage drawer flow", () => {
             amount: 90,
             brazilianAmount: null,
             currency: "BRL",
-            transactionDateTime: new Date("2026-03-02T10:00:00.000Z").toISOString(),
+            transactionDateTime: new Date(
+              "2026-03-02T10:00:00.000Z"
+            ).toISOString(),
             creditDebitType: "DEBITO",
           },
         },
@@ -1369,8 +1383,12 @@ describe("GroupExpensesPage drawer flow", () => {
 
     expect(screen.getAllByText(/CONTAS ACERTADAS/i)).toHaveLength(1);
     expect(screen.getAllByText("Mostrar todos os itens")).toHaveLength(1);
-    expect(screen.queryByText("Compra checkpoint recente")).not.toBeInTheDocument();
-    expect(screen.queryByText("Compra checkpoint antigo")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Compra checkpoint recente")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Compra checkpoint antigo")
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Mostrar todos os itens"));
 
@@ -1380,14 +1398,18 @@ describe("GroupExpensesPage drawer flow", () => {
 
     expect(screen.getAllByText(/CONTAS ACERTADAS/i)).toHaveLength(2);
     expect(screen.getAllByText("Mostrar todos os itens")).toHaveLength(1);
-    expect(screen.queryByText("Compra checkpoint antigo")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Compra checkpoint antigo")
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Mostrar todos os itens"));
     await waitFor(() => {
       expect(screen.getByText("Compra checkpoint antigo")).toBeInTheDocument();
     });
 
-    expect(screen.queryByText("Mostrar todos os itens")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Mostrar todos os itens")
+    ).not.toBeInTheDocument();
   });
 
   it("does not apply after:hidden on this screen drawer content", () => {

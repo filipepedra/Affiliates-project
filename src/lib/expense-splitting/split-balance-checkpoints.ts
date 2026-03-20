@@ -27,7 +27,11 @@ function hasAnyOutstandingBalance(
 ) {
   const netByPair = new Map<string, number>();
 
-  const addDebt = (fromUserId: string, toUserId: string, amountCents: number) => {
+  const addDebt = (
+    fromUserId: string,
+    toUserId: string,
+    amountCents: number
+  ) => {
     if (amountCents <= 0 || fromUserId === toUserId) {
       return;
     }
@@ -95,7 +99,10 @@ export async function maybeCreateSplitBalanceCheckpoint({
   const createCheckpointWithinTransaction = async (
     tx: DbClient
   ): Promise<{ created: boolean; createdAt?: Date }> => {
-    const { activeWindowCreatedAfter } = await getSplitBalanceWindow(tx, groupId);
+    const { activeWindowCreatedAfter } = await getSplitBalanceWindow(
+      tx,
+      groupId
+    );
 
     const windowWhere = {
       groupId,

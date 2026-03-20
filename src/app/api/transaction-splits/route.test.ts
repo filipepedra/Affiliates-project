@@ -693,9 +693,9 @@ describeIfDb("POST /api/transaction-splits", () => {
       const checkpointPayload = await checkpointResponse.json();
 
       expect(checkpointResponse.status).toBe(200);
-      expect(new Date(checkpointPayload.data.latestCheckpointAt).toISOString()).toBe(
-        checkpoint.createdAt.toISOString()
-      );
+      expect(
+        new Date(checkpointPayload.data.latestCheckpointAt).toISOString()
+      ).toBe(checkpoint.createdAt.toISOString());
       expect(checkpointPayload.data.historicalSplitCount).toBe(1);
       expect(checkpointPayload.data.checkpoints).toEqual([
         {
