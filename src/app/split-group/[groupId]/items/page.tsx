@@ -273,7 +273,7 @@ function CheckpointHistorySection({
   onSettled: (sectionIndex: number, checkpointAt: string) => void;
   renderSplitCard: (
     split: any,
-    options?: { animated?: boolean; isLastItem?: boolean }
+    options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
   ) => ReactNode;
 }) {
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
@@ -376,7 +376,9 @@ function CheckpointHistorySection({
             </div>
           ) : null}
           {!hasError &&
-            splits.map(split => renderSplitCard(split, { animated: false }))}
+            splits.map(split =>
+              renderSplitCard(split, { animated: false, canVoid: false })
+            )}
           {!hasError && !isLoading && splits.length === 0 ? (
             <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
               Nenhum item neste checkpoint
@@ -1336,20 +1338,26 @@ function GroupExpensesPage() {
         : undefined;
   const renderSplitCard = (
     split: (typeof currentSplits)[number],
-    options?: { animated?: boolean; isLastItem?: boolean }
+    options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
   ) => {
     const amount =
       split.unifiedTransaction.brazilianAmount ?? split.unifiedTransaction.amount;
     const date = new Date(split.unifiedTransaction.transactionDateTime);
     const animated = options?.animated ?? false;
+    const canVoid = options?.canVoid ?? true;
 
     const content = (
       <Card>
         <button
           type="button"
-          className="w-full text-left"
-          onClick={() => setPendingSplitId(split.id)}
-          disabled={isDeleting}
+          className="w-full text-left disabled:cursor-default"
+          onClick={() => {
+            if (!canVoid) {
+              return;
+            }
+            setPendingSplitId(split.id);
+          }}
+          disabled={isDeleting || !canVoid}
         >
           <CardContent className="space-y-4 py-6">
             <div className="flex items-start justify-between gap-4">

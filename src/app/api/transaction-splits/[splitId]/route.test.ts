@@ -4,6 +4,7 @@ import { DELETE } from "./route";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { describeIfDb } from "@/test/db-test-helpers";
+import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -252,6 +253,107 @@ describeIfDb("DELETE /api/transaction-splits/[splitId]", () => {
     await prisma.splitBalanceCheckpoint.deleteMany();
     await prisma.unifiedTransactions.deleteMany({
       where: { id: { in: [tx1.id, tx2.id, tx3.id] } },
+    });
+  });
+
+  it("blocks deleting a split that is already in the settled checkpoint history", async () => {
+    const [tx1, tx2] = await Promise.all([
+      createUnifiedTransaction({
+        userId: seedContext.userId,
+        transactionName: "Historical split 1",
+        transactionDateTime: new Date("2026-01-20T10:00:00Z"),
+        amount: 100,
+      }),
+      createUnifiedTransaction({
+        userId: seedContext.participantUserId,
+        transactionName: "Historical split 2",
+        transactionDateTime: new Date("2026-01-21T10:00:00Z"),
+        amount: 100,
+      }),
+    ]);
+
+    const [historicalSplit1, historicalSplit2] = await Promise.all([
+      prisma.transactionSplit.create({
+        data: {
+          unifiedTransactionId: tx1.id,
+          groupId: seedContext.groupId,
+          createdByUserId: seedContext.userId,
+          participants: {
+            create: [
+              {
+                userId: seedContext.userId,
+                shareBps: 5000,
+                shareAmountCents: 5000,
+              },
+              {
+                userId: seedContext.participantUserId,
+                shareBps: 5000,
+                shareAmountCents: 5000,
+              },
+            ],
+          },
+        },
+      }),
+      prisma.transactionSplit.create({
+        data: {
+          unifiedTransactionId: tx2.id,
+          groupId: seedContext.groupId,
+          createdByUserId: seedContext.participantUserId,
+          participants: {
+            create: [
+              {
+                userId: seedContext.userId,
+                shareBps: 5000,
+                shareAmountCents: 5000,
+              },
+              {
+                userId: seedContext.participantUserId,
+                shareBps: 5000,
+                shareAmountCents: 5000,
+              },
+            ],
+          },
+        },
+      }),
+    ]);
+
+    await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seedContext.groupId,
+        createdAt: new Date(Date.now() + 60_000),
+      },
+    });
+
+    const response = await DELETE(new Request("http://localhost"), {
+      params: { splitId: historicalSplit1.id },
+    });
+    if (!response) throw new Error("No response from DELETE");
+    const payload = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(payload.success).toBe(false);
+    expect(payload.code).toBe(EXPENSE_SPLIT_ERROR_CODES.forbidden);
+    expect(payload.error).toBe("Não é possível desfazer um item já acertado.");
+
+    const preservedSplit = await prisma.transactionSplit.findUnique({
+      where: { id: historicalSplit1.id },
+      select: { voidedAt: true },
+    });
+    expect(preservedSplit?.voidedAt).toBeNull();
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: {
+        transactionSplitId: { in: [historicalSplit1.id, historicalSplit2.id] },
+      },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: { in: [historicalSplit1.id, historicalSplit2.id] } },
+    });
+    await prisma.splitBalanceCheckpoint.deleteMany({
+      where: { groupId: seedContext.groupId },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: { id: { in: [tx1.id, tx2.id] } },
     });
   });
 });

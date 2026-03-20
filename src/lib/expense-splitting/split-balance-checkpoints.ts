@@ -1,5 +1,4 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -93,18 +92,20 @@ export async function maybeCreateSplitBalanceCheckpoint({
   db: DbClient;
   groupId: string;
 }): Promise<{ created: boolean; createdAt?: Date }> {
-  const { activeWindowCreatedAfter } = await getSplitBalanceWindow(db, groupId);
+  const createCheckpointWithinTransaction = async (
+    tx: DbClient
+  ): Promise<{ created: boolean; createdAt?: Date }> => {
+    const { activeWindowCreatedAfter } = await getSplitBalanceWindow(tx, groupId);
 
-  const windowWhere = {
-    groupId,
-    voidedAt: null,
-    ...(activeWindowCreatedAfter
-      ? { createdAt: { gt: activeWindowCreatedAfter } }
-      : {}),
-  };
+    const windowWhere = {
+      groupId,
+      voidedAt: null,
+      ...(activeWindowCreatedAfter
+        ? { createdAt: { gt: activeWindowCreatedAfter } }
+        : {}),
+    };
 
-  const [windowSplits, activeMembers] = await Promise.all([
-    db.transactionSplit.findMany({
+    const windowSplits = await tx.transactionSplit.findMany({
       where: windowWhere,
       select: {
         unifiedTransaction: {
@@ -120,63 +121,35 @@ export async function maybeCreateSplitBalanceCheckpoint({
           },
         },
       },
-    }),
-    db.splitGroupMember.findMany({
-      where: {
+    });
+
+    if (windowSplits.length === 0) {
+      return { created: false };
+    }
+
+    // Group-level outstanding debt check.
+    if (hasAnyOutstandingBalance(windowSplits)) {
+      return { created: false };
+    }
+
+    const createdCheckpoint = await tx.splitBalanceCheckpoint.create({
+      data: {
         groupId,
-        status: "ACTIVE",
       },
       select: {
-        userId: true,
-        user: {
-          select: {
-            id: true,
-            name: true,
-            imageUrl: true,
-          },
-        },
+        createdAt: true,
       },
-    }),
-  ]);
+    });
 
-  if (windowSplits.length === 0) {
-    return { created: false };
-  }
+    return { created: true, createdAt: createdCheckpoint.createdAt };
+  };
 
-  // Group-level outstanding debt check.
-  if (hasAnyOutstandingBalance(windowSplits)) {
-    return { created: false };
-  }
-
-  // Keep this for debug parity with the existing view=balances contract.
-  const membersById = Object.fromEntries(
-    activeMembers.map(member => [
-      member.userId,
-      {
-        id: member.user.id,
-        name: member.user.name,
-        imageUrl: member.user.imageUrl,
-      },
-    ])
-  );
-
-  const sampleCurrentUserId = activeMembers[0]?.userId;
-  if (sampleCurrentUserId) {
-    buildSplitBalances({
-      splits: windowSplits,
-      currentUserId: sampleCurrentUserId,
-      membersById,
+  if ("$transaction" in db) {
+    return db.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
+      return createCheckpointWithinTransaction(tx);
     });
   }
 
-  const createdCheckpoint = await db.splitBalanceCheckpoint.create({
-    data: {
-      groupId,
-    },
-    select: {
-      createdAt: true,
-    },
-  });
-
-  return { created: true, createdAt: createdCheckpoint.createdAt };
+  return createCheckpointWithinTransaction(db);
 }
