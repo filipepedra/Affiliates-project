@@ -70,7 +70,6 @@ import {
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
-import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
@@ -431,6 +430,7 @@ function GroupExpensesPage() {
     isFetchingNextPage,
   } = useTransactionSplitsInfinite(groupId, { view: "full" });
   const {
+    balances: splitBalances,
     isLoading: isLoadingSplitBalances,
     error: splitBalancesError,
     refetch: refetchSplitBalances,
@@ -548,16 +548,6 @@ function GroupExpensesPage() {
       activeMembers.map((member, index) => [member.userId, shares[index]])
     );
   }, [activeMembers]);
-  const membersById = useMemo(() => {
-    return activeMembers.reduce<
-      Record<string, (typeof activeMembers)[number]["user"]>
-    >((acc, member) => {
-      if (member.user) {
-        acc[member.userId] = member.user;
-      }
-      return acc;
-    }, {});
-  }, [activeMembers]);
   const hasMinimumMembers = activeMembers.length >= 2;
   const currentMember = activeMembers.find(
     member => member.userId === currentUser?.id
@@ -567,15 +557,6 @@ function GroupExpensesPage() {
     member => member.userId !== currentUser?.id
   );
   const GroupIcon = useMemo(() => getGroupIcon(group?.icon), [group?.icon]);
-  const splitBalances = useMemo(
-    () =>
-      buildSplitBalances({
-        splits: groupSplits,
-        currentUserId: currentUser?.id,
-        membersById,
-      }),
-    [groupSplits, currentUser?.id, membersById]
-  );
   const hasSplitBalances =
     splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
   const latestCheckpointDate = checkpoint.latestCheckpointAt
