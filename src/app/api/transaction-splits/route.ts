@@ -258,7 +258,7 @@ export async function GET(request: NextRequest) {
         groupId
       );
 
-      const [splits, activeMembers] = await Promise.all([
+      const [splits, settlements, activeMembers] = await Promise.all([
         prisma.transactionSplit.findMany({
           where: {
             groupId,
@@ -280,6 +280,16 @@ export async function GET(request: NextRequest) {
                 shareAmountCents: true,
               },
             },
+          },
+        }),
+        prisma.splitSettlement.findMany({
+          where: {
+            groupId,
+          },
+          select: {
+            payerUserId: true,
+            recipientUserId: true,
+            amountCents: true,
           },
         }),
         prisma.splitGroupMember.findMany({
@@ -313,6 +323,7 @@ export async function GET(request: NextRequest) {
 
       const balances = buildSplitBalances({
         splits,
+        settlements,
         currentUserId: user.id,
         membersById,
       });

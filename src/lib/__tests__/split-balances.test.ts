@@ -59,6 +59,22 @@ function makeSplit({
   };
 }
 
+function makeSettlement({
+  payerUserId,
+  recipientUserId,
+  amountCents,
+}: {
+  payerUserId: string;
+  recipientUserId: string;
+  amountCents: number;
+}) {
+  return {
+    payerUserId,
+    recipientUserId,
+    amountCents,
+  };
+}
+
 describe("buildSplitBalances", () => {
   it("adds participant shares to owedToYou when current user is payer", () => {
     const user1ShareCents = 2000;
@@ -404,5 +420,97 @@ describe("buildSplitBalances", () => {
     expect(result.owedToYouTotalCents).toBe(0);
     expect(result.youOwe).toHaveLength(0);
     expect(result.owedToYou).toHaveLength(0);
+  });
+
+  it("settlement reduces debt", () => {
+    const splits = [
+      makeSplit({
+        id: "14",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", 5000),
+          makeParticipant("user-2", 5000),
+        ],
+        totalCents: 10000,
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      settlements: [
+        makeSettlement({
+          payerUserId: "user-1",
+          recipientUserId: "user-2",
+          amountCents: 2000,
+        }),
+      ],
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOwe).toHaveLength(1);
+    expect(result.youOwe[0].amountCents).toBe(3000);
+  });
+
+  it("settlement reduces credit", () => {
+    const splits = [
+      makeSplit({
+        id: "15",
+        payerId: "user-1",
+        participants: [
+          makeParticipant("user-1", 5000),
+          makeParticipant("user-2", 5000),
+        ],
+        totalCents: 10000,
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      settlements: [
+        makeSettlement({
+          payerUserId: "user-2",
+          recipientUserId: "user-1",
+          amountCents: 2000,
+        }),
+      ],
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.owedToYou).toHaveLength(1);
+    expect(result.owedToYou[0].amountCents).toBe(3000);
+  });
+
+  it("creates settlement and flips the balance direction when payment exceeds debt", () => {
+    const splits = [
+      makeSplit({
+        id: "16",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-1", 5000),
+          makeParticipant("user-2", 5000),
+        ],
+        totalCents: 10000,
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      settlements: [
+        makeSettlement({
+          payerUserId: "user-1",
+          recipientUserId: "user-2",
+          amountCents: 8000,
+        }),
+      ],
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOwe).toHaveLength(0);
+    expect(result.owedToYou).toHaveLength(1);
+    expect(result.owedToYou[0].userId).toBe("user-2");
+    expect(result.owedToYou[0].amountCents).toBe(3000);
   });
 });

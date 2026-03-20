@@ -4,6 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import { getCustomMonthPeriods } from "./transactions/date-utils";
+import {
+  buildActiveGroupMembersByCpf,
+  findInternalGroupTransferMatches,
+} from "@/lib/expense-splitting/internal-group-transfer";
 
 type PrismaTransactionSelection = Pick<
   Prisma.UnifiedTransactionsSelect,
@@ -78,6 +82,9 @@ export interface UnifiedTransactionsQueryParams {
   limit?: number;
   days?: number;
   eligibleOnly?: boolean;
+  groupId?: string;
+  excludeInternalGroupTransfers?: boolean;
+  excludeRegisteredSettlements?: boolean;
 }
 
 export type ParseUnifiedTransactionsResult =
@@ -93,6 +100,13 @@ export function parseUnifiedTransactionsQuery(
   const limitParam = searchParams.get("limit");
   const daysParam = searchParams.get("days");
   const eligibleOnlyParam = searchParams.get("eligibleOnly");
+  const groupId = searchParams.get("groupId") ?? undefined;
+  const excludeInternalGroupTransfersParam = searchParams.get(
+    "excludeInternalGroupTransfers"
+  );
+  const excludeRegisteredSettlementsParam = searchParams.get(
+    "excludeRegisteredSettlements"
+  );
 
   const parsedLimit =
     limitParam !== null ? Number.parseInt(limitParam, 10) : undefined;
@@ -143,6 +157,52 @@ export function parseUnifiedTransactionsQuery(
     }
   }
 
+  function parseBooleanFlag(
+    value: string | null,
+    paramName: string
+  ): ParseUnifiedTransactionsResult | boolean | undefined {
+    if (value === null) {
+      return undefined;
+    }
+    if (["1", "true"].includes(value)) {
+      return true;
+    }
+    if (["0", "false"].includes(value)) {
+      return false;
+    }
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message: `Parâmetro '${paramName}' inválido`,
+      },
+    };
+  }
+
+  const excludeInternalGroupTransfers = parseBooleanFlag(
+    excludeInternalGroupTransfersParam,
+    "excludeInternalGroupTransfers"
+  );
+  if (
+    typeof excludeInternalGroupTransfers === "object" &&
+    "ok" in excludeInternalGroupTransfers &&
+    !excludeInternalGroupTransfers.ok
+  ) {
+    return excludeInternalGroupTransfers;
+  }
+
+  const excludeRegisteredSettlements = parseBooleanFlag(
+    excludeRegisteredSettlementsParam,
+    "excludeRegisteredSettlements"
+  );
+  if (
+    typeof excludeRegisteredSettlements === "object" &&
+    "ok" in excludeRegisteredSettlements &&
+    !excludeRegisteredSettlements.ok
+  ) {
+    return excludeRegisteredSettlements;
+  }
+
   const hasTypeParam = creditDebitTypeParam !== null;
   const isTypeValid = isValidUnifiedTransactionType(creditDebitTypeParam);
 
@@ -177,6 +237,9 @@ export function parseUnifiedTransactionsQuery(
         limit,
         days,
         eligibleOnly,
+        groupId,
+        excludeInternalGroupTransfers,
+        excludeRegisteredSettlements,
       },
     };
   }
@@ -214,6 +277,9 @@ export function parseUnifiedTransactionsQuery(
       limit,
       days,
       eligibleOnly,
+      groupId,
+      excludeInternalGroupTransfers,
+      excludeRegisteredSettlements,
     },
   };
 }
@@ -260,6 +326,9 @@ interface FetchUnifiedTransactionsParams {
   limit?: number;
   days?: number;
   eligibleOnly?: boolean;
+  groupId?: string;
+  excludeInternalGroupTransfers?: boolean;
+  excludeRegisteredSettlements?: boolean;
 }
 
 export async function fetchUnifiedTransactions({
@@ -270,6 +339,9 @@ export async function fetchUnifiedTransactions({
   limit = 100,
   days,
   eligibleOnly,
+  groupId,
+  excludeInternalGroupTransfers,
+  excludeRegisteredSettlements,
 }: FetchUnifiedTransactionsParams): Promise<UnifiedTransactionsResult> {
   const effectiveView: UnifiedTransactionsView =
     view === "transactions"
@@ -292,6 +364,11 @@ export async function fetchUnifiedTransactions({
     isBillPayment: false,
     isInvestment: false,
     OR: [{ sameHolder: false }, { category: { not: null } }],
+    ...(excludeRegisteredSettlements
+      ? {
+          splitSettlement: null,
+        }
+      : {}),
   };
 
   if (effectiveView === "transactions") {
@@ -346,14 +423,34 @@ export async function fetchUnifiedTransactions({
         paymentType: true,
         currency: true,
         accountId: true,
+        userId: true,
+        partieCnpjCpf: true,
       },
     });
+
+    let filteredTransactions = transactions;
+    if (excludeInternalGroupTransfers && groupId) {
+      const membersByCpf = await buildActiveGroupMembersByCpf(groupId);
+      const matches = findInternalGroupTransferMatches({
+        transactions: transactions.map(transaction => ({
+          id: transaction.id,
+          userId: transaction.userId,
+          partieCnpjCpf: transaction.partieCnpjCpf,
+        })),
+        currentUserId: userId,
+        activeMembersByCpf: membersByCpf,
+      });
+
+      filteredTransactions = transactions.filter(
+        transaction => !matches.has(transaction.id)
+      );
+    }
 
     return {
       view: "transactions",
       data: {
-        transactions: transactions.map(mapUnifiedTransactionToSerialized),
-        totalTransactions: transactions.length,
+        transactions: filteredTransactions.map(mapUnifiedTransactionToSerialized),
+        totalTransactions: filteredTransactions.length,
       },
     };
   }

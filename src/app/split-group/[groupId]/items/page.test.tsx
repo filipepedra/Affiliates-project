@@ -45,6 +45,9 @@ function buildHistoryRangeKey(
 }
 let mockIsLoadingCheckpoint = false;
 let mockCheckpointError: Error | null = null;
+let mockSettlements: Array<Record<string, unknown>> = [];
+let mockEligibleSettlementPix: Array<Record<string, unknown>> = [];
+const createSettlementMock = jest.fn().mockResolvedValue({});
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -135,12 +138,46 @@ jest.mock("@/hooks/use-eligible-unified-transactions", () => ({
   }),
 }));
 
+jest.mock("@/hooks/use-group-eligible-add-item-expense-transactions", () => ({
+  useGroupEligibleAddItemExpenseTransactions: () => ({
+    transactions: mockEligibleTransactionsByType.DEBITO ?? [],
+    isLoading: false,
+    error: null,
+    refetch: jest.fn(),
+  }),
+}));
+
 jest.mock("@/hooks/use-transaction-split-balances", () => ({
   useTransactionSplitBalances: () => ({
     balances: mockBalances,
     isLoading: mockIsLoadingBalances,
     error: mockBalancesError,
     refetch: jest.fn(),
+  }),
+}));
+
+jest.mock("@/hooks/use-group-split-settlements", () => ({
+  useGroupSplitSettlements: () => ({
+    settlements: mockSettlements,
+    isLoading: false,
+    error: null,
+    refetch: jest.fn(),
+  }),
+}));
+
+jest.mock("@/hooks/use-eligible-split-settlement-pix", () => ({
+  useEligibleSplitSettlementPix: () => ({
+    transactions: mockEligibleSettlementPix,
+    isLoading: false,
+    error: null,
+    refetch: jest.fn(),
+  }),
+}));
+
+jest.mock("@/hooks/use-create-split-settlement", () => ({
+  useCreateSplitSettlement: () => ({
+    createSettlement: createSettlementMock,
+    isLoading: false,
   }),
 }));
 
@@ -305,7 +342,10 @@ describe("GroupExpensesPage drawer flow", () => {
     };
     mockIsLoadingCheckpoint = false;
     mockCheckpointError = null;
+    mockSettlements = [];
+    mockEligibleSettlementPix = [];
     createSplitMock.mockClear();
+    createSettlementMock.mockClear();
   });
 
   it("opens the group actions drawer and navigates to monthly chart", () => {
@@ -917,6 +957,27 @@ describe("GroupExpensesPage drawer flow", () => {
       screen.getByText("Não foi possível carregar os itens")
     ).toBeInTheDocument();
     expect(screen.getByText("Tentar novamente")).toBeInTheDocument();
+  });
+
+  it("renders dedicated settlement card in list", () => {
+    mockSettlements = [
+      {
+        id: "settlement-1",
+        transactionDateTime: new Date().toISOString(),
+        payerName: "Owner",
+        recipientName: "Ana",
+        transactionName: "PIX para Ana",
+        amount: 80,
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.getByText("Acertar contas")).toBeInTheDocument();
+    expect(screen.getByText("Pagamento registrado")).toBeInTheDocument();
+    expect(screen.getByText("Owner -> Ana")).toBeInTheDocument();
+    expect(screen.getByText("PIX para Ana")).toBeInTheDocument();
+    expect(screen.getByText("R$ 80,00")).toBeInTheDocument();
   });
 
   it("renders loading skeleton while balances query is loading", () => {

@@ -11,6 +11,7 @@ This document describes the expense splitting flow that lets users split a unifi
 - **Invitation**: An email-based invitation that allows a user to join a group via a token.
 - **Transaction split**: A record that references a unified transaction and stores a per-user percentage share (basis points) and per-user amount snapshot (cents).
 - **Split balance checkpoint**: A group-level marker that closes one balance window and starts the next one. Current balances and default item list only consider splits created after the latest checkpoint.
+- **Split settlement**: A persisted payment confirmation linked to one real unified transaction (normally outbound PIX) used to settle balances between two members.
 
 ## Data Model Summary
 
@@ -26,6 +27,9 @@ This document describes the expense splitting flow that lets users split a unifi
   - `userId`, `shareBps` (0–10000), `shareAmountCents`
 - `SplitBalanceCheckpoint`
   - `groupId`, `createdAt`
+- `SplitSettlement`
+  - `groupId`, `unifiedTransactionId` (unique), `createdByUserId`, `payerUserId`, `recipientUserId`, `amountCents`
+  - `UnifiedTransactions` exposes the `splitSettlement` relation; settlement state is persisted in `SplitSettlement` (not as a primary boolean workflow flag in `UnifiedTransactions`)
 
 ## Invariants
 
@@ -46,11 +50,24 @@ A unified transaction is eligible to be split only when:
 - `isBillPayment` is `false`.
 - `isInvestment` is `false`.
 
+Additional group-aware rules:
+
+- **Settlement eligibility** (`/api/split-settlements?view=eligible`)
+  - current-user outbound only
+  - PIX-only
+  - `partieCnpjCpf` must match exactly one ACTIVE member CPF in the group
+  - excludes transactions already registered in `SplitSettlement`
+- **Add-item DEBITO eligibility** (`+ Adicionar item`)
+  - reuses the same internal group transfer matcher
+  - excludes internal transfers to ACTIVE members from the DEBITO list
+
 ## Balance Direction
 
 - For `DEBITO` splits, participants owe their share to the payer.
 - For `CREDITO` splits, direction is inverted: the payer redistributes a gain, so participants are owed their share by the payer.
 - Net balances aggregate both transaction types before final debt netting between member pairs.
+- Settlements are applied after split netting.
+- Overpayment is allowed: balances can cross zero and flip side (`youOwe` <-> `owedToYou`).
 
 ## API Endpoints (Backend Only)
 
@@ -171,6 +188,26 @@ A unified transaction is eligible to be split only when:
     - `amountCents` must be positive and capped at `10_000_000` (`R$ 100.000,00`).
     - `copyPasteCode` is generated on demand and is not persisted.
 
+### Split Settlements
+
+- `GET /api/split-settlements?groupId=...&view=full`
+  - Returns persisted settlements for the group (UI card payload):
+    - settlement id
+    - payer/recipient ids and names
+    - transaction name
+    - amount + `amountCents`
+    - transaction datetime
+    - createdAt
+
+- `GET /api/split-settlements?groupId=...&view=eligible`
+  - Returns only current-user outbound PIX that match ACTIVE member CPF.
+  - Excludes already-registered settlements.
+
+- `POST /api/split-settlements`
+  - Body: `{ "groupId": "...", "unifiedTransactionId": "..." }`
+  - Server derives payer/recipient, validates eligibility, and persists `SplitSettlement`.
+  - Uniqueness is enforced on `SplitSettlement.unifiedTransactionId`, so one financial transaction can back at most one settlement.
+
 ### Split Dataset Scoping
 
 - `/api/user-splits` and `/api/admin/user-splits` may return a mixed list containing both `DEBITO` and `CREDITO` splits.
@@ -178,6 +215,19 @@ A unified transaction is eligible to be split only when:
   - expense datasets aggregate only `DEBITO`
   - income datasets aggregate only `CREDITO`
 - The app now uses a single combined split behavior (legacy `mine`/`shared` modes were removed). Expense-side split adjustments (monthly totals, category totals, and category monthly totals) must ignore `CREDITO` splits.
+
+### /financas Expense Exclusion
+
+- Registered settlements are excluded only from expense-side unified-transactions reads.
+- Applied in:
+  - expense summary (`type=DEBITO`)
+  - expense category drilldown (`type=DEBITO&category=...`)
+- Not changed in this issue:
+  - income queries
+  - contas
+  - `RecentTransactionsList`
+  - raw account transaction APIs
+  - raw credit-card transaction APIs
 
 ## Notes
 

@@ -23,6 +23,11 @@ type BuildSplitBalancesArgs = {
       creditDebitType: string | null;
     };
   }>;
+  settlements?: Array<{
+    payerUserId: string;
+    recipientUserId: string;
+    amountCents: number;
+  }>;
   currentUserId: string | null | undefined;
   membersById: Record<
     string,
@@ -52,6 +57,7 @@ function buildEntry(
 
 export function buildSplitBalances({
   splits,
+  settlements = [],
   currentUserId,
   membersById,
 }: BuildSplitBalancesArgs): SplitBalances {
@@ -111,6 +117,24 @@ export function buildSplitBalances({
       payerId,
       prev + currentParticipantShareCents * (isCreditTransaction ? 1 : -1)
     );
+  });
+
+  settlements.forEach(settlement => {
+    const amountCents = settlement.amountCents ?? 0;
+    if (amountCents <= 0) {
+      return;
+    }
+
+    if (settlement.payerUserId === currentUserId) {
+      const prev = netByUserId.get(settlement.recipientUserId) ?? 0;
+      netByUserId.set(settlement.recipientUserId, prev + amountCents);
+      return;
+    }
+
+    if (settlement.recipientUserId === currentUserId) {
+      const prev = netByUserId.get(settlement.payerUserId) ?? 0;
+      netByUserId.set(settlement.payerUserId, prev - amountCents);
+    }
   });
 
   const youOwe: SplitBalanceEntry[] = [];

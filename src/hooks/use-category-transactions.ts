@@ -80,8 +80,12 @@ export function useCategoryTransactions(
           categoryName ?? "",
         ],
         fetcher: async ({ creditDebitType, categoryName }) => {
+          const excludeSettlementsQuery =
+            creditDebitType === "DEBITO"
+              ? "&excludeRegisteredSettlements=1"
+              : "";
           const response = await axios.get<CategoryTransactionsResponse>(
-            `/api/unified-transactions?type=${creditDebitType}&category=${encodeURIComponent(categoryName)}`
+            `/api/unified-transactions?type=${creditDebitType}&category=${encodeURIComponent(categoryName)}${excludeSettlementsQuery}`
           );
 
           if (!response.data.success) {
