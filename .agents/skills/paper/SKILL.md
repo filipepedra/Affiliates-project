@@ -12,11 +12,12 @@ Instruct how to use Paper MCP.
 ## Guidelines
 
 1. Confirm the requested visual objective.
-2. Inspect the existing structure before editing (`get_basic_info`, `get_selection`, `get_tree_summary`, `get_node_info`).
-3. Apply incremental changes and avoid broad destructive edits unless necessary.
-4. Validate the result with screenshot(s) of affected node(s)/artboard(s).
-5. Keep clear, semantic layer/frame names.
-6. Finish with an objective summary of what changed and which nodes were touched.
+2. If Paper MCP is not connected/running, inform the user and abort.
+3. Inspect the existing structure before editing (`get_basic_info`, `get_selection`, `get_tree_summary`, `get_node_info`).
+4. Apply incremental changes and avoid broad destructive edits unless necessary.
+5. Validate the result with screenshot(s) of affected node(s)/artboard(s).
+6. Keep clear, semantic layer/frame names.
+7. Finish with an objective summary of what changed and which nodes were touched.
 
 ## Instructions
 

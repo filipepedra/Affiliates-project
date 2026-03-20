@@ -1,4 +1,4 @@
 interface:
   display_name: "Paper"
-  short_description: "Use Paper MCP to edit and inspect canvas designs."
-  default_prompt: "Use this skill to inspect the current Paper structure first, apply incremental edits or clones with safe write_html usage, validate with screenshots, and summarize frames/nodes touched plus assumptions."
+  short_description: "Use Paper MCP to edit, inspect and implement in code canvas designs."
+  default_prompt: "Use Paper MCP to edit, inspect and implement in code Paper layouts."
