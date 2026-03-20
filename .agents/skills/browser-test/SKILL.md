@@ -37,8 +37,13 @@ The browser-test flow must do exactly this:
 6. Keep both services in their PTY sessions for the rest of the run; do not switch to `nohup`, `disown`, or other detach mechanisms.
 7. Open `http://localhost:<port>/demo-login` with $agent-browser only after the app readiness check passes.
 8. Report startup success if `http://localhost:<port>/demo-login` returned `200` during the readiness polling step.
-9. Log in again at `/demo-login` using `DEMO_LOGIN_EMAIL` and `DEMO_LOGIN_PASSWORD` from your environment.
-10. After authentication, execute browser validation on the exact routes and checks defined in the user-provided plan within this same `browser-test` run.
+9. Before login, preflight credentials:
+   - If `DEMO_LOGIN_EMAIL` and `DEMO_LOGIN_PASSWORD` are already in process environment, continue.
+   - Otherwise, if `.env` exists in repo root, load it in the same shell with `set -a; source .env; set +a`.
+   - Re-check both variables and abort with a blocker only if they are still missing.
+   - Normalize credentials before typing in the browser: trim leading/trailing whitespace from both values.
+10. Log in again at `/demo-login` using the normalized `DEMO_LOGIN_EMAIL` and `DEMO_LOGIN_PASSWORD`.
+11. After authentication, execute browser validation on the exact routes and checks defined in the user-provided plan within this same `browser-test` run.
 
 ### Startup Contract (Strict)
 
@@ -56,5 +61,6 @@ Report:
 - Whether app server was started.
 - Whether Inngest was started.
 - Whether authentication bootstrap via `/demo-login` succeeded.
+- Credential source used for login (`process env` or `.env` preload) and whether whitespace normalization was applied.
 - Verification evidence (`curl` status code and whether readiness passed).
 - Manual validation results (routes visited, key observed outcomes, and pass/fail per check).
