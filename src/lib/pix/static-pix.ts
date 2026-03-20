@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { createStaticPix, hasError } from "pix-utils";
+import { isValidCpf } from "@/lib/validations/cpf";
 
 const DEFAULT_MERCHANT_CITY = "SAO PAULO";
 const MERCHANT_NAME_MAX_LENGTH = 25;
@@ -90,6 +91,10 @@ function ensureValidPixKey(pixKey: string, keyType: PixKeyType): string {
       "INVALID_PIX_KEY",
       "CPF Pix key must have 11 digits"
     );
+  }
+
+  if (keyType === "cpf" && !isValidCpf(normalized)) {
+    throw new StaticPixGenerationError("INVALID_PIX_KEY", "CPF Pix key is invalid");
   }
 
   if (keyType === "email" && !normalized.includes("@")) {

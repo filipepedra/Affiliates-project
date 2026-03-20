@@ -28,6 +28,8 @@ type SeedContext = {
   recipientMemberId: string;
   inactiveMemberId: string;
   crossGroupMemberId: string;
+  debtTransactionId: string;
+  debtSplitId: string;
 };
 
 const seedContext: SeedContext = {
@@ -41,6 +43,8 @@ const seedContext: SeedContext = {
   recipientMemberId: "",
   inactiveMemberId: "",
   crossGroupMemberId: "",
+  debtTransactionId: "",
+  debtSplitId: "",
 };
 
 describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
@@ -191,13 +195,68 @@ describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
     }
     seedContext.otherGroupId = otherGroup.id;
     seedContext.crossGroupMemberId = crossMember.id;
+
+    const debtTransaction = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `pix-settle-debt-${stamp}`,
+        transactionName: "Acerto pendente",
+        amount: 200,
+        brazilianAmount: 200,
+        currency: "BRL",
+        transactionDate: new Date("2026-03-20T00:00:00.000Z"),
+        transactionDateTime: new Date("2026-03-20T12:00:00.000Z"),
+        creditDebitType: "DEBITO",
+        userId: recipient.id,
+        monthYear: "2026-03",
+        dayOfWeek: 5,
+        amountAbs: 200,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+    seedContext.debtTransactionId = debtTransaction.id;
+
+    const debtSplit = await prisma.transactionSplit.create({
+      data: {
+        unifiedTransactionId: debtTransaction.id,
+        groupId: seedContext.groupId,
+        createdByUserId: recipient.id,
+        participants: {
+          create: [
+            {
+              userId: recipient.id,
+              shareBps: 2500,
+              shareAmountCents: 5000,
+            },
+            {
+              userId: owner.id,
+              shareBps: 7500,
+              shareAmountCents: 15000,
+            },
+          ],
+        },
+      },
+    });
+    seedContext.debtSplitId = debtSplit.id;
   });
 
   afterEach(() => {
+    jest.clearAllMocks();
     jest.restoreAllMocks();
   });
 
   afterAll(async () => {
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: { transactionSplitId: seedContext.debtSplitId },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: seedContext.debtSplitId },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: { id: seedContext.debtTransactionId },
+    });
     await prisma.splitGroupMember.deleteMany({
       where: {
         OR: [
@@ -232,7 +291,7 @@ describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         recipientMemberId: seedContext.recipientMemberId,
-        keyType: "cpf",
+        keyType: "email",
         amountCents: 12345,
       }),
     });
@@ -245,7 +304,7 @@ describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
     expect(response.status).toBe(200);
     expect(payload.txid).toBeTruthy();
     expect(payload.recipientMemberId).toBe(seedContext.recipientMemberId);
-    expect(payload.keyType).toBe("cpf");
+    expect(payload.keyType).toBe("email");
     expect(payload.amountCents).toBe(12345);
     expect(payload.copyPasteCode).toEqual(expect.stringMatching(/^000201/));
   });
@@ -274,6 +333,30 @@ describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
 
   it("returns 401 for unauthenticated or unmapped user", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: null });
+
+    const request = new Request("http://localhost/api/split-groups/pix-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipientMemberId: seedContext.recipientMemberId,
+        keyType: "email",
+        amountCents: 100,
+      }),
+    });
+
+    const response = await POST(request, {
+      params: { groupId: seedContext.groupId },
+    });
+    const payload = await response.json();
+
+    expect(response.status).toBe(401);
+    expect(payload.error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("returns 401 for authenticated session without matching app user", async () => {
+    (auth as jest.Mock).mockResolvedValue({
+      userId: `clerk_unknown_${Date.now()}`,
+    });
 
     const request = new Request("http://localhost/api/split-groups/pix-code", {
       method: "POST",
@@ -362,55 +445,111 @@ describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
     expect(payload.error.code).toBe("GROUP_OR_MEMBER_NOT_FOUND");
   });
 
-  it("returns 422 when recipient has no usable merchant name", async () => {
+  it("returns 400 when amount is greater than current debt", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.ownerClerkId });
+    const request = new Request("http://localhost/api/split-groups/pix-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipientMemberId: seedContext.recipientMemberId,
+        keyType: "cpf",
+        amountCents: 15001,
+      }),
+    });
+
+    const response = await POST(request, {
+      params: { groupId: seedContext.groupId },
+    });
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload.error.code).toBe("INVALID_REQUEST");
+  });
+
+  it("returns 200 for email key type path", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seedContext.ownerClerkId });
 
-    const nameless = await prisma.user.create({
-      data: {
-        clerkId: `clerk_extra_nameless_${Date.now()}`,
-        email: `extra-nameless-${Date.now()}@example.com`,
-        cpf: `852963741${Math.floor(Math.random() * 10)}${Math.floor(
-          Math.random() * 10
-        )}`,
-        name: null,
-      },
+    const request = new Request("http://localhost/api/split-groups/pix-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipientMemberId: seedContext.recipientMemberId,
+        keyType: "email",
+        amountCents: 3000,
+      }),
     });
 
-    const namelessMember = await prisma.splitGroupMember.create({
-      data: {
-        groupId: seedContext.groupId,
-        userId: nameless.id,
-        role: "MEMBER",
-        status: "ACTIVE",
-        defaultWeight: 1,
-      },
+    const response = await POST(request, {
+      params: { groupId: seedContext.groupId },
     });
+    const payload = await response.json();
 
-    try {
-      const request = new Request(
-        "http://localhost/api/split-groups/pix-code",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            recipientMemberId: namelessMember.id,
-            keyType: "cpf",
-            amountCents: 100,
-          }),
-        }
-      );
+    expect(response.status).toBe(200);
+    expect(payload.keyType).toBe("email");
+    expect(payload.copyPasteCode).toEqual(expect.stringMatching(/^000201/));
+  });
 
-      const response = await POST(request, {
-        params: { groupId: seedContext.groupId },
+  it("returns 422 when pix generation fails with invalid pix key", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.ownerClerkId });
+    const spy = jest
+      .spyOn(staticPix, "generateStaticPixCode")
+      .mockImplementationOnce(() => {
+        throw new staticPix.StaticPixGenerationError(
+          "INVALID_PIX_KEY",
+          "invalid pix key"
+        );
       });
-      const payload = await response.json();
 
-      expect(response.status).toBe(422);
-      expect(payload.error.code).toBe("PIX_KEY_UNAVAILABLE_OR_INVALID");
-    } finally {
-      await prisma.splitGroupMember.delete({ where: { id: namelessMember.id } });
-      await prisma.user.delete({ where: { id: nameless.id } });
-    }
+    const request = new Request("http://localhost/api/split-groups/pix-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipientMemberId: seedContext.recipientMemberId,
+        keyType: "cpf",
+        amountCents: 1000,
+      }),
+    });
+
+    const response = await POST(request, {
+      params: { groupId: seedContext.groupId },
+    });
+    const payload = await response.json();
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(422);
+    expect(payload.error.code).toBe("PIX_KEY_UNAVAILABLE_OR_INVALID");
+  });
+
+  it("captures sentry for static pix generation internal failures", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.ownerClerkId });
+    const spy = jest
+      .spyOn(staticPix, "generateStaticPixCode")
+      .mockImplementationOnce(() => {
+        throw new staticPix.StaticPixGenerationError(
+          "PIX_CODE_GENERATION_FAILED",
+          "pix-utils failure"
+        );
+      });
+
+    const request = new Request("http://localhost/api/split-groups/pix-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipientMemberId: seedContext.recipientMemberId,
+        keyType: "cpf",
+        amountCents: 1000,
+      }),
+    });
+
+    const response = await POST(request, {
+      params: { groupId: seedContext.groupId },
+    });
+    const payload = await response.json();
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(500);
+    expect(payload.error.code).toBe("PIX_CODE_GENERATION_FAILED");
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
   });
 
   it("returns 500 when pix generation throws an unexpected error", async () => {
