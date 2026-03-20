@@ -24,17 +24,9 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 - Default internal engineering work to `Dev`, including changes to skills, commands, workflows, PR tooling, automation, `plan-execute`, `pr-review-fix`, or subagent orchestration. Use `Teller agent` only for work on the Teller agent product/domain itself, not for internal development tooling.
 - Support an optional `assign` parameter for create/edit flows. Default it to empty when the user does not provide it.
 - Support an optional `milestone` parameter for create/edit flows. Default it to empty when the user does not provide it.
+- Support an optional `status` parameter for create/edit flows. Default it to `Backlog` when the user does not provide it.
 - Support an optional `relationship` parameter for relationship flows. For backward compatibility, also accept `relashionship` as an alias.
 - Support optional sub-issue operations (`parent_issue`, `sub_issues`) for linking an issue hierarchy.
-- When creating an issue and `assign` is omitted, ask whether the user wants the issue assigned to them using this exact question: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?`Prefer`request_user_input` when available.
-- If the user answers yes, extract only `GITHUB_USER` from `.env` and use that value as the assignee (do not read the whole file into context). Use:
-  ```bash
-  GITHUB_USER="$(grep -E '^GITHUB_USER=' .env | cut -d= -f2-)"
-  ```
-  If `GITHUB_USER` is missing or empty, ask the user for the GitHub username before proceeding.
-- When creating an issue and `milestone` is omitted, ask whether the user wants to set a milestone using this exact question: `Do you want me to add a milestone to this issue?` Prefer `request_user_input` when available.
-- If the user answers yes, list available milestones and ask which one to use.
-- For milestone listing, use `gh api repos/<owner>/<repo>/milestones --paginate --jq '.[].title'`. If it fails, ask for the milestone title manually.
 - For relationship and sub-issue updates, use `gh api graphql` mutations on issues (`addBlockedBy`, `removeBlockedBy`, `addSubIssue`, `removeSubIssue`, `reprioritizeSubIssue`) after resolving issue node IDs.
 - Do not attempt to edit relationships through `gh project item-edit`; use issue relationship mutations instead.
 
@@ -89,21 +81,32 @@ gh issue view <number> --json body --template "{{.body}}"
 
 #### Guidelines
 
-- Always create in the "Teller" Project, set status to "Backlog", and fill `Area`.
-- When `assign` is omitted on create, ask this exact question before defaulting to no assignee: `Do you want me to assign this issue to you using \`GITHUB_USER\` from \`.env\`?`
-- If the answer is yes, extract only `GITHUB_USER` from `.env`:
+- Always create in the "Teller" Project and fill `Area`.
+- When optional metadata is omitted on create, ask in this exact order: `Assign` -> `Status` -> `Milestone`.
+- Resolve and finalize `ASSIGN_VALUE` first, then `STATUS_VALUE`, then `MILESTONE_VALUE` before running the create script.
+- Do not reorder these prompts.
+- When `assign` is omitted on create, first resolve `GITHUB_USER` from `.env` using:
   ```bash
   GITHUB_USER="$(grep -E '^GITHUB_USER=' .env | cut -d= -f2-)"
   ```
-- When `milestone` is omitted on create, ask this exact question before defaulting to no milestone: `Do you want me to add a milestone to this issue?`
-- If the answer is yes, resolve/select a valid milestone title before creating the issue.
+- If `GITHUB_USER` is set, ask this exact question before defaulting to no assignee: `Do you want me to assign this issue to \`<GITHUB_USER>\`?`
+- If `GITHUB_USER` is set and using `request_user_input`, present `Yes` as the recommended option for this question.
+- If `GITHUB_USER` is missing or empty, ask whether the user wants to set an assignee and request the GitHub username manually when needed.
+- When `status` is omitted on create, ask this exact question first: `Which project status should I set for this issue?`
+- For that question, present these exact options first: `Backlog`, `Todo`, `In Progress`.
+- If the user chooses none of the listed options, ask for the status manually and enforce one of: `Backlog`, `Stand by`, `Todo`, `In Progress`, `Done`.
+- If the user does not provide a valid status, default to `Backlog`.
+- When `milestone` is omitted on create, ask this exact question first: `Which milestone should I set for this issue?`
+- For that question, list available milestone titles as options from `gh api repos/<owner>/<repo>/milestones --paginate --jq '.[].title'`.
+- When using `request_user_input` for milestone selection, include `No milestone` as the first and recommended option.
+- If milestone listing fails, ask for the milestone title manually and keep the option to skip milestone selection.
 
 #### Commands
 
 Use the helper script:
 
 ```bash
-# Resolve ASSIGN_VALUE and MILESTONE_VALUE using the guideline questions first.
+# Resolve STATUS_VALUE, ASSIGN_VALUE and MILESTONE_VALUE using the guideline questions first.
 # Then run:
 .agents/skills/issue/scripts/create_issue_with_project_fields.sh \
   --title "<title>" \
@@ -111,7 +114,7 @@ Use the helper script:
   --label "<label1>" \
   --label "<label2>" \
   --area "${AREA_VALUE:-Dev}" \
-  --status "Backlog" \
+  --status "${STATUS_VALUE:-Backlog}" \
   ${MILESTONE_VALUE:+--milestone "$MILESTONE_VALUE"} \
   ${ASSIGN_VALUE:+--assignee "$ASSIGN_VALUE"}
 ```
@@ -120,6 +123,7 @@ Notes:
 
 - Project owner: `thomaspmach`.
 - `AREA_VALUE` must be one of: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
+- `STATUS_VALUE` must be one of: `Backlog`, `Stand by`, `Todo`, `In Progress`, `Done`.
 - Keep `ASSIGN_VALUE` empty when no assignee is requested.
 - If the user wants self-assignment, extract only `GITHUB_USER` from `.env` with `grep -E '^GITHUB_USER=' .env | cut -d= -f2-`.
 - Keep `MILESTONE_VALUE` empty when no milestone is requested.

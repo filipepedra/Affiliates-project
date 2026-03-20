@@ -1,4 +1,4 @@
 interface:
   display_name: "Issue"
   short_description: "Create, edit, and fetch GitHub issues using the GitHub CLI."
-  default_prompt: "Use this skill to manage Teller GitHub issues with the GitHub CLI, validating labels and project rules before making changes, asking for optional milestone selection when omitted, and supporting optional assignee handling via GITHUB_USER."
+  default_prompt: "Use this skill to manage Teller GitHub issues with the GitHub CLI, validating labels and project rules before making changes, asking for optional status and milestone selection when omitted, and supporting optional assignee handling via GITHUB_USER."
