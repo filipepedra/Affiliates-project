@@ -130,6 +130,28 @@ A unified transaction is eligible to be split only when:
 - `DELETE /api/transaction-splits/{splitId}`
   - Voids a split (creator or OWNER only).
 
+### Settlements
+
+- `POST /api/split-groups/{groupId}/settlements/pix-code`
+  - Backend-only static Pix copy-paste generation for split-group settlements.
+  - Body:
+    - `{ "recipientMemberId": "...", "keyType": "cpf" | "email", "amountCents": 12345 }`
+  - Success (200):
+    - `{ "copyPasteCode": "...", "txid": "...", "recipientMemberId": "...", "keyType": "cpf" | "email", "amountCents": 12345 }`
+  - Error envelope:
+    - `{ "success": false, "error": { "code": "...", "message": "..." } }`
+  - Error codes:
+    - `INVALID_REQUEST` (400)
+    - `UNAUTHORIZED` (401)
+    - `FORBIDDEN_GROUP_ACCESS` (403)
+    - `GROUP_OR_MEMBER_NOT_FOUND` (404)
+    - `PIX_KEY_UNAVAILABLE_OR_INVALID` (422)
+    - `PIX_CODE_GENERATION_FAILED` (500)
+  - Notes:
+    - Requester must be an ACTIVE member of the group.
+    - `recipientMemberId` must be an ACTIVE member in the same group.
+    - `copyPasteCode` is generated on demand and is not persisted.
+
 ### Split Dataset Scoping
 
 - `/api/user-splits` and `/api/admin/user-splits` may return a mixed list containing both `DEBITO` and `CREDITO` splits.

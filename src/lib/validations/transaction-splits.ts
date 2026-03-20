@@ -63,6 +63,12 @@ export const removeMemberSchema = z.object({
   nextOwnerUserId: nonEmptyString.optional(),
 });
 
+export const generateSplitGroupPixCodeSchema = z.object({
+  recipientMemberId: nonEmptyString,
+  keyType: z.enum(["cpf", "email"]),
+  amountCents: z.number().int().positive(),
+});
+
 export const transactionSplitParticipantSchema = z.object({
   userId: nonEmptyString,
   shareBps: z.number().int().min(0).max(TOTAL_BASIS_POINTS).optional(),
