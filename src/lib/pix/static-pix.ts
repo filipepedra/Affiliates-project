@@ -94,7 +94,10 @@ function ensureValidPixKey(pixKey: string, keyType: PixKeyType): string {
   }
 
   if (keyType === "cpf" && !isValidCpf(normalized)) {
-    throw new StaticPixGenerationError("INVALID_PIX_KEY", "CPF Pix key is invalid");
+    throw new StaticPixGenerationError(
+      "INVALID_PIX_KEY",
+      "CPF Pix key is invalid"
+    );
   }
 
   if (keyType === "email" && !normalized.includes("@")) {

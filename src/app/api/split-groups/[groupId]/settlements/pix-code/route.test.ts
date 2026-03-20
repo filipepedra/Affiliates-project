@@ -140,7 +140,9 @@ describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
     });
 
     seedContext.groupId = group.id;
-    const ownerMember = group.members.find(member => member.userId === owner.id);
+    const ownerMember = group.members.find(
+      member => member.userId === owner.id
+    );
     const recipientMember = group.members.find(
       member => member.userId === recipient.id
     );
@@ -351,7 +353,9 @@ describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
 
     expect(response.status).toBe(400);
     expect(payload.error.code).toBe("INVALID_REQUEST");
-    expect(payload.error.message).toBe("Valor do acerto excede o limite permitido");
+    expect(payload.error.message).toBe(
+      "Valor do acerto excede o limite permitido"
+    );
   });
 
   it("returns 401 for unauthenticated or unmapped user", async () => {

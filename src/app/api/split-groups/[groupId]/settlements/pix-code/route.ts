@@ -83,7 +83,11 @@ export async function POST(request: Request, { params }: RouteContext) {
   try {
     rawBody = await request.json();
   } catch {
-    return buildErrorResponse(400, "INVALID_REQUEST", "Corpo da requisição inválido");
+    return buildErrorResponse(
+      400,
+      "INVALID_REQUEST",
+      "Corpo da requisição inválido"
+    );
   }
 
   const parsed = generateSplitGroupPixCodeSchema.safeParse(rawBody);
@@ -217,7 +221,10 @@ export async function POST(request: Request, { params }: RouteContext) {
     balances.youOwe.find(entry => entry.userId === recipientMember.userId)
       ?.amountCents ?? 0;
 
-  if (amountOwedToRecipientCents <= 0 || amountCents > amountOwedToRecipientCents) {
+  if (
+    amountOwedToRecipientCents <= 0 ||
+    amountCents > amountOwedToRecipientCents
+  ) {
     return buildErrorResponse(
       400,
       "INVALID_REQUEST",

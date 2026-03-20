@@ -40,12 +40,12 @@ describe("generateStaticPixCode", () => {
   it("throws INVALID_PIX_KEY for empty key", () => {
     expectGenerationError(
       () =>
-      generateStaticPixCode({
-        amountCents: 100,
-        keyType: "email",
-        pixKey: "",
-        merchantName: "Tester",
-      }),
+        generateStaticPixCode({
+          amountCents: 100,
+          keyType: "email",
+          pixKey: "",
+          merchantName: "Tester",
+        }),
       "INVALID_PIX_KEY"
     );
   });
@@ -53,12 +53,12 @@ describe("generateStaticPixCode", () => {
   it("throws INVALID_PIX_KEY for cpf with wrong length", () => {
     expectGenerationError(
       () =>
-      generateStaticPixCode({
-        amountCents: 100,
-        keyType: "cpf",
-        pixKey: "1234567890",
-        merchantName: "Tester",
-      }),
+        generateStaticPixCode({
+          amountCents: 100,
+          keyType: "cpf",
+          pixKey: "1234567890",
+          merchantName: "Tester",
+        }),
       "INVALID_PIX_KEY"
     );
   });
@@ -66,12 +66,12 @@ describe("generateStaticPixCode", () => {
   it("throws INVALID_PIX_KEY for cpf failing checksum", () => {
     expectGenerationError(
       () =>
-      generateStaticPixCode({
-        amountCents: 100,
-        keyType: "cpf",
-        pixKey: "12345678901",
-        merchantName: "Tester",
-      }),
+        generateStaticPixCode({
+          amountCents: 100,
+          keyType: "cpf",
+          pixKey: "12345678901",
+          merchantName: "Tester",
+        }),
       "INVALID_PIX_KEY"
     );
   });
@@ -79,12 +79,12 @@ describe("generateStaticPixCode", () => {
   it("throws INVALID_PIX_KEY for email without at sign", () => {
     expectGenerationError(
       () =>
-      generateStaticPixCode({
-        amountCents: 100,
-        keyType: "email",
-        pixKey: "invalid-email",
-        merchantName: "Tester",
-      }),
+        generateStaticPixCode({
+          amountCents: 100,
+          keyType: "email",
+          pixKey: "invalid-email",
+          merchantName: "Tester",
+        }),
       "INVALID_PIX_KEY"
     );
   });
@@ -92,12 +92,12 @@ describe("generateStaticPixCode", () => {
   it("throws INVALID_MERCHANT_NAME for empty normalized merchant name", () => {
     expectGenerationError(
       () =>
-      generateStaticPixCode({
-        amountCents: 100,
-        keyType: "email",
-        pixKey: "valid@example.com",
-        merchantName: "   ",
-      }),
+        generateStaticPixCode({
+          amountCents: 100,
+          keyType: "email",
+          pixKey: "valid@example.com",
+          merchantName: "   ",
+        }),
       "INVALID_MERCHANT_NAME"
     );
   });
@@ -128,13 +128,13 @@ describe("generateStaticPixCode", () => {
 
     expectGenerationError(
       () =>
-      generateStaticPixCode({
-        amountCents: 100,
-        keyType: "email",
-        pixKey: "valid@example.com",
-        merchantName: "Tester",
-        txid: "abc123",
-      }),
+        generateStaticPixCode({
+          amountCents: 100,
+          keyType: "email",
+          pixKey: "valid@example.com",
+          merchantName: "Tester",
+          txid: "abc123",
+        }),
       "PIX_CODE_GENERATION_FAILED"
     );
   });
