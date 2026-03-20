@@ -132,6 +132,7 @@ Always reply in this exact structure (without extra lines before/after):
 ```text
 Issue created successfully: #<number>
 
+URL: <issue-url>
 Title: <title>
 Project: Teller
 Label: <label>
