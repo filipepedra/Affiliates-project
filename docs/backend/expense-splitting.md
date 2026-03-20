@@ -150,6 +150,7 @@ A unified transaction is eligible to be split only when:
   - Notes:
     - Requester must be an ACTIVE member of the group.
     - `recipientMemberId` must be an ACTIVE member in the same group.
+    - `amountCents` must be positive and capped at `10_000_000` (`R$ 100.000,00`).
     - `copyPasteCode` is generated on demand and is not persisted.
 
 ### Split Dataset Scoping

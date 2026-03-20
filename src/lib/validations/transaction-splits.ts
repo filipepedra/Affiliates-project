@@ -2,6 +2,7 @@ import { z } from "zod";
 import { TOTAL_BASIS_POINTS } from "@/lib/transaction-splits";
 
 const nonEmptyString = z.string().trim().min(1);
+export const MAX_SPLIT_SETTLEMENT_AMOUNT_CENTS = 10_000_000;
 const allowedGroupIcons = new Set([
   "home",
   "heart",
@@ -66,7 +67,14 @@ export const removeMemberSchema = z.object({
 export const generateSplitGroupPixCodeSchema = z.object({
   recipientMemberId: nonEmptyString,
   keyType: z.enum(["cpf", "email"]),
-  amountCents: z.number().int().positive(),
+  amountCents: z
+    .number()
+    .int()
+    .positive()
+    .max(
+      MAX_SPLIT_SETTLEMENT_AMOUNT_CENTS,
+      "Valor do acerto excede o limite permitido"
+    ),
 });
 
 export const transactionSplitParticipantSchema = z.object({

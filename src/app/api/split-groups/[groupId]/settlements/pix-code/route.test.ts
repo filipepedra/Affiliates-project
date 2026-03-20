@@ -331,6 +331,29 @@ describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
     expect(payload.error.code).toBe("INVALID_REQUEST");
   });
 
+  it("returns 400 when amountCents exceeds max settlement cap", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seedContext.ownerClerkId });
+
+    const request = new Request("http://localhost/api/split-groups/pix-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipientMemberId: seedContext.recipientMemberId,
+        keyType: "cpf",
+        amountCents: 10000001,
+      }),
+    });
+
+    const response = await POST(request, {
+      params: { groupId: seedContext.groupId },
+    });
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload.error.code).toBe("INVALID_REQUEST");
+    expect(payload.error.message).toBe("Valor do acerto excede o limite permitido");
+  });
+
   it("returns 401 for unauthenticated or unmapped user", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: null });
 
