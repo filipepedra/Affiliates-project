@@ -778,6 +778,134 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText(/R\$\s?54,80/)).toBeInTheDocument();
   });
 
+  it("renders settled balance state with one row per other active member", () => {
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-2", name: "Member 2", email: "m2@test.com" },
+      },
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
+      },
+    ];
+    mockSplits = [
+      {
+        id: "split-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-1",
+        createdByUserId: "user-1",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [],
+        unifiedTransaction: {
+          id: "tx-1",
+          userId: "user-1",
+          transactionName: "Compra",
+          amount: 80,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date().toISOString(),
+          creditDebitType: "DEBITO",
+        },
+      },
+    ];
+    mockBalances = {
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 0,
+      youOwe: [],
+      owedToYou: [],
+    };
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.getByText("Vocês estão quites")).toBeInTheDocument();
+    expect(screen.getByText("Member 2")).toBeInTheDocument();
+    expect(screen.getByText("Member 3")).toBeInTheDocument();
+    expect(screen.getAllByText("R$0,00")).toHaveLength(2);
+  });
+
+  it("shows settled heading only once even with multiple settled members", () => {
+    const checkpointAt = new Date("2026-03-04T10:00:00.000Z").toISOString();
+    mockSplits = [];
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-2", name: "Member 2", email: "m2@test.com" },
+      },
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
+      },
+    ];
+    mockCheckpoint = {
+      latestCheckpointAt: checkpointAt,
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt,
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.getAllByText("Vocês estão quites")).toHaveLength(1);
+    expect(screen.getAllByText("R$0,00")).toHaveLength(2);
+  });
+
   it("renders retry empty state when balances query fails", async () => {
     mockBalancesError = new Error("Erro ao buscar saldo");
 

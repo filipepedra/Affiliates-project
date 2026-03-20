@@ -40,7 +40,7 @@ import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
-import { BarChart3, CheckCircle, LogOut, Receipt } from "lucide-react";
+import { BarChart3, CheckCircle, Handshake, LogOut, Receipt } from "lucide-react";
 import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
@@ -592,6 +592,25 @@ function GroupExpensesPage() {
   const hasHistoricalSection =
     Boolean(latestCheckpointDate) && checkpoints.length > 0;
   const visibleCheckpoints = checkpoints.slice(0, visibleCheckpointCount);
+  const settledEntries = useMemo(() => {
+    if (!currentUser?.id) {
+      return [];
+    }
+
+    return activeMembers
+      .filter(member => member.userId !== currentUser.id)
+      .map(member => ({
+        userId: member.userId,
+        name: getDisplayName(member.user),
+        email: member.user?.email ?? null,
+        imageUrl: member.user?.imageUrl ?? null,
+      }));
+  }, [activeMembers, currentUser?.id]);
+  const showSettledState =
+    splitBalances.youOwe.length === 0 &&
+    splitBalances.owedToYou.length === 0 &&
+    (currentSplits.length > 0 || hasHistoricalSection) &&
+    settledEntries.length > 0;
 
   useEffect(() => {
     setVisibleCheckpointCount(1);
@@ -1277,9 +1296,31 @@ function GroupExpensesPage() {
           </div>
         ))}
     </div>
-  ) : currentSplits.length > 0 ? (
-    <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
-      Sem divisões pendentes
+  ) : showSettledState ? (
+    <div className="space-y-4 pt-4 pb-3">
+      <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Handshake size={18} aria-hidden />
+        <span>Vocês estão quites</span>
+      </div>
+      <div className="space-y-4">
+        {settledEntries.map(entry => (
+          <div
+            key={entry.userId}
+            className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar className="h-9 w-9">
+                {entry.imageUrl ? (
+                  <AvatarImage src={entry.imageUrl} alt={entry.name} />
+                ) : null}
+                <AvatarFallback>{getInitials(entry.name)}</AvatarFallback>
+              </Avatar>
+              <p className="text-sm font-medium">{entry.name}</p>
+            </div>
+            <p className="ml-auto shrink-0 text-sm font-semibold">R$0,00</p>
+          </div>
+        ))}
+      </div>
     </div>
   ) : null;
   const addExpenseButton = (
