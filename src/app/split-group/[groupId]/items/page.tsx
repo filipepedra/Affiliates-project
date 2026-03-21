@@ -1357,7 +1357,7 @@ function GroupExpensesPage() {
     </motion.div>
   );
   const balanceIndicatorSkeleton = (
-    <div className="space-y-6 pb-3">
+    <div className="space-y-6">
       {Array.from({ length: 1 }).map((_, index) => (
         <div key={`balance-skeleton-${index}`} className="space-y-5 pt-4">
           <div className="flex items-center justify-center gap-2">
@@ -1376,7 +1376,7 @@ function GroupExpensesPage() {
     </div>
   );
   const balanceIndicator = hasSplitBalances ? (
-    <div className="space-y-6 pb-3">
+    <div className="space-y-6">
       {[
         {
           key: "you-owe",
@@ -1443,7 +1443,7 @@ function GroupExpensesPage() {
     </div>
   ) : null;
   const settleAccountsButton = (
-    <div className="-mx-6 mt-9 md:mx-0 md:mt-14">
+    <div className="-mx-6 my-7 md:mx-0 md:mt-14">
       <div className="relative flex h-[84px] items-center justify-center">
         <div
           className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#D4D7DE]"
@@ -1453,8 +1453,7 @@ function GroupExpensesPage() {
           type="button"
           variant="default"
           size="lg"
-          className="relative z-10 h-10 rounded-full px-6 text-base font-normal leading-none shadow-[0_4px_10px_rgba(46,73,214,0.22)]"
-          style={{ fontFamily: '"Poppins", system-ui, sans-serif' }}
+          className="relative z-10 rounded-full text-base font-normal shadow-[0_4px_10px_rgba(46,73,214,0.22)]"
           onClick={() => setSettleDrawerOpen(true)}
           disabled={!hasMinimumMembers}
         >
