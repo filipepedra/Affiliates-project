@@ -1522,6 +1522,77 @@ function GroupExpensesPage() {
             loading: isCreating,
           }
         : undefined;
+  const settleStickyFooter =
+    settleStep === "hub" ? undefined : (
+      <div className="flex flex-col gap-2">
+        {settleStep === "pay.selectMember" && (
+          <Button
+            type="button"
+            className="w-full"
+            onClick={() => setSettleStep("pay.pix")}
+            disabled={!selectedPayMemberId}
+          >
+            Confirmar
+          </Button>
+        )}
+
+        {settleStep === "pay.pix" && (
+          <Button
+            type="button"
+            className="w-full"
+            disabled={!pixCopyField.trim()}
+            onClick={() => {
+              if (!pixCopyField.trim()) {
+                return;
+              }
+              void navigator.clipboard?.writeText(pixCopyField);
+            }}
+          >
+            <Copy className="mr-2 h-4 w-4" />
+            Copiar
+          </Button>
+        )}
+
+        {settleStep === "register.list" && (
+          <Button
+            type="button"
+            className="w-full"
+            onClick={handleRegisterSettlement}
+            disabled={!selectedSettlementTxId || isCreatingSettlement}
+          >
+            {isCreatingSettlement ? (
+              <>
+                <Spinner size="sm" className="text-white" />
+                <span className="sr-only">Registrando pagamento...</span>
+              </>
+            ) : (
+              "Confirmar"
+            )}
+          </Button>
+        )}
+
+        {settleStep !== "hub" && (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={handleSettleBack}
+          >
+            Voltar
+          </Button>
+        )}
+
+        {settleStep === "register.success" && (
+          <Button
+            type="button"
+            className="w-full"
+            onClick={() => setSettleDrawerOpen(false)}
+          >
+            Fechar
+          </Button>
+        )}
+      </div>
+    );
   const renderSplitCard = (
     split: (typeof currentSplits)[number],
     options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
@@ -2106,7 +2177,10 @@ function GroupExpensesPage() {
         onOpenChange={setSettleDrawerOpen}
         repositionInputs={false}
       >
-        <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0">
+        <DrawerContent
+          className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
+          stickyFooter={settleStickyFooter}
+        >
           <div className="flex max-h-[90vh] min-h-0 flex-col">
             <div className="flex-1 overflow-y-auto px-6 md:px-[10%] lg:px-[30%]">
               {settleStep === "hub" ? (
@@ -2114,7 +2188,7 @@ function GroupExpensesPage() {
                   <DrawerHeader className="px-0 pt-10 pb-6 text-center">
                     <DrawerTitle>Acertar contas</DrawerTitle>
                   </DrawerHeader>
-                  <div className="space-y-3 pb-6">
+                  <div className="space-y-3 pb-10">
                     <button
                       type="button"
                       className="w-full text-left"
@@ -2282,74 +2356,6 @@ function GroupExpensesPage() {
                   />
                 </div>
               ) : null}
-            </div>
-            <div className="bg-background px-6 pt-6 pb-9 md:px-[10%] lg:px-[30%]">
-              {settleStep === "pay.selectMember" && (
-                <Button
-                  type="button"
-                  className="mb-2 w-full"
-                  onClick={() => setSettleStep("pay.pix")}
-                  disabled={!selectedPayMemberId}
-                >
-                  Confirmar
-                </Button>
-              )}
-
-              {settleStep === "pay.pix" && (
-                <Button
-                  type="button"
-                  className="mb-2 w-full"
-                  disabled={!pixCopyField.trim()}
-                  onClick={() => {
-                    if (!pixCopyField.trim()) {
-                      return;
-                    }
-                    void navigator.clipboard?.writeText(pixCopyField);
-                  }}
-                >
-                  <Copy className="mr-2 h-4 w-4" />
-                  Copiar
-                </Button>
-              )}
-
-              {settleStep !== "hub" && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={handleSettleBack}
-                >
-                  Voltar
-                </Button>
-              )}
-
-              {settleStep === "register.list" && (
-                <Button
-                  type="button"
-                  className="w-full"
-                  onClick={handleRegisterSettlement}
-                  disabled={!selectedSettlementTxId || isCreatingSettlement}
-                >
-                  {isCreatingSettlement ? (
-                    <>
-                      <Spinner size="sm" className="text-white" />
-                      <span className="sr-only">Registrando pagamento...</span>
-                    </>
-                  ) : (
-                    "Confirmar"
-                  )}
-                </Button>
-              )}
-
-              {settleStep === "register.success" && (
-                <Button
-                  type="button"
-                  className="w-full"
-                  onClick={() => setSettleDrawerOpen(false)}
-                >
-                  Fechar
-                </Button>
-              )}
             </div>
           </div>
         </DrawerContent>
