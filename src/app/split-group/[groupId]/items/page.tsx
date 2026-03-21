@@ -1523,7 +1523,7 @@ function GroupExpensesPage() {
           }
         : undefined;
   const settleStickyFooter =
-    settleStep === "hub" ? undefined : (
+    settleStep === "hub" || settleStep === "register.success" ? undefined : (
       <div className="flex flex-col gap-2">
         {settleStep === "pay.selectMember" && (
           <Button
@@ -2202,7 +2202,7 @@ function GroupExpensesPage() {
                           />
                         }
                         titleText="Fazer pagamento"
-                        secondaryText="Gere PIX para pagar membro"
+                        secondaryText="Pague membro via PIX"
                       />
                     </button>
                     <button

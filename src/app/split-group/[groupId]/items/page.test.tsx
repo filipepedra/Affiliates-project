@@ -980,6 +980,41 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("R$ 80,00")).toBeInTheDocument();
   });
 
+  it("hides settle drawer actions after payment registration success", async () => {
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-tx-1",
+        name: "PIX para Ana",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    await waitFor(() =>
+      expect(screen.getByText("PIX para Ana")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("PIX para Ana"));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(createSettlementMock).toHaveBeenCalledWith({
+        groupId: "group-1",
+        unifiedTransactionId: "settlement-tx-1",
+      })
+    );
+
+    expect(screen.getByText("Pagamento registrado")).toBeInTheDocument();
+    expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Fechar")).not.toBeInTheDocument();
+  });
+
   it("renders loading skeleton while balances query is loading", () => {
     mockIsLoadingBalances = true;
 
