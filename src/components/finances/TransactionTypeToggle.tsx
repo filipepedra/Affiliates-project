@@ -8,27 +8,33 @@ export type TransactionTypeToggleValue = UnifiedTransactionCreditDebitType;
 type TransactionTypeToggleProps = {
   value: TransactionTypeToggleValue;
   onChange: (value: TransactionTypeToggleValue) => void;
+  debitLabel?: string;
+  creditLabel?: string;
+  ariaLabel?: string;
 };
-
-const TAB_ITEMS: Array<{
-  label: string;
-  value: TransactionTypeToggleValue;
-}> = [
-  { label: "Gastos", value: "DEBITO" },
-  { label: "Receitas", value: "CREDITO" },
-];
 
 export function TransactionTypeToggle({
   value,
   onChange,
+  debitLabel = "Gastos",
+  creditLabel = "Receitas",
+  ariaLabel = "Tipo de transação para dividir",
 }: TransactionTypeToggleProps) {
+  const tabItems: Array<{
+    label: string;
+    value: TransactionTypeToggleValue;
+  }> = [
+    { label: debitLabel, value: "DEBITO" },
+    { label: creditLabel, value: "CREDITO" },
+  ];
+
   return (
     <div
       className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-muted/70 p-1 text-muted-foreground"
-      aria-label="Tipo de transação para dividir"
+      aria-label={ariaLabel}
       role="tablist"
     >
-      {TAB_ITEMS.map(item => (
+      {tabItems.map(item => (
         <button
           key={item.value}
           type="button"

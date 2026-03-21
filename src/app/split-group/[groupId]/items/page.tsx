@@ -2205,34 +2205,18 @@ function GroupExpensesPage() {
                     </DrawerTitle>
                   </DrawerHeader>
                   <div className="space-y-4 pb-6">
-                    <div className="inline-flex rounded-lg border p-1">
-                      <button
-                        type="button"
-                        className={cn(
-                          "rounded-md px-3 py-1.5 text-sm",
-                          pixKeyType === "cpf"
-                            ? "bg-primary text-white"
-                            : "text-muted-foreground"
-                        )}
-                        onClick={() => setPixKeyType("cpf")}
-                      >
-                        CPF
-                      </button>
-                      <button
-                        type="button"
-                        className={cn(
-                          "rounded-md px-3 py-1.5 text-sm",
-                          pixKeyType === "email"
-                            ? "bg-primary text-white"
-                            : "text-muted-foreground"
-                        )}
-                        onClick={() => setPixKeyType("email")}
-                      >
-                        E-mail
-                      </button>
-                    </div>
+                    <TransactionTypeToggle
+                      value={pixKeyType === "cpf" ? "DEBITO" : "CREDITO"}
+                      onChange={value =>
+                        setPixKeyType(value === "DEBITO" ? "cpf" : "email")
+                      }
+                      debitLabel="CPF"
+                      creditLabel="E-mail"
+                      ariaLabel="Tipo de chave PIX"
+                    />
                     <Input
-                      placeholder={`Cole aqui a chave PIX (${pixKeyType === "cpf" ? "CPF" : "E-mail"})`}
+                      aria-label={`PIX Copia e Cola (${pixKeyType === "cpf" ? "CPF" : "E-mail"})`}
+                      placeholder={`Cole o código PIX Copia e Cola (${pixKeyType === "cpf" ? "CPF" : "E-mail"})`}
                       value={pixCopyField}
                       onChange={event => setPixCopyField(event.target.value)}
                     />
@@ -2316,7 +2300,7 @@ function GroupExpensesPage() {
               {settleStep === "pay.selectMember" && (
                 <Button
                   type="button"
-                  className="w-full"
+                  className="mb-2 w-full"
                   onClick={() => setSettleStep("pay.pix")}
                   disabled={!selectedPayMemberId}
                 >
@@ -2324,24 +2308,10 @@ function GroupExpensesPage() {
                 </Button>
               )}
 
-              {settleStep !== "hub" && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={cn(
-                    "w-full",
-                    settleStep === "pay.selectMember" && "mt-2"
-                  )}
-                  onClick={handleSettleBack}
-                >
-                  Voltar
-                </Button>
-              )}
-
               {settleStep === "pay.pix" && (
                 <Button
                   type="button"
-                  className="w-full"
+                  className="mb-2 w-full"
                   disabled={!pixCopyField.trim()}
                   onClick={() => {
                     if (!pixCopyField.trim()) {
@@ -2352,6 +2322,17 @@ function GroupExpensesPage() {
                 >
                   <Copy className="mr-2 h-4 w-4" />
                   Copiar
+                </Button>
+              )}
+
+              {settleStep !== "hub" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={handleSettleBack}
+                >
+                  Voltar
                 </Button>
               )}
 
