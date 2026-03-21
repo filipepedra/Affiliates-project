@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
+import { BoxButton } from "@/components/box-button";
 import { Spinner } from "@/components/ui/spinner";
 import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
 import {
@@ -49,7 +50,12 @@ import {
   LogOut,
   Receipt,
 } from "lucide-react";
-import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
+import {
+  HandArrowDown,
+  HandArrowUp,
+  PixLogo,
+  Receipt as ReceiptPhosphor,
+} from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -85,7 +91,9 @@ import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
-type SplitItem = ReturnType<typeof useTransactionSplitsInfinite>["splits"][number];
+type SplitItem = ReturnType<
+  typeof useTransactionSplitsInfinite
+>["splits"][number];
 const TRANSACTION_HISTORY_DAYS = 90;
 
 function classifyErrorKind({
@@ -500,7 +508,11 @@ function GroupExpensesPage() {
     useCreateSplitSettlement();
   const [settleDrawerOpen, setSettleDrawerOpen] = useState(false);
   const [settleStep, setSettleStep] = useState<
-    "hub" | "pay.selectMember" | "pay.pix" | "register.list" | "register.success"
+    | "hub"
+    | "pay.selectMember"
+    | "pay.pix"
+    | "register.list"
+    | "register.success"
   >("hub");
   const [selectedPayMemberId, setSelectedPayMemberId] = useState<string | null>(
     null
@@ -1468,12 +1480,33 @@ function GroupExpensesPage() {
       </div>
     </div>
   );
-  const settleMemberOptions = activeMembers.filter(
-    member => member.userId !== currentUser?.id
+  const settleMemberOptions = useMemo(
+    () => activeMembers.filter(member => member.userId !== currentUser?.id),
+    [activeMembers, currentUser?.id]
   );
-  const selectedPayMember = settleMemberOptions.find(
-    member => member.userId === selectedPayMemberId
+  const selectedPayMember = useMemo(
+    () =>
+      settleMemberOptions.find(member => member.userId === selectedPayMemberId),
+    [settleMemberOptions, selectedPayMemberId]
   );
+
+  useEffect(() => {
+    if (settleStep !== "pay.selectMember") {
+      return;
+    }
+
+    if (settleMemberOptions.length === 1) {
+      setSelectedPayMemberId(settleMemberOptions[0].userId);
+      return;
+    }
+
+    if (
+      selectedPayMemberId &&
+      !settleMemberOptions.some(member => member.userId === selectedPayMemberId)
+    ) {
+      setSelectedPayMemberId(null);
+    }
+  }, [selectedPayMemberId, settleMemberOptions, settleStep]);
   const drawerStickyAction =
     drawerStep === "list"
       ? {
@@ -1740,7 +1773,9 @@ function GroupExpensesPage() {
                               </p>
                               <p className="text-sm text-muted-foreground">
                                 {formatBrazilDate(
-                                  new Date(feedItem.settlement.transactionDateTime),
+                                  new Date(
+                                    feedItem.settlement.transactionDateTime
+                                  ),
                                   "dd 'de' MMM, HH:mm"
                                 )}
                               </p>
@@ -1816,7 +1851,9 @@ function GroupExpensesPage() {
                     }}
                   >
                     <EmptyState
-                      icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
+                      icon={
+                        <Receipt className="h-6 w-6 text-muted-foreground" />
+                      }
                       titleText="Nenhum item dividido"
                       bodyText="Adicione itens no grupo para começar a acompanhar as divisões"
                       ctaText="+ Adicionar item"
@@ -2080,25 +2117,35 @@ function GroupExpensesPage() {
                   <div className="space-y-3 pb-6">
                     <button
                       type="button"
-                      className="w-full rounded-xl border bg-white px-4 py-4 text-left"
+                      className="w-full text-left"
                       onClick={() => setSettleStep("pay.selectMember")}
                     >
-                      <p className="text-base font-semibold">Fazer pagamento</p>
-                      <p className="text-sm text-muted-foreground">
-                        Gere os dados de PIX para pagar um membro do grupo.
-                      </p>
+                      <BoxButton
+                        icon={
+                          <PixLogo
+                            className="h-6 w-6 text-muted-foreground"
+                            weight="regular"
+                          />
+                        }
+                        titleText="Fazer pagamento"
+                        secondaryText="Gere PIX para pagar membro"
+                      />
                     </button>
                     <button
                       type="button"
-                      className="w-full rounded-xl border bg-white px-4 py-4 text-left"
+                      className="w-full text-left"
                       onClick={() => setSettleStep("register.list")}
                     >
-                      <p className="text-base font-semibold">
-                        Registrar pagamento
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        Confirme um PIX real já feito para atualizar os saldos.
-                      </p>
+                      <BoxButton
+                        icon={
+                          <ReceiptPhosphor
+                            className="h-6 w-6 text-muted-foreground"
+                            weight="regular"
+                          />
+                        }
+                        titleText="Registrar pagamento"
+                        secondaryText="Registre PIX já feito"
+                      />
                     </button>
                   </div>
                 </>
@@ -2266,17 +2313,6 @@ function GroupExpensesPage() {
               ) : null}
             </div>
             <div className="bg-background px-6 pt-6 pb-9 md:px-[10%] lg:px-[30%]">
-              {settleStep !== "hub" && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mb-2 w-full"
-                  onClick={handleSettleBack}
-                >
-                  Voltar
-                </Button>
-              )}
-
               {settleStep === "pay.selectMember" && (
                 <Button
                   type="button"
@@ -2285,6 +2321,20 @@ function GroupExpensesPage() {
                   disabled={!selectedPayMemberId}
                 >
                   Confirmar
+                </Button>
+              )}
+
+              {settleStep !== "hub" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={cn(
+                    "w-full",
+                    settleStep === "pay.selectMember" && "mt-2"
+                  )}
+                  onClick={handleSettleBack}
+                >
+                  Voltar
                 </Button>
               )}
 
