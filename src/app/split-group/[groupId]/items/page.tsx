@@ -2252,35 +2252,22 @@ function GroupExpensesPage() {
                       )}
                     {!eligibleSettlementQuery.isLoading &&
                       eligibleSettlementQuery.transactions.map(transaction => (
-                        <button
+                        <SelectableTransactionRow
                           key={transaction.id}
-                          type="button"
-                          className={cn(
-                            "w-full rounded-xl border px-4 py-3 text-left",
-                            selectedSettlementTxId === transaction.id
-                              ? "border-primary bg-primary/5"
-                              : "bg-white"
-                          )}
-                          onClick={() =>
+                          title={transaction.name}
+                          subtitle={`${transaction.recipientName} | ${formatBrazilDate(
+                            new Date(transaction.dateTime),
+                            "dd 'de' MMM, HH:mm"
+                          )}`}
+                          amountLabel={formatCurrency(transaction.amount)}
+                          isSelected={selectedSettlementTxId === transaction.id}
+                          controlType="radio"
+                          onToggle={() =>
                             setSelectedSettlementTxId(current =>
                               current === transaction.id ? null : transaction.id
                             )
                           }
-                        >
-                          <p className="text-sm font-semibold">
-                            {transaction.name}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {transaction.recipientName} |{" "}
-                            {formatBrazilDate(
-                              new Date(transaction.dateTime),
-                              "dd 'de' MMM, HH:mm"
-                            )}
-                          </p>
-                          <p className="pt-1 text-sm font-semibold">
-                            {formatCurrency(transaction.amount)}
-                          </p>
-                        </button>
+                        />
                       ))}
                   </div>
                 </>
@@ -2495,56 +2482,25 @@ function GroupExpensesPage() {
                               eligibleTransactions.length > 0 && (
                                 <div className="space-y-3">
                                   {eligibleTransactions.map(transaction => {
-                                    const date = new Date(transaction.dateTime);
-                                    const amount = formatCurrency(
-                                      transaction.amount ?? 0
-                                    );
-                                    const isSelected = selectedIds.has(
-                                      transaction.id
-                                    );
                                     return (
-                                      <div
+                                      <SelectableTransactionRow
                                         key={transaction.id}
-                                        role="button"
-                                        tabIndex={0}
-                                        className="flex w-full cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40"
-                                        onClick={() =>
+                                        title={transaction.name}
+                                        subtitle={formatBrazilDate(
+                                          new Date(transaction.dateTime),
+                                          "dd 'de' MMM, HH:mm"
+                                        )}
+                                        amountLabel={formatCurrency(
+                                          transaction.amount ?? 0
+                                        )}
+                                        isSelected={selectedIds.has(
+                                          transaction.id
+                                        )}
+                                        controlType="checkbox"
+                                        onToggle={() =>
                                           toggleSelection(transaction.id)
                                         }
-                                        onKeyDown={event => {
-                                          if (
-                                            event.key === "Enter" ||
-                                            event.key === " "
-                                          ) {
-                                            event.preventDefault();
-                                            toggleSelection(transaction.id);
-                                          }
-                                        }}
-                                      >
-                                        <Checkbox
-                                          checked={isSelected}
-                                          onCheckedChange={() =>
-                                            toggleSelection(transaction.id)
-                                          }
-                                          onClick={event =>
-                                            event.stopPropagation()
-                                          }
-                                        />
-                                        <div className="flex-1">
-                                          <p className="text-sm font-medium">
-                                            {transaction.name}
-                                          </p>
-                                          <p className="text-xs text-muted-foreground">
-                                            {formatBrazilDate(
-                                              date,
-                                              "dd 'de' MMM, HH:mm"
-                                            )}
-                                          </p>
-                                        </div>
-                                        <span className="text-sm font-semibold">
-                                          {amount}
-                                        </span>
-                                      </div>
+                                      />
                                     );
                                   })}
                                 </div>
@@ -2592,6 +2548,60 @@ function GroupExpensesPage() {
         </DrawerContent>
       </Drawer>
     </Layout>
+  );
+}
+
+type SelectableTransactionRowProps = {
+  title: string;
+  subtitle: string;
+  amountLabel: string;
+  isSelected: boolean;
+  controlType: "checkbox" | "radio";
+  onToggle: () => void;
+};
+
+function SelectableTransactionRow({
+  title,
+  subtitle,
+  amountLabel,
+  isSelected,
+  controlType,
+  onToggle,
+}: SelectableTransactionRowProps) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40",
+        isSelected ? "border-primary bg-primary/5" : "bg-white"
+      )}
+      onClick={onToggle}
+    >
+      {controlType === "checkbox" ? (
+        <Checkbox
+          checked={isSelected}
+          onCheckedChange={onToggle}
+          onClick={event => event.stopPropagation()}
+        />
+      ) : (
+        <span
+          className={cn(
+            "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-primary",
+            isSelected ? "bg-primary/10" : "bg-transparent"
+          )}
+          aria-hidden="true"
+        >
+          {isSelected ? (
+            <span className="h-2 w-2 rounded-full bg-primary" />
+          ) : null}
+        </span>
+      )}
+      <div className="flex-1">
+        <p className="text-sm font-medium">{title}</p>
+        <p className="text-xs text-muted-foreground">{subtitle}</p>
+      </div>
+      <span className="text-sm font-semibold">{amountLabel}</span>
+    </button>
   );
 }
 
