@@ -42,7 +42,6 @@ import { BoxButton } from "@/components/box-button";
 import { Spinner } from "@/components/ui/spinner";
 import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
 import {
-  ArrowRight,
   BarChart3,
   CheckCircle,
   Copy,
@@ -1444,24 +1443,23 @@ function GroupExpensesPage() {
     </div>
   ) : null;
   const settleAccountsButton = (
-    <div className="-mx-6 mt-9 border-t pt-9 md:mx-0 md:mt-14 md:pt-14">
-      <div className="flex justify-center pb-6 md:pb-8">
-        <button
+    <div className="-mx-6 mt-9 md:mx-0 md:mt-14">
+      <div className="relative flex h-[84px] items-center justify-center">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#D4D7DE]"
+          aria-hidden="true"
+        />
+        <Button
           type="button"
-          className={cn(
-            "flex min-h-12 w-full max-w-sm items-center justify-between rounded-full px-5 py-3 text-left shadow-[0_10px_26px_rgba(31,95,232,0.25)] transition",
-            hasMinimumMembers
-              ? "bg-[#1F5FE8] text-white"
-              : "bg-slate-300 text-slate-100"
-          )}
+          variant="default"
+          size="lg"
+          className="relative z-10 h-10 rounded-full px-6 text-base font-normal leading-none shadow-[0_4px_10px_rgba(46,73,214,0.22)]"
+          style={{ fontFamily: '"Poppins", system-ui, sans-serif' }}
           onClick={() => setSettleDrawerOpen(true)}
           disabled={!hasMinimumMembers}
         >
-          <span className="text-sm font-semibold">Acertar contas</span>
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20">
-            <ArrowRight className="h-4 w-4" />
-          </span>
-        </button>
+          Acertar contas
+        </Button>
       </div>
     </div>
   );
