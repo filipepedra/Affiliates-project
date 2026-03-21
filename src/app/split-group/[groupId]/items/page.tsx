@@ -2409,14 +2409,14 @@ function GroupExpensesPage() {
                     {drawerStep === "list" ? (
                       <>
                         <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                          <DrawerTitle className="sr-only">
-                            Adicionar transações para dividir
-                          </DrawerTitle>
+                          <DrawerTitle>Adicionar item</DrawerTitle>
+                        </DrawerHeader>
+                        <div className="pb-6">
                           <TransactionTypeToggle
                             value={drawerTransactionType}
                             onChange={handleDrawerTransactionTypeChange}
                           />
-                        </DrawerHeader>
+                        </div>
                         <AnimatePresence mode="wait" initial={false}>
                           <motion.div
                             key={`${drawerTransactionType}-${

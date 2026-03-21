@@ -519,6 +519,7 @@ describe("GroupExpensesPage drawer flow", () => {
     render(<GroupExpensesPage />);
 
     fireEvent.click(screen.getByText("+ Adicionar item"));
+    expect(screen.getByText("Adicionar item")).toBeInTheDocument();
     expect(screen.getByText("Adicionar")).toBeInTheDocument();
     expect(screen.getByTestId("drawer-sticky-action")).toHaveTextContent(
       "Adicionar"
