@@ -620,6 +620,8 @@ function GroupExpensesPage() {
   const GroupIcon = useMemo(() => getGroupIcon(group?.icon), [group?.icon]);
   const hasSplitBalances =
     splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
+  const hasNonZeroBalances =
+    splitBalances.youOweTotalCents !== 0 || splitBalances.owedToYouTotalCents !== 0;
   const latestCheckpointDate = checkpoint.latestCheckpointAt
     ? new Date(checkpoint.latestCheckpointAt)
     : null;
@@ -1764,7 +1766,6 @@ function GroupExpensesPage() {
           isLoadingSettlements) && (
           <>
             {balanceIndicatorSkeleton}
-            {settleAccountsButton}
             {addExpenseButton}
             <div className="grid gap-4">
               {Array.from({ length: 3 }).map((_, index) => (
@@ -1787,7 +1788,7 @@ function GroupExpensesPage() {
         !isLoadingSettlements && (
           <>
             {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
-            {settleAccountsButton}
+            {hasNonZeroBalances ? settleAccountsButton : null}
             {(currentSplits.length > 0 || hasHistoricalSection) &&
               addExpenseButton}
             <div className="grid gap-4">

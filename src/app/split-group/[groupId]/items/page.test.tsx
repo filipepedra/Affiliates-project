@@ -961,6 +961,19 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("renders dedicated settlement card in list", () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
     mockSettlements = [
       {
         id: "settlement-1",
@@ -978,10 +991,23 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("Pagamento registrado")).toBeInTheDocument();
     expect(screen.getByText("Owner -> Ana")).toBeInTheDocument();
     expect(screen.getByText("PIX para Ana")).toBeInTheDocument();
-    expect(screen.getByText("R$ 80,00")).toBeInTheDocument();
+    expect(screen.getAllByText("R$ 80,00").length).toBeGreaterThan(0);
   });
 
   it("hides settle drawer actions after payment registration success", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
     mockEligibleSettlementPix = [
       {
         id: "settlement-tx-1",
