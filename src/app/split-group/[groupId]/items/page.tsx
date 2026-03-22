@@ -189,13 +189,22 @@ function IdentityValueRow({
   name,
   imageUrl,
   value,
+  isSelected = false,
+  onClick,
 }: {
   name: string;
   imageUrl?: string | null;
   value: string;
+  isSelected?: boolean;
+  onClick?: () => void;
 }) {
-  return (
-    <div className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4">
+  const content = (
+    <div
+      className={cn(
+        "flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4",
+        isSelected ? "border-primary bg-primary/5" : undefined
+      )}
+    >
       <div className="flex min-w-0 items-center gap-5">
         <Avatar className="h-9 w-9">
           {imageUrl ? <AvatarImage src={imageUrl} alt={name} /> : null}
@@ -205,6 +214,16 @@ function IdentityValueRow({
       </div>
       <p className="ml-auto shrink-0 text-base font-semibold">{value}</p>
     </div>
+  );
+
+  if (!onClick) {
+    return content;
+  }
+
+  return (
+    <button type="button" className="w-full text-left" onClick={onClick}>
+      {content}
+    </button>
   );
 }
 
@@ -1494,10 +1513,18 @@ function GroupExpensesPage() {
       </div>
     </div>
   );
-  const settleMemberOptions = useMemo(
-    () => activeMembers.filter(member => member.userId !== currentUser?.id),
-    [activeMembers, currentUser?.id]
-  );
+  const settleMemberOptions = useMemo(() => {
+    const payableUserIds = new Set(
+      splitBalances.youOwe
+        .filter(entry => entry.amountCents > 0)
+        .map(entry => entry.userId)
+    );
+
+    return activeMembers.filter(
+      member =>
+        member.userId !== currentUser?.id && payableUserIds.has(member.userId)
+    );
+  }, [activeMembers, currentUser?.id, splitBalances.youOwe]);
   const selectedPayMember = useMemo(
     () =>
       settleMemberOptions.find(member => member.userId === selectedPayMemberId),
@@ -1513,6 +1540,13 @@ function GroupExpensesPage() {
         ?.amountCents ?? 0
     );
   }, [selectedPayMember, splitBalances.youOwe]);
+  const youOweAmountByUserId = useMemo(
+    () =>
+      new Map(
+        splitBalances.youOwe.map(entry => [entry.userId, entry.amountCents] as const)
+      ),
+    [splitBalances.youOwe]
+  );
   const latestPixGenerationRequestRef = useRef(0);
   const pixCopyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -2421,37 +2455,20 @@ function GroupExpensesPage() {
                     {settleMemberOptions.map(member => {
                       const displayName = getDisplayName(member.user);
                       const isSelected = selectedPayMemberId === member.userId;
+                      const amountCents = youOweAmountByUserId.get(member.userId) ?? 0;
                       return (
-                        <button
+                        <IdentityValueRow
                           key={member.id}
-                          type="button"
-                          className={cn(
-                            "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left",
-                            isSelected
-                              ? "border-primary bg-primary/5"
-                              : "bg-white"
-                          )}
+                          name={displayName}
+                          imageUrl={member.user?.imageUrl}
+                          value={formatCurrency(amountCents / 100)}
+                          isSelected={isSelected}
                           onClick={() =>
                             setSelectedPayMemberId(current =>
                               current === member.userId ? null : member.userId
                             )
                           }
-                        >
-                          <Avatar className="h-9 w-9">
-                            {member.user?.imageUrl ? (
-                              <AvatarImage
-                                src={member.user.imageUrl}
-                                alt={displayName}
-                              />
-                            ) : null}
-                            <AvatarFallback>
-                              {getInitials(displayName)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <span className="text-sm font-medium">
-                            {displayName}
-                          </span>
-                        </button>
+                        />
                       );
                     })}
                   </div>

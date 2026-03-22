@@ -1144,6 +1144,74 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("Copiar")).toBeEnabled();
   });
 
+  it("shows only members with outstanding debt in the payment selection list", () => {
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-2", name: "Member 2", email: "m2@test.com" },
+      },
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
+      },
+    ];
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 3000,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member 2",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [
+        {
+          userId: "user-3",
+          name: "Member 3",
+          imageUrl: null,
+          amountCents: 3000,
+        },
+      ],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Fazer pagamento"));
+
+    expect(screen.getByRole("button", { name: /Member 2/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Member 3/ })
+    ).not.toBeInTheDocument();
+  });
+
   it("regenerates PIX code when switching from CPF to E-mail", async () => {
     mockBalances = {
       youOweTotalCents: 8000,
