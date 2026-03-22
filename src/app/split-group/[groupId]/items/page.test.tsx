@@ -8,6 +8,7 @@ const leaveGroupMock = jest.fn().mockResolvedValue({});
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
 const toastMock = jest.fn();
+const clipboardWriteTextMock = jest.fn().mockResolvedValue(undefined);
 let mockSplits: Array<Record<string, unknown>> = [];
 let mockHistoricalSplitsByRange: Record<
   string,
@@ -48,6 +49,14 @@ let mockCheckpointError: Error | null = null;
 let mockSettlements: Array<Record<string, unknown>> = [];
 let mockEligibleSettlementPix: Array<Record<string, unknown>> = [];
 const createSettlementMock = jest.fn().mockResolvedValue({});
+const generateSplitGroupPixCodeMock = jest.fn().mockResolvedValue({
+  copyPasteCode: "000201DEFAULT",
+  txid: "txid-default",
+  recipientMemberId: "member-2",
+  keyType: "cpf",
+  amountCents: 1000,
+});
+let mockIsGeneratingSplitGroupPixCode = false;
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -181,6 +190,14 @@ jest.mock("@/hooks/use-create-split-settlement", () => ({
   }),
 }));
 
+jest.mock("@/hooks/use-generate-split-group-pix-code", () => ({
+  useGenerateSplitGroupPixCode: () => ({
+    generateSplitGroupPixCode: generateSplitGroupPixCodeMock,
+    isLoading: mockIsGeneratingSplitGroupPixCode,
+    error: null,
+  }),
+}));
+
 jest.mock("@/hooks/use-create-transaction-split", () => ({
   useCreateTransactionSplit: () => ({
     createSplit: createSplitMock,
@@ -277,6 +294,13 @@ jest.mock("@/components/ui/avatar", () => ({
 
 describe("GroupExpensesPage drawer flow", () => {
   beforeEach(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: clipboardWriteTextMock,
+      },
+    });
+
     pushMock.mockClear();
     replaceMock.mockClear();
     leaveGroupMock.mockClear();
@@ -346,6 +370,17 @@ describe("GroupExpensesPage drawer flow", () => {
     mockEligibleSettlementPix = [];
     createSplitMock.mockClear();
     createSettlementMock.mockClear();
+    generateSplitGroupPixCodeMock.mockReset();
+    generateSplitGroupPixCodeMock.mockResolvedValue({
+      copyPasteCode: "000201DEFAULT",
+      txid: "txid-default",
+      recipientMemberId: "member-2",
+      keyType: "cpf",
+      amountCents: 1000,
+    });
+    clipboardWriteTextMock.mockReset();
+    clipboardWriteTextMock.mockResolvedValue(undefined);
+    mockIsGeneratingSplitGroupPixCode = false;
   });
 
   it("opens the group actions drawer and navigates to monthly chart", () => {
@@ -994,6 +1029,27 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getAllByText("R$ 80,00").length).toBeGreaterThan(0);
   });
 
+  it("hides settle button when user only has amount to receive", () => {
+    mockBalances = {
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 8000,
+      youOwe: [],
+      owedToYou: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+    };
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.queryByText("Acertar contas")).not.toBeInTheDocument();
+    expect(screen.getByText("Está devendo você")).toBeInTheDocument();
+  });
+
   it("hides settle drawer actions after payment registration success", async () => {
     mockBalances = {
       youOweTotalCents: 8000,
@@ -1040,6 +1096,207 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("Pagamento registrado")).toBeInTheDocument();
     expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
     expect(screen.queryByText("Fechar")).not.toBeInTheDocument();
+  });
+
+  it("auto-fills PIX copy/paste code when entering pay.pix", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    generateSplitGroupPixCodeMock.mockResolvedValueOnce({
+      copyPasteCode: "000201AUTOCPF",
+      txid: "txid-cpf",
+      recipientMemberId: "member-2",
+      keyType: "cpf",
+      amountCents: 8000,
+    });
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Fazer pagamento"));
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(generateSplitGroupPixCodeMock).toHaveBeenCalledWith({
+        groupId: "group-1",
+        recipientMemberId: "member-2",
+        keyType: "cpf",
+        amountCents: 8000,
+      })
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("PIX Copia e Cola (CPF)")
+      ).toHaveValue("000201AUTOCPF")
+    );
+    expect(screen.getByText("Copiar")).toBeEnabled();
+  });
+
+  it("regenerates PIX code when switching from CPF to E-mail", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    generateSplitGroupPixCodeMock
+      .mockResolvedValueOnce({
+        copyPasteCode: "000201CPF",
+        txid: "txid-cpf",
+        recipientMemberId: "member-2",
+        keyType: "cpf",
+        amountCents: 8000,
+      })
+      .mockResolvedValueOnce({
+        copyPasteCode: "000201EMAIL",
+        txid: "txid-email",
+        recipientMemberId: "member-2",
+        keyType: "email",
+        amountCents: 8000,
+      });
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Fazer pagamento"));
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("PIX Copia e Cola (CPF)")
+      ).toHaveValue("000201CPF")
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "E-mail" }));
+
+    await waitFor(() =>
+      expect(generateSplitGroupPixCodeMock).toHaveBeenNthCalledWith(2, {
+        groupId: "group-1",
+        recipientMemberId: "member-2",
+        keyType: "email",
+        amountCents: 8000,
+      })
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("PIX Copia e Cola (E-mail)")
+      ).toHaveValue("000201EMAIL")
+    );
+  });
+
+  it("keeps copy disabled and shows toast when PIX code generation fails", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    generateSplitGroupPixCodeMock.mockRejectedValueOnce(
+      new Error("Chave Pix indisponível para o membro selecionado")
+    );
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Fazer pagamento"));
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Não foi possível gerar o código Pix",
+          description: "Chave Pix indisponível para o membro selecionado",
+          variant: "destructive",
+        })
+      )
+    );
+
+    expect(screen.getByLabelText("PIX Copia e Cola (CPF)")).toHaveValue("");
+    expect(screen.getByText("Copiar")).toBeDisabled();
+  });
+
+  it("shows success toast when copying PIX code", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    generateSplitGroupPixCodeMock.mockResolvedValueOnce({
+      copyPasteCode: "000201AUTOCPF",
+      txid: "txid-cpf",
+      recipientMemberId: "member-2",
+      keyType: "cpf",
+      amountCents: 8000,
+    });
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Fazer pagamento"));
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("PIX Copia e Cola (CPF)")
+      ).toHaveValue("000201AUTOCPF")
+    );
+
+    fireEvent.click(screen.getByText("Copiar"));
+
+    await waitFor(() =>
+      expect(clipboardWriteTextMock).toHaveBeenCalledWith("000201AUTOCPF")
+    );
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "success",
+          description: "Cole no app do banco para pagar",
+          title: expect.any(Object),
+        })
+      )
+    );
+    expect(screen.getByText("Copiado")).toBeInTheDocument();
+    await waitFor(
+      () => expect(screen.getByText("Copiar")).toBeInTheDocument(),
+      { timeout: 2000 }
+    );
   });
 
   it("renders loading skeleton while balances query is loading", () => {

@@ -72,6 +72,7 @@ import { useLeaveGroup } from "@/hooks/use-leave-group";
 import { useEligibleSplitSettlementPix } from "@/hooks/use-eligible-split-settlement-pix";
 import { useGroupSplitSettlements } from "@/hooks/use-group-split-settlements";
 import { useCreateSplitSettlement } from "@/hooks/use-create-split-settlement";
+import { useGenerateSplitGroupPixCode } from "@/hooks/use-generate-split-group-pix-code";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, formatCurrency } from "@/lib/utils";
 import { formatBrazilDate } from "@/lib/date-utils";
@@ -505,6 +506,10 @@ function GroupExpensesPage() {
   const { leaveGroup, isLoading: isLeavingGroup } = useLeaveGroup();
   const { createSettlement, isLoading: isCreatingSettlement } =
     useCreateSplitSettlement();
+  const {
+    generateSplitGroupPixCode,
+    isLoading: isGeneratingSplitGroupPixCode,
+  } = useGenerateSplitGroupPixCode();
   const [settleDrawerOpen, setSettleDrawerOpen] = useState(false);
   const [settleStep, setSettleStep] = useState<
     | "hub"
@@ -518,6 +523,7 @@ function GroupExpensesPage() {
   );
   const [pixKeyType, setPixKeyType] = useState<"cpf" | "email">("cpf");
   const [pixCopyField, setPixCopyField] = useState("");
+  const [pixCopyJustConfirmed, setPixCopyJustConfirmed] = useState(false);
   const [selectedSettlementTxId, setSelectedSettlementTxId] = useState<
     string | null
   >(null);
@@ -620,8 +626,7 @@ function GroupExpensesPage() {
   const GroupIcon = useMemo(() => getGroupIcon(group?.icon), [group?.icon]);
   const hasSplitBalances =
     splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
-  const hasNonZeroBalances =
-    splitBalances.youOweTotalCents !== 0 || splitBalances.owedToYouTotalCents !== 0;
+  const hasOutstandingDebt = splitBalances.youOweTotalCents > 0;
   const latestCheckpointDate = checkpoint.latestCheckpointAt
     ? new Date(checkpoint.latestCheckpointAt)
     : null;
@@ -1444,6 +1449,16 @@ function GroupExpensesPage() {
       Sem divisões pendentes
     </div>
   ) : null;
+  const settleAccountsDivider = (
+    <div className="-mx-6 my-7 md:mx-0 md:mt-14">
+      <div className="relative flex h-[84px] items-center justify-center">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#D4D7DE]"
+          aria-hidden="true"
+        />
+      </div>
+    </div>
+  );
   const settleAccountsButton = (
     <div className="-mx-6 my-7 md:mx-0 md:mt-14">
       <div className="relative flex h-[84px] items-center justify-center">
@@ -1488,6 +1503,29 @@ function GroupExpensesPage() {
       settleMemberOptions.find(member => member.userId === selectedPayMemberId),
     [settleMemberOptions, selectedPayMemberId]
   );
+  const selectedPayMemberOwedAmountCents = useMemo(() => {
+    if (!selectedPayMember) {
+      return 0;
+    }
+
+    return (
+      splitBalances.youOwe.find(entry => entry.userId === selectedPayMember.userId)
+        ?.amountCents ?? 0
+    );
+  }, [selectedPayMember, splitBalances.youOwe]);
+  const latestPixGenerationRequestRef = useRef(0);
+  const pixCopyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+
+  useEffect(() => {
+    return () => {
+      if (pixCopyFeedbackTimeoutRef.current) {
+        clearTimeout(pixCopyFeedbackTimeoutRef.current);
+        pixCopyFeedbackTimeoutRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (settleStep !== "pay.selectMember") {
@@ -1506,6 +1544,85 @@ function GroupExpensesPage() {
       setSelectedPayMemberId(null);
     }
   }, [selectedPayMemberId, settleMemberOptions, settleStep]);
+
+  useEffect(() => {
+    if (settleStep !== "pay.pix" || !groupId || !selectedPayMember) {
+      return;
+    }
+
+    if (selectedPayMemberOwedAmountCents <= 0) {
+      setPixCopyField("");
+      setPixCopyJustConfirmed(false);
+      return;
+    }
+
+    const requestId = latestPixGenerationRequestRef.current + 1;
+    latestPixGenerationRequestRef.current = requestId;
+    setPixCopyField("");
+    setPixCopyJustConfirmed(false);
+
+    generateSplitGroupPixCode({
+      groupId,
+      recipientMemberId: selectedPayMember.id,
+      keyType: pixKeyType,
+      amountCents: selectedPayMemberOwedAmountCents,
+    })
+      .then(payload => {
+        if (latestPixGenerationRequestRef.current !== requestId) {
+          return;
+        }
+        setPixCopyField(payload.copyPasteCode);
+      })
+      .catch(error => {
+        if (latestPixGenerationRequestRef.current !== requestId) {
+          return;
+        }
+
+        setPixCopyField("");
+        setPixCopyJustConfirmed(false);
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Não foi possível gerar o código Pix";
+        const status = (error as { status?: number })?.status;
+        const code = (error as { code?: string })?.code;
+        const isExpectedFailure =
+          status === 400 ||
+          status === 401 ||
+          status === 403 ||
+          status === 404 ||
+          status === 422;
+
+        if (!isExpectedFailure) {
+          hashString(groupId).then(hashedGroupId => {
+            Sentry.captureException(error, {
+              tags: {
+                action: "generate_split_group_pix_code",
+                group_id_hash: hashedGroupId,
+                key_type: pixKeyType,
+                status: String(status ?? "unknown"),
+                code: code ?? "unknown",
+              },
+            });
+          });
+        }
+
+        toast({
+          title: "Não foi possível gerar o código Pix",
+          description: message,
+          variant: "destructive",
+        });
+      });
+  }, [
+    generateSplitGroupPixCode,
+    groupId,
+    pixKeyType,
+    selectedPayMember,
+    selectedPayMemberOwedAmountCents,
+    settleStep,
+    toast,
+  ]);
+
   const drawerStickyAction =
     drawerStep === "list"
       ? {
@@ -1539,16 +1656,71 @@ function GroupExpensesPage() {
           <Button
             type="button"
             className="w-full"
-            disabled={!pixCopyField.trim()}
+            disabled={isGeneratingSplitGroupPixCode || !pixCopyField.trim()}
             onClick={() => {
-              if (!pixCopyField.trim()) {
+              const copyValue = pixCopyField.trim();
+              if (!copyValue) {
                 return;
               }
-              void navigator.clipboard?.writeText(pixCopyField);
+              if (!navigator.clipboard?.writeText) {
+                toast({
+                  title: "Não foi possível copiar o código Pix",
+                  variant: "destructive",
+                });
+                return;
+              }
+              void navigator.clipboard
+                .writeText(copyValue)
+                .then(() => {
+                  setPixCopyJustConfirmed(true);
+                  if (pixCopyFeedbackTimeoutRef.current) {
+                    clearTimeout(pixCopyFeedbackTimeoutRef.current);
+                  }
+                  pixCopyFeedbackTimeoutRef.current = setTimeout(() => {
+                    setPixCopyJustConfirmed(false);
+                    pixCopyFeedbackTimeoutRef.current = null;
+                  }, 1500);
+                  toast({
+                    variant: "success",
+                    duration: 2000,
+                    title: (
+                      <span className="flex items-center gap-2">
+                        <CheckCircle className="h-4 w-4" />
+                        Código Pix copiado
+                      </span>
+                    ),
+                    description: "Cole no app do banco para pagar",
+                  });
+                })
+                .catch(() => {
+                  toast({
+                    title: "Não foi possível copiar o código Pix",
+                    variant: "destructive",
+                  });
+                });
             }}
           >
-            <Copy className="mr-2 h-4 w-4" />
-            Copiar
+            {isGeneratingSplitGroupPixCode ? (
+              <>
+                <Spinner size="sm" className="text-white" />
+                <span className="sr-only">Gerando código Pix...</span>
+                Gerando código...
+              </>
+            ) : (
+              <>
+                {pixCopyJustConfirmed ? (
+                  <>
+                    <CheckCircle className="h-4 w-4" />
+                    Copiado
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    Copiar
+                  </>
+                )}
+              </>
+            )}
           </Button>
         )}
 
@@ -1788,7 +1960,11 @@ function GroupExpensesPage() {
         !isLoadingSettlements && (
           <>
             {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
-            {hasNonZeroBalances ? settleAccountsButton : null}
+            {hasOutstandingDebt
+              ? settleAccountsButton
+              : hasSplitBalances
+                ? settleAccountsDivider
+                : null}
             {(currentSplits.length > 0 || hasHistoricalSection) &&
               addExpenseButton}
             <div className="grid gap-4">
@@ -2288,7 +2464,7 @@ function GroupExpensesPage() {
                     />
                     <Input
                       aria-label={`PIX Copia e Cola (${pixKeyType === "cpf" ? "CPF" : "E-mail"})`}
-                      placeholder={`Cole o código PIX Copia e Cola (${pixKeyType === "cpf" ? "CPF" : "E-mail"})`}
+                      placeholder="Pix Copia e Cola"
                       value={pixCopyField}
                       onChange={event => setPixCopyField(event.target.value)}
                     />

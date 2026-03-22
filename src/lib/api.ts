@@ -855,6 +855,29 @@ interface SplitSettlementCreateResponse {
   code?: string;
 }
 
+export type GenerateSplitGroupPixCodeRequest = {
+  groupId: string;
+  recipientMemberId: string;
+  keyType: "cpf" | "email";
+  amountCents: number;
+};
+
+export type GenerateSplitGroupPixCodeResponse = {
+  copyPasteCode: string;
+  txid: string;
+  recipientMemberId: string;
+  keyType: "cpf" | "email";
+  amountCents: number;
+};
+
+type GenerateSplitGroupPixCodeErrorResponse = {
+  success?: boolean;
+  error?: {
+    code?: string;
+    message?: string;
+  };
+};
+
 export type SettlementEligibleTransaction = {
   id: string;
   name: string;
@@ -1165,6 +1188,39 @@ export const createSplitSettlement = async (payload: {
     }
     return response.data.data;
   } catch (error) {
+    const apiError = mapAxiosError(error);
+    if (apiError) {
+      throw apiError;
+    }
+    throw error;
+  }
+};
+
+export const generateSplitGroupPixCode = async (
+  payload: GenerateSplitGroupPixCodeRequest
+): Promise<GenerateSplitGroupPixCodeResponse> => {
+  try {
+    const response = await api.post<GenerateSplitGroupPixCodeResponse>(
+      `/split-groups/${payload.groupId}/settlements/pix-code`,
+      {
+        recipientMemberId: payload.recipientMemberId,
+        keyType: payload.keyType,
+        amountCents: payload.amountCents,
+      }
+    );
+    return response.data;
+  } catch (error) {
+    if (axios.isAxiosError<GenerateSplitGroupPixCodeErrorResponse>(error)) {
+      const message = error.response?.data?.error?.message;
+      if (message) {
+        throw buildApiError(
+          message,
+          error.response?.data?.error?.code,
+          error.response?.status
+        );
+      }
+    }
+
     const apiError = mapAxiosError(error);
     if (apiError) {
       throw apiError;
