@@ -1932,14 +1932,33 @@ function GroupExpensesPage() {
           isLoadingSettlements) && (
           <>
             {balanceIndicatorSkeleton}
+            {settleAccountsDivider}
             {addExpenseButton}
             <div className="grid gap-4">
               {Array.from({ length: 3 }).map((_, index) => (
                 <Card key={`split-skeleton-${index}`}>
-                  <CardContent className="space-y-3 py-6">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-3 w-32" />
-                    <Skeleton className="h-3 w-24" />
+                  <CardContent className="space-y-4 py-6">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-2">
+                        <Skeleton className="h-5 w-44" />
+                        <Skeleton className="h-4 w-28" />
+                      </div>
+                      <Skeleton className="h-5 w-20 shrink-0" />
+                    </div>
+                    <div className="rounded-lg border">
+                      {Array.from({ length: 3 }).map((__, participantIndex) => (
+                        <div
+                          key={`split-skeleton-row-${index}-${participantIndex}`}
+                          className={cn(
+                            "flex items-center justify-between gap-4 px-3 py-2",
+                            participantIndex > 0 && "border-t"
+                          )}
+                        >
+                          <Skeleton className="h-4 w-28" />
+                          <Skeleton className="h-4 w-16" />
+                        </div>
+                      ))}
+                    </div>
                   </CardContent>
                 </Card>
               ))}
