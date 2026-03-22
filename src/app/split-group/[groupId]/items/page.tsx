@@ -12,6 +12,7 @@ import {
 import { useParams, useRouter } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import { usePostHog } from "posthog-js/react";
+import axios from "axios";
 import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,7 @@ import { useEligibleSplitSettlementPix } from "@/hooks/use-eligible-split-settle
 import { useGroupSplitSettlements } from "@/hooks/use-group-split-settlements";
 import { useCreateSplitSettlement } from "@/hooks/use-create-split-settlement";
 import { useGenerateSplitGroupPixCode } from "@/hooks/use-generate-split-group-pix-code";
+import { useSyncJobContext } from "@/contexts/sync-job-context";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, formatCurrency } from "@/lib/utils";
 import { formatBrazilDate } from "@/lib/date-utils";
@@ -89,12 +91,44 @@ import {
 } from "@/lib/transaction-splits";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
+import type { SyncStatus } from "@/types/sync";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
 type SplitItem = ReturnType<
   typeof useTransactionSplitsInfinite
 >["splits"][number];
 const TRANSACTION_HISTORY_DAYS = 90;
+const TERMINAL_SYNC_STATUSES: SyncStatus[] = ["SUCCESS", "ERROR", "CANCELED"];
+
+function isTerminalSyncStatus(status: SyncStatus | null): status is SyncStatus {
+  return Boolean(status && TERMINAL_SYNC_STATUSES.includes(status));
+}
+
+function getSyncStartErrorMessage(error: unknown) {
+  if (axios.isAxiosError(error)) {
+    const apiError = error.response?.data?.error;
+    if (typeof apiError === "string" && apiError.trim().length > 0) {
+      return apiError;
+    }
+
+    const status = error.response?.status;
+    if (status === 429) {
+      return "Limite de sincronizações atingido. Tente novamente em alguns minutos";
+    }
+    if (status === 401 || status === 403) {
+      return "Não foi possível iniciar a sincronização. Faça login novamente.";
+    }
+    if (status === 503) {
+      return "Sincronização indisponível no momento. Tente novamente em instantes.";
+    }
+  }
+
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+
+  return "Não foi possível iniciar a sincronização agora.";
+}
 
 function classifyErrorKind({
   code,
@@ -529,14 +563,17 @@ function GroupExpensesPage() {
     generateSplitGroupPixCode,
     isLoading: isGeneratingSplitGroupPixCode,
   } = useGenerateSplitGroupPixCode();
+  const syncJob = useSyncJobContext();
   const [settleDrawerOpen, setSettleDrawerOpen] = useState(false);
   const [settleStep, setSettleStep] = useState<
     | "hub"
     | "pay.selectMember"
     | "pay.pix"
+    | "register.syncing"
     | "register.list"
     | "register.success"
   >("hub");
+  const [registerSyncAttempt, setRegisterSyncAttempt] = useState(0);
   const [selectedPayMemberId, setSelectedPayMemberId] = useState<string | null>(
     null
   );
@@ -569,6 +606,8 @@ function GroupExpensesPage() {
       settlementsError
   );
   const lastReportedErrorRef = useRef<string | null>(null);
+  const registerTerminalHandledRef = useRef(false);
+  const registerSyncStartedAttemptRef = useRef(0);
   const groupErrorMessage =
     groupError instanceof Error ? groupError.message : String(groupError ?? "");
   const currentSplitsErrorMessage =
@@ -755,12 +794,94 @@ function GroupExpensesPage() {
   useEffect(() => {
     if (!settleDrawerOpen) {
       setSettleStep("hub");
+      setRegisterSyncAttempt(0);
+      registerTerminalHandledRef.current = false;
+      registerSyncStartedAttemptRef.current = 0;
       setSelectedPayMemberId(null);
       setPixKeyType("cpf");
       setPixCopyField("");
       setSelectedSettlementTxId(null);
     }
   }, [settleDrawerOpen]);
+
+  const openRegisterSettlementFlow = useCallback(() => {
+    setSelectedSettlementTxId(null);
+    registerTerminalHandledRef.current = false;
+    setRegisterSyncAttempt(current => current + 1);
+    setSettleStep("register.syncing");
+  }, []);
+
+  useEffect(() => {
+    if (
+      !settleDrawerOpen ||
+      settleStep !== "register.syncing" ||
+      registerSyncAttempt === 0 ||
+      registerSyncStartedAttemptRef.current === registerSyncAttempt
+    ) {
+      return;
+    }
+
+    registerTerminalHandledRef.current = false;
+    registerSyncStartedAttemptRef.current = registerSyncAttempt;
+    let isActive = true;
+    void syncJob.start().catch(async error => {
+      if (!isActive) {
+        return;
+      }
+
+      await eligibleSettlementQuery.refetch();
+      setSettleStep("register.list");
+      toast({
+        title: "Não foi possível sincronizar agora",
+        description: getSyncStartErrorMessage(error),
+        variant: "destructive",
+      });
+    });
+
+    return () => {
+      isActive = false;
+    };
+  }, [
+    registerSyncAttempt,
+    settleDrawerOpen,
+    settleStep,
+    syncJob.jobId,
+    syncJob.start,
+    syncJob.status,
+    toast,
+    eligibleSettlementQuery.refetch,
+  ]);
+
+  useEffect(() => {
+    if (!settleDrawerOpen || settleStep !== "register.syncing") {
+      return;
+    }
+    if (registerTerminalHandledRef.current) {
+      return;
+    }
+    if (!isTerminalSyncStatus(syncJob.status)) {
+      return;
+    }
+
+    registerTerminalHandledRef.current = true;
+    void eligibleSettlementQuery.refetch().finally(() => {
+      setSettleStep("register.list");
+      if (syncJob.status === "ERROR" || syncJob.status === "CANCELED") {
+        toast({
+          title: "Sincronização não concluída",
+          description:
+            "Não conseguimos concluir a sincronização das transações. Você pode tentar novamente.",
+          variant: "destructive",
+        });
+      }
+    });
+  }, [
+    eligibleSettlementQuery.refetch,
+    settleDrawerOpen,
+    settleStep,
+    syncJob.status,
+    toast,
+  ]);
 
   useEffect(() => {
     if (!drawerOpen) {
@@ -1215,7 +1336,11 @@ function GroupExpensesPage() {
       if (prev === "pay.pix") {
         return "pay.selectMember";
       }
-      if (prev === "pay.selectMember" || prev === "register.list") {
+      if (
+        prev === "pay.selectMember" ||
+        prev === "register.syncing" ||
+        prev === "register.list"
+      ) {
         return "hub";
       }
       if (prev === "register.success") {
@@ -1673,7 +1798,11 @@ function GroupExpensesPage() {
           }
         : undefined;
   const settleStickyFooter =
-    settleStep === "hub" || settleStep === "register.success" ? undefined : (
+    settleStep === "hub" ||
+    settleStep === "register.success" ||
+    settleStep === "register.syncing"
+      ? undefined
+      : (
       <div className="flex flex-col gap-2">
         {settleStep === "pay.selectMember" && (
           <Button
@@ -1770,7 +1899,7 @@ function GroupExpensesPage() {
           </Button>
         )}
 
-        {settleStep !== "hub" && (
+        {settleStep !== "hub" && settleStep !== "register.syncing" && (
           <Button
             type="button"
             variant="outline"
@@ -2429,7 +2558,7 @@ function GroupExpensesPage() {
                     <button
                       type="button"
                       className="w-full text-left"
-                      onClick={() => setSettleStep("register.list")}
+                      onClick={openRegisterSettlementFlow}
                     >
                       <BoxButton
                         icon={
@@ -2502,6 +2631,21 @@ function GroupExpensesPage() {
                 </>
               ) : null}
 
+              {settleStep === "register.syncing" ? (
+                <>
+                  <DrawerHeader className="px-0 pt-10 pb-6 text-center">
+                    <DrawerTitle>Buscando pagamento</DrawerTitle>
+                  </DrawerHeader>
+                  <div className="flex flex-col items-center gap-4 pb-10 text-center">
+                    <Spinner />
+                    <p className="text-sm text-muted-foreground">
+                      Suas transações mais recentes estão sendo sincronizadas.
+                      Isso pode levar alguns instantes.
+                    </p>
+                  </div>
+                </>
+              ) : null}
+
               {settleStep === "register.list" ? (
                 <>
                   <DrawerHeader className="px-0 pt-10 pb-6 text-center">
@@ -2520,13 +2664,22 @@ function GroupExpensesPage() {
                     )}
                     {!eligibleSettlementQuery.isLoading &&
                       eligibleSettlementQuery.transactions.length === 0 && (
-                        <EmptyState
-                          icon={
-                            <Receipt className="h-6 w-6 text-muted-foreground" />
-                          }
-                          titleText="Sem PIX elegível"
-                          bodyText="Nenhum pagamento PIX para membros ativos foi encontrado."
-                        />
+                        <div className="space-y-4">
+                          <EmptyState
+                            icon={
+                              <Receipt className="h-6 w-6 text-muted-foreground" />
+                            }
+                            titleText="Ainda não encontramos esse pagamento"
+                            bodyText="Seu banco pode levar alguns minutos para disponibilizar a transação. Tente novamente em instantes."
+                          />
+                          <Button
+                            type="button"
+                            className="w-full"
+                            onClick={openRegisterSettlementFlow}
+                          >
+                            Tentar novamente
+                          </Button>
+                        </div>
                       )}
                     {!eligibleSettlementQuery.isLoading &&
                       eligibleSettlementQuery.transactions.map(transaction => (

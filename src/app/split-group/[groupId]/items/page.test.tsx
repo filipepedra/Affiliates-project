@@ -2,6 +2,7 @@ import "@testing-library/jest-dom";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import GroupExpensesPage from "./page";
 import type React from "react";
+import type { SyncStatus } from "@/types/sync";
 
 const createSplitMock = jest.fn().mockResolvedValue({});
 const leaveGroupMock = jest.fn().mockResolvedValue({});
@@ -48,6 +49,8 @@ let mockIsLoadingCheckpoint = false;
 let mockCheckpointError: Error | null = null;
 let mockSettlements: Array<Record<string, unknown>> = [];
 let mockEligibleSettlementPix: Array<Record<string, unknown>> = [];
+let mockIsLoadingEligibleSettlementPix = false;
+const refetchEligibleSettlementPixMock = jest.fn().mockResolvedValue({});
 const createSettlementMock = jest.fn().mockResolvedValue({});
 const generateSplitGroupPixCodeMock = jest.fn().mockResolvedValue({
   copyPasteCode: "000201DEFAULT",
@@ -57,6 +60,9 @@ const generateSplitGroupPixCodeMock = jest.fn().mockResolvedValue({
   amountCents: 1000,
 });
 let mockIsGeneratingSplitGroupPixCode = false;
+const syncJobStartMock = jest.fn().mockResolvedValue("job-sync-1");
+let mockSyncJobId: string | null = null;
+let mockSyncJobStatus: SyncStatus | null = null;
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -177,9 +183,28 @@ jest.mock("@/hooks/use-group-split-settlements", () => ({
 jest.mock("@/hooks/use-eligible-split-settlement-pix", () => ({
   useEligibleSplitSettlementPix: () => ({
     transactions: mockEligibleSettlementPix,
-    isLoading: false,
+    isLoading: mockIsLoadingEligibleSettlementPix,
     error: null,
-    refetch: jest.fn(),
+    refetch: refetchEligibleSettlementPixMock,
+  }),
+}));
+
+jest.mock("@/contexts/sync-job-context", () => ({
+  useSyncJobContext: () => ({
+    jobId: mockSyncJobId,
+    status: mockSyncJobStatus,
+    progressPct: 0,
+    step: null,
+    message: null,
+    categorizationPhase: null,
+    error: null,
+    isRunning:
+      mockSyncJobStatus === "QUEUED" ||
+      mockSyncJobStatus === "PENDING" ||
+      mockSyncJobStatus === "RUNNING",
+    isVisible: false,
+    start: syncJobStartMock,
+    bootstrap: jest.fn(),
   }),
 }));
 
@@ -368,6 +393,8 @@ describe("GroupExpensesPage drawer flow", () => {
     mockCheckpointError = null;
     mockSettlements = [];
     mockEligibleSettlementPix = [];
+    mockIsLoadingEligibleSettlementPix = false;
+    refetchEligibleSettlementPixMock.mockClear();
     createSplitMock.mockClear();
     createSettlementMock.mockClear();
     generateSplitGroupPixCodeMock.mockReset();
@@ -381,6 +408,10 @@ describe("GroupExpensesPage drawer flow", () => {
     clipboardWriteTextMock.mockReset();
     clipboardWriteTextMock.mockResolvedValue(undefined);
     mockIsGeneratingSplitGroupPixCode = false;
+    syncJobStartMock.mockReset();
+    syncJobStartMock.mockResolvedValue("job-sync-1");
+    mockSyncJobId = null;
+    mockSyncJobStatus = null;
   });
 
   it("opens the group actions drawer and navigates to monthly chart", () => {
@@ -1074,10 +1105,17 @@ describe("GroupExpensesPage drawer flow", () => {
       },
     ];
 
-    render(<GroupExpensesPage />);
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
 
     fireEvent.click(screen.getByText("Acertar contas"));
     fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
 
     await waitFor(() =>
       expect(screen.getByText("PIX para Ana")).toBeInTheDocument()
@@ -1096,6 +1134,161 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("Pagamento registrado")).toBeInTheDocument();
     expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
     expect(screen.queryByText("Fechar")).not.toBeInTheDocument();
+  });
+
+  it("enters register.syncing and attaches to an existing running sync", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-tx-1",
+        name: "PIX para Ana",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
+    expect(syncJobStartMock).toHaveBeenCalledTimes(1);
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("Registrar pagamento")).toBeInTheDocument()
+    );
+    expect(refetchEligibleSettlementPixMock).toHaveBeenCalled();
+    expect(screen.getByText("PIX para Ana")).toBeInTheDocument();
+  });
+
+  it("shows sync-aware empty state and retries sync on demand", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("Ainda não encontramos esse pagamento")
+      ).toBeInTheDocument()
+    );
+    expect(screen.getByText("Tentar novamente")).toBeInTheDocument();
+
+    mockSyncJobStatus = "RUNNING";
+    mockSyncJobId = "sync-job-2";
+    fireEvent.click(screen.getByText("Tentar novamente"));
+
+    expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
+  });
+
+  it("shows a destructive toast and exits loading when sync start fails", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    syncJobStartMock.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 429,
+        data: {
+          error:
+            "Limite de sincronizações atingido. Tente novamente em alguns minutos",
+        },
+      },
+    });
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Não foi possível sincronizar agora",
+          description:
+            "Limite de sincronizações atingido. Tente novamente em alguns minutos",
+          variant: "destructive",
+        })
+      )
+    );
+    expect(refetchEligibleSettlementPixMock).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByText("Registrar pagamento")).toBeInTheDocument()
+    );
+  });
+
+  it("hides Voltar during register.syncing", () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
+    expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
   });
 
   it("auto-fills PIX copy/paste code when entering pay.pix", async () => {
