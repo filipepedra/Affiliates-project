@@ -1682,13 +1682,7 @@ function GroupExpensesPage() {
                   }, 1500);
                   toast({
                     variant: "success",
-                    duration: 2000,
-                    title: (
-                      <span className="flex items-center gap-2">
-                        <CheckCircle className="h-4 w-4" />
-                        Código Pix copiado
-                      </span>
-                    ),
+                    title: "Código Pix copiado",
                     description: "Cole no app do banco para pagar",
                   });
                 })

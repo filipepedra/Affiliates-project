@@ -1287,8 +1287,8 @@ describe("GroupExpensesPage drawer flow", () => {
       expect(toastMock).toHaveBeenCalledWith(
         expect.objectContaining({
           variant: "success",
+          title: "Código Pix copiado",
           description: "Cole no app do banco para pagar",
-          title: expect.any(Object),
         })
       )
     );
