@@ -2178,7 +2178,7 @@ function GroupExpensesPage() {
                 </>
               ) : groupActionsStep === "confirm-leave" ? (
                 <>
-                  <DrawerHeader className="px-0 pb-4 pt-12 text-center sm:text-center">
+                  <DrawerHeader className="px-0 pb-4 pt-12 text-center">
                     <DrawerTitle>Sair do grupo</DrawerTitle>
                   </DrawerHeader>
                   <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
@@ -2188,7 +2188,7 @@ function GroupExpensesPage() {
                 </>
               ) : groupActionsStep === "select-owner" ? (
                 <>
-                  <DrawerHeader className="px-0 pb-4 pt-12 text-center sm:text-center">
+                  <DrawerHeader className="px-0 pb-4 pt-12 text-center">
                     <DrawerTitle>Defina o dono do grupo</DrawerTitle>
                   </DrawerHeader>
                   <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
