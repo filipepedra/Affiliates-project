@@ -6,11 +6,9 @@ import { prisma } from "@/lib/prisma";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 import { getSplitBalanceWindow } from "@/lib/expense-splitting/split-balance-checkpoints";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
-import {
-  buildActiveGroupMembersByCpf,
-  findInternalGroupTransferMatches,
-} from "@/lib/expense-splitting/internal-group-transfer";
+import { findInternalGroupTransferMatches } from "@/lib/expense-splitting/internal-group-transfer";
 import { serializeSplitSettlement } from "@/lib/serializers/split-settlement";
+import { normalizeDocument } from "@/lib/transactions/unified-transactions/unified-transactions";
 import { createSplitSettlementSchema } from "@/lib/validations/split-settlements";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +47,71 @@ async function assertActiveMembership(groupId: string, userId: string) {
   });
 
   return Boolean(membership);
+}
+
+type ActiveGroupMembersByCpf = Map<
+  string,
+  Array<{
+    userId: string;
+    name: string | null;
+  }>
+>;
+
+function normalizeCpf(value: string | null | undefined): string | null {
+  const normalized = normalizeDocument(value ?? null);
+  if (!normalized || normalized.length !== 11) {
+    return null;
+  }
+
+  return normalized;
+}
+
+async function getActiveMembershipAndMembersByCpf({
+  groupId,
+  currentUserId,
+}: {
+  groupId: string;
+  currentUserId: string;
+}): Promise<{
+  hasActiveMembership: boolean;
+  activeMembersByCpf: ActiveGroupMembersByCpf;
+}> {
+  const members = await prisma.splitGroupMember.findMany({
+    where: {
+      groupId,
+      status: "ACTIVE",
+      group: { deletedAt: null },
+    },
+    select: {
+      userId: true,
+      user: {
+        select: {
+          cpf: true,
+          name: true,
+        },
+      },
+    },
+  });
+
+  const activeMembersByCpf: ActiveGroupMembersByCpf = new Map();
+  members.forEach(member => {
+    const cpf = normalizeCpf(member.user.cpf);
+    if (!cpf) {
+      return;
+    }
+
+    const existing = activeMembersByCpf.get(cpf) ?? [];
+    existing.push({
+      userId: member.userId,
+      name: member.user.name,
+    });
+    activeMembersByCpf.set(cpf, existing);
+  });
+
+  return {
+    hasActiveMembership: members.some(member => member.userId === currentUserId),
+    activeMembersByCpf,
+  };
 }
 
 async function getAmountOwedToRecipientInActiveWindow({
@@ -131,15 +194,15 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const hasMembership = await assertActiveMembership(groupId, user.id);
-  if (!hasMembership) {
-    return NextResponse.json(
-      { success: false, error: "Sem permissão" },
-      { status: 403 }
-    );
-  }
-
   if (view === "full") {
+    const hasMembership = await assertActiveMembership(groupId, user.id);
+    if (!hasMembership) {
+      return NextResponse.json(
+        { success: false, error: "Sem permissão" },
+        { status: 403 }
+      );
+    }
+
     try {
       const settlements = await prisma.splitSettlement.findMany({
         where: { groupId },
@@ -192,6 +255,18 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const { hasActiveMembership, activeMembersByCpf } =
+      await getActiveMembershipAndMembersByCpf({
+        groupId,
+        currentUserId: user.id,
+      });
+    if (!hasActiveMembership) {
+      return NextResponse.json(
+        { success: false, error: "Sem permissão" },
+        { status: 403 }
+      );
+    }
+
     const ELIGIBLE_SETTLEMENT_CANDIDATE_LIMIT = 500;
     const ELIGIBLE_SETTLEMENT_CANDIDATE_DAYS = 90;
     const createdAfter = new Date();
@@ -225,7 +300,6 @@ export async function GET(request: NextRequest) {
     const pixTransactions = candidateTransactions.filter(transaction =>
       isPixTransaction(transaction)
     );
-    const activeMembersByCpf = await buildActiveGroupMembersByCpf(groupId);
     const matches = findInternalGroupTransferMatches({
       transactions: pixTransactions.map(transaction => ({
         id: transaction.id,
@@ -286,8 +360,12 @@ export async function POST(request: NextRequest) {
   }
 
   const { groupId, unifiedTransactionId } = parsed.data;
-  const hasMembership = await assertActiveMembership(groupId, user.id);
-  if (!hasMembership) {
+  const { hasActiveMembership, activeMembersByCpf } =
+    await getActiveMembershipAndMembersByCpf({
+      groupId,
+      currentUserId: user.id,
+    });
+  if (!hasActiveMembership) {
     return NextResponse.json(
       {
         success: false,
@@ -391,7 +469,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const activeMembersByCpf = await buildActiveGroupMembersByCpf(groupId);
   const matches = findInternalGroupTransferMatches({
     transactions: [
       {

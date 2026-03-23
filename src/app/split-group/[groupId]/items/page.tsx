@@ -45,17 +45,11 @@ import { TransactionTypeToggle } from "@/components/finances/TransactionTypeTogg
 import {
   BarChart3,
   CheckCircle,
-  Copy,
   Handshake,
   LogOut,
   Receipt,
 } from "lucide-react";
-import {
-  HandArrowDown,
-  HandArrowUp,
-  PixLogo,
-  Receipt as ReceiptPhosphor,
-} from "@phosphor-icons/react";
+import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -93,6 +87,7 @@ import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
 import type { SerializedSplitSettlement } from "@/lib/expense-splitting/types";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 import type { SyncStatus } from "@/types/sync";
+import { SettleDrawer, type SettleStep } from "./SettleDrawer";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
 type SplitItem = ReturnType<
@@ -584,14 +579,7 @@ function GroupExpensesPage() {
   const [settleDrawerOpen, setSettleDrawerOpen] = useState(false);
   const [latestRegisteredSettlement, setLatestRegisteredSettlement] =
     useState<SerializedSplitSettlement | null>(null);
-  const [settleStep, setSettleStep] = useState<
-    | "hub"
-    | "pay.selectMember"
-    | "pay.pix"
-    | "register.syncing"
-    | "register.list"
-    | "register.success"
-  >("hub");
+  const [settleStep, setSettleStep] = useState<SettleStep>("hub");
   const [registerSyncAttempt, setRegisterSyncAttempt] = useState(0);
   const [selectedPayMemberId, setSelectedPayMemberId] = useState<string | null>(
     null
@@ -1393,6 +1381,44 @@ function GroupExpensesPage() {
     }
   }, [createSettlement, groupId, selectedSettlementTxId, toast]);
 
+  const handleCopyPixCode = useCallback(() => {
+    const copyValue = pixCopyField.trim();
+    if (!copyValue) {
+      return;
+    }
+    if (!navigator.clipboard?.writeText) {
+      toast({
+        title: "Não foi possível copiar o código Pix",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    void navigator.clipboard
+      .writeText(copyValue)
+      .then(() => {
+        setPixCopyJustConfirmed(true);
+        if (pixCopyFeedbackTimeoutRef.current) {
+          clearTimeout(pixCopyFeedbackTimeoutRef.current);
+        }
+        pixCopyFeedbackTimeoutRef.current = setTimeout(() => {
+          setPixCopyJustConfirmed(false);
+          pixCopyFeedbackTimeoutRef.current = null;
+        }, 1500);
+        toast({
+          variant: "success",
+          title: "Código Pix copiado",
+          description: "Cole no app do banco para pagar",
+        });
+      })
+      .catch(() => {
+        toast({
+          title: "Não foi possível copiar o código Pix",
+          variant: "destructive",
+        });
+      });
+  }, [pixCopyField, toast]);
+
   const handleOpenLeaveFlow = useCallback(() => {
     setGroupActionsStep("confirm-leave");
   }, []);
@@ -1675,6 +1701,7 @@ function GroupExpensesPage() {
       settleMemberOptions.find(member => member.userId === selectedPayMemberId),
     [settleMemberOptions, selectedPayMemberId]
   );
+  const selectedPayMemberDisplayName = getDisplayName(selectedPayMember?.user);
   const selectedPayMemberOwedAmountCents = useMemo(() => {
     if (!selectedPayMember) {
       return 0;
@@ -1817,118 +1844,6 @@ function GroupExpensesPage() {
             loading: isCreating,
           }
         : undefined;
-  const settleStickyFooter =
-    settleStep === "hub" ||
-    settleStep === "register.success" ||
-    settleStep === "register.syncing"
-      ? undefined
-      : (
-      <div className="flex flex-col gap-2">
-        {settleStep === "pay.selectMember" && (
-          <Button
-            type="button"
-            className="w-full"
-            onClick={() => setSettleStep("pay.pix")}
-            disabled={!selectedPayMemberId}
-          >
-            Confirmar
-          </Button>
-        )}
-
-        {settleStep === "pay.pix" && (
-          <Button
-            type="button"
-            className="w-full"
-            disabled={isGeneratingSplitGroupPixCode || !pixCopyField.trim()}
-            onClick={() => {
-              const copyValue = pixCopyField.trim();
-              if (!copyValue) {
-                return;
-              }
-              if (!navigator.clipboard?.writeText) {
-                toast({
-                  title: "Não foi possível copiar o código Pix",
-                  variant: "destructive",
-                });
-                return;
-              }
-              void navigator.clipboard
-                .writeText(copyValue)
-                .then(() => {
-                  setPixCopyJustConfirmed(true);
-                  if (pixCopyFeedbackTimeoutRef.current) {
-                    clearTimeout(pixCopyFeedbackTimeoutRef.current);
-                  }
-                  pixCopyFeedbackTimeoutRef.current = setTimeout(() => {
-                    setPixCopyJustConfirmed(false);
-                    pixCopyFeedbackTimeoutRef.current = null;
-                  }, 1500);
-                  toast({
-                    variant: "success",
-                    title: "Código Pix copiado",
-                    description: "Cole no app do banco para pagar",
-                  });
-                })
-                .catch(() => {
-                  toast({
-                    title: "Não foi possível copiar o código Pix",
-                    variant: "destructive",
-                  });
-                });
-            }}
-          >
-            {isGeneratingSplitGroupPixCode ? (
-              <>
-                <Spinner size="sm" className="text-white" />
-                <span className="sr-only">Gerando código Pix...</span>
-                Gerando código...
-              </>
-            ) : (
-              <>
-                {pixCopyJustConfirmed ? (
-                  <>
-                    <CheckCircle className="h-4 w-4" />
-                    Copiado
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4" />
-                    Copiar
-                  </>
-                )}
-              </>
-            )}
-          </Button>
-        )}
-
-        {settleStep === "register.list" && (
-          <Button
-            type="button"
-            className="w-full"
-            onClick={handleRegisterSettlement}
-            disabled={!selectedSettlementTxId || isCreatingSettlement}
-          >
-            {isCreatingSettlement ? (
-              <>
-                <Spinner size="sm" className="text-white" />
-                <span className="sr-only">Registrando pagamento...</span>
-              </>
-            ) : (
-              "Confirmar"
-            )}
-          </Button>
-        )}
-
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          onClick={handleSettleBack}
-        >
-          Voltar
-        </Button>
-      </div>
-    );
   const renderSplitCard = (
     split: (typeof currentSplits)[number],
     options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
@@ -2540,210 +2455,37 @@ function GroupExpensesPage() {
         </DrawerContent>
       </Drawer>
 
-      <Drawer
+      <SettleDrawer
         open={settleDrawerOpen}
         onOpenChange={setSettleDrawerOpen}
-        repositionInputs={false}
-      >
-        <DrawerContent
-          className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
-          stickyFooter={settleStickyFooter}
-        >
-          <div className="flex max-h-[90vh] min-h-0 flex-col">
-            <div className="flex-1 overflow-y-auto px-6 md:px-[10%] lg:px-[30%]">
-              {settleStep === "hub" ? (
-                <>
-                  <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                    <DrawerTitle>Acertar contas</DrawerTitle>
-                  </DrawerHeader>
-                  <div className="space-y-3 pb-10">
-                    <button
-                      type="button"
-                      className="w-full text-left"
-                      onClick={() => setSettleStep("pay.selectMember")}
-                    >
-                      <BoxButton
-                        icon={
-                          <PixLogo
-                            className="h-6 w-6 text-muted-foreground"
-                            weight="regular"
-                          />
-                        }
-                        titleText="Fazer pagamento"
-                        secondaryText="Pague membro via PIX"
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      className="w-full text-left"
-                      onClick={openRegisterSettlementFlow}
-                    >
-                      <BoxButton
-                        icon={
-                          <ReceiptPhosphor
-                            className="h-6 w-6 text-muted-foreground"
-                            weight="regular"
-                          />
-                        }
-                        titleText="Registrar pagamento"
-                        secondaryText="Registre PIX já feito"
-                      />
-                    </button>
-                  </div>
-                </>
-              ) : null}
-
-              {settleStep === "pay.selectMember" ? (
-                <>
-                  <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                    <DrawerTitle>Fazer pagamento</DrawerTitle>
-                  </DrawerHeader>
-                  <div className="space-y-3 pb-6">
-                    {settleMemberOptions.map(member => {
-                      const displayName = getDisplayName(member.user);
-                      const isSelected = selectedPayMemberId === member.userId;
-                      const amountCents = youOweAmountByUserId.get(member.userId) ?? 0;
-                      return (
-                        <IdentityValueRow
-                          key={member.id}
-                          name={displayName}
-                          imageUrl={member.user?.imageUrl}
-                          value={formatCurrency(amountCents / 100)}
-                          isSelected={isSelected}
-                          onClick={() =>
-                            setSelectedPayMemberId(current =>
-                              current === member.userId ? null : member.userId
-                            )
-                          }
-                        />
-                      );
-                    })}
-                  </div>
-                </>
-              ) : null}
-
-              {settleStep === "pay.pix" ? (
-                <>
-                  <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                    <DrawerTitle>
-                      PIX para {getDisplayName(selectedPayMember?.user)}
-                    </DrawerTitle>
-                  </DrawerHeader>
-                  <div className="space-y-4 pb-6">
-                    <TransactionTypeToggle
-                      value={pixKeyType === "cpf" ? "DEBITO" : "CREDITO"}
-                      onChange={value =>
-                        setPixKeyType(value === "DEBITO" ? "cpf" : "email")
-                      }
-                      debitLabel="CPF"
-                      creditLabel="E-mail"
-                      ariaLabel="Tipo de chave PIX"
-                    />
-                    <Input
-                      aria-label={`PIX Copia e Cola (${pixKeyType === "cpf" ? "CPF" : "E-mail"})`}
-                      placeholder="Pix Copia e Cola"
-                      value={pixCopyField}
-                      onChange={event => setPixCopyField(event.target.value)}
-                    />
-                  </div>
-                </>
-              ) : null}
-
-              {settleStep === "register.syncing" ? (
-                <>
-                  <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                    <DrawerTitle>Buscando pagamento</DrawerTitle>
-                  </DrawerHeader>
-                  <div className="flex flex-col items-center gap-4 pb-10 text-center">
-                    <Spinner />
-                    <p className="text-sm text-muted-foreground">
-                      Suas transações mais recentes estão sendo sincronizadas.
-                      Isso pode levar alguns instantes.
-                    </p>
-                  </div>
-                </>
-              ) : null}
-
-              {settleStep === "register.list" ? (
-                <>
-                  <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                    <DrawerTitle>Registrar pagamento</DrawerTitle>
-                  </DrawerHeader>
-                  <div className="space-y-3 pb-6">
-                    {eligibleSettlementQuery.isLoading && (
-                      <div className="space-y-3">
-                        {Array.from({ length: 3 }).map((_, index) => (
-                          <Skeleton
-                            key={`settlement-eligible-${index}`}
-                            className="h-16 w-full"
-                          />
-                        ))}
-                      </div>
-                    )}
-                    {!eligibleSettlementQuery.isLoading &&
-                      eligibleSettlementQuery.transactions.length === 0 && (
-                        <div className="space-y-4">
-                          <EmptyState
-                            icon={
-                              <Receipt className="h-6 w-6 text-muted-foreground" />
-                            }
-                            titleText="Ainda não encontramos esse pagamento"
-                            bodyText="Seu banco pode levar alguns minutos para disponibilizar a transação. Tente novamente em instantes."
-                          />
-                          <Button
-                            type="button"
-                            className="w-full"
-                            onClick={openRegisterSettlementFlow}
-                          >
-                            Tentar novamente
-                          </Button>
-                        </div>
-                      )}
-                    {!eligibleSettlementQuery.isLoading &&
-                      eligibleSettlementQuery.transactions.map(transaction => (
-                        <SelectableTransactionRow
-                          key={transaction.id}
-                          title={transaction.name}
-                          subtitle={`${transaction.recipientName} | ${formatBrazilDate(
-                            new Date(transaction.dateTime),
-                            "dd 'de' MMM, HH:mm"
-                          )}`}
-                          amountLabel={formatCurrency(transaction.amount)}
-                          isSelected={selectedSettlementTxId === transaction.id}
-                          controlType="radio"
-                          onToggle={() =>
-                            setSelectedSettlementTxId(current =>
-                              current === transaction.id ? null : transaction.id
-                            )
-                          }
-                        />
-                      ))}
-                  </div>
-                </>
-              ) : null}
-
-              {settleStep === "register.success" ? (
-                <div className="py-8">
-                  <EmptyState
-                    icon={successIcon}
-                    titleText="Pagamento registrado"
-                    bodyText={
-                      latestRegisteredSettlement &&
-                      latestRegisteredSettlement.ignoredAmountCents > 0
-                        ? `${formatCurrency(
-                            latestRegisteredSettlement.amountCents / 100
-                          )} foram considerados no saldo atual. ${formatCurrency(
-                            latestRegisteredSettlement.ignoredAmountCents / 100
-                          )} excedentes não entraram nesta janela.`
-                        : "Os saldos do grupo foram atualizados."
-                    }
-                  />
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </DrawerContent>
-      </Drawer>
+        settleStep={settleStep}
+        setSettleStep={setSettleStep}
+        onBack={handleSettleBack}
+        onOpenRegisterSettlementFlow={openRegisterSettlementFlow}
+        onRegisterSettlement={handleRegisterSettlement}
+        onCopyPixCode={handleCopyPixCode}
+        settleMemberOptions={settleMemberOptions}
+        selectedPayMemberId={selectedPayMemberId}
+        setSelectedPayMemberId={setSelectedPayMemberId}
+        selectedPayMemberDisplayName={selectedPayMemberDisplayName}
+        youOweAmountByUserId={youOweAmountByUserId}
+        pixKeyType={pixKeyType}
+        setPixKeyType={setPixKeyType}
+        pixCopyField={pixCopyField}
+        setPixCopyField={setPixCopyField}
+        pixCopyJustConfirmed={pixCopyJustConfirmed}
+        isGeneratingSplitGroupPixCode={isGeneratingSplitGroupPixCode}
+        eligibleSettlementLoading={eligibleSettlementQuery.isLoading}
+        eligibleSettlementTransactions={eligibleSettlementQuery.transactions}
+        selectedSettlementTxId={selectedSettlementTxId}
+        setSelectedSettlementTxId={setSelectedSettlementTxId}
+        isCreatingSettlement={isCreatingSettlement}
+        latestRegisteredSettlement={latestRegisteredSettlement}
+        successIcon={successIcon}
+        IdentityValueRowComponent={IdentityValueRow}
+        SelectableTransactionRowComponent={SelectableTransactionRow}
+        getDisplayName={getDisplayName}
+      />
 
       <Drawer
         open={drawerOpen}

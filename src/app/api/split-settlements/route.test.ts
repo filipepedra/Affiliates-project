@@ -310,6 +310,25 @@ describeIfDb("split settlements route", () => {
     expect(payload.data[0].id).toBe(seed.eligiblePixTxId);
   });
 
+  it("uses one active-members lookup for eligible view without separate membership query", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+    const findFirstSpy = jest.spyOn(prisma.splitGroupMember, "findFirst");
+    const findManySpy = jest.spyOn(prisma.splitGroupMember, "findMany");
+
+    const request = new NextRequest(
+      `http://localhost/api/split-settlements?groupId=${seed.groupId}&view=eligible`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+
+    expect(response.status).toBe(200);
+    expect(findFirstSpy).not.toHaveBeenCalled();
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+
+    findFirstSpy.mockRestore();
+    findManySpy.mockRestore();
+  });
+
   it("rejects eligibility requests from non-members", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.outsiderClerkId });
 
@@ -369,6 +388,30 @@ describeIfDb("split settlements route", () => {
 
     expect(response.status).toBe(400);
     expect(payload.success).toBe(false);
+  });
+
+  it("uses one active-members lookup for settlement create without separate membership query", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+    const findFirstSpy = jest.spyOn(prisma.splitGroupMember, "findFirst");
+    const findManySpy = jest.spyOn(prisma.splitGroupMember, "findMany");
+
+    const request = new NextRequest("http://localhost/api/split-settlements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: seed.groupId,
+        unifiedTransactionId: seed.nonPixTxId,
+      }),
+    });
+    const response = await POST(request);
+    if (!response) throw new Error("No response from POST");
+
+    expect(response.status).toBe(400);
+    expect(findFirstSpy).not.toHaveBeenCalled();
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+
+    findFirstSpy.mockRestore();
+    findManySpy.mockRestore();
   });
 
   it("rejects settlement creation from non-members", async () => {
