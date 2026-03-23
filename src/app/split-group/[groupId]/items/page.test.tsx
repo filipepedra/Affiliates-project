@@ -1494,7 +1494,7 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("PIX para Ana")).toBeInTheDocument();
   });
 
-  it("shows sync-aware empty state and retries sync on demand", async () => {
+  it("shows sync-aware empty state without retry or sticky footer actions", async () => {
     mockBalances = {
       youOweTotalCents: 8000,
       owedToYouTotalCents: 0,
@@ -1520,17 +1520,11 @@ describe("GroupExpensesPage drawer flow", () => {
     rerender(<GroupExpensesPage />);
 
     await waitFor(() =>
-      expect(
-        screen.getByText("Ainda não encontramos esse pagamento")
-      ).toBeInTheDocument()
+      expect(screen.getByText("Pagamento não encontrado")).toBeInTheDocument()
     );
-    expect(screen.getByText("Tentar novamente")).toBeInTheDocument();
-
-    mockSyncJobStatus = "RUNNING";
-    mockSyncJobId = "sync-job-2";
-    fireEvent.click(screen.getByText("Tentar novamente"));
-
-    expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
+    expect(screen.queryByText("Tentar novamente")).not.toBeInTheDocument();
+    expect(screen.queryByText("Confirmar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
   });
 
   it("shows a destructive toast and exits loading when sync start fails", async () => {

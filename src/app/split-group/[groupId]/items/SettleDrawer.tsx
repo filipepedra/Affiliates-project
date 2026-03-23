@@ -307,10 +307,16 @@ export function SettleDrawer({
     });
   };
 
+  const isRegisterListEmptyState =
+    settleStep === "register.list" &&
+    !eligibleSettlementLoading &&
+    eligibleSettlementTransactions.length === 0;
+
   const stickyFooter =
     settleStep === "hub" ||
     settleStep === "register.success" ||
-    settleStep === "register.syncing" ? undefined : (
+    settleStep === "register.syncing" ||
+    isRegisterListEmptyState ? undefined : (
       <div className="flex flex-col gap-2">
         {settleStep === "pay.selectMember" && (
           <Button
@@ -548,21 +554,14 @@ export function SettleDrawer({
                   )}
                   {!eligibleSettlementLoading &&
                     eligibleSettlementTransactions.length === 0 && (
-                      <div className="space-y-4">
+                      <div>
                         <EmptyState
                           icon={
                             <Receipt className="h-6 w-6 text-muted-foreground" />
                           }
-                          titleText="Ainda não encontramos esse pagamento"
+                          titleText="Pagamento não encontrado"
                           bodyText="Seu banco pode levar alguns minutos para disponibilizar a transação. Tente novamente em instantes."
                         />
-                        <Button
-                          type="button"
-                          className="w-full"
-                          onClick={onOpenRegisterSettlementFlow}
-                        >
-                          Tentar novamente
-                        </Button>
                       </div>
                     )}
                   {!eligibleSettlementLoading &&
