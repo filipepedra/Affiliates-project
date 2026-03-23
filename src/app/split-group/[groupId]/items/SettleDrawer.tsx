@@ -532,10 +532,17 @@ export function SettleDrawer({
                   {eligibleSettlementLoading && (
                     <div className="space-y-3">
                       {Array.from({ length: 3 }).map((_, index) => (
-                        <Skeleton
+                        <div
                           key={`settlement-eligible-${index}`}
-                          className="h-16 w-full"
-                        />
+                          className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
+                        >
+                          <Skeleton className="h-4 w-4 rounded-full" />
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <Skeleton className="h-4 w-44 max-w-full" />
+                            <Skeleton className="h-3 w-36 max-w-[75%]" />
+                          </div>
+                          <Skeleton className="h-4 w-20 shrink-0" />
+                        </div>
                       ))}
                     </div>
                   )}

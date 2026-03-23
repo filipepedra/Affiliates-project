@@ -2906,10 +2906,14 @@ function GroupExpensesPage() {
                                 {Array.from({ length: 4 }).map((_, index) => (
                                   <div
                                     key={`eligible-skeleton-${index}`}
-                                    className="flex items-center gap-3"
+                                    className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
                                   >
                                     <Skeleton className="h-4 w-4 rounded" />
-                                    <Skeleton className="h-4 w-48" />
+                                    <div className="min-w-0 flex-1 space-y-2">
+                                      <Skeleton className="h-4 w-44 max-w-full" />
+                                      <Skeleton className="h-3 w-32 max-w-[70%]" />
+                                    </div>
+                                    <Skeleton className="h-4 w-20 shrink-0" />
                                   </div>
                                 ))}
                               </div>
