@@ -671,6 +671,9 @@ function GroupExpensesPage() {
   const eligibleRevealTimeoutsRef = useRef<
     Record<string, ReturnType<typeof setTimeout>>
   >({});
+  const drawerCloseResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
   const eligibleSettlementQuery = useEligibleSplitSettlementPix(
     groupId,
     settleDrawerOpen && settleStep === "register.list"
@@ -879,7 +882,15 @@ function GroupExpensesPage() {
   }, [drawerOpen, activeMembers.length, currentSplits.length, posthog]);
 
   useEffect(() => {
-    if (!drawerOpen) {
+    if (drawerOpen) {
+      if (drawerCloseResetTimeoutRef.current) {
+        clearTimeout(drawerCloseResetTimeoutRef.current);
+        drawerCloseResetTimeoutRef.current = null;
+      }
+      return;
+    }
+
+    drawerCloseResetTimeoutRef.current = setTimeout(() => {
       setSelectedIds(new Set());
       setDrawerStep("list");
       setDrawerTransactionType("DEBITO");
@@ -893,7 +904,15 @@ function GroupExpensesPage() {
         clearTimeout(timeoutId)
       );
       eligibleRevealTimeoutsRef.current = {};
-    }
+      drawerCloseResetTimeoutRef.current = null;
+    }, 250);
+
+    return () => {
+      if (drawerCloseResetTimeoutRef.current) {
+        clearTimeout(drawerCloseResetTimeoutRef.current);
+        drawerCloseResetTimeoutRef.current = null;
+      }
+    };
   }, [drawerOpen]);
 
   useEffect(() => {
@@ -920,6 +939,10 @@ function GroupExpensesPage() {
 
   useEffect(() => {
     return () => {
+      if (drawerCloseResetTimeoutRef.current) {
+        clearTimeout(drawerCloseResetTimeoutRef.current);
+        drawerCloseResetTimeoutRef.current = null;
+      }
       Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
         clearTimeout(timeoutId)
       );
