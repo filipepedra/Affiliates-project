@@ -627,6 +627,7 @@ function GroupExpensesPage() {
   const lastReportedErrorRef = useRef<string | null>(null);
   const registerTerminalHandledRef = useRef(false);
   const registerSyncStartedAttemptRef = useRef(0);
+  const registerListReleasedRef = useRef(false);
   const groupErrorMessage =
     groupError instanceof Error ? groupError.message : String(groupError ?? "");
   const currentSplitsErrorMessage =
@@ -798,6 +799,7 @@ function GroupExpensesPage() {
       setRegisterSyncAttempt(0);
       registerTerminalHandledRef.current = false;
       registerSyncStartedAttemptRef.current = 0;
+      registerListReleasedRef.current = false;
       setSelectedPayMemberId(null);
       setPixKeyType("cpf");
       setPixCopyField("");
@@ -810,6 +812,7 @@ function GroupExpensesPage() {
     setSelectedSettlementTxId(null);
     setLatestRegisteredSettlement(null);
     registerTerminalHandledRef.current = false;
+    registerListReleasedRef.current = false;
     setRegisterSyncAttempt(current => current + 1);
     setSettleStep("register.syncing");
   }, []);
@@ -853,6 +856,30 @@ function GroupExpensesPage() {
     syncJob.status,
     toast,
     eligibleSettlementQuery.refetch,
+  ]);
+
+  useEffect(() => {
+    if (
+      !settleDrawerOpen ||
+      settleStep !== "register.syncing" ||
+      registerListReleasedRef.current
+    ) {
+      return;
+    }
+
+    if (syncJob.step !== "categorization-enqueued") {
+      return;
+    }
+
+    registerListReleasedRef.current = true;
+    void eligibleSettlementQuery.refetch().finally(() => {
+      setSettleStep("register.list");
+    });
+  }, [
+    eligibleSettlementQuery.refetch,
+    settleDrawerOpen,
+    settleStep,
+    syncJob.step,
   ]);
 
   useEffect(() => {

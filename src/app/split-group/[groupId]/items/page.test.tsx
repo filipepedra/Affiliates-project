@@ -2,7 +2,7 @@ import "@testing-library/jest-dom";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import GroupExpensesPage from "./page";
 import type React from "react";
-import type { SyncStatus } from "@/types/sync";
+import type { SyncStatus, SyncStep } from "@/types/sync";
 
 const createSplitMock = jest.fn().mockResolvedValue({});
 const leaveGroupMock = jest.fn().mockResolvedValue({});
@@ -67,6 +67,7 @@ let mockIsGeneratingSplitGroupPixCode = false;
 const syncJobStartMock = jest.fn().mockResolvedValue("job-sync-1");
 let mockSyncJobId: string | null = null;
 let mockSyncJobStatus: SyncStatus | null = null;
+let mockSyncJobStep: SyncStep | null = null;
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -241,7 +242,7 @@ jest.mock("@/contexts/sync-job-context", () => ({
     jobId: mockSyncJobId,
     status: mockSyncJobStatus,
     progressPct: 0,
-    step: null,
+    step: mockSyncJobStep,
     message: null,
     categorizationPhase: null,
     error: null,
@@ -460,6 +461,7 @@ describe("GroupExpensesPage drawer flow", () => {
     syncJobStartMock.mockResolvedValue("job-sync-1");
     mockSyncJobId = null;
     mockSyncJobStatus = null;
+    mockSyncJobStep = null;
   });
 
   it("opens the group actions drawer and navigates to monthly chart", () => {
@@ -1284,6 +1286,50 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(syncJobStartMock).toHaveBeenCalledTimes(1);
 
     mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("Registrar pagamento")).toBeInTheDocument()
+    );
+    expect(refetchEligibleSettlementPixMock).toHaveBeenCalled();
+    expect(screen.getByText("PIX para Ana")).toBeInTheDocument();
+  });
+
+  it("exits register.syncing when sync reaches categorization-enqueued", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-tx-1",
+        name: "PIX para Ana",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    mockSyncJobStep = null;
+
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
+
+    mockSyncJobStep = "categorization-enqueued";
     rerender(<GroupExpensesPage />);
 
     await waitFor(() =>
