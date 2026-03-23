@@ -25,6 +25,7 @@ export async function buildActiveGroupMembersByCpf(groupId: string) {
     where: {
       groupId,
       status: "ACTIVE",
+      group: { deletedAt: null },
     },
     select: {
       userId: true,
@@ -80,14 +81,6 @@ export function findInternalGroupTransferMatches({
     );
 
     if (candidates.length === 0) {
-      console.warn(
-        "[expense-splitting][internal-transfer] PIX/member match not found",
-        {
-          transactionId: transaction.id,
-          groupMemberCount: activeMembersByCpf.size,
-          currentUserId,
-        }
-      );
       return;
     }
 

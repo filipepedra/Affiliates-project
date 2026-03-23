@@ -87,6 +87,7 @@ export type SerializedSplitSettlement = {
   transactionName: string;
   amount: number;
   amountCents: number;
+  ignoredAmountCents: number;
   transactionDateTime: string;
   createdAt: string;
 };

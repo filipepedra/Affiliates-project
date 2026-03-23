@@ -12,6 +12,7 @@ const splitSettlementSchema = z.object({
   transactionName: z.string(),
   amount: z.number(),
   amountCents: z.number(),
+  ignoredAmountCents: z.number(),
   transactionDateTime: z.string(),
   createdAt: z.string(),
 });
@@ -26,6 +27,10 @@ export function serializeSplitSettlement(input: {
   transactionAmount: number;
   transactionDateTime: Date;
 }): SerializedSplitSettlement {
+  const transactionAmountCents = Math.max(
+    0,
+    Math.round(input.transactionAmount * 100 + Number.EPSILON)
+  );
   const payload = {
     id: input.settlement.id,
     groupId: input.settlement.groupId,
@@ -37,6 +42,10 @@ export function serializeSplitSettlement(input: {
     transactionName: input.transactionName,
     amount: input.transactionAmount,
     amountCents: input.settlement.amountCents,
+    ignoredAmountCents: Math.max(
+      transactionAmountCents - input.settlement.amountCents,
+      0
+    ),
     transactionDateTime: input.transactionDateTime.toISOString(),
     createdAt: input.settlement.createdAt.toISOString(),
   };

@@ -19,11 +19,16 @@ type Seed = {
   memberUserId: string;
   outsiderUserId: string;
   ownerClerkId: string;
+  outsiderClerkId: string;
   groupId: string;
   eligiblePixTxId: string;
   nonMemberPixTxId: string;
+  pixLikeNameNonPixTxId: string;
   nonPixTxId: string;
   alreadyRegisteredTxId: string;
+  otherUserPixTxId: string;
+  debtTransactionId: string;
+  debtSplitId: string;
 };
 
 const seed: Seed = {
@@ -31,11 +36,16 @@ const seed: Seed = {
   memberUserId: "",
   outsiderUserId: "",
   ownerClerkId: "",
+  outsiderClerkId: "",
   groupId: "",
   eligiblePixTxId: "",
   nonMemberPixTxId: "",
+  pixLikeNameNonPixTxId: "",
   nonPixTxId: "",
   alreadyRegisteredTxId: "",
+  otherUserPixTxId: "",
+  debtTransactionId: "",
+  debtSplitId: "",
 };
 
 function baseTxData(overrides: {
@@ -67,9 +77,13 @@ function baseTxData(overrides: {
 
 describeIfDb("split settlements route", () => {
   beforeAll(async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-03-22T12:00:00.000Z"));
+
     seed.ownerClerkId = `clerk_settlement_owner_${Date.now()}`;
     const memberClerkId = `clerk_settlement_member_${Date.now()}`;
     const outsiderClerkId = `clerk_settlement_outsider_${Date.now()}`;
+    seed.outsiderClerkId = outsiderClerkId;
 
     const [owner, member, outsider] = await prisma.$transaction([
       prisma.user.create({
@@ -145,6 +159,15 @@ describeIfDb("split settlements route", () => {
     });
     seed.nonMemberPixTxId = nonMemberTx.id;
 
+    const pixLikeNameNonPixTx = await prisma.unifiedTransactions.create({
+      data: baseTxData({
+        transactionName: "PIXAR STORE",
+        transactionType: "TED",
+        partieCnpjCpf: "22222222222",
+      }),
+    });
+    seed.pixLikeNameNonPixTxId = pixLikeNameNonPixTx.id;
+
     const nonPixTx = await prisma.unifiedTransactions.create({
       data: baseTxData({
         transactionName: "TED para Ana",
@@ -153,6 +176,18 @@ describeIfDb("split settlements route", () => {
       }),
     });
     seed.nonPixTxId = nonPixTx.id;
+
+    const otherUserPixTx = await prisma.unifiedTransactions.create({
+      data: {
+        ...baseTxData({
+          transactionName: "PIX do membro",
+          transactionType: "PIX",
+          partieCnpjCpf: "11111111111",
+        }),
+        userId: seed.memberUserId,
+      },
+    });
+    seed.otherUserPixTxId = otherUserPixTx.id;
 
     const alreadyRegisteredTx = await prisma.unifiedTransactions.create({
       data: baseTxData({
@@ -174,23 +209,81 @@ describeIfDb("split settlements route", () => {
       },
     });
 
+    const debtTransaction = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `debt-tx-${Date.now()}-${Math.random()}`,
+        transactionName: "Jantar do grupo",
+        amount: 50,
+        brazilianAmount: 50,
+        currency: "BRL",
+        transactionDate: new Date("2026-03-20T00:00:00.000Z"),
+        transactionDateTime: new Date("2026-03-20T20:00:00.000Z"),
+        creditDebitType: "DEBITO",
+        userId: seed.memberUserId,
+        monthYear: "2026-03",
+        dayOfWeek: 5,
+        amountAbs: 50,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+        transactionType: "PIX",
+        partieCnpjCpf: "11111111111",
+      },
+    });
+    seed.debtTransactionId = debtTransaction.id;
+
+    const debtSplit = await prisma.transactionSplit.create({
+      data: {
+        unifiedTransactionId: debtTransaction.id,
+        groupId: seed.groupId,
+        createdByUserId: seed.memberUserId,
+        participants: {
+          create: [
+            {
+              userId: seed.memberUserId,
+              shareBps: 0,
+              shareAmountCents: 0,
+            },
+            {
+              userId: seed.ownerUserId,
+              shareBps: 10000,
+              shareAmountCents: 5000,
+            },
+          ],
+        },
+      },
+    });
+    seed.debtSplitId = debtSplit.id;
+
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
   });
 
   afterAll(async () => {
+    jest.useRealTimers();
+
     await prisma.splitSettlement.deleteMany({
       where: {
         groupId: seed.groupId,
       },
     });
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: { transactionSplitId: seed.debtSplitId },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: seed.debtSplitId },
+    });
     await prisma.unifiedTransactions.deleteMany({
       where: {
         id: {
           in: [
+            seed.debtTransactionId,
             seed.eligiblePixTxId,
             seed.nonMemberPixTxId,
+            seed.pixLikeNameNonPixTxId,
             seed.nonPixTxId,
             seed.alreadyRegisteredTxId,
+            seed.otherUserPixTxId,
           ],
         },
       },
@@ -211,6 +304,7 @@ describeIfDb("split settlements route", () => {
       `http://localhost/api/split-settlements?groupId=${seed.groupId}&view=eligible`
     );
     const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
     const payload = await response.json();
 
     expect(response.status).toBe(200);
@@ -219,18 +313,51 @@ describeIfDb("split settlements route", () => {
     expect(payload.data[0].id).toBe(seed.eligiblePixTxId);
   });
 
-  it("excludes already-registered transactions from settlement eligibility", async () => {
+  it("rejects eligibility requests from non-members", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.outsiderClerkId });
+
     const request = new NextRequest(
       `http://localhost/api/split-settlements?groupId=${seed.groupId}&view=eligible`
     );
     const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(payload.success).toBe(false);
+  });
+
+  it("excludes already-registered transactions from settlement eligibility", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+    const request = new NextRequest(
+      `http://localhost/api/split-settlements?groupId=${seed.groupId}&view=eligible`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
     const payload = await response.json();
 
     const ids = payload.data.map((item: { id: string }) => item.id);
     expect(ids).not.toContain(seed.alreadyRegisteredTxId);
   });
 
+  it("returns persisted settlements for view=full", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+
+    const request = new NextRequest(
+      `http://localhost/api/split-settlements?groupId=${seed.groupId}&view=full`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(Array.isArray(payload.data)).toBe(true);
+    expect(payload.data.length).toBeGreaterThanOrEqual(1);
+  });
+
   it("rejects non-PIX transactions for settlement creation", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
     const request = new NextRequest("http://localhost/api/split-settlements", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -240,13 +367,53 @@ describeIfDb("split settlements route", () => {
       }),
     });
     const response = await POST(request);
+    if (!response) throw new Error("No response from POST");
     const payload = await response.json();
 
     expect(response.status).toBe(400);
     expect(payload.success).toBe(false);
   });
 
+  it("rejects settlement creation from non-members", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.outsiderClerkId });
+
+    const request = new NextRequest("http://localhost/api/split-settlements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: seed.groupId,
+        unifiedTransactionId: seed.eligiblePixTxId,
+      }),
+    });
+    const response = await POST(request);
+    if (!response) throw new Error("No response from POST");
+    const payload = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(payload.success).toBe(false);
+  });
+
+  it("rejects settlement creation for a transaction owned by another user", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+
+    const request = new NextRequest("http://localhost/api/split-settlements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: seed.groupId,
+        unifiedTransactionId: seed.otherUserPixTxId,
+      }),
+    });
+    const response = await POST(request);
+    if (!response) throw new Error("No response from POST");
+    const payload = await response.json();
+
+    expect(response.status).toBe(404);
+    expect(payload.success).toBe(false);
+  });
+
   it("rejects duplicate settlement creation for same transaction", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
     const request = new NextRequest("http://localhost/api/split-settlements", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -256,9 +423,38 @@ describeIfDb("split settlements route", () => {
       }),
     });
     const response = await POST(request);
+    if (!response) throw new Error("No response from POST");
     const payload = await response.json();
 
     expect(response.status).toBe(409);
     expect(payload.success).toBe(false);
+  });
+
+  it("caps the applied settlement amount to the active-window debt and reports ignored excess", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+
+    const request = new NextRequest("http://localhost/api/split-settlements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: seed.groupId,
+        unifiedTransactionId: seed.eligiblePixTxId,
+      }),
+    });
+    const response = await POST(request);
+    if (!response) throw new Error("No response from POST");
+    const payload = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(payload.success).toBe(true);
+    expect(payload.data.amount).toBe(80);
+    expect(payload.data.amountCents).toBe(5000);
+    expect(payload.data.ignoredAmountCents).toBe(3000);
+
+    const persistedSettlement = await prisma.splitSettlement.findUnique({
+      where: { unifiedTransactionId: seed.eligiblePixTxId },
+      select: { amountCents: true },
+    });
+    expect(persistedSettlement?.amountCents).toBe(5000);
   });
 });

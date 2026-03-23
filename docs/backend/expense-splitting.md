@@ -54,8 +54,10 @@ Additional group-aware rules:
 
 - **Settlement eligibility** (`/api/split-settlements?view=eligible`)
   - current-user outbound only
-  - PIX-only
-  - `partieCnpjCpf` must match exactly one ACTIVE member CPF in the group
+  - PIX-only (based on structured fields only: `transactionType`/`paymentType`)
+  - candidate window: last 90 days, capped at 500 most recent DEBITO transactions (pre-filter)
+  - `partieCnpjCpf` is normalized (formatting stripped) and must match exactly one ACTIVE member CPF in the group
+  - ambiguous matches (same CPF for 2+ members) are dropped (not eligible)
   - excludes transactions already registered in `SplitSettlement`
 - **Add-item DEBITO eligibility** (`+ Adicionar item`)
   - reuses the same internal group transfer matcher
@@ -143,7 +145,7 @@ Additional group-aware rules:
     - `owedToYouTotalCents`
     - `youOwe[]`
     - `owedToYou[]`
-  - Balances are computed over non-voided splits in the active window only (post-checkpoint).
+  - Balances are computed over non-voided splits and settlements in the active window only (post-checkpoint).
   - Netting semantics:
     - `DEBITO`: participants owe their share to the payer.
     - `CREDITO`: direction is inverted; participants are owed by the payer.
@@ -201,11 +203,16 @@ Additional group-aware rules:
 
 - `GET /api/split-settlements?groupId=...&view=eligible`
   - Returns only current-user outbound PIX that match ACTIVE member CPF.
+  - PIX detection relies on structured fields only (`transactionType`/`paymentType`), not `transactionName`.
+  - Candidate window: last 90 days, capped at 500 most recent DEBITO transactions (pre-filter).
+  - `partieCnpjCpf` matching is performed on normalized CPFs (formatting stripped). Ambiguous matches are dropped.
   - Excludes already-registered settlements.
 
 - `POST /api/split-settlements`
   - Body: `{ "groupId": "...", "unifiedTransactionId": "..." }`
   - Server derives payer/recipient, validates eligibility, and persists `SplitSettlement`.
+  - Applied amount is capped by the current outstanding balance for that recipient in the active checkpoint window.
+  - If the PIX amount exceeds the current-window debt, the excess is ignored and does not carry into the next window.
   - Uniqueness is enforced on `SplitSettlement.unifiedTransactionId`, so one financial transaction can back at most one settlement.
 
 ### Split Dataset Scoping

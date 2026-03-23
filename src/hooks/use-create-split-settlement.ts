@@ -20,6 +20,9 @@ export function useCreateSplitSettlement() {
         queryKey: ["eligible-unified-transactions"],
       });
       queryClient.invalidateQueries({
+        queryKey: ["group-eligible-add-item-expense-transactions", payload.groupId],
+      });
+      queryClient.invalidateQueries({
         queryKey: ["unified-transactions", "DEBITO"],
       });
       queryClient.invalidateQueries({

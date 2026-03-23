@@ -285,6 +285,9 @@ export async function GET(request: NextRequest) {
         prisma.splitSettlement.findMany({
           where: {
             groupId,
+            ...(activeWindowCreatedAfter
+              ? { createdAt: { gt: activeWindowCreatedAfter } }
+              : {}),
           },
           select: {
             payerUserId: true,

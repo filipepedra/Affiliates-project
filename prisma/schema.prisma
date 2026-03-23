@@ -308,6 +308,7 @@ model UnifiedTransactions {
   @@index([userId, transactionDate])
   @@index([userId, creditDebitType, transactionDate])
   @@index([userId, transactionDateTime])
+  @@index([userId, creditDebitType, isInstallment, isBillPayment, isInvestment, transactionDateTime(sort: Desc)])
 }
 
 model SplitGroup {

@@ -90,6 +90,7 @@ import {
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
+import type { SerializedSplitSettlement } from "@/lib/expense-splitting/types";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 import type { SyncStatus } from "@/types/sync";
 
@@ -139,6 +140,7 @@ function classifyErrorKind({
 }): ErrorKind {
   switch (code) {
     case EXPENSE_SPLIT_ERROR_CODES.splitExists:
+    case EXPENSE_SPLIT_ERROR_CODES.settlementExists:
       return "conflict";
     case EXPENSE_SPLIT_ERROR_CODES.transactionNotFound:
     case EXPENSE_SPLIT_ERROR_CODES.groupNotFound:
@@ -149,6 +151,8 @@ function classifyErrorKind({
     case EXPENSE_SPLIT_ERROR_CODES.invalidParticipants:
     case EXPENSE_SPLIT_ERROR_CODES.invalidShareBps:
     case EXPENSE_SPLIT_ERROR_CODES.splitNotFound:
+    case EXPENSE_SPLIT_ERROR_CODES.settlementInvalid:
+    case EXPENSE_SPLIT_ERROR_CODES.settlementNotFound:
       return "validation";
     default:
       break;
@@ -565,6 +569,8 @@ function GroupExpensesPage() {
   } = useGenerateSplitGroupPixCode();
   const syncJob = useSyncJobContext();
   const [settleDrawerOpen, setSettleDrawerOpen] = useState(false);
+  const [latestRegisteredSettlement, setLatestRegisteredSettlement] =
+    useState<SerializedSplitSettlement | null>(null);
   const [settleStep, setSettleStep] = useState<
     | "hub"
     | "pay.selectMember"
@@ -801,11 +807,13 @@ function GroupExpensesPage() {
       setPixKeyType("cpf");
       setPixCopyField("");
       setSelectedSettlementTxId(null);
+      setLatestRegisteredSettlement(null);
     }
   }, [settleDrawerOpen]);
 
   const openRegisterSettlementFlow = useCallback(() => {
     setSelectedSettlementTxId(null);
+    setLatestRegisteredSettlement(null);
     registerTerminalHandledRef.current = false;
     setRegisterSyncAttempt(current => current + 1);
     setSettleStep("register.syncing");
@@ -1356,10 +1364,11 @@ function GroupExpensesPage() {
     }
 
     try {
-      await createSettlement({
+      const createdSettlement = await createSettlement({
         groupId,
         unifiedTransactionId: selectedSettlementTxId,
       });
+      setLatestRegisteredSettlement(createdSettlement);
       setSelectedSettlementTxId(null);
       setSettleStep("register.success");
     } catch (error) {
@@ -1899,26 +1908,14 @@ function GroupExpensesPage() {
           </Button>
         )}
 
-        {settleStep !== "hub" && settleStep !== "register.syncing" && (
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            onClick={handleSettleBack}
-          >
-            Voltar
-          </Button>
-        )}
-
-        {settleStep === "register.success" && (
-          <Button
-            type="button"
-            className="w-full"
-            onClick={() => setSettleDrawerOpen(false)}
-          >
-            Fechar
-          </Button>
-        )}
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={handleSettleBack}
+        >
+          Voltar
+        </Button>
       </div>
     );
   const renderSplitCard = (
@@ -2200,9 +2197,19 @@ function GroupExpensesPage() {
                                   "dd 'de' MMM, HH:mm"
                                 )}
                               </p>
+                              {feedItem.settlement.ignoredAmountCents > 0 ? (
+                                <p className="text-sm text-muted-foreground">
+                                  {formatCurrency(
+                                    feedItem.settlement.ignoredAmountCents / 100
+                                  )}{" "}
+                                  excedentes não entraram nesta janela
+                                </p>
+                              ) : null}
                             </div>
                             <p className="text-base font-semibold text-sky-900">
-                              {formatCurrency(feedItem.settlement.amount)}
+                              {formatCurrency(
+                                feedItem.settlement.amountCents / 100
+                              )}
                             </p>
                           </div>
                         </CardContent>
@@ -2709,7 +2716,16 @@ function GroupExpensesPage() {
                   <EmptyState
                     icon={successIcon}
                     titleText="Pagamento registrado"
-                    bodyText="Os saldos do grupo foram atualizados."
+                    bodyText={
+                      latestRegisteredSettlement &&
+                      latestRegisteredSettlement.ignoredAmountCents > 0
+                        ? `${formatCurrency(
+                            latestRegisteredSettlement.amountCents / 100
+                          )} foram considerados no saldo atual. ${formatCurrency(
+                            latestRegisteredSettlement.ignoredAmountCents / 100
+                          )} excedentes não entraram nesta janela.`
+                        : "Os saldos do grupo foram atualizados."
+                    }
                   />
                 </div>
               ) : null}

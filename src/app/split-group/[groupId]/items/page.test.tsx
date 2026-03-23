@@ -1048,6 +1048,8 @@ describe("GroupExpensesPage drawer flow", () => {
         recipientName: "Ana",
         transactionName: "PIX para Ana",
         amount: 80,
+        amountCents: 8000,
+        ignoredAmountCents: 0,
       },
     ];
 
@@ -1134,6 +1136,71 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("Pagamento registrado")).toBeInTheDocument();
     expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
     expect(screen.queryByText("Fechar")).not.toBeInTheDocument();
+  });
+
+  it("shows an explicit warning when part of a registered PIX is ignored", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-tx-1",
+        name: "PIX para Ana",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+    createSettlementMock.mockResolvedValueOnce({
+      id: "settlement-created",
+      groupId: "group-1",
+      unifiedTransactionId: "settlement-tx-1",
+      payerUserId: "user-1",
+      recipientUserId: "user-2",
+      payerName: "Owner",
+      recipientName: "Ana",
+      transactionName: "PIX para Ana",
+      amount: 80,
+      amountCents: 5000,
+      ignoredAmountCents: 3000,
+      transactionDateTime: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    });
+
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("PIX para Ana")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("PIX para Ana"));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "R$ 50,00 foram considerados no saldo atual. R$ 30,00 excedentes não entraram nesta janela."
+        )
+      ).toBeInTheDocument()
+    );
   });
 
   it("enters register.syncing and attaches to an existing running sync", async () => {

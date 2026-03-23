@@ -3,6 +3,8 @@ import { Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
+import { getSplitBalanceWindow } from "@/lib/expense-splitting/split-balance-checkpoints";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 import {
   buildActiveGroupMembersByCpf,
@@ -16,13 +18,10 @@ export const dynamic = "force-dynamic";
 function isPixTransaction(transaction: {
   transactionType?: string | null;
   paymentType?: string | null;
-  transactionName?: string | null;
 }) {
-  const joined = [
-    transaction.transactionType,
-    transaction.paymentType,
-    transaction.transactionName,
-  ]
+  // Only rely on structured fields. `transactionName` is free-text and can
+  // cause false positives (e.g. a merchant name containing "PIX").
+  const joined = [transaction.transactionType, transaction.paymentType]
     .filter(Boolean)
     .join(" ")
     .toUpperCase();
@@ -31,7 +30,8 @@ function isPixTransaction(transaction: {
 }
 
 function toCents(amount: number) {
-  return Math.round((amount + Number.EPSILON) * 100);
+  // Apply epsilon after scaling; adding it before multiplication is ineffective.
+  return Math.round(amount * 100 + Number.EPSILON);
 }
 
 async function assertActiveMembership(groupId: string, userId: string) {
@@ -46,6 +46,68 @@ async function assertActiveMembership(groupId: string, userId: string) {
   });
 
   return Boolean(membership);
+}
+
+async function getAmountOwedToRecipientInActiveWindow({
+  groupId,
+  currentUserId,
+  recipientUserId,
+}: {
+  groupId: string;
+  currentUserId: string;
+  recipientUserId: string;
+}) {
+  const { activeWindowCreatedAfter } = await getSplitBalanceWindow(prisma, groupId);
+
+  const [splits, settlements] = await Promise.all([
+    prisma.transactionSplit.findMany({
+      where: {
+        groupId,
+        voidedAt: null,
+        ...(activeWindowCreatedAfter
+          ? { createdAt: { gt: activeWindowCreatedAfter } }
+          : {}),
+      },
+      select: {
+        unifiedTransaction: {
+          select: {
+            userId: true,
+            creditDebitType: true,
+          },
+        },
+        participants: {
+          select: {
+            userId: true,
+            shareAmountCents: true,
+          },
+        },
+      },
+    }),
+    prisma.splitSettlement.findMany({
+      where: {
+        groupId,
+        ...(activeWindowCreatedAfter
+          ? { createdAt: { gt: activeWindowCreatedAfter } }
+          : {}),
+      },
+      select: {
+        payerUserId: true,
+        recipientUserId: true,
+        amountCents: true,
+      },
+    }),
+  ]);
+
+  const balances = buildSplitBalances({
+    splits,
+    settlements,
+    currentUserId,
+    membersById: {},
+  });
+
+  return (
+    balances.youOwe.find(entry => entry.userId === recipientUserId)?.amountCents ?? 0
+  );
 }
 
 export async function GET(request: NextRequest) {
@@ -127,6 +189,11 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const ELIGIBLE_SETTLEMENT_CANDIDATE_LIMIT = 500;
+    const ELIGIBLE_SETTLEMENT_CANDIDATE_DAYS = 90;
+    const createdAfter = new Date();
+    createdAfter.setDate(createdAfter.getDate() - ELIGIBLE_SETTLEMENT_CANDIDATE_DAYS);
+
     const candidateTransactions = await prisma.unifiedTransactions.findMany({
       where: {
         userId: user.id,
@@ -135,6 +202,7 @@ export async function GET(request: NextRequest) {
         isBillPayment: false,
         isInvestment: false,
         splitSettlement: null,
+        transactionDateTime: { gt: createdAfter },
       },
       select: {
         id: true,
@@ -148,7 +216,7 @@ export async function GET(request: NextRequest) {
         partieCnpjCpf: true,
       },
       orderBy: { transactionDateTime: "desc" },
-      take: 500,
+      take: ELIGIBLE_SETTLEMENT_CANDIDATE_LIMIT,
     });
 
     const pixTransactions = candidateTransactions.filter(transaction =>
@@ -328,6 +396,37 @@ export async function POST(request: NextRequest) {
   }
 
   const amount = transaction.brazilianAmount ?? transaction.amount;
+  const transactionAmountCents = toCents(amount);
+  const amountOwedToRecipientCents = await getAmountOwedToRecipientInActiveWindow({
+    groupId,
+    currentUserId: user.id,
+    recipientUserId: recipient.userId,
+  });
+
+  if (amountOwedToRecipientCents <= 0) {
+    console.warn(
+      "[split-settlements] no outstanding balance in active window for settlement",
+      {
+        groupId,
+        unifiedTransactionId,
+        createdByUserId: user.id,
+        recipientUserId: recipient.userId,
+      }
+    );
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Não há saldo pendente nesta janela para esse pagamento",
+        code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+      },
+      { status: 400 }
+    );
+  }
+
+  const appliedAmountCents = Math.min(
+    transactionAmountCents,
+    amountOwedToRecipientCents
+  );
 
   try {
     const created = await prisma.splitSettlement.create({
@@ -337,7 +436,7 @@ export async function POST(request: NextRequest) {
         createdByUserId: user.id,
         payerUserId: user.id,
         recipientUserId: recipient.userId,
-        amountCents: toCents(amount),
+        amountCents: appliedAmountCents,
       },
       include: {
         payer: { select: { name: true } },
@@ -395,7 +494,7 @@ export async function POST(request: NextRequest) {
         groupId,
         unifiedTransactionId,
         payerUserId: user.id,
-        recipientUserId: recipient.userId,
+        hasRecipient: Boolean(recipient?.userId),
       },
     });
 
