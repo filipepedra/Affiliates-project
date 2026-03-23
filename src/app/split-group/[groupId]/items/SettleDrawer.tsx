@@ -1,11 +1,16 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 import { CheckCircle, Copy, Receipt } from "lucide-react";
 import { PixLogo, Receipt as ReceiptPhosphor } from "@phosphor-icons/react";
 import { BoxButton } from "@/components/box-button";
 import { EmptyState } from "@/components/empty-state";
 import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -68,7 +73,7 @@ type SettleDrawerProps = {
   onCopyPixCode: () => void;
   settleMemberOptions: SettleMemberOption[];
   selectedPayMemberId: string | null;
-  setSelectedPayMemberId: (updater: (current: string | null) => string | null) => void;
+  setSelectedPayMemberId: Dispatch<SetStateAction<string | null>>;
   selectedPayMemberDisplayName: string;
   youOweAmountByUserId: Map<string, number>;
   pixKeyType: "cpf" | "email";
@@ -80,7 +85,7 @@ type SettleDrawerProps = {
   eligibleSettlementLoading: boolean;
   eligibleSettlementTransactions: EligibleSettlementTransaction[];
   selectedSettlementTxId: string | null;
-  setSelectedSettlementTxId: (updater: (current: string | null) => string | null) => void;
+  setSelectedSettlementTxId: Dispatch<SetStateAction<string | null>>;
   isCreatingSettlement: boolean;
   latestRegisteredSettlement: SerializedSplitSettlement | null;
   successIcon: ReactNode;
@@ -125,75 +130,78 @@ export function SettleDrawer({
   const stickyFooter =
     settleStep === "hub" ||
     settleStep === "register.success" ||
-    settleStep === "register.syncing"
-      ? undefined
-      : (
-          <div className="flex flex-col gap-2">
-            {settleStep === "pay.selectMember" && (
-              <Button
-                type="button"
-                className="w-full"
-                onClick={() => setSettleStep("pay.pix")}
-                disabled={!selectedPayMemberId}
-              >
-                Confirmar
-              </Button>
-            )}
+    settleStep === "register.syncing" ? undefined : (
+      <div className="flex flex-col gap-2">
+        {settleStep === "pay.selectMember" && (
+          <Button
+            type="button"
+            className="w-full"
+            onClick={() => setSettleStep("pay.pix")}
+            disabled={!selectedPayMemberId}
+          >
+            Confirmar
+          </Button>
+        )}
 
-            {settleStep === "pay.pix" && (
-              <Button
-                type="button"
-                className="w-full"
-                disabled={isGeneratingSplitGroupPixCode || !pixCopyField.trim()}
-                onClick={onCopyPixCode}
-              >
-                {isGeneratingSplitGroupPixCode ? (
+        {settleStep === "pay.pix" && (
+          <Button
+            type="button"
+            className="w-full"
+            disabled={isGeneratingSplitGroupPixCode || !pixCopyField.trim()}
+            onClick={onCopyPixCode}
+          >
+            {isGeneratingSplitGroupPixCode ? (
+              <>
+                <Spinner size="sm" className="text-white" />
+                <span className="sr-only">Gerando código Pix...</span>
+                Gerando código...
+              </>
+            ) : (
+              <>
+                {pixCopyJustConfirmed ? (
                   <>
-                    <Spinner size="sm" className="text-white" />
-                    <span className="sr-only">Gerando código Pix...</span>
-                    Gerando código...
+                    <CheckCircle className="h-4 w-4" />
+                    Copiado
                   </>
                 ) : (
                   <>
-                    {pixCopyJustConfirmed ? (
-                      <>
-                        <CheckCircle className="h-4 w-4" />
-                        Copiado
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-4 w-4" />
-                        Copiar
-                      </>
-                    )}
+                    <Copy className="h-4 w-4" />
+                    Copiar
                   </>
                 )}
-              </Button>
+              </>
             )}
+          </Button>
+        )}
 
-            {settleStep === "register.list" && (
-              <Button
-                type="button"
-                className="w-full"
-                onClick={onRegisterSettlement}
-                disabled={!selectedSettlementTxId || isCreatingSettlement}
-              >
-                {isCreatingSettlement ? (
-                  <>
-                    <Spinner size="sm" className="text-white" />
-                    <span className="sr-only">Registrando pagamento...</span>
-                  </>
-                ) : (
-                  "Confirmar"
-                )}
-              </Button>
+        {settleStep === "register.list" && (
+          <Button
+            type="button"
+            className="w-full"
+            onClick={onRegisterSettlement}
+            disabled={!selectedSettlementTxId || isCreatingSettlement}
+          >
+            {isCreatingSettlement ? (
+              <>
+                <Spinner size="sm" className="text-white" />
+                <span className="sr-only">Registrando pagamento...</span>
+              </>
+            ) : (
+              "Confirmar"
             )}
+          </Button>
+        )}
 
-            <Button type="button" variant="outline" className="w-full" onClick={onBack}>
-              Voltar
-            </Button>
-          </div>
-        );
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={onBack}
+        >
+          Voltar
+        </Button>
+      </div>
+    );
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} repositionInputs={false}>
@@ -215,7 +223,12 @@ export function SettleDrawer({
                     onClick={() => setSettleStep("pay.selectMember")}
                   >
                     <BoxButton
-                      icon={<PixLogo className="h-6 w-6 text-muted-foreground" weight="regular" />}
+                      icon={
+                        <PixLogo
+                          className="h-6 w-6 text-muted-foreground"
+                          weight="regular"
+                        />
+                      }
                       titleText="Fazer pagamento"
                       secondaryText="Pague membro via PIX"
                     />
@@ -227,7 +240,10 @@ export function SettleDrawer({
                   >
                     <BoxButton
                       icon={
-                        <ReceiptPhosphor className="h-6 w-6 text-muted-foreground" weight="regular" />
+                        <ReceiptPhosphor
+                          className="h-6 w-6 text-muted-foreground"
+                          weight="regular"
+                        />
                       }
                       titleText="Registrar pagamento"
                       secondaryText="Registre PIX já feito"
@@ -245,7 +261,8 @@ export function SettleDrawer({
                 <div className="space-y-3 pb-6">
                   {settleMemberOptions.map(member => {
                     const isSelected = selectedPayMemberId === member.userId;
-                    const amountCents = youOweAmountByUserId.get(member.userId) ?? 0;
+                    const amountCents =
+                      youOweAmountByUserId.get(member.userId) ?? 0;
                     const displayName = getDisplayName(member.user);
                     return (
                       <IdentityValueRowComponent
@@ -269,12 +286,16 @@ export function SettleDrawer({
             {settleStep === "pay.pix" ? (
               <>
                 <DrawerHeader className="px-0 pb-6 pt-10 text-center">
-                  <DrawerTitle>PIX para {selectedPayMemberDisplayName}</DrawerTitle>
+                  <DrawerTitle>
+                    PIX para {selectedPayMemberDisplayName}
+                  </DrawerTitle>
                 </DrawerHeader>
                 <div className="space-y-4 pb-6">
                   <TransactionTypeToggle
                     value={pixKeyType === "cpf" ? "DEBITO" : "CREDITO"}
-                    onChange={value => setPixKeyType(value === "DEBITO" ? "cpf" : "email")}
+                    onChange={value =>
+                      setPixKeyType(value === "DEBITO" ? "cpf" : "email")
+                    }
                     debitLabel="CPF"
                     creditLabel="E-mail"
                     ariaLabel="Tipo de chave PIX"
@@ -297,8 +318,8 @@ export function SettleDrawer({
                 <div className="flex flex-col items-center gap-4 pb-10 text-center">
                   <Spinner />
                   <p className="text-sm text-muted-foreground">
-                    Suas transações mais recentes estão sendo sincronizadas. Isso pode levar alguns
-                    instantes.
+                    Suas transações mais recentes estão sendo sincronizadas.
+                    Isso pode levar alguns instantes.
                   </p>
                 </div>
               </>
@@ -313,22 +334,32 @@ export function SettleDrawer({
                   {eligibleSettlementLoading && (
                     <div className="space-y-3">
                       {Array.from({ length: 3 }).map((_, index) => (
-                        <Skeleton key={`settlement-eligible-${index}`} className="h-16 w-full" />
+                        <Skeleton
+                          key={`settlement-eligible-${index}`}
+                          className="h-16 w-full"
+                        />
                       ))}
                     </div>
                   )}
-                  {!eligibleSettlementLoading && eligibleSettlementTransactions.length === 0 && (
-                    <div className="space-y-4">
-                      <EmptyState
-                        icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
-                        titleText="Ainda não encontramos esse pagamento"
-                        bodyText="Seu banco pode levar alguns minutos para disponibilizar a transação. Tente novamente em instantes."
-                      />
-                      <Button type="button" className="w-full" onClick={onOpenRegisterSettlementFlow}>
-                        Tentar novamente
-                      </Button>
-                    </div>
-                  )}
+                  {!eligibleSettlementLoading &&
+                    eligibleSettlementTransactions.length === 0 && (
+                      <div className="space-y-4">
+                        <EmptyState
+                          icon={
+                            <Receipt className="h-6 w-6 text-muted-foreground" />
+                          }
+                          titleText="Ainda não encontramos esse pagamento"
+                          bodyText="Seu banco pode levar alguns minutos para disponibilizar a transação. Tente novamente em instantes."
+                        />
+                        <Button
+                          type="button"
+                          className="w-full"
+                          onClick={onOpenRegisterSettlementFlow}
+                        >
+                          Tentar novamente
+                        </Button>
+                      </div>
+                    )}
                   {!eligibleSettlementLoading &&
                     eligibleSettlementTransactions.map(transaction => (
                       <SelectableTransactionRowComponent
@@ -358,7 +389,8 @@ export function SettleDrawer({
                   icon={successIcon}
                   titleText="Pagamento registrado"
                   bodyText={
-                    latestRegisteredSettlement && latestRegisteredSettlement.ignoredAmountCents > 0
+                    latestRegisteredSettlement &&
+                    latestRegisteredSettlement.ignoredAmountCents > 0
                       ? `${formatCurrency(
                           latestRegisteredSettlement.amountCents / 100
                         )} foram considerados no saldo atual. ${formatCurrency(

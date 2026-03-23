@@ -639,7 +639,7 @@ describeIfDb("POST /api/transaction-splits", () => {
     });
   });
 
-  it("scopes full/history/balances to the latest checkpoint and keeps ids unscoped", async () => {
+  it("scopes active/history/balances to the latest checkpoint and keeps ids unscoped", async () => {
     const oldSplit = await createTransactionWithSplit({
       userId: seedContext.userId,
       participantUserId: seedContext.participantUserId,
@@ -661,16 +661,16 @@ describeIfDb("POST /api/transaction-splits", () => {
     });
 
     try {
-      const fullRequest = new NextRequest(
-        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}`
+      const activeRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=active`
       );
-      const fullResponse = await GET(fullRequest);
-      if (!fullResponse) throw new Error("No response from full GET");
-      const fullPayload = await fullResponse.json();
+      const activeResponse = await GET(activeRequest);
+      if (!activeResponse) throw new Error("No response from active GET");
+      const activePayload = await activeResponse.json();
 
-      expect(fullResponse.status).toBe(200);
-      expect(fullPayload.data).toHaveLength(1);
-      expect(fullPayload.data[0].id).toBe(newSplit.split.id);
+      expect(activeResponse.status).toBe(200);
+      expect(activePayload.data).toHaveLength(1);
+      expect(activePayload.data[0].id).toBe(newSplit.split.id);
 
       const historyRequest = new NextRequest(
         `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=history`
@@ -823,7 +823,7 @@ describeIfDb("POST /api/transaction-splits", () => {
         `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}`
       );
       const currentResponse = await GET(currentRequest);
-      if (!currentResponse) throw new Error("No response from full GET");
+      if (!currentResponse) throw new Error("No response from active GET");
       const currentPayload = await currentResponse.json();
 
       expect(currentResponse.status).toBe(200);
@@ -853,6 +853,22 @@ describeIfDb("POST /api/transaction-splits", () => {
     expect(invalidPayload).toEqual({
       success: false,
       error: "Parâmetro de histórico inválido",
+    });
+  });
+
+  it("rejects view=full after the rename", async () => {
+    const response = await GET(
+      new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=full`
+      )
+    );
+    if (!response) throw new Error("No response from invalid GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: "Parâmetros inválidos",
     });
   });
 

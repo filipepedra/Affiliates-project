@@ -57,6 +57,7 @@ import {
   useTransactionSplitIds,
   useTransactionSplitsInfinite,
 } from "@/hooks/use-transaction-splits";
+import { useCheckpointHistoryFeed } from "@/hooks/use-checkpoint-history-feed";
 import { useTransactionSplitBalances } from "@/hooks/use-transaction-split-balances";
 import { useTransactionSplitCheckpoint } from "@/hooks/use-transaction-split-checkpoint";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
@@ -65,7 +66,7 @@ import { useCreateTransactionSplit } from "@/hooks/use-create-transaction-split"
 import { useDeleteTransactionSplit } from "@/hooks/use-delete-transaction-split";
 import { useLeaveGroup } from "@/hooks/use-leave-group";
 import { useEligibleSplitSettlementPix } from "@/hooks/use-eligible-split-settlement-pix";
-import { useGroupSplitSettlements } from "@/hooks/use-group-split-settlements";
+import { useGroupSplitSettlementsWithOptions } from "@/hooks/use-group-split-settlements";
 import { useCreateSplitSettlement } from "@/hooks/use-create-split-settlement";
 import { useGenerateSplitGroupPixCode } from "@/hooks/use-generate-split-group-pix-code";
 import { useSyncJobContext } from "@/contexts/sync-job-context";
@@ -93,6 +94,19 @@ type ErrorKind = "validation" | "conflict" | "unknown";
 type SplitItem = ReturnType<
   typeof useTransactionSplitsInfinite
 >["splits"][number];
+type GroupFeedItem =
+  | {
+      kind: "split";
+      id: string;
+      dateTime: Date;
+      split: SplitItem;
+    }
+  | {
+      kind: "settlement";
+      id: string;
+      dateTime: Date;
+      settlement: SerializedSplitSettlement;
+    };
 const TRANSACTION_HISTORY_DAYS = 90;
 const TERMINAL_SYNC_STATUSES: SyncStatus[] = ["SUCCESS", "ERROR", "CANCELED"];
 
@@ -180,6 +194,32 @@ function getSettlementRegisterErrorMessage(error: unknown) {
   }
 
   return "Erro ao registrar pagamento";
+}
+
+function buildGroupFeedItems(
+  splits: SplitItem[],
+  settlements: SerializedSplitSettlement[]
+): GroupFeedItem[] {
+  const splitItems = splits.map(split => ({
+    kind: "split" as const,
+    id: split.id,
+    dateTime: new Date(split.unifiedTransaction.transactionDateTime),
+    split,
+  }));
+  const settlementItems = settlements.map(settlement => ({
+    kind: "settlement" as const,
+    id: settlement.id,
+    dateTime: new Date(settlement.transactionDateTime),
+    settlement,
+  }));
+
+  return [...splitItems, ...settlementItems].sort((a, b) => {
+    const timeDiff = b.dateTime.getTime() - a.dateTime.getTime();
+    if (timeDiff !== 0) {
+      return timeDiff;
+    }
+    return b.id.localeCompare(a.id);
+  });
 }
 
 /**
@@ -350,6 +390,7 @@ function CheckpointHistorySection({
   onExpand,
   onSettled,
   renderSplitCard,
+  renderSettlementCard,
 }: {
   groupId: string;
   checkpoint: CheckpointTimelineEntry;
@@ -361,24 +402,23 @@ function CheckpointHistorySection({
     split: SplitItem,
     options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
   ) => ReactNode;
+  renderSettlementCard: (
+    settlement: SerializedSplitSettlement,
+    options?: { animated?: boolean }
+  ) => ReactNode;
 }) {
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const hasNotifiedSettledRef = useRef(false);
   const sectionContentId = useId();
-  const {
-    splits,
-    isLoading,
-    error,
-    hasMore,
-    isFetchingNextPage,
-    fetchNextPage,
-    refetch,
-  } = useTransactionSplitsInfinite(groupId, {
-    view: "history",
-    enabled: expanded,
-    historyEndAt: checkpoint.checkpointAt,
-    historyStartAfter: checkpoint.previousCheckpointAt ?? undefined,
-  });
+  const { splits, settlements, isLoading, error, refetch } =
+    useCheckpointHistoryFeed(groupId, {
+      enabled: expanded,
+      historyEndAt: checkpoint.checkpointAt,
+      historyStartAfter: checkpoint.previousCheckpointAt ?? undefined,
+    });
+  const historyItems = useMemo(
+    () => buildGroupFeedItems(splits, settlements),
+    [settlements, splits]
+  );
 
   useEffect(() => {
     if (!expanded) {
@@ -393,30 +433,6 @@ function CheckpointHistorySection({
     hasNotifiedSettledRef.current = true;
     onSettled(sectionIndex, checkpoint.checkpointAt);
   }, [checkpoint.checkpointAt, expanded, isLoading, onSettled, sectionIndex]);
-
-  useEffect(() => {
-    if (!expanded || !hasMore || isFetchingNextPage) {
-      return;
-    }
-    const target = loadMoreRef.current;
-    if (!target) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          fetchNextPage();
-        }
-      },
-      { rootMargin: "250px" }
-    );
-
-    observer.observe(target);
-    return () => {
-      observer.disconnect();
-    };
-  }, [expanded, fetchNextPage, hasMore, isFetchingNextPage]);
 
   const checkpointDate = new Date(checkpoint.checkpointAt);
   const hasError = Boolean(error);
@@ -462,10 +478,17 @@ function CheckpointHistorySection({
             </div>
           ) : null}
           {!hasError &&
-            splits.map(split =>
-              renderSplitCard(split, { animated: false, canVoid: false })
+            historyItems.map(item =>
+              item.kind === "split"
+                ? renderSplitCard(item.split, {
+                    animated: false,
+                    canVoid: false,
+                  })
+                : renderSettlementCard(item.settlement, {
+                    animated: false,
+                  })
             )}
-          {!hasError && !isLoading && splits.length === 0 ? (
+          {!hasError && !isLoading && historyItems.length === 0 ? (
             <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
               Nenhum item neste checkpoint
             </div>
@@ -473,20 +496,6 @@ function CheckpointHistorySection({
           {isLoading ? (
             <div className="flex justify-center py-4">
               <Spinner className="h-8 w-8" aria-label="Carregando histórico" />
-            </div>
-          ) : null}
-          {hasMore && !hasError ? (
-            <div
-              ref={loadMoreRef}
-              className="flex justify-center pt-4"
-              aria-live="polite"
-            >
-              {isFetchingNextPage ? (
-                <Spinner
-                  className="h-8 w-8"
-                  aria-label="Carregando mais itens históricos"
-                />
-              ) : null}
             </div>
           ) : null}
         </div>
@@ -520,7 +529,7 @@ function GroupExpensesPage() {
     fetchNextPage,
     hasMore,
     isFetchingNextPage,
-  } = useTransactionSplitsInfinite(groupId, { view: "full" });
+  } = useTransactionSplitsInfinite(groupId, { view: "active" });
   const {
     balances: splitBalances,
     isLoading: isLoadingSplitBalances,
@@ -538,7 +547,9 @@ function GroupExpensesPage() {
     isLoading: isLoadingSettlements,
     error: settlementsError,
     refetch: refetchSettlements,
-  } = useGroupSplitSettlements(groupId);
+  } = useGroupSplitSettlementsWithOptions(groupId, {
+    view: "active",
+  });
   const { splitIds } = useTransactionSplitIds(
     groupId,
     TRANSACTION_HISTORY_DAYS
@@ -564,7 +575,8 @@ function GroupExpensesPage() {
   const creditEligibleQuery = useEligibleUnifiedTransactions(
     TRANSACTION_HISTORY_DAYS,
     "CREDITO",
-    drawerOpen && creditTabActivated
+    drawerOpen && creditTabActivated,
+    { groupId }
   );
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
   const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
@@ -730,28 +742,10 @@ function GroupExpensesPage() {
     setVisibleCheckpointCount(1);
     setExpandedCheckpointIds(new Set());
   }, [checkpointTimelineSignature]);
-  const groupFeedItems = useMemo(() => {
-    const splitItems = currentSplits.map(split => ({
-      kind: "split" as const,
-      id: split.id,
-      dateTime: new Date(split.unifiedTransaction.transactionDateTime),
-      split,
-    }));
-    const settlementItems = settlements.map(settlement => ({
-      kind: "settlement" as const,
-      id: settlement.id,
-      dateTime: new Date(settlement.transactionDateTime),
-      settlement,
-    }));
-
-    return [...splitItems, ...settlementItems].sort((a, b) => {
-      const timeDiff = b.dateTime.getTime() - a.dateTime.getTime();
-      if (timeDiff !== 0) {
-        return timeDiff;
-      }
-      return b.id.localeCompare(a.id);
-    });
-  }, [currentSplits, settlements]);
+  const groupFeedItems = useMemo(
+    () => buildGroupFeedItems(currentSplits, settlements),
+    [currentSplits, settlements]
+  );
 
   const transactionsBySelectedType =
     drawerTransactionType === "DEBITO"
@@ -1708,21 +1702,24 @@ function GroupExpensesPage() {
     }
 
     return (
-      splitBalances.youOwe.find(entry => entry.userId === selectedPayMember.userId)
-        ?.amountCents ?? 0
+      splitBalances.youOwe.find(
+        entry => entry.userId === selectedPayMember.userId
+      )?.amountCents ?? 0
     );
   }, [selectedPayMember, splitBalances.youOwe]);
   const youOweAmountByUserId = useMemo(
     () =>
       new Map(
-        splitBalances.youOwe.map(entry => [entry.userId, entry.amountCents] as const)
+        splitBalances.youOwe.map(
+          entry => [entry.userId, entry.amountCents] as const
+        )
       ),
     [splitBalances.youOwe]
   );
   const latestPixGenerationRequestRef = useRef(0);
-  const pixCopyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
+  const pixCopyFeedbackTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
 
   useEffect(() => {
     return () => {
@@ -1950,6 +1947,73 @@ function GroupExpensesPage() {
     );
   };
 
+  const renderSettlementCard = (
+    settlement: SerializedSplitSettlement,
+    options?: { animated?: boolean }
+  ) => {
+    const animated = options?.animated ?? false;
+    const content = (
+      <Card className="border-sky-200 bg-sky-50/50">
+        <CardContent className="space-y-4 py-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
+                Pagamento registrado
+              </p>
+              <p className="text-base font-semibold text-sky-900">
+                {settlement.payerName} -&gt; {settlement.recipientName}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {settlement.transactionName}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {formatBrazilDate(
+                  new Date(settlement.transactionDateTime),
+                  "dd 'de' MMM, HH:mm"
+                )}
+              </p>
+              {settlement.ignoredAmountCents > 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {formatCurrency(settlement.ignoredAmountCents / 100)}{" "}
+                  excedentes não entraram nesta janela
+                </p>
+              ) : null}
+            </div>
+            <p className="text-base font-semibold text-sky-900">
+              {formatCurrency(settlement.amountCents / 100)}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+
+    if (!animated) {
+      return <div key={settlement.id}>{content}</div>;
+    }
+
+    return (
+      <motion.div
+        key={`settlement-${settlement.id}`}
+        layout
+        initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 8 }}
+        animate={{
+          opacity: 1,
+          y: 0,
+          transition: prefersReducedMotion
+            ? { duration: 0 }
+            : { duration: 0.3, ease: "easeOut" },
+        }}
+        exit={{
+          opacity: 0,
+          y: prefersReducedMotion ? 0 : -12,
+          transition: exitTransition,
+        }}
+      >
+        {content}
+      </motion.div>
+    );
+  };
+
   const handleExpandCheckpoint = useCallback((checkpointAt: string) => {
     setExpandedCheckpointIds(prev => {
       if (prev.has(checkpointAt)) {
@@ -2076,72 +2140,16 @@ function GroupExpensesPage() {
                 }}
               >
                 {groupFeedItems.map((feedItem, index) =>
-                  feedItem.kind === "split" ? (
-                    renderSplitCard(feedItem.split, {
-                      animated: true,
-                      isLastItem:
-                        groupFeedItems.length === 1 ||
-                        index === groupFeedItems.length - 1,
-                    })
-                  ) : (
-                    <motion.div
-                      key={`${feedItem.kind}-${feedItem.id}`}
-                      layout
-                      initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 8 }}
-                      animate={{
-                        opacity: 1,
-                        y: 0,
-                        transition: prefersReducedMotion
-                          ? { duration: 0 }
-                          : { duration: 0.3, ease: "easeOut" },
-                      }}
-                      exit={{
-                        opacity: 0,
-                        y: prefersReducedMotion ? 0 : -12,
-                        transition: exitTransition,
-                      }}
-                    >
-                      <Card className="border-sky-200 bg-sky-50/50">
-                        <CardContent className="space-y-4 py-6">
-                          <div className="flex items-start justify-between gap-4">
-                            <div>
-                              <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
-                                Pagamento registrado
-                              </p>
-                              <p className="text-base font-semibold text-sky-900">
-                                {feedItem.settlement.payerName} -&gt;{" "}
-                                {feedItem.settlement.recipientName}
-                              </p>
-                              <p className="text-sm text-muted-foreground">
-                                {feedItem.settlement.transactionName}
-                              </p>
-                              <p className="text-sm text-muted-foreground">
-                                {formatBrazilDate(
-                                  new Date(
-                                    feedItem.settlement.transactionDateTime
-                                  ),
-                                  "dd 'de' MMM, HH:mm"
-                                )}
-                              </p>
-                              {feedItem.settlement.ignoredAmountCents > 0 ? (
-                                <p className="text-sm text-muted-foreground">
-                                  {formatCurrency(
-                                    feedItem.settlement.ignoredAmountCents / 100
-                                  )}{" "}
-                                  excedentes não entraram nesta janela
-                                </p>
-                              ) : null}
-                            </div>
-                            <p className="text-base font-semibold text-sky-900">
-                              {formatCurrency(
-                                feedItem.settlement.amountCents / 100
-                              )}
-                            </p>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    </motion.div>
-                  )
+                  feedItem.kind === "split"
+                    ? renderSplitCard(feedItem.split, {
+                        animated: true,
+                        isLastItem:
+                          groupFeedItems.length === 1 ||
+                          index === groupFeedItems.length - 1,
+                      })
+                    : renderSettlementCard(feedItem.settlement, {
+                        animated: true,
+                      })
                 )}
               </AnimatePresence>
             </div>
@@ -2176,6 +2184,7 @@ function GroupExpensesPage() {
                     }
                     onSettled={handleCheckpointSettled}
                     renderSplitCard={renderSplitCard}
+                    renderSettlementCard={renderSettlementCard}
                   />
                 ))
               : null}

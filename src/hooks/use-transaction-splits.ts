@@ -4,13 +4,13 @@ import { getTransactionSplitIds, getTransactionSplits } from "@/lib/api";
 export function useTransactionSplitsInfinite(
   groupId: string | undefined,
   options?: {
-    view?: "full" | "history";
+    view?: "active" | "history";
     enabled?: boolean;
     historyEndAt?: string;
     historyStartAfter?: string;
   }
 ) {
-  const view = options?.view ?? "full";
+  const view = options?.view ?? "active";
   const query = useInfiniteQuery({
     queryKey: [
       "transaction-splits-infinite",

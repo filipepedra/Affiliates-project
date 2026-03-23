@@ -934,7 +934,7 @@ export const getTransactionSplits = async (
   params?: {
     limit?: number;
     cursor?: string;
-    view?: "full" | "history";
+    view?: "active" | "history";
     historyEndAt?: string;
     historyStartAfter?: string;
   }
@@ -1154,11 +1154,18 @@ export const getEligibleSplitSettlementPix = async (
 };
 
 export const getGroupSplitSettlements = async (
-  groupId: string
+  groupId: string,
+  params?: {
+    view?: "active" | "history";
+    historyEndAt?: string;
+    historyStartAfter?: string;
+  }
 ): Promise<SerializedSplitSettlement[]> => {
   const query = buildQueryString({
     groupId,
-    view: "full",
+    view: params?.view ?? "active",
+    historyEndAt: params?.historyEndAt,
+    historyStartAfter: params?.historyStartAfter,
   });
   const response = await api.get<SplitSettlementsResponse>(
     `/split-settlements?${query}`

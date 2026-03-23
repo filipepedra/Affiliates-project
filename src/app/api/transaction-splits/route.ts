@@ -52,14 +52,23 @@ export async function GET(request: NextRequest) {
   const days = daysParam ? parseInt(daysParam, 10) : undefined;
   let daysWindowStart: Date | undefined;
   const rawView = searchParams.get("view");
-  const view =
+  const isValidView =
+    rawView === null ||
+    rawView === "active" ||
     rawView === "ids" ||
     rawView === "summary" ||
     rawView === "balances" ||
     rawView === "history" ||
-    rawView === "checkpoint"
-      ? rawView
-      : "full";
+    rawView === "checkpoint";
+
+  if (!isValidView) {
+    return NextResponse.json(
+      { success: false, error: "Parâmetros inválidos" },
+      { status: 400 }
+    );
+  }
+
+  const view = rawView === null ? "active" : rawView;
 
   // Pagination parameters
   const limit = Math.min(
@@ -439,7 +448,7 @@ export async function GET(request: NextRequest) {
   }
 
   let latestCheckpointAt: Date | null = null;
-  if (groupId && (view === "full" || view === "history")) {
+  if (groupId && (view === "active" || view === "history")) {
     const checkpointWindow = await getSplitBalanceWindow(prisma, groupId);
     latestCheckpointAt = checkpointWindow.latestCheckpointAt;
   }
@@ -458,7 +467,7 @@ export async function GET(request: NextRequest) {
 
   const listWhere: Prisma.TransactionSplitWhereInput = {
     ...where,
-    ...(view === "full" && latestCheckpointAt
+    ...(view === "active" && latestCheckpointAt
       ? { createdAt: { gt: latestCheckpointAt } }
       : {}),
     ...(view === "history"
@@ -478,7 +487,7 @@ export async function GET(request: NextRequest) {
   };
 
   const include =
-    view === "full" || view === "history"
+    view === "active" || view === "history"
       ? {
           group: { select: { id: true, name: true, icon: true } },
           participants: {

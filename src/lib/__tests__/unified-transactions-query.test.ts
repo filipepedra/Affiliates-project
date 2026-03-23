@@ -10,11 +10,13 @@ jest.mock("@/lib/prisma", () => {
   const findMany = jest.fn();
   const findUnique = jest.fn();
   const findManySplitGroupMember = jest.fn();
+  const findFirstSplitBalanceCheckpoint = jest.fn();
   return {
     prisma: {
       user: { findUnique },
       unifiedTransactions: { findMany },
       splitGroupMember: { findMany: findManySplitGroupMember },
+      splitBalanceCheckpoint: { findFirst: findFirstSplitBalanceCheckpoint },
     },
   };
 });
@@ -23,6 +25,7 @@ const mockPrisma = prisma as unknown as {
   user: { findUnique: jest.Mock };
   unifiedTransactions: { findMany: jest.Mock };
   splitGroupMember: { findMany: jest.Mock };
+  splitBalanceCheckpoint: { findFirst: jest.Mock };
 };
 
 describe("parseUnifiedTransactionsQuery", () => {
@@ -75,6 +78,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2025-12-21T12:00:00.000Z"));
+    mockPrisma.splitBalanceCheckpoint.findFirst.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -195,5 +199,51 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
 
     const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
     expect(call.where.splitSettlement).toBeNull();
+  });
+
+  it("scopes eligible group transactions to the latest checkpoint when present", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+    mockPrisma.splitBalanceCheckpoint.findFirst.mockResolvedValue({
+      createdAt: new Date("2025-12-10T12:00:00.000Z"),
+    });
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "DEBITO",
+      eligibleOnly: true,
+      groupId: "group-1",
+      days: 30,
+      limit: 10,
+    });
+
+    const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
+    const where = call.where;
+
+    expect(where.transactionDateTime?.gte).toEqual(
+      new Date("2025-12-10T12:00:00.000Z")
+    );
+    expect(where.transactionDate).toBeUndefined();
+  });
+
+  it("falls back to 90 days for eligible group transactions when no checkpoint exists", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "DEBITO",
+      eligibleOnly: true,
+      groupId: "group-1",
+      limit: 10,
+    });
+
+    const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
+    const where = call.where;
+
+    expect(where.transactionDateTime?.gte).toEqual(
+      new Date("2025-09-22T12:00:00.000Z")
+    );
+    expect(where.transactionDate).toBeUndefined();
   });
 });

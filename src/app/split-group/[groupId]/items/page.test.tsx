@@ -15,6 +15,10 @@ let mockHistoricalSplitsByRange: Record<
   string,
   Array<Record<string, unknown>>
 > = {};
+let mockHistoricalSettlementsByRange: Record<
+  string,
+  Array<Record<string, unknown>>
+> = {};
 let mockCurrentUser: { id: string } | null = { id: "user-1" };
 let mockIsLoadingCurrentUser = false;
 let mockGroupMembers: Array<Record<string, unknown>> = [];
@@ -105,7 +109,7 @@ jest.mock("@/hooks/use-transaction-splits", () => ({
   useTransactionSplitsInfinite: (
     _groupId?: string,
     options?: {
-      view?: "full" | "history";
+      view?: "active" | "history";
       enabled?: boolean;
       historyEndAt?: string;
       historyStartAfter?: string;
@@ -172,8 +176,51 @@ jest.mock("@/hooks/use-transaction-split-balances", () => ({
 }));
 
 jest.mock("@/hooks/use-group-split-settlements", () => ({
+  useGroupSplitSettlementsWithOptions: (
+    _groupId?: string,
+    options?: {
+      view?: "active" | "history";
+      historyEndAt?: string;
+      historyStartAfter?: string;
+    }
+  ) => ({
+    settlements:
+      options?.view === "history"
+        ? (mockHistoricalSettlementsByRange[
+            buildHistoryRangeKey(
+              options.historyEndAt,
+              options.historyStartAfter
+            )
+          ] ?? [])
+        : mockSettlements,
+    isLoading: false,
+    error: null,
+    refetch: jest.fn(),
+  }),
   useGroupSplitSettlements: () => ({
     settlements: mockSettlements,
+    isLoading: false,
+    error: null,
+    refetch: jest.fn(),
+  }),
+}));
+
+jest.mock("@/hooks/use-checkpoint-history-feed", () => ({
+  useCheckpointHistoryFeed: (
+    _groupId?: string,
+    options?: {
+      historyEndAt: string;
+      historyStartAfter?: string;
+    }
+  ) => ({
+    splits:
+      mockHistoricalSplitsByRange[
+        buildHistoryRangeKey(options?.historyEndAt, options?.historyStartAfter)
+      ] ?? [],
+    settlements:
+      mockHistoricalSettlementsByRange[
+        buildHistoryRangeKey(options?.historyEndAt, options?.historyStartAfter)
+      ] ?? [],
     isLoading: false,
     error: null,
     refetch: jest.fn(),
@@ -332,6 +379,7 @@ describe("GroupExpensesPage drawer flow", () => {
     toastMock.mockClear();
     mockSplits = [];
     mockHistoricalSplitsByRange = {};
+    mockHistoricalSettlementsByRange = {};
     mockCurrentUser = { id: "user-1" };
     mockIsLoadingCurrentUser = false;
     mockGroupMembers = [
@@ -1397,9 +1445,9 @@ describe("GroupExpensesPage drawer flow", () => {
     );
 
     await waitFor(() =>
-      expect(
-        screen.getByLabelText("PIX Copia e Cola (CPF)")
-      ).toHaveValue("000201AUTOCPF")
+      expect(screen.getByLabelText("PIX Copia e Cola (CPF)")).toHaveValue(
+        "000201AUTOCPF"
+      )
     );
     expect(screen.getByText("Copiar")).toBeEnabled();
   });
@@ -1466,7 +1514,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Acertar contas"));
     fireEvent.click(screen.getByText("Fazer pagamento"));
 
-    expect(screen.getByRole("button", { name: /Member 2/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Member 2/ })
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Member 3/ })
     ).not.toBeInTheDocument();
@@ -1510,9 +1560,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() =>
-      expect(
-        screen.getByLabelText("PIX Copia e Cola (CPF)")
-      ).toHaveValue("000201CPF")
+      expect(screen.getByLabelText("PIX Copia e Cola (CPF)")).toHaveValue(
+        "000201CPF"
+      )
     );
 
     fireEvent.click(screen.getByRole("tab", { name: "E-mail" }));
@@ -1526,9 +1576,9 @@ describe("GroupExpensesPage drawer flow", () => {
       })
     );
     await waitFor(() =>
-      expect(
-        screen.getByLabelText("PIX Copia e Cola (E-mail)")
-      ).toHaveValue("000201EMAIL")
+      expect(screen.getByLabelText("PIX Copia e Cola (E-mail)")).toHaveValue(
+        "000201EMAIL"
+      )
     );
   });
 
@@ -1601,9 +1651,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() =>
-      expect(
-        screen.getByLabelText("PIX Copia e Cola (CPF)")
-      ).toHaveValue("000201AUTOCPF")
+      expect(screen.getByLabelText("PIX Copia e Cola (CPF)")).toHaveValue(
+        "000201AUTOCPF"
+      )
     );
 
     fireEvent.click(screen.getByText("Copiar"));
@@ -2010,6 +2060,75 @@ describe("GroupExpensesPage drawer flow", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Compra antiga")).toBeInTheDocument();
+    });
+  });
+
+  it("reveals historical settlements mixed into checkpoint history", async () => {
+    mockSplits = [];
+    const checkpointAt = new Date("2026-03-04T10:00:00.000Z").toISOString();
+    mockHistoricalSplitsByRange = {
+      [buildHistoryRangeKey(checkpointAt, null)]: [
+        {
+          id: "split-old-1",
+          groupId: "group-1",
+          unifiedTransactionId: "tx-old-1",
+          createdByUserId: "user-1",
+          createdAt: new Date("2026-03-01T10:00:00.000Z"),
+          voidedAt: null,
+          group: { id: "group-1", name: "Grupo", icon: null },
+          participants: [],
+          unifiedTransaction: {
+            id: "tx-old-1",
+            userId: "user-1",
+            transactionName: "Compra antiga",
+            amount: 90,
+            brazilianAmount: null,
+            currency: "BRL",
+            transactionDateTime: new Date(
+              "2026-03-01T10:00:00.000Z"
+            ).toISOString(),
+            creditDebitType: "DEBITO",
+          },
+        },
+      ],
+    };
+    mockHistoricalSettlementsByRange = {
+      [buildHistoryRangeKey(checkpointAt, null)]: [
+        {
+          id: "settlement-old-1",
+          transactionDateTime: new Date(
+            "2026-03-02T08:30:00.000Z"
+          ).toISOString(),
+          payerName: "Owner",
+          recipientName: "Ana",
+          transactionName: "PIX antigo para Ana",
+          amount: 80,
+          amountCents: 8000,
+          ignoredAmountCents: 0,
+        },
+      ],
+    };
+    mockCheckpoint = {
+      latestCheckpointAt: checkpointAt,
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt,
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Mostrar todos os itens"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Compra antiga")).toBeInTheDocument();
+      expect(
+        screen.getAllByText("Pagamento registrado").length
+      ).toBeGreaterThan(0);
+      expect(screen.getByText("PIX antigo para Ana")).toBeInTheDocument();
     });
   });
 

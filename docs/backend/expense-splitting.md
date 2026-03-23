@@ -55,13 +55,18 @@ Additional group-aware rules:
 - **Settlement eligibility** (`/api/split-settlements?view=eligible`)
   - current-user outbound only
   - PIX-only (based on structured fields only: `transactionType`/`paymentType`)
-  - candidate window: last 90 days, capped at 500 most recent DEBITO transactions (pre-filter)
+  - candidate window: transactions after the latest split-balance checkpoint; if the group has no checkpoint yet, fallback to the last 90 days
+  - still capped at 500 most recent DEBITO transactions (pre-filter)
   - `partieCnpjCpf` is normalized (formatting stripped) and must match exactly one ACTIVE member CPF in the group
   - ambiguous matches (same CPF for 2+ members) are dropped (not eligible)
   - excludes transactions already registered in `SplitSettlement`
 - **Add-item DEBITO eligibility** (`+ Adicionar item`)
   - reuses the same internal group transfer matcher
+  - candidate window: transactions after the latest split-balance checkpoint; if the group has no checkpoint yet, fallback to the last 90 days
   - excludes internal transfers to ACTIVE members from the DEBITO list
+- **Add-item CREDITO eligibility** (`+ Adicionar item`)
+  - uses the same group-aware candidate window as DEBITO
+  - candidate window: transactions after the latest split-balance checkpoint; if the group has no checkpoint yet, fallback to the last 90 days
 
 ## Balance Direction
 
@@ -127,7 +132,7 @@ Additional group-aware rules:
 
 - `GET /api/transaction-splits?groupId=...`
   - Lists splits for groups the user belongs to.
-  - Default view (`full`) returns only splits from the active window (created after the latest checkpoint).
+  - Default view (`active`) returns only splits from the active window (created after the latest checkpoint).
   - Supports `view=history` for pre-checkpoint splits (created at or before latest checkpoint), used by the inline "Mostrar todos os itens" reveal.
   - Supports `view=checkpoint` to return:
     - `latestCheckpointAt`
@@ -192,8 +197,8 @@ Additional group-aware rules:
 
 ### Split Settlements
 
-- `GET /api/split-settlements?groupId=...&view=full`
-  - Returns persisted settlements for the group (UI card payload):
+- `GET /api/split-settlements?groupId=...&view=active`
+  - Returns persisted settlements from the active checkpoint window for the group (settlements created after the latest checkpoint; if no checkpoint exists, the active list is the whole current group timeline):
     - settlement id
     - payer/recipient ids and names
     - transaction name
@@ -201,19 +206,43 @@ Additional group-aware rules:
     - transaction datetime
     - createdAt
 
+- `GET /api/split-settlements?groupId=...&view=history&historyEndAt=...&historyStartAfter=...`
+  - Returns persisted settlements for one historical checkpoint range.
+  - Used by `/split-group/[groupId]/items` so the inline "Mostrar todos os itens" history reveal can render a mixed timeline of:
+    - historical split items
+    - historical settlements
+  - `historyEndAt` is the checkpoint upper bound (inclusive).
+  - `historyStartAfter` is the previous checkpoint lower bound (exclusive); omitted for the oldest historical window.
+
 - `GET /api/split-settlements?groupId=...&view=eligible`
   - Returns only current-user outbound PIX that match ACTIVE member CPF.
   - PIX detection relies on structured fields only (`transactionType`/`paymentType`), not `transactionName`.
-  - Candidate window: last 90 days, capped at 500 most recent DEBITO transactions (pre-filter).
+  - Candidate window: transactions after the latest split-balance checkpoint; if the group has no checkpoint yet, fallback to the last 90 days.
+  - Still capped at 500 most recent DEBITO transactions (pre-filter).
   - `partieCnpjCpf` matching is performed on normalized CPFs (formatting stripped). Ambiguous matches are dropped.
-  - Excludes already-registered settlements.
+  - Excludes already-registered settlements and transactions already used by non-voided split items.
+  - Excludes PIX whose matched recipient no longer has an outstanding balance in the active checkpoint window.
 
 - `POST /api/split-settlements`
   - Body: `{ "groupId": "...", "unifiedTransactionId": "..." }`
   - Server derives payer/recipient, validates eligibility, and persists `SplitSettlement`.
+  - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(hashtext(groupId))`) so eligibility reads, duplicate checks, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
+  - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
   - Applied amount is capped by the current outstanding balance for that recipient in the active checkpoint window.
   - If the PIX amount exceeds the current-window debt, the excess is ignored and does not carry into the next window.
   - Uniqueness is enforced on `SplitSettlement.unifiedTransactionId`, so one financial transaction can back at most one settlement.
+  - After a successful settlement create, the server re-evaluates whether the active window is fully settled and creates a split-balance checkpoint when appropriate.
+
+### Group Feed Timeline
+
+- `/split-group/[groupId]/items` uses one checkpoint-based timeline model for both split items and settlements.
+- The active feed mixes:
+  - current-window split items
+  - current-window settlements
+- Historical checkpoint reveals ("Mostrar todos os itens") mix:
+  - split items inside that checkpoint range
+  - settlements inside that checkpoint range
+- This prevents users from creating a new item or registering a payment from an actionable candidate list and then seeing the result hidden immediately behind checkpoint history.
 
 ### Split Dataset Scoping
 

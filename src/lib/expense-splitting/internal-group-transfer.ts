@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { normalizeDocument } from "@/lib/transactions/unified-transactions/unified-transactions";
+import { normalizeGroupMemberCpf } from "@/lib/expense-splitting/group-member-cpf";
 
 type MinimalUnifiedTransaction = {
   id: string;
@@ -11,14 +11,6 @@ type MatchedGroupMember = {
   userId: string;
   name: string | null;
 };
-
-function normalizeCpf(value: string | null | undefined): string | null {
-  const normalized = normalizeDocument(value ?? null);
-  if (!normalized || normalized.length !== 11) {
-    return null;
-  }
-  return normalized;
-}
 
 export async function buildActiveGroupMembersByCpf(groupId: string) {
   const members = await prisma.splitGroupMember.findMany({
@@ -40,7 +32,7 @@ export async function buildActiveGroupMembersByCpf(groupId: string) {
 
   const byCpf = new Map<string, MatchedGroupMember[]>();
   members.forEach(member => {
-    const cpf = normalizeCpf(member.user.cpf);
+    const cpf = normalizeGroupMemberCpf(member.user.cpf);
     if (!cpf) {
       return;
     }
@@ -71,7 +63,7 @@ export function findInternalGroupTransferMatches({
       return;
     }
 
-    const partieCpf = normalizeCpf(transaction.partieCnpjCpf);
+    const partieCpf = normalizeGroupMemberCpf(transaction.partieCnpjCpf);
     if (!partieCpf) {
       return;
     }

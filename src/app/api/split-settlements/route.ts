@@ -4,17 +4,22 @@ import * as Sentry from "@sentry/nextjs";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
-import { getSplitBalanceWindow } from "@/lib/expense-splitting/split-balance-checkpoints";
+import {
+  getSplitBalanceWindow,
+  maybeCreateSplitBalanceCheckpoint,
+} from "@/lib/expense-splitting/split-balance-checkpoints";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
+import { normalizeGroupMemberCpf } from "@/lib/expense-splitting/group-member-cpf";
 import { findInternalGroupTransferMatches } from "@/lib/expense-splitting/internal-group-transfer";
 import { serializeSplitSettlement } from "@/lib/serializers/split-settlement";
-import { normalizeDocument } from "@/lib/transactions/unified-transactions/unified-transactions";
 import { createSplitSettlementSchema } from "@/lib/validations/split-settlements";
 
 export const dynamic = "force-dynamic";
 
 const SETTLEMENT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const SETTLEMENT_RATE_LIMIT_MAX = 8;
+const ELIGIBLE_SETTLEMENT_CANDIDATE_LIMIT = 500;
+const DEFAULT_CANDIDATE_WINDOW_DAYS = 90;
 
 function isPixTransaction(transaction: {
   transactionType?: string | null;
@@ -49,6 +54,8 @@ async function assertActiveMembership(groupId: string, userId: string) {
   return Boolean(membership);
 }
 
+type DbClient = Prisma.TransactionClient | typeof prisma;
+
 type ActiveGroupMembersByCpf = Map<
   string,
   Array<{
@@ -57,26 +64,19 @@ type ActiveGroupMembersByCpf = Map<
   }>
 >;
 
-function normalizeCpf(value: string | null | undefined): string | null {
-  const normalized = normalizeDocument(value ?? null);
-  if (!normalized || normalized.length !== 11) {
-    return null;
-  }
-
-  return normalized;
-}
-
 async function getActiveMembershipAndMembersByCpf({
+  db = prisma,
   groupId,
   currentUserId,
 }: {
+  db?: DbClient;
   groupId: string;
   currentUserId: string;
 }): Promise<{
   hasActiveMembership: boolean;
   activeMembersByCpf: ActiveGroupMembersByCpf;
 }> {
-  const members = await prisma.splitGroupMember.findMany({
+  const members = await db.splitGroupMember.findMany({
     where: {
       groupId,
       status: "ACTIVE",
@@ -95,7 +95,7 @@ async function getActiveMembershipAndMembersByCpf({
 
   const activeMembersByCpf: ActiveGroupMembersByCpf = new Map();
   members.forEach(member => {
-    const cpf = normalizeCpf(member.user.cpf);
+    const cpf = normalizeGroupMemberCpf(member.user.cpf);
     if (!cpf) {
       return;
     }
@@ -109,60 +109,67 @@ async function getActiveMembershipAndMembersByCpf({
   });
 
   return {
-    hasActiveMembership: members.some(member => member.userId === currentUserId),
+    hasActiveMembership: members.some(
+      member => member.userId === currentUserId
+    ),
     activeMembersByCpf,
   };
 }
 
 async function getAmountOwedToRecipientInActiveWindow({
+  db = prisma,
   groupId,
   currentUserId,
   recipientUserId,
+  activeWindowCreatedAfter,
 }: {
+  db?: DbClient;
   groupId: string;
   currentUserId: string;
   recipientUserId: string;
+  activeWindowCreatedAfter?: Date | null;
 }) {
-  const { activeWindowCreatedAfter } = await getSplitBalanceWindow(prisma, groupId);
+  const resolvedActiveWindowCreatedAfter =
+    activeWindowCreatedAfter === undefined
+      ? (await getSplitBalanceWindow(db, groupId)).activeWindowCreatedAfter
+      : activeWindowCreatedAfter;
 
-  const [splits, settlements] = await Promise.all([
-    prisma.transactionSplit.findMany({
-      where: {
-        groupId,
-        voidedAt: null,
-        ...(activeWindowCreatedAfter
-          ? { createdAt: { gt: activeWindowCreatedAfter } }
-          : {}),
-      },
-      select: {
-        unifiedTransaction: {
-          select: {
-            userId: true,
-            creditDebitType: true,
-          },
-        },
-        participants: {
-          select: {
-            userId: true,
-            shareAmountCents: true,
-          },
+  const splits = await db.transactionSplit.findMany({
+    where: {
+      groupId,
+      voidedAt: null,
+      ...(resolvedActiveWindowCreatedAfter
+        ? { createdAt: { gt: resolvedActiveWindowCreatedAfter } }
+        : {}),
+    },
+    select: {
+      unifiedTransaction: {
+        select: {
+          userId: true,
+          creditDebitType: true,
         },
       },
-    }),
-    prisma.splitSettlement.findMany({
-      where: {
-        groupId,
-        ...(activeWindowCreatedAfter
-          ? { createdAt: { gt: activeWindowCreatedAfter } }
-          : {}),
+      participants: {
+        select: {
+          userId: true,
+          shareAmountCents: true,
+        },
       },
-      select: {
-        payerUserId: true,
-        recipientUserId: true,
-        amountCents: true,
-      },
-    }),
-  ]);
+    },
+  });
+  const settlements = await db.splitSettlement.findMany({
+    where: {
+      groupId,
+      ...(resolvedActiveWindowCreatedAfter
+        ? { createdAt: { gt: resolvedActiveWindowCreatedAfter } }
+        : {}),
+    },
+    select: {
+      payerUserId: true,
+      recipientUserId: true,
+      amountCents: true,
+    },
+  });
 
   const balances = buildSplitBalances({
     splits,
@@ -172,7 +179,116 @@ async function getAmountOwedToRecipientInActiveWindow({
   });
 
   return (
-    balances.youOwe.find(entry => entry.userId === recipientUserId)?.amountCents ?? 0
+    balances.youOwe.find(entry => entry.userId === recipientUserId)
+      ?.amountCents ?? 0
+  );
+}
+
+async function getAmountsOwedByRecipientInActiveWindow({
+  db = prisma,
+  groupId,
+  currentUserId,
+  activeWindowCreatedAfter,
+}: {
+  db?: DbClient;
+  groupId: string;
+  currentUserId: string;
+  activeWindowCreatedAfter?: Date | null;
+}) {
+  const resolvedActiveWindowCreatedAfter =
+    activeWindowCreatedAfter === undefined
+      ? (await getSplitBalanceWindow(db, groupId)).activeWindowCreatedAfter
+      : activeWindowCreatedAfter;
+
+  const splits = await db.transactionSplit.findMany({
+    where: {
+      groupId,
+      voidedAt: null,
+      ...(resolvedActiveWindowCreatedAfter
+        ? { createdAt: { gt: resolvedActiveWindowCreatedAfter } }
+        : {}),
+    },
+    select: {
+      unifiedTransaction: {
+        select: {
+          userId: true,
+          creditDebitType: true,
+        },
+      },
+      participants: {
+        select: {
+          userId: true,
+          shareAmountCents: true,
+        },
+      },
+    },
+  });
+  const settlements = await db.splitSettlement.findMany({
+    where: {
+      groupId,
+      ...(resolvedActiveWindowCreatedAfter
+        ? { createdAt: { gt: resolvedActiveWindowCreatedAfter } }
+        : {}),
+    },
+    select: {
+      payerUserId: true,
+      recipientUserId: true,
+      amountCents: true,
+    },
+  });
+
+  const balances = buildSplitBalances({
+    splits,
+    settlements,
+    currentUserId,
+    membersById: {},
+  });
+
+  return new Map(
+    balances.youOwe.map(entry => [entry.userId, entry.amountCents] as const)
+  );
+}
+
+async function getCandidateWindowStart(groupId: string) {
+  const { latestCheckpointAt } = await getSplitBalanceWindow(prisma, groupId);
+  if (latestCheckpointAt) {
+    return latestCheckpointAt;
+  }
+
+  const fallback = new Date();
+  fallback.setDate(fallback.getDate() - DEFAULT_CANDIDATE_WINDOW_DAYS);
+  return fallback;
+}
+
+function serializeSettlements(
+  settlements: Array<
+    Prisma.SplitSettlementGetPayload<{
+      include: {
+        payer: { select: { name: true } };
+        recipient: { select: { name: true } };
+        unifiedTransaction: {
+          select: {
+            transactionName: true;
+            amount: true;
+            brazilianAmount: true;
+            transactionDateTime: true;
+          };
+        };
+      };
+    }>
+  >
+) {
+  return settlements.map(settlement =>
+    serializeSplitSettlement({
+      settlement,
+      payerName: settlement.payer.name,
+      recipientName: settlement.recipient.name,
+      transactionName: settlement.unifiedTransaction.transactionName,
+      transactionAmount:
+        settlement.unifiedTransaction.brazilianAmount ??
+        settlement.unifiedTransaction.amount,
+      transactionDateTime: settlement.unifiedTransaction.transactionDateTime,
+    })
   );
 }
 
@@ -185,16 +301,40 @@ export async function GET(request: NextRequest) {
   const { user } = authResult;
   const { searchParams } = new URL(request.url);
   const groupId = searchParams.get("groupId");
-  const view = searchParams.get("view");
+  const viewParam = searchParams.get("view");
+  const historyEndAtParam = searchParams.get("historyEndAt");
+  const historyStartAfterParam = searchParams.get("historyStartAfter");
+  const view = viewParam === "recent" ? "active" : viewParam;
+  const hasHistoryRangeParams =
+    historyEndAtParam !== null || historyStartAfterParam !== null;
 
-  if (!groupId || !["full", "eligible"].includes(view ?? "")) {
+  const historyEndAt = historyEndAtParam ? new Date(historyEndAtParam) : null;
+  const historyStartAfter = historyStartAfterParam
+    ? new Date(historyStartAfterParam)
+    : null;
+
+  if (historyEndAtParam && Number.isNaN(historyEndAt?.getTime())) {
+    return NextResponse.json(
+      { success: false, error: "Parâmetro historyEndAt inválido" },
+      { status: 400 }
+    );
+  }
+
+  if (historyStartAfterParam && Number.isNaN(historyStartAfter?.getTime())) {
+    return NextResponse.json(
+      { success: false, error: "Parâmetro historyStartAfter inválido" },
+      { status: 400 }
+    );
+  }
+
+  if (!groupId || !["active", "history", "eligible"].includes(view ?? "")) {
     return NextResponse.json(
       { success: false, error: "Parâmetros inválidos" },
       { status: 400 }
     );
   }
 
-  if (view === "full") {
+  if (view === "active" || view === "history") {
     const hasMembership = await assertActiveMembership(groupId, user.id);
     if (!hasMembership) {
       return NextResponse.json(
@@ -204,8 +344,39 @@ export async function GET(request: NextRequest) {
     }
 
     try {
+      const { latestCheckpointAt } = await getSplitBalanceWindow(
+        prisma,
+        groupId
+      );
+
+      if (view === "history" && !latestCheckpointAt) {
+        return NextResponse.json({
+          success: true,
+          data: [],
+        });
+      }
+
       const settlements = await prisma.splitSettlement.findMany({
-        where: { groupId },
+        where: {
+          groupId,
+          ...(view === "active" && latestCheckpointAt
+            ? { createdAt: { gt: latestCheckpointAt } }
+            : {}),
+          ...(view === "history"
+            ? {
+                ...(hasHistoryRangeParams
+                  ? {
+                      createdAt: {
+                        ...(historyEndAt ? { lte: historyEndAt } : {}),
+                        ...(historyStartAfter ? { gt: historyStartAfter } : {}),
+                      },
+                    }
+                  : latestCheckpointAt
+                    ? { createdAt: { lte: latestCheckpointAt } }
+                    : {}),
+              }
+            : {}),
+        },
         include: {
           payer: { select: { name: true } },
           recipient: { select: { name: true } },
@@ -218,23 +389,15 @@ export async function GET(request: NextRequest) {
             },
           },
         },
-        orderBy: { unifiedTransaction: { transactionDateTime: "desc" } },
+        orderBy: [
+          { unifiedTransaction: { transactionDateTime: "desc" } },
+          { id: "desc" },
+        ],
       });
 
       return NextResponse.json({
         success: true,
-        data: settlements.map(settlement =>
-          serializeSplitSettlement({
-            settlement,
-            payerName: settlement.payer.name,
-            recipientName: settlement.recipient.name,
-            transactionName: settlement.unifiedTransaction.transactionName,
-            transactionAmount:
-              settlement.unifiedTransaction.brazilianAmount ??
-              settlement.unifiedTransaction.amount,
-            transactionDateTime: settlement.unifiedTransaction.transactionDateTime,
-          })
-        ),
+        data: serializeSettlements(settlements),
       });
     } catch (error) {
       Sentry.captureException(error, {
@@ -244,7 +407,7 @@ export async function GET(request: NextRequest) {
           unifiedTransactionId: null,
           payerUserId: null,
           recipientUserId: null,
-          userId: user.id,
+          hasUser: true,
         },
       });
       return NextResponse.json(
@@ -267,10 +430,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const ELIGIBLE_SETTLEMENT_CANDIDATE_LIMIT = 500;
-    const ELIGIBLE_SETTLEMENT_CANDIDATE_DAYS = 90;
-    const createdAfter = new Date();
-    createdAfter.setDate(createdAfter.getDate() - ELIGIBLE_SETTLEMENT_CANDIDATE_DAYS);
+    const candidateWindowStart = await getCandidateWindowStart(groupId);
 
     const candidateTransactions = await prisma.unifiedTransactions.findMany({
       where: {
@@ -280,7 +440,12 @@ export async function GET(request: NextRequest) {
         isBillPayment: false,
         isInvestment: false,
         splitSettlement: null,
-        transactionDateTime: { gt: createdAfter },
+        transactionSplits: {
+          none: {
+            voidedAt: null,
+          },
+        },
+        transactionDateTime: { gt: candidateWindowStart },
       },
       select: {
         id: true,
@@ -309,9 +474,22 @@ export async function GET(request: NextRequest) {
       currentUserId: user.id,
       activeMembersByCpf,
     });
+    const amountOwedByRecipient = await getAmountsOwedByRecipientInActiveWindow(
+      {
+        groupId,
+        currentUserId: user.id,
+      }
+    );
 
     const eligible = pixTransactions
-      .filter(transaction => matches.has(transaction.id))
+      .filter(transaction => {
+        const recipientUserId = matches.get(transaction.id)?.userId;
+        if (!recipientUserId) {
+          return false;
+        }
+
+        return (amountOwedByRecipient.get(recipientUserId) ?? 0) > 0;
+      })
       .map(transaction => ({
         id: transaction.id,
         name: transaction.transactionName,
@@ -330,9 +508,8 @@ export async function GET(request: NextRequest) {
       extra: {
         groupId,
         unifiedTransactionId: null,
-        payerUserId: user.id,
+        hasUser: true,
         recipientUserId: null,
-        userId: user.id,
       },
     });
 
@@ -360,200 +537,261 @@ export async function POST(request: NextRequest) {
   }
 
   const { groupId, unifiedTransactionId } = parsed.data;
-  const { hasActiveMembership, activeMembersByCpf } =
-    await getActiveMembershipAndMembersByCpf({
-      groupId,
-      currentUserId: user.id,
-    });
-  if (!hasActiveMembership) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Sem permissão",
-        code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
-      },
-      { status: 403 }
-    );
-  }
-
-  const rateLimitWindowStart = new Date(
-    Date.now() - SETTLEMENT_RATE_LIMIT_WINDOW_MS
-  );
-  const recentSettlementCount = await prisma.splitSettlement.count({
-    where: {
-      createdByUserId: user.id,
-      groupId,
-      createdAt: { gte: rateLimitWindowStart },
-    },
-  });
-
-  if (recentSettlementCount >= SETTLEMENT_RATE_LIMIT_MAX) {
-    return NextResponse.json(
-      {
-        success: false,
-        error:
-          "Limite de pagamentos registrados atingido. Tente novamente em alguns minutos",
-        code: EXPENSE_SPLIT_ERROR_CODES.rateLimit,
-      },
-      { status: 429 }
-    );
-  }
-
-  const transaction = await prisma.unifiedTransactions.findFirst({
-    where: {
-      id: unifiedTransactionId,
-      userId: user.id,
-    },
-    select: {
-      id: true,
-      userId: true,
-      transactionName: true,
-      amount: true,
-      brazilianAmount: true,
-      transactionDateTime: true,
-      transactionType: true,
-      paymentType: true,
-      creditDebitType: true,
-      partieCnpjCpf: true,
-      splitSettlement: {
-        select: { id: true },
-      },
-    },
-  });
-
-  if (!transaction) {
-    console.warn("[split-settlements] invalid settlement transaction not found", {
-      groupId,
-      unifiedTransactionId,
-      createdByUserId: user.id,
-    });
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Transação não encontrada",
-        code: EXPENSE_SPLIT_ERROR_CODES.transactionNotFound,
-      },
-      { status: 404 }
-    );
-  }
-
-  if (transaction.splitSettlement) {
-    console.warn("[split-settlements] duplicate settlement attempt", {
-      groupId,
-      unifiedTransactionId,
-      createdByUserId: user.id,
-    });
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Pagamento já registrado",
-        code: EXPENSE_SPLIT_ERROR_CODES.settlementExists,
-      },
-      { status: 409 }
-    );
-  }
-
-  if (transaction.creditDebitType !== "DEBITO" || !isPixTransaction(transaction)) {
-    console.warn("[split-settlements] invalid non-pix settlement attempt", {
-      groupId,
-      unifiedTransactionId,
-      createdByUserId: user.id,
-    });
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Somente PIX de saída são válidos para registrar pagamento",
-        code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-      },
-      { status: 400 }
-    );
-  }
-
-  const matches = findInternalGroupTransferMatches({
-    transactions: [
-      {
-        id: transaction.id,
-        userId: transaction.userId,
-        partieCnpjCpf: transaction.partieCnpjCpf,
-      },
-    ],
-    currentUserId: user.id,
-    activeMembersByCpf,
-  });
-
-  const recipient = matches.get(transaction.id);
-  if (!recipient) {
-    console.warn("[split-settlements] invalid member match for settlement", {
-      groupId,
-      unifiedTransactionId,
-      createdByUserId: user.id,
-    });
-    return NextResponse.json(
-      {
-        success: false,
-        error: "A transação não é elegível para pagamento registrado",
-        code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-      },
-      { status: 400 }
-    );
-  }
-
-  const amount = transaction.brazilianAmount ?? transaction.amount;
-  const transactionAmountCents = toCents(amount);
-  const amountOwedToRecipientCents = await getAmountOwedToRecipientInActiveWindow({
-    groupId,
-    currentUserId: user.id,
-    recipientUserId: recipient.userId,
-  });
-
-  if (amountOwedToRecipientCents <= 0) {
-    console.warn(
-      "[split-settlements] no outstanding balance in active window for settlement",
-      {
-        groupId,
-        unifiedTransactionId,
-        createdByUserId: user.id,
-        recipientUserId: recipient.userId,
-      }
-    );
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Não há saldo pendente nesta janela para esse pagamento",
-        code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-      },
-      { status: 400 }
-    );
-  }
-
-  const appliedAmountCents = Math.min(
-    transactionAmountCents,
-    amountOwedToRecipientCents
-  );
 
   try {
-    const created = await prisma.splitSettlement.create({
-      data: {
-        groupId,
-        unifiedTransactionId,
-        createdByUserId: user.id,
-        payerUserId: user.id,
-        recipientUserId: recipient.userId,
-        amountCents: appliedAmountCents,
-      },
-      include: {
-        payer: { select: { name: true } },
-        recipient: { select: { name: true } },
-        unifiedTransaction: {
+    const created = await prisma.$transaction(
+      async tx => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
+
+        const rateLimitWindowStart = new Date(
+          Date.now() - SETTLEMENT_RATE_LIMIT_WINDOW_MS
+        );
+        const membershipState = await getActiveMembershipAndMembersByCpf({
+          db: tx,
+          groupId,
+          currentUserId: user.id,
+        });
+        const recentSettlementCount = await tx.splitSettlement.count({
+          where: {
+            createdByUserId: user.id,
+            groupId,
+            createdAt: { gte: rateLimitWindowStart },
+          },
+        });
+        const transaction = await tx.unifiedTransactions.findFirst({
+          where: {
+            id: unifiedTransactionId,
+            userId: user.id,
+          },
           select: {
+            id: true,
+            userId: true,
             transactionName: true,
             amount: true,
             brazilianAmount: true,
             transactionDateTime: true,
+            transactionType: true,
+            paymentType: true,
+            creditDebitType: true,
+            partieCnpjCpf: true,
+            splitSettlement: {
+              select: { id: true },
+            },
+            transactionSplits: {
+              where: { voidedAt: null },
+              select: { id: true },
+              take: 1,
+            },
           },
-        },
+        });
+        const splitBalanceWindow = await getSplitBalanceWindow(tx, groupId);
+
+        if (!membershipState.hasActiveMembership) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Sem permissão",
+              code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
+            },
+            { status: 403 }
+          );
+        }
+
+        if (recentSettlementCount >= SETTLEMENT_RATE_LIMIT_MAX) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "Limite de pagamentos registrados atingido. Tente novamente em alguns minutos",
+              code: EXPENSE_SPLIT_ERROR_CODES.rateLimit,
+            },
+            { status: 429 }
+          );
+        }
+
+        if (!transaction) {
+          console.warn(
+            "[split-settlements] invalid settlement transaction not found",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+            }
+          );
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Transação não encontrada",
+              code: EXPENSE_SPLIT_ERROR_CODES.transactionNotFound,
+            },
+            { status: 404 }
+          );
+        }
+
+        if (transaction.splitSettlement) {
+          console.warn("[split-settlements] duplicate settlement attempt", {
+            groupId,
+            unifiedTransactionId,
+            createdByUserId: user.id,
+          });
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Pagamento já registrado",
+              code: EXPENSE_SPLIT_ERROR_CODES.settlementExists,
+            },
+            { status: 409 }
+          );
+        }
+
+        if (transaction.transactionSplits.length > 0) {
+          console.warn(
+            "[split-settlements] duplicate split-backed settlement attempt",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+            }
+          );
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Essa transação já foi usada em um item do grupo",
+              code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+            },
+            { status: 409 }
+          );
+        }
+
+        if (
+          transaction.creditDebitType !== "DEBITO" ||
+          !isPixTransaction(transaction)
+        ) {
+          console.warn(
+            "[split-settlements] invalid non-pix settlement attempt",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+            }
+          );
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "Somente PIX de saída são válidos para registrar pagamento",
+              code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+            },
+            { status: 400 }
+          );
+        }
+
+        const matches = findInternalGroupTransferMatches({
+          transactions: [
+            {
+              id: transaction.id,
+              userId: transaction.userId,
+              partieCnpjCpf: transaction.partieCnpjCpf,
+            },
+          ],
+          currentUserId: user.id,
+          activeMembersByCpf: membershipState.activeMembersByCpf,
+        });
+
+        const recipient = matches.get(transaction.id);
+        if (!recipient) {
+          console.warn(
+            "[split-settlements] invalid member match for settlement",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+            }
+          );
+          return NextResponse.json(
+            {
+              success: false,
+              error: "A transação não é elegível para pagamento registrado",
+              code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+            },
+            { status: 400 }
+          );
+        }
+
+        const amount = transaction.brazilianAmount ?? transaction.amount;
+        const transactionAmountCents = toCents(amount);
+        const amountOwedToRecipientCents =
+          await getAmountOwedToRecipientInActiveWindow({
+            db: tx,
+            groupId,
+            currentUserId: user.id,
+            recipientUserId: recipient.userId,
+            activeWindowCreatedAfter:
+              splitBalanceWindow.activeWindowCreatedAfter,
+          });
+
+        if (amountOwedToRecipientCents <= 0) {
+          console.warn(
+            "[split-settlements] no outstanding balance in active window for settlement",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+              recipientUserId: recipient.userId,
+            }
+          );
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Não há saldo pendente nesta janela para esse pagamento",
+              code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+            },
+            { status: 400 }
+          );
+        }
+
+        const appliedAmountCents = Math.min(
+          transactionAmountCents,
+          amountOwedToRecipientCents
+        );
+
+        const createdSettlement = await tx.splitSettlement.create({
+          data: {
+            groupId,
+            unifiedTransactionId,
+            createdByUserId: user.id,
+            payerUserId: user.id,
+            recipientUserId: recipient.userId,
+            amountCents: appliedAmountCents,
+          },
+          include: {
+            payer: { select: { name: true } },
+            recipient: { select: { name: true } },
+            unifiedTransaction: {
+              select: {
+                transactionName: true,
+                amount: true,
+                brazilianAmount: true,
+                transactionDateTime: true,
+              },
+            },
+          },
+        });
+
+        await maybeCreateSplitBalanceCheckpoint({
+          db: tx,
+          groupId,
+          skipAdvisoryLock: true,
+        });
+
+        return createdSettlement;
       },
-    });
+      { timeout: 15000 }
+    );
+
+    if (created instanceof NextResponse) {
+      return created;
+    }
 
     return NextResponse.json(
       {
@@ -576,11 +814,14 @@ export async function POST(request: NextRequest) {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      console.warn("[split-settlements] duplicate settlement create constraint", {
-        groupId,
-        unifiedTransactionId,
-        createdByUserId: user.id,
-      });
+      console.warn(
+        "[split-settlements] duplicate settlement create constraint",
+        {
+          groupId,
+          unifiedTransactionId,
+          createdByUserId: user.id,
+        }
+      );
       return NextResponse.json(
         {
           success: false,
@@ -591,13 +832,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const isCheckpointError =
+      error instanceof Error &&
+      error.message.includes("splitBalanceCheckpoint");
+
     Sentry.captureException(error, {
       tags: { action: "split_settlement_create" },
       extra: {
         groupId,
         unifiedTransactionId,
         payerUserId: user.id,
-        hasRecipient: Boolean(recipient?.userId),
+        checkpointStep: isCheckpointError ? "after_create" : null,
       },
     });
 
