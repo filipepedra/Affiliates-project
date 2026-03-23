@@ -15,6 +15,9 @@ import { createSplitSettlementSchema } from "@/lib/validations/split-settlements
 
 export const dynamic = "force-dynamic";
 
+const SETTLEMENT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const SETTLEMENT_RATE_LIMIT_MAX = 8;
+
 function isPixTransaction(transaction: {
   transactionType?: string | null;
   paymentType?: string | null;
@@ -292,6 +295,29 @@ export async function POST(request: NextRequest) {
         code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
       },
       { status: 403 }
+    );
+  }
+
+  const rateLimitWindowStart = new Date(
+    Date.now() - SETTLEMENT_RATE_LIMIT_WINDOW_MS
+  );
+  const recentSettlementCount = await prisma.splitSettlement.count({
+    where: {
+      createdByUserId: user.id,
+      groupId,
+      createdAt: { gte: rateLimitWindowStart },
+    },
+  });
+
+  if (recentSettlementCount >= SETTLEMENT_RATE_LIMIT_MAX) {
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          "Limite de pagamentos registrados atingido. Tente novamente em alguns minutos",
+        code: EXPENSE_SPLIT_ERROR_CODES.rateLimit,
+      },
+      { status: 429 }
     );
   }
 

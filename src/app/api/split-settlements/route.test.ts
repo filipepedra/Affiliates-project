@@ -14,6 +14,8 @@ jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
 }));
 
+jest.setTimeout(30000);
+
 type Seed = {
   ownerUserId: string;
   memberUserId: string;
@@ -77,9 +79,6 @@ function baseTxData(overrides: {
 
 describeIfDb("split settlements route", () => {
   beforeAll(async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date("2026-03-22T12:00:00.000Z"));
-
     seed.ownerClerkId = `clerk_settlement_owner_${Date.now()}`;
     const memberClerkId = `clerk_settlement_member_${Date.now()}`;
     const outsiderClerkId = `clerk_settlement_outsider_${Date.now()}`;
@@ -214,8 +213,8 @@ describeIfDb("split settlements route", () => {
         sourceType: "TEST",
         transactionId: `debt-tx-${Date.now()}-${Math.random()}`,
         transactionName: "Jantar do grupo",
-        amount: 50,
-        brazilianAmount: 50,
+        amount: 130,
+        brazilianAmount: 130,
         currency: "BRL",
         transactionDate: new Date("2026-03-20T00:00:00.000Z"),
         transactionDateTime: new Date("2026-03-20T20:00:00.000Z"),
@@ -248,7 +247,7 @@ describeIfDb("split settlements route", () => {
             {
               userId: seed.ownerUserId,
               shareBps: 10000,
-              shareAmountCents: 5000,
+              shareAmountCents: 13000,
             },
           ],
         },
@@ -260,8 +259,6 @@ describeIfDb("split settlements route", () => {
   });
 
   afterAll(async () => {
-    jest.useRealTimers();
-
     await prisma.splitSettlement.deleteMany({
       where: {
         groupId: seed.groupId,
@@ -456,5 +453,78 @@ describeIfDb("split settlements route", () => {
       select: { amountCents: true },
     });
     expect(persistedSettlement?.amountCents).toBe(5000);
+  });
+
+  it("rate limits settlement creation per user and group", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+
+    const recentTransactions = await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        prisma.unifiedTransactions.create({
+          data: baseTxData({
+            transactionName: `PIX limite ${index}`,
+            transactionType: "PIX",
+            partieCnpjCpf: "22222222222",
+          }),
+        })
+      )
+    );
+
+    const recentSettlements = await Promise.all(
+      recentTransactions.map((transaction, index) =>
+        prisma.splitSettlement.create({
+          data: {
+            groupId: seed.groupId,
+            unifiedTransactionId: transaction.id,
+            createdByUserId: seed.ownerUserId,
+            payerUserId: seed.ownerUserId,
+            recipientUserId: seed.memberUserId,
+            amountCents: 1000 + index,
+          },
+        })
+      )
+    );
+
+    const extraPixTransaction = await prisma.unifiedTransactions.create({
+      data: baseTxData({
+        transactionName: "PIX extra para Ana",
+        transactionType: "PIX",
+        partieCnpjCpf: "22222222222",
+      }),
+    });
+
+    const request = new NextRequest("http://localhost/api/split-settlements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: seed.groupId,
+        unifiedTransactionId: extraPixTransaction.id,
+      }),
+    });
+    const response = await POST(request);
+    if (!response) throw new Error("No response from POST");
+    const payload = await response.json();
+
+    expect(response.status).toBe(429);
+    expect(payload.success).toBe(false);
+    expect(payload.code).toBe("RATE_LIMIT");
+    expect(payload.error).toBe(
+      "Limite de pagamentos registrados atingido. Tente novamente em alguns minutos"
+    );
+
+    await prisma.splitSettlement.deleteMany({
+      where: {
+        id: {
+          in: recentSettlements.map(settlement => settlement.id),
+        },
+      },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: {
+        id: {
+          in: [...recentTransactions.map(transaction => transaction.id), extraPixTransaction.id],
+        },
+      },
+    });
   });
 });

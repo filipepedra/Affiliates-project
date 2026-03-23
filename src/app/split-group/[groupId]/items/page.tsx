@@ -174,6 +174,19 @@ function classifyErrorKind({
   return "unknown";
 }
 
+function getSettlementRegisterErrorMessage(error: unknown) {
+  const code = (error as { code?: string } | null)?.code;
+  if (code === EXPENSE_SPLIT_ERROR_CODES.rateLimit) {
+    return "Você atingiu o limite de pagamentos registrados neste grupo. Tente novamente em alguns minutos.";
+  }
+
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+
+  return "Erro ao registrar pagamento";
+}
+
 /**
  * Simple hash function for creating non-PII identifiers
  */
@@ -1372,11 +1385,9 @@ function GroupExpensesPage() {
       setSelectedSettlementTxId(null);
       setSettleStep("register.success");
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Erro ao registrar pagamento";
       toast({
         title: "Não foi possível registrar",
-        description: message,
+        description: getSettlementRegisterErrorMessage(error),
         variant: "destructive",
       });
     }
