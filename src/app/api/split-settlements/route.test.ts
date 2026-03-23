@@ -832,7 +832,7 @@ describeIfDb("split settlements route", () => {
     });
   });
 
-  it("caps the applied settlement amount to the active-window debt and reports ignored excess", async () => {
+  it("persists the full settlement amount and keeps the active window open when payment exceeds debt", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
 
     const request = new NextRequest("http://localhost/api/split-settlements", {
@@ -850,19 +850,19 @@ describeIfDb("split settlements route", () => {
     expect(response.status).toBe(201);
     expect(payload.success).toBe(true);
     expect(payload.data.amount).toBe(80);
-    expect(payload.data.amountCents).toBe(5000);
-    expect(payload.data.ignoredAmountCents).toBe(3000);
+    expect(payload.data.amountCents).toBe(8000);
+    expect(payload.data.ignoredAmountCents).toBe(0);
 
     const persistedSettlement = await prisma.splitSettlement.findUnique({
       where: { unifiedTransactionId: seed.eligiblePixTxId },
       select: { amountCents: true },
     });
-    expect(persistedSettlement?.amountCents).toBe(5000);
+    expect(persistedSettlement?.amountCents).toBe(8000);
 
     const checkpointCount = await prisma.splitBalanceCheckpoint.count({
       where: { groupId: seed.groupId },
     });
-    expect(checkpointCount).toBeGreaterThanOrEqual(1);
+    expect(checkpointCount).toBe(0);
   });
 
   it("rejects settlement creation when the recipient has no active-window debt", async () => {

@@ -750,11 +750,6 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        const appliedAmountCents = Math.min(
-          transactionAmountCents,
-          amountOwedToRecipientCents
-        );
-
         const createdSettlement = await tx.splitSettlement.create({
           data: {
             groupId,
@@ -762,7 +757,7 @@ export async function POST(request: NextRequest) {
             createdByUserId: user.id,
             payerUserId: user.id,
             recipientUserId: recipient.userId,
-            amountCents: appliedAmountCents,
+            amountCents: transactionAmountCents,
           },
           include: {
             payer: { select: { name: true } },

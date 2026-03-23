@@ -1219,8 +1219,8 @@ describe("GroupExpensesPage drawer flow", () => {
       recipientName: "Ana",
       transactionName: "PIX para Ana",
       amount: 80,
-      amountCents: 5000,
-      ignoredAmountCents: 3000,
+      amountCents: 8000,
+      ignoredAmountCents: 0,
       transactionDateTime: new Date().toISOString(),
       createdAt: new Date().toISOString(),
     });
@@ -1244,9 +1244,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText(
-          "R$ 50,00 foram considerados no saldo atual. R$ 30,00 excedentes não entraram nesta janela."
-        )
+        screen.getByText("Os saldos do grupo foram atualizados.")
       ).toBeInTheDocument()
     );
   });

@@ -228,8 +228,9 @@ Additional group-aware rules:
   - Server derives payer/recipient, validates eligibility, and persists `SplitSettlement`.
   - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(hashtext(groupId))`) so eligibility reads, duplicate checks, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
   - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
-  - Applied amount is capped by the current outstanding balance for that recipient in the active checkpoint window.
-  - If the PIX amount exceeds the current-window debt, the excess is ignored and does not carry into the next window.
+  - The recipient must still have an outstanding balance in the active checkpoint window at registration time.
+  - When the PIX amount exceeds the current-window debt, the full transaction amount is persisted and the excess flips the active-window balance direction instead of being discarded.
+  - This behavior applies only to new settlements created after the rule change; previously persisted settlements remain as recorded.
   - Uniqueness is enforced on `SplitSettlement.unifiedTransactionId`, so one financial transaction can back at most one settlement.
   - After a successful settlement create, the server re-evaluates whether the active window is fully settled and creates a split-balance checkpoint when appropriate.
 

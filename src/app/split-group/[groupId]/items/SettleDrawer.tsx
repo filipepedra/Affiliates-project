@@ -388,16 +388,7 @@ export function SettleDrawer({
                 <EmptyState
                   icon={successIcon}
                   titleText="Pagamento registrado"
-                  bodyText={
-                    latestRegisteredSettlement &&
-                    latestRegisteredSettlement.ignoredAmountCents > 0
-                      ? `${formatCurrency(
-                          latestRegisteredSettlement.amountCents / 100
-                        )} foram considerados no saldo atual. ${formatCurrency(
-                          latestRegisteredSettlement.ignoredAmountCents / 100
-                        )} excedentes não entraram nesta janela.`
-                      : "Os saldos do grupo foram atualizados."
-                  }
+                  bodyText="Os saldos do grupo foram atualizados."
                 />
               </div>
             ) : null}
