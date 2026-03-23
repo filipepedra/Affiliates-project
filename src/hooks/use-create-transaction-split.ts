@@ -65,6 +65,15 @@ export function useCreateTransactionSplit() {
       queryClient.invalidateQueries({
         queryKey: ["transaction-split-checkpoint"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["group-split-settlements"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["eligible-split-settlement-pix"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["group-eligible-add-item-expense-transactions"],
+      });
     },
   });
 

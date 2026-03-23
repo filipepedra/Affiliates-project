@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
+import { createHash } from "crypto";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 import {
   getSplitBalanceWindow,
   maybeCreateSplitBalanceCheckpoint,
+  rollbackSplitBalanceCheckpointsAfter,
 } from "@/lib/expense-splitting/split-balance-checkpoints";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 import { normalizeGroupMemberCpf } from "@/lib/expense-splitting/group-member-cpf";
@@ -20,6 +22,10 @@ const SETTLEMENT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const SETTLEMENT_RATE_LIMIT_MAX = 8;
 const ELIGIBLE_SETTLEMENT_CANDIDATE_LIMIT = 500;
 const DEFAULT_CANDIDATE_WINDOW_DAYS = 90;
+
+function hashGroupId(groupId: string) {
+  return createHash("sha256").update(groupId).digest("hex").slice(0, 16);
+}
 
 function isPixTransaction(transaction: {
   transactionType?: string | null;
@@ -249,12 +255,7 @@ async function getAmountsOwedByRecipientInActiveWindow({
   );
 }
 
-async function getCandidateWindowStart(groupId: string) {
-  const { latestCheckpointAt } = await getSplitBalanceWindow(prisma, groupId);
-  if (latestCheckpointAt) {
-    return latestCheckpointAt;
-  }
-
+async function getCandidateWindowStart() {
   const fallback = new Date();
   fallback.setDate(fallback.getDate() - DEFAULT_CANDIDATE_WINDOW_DAYS);
   return fallback;
@@ -430,7 +431,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const candidateWindowStart = await getCandidateWindowStart(groupId);
+    const candidateWindowStart = await getCandidateWindowStart();
 
     const candidateTransactions = await prisma.unifiedTransactions.findMany({
       where: {
@@ -585,6 +586,18 @@ export async function POST(request: NextRequest) {
           },
         });
         const splitBalanceWindow = await getSplitBalanceWindow(tx, groupId);
+        const shouldRollbackLatestCheckpoints =
+          Boolean(splitBalanceWindow.latestCheckpointAt) &&
+          transaction?.transactionDateTime !== undefined &&
+          transaction.transactionDateTime <= splitBalanceWindow.latestCheckpointAt!;
+
+        let rollbackResult:
+          | {
+              removedCheckpointsCount: number;
+              reopenedBalanceWindow: boolean;
+              groupIdHash: string;
+            }
+          | null = null;
 
         if (!membershipState.hasActiveMembership) {
           return NextResponse.json(
@@ -626,6 +639,15 @@ export async function POST(request: NextRequest) {
             },
             { status: 404 }
           );
+        }
+
+        if (shouldRollbackLatestCheckpoints) {
+          rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
+            db: tx,
+            groupId,
+            transactionTimestamp: transaction.transactionDateTime,
+            skipAdvisoryLock: true,
+          });
         }
 
         if (transaction.splitSettlement) {
@@ -726,8 +748,6 @@ export async function POST(request: NextRequest) {
             groupId,
             currentUserId: user.id,
             recipientUserId: recipient.userId,
-            activeWindowCreatedAfter:
-              splitBalanceWindow.activeWindowCreatedAfter,
           });
 
         if (amountOwedToRecipientCents <= 0) {
@@ -778,6 +798,16 @@ export async function POST(request: NextRequest) {
           groupId,
           skipAdvisoryLock: true,
         });
+
+        if (rollbackResult) {
+          console.info("[split-settlements] checkpoint rollback applied", {
+            routeAction: "post",
+            groupIdHash: rollbackResult.groupIdHash,
+            selectedTransactionId: unifiedTransactionId,
+            removedCheckpointsCount: rollbackResult.removedCheckpointsCount,
+            reopenedBalanceWindow: rollbackResult.reopenedBalanceWindow,
+          });
+        }
 
         return createdSettlement;
       },
@@ -831,15 +861,32 @@ export async function POST(request: NextRequest) {
       error instanceof Error &&
       error.message.includes("splitBalanceCheckpoint");
 
-    Sentry.captureException(error, {
-      tags: { action: "split_settlement_create" },
-      extra: {
-        groupId,
-        unifiedTransactionId,
-        payerUserId: user.id,
-        checkpointStep: isCheckpointError ? "after_create" : null,
-      },
-    });
+    const isRollbackError =
+      error instanceof Error &&
+      error.message.toLowerCase().includes("splitbalancecheckpoint");
+
+    if (isRollbackError) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "split_settlement_checkpoint_rollback",
+          route: "split-settlements.post",
+          group_id_hash: hashGroupId(groupId),
+        },
+      });
+    } else {
+      Sentry.captureException(error, {
+        tags: {
+          action: "split_settlement_create",
+          route: "split-settlements.post",
+          group_id_hash: hashGroupId(groupId),
+        },
+        extra: {
+          unifiedTransactionId,
+          payerUserId: user.id,
+          checkpointStep: isCheckpointError ? "after_create" : null,
+        },
+      });
+    }
 
     return NextResponse.json(
       { success: false, error: "Erro ao registrar pagamento" },

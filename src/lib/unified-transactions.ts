@@ -1,7 +1,6 @@
 import { subDays, subMonths } from "date-fns";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSplitBalanceWindow } from "@/lib/expense-splitting/split-balance-checkpoints";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import { getCustomMonthPeriods } from "./transactions/date-utils";
@@ -412,15 +411,8 @@ export async function fetchUnifiedTransactions({
     }
 
     if (eligibleOnly && groupId) {
-      const { latestCheckpointAt } = await getSplitBalanceWindow(
-        prisma,
-        groupId
-      );
-      const candidateWindowStart =
-        latestCheckpointAt ?? subDays(new Date(), days ?? 90);
-
       baseWhere.transactionDateTime = {
-        gte: candidateWindowStart,
+        gte: subDays(new Date(), days ?? 90),
       };
     } else if (days) {
       baseWhere.transactionDate = {

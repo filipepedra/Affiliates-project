@@ -11,7 +11,13 @@ export function useCreateSplitSettlement() {
         queryKey: ["group-split-settlements", payload.groupId],
       });
       queryClient.invalidateQueries({
+        queryKey: ["transaction-splits-infinite", payload.groupId],
+      });
+      queryClient.invalidateQueries({
         queryKey: ["transaction-splits-balances", payload.groupId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["transaction-split-checkpoint", payload.groupId],
       });
       queryClient.invalidateQueries({
         queryKey: ["eligible-split-settlement-pix", payload.groupId],

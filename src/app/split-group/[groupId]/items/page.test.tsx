@@ -657,6 +657,161 @@ describe("GroupExpensesPage drawer flow", () => {
     ]);
   });
 
+  it("shows historical add-item transactions behind checkpoint divider and reveal CTA", async () => {
+    mockCheckpoint = {
+      latestCheckpointAt: "2026-03-20T12:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2026-03-20T12:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockEligibleTransactionsByType = {
+      DEBITO: [
+        {
+          id: "tx-current",
+          name: "Compra recente",
+          amount: 120.5,
+          dateTime: "2026-03-21T09:00:00.000Z",
+        },
+        {
+          id: "tx-historical",
+          name: "Compra histórica",
+          amount: 90,
+          dateTime: "2026-03-18T09:00:00.000Z",
+        },
+      ],
+      CREDITO: [],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+
+    expect(screen.getByText("Compra recente")).toBeInTheDocument();
+    expect(screen.queryByText("Compra histórica")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Mostrar todos os itens").length).toBeGreaterThan(
+      0
+    );
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+    await waitFor(() =>
+      expect(screen.getByText("Compra histórica")).toBeInTheDocument()
+    );
+  });
+
+  it("moves add-item drawer to in-drawer historical confirmation before split setup", async () => {
+    mockCheckpoint = {
+      latestCheckpointAt: "2026-03-20T12:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2026-03-20T12:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockEligibleTransactionsByType = {
+      DEBITO: [
+        {
+          id: "tx-current",
+          name: "Compra recente",
+          amount: 120.5,
+          dateTime: "2026-03-21T09:00:00.000Z",
+        },
+        {
+          id: "tx-historical",
+          name: "Compra histórica",
+          amount: 90,
+          dateTime: "2026-03-18T09:00:00.000Z",
+        },
+      ],
+      CREDITO: [],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+    await waitFor(() =>
+      expect(screen.getByText("Compra histórica")).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByText("Compra histórica"));
+    fireEvent.click(screen.getByText("Adicionar"));
+
+    expect(screen.getByText("Desfazer acerto de contas")).toBeInTheDocument();
+    expect(screen.getByText("Voltar")).toBeInTheDocument();
+    expect(screen.getByText("Continuar")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Continuar"));
+    expect(screen.getByText("Defina como dividir")).toBeInTheDocument();
+  });
+
+  it("reveals add-item historical checkpoints in cascade (latest first)", async () => {
+    const newestCheckpointAt = "2026-03-20T12:00:00.000Z";
+    const olderCheckpointAt = "2026-03-10T12:00:00.000Z";
+    mockCheckpoint = {
+      latestCheckpointAt: newestCheckpointAt,
+      historicalSplitCount: 2,
+      checkpoints: [
+        {
+          checkpointAt: newestCheckpointAt,
+          previousCheckpointAt: olderCheckpointAt,
+        },
+        {
+          checkpointAt: olderCheckpointAt,
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockEligibleTransactionsByType = {
+      DEBITO: [
+        {
+          id: "tx-current",
+          name: "Compra recente",
+          amount: 120.5,
+          dateTime: "2026-03-21T09:00:00.000Z",
+        },
+        {
+          id: "tx-historical-newest",
+          name: "Compra checkpoint recente",
+          amount: 90,
+          dateTime: "2026-03-18T09:00:00.000Z",
+        },
+        {
+          id: "tx-historical-older",
+          name: "Compra checkpoint antigo",
+          amount: 80,
+          dateTime: "2026-03-08T09:00:00.000Z",
+        },
+      ],
+      CREDITO: [],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+
+    expect(screen.queryByText("Compra checkpoint recente")).not.toBeInTheDocument();
+    expect(screen.queryByText("Compra checkpoint antigo")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+
+    await waitFor(() => {
+      expect(screen.getByText("Compra checkpoint recente")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Compra checkpoint antigo")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+
+    await waitFor(() => {
+      expect(screen.getByText("Compra checkpoint antigo")).toBeInTheDocument();
+    });
+  });
+
   it("allows editing shares and auto-balances for two members", async () => {
     render(<GroupExpensesPage />);
 
@@ -1448,6 +1603,177 @@ describe("GroupExpensesPage drawer flow", () => {
 
     expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
     expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
+  });
+
+  it("shows historical settlement candidates with checkpoint divider and requires inline confirmation", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockCheckpoint = {
+      latestCheckpointAt: "2026-03-20T12:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2026-03-20T12:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-current",
+        name: "PIX recente",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: "2026-03-21T09:00:00.000Z",
+      },
+      {
+        id: "settlement-historical",
+        name: "PIX histórico",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: "2026-03-18T09:00:00.000Z",
+      },
+    ];
+
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("PIX recente")).toBeInTheDocument()
+    );
+    expect(screen.queryByText("PIX histórico")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Mostrar todos os itens").length).toBeGreaterThan(
+      0
+    );
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+    await waitFor(() =>
+      expect(screen.getByText("PIX histórico")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("PIX histórico"));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("Desfazer acerto de contas")
+      ).toBeInTheDocument()
+    );
+    expect(screen.getByText("Continuar")).toBeInTheDocument();
+    expect(screen.getByText("Voltar")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Continuar"));
+
+    await waitFor(() =>
+      expect(createSettlementMock).toHaveBeenCalledWith({
+        groupId: "group-1",
+        unifiedTransactionId: "settlement-historical",
+      })
+    );
+  });
+
+  it("reveals settlement historical checkpoints in cascade (latest first)", async () => {
+    const newestCheckpointAt = "2026-03-20T12:00:00.000Z";
+    const olderCheckpointAt = "2026-03-10T12:00:00.000Z";
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockCheckpoint = {
+      latestCheckpointAt: newestCheckpointAt,
+      historicalSplitCount: 2,
+      checkpoints: [
+        {
+          checkpointAt: newestCheckpointAt,
+          previousCheckpointAt: olderCheckpointAt,
+        },
+        {
+          checkpointAt: olderCheckpointAt,
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-current",
+        name: "PIX recente",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: "2026-03-21T09:00:00.000Z",
+      },
+      {
+        id: "settlement-historical-newest",
+        name: "PIX checkpoint recente",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: "2026-03-18T09:00:00.000Z",
+      },
+      {
+        id: "settlement-historical-older",
+        name: "PIX checkpoint antigo",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: "2026-03-08T09:00:00.000Z",
+      },
+    ];
+
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("PIX recente")).toBeInTheDocument()
+    );
+
+    expect(screen.queryByText("PIX checkpoint recente")).not.toBeInTheDocument();
+    expect(screen.queryByText("PIX checkpoint antigo")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+
+    await waitFor(() => {
+      expect(screen.getByText("PIX checkpoint recente")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("PIX checkpoint antigo")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+
+    await waitFor(() => {
+      expect(screen.getByText("PIX checkpoint antigo")).toBeInTheDocument();
+    });
   });
 
   it("auto-fills PIX copy/paste code when entering pay.pix", async () => {

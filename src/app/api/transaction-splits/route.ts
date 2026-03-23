@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
+import { createHash } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
@@ -9,6 +10,7 @@ import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 import {
   getSplitBalanceWindow,
   maybeCreateSplitBalanceCheckpoint,
+  rollbackSplitBalanceCheckpointsAfter,
 } from "@/lib/expense-splitting/split-balance-checkpoints";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import {
@@ -37,6 +39,10 @@ function parseHistoryDateParam(value: string | null): Date | null {
   }
 
   return parsed;
+}
+
+function hashGroupId(groupId: string) {
+  return createHash("sha256").update(groupId).digest("hex").slice(0, 16);
 }
 
 export async function GET(request: NextRequest) {
@@ -774,7 +780,31 @@ export async function POST(request: Request) {
 
   let createdSplit;
   try {
-    createdSplit = await prisma.$transaction(async tx => {
+    const transactionResult = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
+
+      const splitBalanceWindow = await getSplitBalanceWindow(tx, groupId);
+      const shouldRollbackLatestCheckpoints =
+        Boolean(splitBalanceWindow.latestCheckpointAt) &&
+        transaction.transactionDateTime <= splitBalanceWindow.latestCheckpointAt!;
+
+      let rollbackResult:
+        | {
+            removedCheckpointsCount: number;
+            reopenedBalanceWindow: boolean;
+            groupIdHash: string;
+          }
+        | null = null;
+
+      if (shouldRollbackLatestCheckpoints) {
+        rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
+          db: tx,
+          groupId,
+          transactionTimestamp: transaction.transactionDateTime,
+          skipAdvisoryLock: true,
+        });
+      }
+
       const split = await tx.transactionSplit.create({
         data: {
           unifiedTransactionId,
@@ -812,9 +842,42 @@ export async function POST(request: Request) {
         },
       });
 
-      return split;
+      await maybeCreateSplitBalanceCheckpoint({
+        db: tx,
+        groupId,
+        skipAdvisoryLock: true,
+      });
+
+      return { split, rollbackResult };
     });
+
+    createdSplit = transactionResult.split;
+
+    if (transactionResult.rollbackResult) {
+      console.info("[transaction-splits] checkpoint rollback applied", {
+        routeAction: "post",
+        groupIdHash: transactionResult.rollbackResult.groupIdHash,
+        selectedTransactionId: unifiedTransactionId,
+        removedCheckpointsCount:
+          transactionResult.rollbackResult.removedCheckpointsCount,
+        reopenedBalanceWindow:
+          transactionResult.rollbackResult.reopenedBalanceWindow,
+      });
+    }
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.toLowerCase().includes("splitbalancecheckpoint")
+    ) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_checkpoint_rollback",
+          route: "transaction-splits.post",
+          group_id_hash: hashGroupId(groupId),
+        },
+      });
+    }
+
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
@@ -829,30 +892,6 @@ export async function POST(request: Request) {
       );
     }
     throw error;
-  }
-
-  try {
-    await maybeCreateSplitBalanceCheckpoint({
-      db: prisma,
-      groupId,
-    });
-  } catch (checkpointError) {
-    Sentry.captureException(checkpointError, {
-      tags: {
-        action: "transaction_splits_checkpoint_recompute",
-        route: "transaction-splits.post",
-        phase: "after_create",
-      },
-      extra: {
-        groupId,
-      },
-    });
-
-    console.error("[transaction-splits][checkpoint] recompute failed", {
-      groupId,
-      routeAction: "post",
-      phase: "after_create",
-    });
   }
 
   return NextResponse.json(

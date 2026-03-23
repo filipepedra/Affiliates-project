@@ -201,7 +201,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     expect(call.where.splitSettlement).toBeNull();
   });
 
-  it("scopes eligible group transactions to the latest checkpoint when present", async () => {
+  it("keeps eligible group transactions on the capped history window even when a checkpoint exists", async () => {
     mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
     mockPrisma.splitBalanceCheckpoint.findFirst.mockResolvedValue({
       createdAt: new Date("2025-12-10T12:00:00.000Z"),
@@ -221,7 +221,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     const where = call.where;
 
     expect(where.transactionDateTime?.gte).toEqual(
-      new Date("2025-12-10T12:00:00.000Z")
+      new Date("2025-11-21T12:00:00.000Z")
     );
     expect(where.transactionDate).toBeUndefined();
   });

@@ -375,7 +375,7 @@ describeIfDb("split settlements route", () => {
     expect(ids).not.toContain(seed.alreadyRegisteredTxId);
   });
 
-  it("scopes eligible settlements to transactions after the latest checkpoint", async () => {
+  it("keeps historical eligible settlements visible even when a checkpoint exists", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
 
     const checkpointAt = new Date("2026-02-01T10:00:00.000Z");
@@ -412,7 +412,7 @@ describeIfDb("split settlements route", () => {
       expect(response.status).toBe(200);
       expect(payload.success).toBe(true);
       const ids = payload.data.map((item: { id: string }) => item.id);
-      expect(ids).not.toContain(seed.eligiblePixTxId);
+      expect(ids).toContain(seed.eligiblePixTxId);
       expect(ids).toContain(postCheckpointTx.id);
     } finally {
       await prisma.unifiedTransactions.deleteMany({
@@ -863,6 +863,143 @@ describeIfDb("split settlements route", () => {
       where: { groupId: seed.groupId },
     });
     expect(checkpointCount).toBe(0);
+  });
+
+  it("rolls back every newer checkpoint when registering a historical settlement transaction", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+
+    const balancingDebtTx = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `debt-rollback-tx-${Date.now()}-${Math.random()}`,
+        transactionName: "Despesa para saldo rollback",
+        amount: 220,
+        brazilianAmount: 220,
+        currency: "BRL",
+        transactionDate: new Date("2026-03-21T00:00:00.000Z"),
+        transactionDateTime: new Date("2026-03-21T12:00:00.000Z"),
+        creditDebitType: "DEBITO",
+        userId: seed.memberUserId,
+        monthYear: "2026-03",
+        dayOfWeek: 6,
+        amountAbs: 220,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+        transactionType: "PIX",
+        partieCnpjCpf: seed.ownerCpf,
+      },
+    });
+    const balancingDebtSplit = await prisma.transactionSplit.create({
+      data: {
+        unifiedTransactionId: balancingDebtTx.id,
+        groupId: seed.groupId,
+        createdByUserId: seed.memberUserId,
+        participants: {
+          create: [
+            {
+              userId: seed.memberUserId,
+              shareBps: 0,
+              shareAmountCents: 0,
+            },
+            {
+              userId: seed.ownerUserId,
+              shareBps: 10000,
+              shareAmountCents: 22000,
+            },
+          ],
+        },
+      },
+    });
+
+    const historicalTx = await prisma.unifiedTransactions.create({
+      data: {
+        ...baseTxData({
+          transactionName: "PIX histórico para rollback",
+          transactionType: "PIX",
+          partieCnpjCpf: seed.memberCpf,
+        }),
+        transactionId: `tx-historical-settlement-${Date.now()}-${Math.random()}`,
+        transactionDate: new Date("2026-01-10T00:00:00.000Z"),
+        transactionDateTime: new Date("2026-01-10T12:00:00.000Z"),
+        monthYear: "2026-01",
+        dayOfWeek: 5,
+      },
+    });
+
+    const remainingCheckpoint = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seed.groupId,
+        createdAt: new Date("2026-01-08T10:00:00.000Z"),
+      },
+    });
+    const removedCheckpointA = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seed.groupId,
+        createdAt: new Date("2026-01-12T10:00:00.000Z"),
+      },
+    });
+    const removedCheckpointB = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seed.groupId,
+        createdAt: new Date("2026-01-18T10:00:00.000Z"),
+      },
+    });
+
+    try {
+      const request = new NextRequest("http://localhost/api/split-settlements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          groupId: seed.groupId,
+          unifiedTransactionId: historicalTx.id,
+        }),
+      });
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+
+      const checkpoints = await prisma.splitBalanceCheckpoint.findMany({
+        where: { groupId: seed.groupId },
+        orderBy: { createdAt: "asc" },
+      });
+
+      expect(checkpoints.map(item => item.id)).toEqual([remainingCheckpoint.id]);
+      expect(checkpoints.find(item => item.id === removedCheckpointA.id)).toBe(
+        undefined
+      );
+      expect(checkpoints.find(item => item.id === removedCheckpointB.id)).toBe(
+        undefined
+      );
+    } finally {
+      await prisma.splitSettlement.deleteMany({
+        where: { unifiedTransactionId: historicalTx.id },
+      });
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: { transactionSplitId: balancingDebtSplit.id },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { id: balancingDebtSplit.id },
+      });
+      await prisma.splitBalanceCheckpoint.deleteMany({
+        where: {
+          groupId: seed.groupId,
+          id: {
+            in: [
+              remainingCheckpoint.id,
+              removedCheckpointA.id,
+              removedCheckpointB.id,
+            ],
+          },
+        },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: { in: [historicalTx.id, balancingDebtTx.id] } },
+      });
+    }
   });
 
   it("rejects settlement creation when the recipient has no active-window debt", async () => {

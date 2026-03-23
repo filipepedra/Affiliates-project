@@ -395,6 +395,112 @@ describeIfDb("POST /api/transaction-splits", () => {
     }
   });
 
+  it("rolls back every newer checkpoint when creating a split from historical transaction", async () => {
+    const historicalTx = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-historical-split-${Date.now()}`,
+        transactionName: "Histórico split",
+        amount: 95,
+        brazilianAmount: 95,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-10T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-10T10:00:00Z"),
+        creditDebitType: "DEBITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 1,
+        amountAbs: 95,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    const remainingCheckpoint = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seedContext.groupId,
+        createdAt: new Date("2026-01-08T10:00:00Z"),
+      },
+    });
+    const removedCheckpointA = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seedContext.groupId,
+        createdAt: new Date("2026-01-12T10:00:00Z"),
+      },
+    });
+    const removedCheckpointB = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seedContext.groupId,
+        createdAt: new Date("2026-01-15T10:00:00Z"),
+      },
+    });
+
+    try {
+      const request = new NextRequest("http://localhost/api/transaction-splits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          unifiedTransactionId: historicalTx.id,
+          groupId: seedContext.groupId,
+          participants: [
+            { userId: seedContext.userId, shareBps: 5000 },
+            { userId: seedContext.participantUserId, shareBps: 5000 },
+          ],
+        }),
+      });
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+
+      const checkpoints = await prisma.splitBalanceCheckpoint.findMany({
+        where: { groupId: seedContext.groupId },
+        orderBy: { createdAt: "asc" },
+      });
+      expect(checkpoints.map(item => item.id)).toEqual([remainingCheckpoint.id]);
+      expect(checkpoints.find(item => item.id === removedCheckpointA.id)).toBe(
+        undefined
+      );
+      expect(checkpoints.find(item => item.id === removedCheckpointB.id)).toBe(
+        undefined
+      );
+    } finally {
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: {
+            groupId: seedContext.groupId,
+            unifiedTransactionId: historicalTx.id,
+          },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: {
+          groupId: seedContext.groupId,
+          unifiedTransactionId: historicalTx.id,
+        },
+      });
+      await prisma.splitBalanceCheckpoint.deleteMany({
+        where: {
+          groupId: seedContext.groupId,
+          id: {
+            in: [
+              remainingCheckpoint.id,
+              removedCheckpointA.id,
+              removedCheckpointB.id,
+            ],
+          },
+        },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: historicalTx.id },
+      });
+    }
+  });
+
   it("filters out voided splits in GET", async () => {
     const requestCreate = new Request(
       "http://localhost/api/transaction-splits",

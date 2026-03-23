@@ -10,7 +10,7 @@ This document describes the expense splitting flow that lets users split a unifi
 - **SplitGroup member**: A user in a group with a role (OWNER or MEMBER), a status (INVITED, ACTIVE, LEFT), and a default weight used for split defaults.
 - **Invitation**: An email-based invitation that allows a user to join a group via a token.
 - **Transaction split**: A record that references a unified transaction and stores a per-user percentage share (basis points) and per-user amount snapshot (cents).
-- **Split balance checkpoint**: A group-level marker that closes one balance window and starts the next one. Current balances and default item list only consider splits created after the latest checkpoint.
+- **Split balance checkpoint**: A group-level marker that closes one balance window and starts the next one. Current balances use the active window (items/settlements created after the latest checkpoint), while drawer candidate lists keep a capped timeline that can include historical entries.
 - **Split settlement**: A persisted payment confirmation linked to one real unified transaction (normally outbound PIX) used to settle balances between two members.
 
 ## Data Model Summary
@@ -55,18 +55,18 @@ Additional group-aware rules:
 - **Settlement eligibility** (`/api/split-settlements?view=eligible`)
   - current-user outbound only
   - PIX-only (based on structured fields only: `transactionType`/`paymentType`)
-  - candidate window: transactions after the latest split-balance checkpoint; if the group has no checkpoint yet, fallback to the last 90 days
+  - candidate window: last 90 days (capped, regardless of checkpoint existence)
   - still capped at 500 most recent DEBITO transactions (pre-filter)
   - `partieCnpjCpf` is normalized (formatting stripped) and must match exactly one ACTIVE member CPF in the group
   - ambiguous matches (same CPF for 2+ members) are dropped (not eligible)
   - excludes transactions already registered in `SplitSettlement`
 - **Add-item DEBITO eligibility** (`+ Adicionar item`)
   - reuses the same internal group transfer matcher
-  - candidate window: transactions after the latest split-balance checkpoint; if the group has no checkpoint yet, fallback to the last 90 days
+  - candidate window: last 90 days (capped, regardless of checkpoint existence)
   - excludes internal transfers to ACTIVE members from the DEBITO list
 - **Add-item CREDITO eligibility** (`+ Adicionar item`)
   - uses the same group-aware candidate window as DEBITO
-  - candidate window: transactions after the latest split-balance checkpoint; if the group has no checkpoint yet, fallback to the last 90 days
+  - candidate window: last 90 days (capped, regardless of checkpoint existence)
 
 ## Balance Direction
 
@@ -127,6 +127,7 @@ Additional group-aware rules:
     - `{ "unifiedTransactionId": "...", "groupId": "...", "useDefaultWeights": true, "participants": [{ "userId": "..." }, ...] }`
 
   - Automatic checkpoint behavior:
+    - If the selected transaction is historical (at or before latest checkpoint), backend first deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp.
     - After creating a split, backend recomputes the active balance window.
     - If the active window has at least one non-voided split and all debts net to zero, a new `SplitBalanceCheckpoint` is created.
 
@@ -217,7 +218,7 @@ Additional group-aware rules:
 - `GET /api/split-settlements?groupId=...&view=eligible`
   - Returns only current-user outbound PIX that match ACTIVE member CPF.
   - PIX detection relies on structured fields only (`transactionType`/`paymentType`), not `transactionName`.
-  - Candidate window: transactions after the latest split-balance checkpoint; if the group has no checkpoint yet, fallback to the last 90 days.
+  - Candidate window: last 90 days (capped, regardless of checkpoint existence).
   - Still capped at 500 most recent DEBITO transactions (pre-filter).
   - `partieCnpjCpf` matching is performed on normalized CPFs (formatting stripped). Ambiguous matches are dropped.
   - Excludes already-registered settlements and transactions already used by non-voided split items.
@@ -226,7 +227,8 @@ Additional group-aware rules:
 - `POST /api/split-settlements`
   - Body: `{ "groupId": "...", "unifiedTransactionId": "..." }`
   - Server derives payer/recipient, validates eligibility, and persists `SplitSettlement`.
-  - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(hashtext(groupId))`) so eligibility reads, duplicate checks, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
+  - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(hashtext(groupId))`) so eligibility reads, duplicate checks, rollback, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
+  - If the selected transaction is historical (at or before latest checkpoint), backend deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp before recalculating active-window balances.
   - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
   - The recipient must still have an outstanding balance in the active checkpoint window at registration time.
   - When the PIX amount exceeds the current-window debt, the full transaction amount is persisted and the excess flips the active-window balance direction instead of being discarded.
@@ -244,6 +246,10 @@ Additional group-aware rules:
   - split items inside that checkpoint range
   - settlements inside that checkpoint range
 - This prevents users from creating a new item or registering a payment from an actionable candidate list and then seeing the result hidden immediately behind checkpoint history.
+- Drawer behavior (`+ Adicionar item` and `Acertar contas -> Registrar pagamento`):
+  - Lists first show current-window candidates and a checkpoint divider.
+  - Historical candidates can be revealed inline through `Mostrar todos os itens`.
+  - Selecting a historical candidate triggers an in-drawer confirmation state (`Voltar`/`Continuar`) explaining rollback + balance recalculation before persist.
 
 ### Split Dataset Scoping
 

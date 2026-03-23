@@ -1,4 +1,13 @@
-import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
+import {
+  type ComponentType,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { CheckCircle, Copy, Receipt } from "lucide-react";
 import { PixLogo, Receipt as ReceiptPhosphor } from "@phosphor-icons/react";
 import { BoxButton } from "@/components/box-button";
@@ -24,6 +33,7 @@ export type SettleStep =
   | "pay.pix"
   | "register.syncing"
   | "register.list"
+  | "register.confirmHistorical"
   | "register.success";
 
 type SettleMemberUser = {
@@ -44,6 +54,15 @@ type EligibleSettlementTransaction = {
   recipientName: string;
   dateTime: string;
   amount: number;
+};
+
+type CheckpointTimelineEntry = {
+  checkpointAt: string;
+  previousCheckpointAt: string | null;
+};
+
+type SettlementCheckpointSegment = CheckpointTimelineEntry & {
+  transactions: EligibleSettlementTransaction[];
 };
 
 type IdentityRowRenderProps = {
@@ -70,6 +89,7 @@ type SettleDrawerProps = {
   onBack: () => void;
   onOpenRegisterSettlementFlow: () => void;
   onRegisterSettlement: () => void;
+  onConfirmHistoricalSettlement: () => void;
   onCopyPixCode: () => void;
   settleMemberOptions: SettleMemberOption[];
   selectedPayMemberId: string | null;
@@ -84,6 +104,7 @@ type SettleDrawerProps = {
   isGeneratingSplitGroupPixCode: boolean;
   eligibleSettlementLoading: boolean;
   eligibleSettlementTransactions: EligibleSettlementTransaction[];
+  checkpoints: CheckpointTimelineEntry[];
   selectedSettlementTxId: string | null;
   setSelectedSettlementTxId: Dispatch<SetStateAction<string | null>>;
   isCreatingSettlement: boolean;
@@ -104,6 +125,7 @@ export function SettleDrawer({
   onBack,
   onOpenRegisterSettlementFlow,
   onRegisterSettlement,
+  onConfirmHistoricalSettlement,
   onCopyPixCode,
   settleMemberOptions,
   selectedPayMemberId,
@@ -118,6 +140,7 @@ export function SettleDrawer({
   isGeneratingSplitGroupPixCode,
   eligibleSettlementLoading,
   eligibleSettlementTransactions,
+  checkpoints,
   selectedSettlementTxId,
   setSelectedSettlementTxId,
   isCreatingSettlement,
@@ -127,6 +150,163 @@ export function SettleDrawer({
   SelectableTransactionRowComponent,
   getDisplayName,
 }: SettleDrawerProps) {
+  const [visibleCheckpointCount, setVisibleCheckpointCount] = useState(1);
+  const [expandedCheckpointIds, setExpandedCheckpointIds] = useState<
+    Set<string>
+  >(new Set());
+  const [revealingCheckpointIds, setRevealingCheckpointIds] = useState<
+    Set<string>
+  >(new Set());
+  const revealTimeoutsRef = useRef<
+    Record<string, ReturnType<typeof setTimeout>>
+  >({});
+  const checkpointTimelineSignature = useMemo(
+    () =>
+      checkpoints
+        .map(
+          checkpoint =>
+            `${checkpoint.checkpointAt}:${checkpoint.previousCheckpointAt ?? "null"}`
+        )
+        .join("|"),
+    [checkpoints]
+  );
+  const { currentWindowTransactions, checkpointSegments } = useMemo(() => {
+    if (checkpoints.length === 0) {
+      return {
+        currentWindowTransactions: eligibleSettlementTransactions,
+        checkpointSegments: [] as SettlementCheckpointSegment[],
+      };
+    }
+
+    const latestCheckpointDate = new Date(checkpoints[0].checkpointAt);
+    const currentWindowTransactions = eligibleSettlementTransactions
+      .filter(transaction => new Date(transaction.dateTime) > latestCheckpointDate)
+      .sort(
+        (left, right) =>
+          new Date(right.dateTime).getTime() - new Date(left.dateTime).getTime()
+      );
+
+    const checkpointSegments = checkpoints.map(checkpoint => {
+      const checkpointDate = new Date(checkpoint.checkpointAt);
+      const previousCheckpointDate = checkpoint.previousCheckpointAt
+        ? new Date(checkpoint.previousCheckpointAt)
+        : null;
+
+      const transactions = eligibleSettlementTransactions
+        .filter(transaction => {
+          const transactionDate = new Date(transaction.dateTime);
+          if (transactionDate > checkpointDate) {
+            return false;
+          }
+          if (
+            previousCheckpointDate &&
+            transactionDate <= previousCheckpointDate
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .sort(
+          (left, right) =>
+            new Date(right.dateTime).getTime() - new Date(left.dateTime).getTime()
+        );
+
+      return {
+        ...checkpoint,
+        transactions,
+      };
+    });
+
+    return {
+      currentWindowTransactions,
+      checkpointSegments,
+    };
+  }, [checkpoints, eligibleSettlementTransactions]);
+  const visibleCheckpointSegments = useMemo(
+    () => checkpointSegments.slice(0, visibleCheckpointCount),
+    [checkpointSegments, visibleCheckpointCount]
+  );
+
+  useEffect(() => {
+    if (!open || settleStep !== "register.list") {
+      setVisibleCheckpointCount(1);
+      setExpandedCheckpointIds(new Set());
+      setRevealingCheckpointIds(new Set());
+      Object.values(revealTimeoutsRef.current).forEach(timeoutId =>
+        clearTimeout(timeoutId)
+      );
+      revealTimeoutsRef.current = {};
+    }
+  }, [open, settleStep]);
+
+  useEffect(() => {
+    setVisibleCheckpointCount(1);
+    setExpandedCheckpointIds(new Set());
+    setRevealingCheckpointIds(new Set());
+    Object.values(revealTimeoutsRef.current).forEach(timeoutId =>
+      clearTimeout(timeoutId)
+    );
+    revealTimeoutsRef.current = {};
+  }, [checkpointTimelineSignature]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(revealTimeoutsRef.current).forEach(timeoutId =>
+        clearTimeout(timeoutId)
+      );
+      revealTimeoutsRef.current = {};
+    };
+  }, []);
+
+  const handleExpandCheckpoint = (
+    checkpointAt: string,
+    sectionIndex: number
+  ) => {
+    if (
+      expandedCheckpointIds.has(checkpointAt) ||
+      revealingCheckpointIds.has(checkpointAt)
+    ) {
+      return;
+    }
+
+    setRevealingCheckpointIds(prev => {
+      const next = new Set(prev);
+      next.add(checkpointAt);
+      return next;
+    });
+
+    const previousTimeout = revealTimeoutsRef.current[checkpointAt];
+    if (previousTimeout) {
+      clearTimeout(previousTimeout);
+    }
+    revealTimeoutsRef.current[checkpointAt] = setTimeout(() => {
+      setRevealingCheckpointIds(prev => {
+        if (!prev.has(checkpointAt)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.delete(checkpointAt);
+        return next;
+      });
+      delete revealTimeoutsRef.current[checkpointAt];
+    }, 450);
+
+    setExpandedCheckpointIds(prev => {
+      if (prev.has(checkpointAt)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.add(checkpointAt);
+      return next;
+    });
+
+    setVisibleCheckpointCount(prev => {
+      const shouldRevealNext =
+        sectionIndex === prev - 1 && prev < checkpointSegments.length;
+      return shouldRevealNext ? prev + 1 : prev;
+    });
+  };
+
   const stickyFooter =
     settleStep === "hub" ||
     settleStep === "register.success" ||
@@ -188,6 +368,24 @@ export function SettleDrawer({
               </>
             ) : (
               "Confirmar"
+            )}
+          </Button>
+        )}
+
+        {settleStep === "register.confirmHistorical" && (
+          <Button
+            type="button"
+            className="w-full"
+            onClick={onConfirmHistoricalSettlement}
+            disabled={isCreatingSettlement}
+          >
+            {isCreatingSettlement ? (
+              <>
+                <Spinner size="sm" className="text-white" />
+                <span className="sr-only">Registrando pagamento...</span>
+              </>
+            ) : (
+              "Continuar"
             )}
           </Button>
         )}
@@ -361,7 +559,7 @@ export function SettleDrawer({
                       </div>
                     )}
                   {!eligibleSettlementLoading &&
-                    eligibleSettlementTransactions.map(transaction => (
+                    currentWindowTransactions.map(transaction => (
                       <SelectableTransactionRowComponent
                         key={transaction.id}
                         title={transaction.name}
@@ -379,6 +577,110 @@ export function SettleDrawer({
                         }
                       />
                     ))}
+                  {!eligibleSettlementLoading &&
+                    visibleCheckpointSegments.map((segment, index) => {
+                      const checkpointDate = new Date(segment.checkpointAt);
+                      const expanded = expandedCheckpointIds.has(
+                        segment.checkpointAt
+                      );
+                      const isRevealing = revealingCheckpointIds.has(
+                        segment.checkpointAt
+                      );
+
+                      return (
+                        <div
+                          key={`settlement-checkpoint-${segment.checkpointAt}`}
+                          className="pt-2"
+                        >
+                          <div className="flex items-center gap-2 py-6">
+                            <div className="h-px flex-1 bg-border" />
+                            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                              {`CONTAS ACERTADAS • ${formatBrazilDate(
+                                checkpointDate,
+                                "dd MMM"
+                              ).toUpperCase()}`}
+                            </p>
+                            <div className="h-px flex-1 bg-border" />
+                          </div>
+                          {!expanded ? (
+                            <div className="pt-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="w-full text-primary"
+                                onClick={() =>
+                                  handleExpandCheckpoint(
+                                    segment.checkpointAt,
+                                    index
+                                  )
+                                }
+                              >
+                                Mostrar todos os itens
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="space-y-3 pt-2">
+                              {isRevealing ? (
+                                <div className="flex justify-center py-2">
+                                  <Spinner
+                                    className="h-8 w-8"
+                                    aria-label="Carregando histórico"
+                                  />
+                                </div>
+                              ) : (
+                                <>
+                                  {segment.transactions.map(transaction => (
+                                    <SelectableTransactionRowComponent
+                                      key={transaction.id}
+                                      title={transaction.name}
+                                      subtitle={`${transaction.recipientName} | ${formatBrazilDate(
+                                        new Date(transaction.dateTime),
+                                        "dd 'de' MMM, HH:mm"
+                                      )}`}
+                                      amountLabel={formatCurrency(
+                                        transaction.amount
+                                      )}
+                                      isSelected={
+                                        selectedSettlementTxId ===
+                                        transaction.id
+                                      }
+                                      controlType="radio"
+                                      onToggle={() =>
+                                        setSelectedSettlementTxId(current =>
+                                          current === transaction.id
+                                            ? null
+                                            : transaction.id
+                                        )
+                                      }
+                                    />
+                                  ))}
+                                  {segment.transactions.length === 0 ? (
+                                    <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
+                                      Nenhum item neste checkpoint
+                                    </div>
+                                  ) : null}
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              </>
+            ) : null}
+
+            {settleStep === "register.confirmHistorical" ? (
+              <>
+                <DrawerHeader className="px-0 pb-6 pt-10 text-center">
+                  <DrawerTitle>Desfazer acerto de contas</DrawerTitle>
+                </DrawerHeader>
+                <div className="space-y-3 pb-8 text-center text-sm text-muted-foreground">
+                  <p>
+                    Você selecionou um pagamento anterior a um ponto de contas
+                    acertadas. Por causa disso, os pontos afetados serão
+                    desfeitos. Deseja continuar?
+                  </p>
                 </div>
               </>
             ) : null}

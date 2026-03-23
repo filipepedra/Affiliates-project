@@ -336,6 +336,66 @@ type CheckpointTimelineEntry = {
   previousCheckpointAt: string | null;
 };
 
+type CheckpointSegment<TItem> = CheckpointTimelineEntry & {
+  items: TItem[];
+};
+
+function buildCheckpointSegments<TItem extends { dateTime: string }>(
+  checkpoints: CheckpointTimelineEntry[],
+  items: TItem[]
+): {
+  currentWindowItems: TItem[];
+  checkpointSegments: CheckpointSegment<TItem>[];
+} {
+  if (checkpoints.length === 0) {
+    return {
+      currentWindowItems: items,
+      checkpointSegments: [],
+    };
+  }
+
+  const latestCheckpointDate = new Date(checkpoints[0].checkpointAt);
+  const currentWindowItems = items
+    .filter(item => new Date(item.dateTime) > latestCheckpointDate)
+    .sort(
+      (left, right) =>
+        new Date(right.dateTime).getTime() - new Date(left.dateTime).getTime()
+    );
+
+  const checkpointSegments = checkpoints.map(checkpoint => {
+    const checkpointDate = new Date(checkpoint.checkpointAt);
+    const previousCheckpointDate = checkpoint.previousCheckpointAt
+      ? new Date(checkpoint.previousCheckpointAt)
+      : null;
+
+    const segmentItems = items
+      .filter(item => {
+        const itemDate = new Date(item.dateTime);
+        if (itemDate > checkpointDate) {
+          return false;
+        }
+        if (previousCheckpointDate && itemDate <= previousCheckpointDate) {
+          return false;
+        }
+        return true;
+      })
+      .sort(
+        (left, right) =>
+          new Date(right.dateTime).getTime() - new Date(left.dateTime).getTime()
+      );
+
+    return {
+      ...checkpoint,
+      items: segmentItems,
+    };
+  });
+
+  return {
+    currentWindowItems,
+    checkpointSegments,
+  };
+}
+
 function SplitMemberRow({
   member,
   shareBps,
@@ -561,9 +621,9 @@ function GroupExpensesPage() {
   >("menu");
   const [nextOwnerUserId, setNextOwnerUserId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerStep, setDrawerStep] = useState<"list" | "split" | "success">(
-    "list"
-  );
+  const [drawerStep, setDrawerStep] = useState<
+    "list" | "confirm-history" | "split" | "success"
+  >("list");
   const [drawerTransactionType, setDrawerTransactionType] =
     useState<UnifiedTransactionCreditDebitType>("DEBITO");
   const [creditTabActivated, setCreditTabActivated] = useState(false);
@@ -602,6 +662,15 @@ function GroupExpensesPage() {
   const [selectedSettlementTxId, setSelectedSettlementTxId] = useState<
     string | null
   >(null);
+  const [visibleEligibleCheckpointCount, setVisibleEligibleCheckpointCount] =
+    useState(1);
+  const [expandedEligibleCheckpointIds, setExpandedEligibleCheckpointIds] =
+    useState<Set<string>>(new Set());
+  const [revealingEligibleCheckpointIds, setRevealingEligibleCheckpointIds] =
+    useState<Set<string>>(new Set());
+  const eligibleRevealTimeoutsRef = useRef<
+    Record<string, ReturnType<typeof setTimeout>>
+  >({});
   const eligibleSettlementQuery = useEligibleSplitSettlementPix(
     groupId,
     settleDrawerOpen && settleStep === "register.list"
@@ -760,6 +829,40 @@ function GroupExpensesPage() {
     () => transactionsBySelectedType.filter(tx => !splitIds.has(tx.id)),
     [transactionsBySelectedType, splitIds]
   );
+  const {
+    currentWindowItems: currentWindowEligibleTransactions,
+    checkpointSegments: eligibleCheckpointSegments,
+  } = useMemo(
+    () => buildCheckpointSegments(checkpoints, eligibleTransactions),
+    [checkpoints, eligibleTransactions]
+  );
+  const visibleEligibleCheckpointSegments = useMemo(
+    () =>
+      eligibleCheckpointSegments.slice(0, visibleEligibleCheckpointCount),
+    [eligibleCheckpointSegments, visibleEligibleCheckpointCount]
+  );
+  const historicalEligibleTransactionIdSet = useMemo(
+    () =>
+      new Set(
+        eligibleCheckpointSegments.flatMap(segment =>
+          segment.items.map(item => item.id)
+        )
+      ),
+    [eligibleCheckpointSegments]
+  );
+  const historicalSettlementEligibleTransactionIdSet = useMemo(() => {
+    if (!latestCheckpointDate) {
+      return new Set<string>();
+    }
+
+    return new Set(
+      eligibleSettlementQuery.transactions
+        .filter(
+          transaction => new Date(transaction.dateTime) <= latestCheckpointDate
+        )
+        .map(transaction => transaction.id)
+    );
+  }, [eligibleSettlementQuery.transactions, latestCheckpointDate]);
   useEffect(() => {
     if (drawerOpen) {
       trackEvent(EXPENSE_SPLITTING_EVENTS.drawerOpened, {
@@ -783,8 +886,46 @@ function GroupExpensesPage() {
       setCreditTabActivated(false);
       setActiveUserIds(new Set());
       setShareBpsByUserId({});
+      setVisibleEligibleCheckpointCount(1);
+      setExpandedEligibleCheckpointIds(new Set());
+      setRevealingEligibleCheckpointIds(new Set());
+      Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
+        clearTimeout(timeoutId)
+      );
+      eligibleRevealTimeoutsRef.current = {};
     }
   }, [drawerOpen]);
+
+  useEffect(() => {
+    if (drawerStep !== "list") {
+      setVisibleEligibleCheckpointCount(1);
+      setExpandedEligibleCheckpointIds(new Set());
+      setRevealingEligibleCheckpointIds(new Set());
+      Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
+        clearTimeout(timeoutId)
+      );
+      eligibleRevealTimeoutsRef.current = {};
+    }
+  }, [drawerStep]);
+
+  useEffect(() => {
+    setVisibleEligibleCheckpointCount(1);
+    setExpandedEligibleCheckpointIds(new Set());
+    setRevealingEligibleCheckpointIds(new Set());
+    Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
+      clearTimeout(timeoutId)
+    );
+    eligibleRevealTimeoutsRef.current = {};
+  }, [checkpointTimelineSignature, drawerTransactionType]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
+        clearTimeout(timeoutId)
+      );
+      eligibleRevealTimeoutsRef.current = {};
+    };
+  }, []);
 
   useEffect(() => {
     if (!groupActionsDrawerOpen) {
@@ -1023,10 +1164,24 @@ function GroupExpensesPage() {
       return;
     }
 
+    const hasHistoricalSelection = selected.some(transactionId =>
+      historicalEligibleTransactionIdSet.has(transactionId)
+    );
+    if (hasHistoricalSelection) {
+      setDrawerStep("confirm-history");
+      return;
+    }
+
     setShareBpsByUserId(defaultShareBpsByUserId);
     setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
     setDrawerStep("split");
   };
+
+  const handleConfirmHistoricalSelection = useCallback(() => {
+    setShareBpsByUserId(defaultShareBpsByUserId);
+    setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
+    setDrawerStep("split");
+  }, [activeMembers, defaultShareBpsByUserId]);
 
   const applyEvenSplit = useCallback(
     (nextActiveIds: Set<string>) => {
@@ -1357,6 +1512,13 @@ function GroupExpensesPage() {
 
       setDrawerTransactionType(value);
       setSelectedIds(new Set());
+      setVisibleEligibleCheckpointCount(1);
+      setExpandedEligibleCheckpointIds(new Set());
+      setRevealingEligibleCheckpointIds(new Set());
+      Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
+        clearTimeout(timeoutId)
+      );
+      eligibleRevealTimeoutsRef.current = {};
     },
     [drawerTransactionType]
   );
@@ -1373,6 +1535,9 @@ function GroupExpensesPage() {
       ) {
         return "hub";
       }
+      if (prev === "register.confirmHistorical") {
+        return "register.list";
+      }
       if (prev === "register.success") {
         return "register.list";
       }
@@ -1380,7 +1545,7 @@ function GroupExpensesPage() {
     });
   }, []);
 
-  const handleRegisterSettlement = useCallback(async () => {
+  const commitRegisterSettlement = useCallback(async () => {
     if (!groupId || !selectedSettlementTxId) {
       return;
     }
@@ -1401,6 +1566,26 @@ function GroupExpensesPage() {
       });
     }
   }, [createSettlement, groupId, selectedSettlementTxId, toast]);
+
+  const handleRegisterSettlement = useCallback(async () => {
+    if (!selectedSettlementTxId) {
+      return;
+    }
+
+    if (
+      historicalSettlementEligibleTransactionIdSet.has(selectedSettlementTxId)
+    ) {
+      setSettleStep("register.confirmHistorical");
+      return;
+    }
+
+    await commitRegisterSettlement();
+  }, [
+    commitRegisterSettlement,
+    historicalSettlementEligibleTransactionIdSet,
+    selectedSettlementTxId,
+    setSettleStep,
+  ]);
 
   const handleCopyPixCode = useCallback(() => {
     const copyValue = pixCopyField.trim();
@@ -1868,6 +2053,26 @@ function GroupExpensesPage() {
             loading: isCreating,
           }
         : undefined;
+  const drawerStickyFooter =
+    drawerStep === "confirm-history" ? (
+      <div className="flex flex-col gap-2">
+        <Button
+          type="button"
+          className="w-full"
+          onClick={handleConfirmHistoricalSelection}
+        >
+          Continuar
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => setDrawerStep("list")}
+        >
+          Voltar
+        </Button>
+      </div>
+    ) : undefined;
   const renderSplitCard = (
     split: (typeof currentSplits)[number],
     options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
@@ -2064,6 +2269,59 @@ function GroupExpensesPage() {
       });
     },
     [checkpoints.length, expandedCheckpointIds]
+  );
+
+  const handleExpandEligibleCheckpoint = useCallback(
+    (checkpointAt: string, sectionIndex: number) => {
+      if (
+        expandedEligibleCheckpointIds.has(checkpointAt) ||
+        revealingEligibleCheckpointIds.has(checkpointAt)
+      ) {
+        return;
+      }
+
+      setRevealingEligibleCheckpointIds(prev => {
+        const next = new Set(prev);
+        next.add(checkpointAt);
+        return next;
+      });
+
+      const previousTimeout = eligibleRevealTimeoutsRef.current[checkpointAt];
+      if (previousTimeout) {
+        clearTimeout(previousTimeout);
+      }
+      eligibleRevealTimeoutsRef.current[checkpointAt] = setTimeout(() => {
+        setRevealingEligibleCheckpointIds(prev => {
+          if (!prev.has(checkpointAt)) {
+            return prev;
+          }
+          const next = new Set(prev);
+          next.delete(checkpointAt);
+          return next;
+        });
+        delete eligibleRevealTimeoutsRef.current[checkpointAt];
+      }, 450);
+
+      setExpandedEligibleCheckpointIds(prev => {
+        if (prev.has(checkpointAt)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.add(checkpointAt);
+        return next;
+      });
+
+      setVisibleEligibleCheckpointCount(prev => {
+        const shouldRevealNext =
+          sectionIndex === prev - 1 && prev < eligibleCheckpointSegments.length;
+        return shouldRevealNext ? prev + 1 : prev;
+      });
+    },
+    [
+      eligibleCheckpointSegments.length,
+      expandedEligibleCheckpointIds,
+      revealingEligibleCheckpointIds,
+    ]
   );
 
   return (
@@ -2499,6 +2757,7 @@ function GroupExpensesPage() {
         onBack={handleSettleBack}
         onOpenRegisterSettlementFlow={openRegisterSettlementFlow}
         onRegisterSettlement={handleRegisterSettlement}
+        onConfirmHistoricalSettlement={commitRegisterSettlement}
         onCopyPixCode={handleCopyPixCode}
         settleMemberOptions={settleMemberOptions}
         selectedPayMemberId={selectedPayMemberId}
@@ -2513,6 +2772,7 @@ function GroupExpensesPage() {
         isGeneratingSplitGroupPixCode={isGeneratingSplitGroupPixCode}
         eligibleSettlementLoading={eligibleSettlementQuery.isLoading}
         eligibleSettlementTransactions={eligibleSettlementQuery.transactions}
+        checkpoints={checkpoint.checkpoints ?? []}
         selectedSettlementTxId={selectedSettlementTxId}
         setSelectedSettlementTxId={setSelectedSettlementTxId}
         isCreatingSettlement={isCreatingSettlement}
@@ -2531,6 +2791,7 @@ function GroupExpensesPage() {
         <DrawerContent
           className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
           stickyAction={drawerStickyAction}
+          stickyFooter={drawerStickyFooter}
         >
           <DrawerDescription className="sr-only">
             Fluxo para adicionar itens e definir divisão entre membros do grupo.
@@ -2551,7 +2812,7 @@ function GroupExpensesPage() {
                 <EmptyState
                   icon={successIcon}
                   titleText="Itens adicionados"
-                  bodyText="Adicione mais itens quando quiser"
+                  bodyText="Adicione mais itens quando quiser."
                 />
               </motion.div>
             ) : (
@@ -2584,7 +2845,9 @@ function GroupExpensesPage() {
                             key={`${drawerTransactionType}-${
                               isLoadingEligible
                                 ? "loading"
-                                : eligibleTransactions.length === 0
+                                : currentWindowEligibleTransactions.length ===
+                                      0 &&
+                                    eligibleCheckpointSegments.length === 0
                                   ? "empty"
                                   : "list"
                             }`}
@@ -2629,7 +2892,8 @@ function GroupExpensesPage() {
                               </div>
                             )}
                             {!isLoadingEligible &&
-                              eligibleTransactions.length === 0 && (
+                              currentWindowEligibleTransactions.length === 0 &&
+                              eligibleCheckpointSegments.length === 0 && (
                                 <EmptyState
                                   icon={
                                     <Receipt className="h-6 w-6 text-muted-foreground" />
@@ -2647,34 +2911,145 @@ function GroupExpensesPage() {
                                 />
                               )}
                             {!isLoadingEligible &&
-                              eligibleTransactions.length > 0 && (
+                              currentWindowEligibleTransactions.length > 0 && (
                                 <div className="space-y-3">
-                                  {eligibleTransactions.map(transaction => {
-                                    return (
-                                      <SelectableTransactionRow
-                                        key={transaction.id}
-                                        title={transaction.name}
-                                        subtitle={formatBrazilDate(
-                                          new Date(transaction.dateTime),
-                                          "dd 'de' MMM, HH:mm"
-                                        )}
-                                        amountLabel={formatCurrency(
-                                          transaction.amount ?? 0
-                                        )}
-                                        isSelected={selectedIds.has(
-                                          transaction.id
-                                        )}
-                                        controlType="checkbox"
-                                        onToggle={() =>
-                                          toggleSelection(transaction.id)
-                                        }
-                                      />
-                                    );
-                                  })}
+                                  {currentWindowEligibleTransactions.map(
+                                    transaction => {
+                                      return (
+                                        <SelectableTransactionRow
+                                          key={transaction.id}
+                                          title={transaction.name}
+                                          subtitle={formatBrazilDate(
+                                            new Date(transaction.dateTime),
+                                            "dd 'de' MMM, HH:mm"
+                                          )}
+                                          amountLabel={formatCurrency(
+                                            transaction.amount ?? 0
+                                          )}
+                                          isSelected={selectedIds.has(
+                                            transaction.id
+                                          )}
+                                          controlType="checkbox"
+                                          onToggle={() =>
+                                            toggleSelection(transaction.id)
+                                          }
+                                        />
+                                      );
+                                    }
+                                  )}
                                 </div>
+                              )}
+                            {!isLoadingEligible &&
+                              visibleEligibleCheckpointSegments.map(
+                                (segment, index) => {
+                                  const checkpointDate = new Date(
+                                    segment.checkpointAt
+                                  );
+                                  const expanded =
+                                    expandedEligibleCheckpointIds.has(
+                                      segment.checkpointAt
+                                    );
+                                  const isRevealing =
+                                    revealingEligibleCheckpointIds.has(
+                                      segment.checkpointAt
+                                    );
+
+                                  return (
+                                    <div
+                                      key={`eligible-checkpoint-${segment.checkpointAt}`}
+                                      className="pt-2"
+                                    >
+                                      <div className="flex items-center gap-2 py-6">
+                                        <div className="h-px flex-1 bg-border" />
+                                        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                                          {`CONTAS ACERTADAS • ${formatBrazilDate(
+                                            checkpointDate,
+                                            "dd MMM"
+                                          ).toUpperCase()}`}
+                                        </p>
+                                        <div className="h-px flex-1 bg-border" />
+                                      </div>
+                                      {!expanded ? (
+                                        <div className="pt-2">
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            className="w-full text-primary"
+                                            onClick={() =>
+                                              handleExpandEligibleCheckpoint(
+                                                segment.checkpointAt,
+                                                index
+                                              )
+                                            }
+                                          >
+                                            Mostrar todos os itens
+                                          </Button>
+                                        </div>
+                                      ) : (
+                                        <div className="grid gap-3 pt-2">
+                                          {isRevealing ? (
+                                            <div className="flex justify-center py-2">
+                                              <Spinner
+                                                className="h-8 w-8"
+                                                aria-label="Carregando histórico"
+                                              />
+                                            </div>
+                                          ) : (
+                                            <>
+                                              {segment.items.map(transaction => (
+                                                <SelectableTransactionRow
+                                                  key={transaction.id}
+                                                  title={transaction.name}
+                                                  subtitle={formatBrazilDate(
+                                                    new Date(
+                                                      transaction.dateTime
+                                                    ),
+                                                    "dd 'de' MMM, HH:mm"
+                                                  )}
+                                                  amountLabel={formatCurrency(
+                                                    transaction.amount ?? 0
+                                                  )}
+                                                  isSelected={selectedIds.has(
+                                                    transaction.id
+                                                  )}
+                                                  controlType="checkbox"
+                                                  onToggle={() =>
+                                                    toggleSelection(
+                                                      transaction.id
+                                                    )
+                                                  }
+                                                />
+                                              ))}
+                                              {segment.items.length === 0 ? (
+                                                <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
+                                                  Nenhum item neste checkpoint
+                                                </div>
+                                              ) : null}
+                                            </>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                }
                               )}
                           </motion.div>
                         </AnimatePresence>
+                      </>
+                    ) : drawerStep === "confirm-history" ? (
+                      <>
+                        <DrawerHeader className="px-0 pt-10 pb-6 text-center">
+                          <DrawerTitle className="text-center">
+                            Desfazer acerto de contas
+                          </DrawerTitle>
+                        </DrawerHeader>
+                        <div className="space-y-3 pb-8 text-center text-sm text-muted-foreground">
+                          <p>
+                            Você selecionou um item anterior a um ponto de
+                            contas acertadas. Por causa disso, os pontos
+                            afetados serão desfeitos. Deseja continuar?
+                          </p>
+                        </div>
                       </>
                     ) : (
                       <>

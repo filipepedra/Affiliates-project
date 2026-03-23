@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { createHash } from "crypto";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -11,6 +12,10 @@ function getPairKey(firstUserId: string, secondUserId: string) {
   return firstUserId < secondUserId
     ? `${firstUserId}|${secondUserId}`
     : `${secondUserId}|${firstUserId}`;
+}
+
+function hashGroupId(groupId: string) {
+  return createHash("sha256").update(groupId).digest("hex").slice(0, 16);
 }
 
 function hasAnyOutstandingBalance(
@@ -193,4 +198,44 @@ export async function maybeCreateSplitBalanceCheckpoint({
   }
 
   return createCheckpointWithinTransaction(db);
+}
+
+export async function rollbackSplitBalanceCheckpointsAfter({
+  db,
+  groupId,
+  transactionTimestamp,
+  skipAdvisoryLock = false,
+}: {
+  db: DbClient;
+  groupId: string;
+  transactionTimestamp: Date;
+  skipAdvisoryLock?: boolean;
+}): Promise<{
+  removedCheckpointsCount: number;
+  reopenedBalanceWindow: boolean;
+  groupIdHash: string;
+}> {
+  const rollbackWithinTransaction = async (tx: DbClient) => {
+    const removed = await tx.splitBalanceCheckpoint.deleteMany({
+      where: {
+        groupId,
+        createdAt: { gt: transactionTimestamp },
+      },
+    });
+
+    return {
+      removedCheckpointsCount: removed.count,
+      reopenedBalanceWindow: removed.count > 0,
+      groupIdHash: hashGroupId(groupId),
+    };
+  };
+
+  if (!skipAdvisoryLock && "$transaction" in db) {
+    return db.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
+      return rollbackWithinTransaction(tx);
+    });
+  }
+
+  return rollbackWithinTransaction(db);
 }
