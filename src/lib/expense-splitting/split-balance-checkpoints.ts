@@ -116,24 +116,26 @@ export async function maybeCreateSplitBalanceCheckpoint({
   db,
   groupId,
   skipAdvisoryLock = false,
+  activeWindowCreatedAfter,
 }: {
   db: DbClient;
   groupId: string;
   skipAdvisoryLock?: boolean;
+  activeWindowCreatedAfter?: Date | null;
 }): Promise<{ created: boolean; createdAt?: Date }> {
   const createCheckpointWithinTransaction = async (
     tx: DbClient
   ): Promise<{ created: boolean; createdAt?: Date }> => {
-    const { activeWindowCreatedAfter } = await getSplitBalanceWindow(
-      tx,
-      groupId
-    );
+    const resolvedActiveWindowCreatedAfter =
+      activeWindowCreatedAfter === undefined
+        ? (await getSplitBalanceWindow(tx, groupId)).activeWindowCreatedAfter
+        : activeWindowCreatedAfter;
 
     const windowWhere = {
       groupId,
       voidedAt: null,
-      ...(activeWindowCreatedAfter
-        ? { createdAt: { gt: activeWindowCreatedAfter } }
+      ...(resolvedActiveWindowCreatedAfter
+        ? { createdAt: { gt: resolvedActiveWindowCreatedAfter } }
         : {}),
     };
 
@@ -158,8 +160,8 @@ export async function maybeCreateSplitBalanceCheckpoint({
     const windowSettlements = await tx.splitSettlement.findMany({
       where: {
         groupId,
-        ...(activeWindowCreatedAfter
-          ? { createdAt: { gt: activeWindowCreatedAfter } }
+        ...(resolvedActiveWindowCreatedAfter
+          ? { createdAt: { gt: resolvedActiveWindowCreatedAfter } }
           : {}),
       },
       select: {

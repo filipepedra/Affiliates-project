@@ -81,8 +81,7 @@ export function findInternalGroupTransferMatches({
         "[expense-splitting][internal-transfer] Ambiguous member match for CPF",
         {
           transactionId: transaction.id,
-          candidateUserIds: candidates.map(candidate => candidate.userId),
-          currentUserId,
+          candidateCount: candidates.length,
         }
       );
       return;

@@ -57,9 +57,10 @@ Additional group-aware rules:
   - PIX-only (based on structured fields only: `transactionType`/`paymentType`)
   - candidate window: last 90 days (capped, regardless of checkpoint existence)
   - still capped at 500 most recent DEBITO transactions (pre-filter)
-  - `partieCnpjCpf` is normalized (formatting stripped) and must match exactly one ACTIVE member CPF in the group
+  - `partieCnpjCpf` is normalized (formatting stripped) and must match exactly one ACTIVE member CPF in the group; non-CPF values (for example CNPJ/malformed) are dropped
   - ambiguous matches (same CPF for 2+ members) are dropped (not eligible)
   - excludes transactions already registered in `SplitSettlement`
+  - excludes transactions linked to non-voided split items (`TransactionSplit.voidedAt = null`); voided split items can become eligible again
 - **Add-item DEBITO eligibility** (`+ Adicionar item`)
   - reuses the same internal group transfer matcher
   - candidate window: last 90 days (capped, regardless of checkpoint existence)
@@ -220,13 +221,17 @@ Additional group-aware rules:
   - PIX detection relies on structured fields only (`transactionType`/`paymentType`), not `transactionName`.
   - Candidate window: last 90 days (capped, regardless of checkpoint existence).
   - Still capped at 500 most recent DEBITO transactions (pre-filter).
-  - `partieCnpjCpf` matching is performed on normalized CPFs (formatting stripped). Ambiguous matches are dropped.
+  - `partieCnpjCpf` matching is performed on normalized CPFs (formatting stripped). Non-11-digit values are dropped and ambiguous matches are dropped.
   - Excludes already-registered settlements and transactions already used by non-voided split items.
   - Excludes PIX whose matched recipient no longer has an outstanding balance in the active checkpoint window.
 
 - `POST /api/split-settlements`
   - Body: `{ "groupId": "...", "unifiedTransactionId": "..." }`
   - Server derives payer/recipient, validates eligibility, and persists `SplitSettlement`.
+  - Response now includes privacy-safe identity helpers:
+    - `direction`: `OUTGOING | INCOMING | UNKNOWN` from the authenticated user's perspective.
+    - `counterpartyName`: the other party display name from the same perspective.
+  - `payerUserId` / `recipientUserId` remain in the payload for backward compatibility, but are deprecated for UI consumption.
   - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(hashtext(groupId))`) so eligibility reads, duplicate checks, rollback, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
   - If the selected transaction is historical (at or before latest checkpoint), backend deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp before recalculating active-window balances.
   - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
@@ -234,6 +239,7 @@ Additional group-aware rules:
   - When the PIX amount exceeds the current-window debt, the full transaction amount is persisted and the excess flips the active-window balance direction instead of being discarded.
   - This behavior applies only to new settlements created after the rule change; previously persisted settlements remain as recorded.
   - Uniqueness is enforced on `SplitSettlement.unifiedTransactionId`, so one financial transaction can back at most one settlement.
+  - If a provided `unifiedTransactionId` does not belong to the authenticated user, API returns `404` (`TRANSACTION_NOT_FOUND`) to avoid resource enumeration.
   - After a successful settlement create, the server re-evaluates whether the active window is fully settled and creates a split-balance checkpoint when appropriate.
 
 ### Group Feed Timeline

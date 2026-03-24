@@ -90,8 +90,7 @@ describe("findInternalGroupTransferMatches", () => {
       "[expense-splitting][internal-transfer] Ambiguous member match for CPF",
       expect.objectContaining({
         transactionId: "tx-ambiguous",
-        candidateUserIds: ["recipient-1", "recipient-2"],
-        currentUserId: "payer-1",
+        candidateCount: 2,
       })
     );
 

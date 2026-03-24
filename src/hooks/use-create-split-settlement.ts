@@ -11,7 +11,7 @@ export function useCreateSplitSettlement() {
         queryKey: ["group-split-settlements", payload.groupId],
       });
       queryClient.invalidateQueries({
-        queryKey: ["transaction-splits-infinite", payload.groupId],
+        queryKey: ["transaction-splits-infinite"],
       });
       queryClient.invalidateQueries({
         queryKey: ["transaction-splits-balances", payload.groupId],
@@ -26,7 +26,10 @@ export function useCreateSplitSettlement() {
         queryKey: ["eligible-unified-transactions"],
       });
       queryClient.invalidateQueries({
-        queryKey: ["group-eligible-add-item-expense-transactions", payload.groupId],
+        queryKey: [
+          "group-eligible-add-item-expense-transactions",
+          payload.groupId,
+        ],
       });
       queryClient.invalidateQueries({
         queryKey: ["unified-transactions", "DEBITO"],

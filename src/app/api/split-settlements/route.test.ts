@@ -735,6 +735,7 @@ describeIfDb("split settlements route", () => {
 
     expect(response.status).toBe(403);
     expect(payload.success).toBe(false);
+    expect(payload.code).toBe("FORBIDDEN");
   });
 
   it("rejects settlement creation for a transaction owned by another user", async () => {
@@ -754,6 +755,65 @@ describeIfDb("split settlements route", () => {
 
     expect(response.status).toBe(404);
     expect(payload.success).toBe(false);
+  });
+
+  it("accepts PIX via paymentType when transactionType is null", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+
+    const paymentTypePixTx = await prisma.unifiedTransactions.create({
+      data: {
+        ...baseTxData({
+          transactionName: "PIX via paymentType",
+          transactionType: "OUTROS",
+          partieCnpjCpf: seed.memberCpf,
+        }),
+        transactionType: null,
+        paymentType: "PIX",
+      },
+    });
+
+    try {
+      const eligibleRequest = new NextRequest(
+        `http://localhost/api/split-settlements?groupId=${seed.groupId}&view=eligible`
+      );
+      const eligibleResponse = await GET(eligibleRequest);
+      if (!eligibleResponse) throw new Error("No response from GET");
+      const eligiblePayload = await eligibleResponse.json();
+
+      expect(eligibleResponse.status).toBe(200);
+      expect(eligiblePayload.success).toBe(true);
+      expect(
+        eligiblePayload.data.some(
+          (item: { id: string }) => item.id === paymentTypePixTx.id
+        )
+      ).toBe(true);
+
+      const createRequest = new NextRequest(
+        "http://localhost/api/split-settlements",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId: seed.groupId,
+            unifiedTransactionId: paymentTypePixTx.id,
+          }),
+        }
+      );
+      const createResponse = await POST(createRequest);
+      if (!createResponse) throw new Error("No response from POST");
+      const createPayload = await createResponse.json();
+
+      expect(createResponse.status).toBe(201);
+      expect(createPayload.success).toBe(true);
+      expect(createPayload.data.unifiedTransactionId).toBe(paymentTypePixTx.id);
+    } finally {
+      await prisma.splitSettlement.deleteMany({
+        where: { unifiedTransactionId: paymentTypePixTx.id },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: paymentTypePixTx.id },
+      });
+    }
   });
 
   it("rejects duplicate settlement creation for same transaction", async () => {
@@ -852,6 +912,8 @@ describeIfDb("split settlements route", () => {
     expect(payload.data.amount).toBe(80);
     expect(payload.data.amountCents).toBe(8000);
     expect(payload.data.ignoredAmountCents).toBe(0);
+    expect(payload.data.direction).toBe("OUTGOING");
+    expect(payload.data.counterpartyName).toBe("Ana");
 
     const persistedSettlement = await prisma.splitSettlement.findUnique({
       where: { unifiedTransactionId: seed.eligiblePixTxId },
@@ -947,14 +1009,17 @@ describeIfDb("split settlements route", () => {
     });
 
     try {
-      const request = new NextRequest("http://localhost/api/split-settlements", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          groupId: seed.groupId,
-          unifiedTransactionId: historicalTx.id,
-        }),
-      });
+      const request = new NextRequest(
+        "http://localhost/api/split-settlements",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId: seed.groupId,
+            unifiedTransactionId: historicalTx.id,
+          }),
+        }
+      );
       const response = await POST(request);
       if (!response) throw new Error("No response from POST");
       const payload = await response.json();
@@ -967,7 +1032,9 @@ describeIfDb("split settlements route", () => {
         orderBy: { createdAt: "asc" },
       });
 
-      expect(checkpoints.map(item => item.id)).toEqual([remainingCheckpoint.id]);
+      expect(checkpoints.map(item => item.id)).toEqual([
+        remainingCheckpoint.id,
+      ]);
       expect(checkpoints.find(item => item.id === removedCheckpointA.id)).toBe(
         undefined
       );

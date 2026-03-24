@@ -14,6 +14,7 @@ import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 import { normalizeGroupMemberCpf } from "@/lib/expense-splitting/group-member-cpf";
 import { findInternalGroupTransferMatches } from "@/lib/expense-splitting/internal-group-transfer";
 import { serializeSplitSettlement } from "@/lib/serializers/split-settlement";
+import { toCents } from "@/lib/transaction-splits";
 import { createSplitSettlementSchema } from "@/lib/validations/split-settlements";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,29 @@ const SETTLEMENT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const SETTLEMENT_RATE_LIMIT_MAX = 8;
 const ELIGIBLE_SETTLEMENT_CANDIDATE_LIMIT = 500;
 const DEFAULT_CANDIDATE_WINDOW_DAYS = 90;
+
+class SettlementResponseError extends Error {
+  status: number;
+  payload: {
+    success: false;
+    error: string;
+    code?: string;
+  };
+
+  constructor(
+    status: number,
+    payload: {
+      success: false;
+      error: string;
+      code?: string;
+    }
+  ) {
+    super(payload.error);
+    this.name = "SettlementResponseError";
+    this.status = status;
+    this.payload = payload;
+  }
+}
 
 function hashGroupId(groupId: string) {
   return createHash("sha256").update(groupId).digest("hex").slice(0, 16);
@@ -39,11 +63,6 @@ function isPixTransaction(transaction: {
     .toUpperCase();
 
   return joined.includes("PIX");
-}
-
-function toCents(amount: number) {
-  // Apply epsilon after scaling; adding it before multiplication is ineffective.
-  return Math.round(amount * 100 + Number.EPSILON);
 }
 
 async function assertActiveMembership(groupId: string, userId: string) {
@@ -255,13 +274,14 @@ async function getAmountsOwedByRecipientInActiveWindow({
   );
 }
 
-async function getCandidateWindowStart() {
+function getCandidateWindowStart() {
   const fallback = new Date();
   fallback.setDate(fallback.getDate() - DEFAULT_CANDIDATE_WINDOW_DAYS);
   return fallback;
 }
 
 function serializeSettlements(
+  currentUserId: string,
   settlements: Array<
     Prisma.SplitSettlementGetPayload<{
       include: {
@@ -282,6 +302,7 @@ function serializeSettlements(
   return settlements.map(settlement =>
     serializeSplitSettlement({
       settlement,
+      currentUserId,
       payerName: settlement.payer.name,
       recipientName: settlement.recipient.name,
       transactionName: settlement.unifiedTransaction.transactionName,
@@ -398,7 +419,7 @@ export async function GET(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        data: serializeSettlements(settlements),
+        data: serializeSettlements(user.id, settlements),
       });
     } catch (error) {
       Sentry.captureException(error, {
@@ -431,7 +452,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const candidateWindowStart = await getCandidateWindowStart();
+    const candidateWindowStart = getCandidateWindowStart();
 
     const candidateTransactions = await prisma.unifiedTransactions.findMany({
       where: {
@@ -589,37 +610,21 @@ export async function POST(request: NextRequest) {
         const shouldRollbackLatestCheckpoints =
           Boolean(splitBalanceWindow.latestCheckpointAt) &&
           transaction?.transactionDateTime !== undefined &&
-          transaction.transactionDateTime <= splitBalanceWindow.latestCheckpointAt!;
+          transaction.transactionDateTime <=
+            splitBalanceWindow.latestCheckpointAt!;
 
-        let rollbackResult:
-          | {
-              removedCheckpointsCount: number;
-              reopenedBalanceWindow: boolean;
-              groupIdHash: string;
-            }
-          | null = null;
+        let rollbackResult: {
+          removedCheckpointsCount: number;
+          reopenedBalanceWindow: boolean;
+          groupIdHash: string;
+        } | null = null;
 
         if (!membershipState.hasActiveMembership) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: "Sem permissão",
-              code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
-            },
-            { status: 403 }
-          );
-        }
-
-        if (recentSettlementCount >= SETTLEMENT_RATE_LIMIT_MAX) {
-          return NextResponse.json(
-            {
-              success: false,
-              error:
-                "Limite de pagamentos registrados atingido. Tente novamente em alguns minutos",
-              code: EXPENSE_SPLIT_ERROR_CODES.rateLimit,
-            },
-            { status: 429 }
-          );
+          throw new SettlementResponseError(403, {
+            success: false,
+            error: "Sem permissão",
+            code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
+          });
         }
 
         if (!transaction) {
@@ -631,22 +636,19 @@ export async function POST(request: NextRequest) {
               createdByUserId: user.id,
             }
           );
-          return NextResponse.json(
-            {
-              success: false,
-              error: "Transação não encontrada",
-              code: EXPENSE_SPLIT_ERROR_CODES.transactionNotFound,
-            },
-            { status: 404 }
-          );
+          throw new SettlementResponseError(404, {
+            success: false,
+            error: "Transação não encontrada",
+            code: EXPENSE_SPLIT_ERROR_CODES.transactionNotFound,
+          });
         }
 
-        if (shouldRollbackLatestCheckpoints) {
-          rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
-            db: tx,
-            groupId,
-            transactionTimestamp: transaction.transactionDateTime,
-            skipAdvisoryLock: true,
+        if (recentSettlementCount >= SETTLEMENT_RATE_LIMIT_MAX) {
+          throw new SettlementResponseError(429, {
+            success: false,
+            error:
+              "Limite de pagamentos registrados atingido. Tente novamente em alguns minutos",
+            code: EXPENSE_SPLIT_ERROR_CODES.rateLimit,
           });
         }
 
@@ -656,14 +658,11 @@ export async function POST(request: NextRequest) {
             unifiedTransactionId,
             createdByUserId: user.id,
           });
-          return NextResponse.json(
-            {
-              success: false,
-              error: "Pagamento já registrado",
-              code: EXPENSE_SPLIT_ERROR_CODES.settlementExists,
-            },
-            { status: 409 }
-          );
+          throw new SettlementResponseError(409, {
+            success: false,
+            error: "Pagamento já registrado",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementExists,
+          });
         }
 
         if (transaction.transactionSplits.length > 0) {
@@ -675,14 +674,11 @@ export async function POST(request: NextRequest) {
               createdByUserId: user.id,
             }
           );
-          return NextResponse.json(
-            {
-              success: false,
-              error: "Essa transação já foi usada em um item do grupo",
-              code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-            },
-            { status: 409 }
-          );
+          throw new SettlementResponseError(409, {
+            success: false,
+            error: "Essa transação já foi usada em um item do grupo",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
         }
 
         if (
@@ -697,15 +693,11 @@ export async function POST(request: NextRequest) {
               createdByUserId: user.id,
             }
           );
-          return NextResponse.json(
-            {
-              success: false,
-              error:
-                "Somente PIX de saída são válidos para registrar pagamento",
-              code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-            },
-            { status: 400 }
-          );
+          throw new SettlementResponseError(400, {
+            success: false,
+            error: "Somente PIX de saída são válidos para registrar pagamento",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
         }
 
         const matches = findInternalGroupTransferMatches({
@@ -730,14 +722,11 @@ export async function POST(request: NextRequest) {
               createdByUserId: user.id,
             }
           );
-          return NextResponse.json(
-            {
-              success: false,
-              error: "A transação não é elegível para pagamento registrado",
-              code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-            },
-            { status: 400 }
-          );
+          throw new SettlementResponseError(400, {
+            success: false,
+            error: "A transação não é elegível para pagamento registrado",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
         }
 
         const amount = transaction.brazilianAmount ?? transaction.amount;
@@ -748,6 +737,8 @@ export async function POST(request: NextRequest) {
             groupId,
             currentUserId: user.id,
             recipientUserId: recipient.userId,
+            activeWindowCreatedAfter:
+              splitBalanceWindow.activeWindowCreatedAfter,
           });
 
         if (amountOwedToRecipientCents <= 0) {
@@ -760,14 +751,26 @@ export async function POST(request: NextRequest) {
               recipientUserId: recipient.userId,
             }
           );
-          return NextResponse.json(
-            {
-              success: false,
-              error: "Não há saldo pendente nesta janela para esse pagamento",
-              code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-            },
-            { status: 400 }
-          );
+          throw new SettlementResponseError(400, {
+            success: false,
+            error: "Não há saldo pendente nesta janela para esse pagamento",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
+        }
+
+        if (shouldRollbackLatestCheckpoints) {
+          try {
+            rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
+              db: tx,
+              groupId,
+              transactionTimestamp: transaction.transactionDateTime,
+              skipAdvisoryLock: true,
+            });
+          } catch (error) {
+            const message =
+              error instanceof Error ? error.message : "unknown rollback error";
+            throw new Error(`splitBalanceCheckpointRollback:${message}`);
+          }
         }
 
         const createdSettlement = await tx.splitSettlement.create({
@@ -793,11 +796,19 @@ export async function POST(request: NextRequest) {
           },
         });
 
-        await maybeCreateSplitBalanceCheckpoint({
-          db: tx,
-          groupId,
-          skipAdvisoryLock: true,
-        });
+        try {
+          await maybeCreateSplitBalanceCheckpoint({
+            db: tx,
+            groupId,
+            skipAdvisoryLock: true,
+            activeWindowCreatedAfter:
+              splitBalanceWindow.activeWindowCreatedAfter,
+          });
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : "unknown checkpoint error";
+          throw new Error(`splitBalanceCheckpointAfterCreate:${message}`);
+        }
 
         if (rollbackResult) {
           console.info("[split-settlements] checkpoint rollback applied", {
@@ -814,15 +825,12 @@ export async function POST(request: NextRequest) {
       { timeout: 15000 }
     );
 
-    if (created instanceof NextResponse) {
-      return created;
-    }
-
     return NextResponse.json(
       {
         success: true,
         data: serializeSplitSettlement({
           settlement: created,
+          currentUserId: user.id,
           payerName: created.payer.name,
           recipientName: created.recipient.name,
           transactionName: created.unifiedTransaction.transactionName,
@@ -835,6 +843,10 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof SettlementResponseError) {
+      return NextResponse.json(error.payload, { status: error.status });
+    }
+
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
@@ -859,11 +871,11 @@ export async function POST(request: NextRequest) {
 
     const isCheckpointError =
       error instanceof Error &&
-      error.message.includes("splitBalanceCheckpoint");
+      error.message.includes("splitBalanceCheckpointAfterCreate");
 
     const isRollbackError =
       error instanceof Error &&
-      error.message.toLowerCase().includes("splitbalancecheckpoint");
+      error.message.includes("splitBalanceCheckpointRollback");
 
     if (isRollbackError) {
       Sentry.captureException(error, {
@@ -882,7 +894,7 @@ export async function POST(request: NextRequest) {
         },
         extra: {
           unifiedTransactionId,
-          payerUserId: user.id,
+          hasUser: true,
           checkpointStep: isCheckpointError ? "after_create" : null,
         },
       });

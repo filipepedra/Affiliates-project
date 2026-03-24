@@ -559,7 +559,9 @@ model SplitSettlement {
   recipient            User                @relation("SplitSettlementRecipient", fields: [recipientUserId], references: [id])
 
   @@index([groupId])
+  @@index([groupId, createdAt(sort: Desc)])
   @@index([createdByUserId])
+  @@index([createdByUserId, groupId, createdAt(sort: Desc)])
   @@index([payerUserId])
   @@index([recipientUserId])
 }
