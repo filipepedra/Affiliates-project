@@ -206,3 +206,18 @@ PR2 alone is not enough to answer notification eligibility questions. Operationa
 The recurring scheduler may populate `User.phone` from Clerk before runtime when a valid Clerk phone exists, but runtime policy still decides the final send eligibility.
 
 This separation is intentional: PR2 tracks what the notification system attempted, while PR3 tracks whether the user is contactable and opted in for WhatsApp.
+
+## Read Model Usage for Admin Monitoring
+
+`GET /api/admin/notifications/weekly-digest/trigger` is the current read-only monitoring surface for weekly digest operations.
+
+- Run rows are filtered in `NotificationRun` with `notificationType=weekly_digest`, optional `periodKey`, optional run statuses, and limit/offset pagination.
+- Delivery and outcome filters are evaluated via relational predicates on `NotificationDelivery` so the route layer does not carry Prisma query details.
+- The API returns each run together with related deliveries and a derived operational outcome for troubleshooting.
+
+Derived outcome precedence used by the read model:
+
+- `failed` when `NotificationRun.status=FAILED` or any related `NotificationDelivery.status=FAILED`
+- `sent` when any related delivery is `SENT`
+- `queued` when any related delivery is `QUEUED`
+- otherwise `blocked_or_skipped`

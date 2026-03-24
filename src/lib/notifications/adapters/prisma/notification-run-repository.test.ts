@@ -4,18 +4,28 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     notificationRun: {
       create: jest.fn(),
+      count: jest.fn(),
+      findMany: jest.fn(),
       findUniqueOrThrow: jest.fn(),
       update: jest.fn(),
     },
   },
 }));
 
-import { NotificationRunStatus } from "@prisma/client";
+import {
+  NotificationDeliveryStatus,
+  NotificationRunStatus,
+} from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { createPrismaNotificationRunRepository } from "./notification-run-repository";
+import {
+  createPrismaNotificationRunRepository,
+  listWeeklyDigestMonitoringRuns,
+} from "./notification-run-repository";
 
 const mockCreate = prisma.notificationRun.create as jest.Mock;
+const mockCount = prisma.notificationRun.count as jest.Mock;
+const mockFindMany = prisma.notificationRun.findMany as jest.Mock;
 const mockFindUniqueOrThrow = prisma.notificationRun
   .findUniqueOrThrow as jest.Mock;
 const mockUpdate = prisma.notificationRun.update as jest.Mock;
@@ -37,6 +47,31 @@ function buildNotificationRunRecord(overrides: Record<string, unknown> = {}) {
     finishedAt: null,
     createdAt: new Date("2026-03-01T12:00:00.000Z"),
     updatedAt: new Date("2026-03-01T12:05:00.000Z"),
+    ...overrides,
+  };
+}
+
+function buildNotificationDeliveryRecord(
+  overrides: Record<string, unknown> = {}
+) {
+  return {
+    id: "delivery-1",
+    notificationRunId: "run-1",
+    userId: "user-1",
+    channel: "WHATSAPP",
+    status: NotificationDeliveryStatus.QUEUED,
+    dedupeKey: "weekly_digest:whatsapp:user-1:2026-W09",
+    periodKey: "2026-W09",
+    destination: null,
+    attemptCount: 1,
+    providerMessageId: "provider-1",
+    error: null,
+    meta: {},
+    queuedAt: new Date("2026-03-01T12:01:00.000Z"),
+    sentAt: null,
+    failedAt: null,
+    createdAt: new Date("2026-03-01T12:00:30.000Z"),
+    updatedAt: new Date("2026-03-01T12:01:00.000Z"),
     ...overrides,
   };
 }
@@ -218,5 +253,120 @@ describe("createPrismaNotificationRunRepository", () => {
     ).rejects.toThrow("run not found");
 
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("listWeeklyDigestMonitoringRuns applies filters, pagination, and includes related deliveries", async () => {
+    mockCount.mockResolvedValue(1);
+    mockFindMany.mockResolvedValue([
+      {
+        ...buildNotificationRunRecord({
+          status: NotificationRunStatus.COMPLETED,
+          periodKey: "2026-02-16",
+        }),
+        notificationDeliveries: [buildNotificationDeliveryRecord()],
+      },
+    ]);
+
+    const result = await listWeeklyDigestMonitoringRuns({
+      periodKey: "2026-02-16",
+      runStatuses: [NotificationRunStatus.COMPLETED],
+      deliveryStatuses: [NotificationDeliveryStatus.QUEUED],
+      outcomes: ["queued"],
+      limit: 20,
+      offset: 10,
+    });
+
+    expect(mockCount).toHaveBeenCalledWith({
+      where: {
+        notificationType: "weekly_digest",
+        periodKey: "2026-02-16",
+        status: {
+          in: [NotificationRunStatus.COMPLETED],
+        },
+        AND: [
+          {
+            notificationDeliveries: {
+              some: {
+                status: {
+                  in: [NotificationDeliveryStatus.QUEUED],
+                },
+              },
+            },
+          },
+          {
+            OR: [
+              {
+                AND: [
+                  {
+                    AND: [
+                      {
+                        status: {
+                          not: NotificationRunStatus.FAILED,
+                        },
+                      },
+                      {
+                        notificationDeliveries: {
+                          none: {
+                            status: NotificationDeliveryStatus.FAILED,
+                          },
+                        },
+                      },
+                    ],
+                  },
+                  {
+                    notificationDeliveries: {
+                      none: {
+                        status: NotificationDeliveryStatus.SENT,
+                      },
+                    },
+                  },
+                  {
+                    notificationDeliveries: {
+                      some: {
+                        status: NotificationDeliveryStatus.QUEUED,
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(mockFindMany).toHaveBeenCalledWith({
+      where: expect.any(Object),
+      orderBy: {
+        createdAt: "desc",
+      },
+      skip: 10,
+      take: 20,
+      include: {
+        notificationDeliveries: {
+          orderBy: {
+            createdAt: "desc",
+          },
+        },
+      },
+    });
+    expect(result).toEqual({
+      count: 1,
+      runs: [
+        {
+          run: expect.objectContaining({
+            id: "run-1",
+            status: "COMPLETED",
+            periodKey: "2026-02-16",
+          }),
+          deliveries: [
+            expect.objectContaining({
+              id: "delivery-1",
+              status: "QUEUED",
+              notificationRunId: "run-1",
+            }),
+          ],
+        },
+      ],
+    });
   });
 });

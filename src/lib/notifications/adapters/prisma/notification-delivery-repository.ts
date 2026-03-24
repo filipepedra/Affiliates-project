@@ -1,5 +1,7 @@
 import {
+  NotificationRunStatus,
   NotificationDeliveryStatus,
+  type Prisma,
   type NotificationDelivery,
 } from "@prisma/client";
 
@@ -20,7 +22,144 @@ type NotificationDeliveryRepositoryPrismaClient = Pick<
   "notificationDelivery"
 >;
 
-function serializeNotificationDelivery(
+export type WeeklyDigestMonitoringOutcome =
+  | "blocked_or_skipped"
+  | "queued"
+  | "sent"
+  | "failed";
+
+function buildFailedOutcomeWhere(): Prisma.NotificationRunWhereInput {
+  return {
+    OR: [
+      {
+        status: NotificationRunStatus.FAILED,
+      },
+      {
+        notificationDeliveries: {
+          some: {
+            status: NotificationDeliveryStatus.FAILED,
+          },
+        },
+      },
+    ],
+  };
+}
+
+function buildNoFailedOutcomeWhere(): Prisma.NotificationRunWhereInput {
+  return {
+    AND: [
+      {
+        status: {
+          not: NotificationRunStatus.FAILED,
+        },
+      },
+      {
+        notificationDeliveries: {
+          none: {
+            status: NotificationDeliveryStatus.FAILED,
+          },
+        },
+      },
+    ],
+  };
+}
+
+function buildMonitoringOutcomeWhere(
+  outcome: WeeklyDigestMonitoringOutcome
+): Prisma.NotificationRunWhereInput {
+  switch (outcome) {
+    case "failed":
+      return buildFailedOutcomeWhere();
+    case "sent":
+      return {
+        AND: [
+          buildNoFailedOutcomeWhere(),
+          {
+            notificationDeliveries: {
+              some: {
+                status: NotificationDeliveryStatus.SENT,
+              },
+            },
+          },
+        ],
+      };
+    case "queued":
+      return {
+        AND: [
+          buildNoFailedOutcomeWhere(),
+          {
+            notificationDeliveries: {
+              none: {
+                status: NotificationDeliveryStatus.SENT,
+              },
+            },
+          },
+          {
+            notificationDeliveries: {
+              some: {
+                status: NotificationDeliveryStatus.QUEUED,
+              },
+            },
+          },
+        ],
+      };
+    case "blocked_or_skipped":
+      return {
+        AND: [
+          buildNoFailedOutcomeWhere(),
+          {
+            notificationDeliveries: {
+              none: {
+                status: NotificationDeliveryStatus.SENT,
+              },
+            },
+          },
+          {
+            notificationDeliveries: {
+              none: {
+                status: NotificationDeliveryStatus.QUEUED,
+              },
+            },
+          },
+        ],
+      };
+  }
+}
+
+export function buildWeeklyDigestMonitoringRunDeliveryWhere(params: {
+  deliveryStatuses?: NotificationDeliveryStatus[];
+  outcomes?: WeeklyDigestMonitoringOutcome[];
+}): Prisma.NotificationRunWhereInput {
+  const conditions: Prisma.NotificationRunWhereInput[] = [];
+
+  if (params.deliveryStatuses && params.deliveryStatuses.length > 0) {
+    conditions.push({
+      notificationDeliveries: {
+        some: {
+          status: {
+            in: params.deliveryStatuses,
+          },
+        },
+      },
+    });
+  }
+
+  if (params.outcomes && params.outcomes.length > 0) {
+    conditions.push({
+      OR: params.outcomes.map(outcome => buildMonitoringOutcomeWhere(outcome)),
+    });
+  }
+
+  if (conditions.length === 0) {
+    return {};
+  }
+
+  return {
+    AND: conditions,
+  };
+}
+
+export function serializeNotificationDelivery(
   record: NotificationDelivery
 ): PersistedNotificationDelivery {
   return {

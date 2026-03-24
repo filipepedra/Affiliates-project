@@ -117,6 +117,9 @@ Server-side coarse-grained events:
 - `notifications_weekly_digest_manual_trigger_requested`
 - `notifications_weekly_digest_manual_trigger_completed`
 - `notifications_weekly_digest_manual_trigger_failed`
+- `notifications_weekly_digest_manual_monitoring_requested`
+- `notifications_weekly_digest_manual_monitoring_completed`
+- `notifications_weekly_digest_manual_monitoring_failed`
 - `notifications_weekly_digest_scheduler_started`
 - `notifications_weekly_digest_scheduler_completed`
 - `notifications_weekly_digest_scheduler_failed`
@@ -137,6 +140,12 @@ Safe properties:
 - `has_provider_message_id`
 - `failure_class`
 - `error_class`
+- `has_period_key_filter`
+- `has_run_status_filter`
+- `has_delivery_status_filter`
+- `has_outcome_filter`
+- `limit`
+- `result_count`
 
 Do not send:
 
@@ -165,6 +174,7 @@ npx inngest-cli@latest dev -u http://localhost:3000/api/inngest
 Endpoint:
 
 - `POST /api/admin/notifications/weekly-digest/trigger`
+- `GET /api/admin/notifications/weekly-digest/trigger`
 
 Minimum dry run example:
 
@@ -189,6 +199,41 @@ How to read outcomes:
 - `queued`: provider accepted the request and returned a provider id
 - `sent`: simulated non-production scheduler path or future direct-sent transports
 - `failed`: unexpected runtime or provider failure
+
+### Read-Only Monitoring Query (GET)
+
+The same route exposes an admin-only read model for operational troubleshooting.
+
+Query params:
+
+- `periodKey` (optional, exact match)
+- `runStatus` (optional list from `NotificationRunStatus`)
+- `deliveryStatus` (optional list from `NotificationDeliveryStatus`)
+- `outcome` (optional list from `blocked_or_skipped | queued | sent | failed`)
+- `limit` (optional, default `50`, min `1`, max `200`)
+- `offset` (optional, default `0`)
+
+Example requests:
+
+```bash
+GET /api/admin/notifications/weekly-digest/trigger?limit=20&offset=0
+GET /api/admin/notifications/weekly-digest/trigger?periodKey=2026-02-16&outcome=queued
+GET /api/admin/notifications/weekly-digest/trigger?runStatus=FAILED&deliveryStatus=FAILED
+```
+
+Response shape:
+
+- `success`
+- `data[]` with `run`, `deliveries[]`, and derived `outcome`
+- `count` (total rows matching filters)
+- `pagination` (`limit`, `offset`)
+
+Derived `outcome` precedence:
+
+- `failed` when `run.status=FAILED` or any delivery has `status=FAILED`
+- `sent` when any delivery has `status=SENT`
+- `queued` when any delivery has `status=QUEUED`
+- otherwise `blocked_or_skipped`
 
 ## Candidate and Composer Quality Gates
 
