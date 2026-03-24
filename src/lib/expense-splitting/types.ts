@@ -80,12 +80,8 @@ export type SerializedSplitSettlement = {
   id: string;
   groupId: string;
   unifiedTransactionId: string;
-  /** @deprecated prefer direction/counterpartyName in client flows */
-  payerUserId: string;
-  /** @deprecated prefer direction/counterpartyName in client flows */
-  recipientUserId: string;
-  direction?: "OUTGOING" | "INCOMING" | "UNKNOWN";
-  counterpartyName?: string;
+  direction: "OUTGOING" | "INCOMING" | "UNKNOWN";
+  counterpartyName: string;
   payerName: string;
   recipientName: string;
   transactionName: string;

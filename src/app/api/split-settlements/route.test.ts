@@ -3,6 +3,7 @@
 import { NextRequest } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import * as splitBalanceCheckpoints from "@/lib/expense-splitting/split-balance-checkpoints";
 import { GET, POST } from "./route";
 import { describeIfDb } from "@/test/db-test-helpers";
 
@@ -648,6 +649,23 @@ describeIfDb("split settlements route", () => {
     }
   });
 
+  it("rejects history range with historyStartAfter and no historyEndAt", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+
+    const request = new NextRequest(
+      `http://localhost/api/split-settlements?groupId=${seed.groupId}&view=history&historyStartAfter=${encodeURIComponent(
+        new Date("2026-03-01T00:00:00.000Z").toISOString()
+      )}`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload.success).toBe(false);
+    expect(payload.error).toContain("historyStartAfter");
+  });
+
   it("rejects view=active requests from non-members", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.outsiderClerkId });
 
@@ -929,6 +947,10 @@ describeIfDb("split settlements route", () => {
 
   it("rolls back every newer checkpoint when registering a historical settlement transaction", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+    const maybeCreateCheckpointSpy = jest.spyOn(
+      splitBalanceCheckpoints,
+      "maybeCreateSplitBalanceCheckpoint"
+    );
 
     const balancingDebtTx = await prisma.unifiedTransactions.create({
       data: {
@@ -1041,7 +1063,14 @@ describeIfDb("split settlements route", () => {
       expect(checkpoints.find(item => item.id === removedCheckpointB.id)).toBe(
         undefined
       );
+      expect(maybeCreateCheckpointSpy).toHaveBeenCalled();
+      const maybeCreatePayload =
+        maybeCreateCheckpointSpy.mock.calls.at(-1)?.[0] ?? null;
+      expect(maybeCreatePayload?.activeWindowCreatedAfter?.toISOString()).toBe(
+        remainingCheckpoint.createdAt.toISOString()
+      );
     } finally {
+      maybeCreateCheckpointSpy.mockRestore();
       await prisma.splitSettlement.deleteMany({
         where: { unifiedTransactionId: historicalTx.id },
       });

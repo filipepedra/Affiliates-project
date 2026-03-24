@@ -5,12 +5,6 @@ const splitSettlementSchema = z.object({
   id: z.string(),
   groupId: z.string(),
   unifiedTransactionId: z.string(),
-  // Deprecated: keep for backward compatibility while consumers migrate to
-  // direction/counterpartyName privacy-safe fields.
-  payerUserId: z.string(),
-  // Deprecated: keep for backward compatibility while consumers migrate to
-  // direction/counterpartyName privacy-safe fields.
-  recipientUserId: z.string(),
   direction: z.enum(["OUTGOING", "INCOMING", "UNKNOWN"]),
   counterpartyName: z.string(),
   payerName: z.string(),
@@ -56,8 +50,6 @@ export function serializeSplitSettlement(input: {
     id: input.settlement.id,
     groupId: input.settlement.groupId,
     unifiedTransactionId: input.settlement.unifiedTransactionId,
-    payerUserId: input.settlement.payerUserId,
-    recipientUserId: input.settlement.recipientUserId,
     direction,
     counterpartyName,
     payerName,

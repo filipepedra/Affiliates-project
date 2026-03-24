@@ -356,6 +356,16 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  if (view === "history" && historyStartAfter && !historyEndAt) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Parâmetros inválidos: historyStartAfter exige historyEndAt",
+      },
+      { status: 400 }
+    );
+  }
+
   if (view === "active" || view === "history") {
     const hasMembership = await assertActiveMembership(groupId, user.id);
     if (!hasMembership) {
@@ -618,6 +628,8 @@ export async function POST(request: NextRequest) {
           reopenedBalanceWindow: boolean;
           groupIdHash: string;
         } | null = null;
+        let activeWindowCreatedAfterForCheckpoint =
+          splitBalanceWindow.activeWindowCreatedAfter;
 
         if (!membershipState.hasActiveMembership) {
           throw new SettlementResponseError(403, {
@@ -766,6 +778,11 @@ export async function POST(request: NextRequest) {
               transactionTimestamp: transaction.transactionDateTime,
               skipAdvisoryLock: true,
             });
+            if (rollbackResult.reopenedBalanceWindow) {
+              activeWindowCreatedAfterForCheckpoint = (
+                await getSplitBalanceWindow(tx, groupId)
+              ).activeWindowCreatedAfter;
+            }
           } catch (error) {
             const message =
               error instanceof Error ? error.message : "unknown rollback error";
@@ -801,8 +818,7 @@ export async function POST(request: NextRequest) {
             db: tx,
             groupId,
             skipAdvisoryLock: true,
-            activeWindowCreatedAfter:
-              splitBalanceWindow.activeWindowCreatedAfter,
+            activeWindowCreatedAfter: activeWindowCreatedAfterForCheckpoint,
           });
         } catch (error) {
           const message =

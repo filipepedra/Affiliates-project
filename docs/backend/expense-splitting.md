@@ -231,7 +231,7 @@ Additional group-aware rules:
   - Response now includes privacy-safe identity helpers:
     - `direction`: `OUTGOING | INCOMING | UNKNOWN` from the authenticated user's perspective.
     - `counterpartyName`: the other party display name from the same perspective.
-  - `payerUserId` / `recipientUserId` remain in the payload for backward compatibility, but are deprecated for UI consumption.
+  - `payerUserId` / `recipientUserId` are no longer returned by this endpoint.
   - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(hashtext(groupId))`) so eligibility reads, duplicate checks, rollback, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
   - If the selected transaction is historical (at or before latest checkpoint), backend deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp before recalculating active-window balances.
   - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
@@ -241,6 +241,13 @@ Additional group-aware rules:
   - Uniqueness is enforced on `SplitSettlement.unifiedTransactionId`, so one financial transaction can back at most one settlement.
   - If a provided `unifiedTransactionId` does not belong to the authenticated user, API returns `404` (`TRANSACTION_NOT_FOUND`) to avoid resource enumeration.
   - After a successful settlement create, the server re-evaluates whether the active window is fully settled and creates a split-balance checkpoint when appropriate.
+  - Error contract (stable):
+    - `403` + `FORBIDDEN`: requester is not an active member of the group.
+    - `404` + `TRANSACTION_NOT_FOUND`: transaction does not exist for the authenticated user (includes "belongs to another user" to prevent resource enumeration).
+    - `409` + `SETTLEMENT_EXISTS`: transaction already registered as settlement.
+    - `409` + `INVALID_SETTLEMENT`: transaction already used by a non-voided split item.
+    - `400` + `INVALID_SETTLEMENT`: transaction is not eligible (for example non-PIX outbound, no member match, or no outstanding debt in active window).
+    - `429` + `RATE_LIMIT`: settlement create rate limit exceeded for the requester/group window.
 
 ### Group Feed Timeline
 
