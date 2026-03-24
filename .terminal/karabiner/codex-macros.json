@@ -146,7 +146,7 @@
       ]
     },
     {
-      "description": "CMUX — ⌘⇧↑/↓ → ⌘⇧[/]",
+      "description": "CMUX — ⌘↑/↓ → ⌘⇧[/]",
       "manipulators": [
         {
           "type": "basic",
@@ -161,7 +161,7 @@
           "from": {
             "key_code": "up_arrow",
             "modifiers": {
-              "mandatory": ["command", "shift"],
+              "mandatory": ["command"],
               "optional": ["any"]
             }
           },
@@ -185,7 +185,7 @@
           "from": {
             "key_code": "down_arrow",
             "modifiers": {
-              "mandatory": ["command", "shift"],
+              "mandatory": ["command"],
               "optional": ["any"]
             }
           },
