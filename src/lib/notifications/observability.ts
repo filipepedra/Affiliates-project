@@ -50,6 +50,12 @@ export const WEEKLY_DIGEST_ANALYTICS_EVENTS = {
   manualTriggerCompleted:
     "notifications_weekly_digest_manual_trigger_completed",
   manualTriggerFailed: "notifications_weekly_digest_manual_trigger_failed",
+  manualMonitoringRequested:
+    "notifications_weekly_digest_manual_monitoring_requested",
+  manualMonitoringCompleted:
+    "notifications_weekly_digest_manual_monitoring_completed",
+  manualMonitoringFailed:
+    "notifications_weekly_digest_manual_monitoring_failed",
   schedulerStarted: "notifications_weekly_digest_scheduler_started",
   schedulerCompleted: "notifications_weekly_digest_scheduler_completed",
   schedulerFailed: "notifications_weekly_digest_scheduler_failed",

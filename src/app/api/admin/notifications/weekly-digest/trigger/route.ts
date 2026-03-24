@@ -4,6 +4,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin/utils";
 import { captureServerAnalyticsEvent } from "@/lib/posthog";
+import { listWeeklyDigestMonitoringRuns } from "@/lib/notifications/adapters/prisma/notification-run-repository";
 import {
   runWeeklyDigestManualTrigger,
   type WeeklyDigestManualTriggerMode,
@@ -23,8 +24,14 @@ import {
   type WeeklySnapshotPeriod,
 } from "@/lib/notifications/weekly-snapshot";
 import { prisma } from "@/lib/prisma";
-import { serializeManualWeeklyDigestTriggerResponse } from "@/lib/serializers/notification-manual-trigger";
 import {
+  serializeManualWeeklyDigestMonitoringResponse,
+  serializeManualWeeklyDigestTriggerResponse,
+} from "@/lib/serializers/notification-manual-trigger";
+import {
+  buildManualWeeklyDigestMonitoringQueryInput,
+  manualWeeklyDigestMonitoringQuerySchema,
+  type ManualWeeklyDigestMonitoringQuery,
   manualWeeklyDigestTriggerRequestSchema,
   type ManualWeeklyDigestTriggerRequest,
 } from "@/lib/validations/notifications-admin-trigger";
@@ -149,6 +156,200 @@ function getPublicStatus(
   }
 
   return "blocked_or_skipped";
+}
+
+function buildMonitoringFilterSummary(
+  filters: ManualWeeklyDigestMonitoringQuery | null
+) {
+  return {
+    hasPeriodKey: Boolean(filters?.periodKey),
+    hasRunStatus: Boolean(filters?.runStatus && filters.runStatus.length > 0),
+    hasDeliveryStatus: Boolean(
+      filters?.deliveryStatus && filters.deliveryStatus.length > 0
+    ),
+    hasOutcome: Boolean(filters?.outcome && filters.outcome.length > 0),
+    runStatuses: filters?.runStatus ?? [],
+    deliveryStatuses: filters?.deliveryStatus ?? [],
+    outcomes: filters?.outcome ?? [],
+  };
+}
+
+function buildMonitoringAnalyticsProperties(params: {
+  filters: ManualWeeklyDigestMonitoringQuery | null;
+  resultCount?: number;
+  errorClass?: string;
+}) {
+  return {
+    has_period_key_filter: Boolean(params.filters?.periodKey),
+    has_run_status_filter: Boolean(
+      params.filters?.runStatus && params.filters.runStatus.length > 0
+    ),
+    has_delivery_status_filter: Boolean(
+      params.filters?.deliveryStatus && params.filters.deliveryStatus.length > 0
+    ),
+    has_outcome_filter: Boolean(
+      params.filters?.outcome && params.filters.outcome.length > 0
+    ),
+    limit: params.filters?.limit ?? null,
+    ...(params.resultCount !== undefined
+      ? {
+          result_count: params.resultCount,
+        }
+      : {}),
+    ...(params.errorClass
+      ? {
+          error_class: params.errorClass,
+        }
+      : {}),
+  };
+}
+
+export async function GET(request: Request) {
+  const adminResult = await requireAdmin();
+  if ("error" in adminResult) {
+    return adminResult.error;
+  }
+
+  const startedAtMs = Date.now();
+  const adminUserId = adminResult.admin.id;
+  let filters: ManualWeeklyDigestMonitoringQuery | null = null;
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const queryResult = manualWeeklyDigestMonitoringQuerySchema.safeParse(
+      buildManualWeeklyDigestMonitoringQueryInput(searchParams)
+    );
+
+    if (!queryResult.success) {
+      return buildErrorResponse(
+        400,
+        "INVALID_REQUEST",
+        queryResult.error.issues[0]?.message ?? "Invalid query parameters"
+      );
+    }
+
+    filters = queryResult.data;
+    const filterSummary = buildMonitoringFilterSummary(filters);
+
+    console.info("manual_weekly_digest_monitoring_requested", {
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+        trigger: "manual",
+        stage: WEEKLY_DIGEST_STAGE.manualTrigger,
+        periodKey: filters.periodKey ?? "all",
+        mode: "monitoring",
+      }),
+      adminRef: hashNotificationRef(adminUserId),
+      filters: filterSummary,
+      pagination: {
+        limit: filters.limit,
+        offset: filters.offset,
+      },
+    });
+    captureServerAnalyticsEvent({
+      event: WEEKLY_DIGEST_ANALYTICS_EVENTS.manualMonitoringRequested,
+      properties: buildMonitoringAnalyticsProperties({
+        filters,
+      }),
+    });
+
+    const listResult = await listWeeklyDigestMonitoringRuns({
+      periodKey: filters.periodKey,
+      runStatuses: filters.runStatus,
+      deliveryStatuses: filters.deliveryStatus,
+      outcomes: filters.outcome,
+      limit: filters.limit,
+      offset: filters.offset,
+    });
+
+    const response = serializeManualWeeklyDigestMonitoringResponse({
+      runs: listResult.runs,
+      count: listResult.count,
+      limit: filters.limit,
+      offset: filters.offset,
+    });
+
+    console.info("manual_weekly_digest_monitoring_completed", {
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+        trigger: "manual",
+        stage: WEEKLY_DIGEST_STAGE.manualTrigger,
+        periodKey: filters.periodKey ?? "all",
+        mode: "monitoring",
+        notificationRunId: response.data[0]?.run.id ?? null,
+        notificationDeliveryId: response.data[0]?.deliveries[0]?.id ?? null,
+      }),
+      adminRef: hashNotificationRef(adminUserId),
+      filters: filterSummary,
+      pagination: {
+        limit: filters.limit,
+        offset: filters.offset,
+      },
+      count: response.count,
+      resultCount: response.data.length,
+      durationMs: Date.now() - startedAtMs,
+    });
+    captureServerAnalyticsEvent({
+      event: WEEKLY_DIGEST_ANALYTICS_EVENTS.manualMonitoringCompleted,
+      properties: buildMonitoringAnalyticsProperties({
+        filters,
+        resultCount: response.data.length,
+      }),
+    });
+
+    return NextResponse.json(response);
+  } catch (error) {
+    const errorClass = getObservabilityErrorClass(error);
+    const filterSummary = buildMonitoringFilterSummary(filters);
+
+    console.error("manual_weekly_digest_monitoring_failed", {
+      ...buildWeeklyDigestLogContext({
+        component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+        trigger: "manual",
+        stage: WEEKLY_DIGEST_STAGE.manualTrigger,
+        periodKey: filters?.periodKey ?? "unknown",
+        mode: "monitoring",
+        outcome: "failed",
+        errorClass,
+      }),
+      adminRef: hashNotificationRef(adminUserId),
+      filters: filterSummary,
+      pagination: {
+        limit: filters?.limit ?? null,
+        offset: filters?.offset ?? null,
+      },
+      errorMessage: getErrorMessage(error),
+      durationMs: Date.now() - startedAtMs,
+    });
+    captureServerAnalyticsEvent({
+      event: WEEKLY_DIGEST_ANALYTICS_EVENTS.manualMonitoringFailed,
+      properties: buildMonitoringAnalyticsProperties({
+        filters,
+        errorClass,
+      }),
+    });
+
+    Sentry.captureException(error, {
+      tags: {
+        ...buildWeeklyDigestSentryTags({
+          component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+          stage: WEEKLY_DIGEST_STAGE.manualTrigger,
+        }),
+        trigger_source: "manual",
+      },
+      extra: {
+        filterSummary,
+        limit: filters?.limit ?? null,
+        offset: filters?.offset ?? null,
+      },
+    });
+
+    return buildErrorResponse(
+      500,
+      "MANUAL_MONITORING_RUNTIME_ERROR",
+      "Internal server error"
+    );
+  }
 }
 
 export async function POST(request: Request) {

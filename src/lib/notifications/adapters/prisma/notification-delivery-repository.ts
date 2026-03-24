@@ -1,9 +1,14 @@
 import {
   NotificationDeliveryStatus,
+  type Prisma,
   type NotificationDelivery,
 } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import {
+  buildWeeklyDigestMonitoringOutcomeWhere,
+  type WeeklyDigestMonitoringOutcome,
+} from "@/lib/notifications/monitoring/weekly-digest-monitoring-outcome";
 import type {
   NotificationDeliveryRepositoryPort,
   PersistedNotificationDelivery,
@@ -20,7 +25,42 @@ type NotificationDeliveryRepositoryPrismaClient = Pick<
   "notificationDelivery"
 >;
 
-function serializeNotificationDelivery(
+export function buildWeeklyDigestMonitoringRunDeliveryWhere(params: {
+  deliveryStatuses?: NotificationDeliveryStatus[];
+  outcomes?: WeeklyDigestMonitoringOutcome[];
+}): Prisma.NotificationRunWhereInput {
+  const conditions: Prisma.NotificationRunWhereInput[] = [];
+
+  if (params.deliveryStatuses && params.deliveryStatuses.length > 0) {
+    conditions.push({
+      notificationDeliveries: {
+        some: {
+          status: {
+            in: params.deliveryStatuses,
+          },
+        },
+      },
+    });
+  }
+
+  if (params.outcomes && params.outcomes.length > 0) {
+    conditions.push({
+      OR: params.outcomes.map(outcome =>
+        buildWeeklyDigestMonitoringOutcomeWhere(outcome)
+      ),
+    });
+  }
+
+  if (conditions.length === 0) {
+    return {};
+  }
+
+  return {
+    AND: conditions,
+  };
+}
+
+export function serializeNotificationDelivery(
   record: NotificationDelivery
 ): PersistedNotificationDelivery {
   return {

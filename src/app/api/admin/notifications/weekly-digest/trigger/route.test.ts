@@ -7,8 +7,12 @@ import type { NotificationsEngineRunResult } from "@/lib/notifications";
 import { requireAdmin } from "@/lib/admin/utils";
 import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import { prisma } from "@/lib/prisma";
+import {
+  listWeeklyDigestMonitoringRuns,
+  type NotificationRunWithDeliveriesForMonitoring,
+} from "@/lib/notifications/adapters/prisma/notification-run-repository";
 import { runWeeklyDigestManualTrigger } from "@/lib/notifications/control-plane/weekly-digest-manual-trigger";
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 jest.mock("@/lib/admin/utils", () => ({
   requireAdmin: jest.fn(),
@@ -36,6 +40,13 @@ jest.mock("@sentry/nextjs", () => ({
 jest.mock("@/lib/posthog", () => ({
   captureServerAnalyticsEvent: jest.fn(),
 }));
+
+jest.mock(
+  "@/lib/notifications/adapters/prisma/notification-run-repository",
+  () => ({
+    listWeeklyDigestMonitoringRuns: jest.fn(),
+  })
+);
 
 jest.mock("crypto", () => {
   const actual = jest.requireActual("crypto");
@@ -208,6 +219,67 @@ function buildRequest(body: unknown): Request {
   );
 }
 
+function buildGetRequest(query = ""): Request {
+  const suffix = query.length > 0 ? `?${query}` : "";
+  return new Request(
+    `http://localhost/api/admin/notifications/weekly-digest/trigger${suffix}`,
+    {
+      method: "GET",
+    }
+  );
+}
+
+function buildMonitoringRun(
+  overrides: Partial<NotificationRunWithDeliveriesForMonitoring> = {}
+): NotificationRunWithDeliveriesForMonitoring {
+  const baseRun: NotificationRunWithDeliveriesForMonitoring = {
+    run: {
+      id: "run-monitor-1",
+      userId: "user-target",
+      status: "COMPLETED",
+      triggerSource: "manual",
+      notificationType: "weekly_digest",
+      periodKey: "2026-02-16",
+      dedupeKey: "notif:user-target:weekly_digest:2026-02-16",
+      meta: {},
+      error: null,
+      startedAt: "2026-02-22T03:00:00.000Z",
+      finishedAt: "2026-02-22T03:00:01.000Z",
+      createdAt: "2026-02-22T03:00:00.000Z",
+      updatedAt: "2026-02-22T03:00:01.000Z",
+    },
+    deliveries: [
+      {
+        id: "delivery-monitor-1",
+        notificationRunId: "run-monitor-1",
+        userId: "user-target",
+        channel: "WHATSAPP",
+        status: "QUEUED",
+        dedupeKey: "weekly_digest:whatsapp:user-target:2026-02-16",
+        periodKey: "2026-02-16",
+        destination: null,
+        attemptCount: 1,
+        providerMessageId: "provider-1",
+        error: null,
+        meta: {},
+        queuedAt: "2026-02-22T03:00:01.000Z",
+        sentAt: null,
+        failedAt: null,
+        createdAt: "2026-02-22T03:00:00.000Z",
+        updatedAt: "2026-02-22T03:00:01.000Z",
+      },
+    ],
+  };
+
+  return {
+    run: {
+      ...baseRun.run,
+      ...overrides.run,
+    },
+    deliveries: overrides.deliveries ?? baseRun.deliveries,
+  };
+}
+
 function assertResponse(response: Response | undefined): Response {
   if (!response) {
     throw new Error("Expected route handler response");
@@ -215,6 +287,224 @@ function assertResponse(response: Response | undefined): Response {
 
   return response;
 }
+
+describe("GET /api/admin/notifications/weekly-digest/trigger", () => {
+  const mockRequireAdmin = requireAdmin as jest.MockedFunction<
+    typeof requireAdmin
+  >;
+  const mockListWeeklyDigestMonitoringRuns =
+    listWeeklyDigestMonitoringRuns as jest.MockedFunction<
+      typeof listWeeklyDigestMonitoringRuns
+    >;
+  const mockCaptureException = Sentry.captureException as jest.MockedFunction<
+    typeof Sentry.captureException
+  >;
+  const mockCaptureServerAnalyticsEvent =
+    captureServerAnalyticsEvent as jest.MockedFunction<
+      typeof captureServerAnalyticsEvent
+    >;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRequireAdmin.mockResolvedValue({
+      admin: {
+        id: "admin-1",
+      },
+    });
+    mockListWeeklyDigestMonitoringRuns.mockResolvedValue({
+      count: 1,
+      runs: [buildMonitoringRun()],
+    });
+  });
+
+  it("returns 401 for unauthenticated users", async () => {
+    mockRequireAdmin.mockResolvedValue({
+      error: new NextResponse("Nao autorizado", { status: 401 }),
+    });
+
+    const response = assertResponse(await GET(buildGetRequest()));
+
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 403 for non-admin users", async () => {
+    mockRequireAdmin.mockResolvedValue({
+      error: new NextResponse("Forbidden", { status: 403 }),
+    });
+
+    const response = assertResponse(await GET(buildGetRequest()));
+
+    expect(response.status).toBe(403);
+  });
+
+  it("returns 400 for invalid query params with stable error envelope", async () => {
+    const response = assertResponse(await GET(buildGetRequest("limit=999")));
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: {
+        code: "INVALID_REQUEST",
+        message: "limit must be an integer between 1 and 200",
+      },
+    });
+    expect(mockCaptureException).not.toHaveBeenCalled();
+  });
+
+  it("applies filters and pagination, returning runs with related deliveries and pagination metadata", async () => {
+    mockListWeeklyDigestMonitoringRuns.mockResolvedValue({
+      count: 2,
+      runs: [
+        buildMonitoringRun(),
+        buildMonitoringRun({
+          run: {
+            id: "run-monitor-2",
+            userId: "user-target",
+            status: "FAILED",
+            triggerSource: "manual",
+            notificationType: "weekly_digest",
+            periodKey: "2026-02-16",
+            dedupeKey: "notif:user-target:weekly_digest:2026-02-16:2",
+            meta: {},
+            error: "runtime failed",
+            startedAt: "2026-02-22T03:10:00.000Z",
+            finishedAt: "2026-02-22T03:10:01.000Z",
+            createdAt: "2026-02-22T03:10:00.000Z",
+            updatedAt: "2026-02-22T03:10:01.000Z",
+          },
+          deliveries: [
+            {
+              id: "delivery-monitor-2",
+              notificationRunId: "run-monitor-2",
+              userId: "user-target",
+              channel: "WHATSAPP",
+              status: "FAILED",
+              dedupeKey: "weekly_digest:whatsapp:user-target:2026-02-16:2",
+              periodKey: "2026-02-16",
+              destination: null,
+              attemptCount: 1,
+              providerMessageId: null,
+              error: "provider failed",
+              meta: {},
+              queuedAt: null,
+              sentAt: null,
+              failedAt: "2026-02-22T03:10:01.000Z",
+              createdAt: "2026-02-22T03:10:00.000Z",
+              updatedAt: "2026-02-22T03:10:01.000Z",
+            },
+          ],
+        }),
+      ],
+    });
+
+    const response = assertResponse(
+      await GET(
+        buildGetRequest(
+          "periodKey=2026-02-16&runStatus=FAILED&deliveryStatus=FAILED&outcome=failed&limit=20&offset=0"
+        )
+      )
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockListWeeklyDigestMonitoringRuns).toHaveBeenCalledWith({
+      periodKey: "2026-02-16",
+      runStatuses: ["FAILED"],
+      deliveryStatuses: ["FAILED"],
+      outcomes: ["failed"],
+      limit: 20,
+      offset: 0,
+    });
+    expect(payload).toEqual({
+      success: true,
+      count: 2,
+      pagination: {
+        limit: 20,
+        offset: 0,
+      },
+      data: [
+        expect.objectContaining({
+          run: expect.objectContaining({
+            id: "run-monitor-1",
+            status: "COMPLETED",
+          }),
+          deliveries: [
+            expect.objectContaining({
+              id: "delivery-monitor-1",
+              status: "QUEUED",
+            }),
+          ],
+          outcome: "queued",
+        }),
+        expect.objectContaining({
+          run: expect.objectContaining({
+            id: "run-monitor-2",
+            status: "FAILED",
+          }),
+          deliveries: [
+            expect.objectContaining({
+              id: "delivery-monitor-2",
+              status: "FAILED",
+            }),
+          ],
+          outcome: "failed",
+        }),
+      ],
+    });
+    expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
+      event: "notifications_weekly_digest_manual_monitoring_requested",
+      properties: expect.objectContaining({
+        has_period_key_filter: true,
+        has_run_status_filter: true,
+        has_delivery_status_filter: true,
+        has_outcome_filter: true,
+        limit: 20,
+      }),
+    });
+    expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
+      event: "notifications_weekly_digest_manual_monitoring_completed",
+      properties: expect.objectContaining({
+        has_period_key_filter: true,
+        has_run_status_filter: true,
+        has_delivery_status_filter: true,
+        has_outcome_filter: true,
+        limit: 20,
+        result_count: 2,
+      }),
+    });
+  });
+
+  it("returns 500 and reports unexpected monitoring failures", async () => {
+    mockListWeeklyDigestMonitoringRuns.mockRejectedValue(
+      new Error("query failed")
+    );
+
+    const response = assertResponse(await GET(buildGetRequest("limit=20")));
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toEqual({
+      success: false,
+      error: {
+        code: "MANUAL_MONITORING_RUNTIME_ERROR",
+        message: "Internal server error",
+      },
+    });
+    expect(mockCaptureException).toHaveBeenCalledTimes(1);
+    expect(mockCaptureServerAnalyticsEvent).toHaveBeenCalledWith({
+      event: "notifications_weekly_digest_manual_monitoring_failed",
+      properties: expect.objectContaining({
+        has_period_key_filter: false,
+        has_run_status_filter: false,
+        has_delivery_status_filter: false,
+        has_outcome_filter: false,
+        limit: 20,
+        error_class: "Error",
+      }),
+    });
+  });
+});
 
 describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
   const mockRequireAdmin = requireAdmin as jest.MockedFunction<

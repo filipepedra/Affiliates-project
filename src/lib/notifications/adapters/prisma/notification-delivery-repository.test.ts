@@ -13,10 +13,14 @@ jest.mock("@/lib/prisma", () => ({
 import {
   NotificationChannel,
   NotificationDeliveryStatus,
+  NotificationRunStatus,
 } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { createPrismaNotificationDeliveryRepository } from "./notification-delivery-repository";
+import {
+  buildWeeklyDigestMonitoringRunDeliveryWhere,
+  createPrismaNotificationDeliveryRepository,
+} from "./notification-delivery-repository";
 
 const mockCreate = prisma.notificationDelivery.create as jest.Mock;
 const mockFindUniqueOrThrow = prisma.notificationDelivery
@@ -331,5 +335,208 @@ describe("createPrismaNotificationDeliveryRepository", () => {
     ).rejects.toThrow("delivery not found");
 
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("buildWeeklyDigestMonitoringRunDeliveryWhere returns empty filter when no delivery filter is provided", () => {
+    expect(buildWeeklyDigestMonitoringRunDeliveryWhere({})).toEqual({});
+  });
+
+  it("buildWeeklyDigestMonitoringRunDeliveryWhere builds deterministic failed outcome filter", () => {
+    expect(
+      buildWeeklyDigestMonitoringRunDeliveryWhere({
+        outcomes: ["failed"],
+      })
+    ).toEqual({
+      AND: [
+        {
+          OR: [
+            {
+              OR: [
+                {
+                  status: NotificationRunStatus.FAILED,
+                },
+                {
+                  notificationDeliveries: {
+                    some: {
+                      status: NotificationDeliveryStatus.FAILED,
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("buildWeeklyDigestMonitoringRunDeliveryWhere combines deliveryStatus with queued outcome precedence", () => {
+    expect(
+      buildWeeklyDigestMonitoringRunDeliveryWhere({
+        deliveryStatuses: [NotificationDeliveryStatus.QUEUED],
+        outcomes: ["queued"],
+      })
+    ).toEqual({
+      AND: [
+        {
+          notificationDeliveries: {
+            some: {
+              status: {
+                in: [NotificationDeliveryStatus.QUEUED],
+              },
+            },
+          },
+        },
+        {
+          OR: [
+            {
+              AND: [
+                {
+                  NOT: {
+                    OR: [
+                      {
+                        status: NotificationRunStatus.FAILED,
+                      },
+                      {
+                        notificationDeliveries: {
+                          some: {
+                            status: NotificationDeliveryStatus.FAILED,
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+                {
+                  NOT: {
+                    notificationDeliveries: {
+                      some: {
+                        status: NotificationDeliveryStatus.SENT,
+                      },
+                    },
+                  },
+                },
+                {
+                  notificationDeliveries: {
+                    some: {
+                      status: NotificationDeliveryStatus.QUEUED,
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("buildWeeklyDigestMonitoringRunDeliveryWhere builds blocked_or_skipped outcome filter", () => {
+    expect(
+      buildWeeklyDigestMonitoringRunDeliveryWhere({
+        outcomes: ["blocked_or_skipped"],
+      })
+    ).toEqual({
+      AND: [
+        {
+          OR: [
+            {
+              AND: [
+                {
+                  NOT: {
+                    OR: [
+                      {
+                        status: NotificationRunStatus.FAILED,
+                      },
+                      {
+                        notificationDeliveries: {
+                          some: {
+                            status: NotificationDeliveryStatus.FAILED,
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+                {
+                  NOT: {
+                    notificationDeliveries: {
+                      some: {
+                        status: NotificationDeliveryStatus.SENT,
+                      },
+                    },
+                  },
+                },
+                {
+                  NOT: {
+                    notificationDeliveries: {
+                      some: {
+                        status: NotificationDeliveryStatus.QUEUED,
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("buildWeeklyDigestMonitoringRunDeliveryWhere composes multiple outcomes as distinct OR branches", () => {
+    const where = buildWeeklyDigestMonitoringRunDeliveryWhere({
+      outcomes: ["failed", "sent"],
+    });
+
+    expect(where).toEqual({
+      AND: [
+        {
+          OR: [
+            {
+              OR: [
+                {
+                  status: NotificationRunStatus.FAILED,
+                },
+                {
+                  notificationDeliveries: {
+                    some: {
+                      status: NotificationDeliveryStatus.FAILED,
+                    },
+                  },
+                },
+              ],
+            },
+            {
+              AND: [
+                {
+                  NOT: {
+                    OR: [
+                      {
+                        status: NotificationRunStatus.FAILED,
+                      },
+                      {
+                        notificationDeliveries: {
+                          some: {
+                            status: NotificationDeliveryStatus.FAILED,
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+                {
+                  notificationDeliveries: {
+                    some: {
+                      status: NotificationDeliveryStatus.SENT,
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
   });
 });

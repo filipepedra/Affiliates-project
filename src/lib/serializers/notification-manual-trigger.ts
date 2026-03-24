@@ -1,4 +1,12 @@
 import type { NotificationsEngineRunResult } from "@/lib/notifications";
+import {
+  deriveWeeklyDigestMonitoringOutcome,
+  type WeeklyDigestMonitoringOutcome,
+} from "@/lib/notifications/monitoring/weekly-digest-monitoring-outcome";
+import type {
+  PersistedNotificationDelivery,
+  PersistedNotificationRun,
+} from "@/lib/notifications/ports";
 
 export type ManualWeeklyDigestTriggerMode = "dry_run" | "live";
 
@@ -46,6 +54,47 @@ export type ManualWeeklyDigestTriggerResponse = {
   };
 };
 
+export type ManualWeeklyDigestMonitoringResponse = {
+  success: true;
+  data: Array<{
+    run: {
+      id: string;
+      userId: string;
+      status: PersistedNotificationRun["status"];
+      triggerSource: string;
+      notificationType: string;
+      periodKey: string;
+      startedAt: string | null;
+      finishedAt: string | null;
+      createdAt: string;
+      updatedAt: string;
+      error: string | null;
+    };
+    deliveries: Array<{
+      id: string;
+      notificationRunId: string;
+      userId: string;
+      channel: PersistedNotificationDelivery["channel"];
+      status: PersistedNotificationDelivery["status"];
+      periodKey: string;
+      attemptCount: number;
+      providerMessageId: string | null;
+      queuedAt: string | null;
+      sentAt: string | null;
+      failedAt: string | null;
+      createdAt: string;
+      updatedAt: string;
+      error: string | null;
+    }>;
+    outcome: WeeklyDigestMonitoringOutcome;
+  }>;
+  count: number;
+  pagination: {
+    limit: number;
+    offset: number;
+  };
+};
+
 type SerializeManualWeeklyDigestTriggerParams = {
   request: {
     userId: string;
@@ -55,6 +104,16 @@ type SerializeManualWeeklyDigestTriggerParams = {
     weekRef?: string;
   };
   runtime: NotificationsEngineRunResult;
+};
+
+type SerializeManualWeeklyDigestMonitoringParams = {
+  runs: Array<{
+    run: PersistedNotificationRun;
+    deliveries: PersistedNotificationDelivery[];
+  }>;
+  count: number;
+  limit: number;
+  offset: number;
 };
 
 function getPolicyAllowedValue(
@@ -80,6 +139,25 @@ function toPublicRunStatus(
     case "CANCELED":
       return "FAILED";
   }
+}
+
+function sanitizeMonitoringError(error: string | null): string | null {
+  if (!error) {
+    return null;
+  }
+
+  return error
+    .replace(/\\[nrt]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
+export function deriveManualWeeklyDigestMonitoringOutcome(params: {
+  runStatus: PersistedNotificationRun["status"];
+  deliveries: PersistedNotificationDelivery[];
+}): WeeklyDigestMonitoringOutcome {
+  return deriveWeeklyDigestMonitoringOutcome(params);
 }
 
 export function serializeManualWeeklyDigestTriggerResponse(
@@ -138,6 +216,54 @@ export function serializeManualWeeklyDigestTriggerResponse(
         )
       ),
       notificationKind: "weekly_digest",
+    },
+  };
+}
+
+export function serializeManualWeeklyDigestMonitoringResponse(
+  params: SerializeManualWeeklyDigestMonitoringParams
+): ManualWeeklyDigestMonitoringResponse {
+  return {
+    success: true,
+    data: params.runs.map(entry => ({
+      run: {
+        id: entry.run.id,
+        userId: entry.run.userId,
+        status: entry.run.status,
+        triggerSource: entry.run.triggerSource,
+        notificationType: entry.run.notificationType,
+        periodKey: entry.run.periodKey,
+        startedAt: entry.run.startedAt,
+        finishedAt: entry.run.finishedAt,
+        createdAt: entry.run.createdAt,
+        updatedAt: entry.run.updatedAt,
+        error: sanitizeMonitoringError(entry.run.error),
+      },
+      deliveries: entry.deliveries.map(delivery => ({
+        id: delivery.id,
+        notificationRunId: delivery.notificationRunId,
+        userId: delivery.userId,
+        channel: delivery.channel,
+        status: delivery.status,
+        periodKey: delivery.periodKey,
+        attemptCount: delivery.attemptCount,
+        providerMessageId: delivery.providerMessageId,
+        queuedAt: delivery.queuedAt,
+        sentAt: delivery.sentAt,
+        failedAt: delivery.failedAt,
+        createdAt: delivery.createdAt,
+        updatedAt: delivery.updatedAt,
+        error: sanitizeMonitoringError(delivery.error),
+      })),
+      outcome: deriveManualWeeklyDigestMonitoringOutcome({
+        runStatus: entry.run.status,
+        deliveries: entry.deliveries,
+      }),
+    })),
+    count: params.count,
+    pagination: {
+      limit: params.limit,
+      offset: params.offset,
     },
   };
 }
