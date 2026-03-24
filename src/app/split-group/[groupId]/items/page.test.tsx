@@ -692,9 +692,9 @@ describe("GroupExpensesPage drawer flow", () => {
 
     expect(screen.getByText("Compra recente")).toBeInTheDocument();
     expect(screen.queryByText("Compra histórica")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Mostrar todos os itens").length).toBeGreaterThan(
-      0
-    );
+    expect(
+      screen.getAllByText("Mostrar todos os itens").length
+    ).toBeGreaterThan(0);
 
     fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
     await waitFor(() =>
@@ -794,8 +794,12 @@ describe("GroupExpensesPage drawer flow", () => {
 
     fireEvent.click(screen.getByText("+ Adicionar item"));
 
-    expect(screen.queryByText("Compra checkpoint recente")).not.toBeInTheDocument();
-    expect(screen.queryByText("Compra checkpoint antigo")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Compra checkpoint recente")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Compra checkpoint antigo")
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
 
@@ -803,7 +807,9 @@ describe("GroupExpensesPage drawer flow", () => {
       expect(screen.getByText("Compra checkpoint recente")).toBeInTheDocument();
     });
 
-    expect(screen.queryByText("Compra checkpoint antigo")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Compra checkpoint antigo")
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
 
@@ -1654,9 +1660,9 @@ describe("GroupExpensesPage drawer flow", () => {
       expect(screen.getByText("PIX recente")).toBeInTheDocument()
     );
     expect(screen.queryByText("PIX histórico")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Mostrar todos os itens").length).toBeGreaterThan(
-      0
-    );
+    expect(
+      screen.getAllByText("Mostrar todos os itens").length
+    ).toBeGreaterThan(0);
 
     fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
     await waitFor(() =>
@@ -1667,9 +1673,7 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() =>
-      expect(
-        screen.getByText("Desfazer acerto de contas")
-      ).toBeInTheDocument()
+      expect(screen.getByText("Desfazer acerto de contas")).toBeInTheDocument()
     );
     expect(screen.getByText("Continuar")).toBeInTheDocument();
     expect(screen.getByText("Voltar")).toBeInTheDocument();
@@ -1752,7 +1756,9 @@ describe("GroupExpensesPage drawer flow", () => {
       expect(screen.getByText("PIX recente")).toBeInTheDocument()
     );
 
-    expect(screen.queryByText("PIX checkpoint recente")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("PIX checkpoint recente")
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("PIX checkpoint antigo")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);

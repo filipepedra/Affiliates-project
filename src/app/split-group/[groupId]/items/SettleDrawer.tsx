@@ -144,7 +144,6 @@ export function SettleDrawer({
   selectedSettlementTxId,
   setSelectedSettlementTxId,
   isCreatingSettlement,
-  latestRegisteredSettlement,
   successIcon,
   IdentityValueRowComponent,
   SelectableTransactionRowComponent,
@@ -180,7 +179,9 @@ export function SettleDrawer({
 
     const latestCheckpointDate = new Date(checkpoints[0].checkpointAt);
     const currentWindowTransactions = eligibleSettlementTransactions
-      .filter(transaction => new Date(transaction.dateTime) > latestCheckpointDate)
+      .filter(
+        transaction => new Date(transaction.dateTime) > latestCheckpointDate
+      )
       .sort(
         (left, right) =>
           new Date(right.dateTime).getTime() - new Date(left.dateTime).getTime()
@@ -208,7 +209,8 @@ export function SettleDrawer({
         })
         .sort(
           (left, right) =>
-            new Date(right.dateTime).getTime() - new Date(left.dateTime).getTime()
+            new Date(right.dateTime).getTime() -
+            new Date(left.dateTime).getTime()
         );
 
       return {

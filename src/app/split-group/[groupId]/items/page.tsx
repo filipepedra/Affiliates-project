@@ -39,7 +39,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
-import { BoxButton } from "@/components/box-button";
 import { Spinner } from "@/components/ui/spinner";
 import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
 import {
@@ -340,7 +339,7 @@ type CheckpointSegment<TItem> = CheckpointTimelineEntry & {
   items: TItem[];
 };
 
-function buildCheckpointSegments<TItem extends { dateTime: string }>(
+function buildCheckpointSegments<TItem extends { dateTime: string | Date }>(
   checkpoints: CheckpointTimelineEntry[],
   items: TItem[]
 ): {
@@ -671,9 +670,9 @@ function GroupExpensesPage() {
   const eligibleRevealTimeoutsRef = useRef<
     Record<string, ReturnType<typeof setTimeout>>
   >({});
-  const drawerCloseResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
+  const drawerCloseResetTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   const eligibleSettlementQuery = useEligibleSplitSettlementPix(
     groupId,
     settleDrawerOpen && settleStep === "register.list"
@@ -840,8 +839,7 @@ function GroupExpensesPage() {
     [checkpoints, eligibleTransactions]
   );
   const visibleEligibleCheckpointSegments = useMemo(
-    () =>
-      eligibleCheckpointSegments.slice(0, visibleEligibleCheckpointCount),
+    () => eligibleCheckpointSegments.slice(0, visibleEligibleCheckpointCount),
     [eligibleCheckpointSegments, visibleEligibleCheckpointCount]
   );
   const historicalEligibleTransactionIdSet = useMemo(
@@ -3023,30 +3021,32 @@ function GroupExpensesPage() {
                                             </div>
                                           ) : (
                                             <>
-                                              {segment.items.map(transaction => (
-                                                <SelectableTransactionRow
-                                                  key={transaction.id}
-                                                  title={transaction.name}
-                                                  subtitle={formatBrazilDate(
-                                                    new Date(
-                                                      transaction.dateTime
-                                                    ),
-                                                    "dd 'de' MMM, HH:mm"
-                                                  )}
-                                                  amountLabel={formatCurrency(
-                                                    transaction.amount ?? 0
-                                                  )}
-                                                  isSelected={selectedIds.has(
-                                                    transaction.id
-                                                  )}
-                                                  controlType="checkbox"
-                                                  onToggle={() =>
-                                                    toggleSelection(
+                                              {segment.items.map(
+                                                transaction => (
+                                                  <SelectableTransactionRow
+                                                    key={transaction.id}
+                                                    title={transaction.name}
+                                                    subtitle={formatBrazilDate(
+                                                      new Date(
+                                                        transaction.dateTime
+                                                      ),
+                                                      "dd 'de' MMM, HH:mm"
+                                                    )}
+                                                    amountLabel={formatCurrency(
+                                                      transaction.amount ?? 0
+                                                    )}
+                                                    isSelected={selectedIds.has(
                                                       transaction.id
-                                                    )
-                                                  }
-                                                />
-                                              ))}
+                                                    )}
+                                                    controlType="checkbox"
+                                                    onToggle={() =>
+                                                      toggleSelection(
+                                                        transaction.id
+                                                      )
+                                                    }
+                                                  />
+                                                )
+                                              )}
                                               {segment.items.length === 0 ? (
                                                 <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
                                                   Nenhum item neste checkpoint

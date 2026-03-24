@@ -786,15 +786,14 @@ export async function POST(request: Request) {
       const splitBalanceWindow = await getSplitBalanceWindow(tx, groupId);
       const shouldRollbackLatestCheckpoints =
         Boolean(splitBalanceWindow.latestCheckpointAt) &&
-        transaction.transactionDateTime <= splitBalanceWindow.latestCheckpointAt!;
+        transaction.transactionDateTime <=
+          splitBalanceWindow.latestCheckpointAt!;
 
-      let rollbackResult:
-        | {
-            removedCheckpointsCount: number;
-            reopenedBalanceWindow: boolean;
-            groupIdHash: string;
-          }
-        | null = null;
+      let rollbackResult: {
+        removedCheckpointsCount: number;
+        reopenedBalanceWindow: boolean;
+        groupIdHash: string;
+      } | null = null;
 
       if (shouldRollbackLatestCheckpoints) {
         rollbackResult = await rollbackSplitBalanceCheckpointsAfter({

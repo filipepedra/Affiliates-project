@@ -437,18 +437,21 @@ describeIfDb("POST /api/transaction-splits", () => {
     });
 
     try {
-      const request = new NextRequest("http://localhost/api/transaction-splits", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          unifiedTransactionId: historicalTx.id,
-          groupId: seedContext.groupId,
-          participants: [
-            { userId: seedContext.userId, shareBps: 5000 },
-            { userId: seedContext.participantUserId, shareBps: 5000 },
-          ],
-        }),
-      });
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: historicalTx.id,
+            groupId: seedContext.groupId,
+            participants: [
+              { userId: seedContext.userId, shareBps: 5000 },
+              { userId: seedContext.participantUserId, shareBps: 5000 },
+            ],
+          }),
+        }
+      );
 
       const response = await POST(request);
       if (!response) throw new Error("No response from POST");
@@ -461,7 +464,9 @@ describeIfDb("POST /api/transaction-splits", () => {
         where: { groupId: seedContext.groupId },
         orderBy: { createdAt: "asc" },
       });
-      expect(checkpoints.map(item => item.id)).toEqual([remainingCheckpoint.id]);
+      expect(checkpoints.map(item => item.id)).toEqual([
+        remainingCheckpoint.id,
+      ]);
       expect(checkpoints.find(item => item.id === removedCheckpointA.id)).toBe(
         undefined
       );

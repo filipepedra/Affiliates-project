@@ -55,7 +55,9 @@ describe("Toaster", () => {
     expect(screen.getByTestId("toast-icon-destructive")).toHaveClass(
       "text-red-600"
     );
-    expect(screen.getByTestId("toast-icon-default")).toHaveClass("text-zinc-500");
+    expect(screen.getByTestId("toast-icon-default")).toHaveClass(
+      "text-zinc-500"
+    );
   });
 
   it("uses compact single-line layout when description is missing", () => {
