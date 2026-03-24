@@ -458,6 +458,7 @@ model NotificationRun {
   @@index([userId, createdAt])
   @@index([status, updatedAt])
   @@index([userId, notificationType, periodKey])
+  @@index([notificationType, createdAt])
 }
 
 model NotificationDelivery {
@@ -483,6 +484,7 @@ model NotificationDelivery {
 
   @@unique([notificationRunId, channel])
   @@index([notificationRunId])
+  @@index([notificationRunId, status])
   @@index([userId])
   @@index([status])
   @@index([createdAt])

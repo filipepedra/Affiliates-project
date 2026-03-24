@@ -218,6 +218,6 @@ This separation is intentional: PR2 tracks what the notification system attempte
 Derived outcome precedence used by the read model:
 
 - `failed` when `NotificationRun.status=FAILED` or any related `NotificationDelivery.status=FAILED`
-- `sent` when any related delivery is `SENT`
-- `queued` when any related delivery is `QUEUED`
+- `sent` when no failure condition applies and any related delivery is `SENT`
+- `queued` when no failure or sent condition applies and any related delivery is `QUEUED`
 - otherwise `blocked_or_skipped`

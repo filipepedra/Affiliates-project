@@ -231,8 +231,8 @@ Response shape:
 Derived `outcome` precedence:
 
 - `failed` when `run.status=FAILED` or any delivery has `status=FAILED`
-- `sent` when any delivery has `status=SENT`
-- `queued` when any delivery has `status=QUEUED`
+- `sent` when no failure condition applies and any delivery has `status=SENT`
+- `queued` when no failure or sent condition applies and any delivery has `status=QUEUED`
 - otherwise `blocked_or_skipped`
 
 ## Candidate and Composer Quality Gates

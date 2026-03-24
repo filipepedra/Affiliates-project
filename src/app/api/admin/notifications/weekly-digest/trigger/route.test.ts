@@ -7,7 +7,10 @@ import type { NotificationsEngineRunResult } from "@/lib/notifications";
 import { requireAdmin } from "@/lib/admin/utils";
 import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import { prisma } from "@/lib/prisma";
-import { listWeeklyDigestMonitoringRuns } from "@/lib/notifications/adapters/prisma/notification-run-repository";
+import {
+  listWeeklyDigestMonitoringRuns,
+  type NotificationRunWithDeliveriesForMonitoring,
+} from "@/lib/notifications/adapters/prisma/notification-run-repository";
 import { runWeeklyDigestManualTrigger } from "@/lib/notifications/control-plane/weekly-digest-manual-trigger";
 import { GET, POST } from "./route";
 
@@ -226,8 +229,10 @@ function buildGetRequest(query = ""): Request {
   );
 }
 
-function buildMonitoringRun(overrides: Record<string, unknown> = {}) {
-  return {
+function buildMonitoringRun(
+  overrides: Partial<NotificationRunWithDeliveriesForMonitoring> = {}
+): NotificationRunWithDeliveriesForMonitoring {
+  const baseRun: NotificationRunWithDeliveriesForMonitoring = {
     run: {
       id: "run-monitor-1",
       userId: "user-target",
@@ -264,7 +269,14 @@ function buildMonitoringRun(overrides: Record<string, unknown> = {}) {
         updatedAt: "2026-02-22T03:00:01.000Z",
       },
     ],
-    ...overrides,
+  };
+
+  return {
+    run: {
+      ...baseRun.run,
+      ...overrides.run,
+    },
+    deliveries: overrides.deliveries ?? baseRun.deliveries,
   };
 }
 

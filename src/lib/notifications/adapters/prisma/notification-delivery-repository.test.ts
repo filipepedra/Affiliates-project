@@ -392,25 +392,27 @@ describe("createPrismaNotificationDeliveryRepository", () => {
             {
               AND: [
                 {
-                  AND: [
-                    {
-                      status: {
-                        not: NotificationRunStatus.FAILED,
+                  NOT: {
+                    OR: [
+                      {
+                        status: NotificationRunStatus.FAILED,
                       },
-                    },
-                    {
-                      notificationDeliveries: {
-                        none: {
-                          status: NotificationDeliveryStatus.FAILED,
+                      {
+                        notificationDeliveries: {
+                          some: {
+                            status: NotificationDeliveryStatus.FAILED,
+                          },
                         },
                       },
-                    },
-                  ],
+                    ],
+                  },
                 },
                 {
-                  notificationDeliveries: {
-                    none: {
-                      status: NotificationDeliveryStatus.SENT,
+                  NOT: {
+                    notificationDeliveries: {
+                      some: {
+                        status: NotificationDeliveryStatus.SENT,
+                      },
                     },
                   },
                 },
@@ -418,6 +420,115 @@ describe("createPrismaNotificationDeliveryRepository", () => {
                   notificationDeliveries: {
                     some: {
                       status: NotificationDeliveryStatus.QUEUED,
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("buildWeeklyDigestMonitoringRunDeliveryWhere builds blocked_or_skipped outcome filter", () => {
+    expect(
+      buildWeeklyDigestMonitoringRunDeliveryWhere({
+        outcomes: ["blocked_or_skipped"],
+      })
+    ).toEqual({
+      AND: [
+        {
+          OR: [
+            {
+              AND: [
+                {
+                  NOT: {
+                    OR: [
+                      {
+                        status: NotificationRunStatus.FAILED,
+                      },
+                      {
+                        notificationDeliveries: {
+                          some: {
+                            status: NotificationDeliveryStatus.FAILED,
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+                {
+                  NOT: {
+                    notificationDeliveries: {
+                      some: {
+                        status: NotificationDeliveryStatus.SENT,
+                      },
+                    },
+                  },
+                },
+                {
+                  NOT: {
+                    notificationDeliveries: {
+                      some: {
+                        status: NotificationDeliveryStatus.QUEUED,
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("buildWeeklyDigestMonitoringRunDeliveryWhere composes multiple outcomes as distinct OR branches", () => {
+    const where = buildWeeklyDigestMonitoringRunDeliveryWhere({
+      outcomes: ["failed", "sent"],
+    });
+
+    expect(where).toEqual({
+      AND: [
+        {
+          OR: [
+            {
+              OR: [
+                {
+                  status: NotificationRunStatus.FAILED,
+                },
+                {
+                  notificationDeliveries: {
+                    some: {
+                      status: NotificationDeliveryStatus.FAILED,
+                    },
+                  },
+                },
+              ],
+            },
+            {
+              AND: [
+                {
+                  NOT: {
+                    OR: [
+                      {
+                        status: NotificationRunStatus.FAILED,
+                      },
+                      {
+                        notificationDeliveries: {
+                          some: {
+                            status: NotificationDeliveryStatus.FAILED,
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+                {
+                  notificationDeliveries: {
+                    some: {
+                      status: NotificationDeliveryStatus.SENT,
                     },
                   },
                 },

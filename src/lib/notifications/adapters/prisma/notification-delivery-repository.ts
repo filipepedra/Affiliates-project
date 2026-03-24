@@ -1,11 +1,14 @@
 import {
-  NotificationRunStatus,
   NotificationDeliveryStatus,
   type Prisma,
   type NotificationDelivery,
 } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import {
+  buildWeeklyDigestMonitoringOutcomeWhere,
+  type WeeklyDigestMonitoringOutcome,
+} from "@/lib/notifications/monitoring/weekly-digest-monitoring-outcome";
 import type {
   NotificationDeliveryRepositoryPort,
   PersistedNotificationDelivery,
@@ -21,110 +24,6 @@ type NotificationDeliveryRepositoryPrismaClient = Pick<
   typeof prisma,
   "notificationDelivery"
 >;
-
-export type WeeklyDigestMonitoringOutcome =
-  | "blocked_or_skipped"
-  | "queued"
-  | "sent"
-  | "failed";
-
-function buildFailedOutcomeWhere(): Prisma.NotificationRunWhereInput {
-  return {
-    OR: [
-      {
-        status: NotificationRunStatus.FAILED,
-      },
-      {
-        notificationDeliveries: {
-          some: {
-            status: NotificationDeliveryStatus.FAILED,
-          },
-        },
-      },
-    ],
-  };
-}
-
-function buildNoFailedOutcomeWhere(): Prisma.NotificationRunWhereInput {
-  return {
-    AND: [
-      {
-        status: {
-          not: NotificationRunStatus.FAILED,
-        },
-      },
-      {
-        notificationDeliveries: {
-          none: {
-            status: NotificationDeliveryStatus.FAILED,
-          },
-        },
-      },
-    ],
-  };
-}
-
-function buildMonitoringOutcomeWhere(
-  outcome: WeeklyDigestMonitoringOutcome
-): Prisma.NotificationRunWhereInput {
-  switch (outcome) {
-    case "failed":
-      return buildFailedOutcomeWhere();
-    case "sent":
-      return {
-        AND: [
-          buildNoFailedOutcomeWhere(),
-          {
-            notificationDeliveries: {
-              some: {
-                status: NotificationDeliveryStatus.SENT,
-              },
-            },
-          },
-        ],
-      };
-    case "queued":
-      return {
-        AND: [
-          buildNoFailedOutcomeWhere(),
-          {
-            notificationDeliveries: {
-              none: {
-                status: NotificationDeliveryStatus.SENT,
-              },
-            },
-          },
-          {
-            notificationDeliveries: {
-              some: {
-                status: NotificationDeliveryStatus.QUEUED,
-              },
-            },
-          },
-        ],
-      };
-    case "blocked_or_skipped":
-      return {
-        AND: [
-          buildNoFailedOutcomeWhere(),
-          {
-            notificationDeliveries: {
-              none: {
-                status: NotificationDeliveryStatus.SENT,
-              },
-            },
-          },
-          {
-            notificationDeliveries: {
-              none: {
-                status: NotificationDeliveryStatus.QUEUED,
-              },
-            },
-          },
-        ],
-      };
-  }
-}
 
 export function buildWeeklyDigestMonitoringRunDeliveryWhere(params: {
   deliveryStatuses?: NotificationDeliveryStatus[];
@@ -146,7 +45,9 @@ export function buildWeeklyDigestMonitoringRunDeliveryWhere(params: {
 
   if (params.outcomes && params.outcomes.length > 0) {
     conditions.push({
-      OR: params.outcomes.map(outcome => buildMonitoringOutcomeWhere(outcome)),
+      OR: params.outcomes.map(outcome =>
+        buildWeeklyDigestMonitoringOutcomeWhere(outcome)
+      ),
     });
   }
 

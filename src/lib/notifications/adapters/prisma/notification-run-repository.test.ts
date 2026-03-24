@@ -298,25 +298,27 @@ describe("createPrismaNotificationRunRepository", () => {
               {
                 AND: [
                   {
-                    AND: [
-                      {
-                        status: {
-                          not: NotificationRunStatus.FAILED,
+                    NOT: {
+                      OR: [
+                        {
+                          status: NotificationRunStatus.FAILED,
                         },
-                      },
-                      {
-                        notificationDeliveries: {
-                          none: {
-                            status: NotificationDeliveryStatus.FAILED,
+                        {
+                          notificationDeliveries: {
+                            some: {
+                              status: NotificationDeliveryStatus.FAILED,
+                            },
                           },
                         },
-                      },
-                    ],
+                      ],
+                    },
                   },
                   {
-                    notificationDeliveries: {
-                      none: {
-                        status: NotificationDeliveryStatus.SENT,
+                    NOT: {
+                      notificationDeliveries: {
+                        some: {
+                          status: NotificationDeliveryStatus.SENT,
+                        },
                       },
                     },
                   },
@@ -346,6 +348,7 @@ describe("createPrismaNotificationRunRepository", () => {
           orderBy: {
             createdAt: "desc",
           },
+          take: 10,
         },
       },
     });

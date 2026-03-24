@@ -6,6 +6,7 @@ import {
 } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import type { WeeklyDigestMonitoringOutcome } from "@/lib/notifications/monitoring/weekly-digest-monitoring-outcome";
 import type {
   PersistedNotificationDelivery,
   NotificationRunRepositoryPort,
@@ -20,15 +21,9 @@ import {
 import {
   buildWeeklyDigestMonitoringRunDeliveryWhere,
   serializeNotificationDelivery,
-  type WeeklyDigestMonitoringOutcome,
 } from "./notification-delivery-repository";
 
 type NotificationRunRepositoryPrismaClient = Pick<
-  typeof prisma,
-  "notificationRun"
->;
-
-type NotificationRunMonitoringPrismaClient = Pick<
   typeof prisma,
   "notificationRun"
 >;
@@ -51,6 +46,8 @@ export type ListWeeklyDigestMonitoringRunsResult = {
   runs: NotificationRunWithDeliveriesForMonitoring[];
   count: number;
 };
+
+const MAX_MONITORING_DELIVERIES_PER_RUN = 10;
 
 function serializeNotificationRun(
   record: NotificationRun
@@ -87,7 +84,7 @@ function serializeRunWithDeliveries(
 
 export async function listWeeklyDigestMonitoringRuns(
   params: ListWeeklyDigestMonitoringRunsParams,
-  prismaClient: NotificationRunMonitoringPrismaClient = prisma
+  prismaClient: NotificationRunRepositoryPrismaClient = prisma
 ): Promise<ListWeeklyDigestMonitoringRunsResult> {
   const baseWhere = {
     notificationType: "weekly_digest",
@@ -131,6 +128,7 @@ export async function listWeeklyDigestMonitoringRuns(
           orderBy: {
             createdAt: "desc",
           },
+          take: MAX_MONITORING_DELIVERIES_PER_RUN,
         },
       },
     }),

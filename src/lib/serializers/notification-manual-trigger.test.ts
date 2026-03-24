@@ -102,6 +102,15 @@ describe("notification-manual-trigger serializer", () => {
     ).toBe("blocked_or_skipped");
   });
 
+  it("derives blocked_or_skipped when deliveries array is empty", () => {
+    expect(
+      deriveManualWeeklyDigestMonitoringOutcome({
+        runStatus: "COMPLETED",
+        deliveries: [],
+      })
+    ).toBe("blocked_or_skipped");
+  });
+
   it("serializes monitoring response with deterministic outcomes and pagination metadata", () => {
     const response = serializeManualWeeklyDigestMonitoringResponse({
       runs: [
@@ -165,5 +174,34 @@ describe("notification-manual-trigger serializer", () => {
         }),
       ],
     });
+  });
+
+  it("sanitizes run and delivery error fields in monitoring response", () => {
+    const response = serializeManualWeeklyDigestMonitoringResponse({
+      runs: [
+        {
+          run: buildRun({
+            error:
+              "  Runtime failed with detailed stack trace and extra spacing that should be normalized and trimmed for admin-safe response output.  ",
+          }),
+          deliveries: [
+            buildDelivery("FAILED", {
+              error:
+                "  Provider failed with internal details\\nthat should not leak with line breaks in raw form.  ",
+            }),
+          ],
+        },
+      ],
+      count: 1,
+      limit: 20,
+      offset: 0,
+    });
+
+    expect(response.data[0]?.run.error).toBe(
+      "Runtime failed with detailed stack trace and extra spacing that should be normalized and trimmed for admin-safe response output."
+    );
+    expect(response.data[0]?.deliveries[0]?.error).toBe(
+      "Provider failed with internal details that should not leak with line breaks in raw form."
+    );
   });
 });

@@ -1,4 +1,8 @@
 import type { NotificationsEngineRunResult } from "@/lib/notifications";
+import {
+  deriveWeeklyDigestMonitoringOutcome,
+  type WeeklyDigestMonitoringOutcome,
+} from "@/lib/notifications/monitoring/weekly-digest-monitoring-outcome";
 import type {
   PersistedNotificationDelivery,
   PersistedNotificationRun,
@@ -50,12 +54,6 @@ export type ManualWeeklyDigestTriggerResponse = {
   };
 };
 
-export type ManualWeeklyDigestMonitoringOutcome =
-  | "blocked_or_skipped"
-  | "queued"
-  | "sent"
-  | "failed";
-
 export type ManualWeeklyDigestMonitoringResponse = {
   success: true;
   data: Array<{
@@ -88,7 +86,7 @@ export type ManualWeeklyDigestMonitoringResponse = {
       updatedAt: string;
       error: string | null;
     }>;
-    outcome: ManualWeeklyDigestMonitoringOutcome;
+    outcome: WeeklyDigestMonitoringOutcome;
   }>;
   count: number;
   pagination: {
@@ -143,26 +141,23 @@ function toPublicRunStatus(
   }
 }
 
+function sanitizeMonitoringError(error: string | null): string | null {
+  if (!error) {
+    return null;
+  }
+
+  return error
+    .replace(/\\[nrt]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
 export function deriveManualWeeklyDigestMonitoringOutcome(params: {
   runStatus: PersistedNotificationRun["status"];
   deliveries: PersistedNotificationDelivery[];
-}): ManualWeeklyDigestMonitoringOutcome {
-  if (
-    params.runStatus === "FAILED" ||
-    params.deliveries.some(delivery => delivery.status === "FAILED")
-  ) {
-    return "failed";
-  }
-
-  if (params.deliveries.some(delivery => delivery.status === "SENT")) {
-    return "sent";
-  }
-
-  if (params.deliveries.some(delivery => delivery.status === "QUEUED")) {
-    return "queued";
-  }
-
-  return "blocked_or_skipped";
+}): WeeklyDigestMonitoringOutcome {
+  return deriveWeeklyDigestMonitoringOutcome(params);
 }
 
 export function serializeManualWeeklyDigestTriggerResponse(
@@ -242,7 +237,7 @@ export function serializeManualWeeklyDigestMonitoringResponse(
         finishedAt: entry.run.finishedAt,
         createdAt: entry.run.createdAt,
         updatedAt: entry.run.updatedAt,
-        error: entry.run.error,
+        error: sanitizeMonitoringError(entry.run.error),
       },
       deliveries: entry.deliveries.map(delivery => ({
         id: delivery.id,
@@ -258,7 +253,7 @@ export function serializeManualWeeklyDigestMonitoringResponse(
         failedAt: delivery.failedAt,
         createdAt: delivery.createdAt,
         updatedAt: delivery.updatedAt,
-        error: delivery.error,
+        error: sanitizeMonitoringError(delivery.error),
       })),
       outcome: deriveManualWeeklyDigestMonitoringOutcome({
         runStatus: entry.run.status,

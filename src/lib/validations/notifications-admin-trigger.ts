@@ -4,6 +4,7 @@ import {
 } from "@prisma/client";
 import { z } from "zod";
 import { formatInTimeZone } from "date-fns-tz";
+import { WEEKLY_DIGEST_MONITORING_OUTCOMES } from "@/lib/notifications/monitoring/weekly-digest-monitoring-outcome";
 import { getWeeklyPeriodFromWeekRef } from "@/lib/notifications/weekly-snapshot";
 
 const BRAZIL_TIME_ZONE = "America/Sao_Paulo" as const;
@@ -141,12 +142,9 @@ export type ManualWeeklyDigestTriggerRequest = z.infer<
   typeof manualWeeklyDigestTriggerRequestSchema
 >;
 
-export const manualWeeklyDigestMonitoringOutcomeSchema = z.enum([
-  "blocked_or_skipped",
-  "queued",
-  "sent",
-  "failed",
-]);
+export const manualWeeklyDigestMonitoringOutcomeSchema = z.enum(
+  WEEKLY_DIGEST_MONITORING_OUTCOMES
+);
 
 function parseListQueryParam(value: unknown): string[] | undefined {
   if (value === undefined || value === null) {

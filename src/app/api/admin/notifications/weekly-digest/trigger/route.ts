@@ -159,18 +159,18 @@ function getPublicStatus(
 }
 
 function buildMonitoringFilterSummary(
-  filters: ManualWeeklyDigestMonitoringQuery
+  filters: ManualWeeklyDigestMonitoringQuery | null
 ) {
   return {
-    hasPeriodKey: Boolean(filters.periodKey),
-    hasRunStatus: Boolean(filters.runStatus && filters.runStatus.length > 0),
+    hasPeriodKey: Boolean(filters?.periodKey),
+    hasRunStatus: Boolean(filters?.runStatus && filters.runStatus.length > 0),
     hasDeliveryStatus: Boolean(
-      filters.deliveryStatus && filters.deliveryStatus.length > 0
+      filters?.deliveryStatus && filters.deliveryStatus.length > 0
     ),
-    hasOutcome: Boolean(filters.outcome && filters.outcome.length > 0),
-    runStatuses: filters.runStatus ?? [],
-    deliveryStatuses: filters.deliveryStatus ?? [],
-    outcomes: filters.outcome ?? [],
+    hasOutcome: Boolean(filters?.outcome && filters.outcome.length > 0),
+    runStatuses: filters?.runStatus ?? [],
+    deliveryStatuses: filters?.deliveryStatus ?? [],
+    outcomes: filters?.outcome ?? [],
   };
 }
 
@@ -300,17 +300,7 @@ export async function GET(request: Request) {
     return NextResponse.json(response);
   } catch (error) {
     const errorClass = getObservabilityErrorClass(error);
-    const filterSummary = filters
-      ? buildMonitoringFilterSummary(filters)
-      : {
-          hasPeriodKey: false,
-          hasRunStatus: false,
-          hasDeliveryStatus: false,
-          hasOutcome: false,
-          runStatuses: [],
-          deliveryStatuses: [],
-          outcomes: [],
-        };
+    const filterSummary = buildMonitoringFilterSummary(filters);
 
     console.error("manual_weekly_digest_monitoring_failed", {
       ...buildWeeklyDigestLogContext({
