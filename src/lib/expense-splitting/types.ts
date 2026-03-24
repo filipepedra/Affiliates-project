@@ -54,3 +54,40 @@ export type TransactionSplit = {
     creditDebitType: string;
   };
 };
+
+export type SplitSettlement = {
+  id: string;
+  groupId: string;
+  unifiedTransactionId: string;
+  createdByUserId: string;
+  payerUserId: string;
+  recipientUserId: string;
+  amountCents: number;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+  payer: GroupMemberUser;
+  recipient: GroupMemberUser;
+  unifiedTransaction: {
+    id: string;
+    transactionName: string;
+    amount: number;
+    brazilianAmount: number | null;
+    transactionDateTime: string | Date;
+  };
+};
+
+export type SerializedSplitSettlement = {
+  id: string;
+  groupId: string;
+  unifiedTransactionId: string;
+  direction: "OUTGOING" | "INCOMING" | "UNKNOWN";
+  counterpartyName: string;
+  payerName: string;
+  recipientName: string;
+  transactionName: string;
+  amount: number;
+  amountCents: number;
+  ignoredAmountCents: number;
+  transactionDateTime: string;
+  createdAt: string;
+};

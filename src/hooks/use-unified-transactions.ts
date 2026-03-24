@@ -21,8 +21,10 @@ const {
     creditDebitType,
   ],
   fetcher: async ({ creditDebitType }) => {
+    const excludeSettlementsQuery =
+      creditDebitType === "DEBITO" ? "&excludeRegisteredSettlements=1" : "";
     const response = await axios.get<ApiResponse>(
-      `/api/unified-transactions?type=${creditDebitType}`
+      `/api/unified-transactions?type=${creditDebitType}${excludeSettlementsQuery}`
     );
 
     if (!response.data.success) {

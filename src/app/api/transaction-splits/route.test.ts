@@ -395,6 +395,117 @@ describeIfDb("POST /api/transaction-splits", () => {
     }
   });
 
+  it("rolls back every newer checkpoint when creating a split from historical transaction", async () => {
+    const historicalTx = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-historical-split-${Date.now()}`,
+        transactionName: "Histórico split",
+        amount: 95,
+        brazilianAmount: 95,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-10T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-10T10:00:00Z"),
+        creditDebitType: "DEBITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 1,
+        amountAbs: 95,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    const remainingCheckpoint = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seedContext.groupId,
+        createdAt: new Date("2026-01-08T10:00:00Z"),
+      },
+    });
+    const removedCheckpointA = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seedContext.groupId,
+        createdAt: new Date("2026-01-12T10:00:00Z"),
+      },
+    });
+    const removedCheckpointB = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seedContext.groupId,
+        createdAt: new Date("2026-01-15T10:00:00Z"),
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: historicalTx.id,
+            groupId: seedContext.groupId,
+            participants: [
+              { userId: seedContext.userId, shareBps: 5000 },
+              { userId: seedContext.participantUserId, shareBps: 5000 },
+            ],
+          }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+
+      const checkpoints = await prisma.splitBalanceCheckpoint.findMany({
+        where: { groupId: seedContext.groupId },
+        orderBy: { createdAt: "asc" },
+      });
+      expect(checkpoints.map(item => item.id)).toEqual([
+        remainingCheckpoint.id,
+      ]);
+      expect(checkpoints.find(item => item.id === removedCheckpointA.id)).toBe(
+        undefined
+      );
+      expect(checkpoints.find(item => item.id === removedCheckpointB.id)).toBe(
+        undefined
+      );
+    } finally {
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: {
+            groupId: seedContext.groupId,
+            unifiedTransactionId: historicalTx.id,
+          },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: {
+          groupId: seedContext.groupId,
+          unifiedTransactionId: historicalTx.id,
+        },
+      });
+      await prisma.splitBalanceCheckpoint.deleteMany({
+        where: {
+          groupId: seedContext.groupId,
+          id: {
+            in: [
+              remainingCheckpoint.id,
+              removedCheckpointA.id,
+              removedCheckpointB.id,
+            ],
+          },
+        },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: historicalTx.id },
+      });
+    }
+  });
+
   it("filters out voided splits in GET", async () => {
     const requestCreate = new Request(
       "http://localhost/api/transaction-splits",
@@ -639,7 +750,7 @@ describeIfDb("POST /api/transaction-splits", () => {
     });
   });
 
-  it("scopes full/history/balances to the latest checkpoint and keeps ids unscoped", async () => {
+  it("scopes active/history/balances to the latest checkpoint and keeps ids unscoped", async () => {
     const oldSplit = await createTransactionWithSplit({
       userId: seedContext.userId,
       participantUserId: seedContext.participantUserId,
@@ -661,16 +772,16 @@ describeIfDb("POST /api/transaction-splits", () => {
     });
 
     try {
-      const fullRequest = new NextRequest(
-        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}`
+      const activeRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=active`
       );
-      const fullResponse = await GET(fullRequest);
-      if (!fullResponse) throw new Error("No response from full GET");
-      const fullPayload = await fullResponse.json();
+      const activeResponse = await GET(activeRequest);
+      if (!activeResponse) throw new Error("No response from active GET");
+      const activePayload = await activeResponse.json();
 
-      expect(fullResponse.status).toBe(200);
-      expect(fullPayload.data).toHaveLength(1);
-      expect(fullPayload.data[0].id).toBe(newSplit.split.id);
+      expect(activeResponse.status).toBe(200);
+      expect(activePayload.data).toHaveLength(1);
+      expect(activePayload.data[0].id).toBe(newSplit.split.id);
 
       const historyRequest = new NextRequest(
         `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=history`
@@ -823,7 +934,7 @@ describeIfDb("POST /api/transaction-splits", () => {
         `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}`
       );
       const currentResponse = await GET(currentRequest);
-      if (!currentResponse) throw new Error("No response from full GET");
+      if (!currentResponse) throw new Error("No response from active GET");
       const currentPayload = await currentResponse.json();
 
       expect(currentResponse.status).toBe(200);
@@ -853,6 +964,22 @@ describeIfDb("POST /api/transaction-splits", () => {
     expect(invalidPayload).toEqual({
       success: false,
       error: "Parâmetro de histórico inválido",
+    });
+  });
+
+  it("rejects view=full after the rename", async () => {
+    const response = await GET(
+      new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=full`
+      )
+    );
+    if (!response) throw new Error("No response from invalid GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: "Parâmetros inválidos",
     });
   });
 

@@ -2,14 +2,20 @@ import "@testing-library/jest-dom";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import GroupExpensesPage from "./page";
 import type React from "react";
+import type { SyncStatus, SyncStep } from "@/types/sync";
 
 const createSplitMock = jest.fn().mockResolvedValue({});
 const leaveGroupMock = jest.fn().mockResolvedValue({});
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
 const toastMock = jest.fn();
+const clipboardWriteTextMock = jest.fn().mockResolvedValue(undefined);
 let mockSplits: Array<Record<string, unknown>> = [];
 let mockHistoricalSplitsByRange: Record<
+  string,
+  Array<Record<string, unknown>>
+> = {};
+let mockHistoricalSettlementsByRange: Record<
   string,
   Array<Record<string, unknown>>
 > = {};
@@ -45,6 +51,23 @@ function buildHistoryRangeKey(
 }
 let mockIsLoadingCheckpoint = false;
 let mockCheckpointError: Error | null = null;
+let mockSettlements: Array<Record<string, unknown>> = [];
+let mockEligibleSettlementPix: Array<Record<string, unknown>> = [];
+let mockIsLoadingEligibleSettlementPix = false;
+const refetchEligibleSettlementPixMock = jest.fn().mockResolvedValue({});
+const createSettlementMock = jest.fn().mockResolvedValue({});
+const generateSplitGroupPixCodeMock = jest.fn().mockResolvedValue({
+  copyPasteCode: "000201DEFAULT",
+  txid: "txid-default",
+  recipientMemberId: "member-2",
+  keyType: "cpf",
+  amountCents: 1000,
+});
+let mockIsGeneratingSplitGroupPixCode = false;
+const syncJobStartMock = jest.fn().mockResolvedValue("job-sync-1");
+let mockSyncJobId: string | null = null;
+let mockSyncJobStatus: SyncStatus | null = null;
+let mockSyncJobStep: SyncStep | null = null;
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ groupId: "group-1" }),
@@ -87,7 +110,7 @@ jest.mock("@/hooks/use-transaction-splits", () => ({
   useTransactionSplitsInfinite: (
     _groupId?: string,
     options?: {
-      view?: "full" | "history";
+      view?: "active" | "history";
       enabled?: boolean;
       historyEndAt?: string;
       historyStartAfter?: string;
@@ -135,12 +158,116 @@ jest.mock("@/hooks/use-eligible-unified-transactions", () => ({
   }),
 }));
 
+jest.mock("@/hooks/use-group-eligible-add-item-expense-transactions", () => ({
+  useGroupEligibleAddItemExpenseTransactions: () => ({
+    transactions: mockEligibleTransactionsByType.DEBITO ?? [],
+    isLoading: false,
+    error: null,
+    refetch: jest.fn(),
+  }),
+}));
+
 jest.mock("@/hooks/use-transaction-split-balances", () => ({
   useTransactionSplitBalances: () => ({
     balances: mockBalances,
     isLoading: mockIsLoadingBalances,
     error: mockBalancesError,
     refetch: jest.fn(),
+  }),
+}));
+
+jest.mock("@/hooks/use-group-split-settlements", () => ({
+  useGroupSplitSettlementsWithOptions: (
+    _groupId?: string,
+    options?: {
+      view?: "active" | "history";
+      historyEndAt?: string;
+      historyStartAfter?: string;
+    }
+  ) => ({
+    settlements:
+      options?.view === "history"
+        ? (mockHistoricalSettlementsByRange[
+            buildHistoryRangeKey(
+              options.historyEndAt,
+              options.historyStartAfter
+            )
+          ] ?? [])
+        : mockSettlements,
+    isLoading: false,
+    error: null,
+    refetch: jest.fn(),
+  }),
+  useGroupSplitSettlements: () => ({
+    settlements: mockSettlements,
+    isLoading: false,
+    error: null,
+    refetch: jest.fn(),
+  }),
+}));
+
+jest.mock("@/hooks/use-checkpoint-history-feed", () => ({
+  useCheckpointHistoryFeed: (
+    _groupId?: string,
+    options?: {
+      historyEndAt: string;
+      historyStartAfter?: string;
+    }
+  ) => ({
+    splits:
+      mockHistoricalSplitsByRange[
+        buildHistoryRangeKey(options?.historyEndAt, options?.historyStartAfter)
+      ] ?? [],
+    settlements:
+      mockHistoricalSettlementsByRange[
+        buildHistoryRangeKey(options?.historyEndAt, options?.historyStartAfter)
+      ] ?? [],
+    isLoading: false,
+    error: null,
+    refetch: jest.fn(),
+  }),
+}));
+
+jest.mock("@/hooks/use-eligible-split-settlement-pix", () => ({
+  useEligibleSplitSettlementPix: () => ({
+    transactions: mockEligibleSettlementPix,
+    isLoading: mockIsLoadingEligibleSettlementPix,
+    error: null,
+    refetch: refetchEligibleSettlementPixMock,
+  }),
+}));
+
+jest.mock("@/contexts/sync-job-context", () => ({
+  useSyncJobContext: () => ({
+    jobId: mockSyncJobId,
+    status: mockSyncJobStatus,
+    progressPct: 0,
+    step: mockSyncJobStep,
+    message: null,
+    categorizationPhase: null,
+    error: null,
+    isRunning:
+      mockSyncJobStatus === "QUEUED" ||
+      mockSyncJobStatus === "PENDING" ||
+      mockSyncJobStatus === "RUNNING",
+    isVisible: false,
+    start: syncJobStartMock,
+    bootstrap: jest.fn(),
+  }),
+}));
+
+jest.mock("@/hooks/use-create-split-settlement", () => ({
+  useCreateSplitSettlement: () => ({
+    createSettlement: createSettlementMock,
+    isLoading: false,
+  }),
+}));
+
+jest.mock("@/hooks/use-generate-split-group-pix-code", () => ({
+  useGenerateSplitGroupPixCode: () => ({
+    generateSplitGroupPixCode: generateSplitGroupPixCodeMock,
+    isLoading: mockIsGeneratingSplitGroupPixCode,
+    error: null,
   }),
 }));
 
@@ -240,12 +367,20 @@ jest.mock("@/components/ui/avatar", () => ({
 
 describe("GroupExpensesPage drawer flow", () => {
   beforeEach(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: clipboardWriteTextMock,
+      },
+    });
+
     pushMock.mockClear();
     replaceMock.mockClear();
     leaveGroupMock.mockClear();
     toastMock.mockClear();
     mockSplits = [];
     mockHistoricalSplitsByRange = {};
+    mockHistoricalSettlementsByRange = {};
     mockCurrentUser = { id: "user-1" };
     mockIsLoadingCurrentUser = false;
     mockGroupMembers = [
@@ -305,7 +440,28 @@ describe("GroupExpensesPage drawer flow", () => {
     };
     mockIsLoadingCheckpoint = false;
     mockCheckpointError = null;
+    mockSettlements = [];
+    mockEligibleSettlementPix = [];
+    mockIsLoadingEligibleSettlementPix = false;
+    refetchEligibleSettlementPixMock.mockClear();
     createSplitMock.mockClear();
+    createSettlementMock.mockClear();
+    generateSplitGroupPixCodeMock.mockReset();
+    generateSplitGroupPixCodeMock.mockResolvedValue({
+      copyPasteCode: "000201DEFAULT",
+      txid: "txid-default",
+      recipientMemberId: "member-2",
+      keyType: "cpf",
+      amountCents: 1000,
+    });
+    clipboardWriteTextMock.mockReset();
+    clipboardWriteTextMock.mockResolvedValue(undefined);
+    mockIsGeneratingSplitGroupPixCode = false;
+    syncJobStartMock.mockReset();
+    syncJobStartMock.mockResolvedValue("job-sync-1");
+    mockSyncJobId = null;
+    mockSyncJobStatus = null;
+    mockSyncJobStep = null;
   });
 
   it("opens the group actions drawer and navigates to monthly chart", () => {
@@ -479,6 +635,7 @@ describe("GroupExpensesPage drawer flow", () => {
     render(<GroupExpensesPage />);
 
     fireEvent.click(screen.getByText("+ Adicionar item"));
+    expect(screen.getByText("Adicionar item")).toBeInTheDocument();
     expect(screen.getByText("Adicionar")).toBeInTheDocument();
     expect(screen.getByTestId("drawer-sticky-action")).toHaveTextContent(
       "Adicionar"
@@ -498,6 +655,167 @@ describe("GroupExpensesPage drawer flow", () => {
       { userId: "user-1", shareBps: 5000 },
       { userId: "user-2", shareBps: 5000 },
     ]);
+  });
+
+  it("shows historical add-item transactions behind checkpoint divider and reveal CTA", async () => {
+    mockCheckpoint = {
+      latestCheckpointAt: "2026-03-20T12:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2026-03-20T12:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockEligibleTransactionsByType = {
+      DEBITO: [
+        {
+          id: "tx-current",
+          name: "Compra recente",
+          amount: 120.5,
+          dateTime: "2026-03-21T09:00:00.000Z",
+        },
+        {
+          id: "tx-historical",
+          name: "Compra histórica",
+          amount: 90,
+          dateTime: "2026-03-18T09:00:00.000Z",
+        },
+      ],
+      CREDITO: [],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+
+    expect(screen.getByText("Compra recente")).toBeInTheDocument();
+    expect(screen.queryByText("Compra histórica")).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText("Mostrar todos os itens").length
+    ).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+    await waitFor(() =>
+      expect(screen.getByText("Compra histórica")).toBeInTheDocument()
+    );
+  });
+
+  it("moves add-item drawer to in-drawer historical confirmation before split setup", async () => {
+    mockCheckpoint = {
+      latestCheckpointAt: "2026-03-20T12:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2026-03-20T12:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockEligibleTransactionsByType = {
+      DEBITO: [
+        {
+          id: "tx-current",
+          name: "Compra recente",
+          amount: 120.5,
+          dateTime: "2026-03-21T09:00:00.000Z",
+        },
+        {
+          id: "tx-historical",
+          name: "Compra histórica",
+          amount: 90,
+          dateTime: "2026-03-18T09:00:00.000Z",
+        },
+      ],
+      CREDITO: [],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+    await waitFor(() =>
+      expect(screen.getByText("Compra histórica")).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByText("Compra histórica"));
+    fireEvent.click(screen.getByText("Adicionar"));
+
+    expect(screen.getByText("Desfazer acerto de contas")).toBeInTheDocument();
+    expect(screen.getByText("Voltar")).toBeInTheDocument();
+    expect(screen.getByText("Continuar")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Continuar"));
+    expect(screen.getByText("Defina como dividir")).toBeInTheDocument();
+  });
+
+  it("reveals add-item historical checkpoints in cascade (latest first)", async () => {
+    const newestCheckpointAt = "2026-03-20T12:00:00.000Z";
+    const olderCheckpointAt = "2026-03-10T12:00:00.000Z";
+    mockCheckpoint = {
+      latestCheckpointAt: newestCheckpointAt,
+      historicalSplitCount: 2,
+      checkpoints: [
+        {
+          checkpointAt: newestCheckpointAt,
+          previousCheckpointAt: olderCheckpointAt,
+        },
+        {
+          checkpointAt: olderCheckpointAt,
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockEligibleTransactionsByType = {
+      DEBITO: [
+        {
+          id: "tx-current",
+          name: "Compra recente",
+          amount: 120.5,
+          dateTime: "2026-03-21T09:00:00.000Z",
+        },
+        {
+          id: "tx-historical-newest",
+          name: "Compra checkpoint recente",
+          amount: 90,
+          dateTime: "2026-03-18T09:00:00.000Z",
+        },
+        {
+          id: "tx-historical-older",
+          name: "Compra checkpoint antigo",
+          amount: 80,
+          dateTime: "2026-03-08T09:00:00.000Z",
+        },
+      ],
+      CREDITO: [],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+
+    expect(
+      screen.queryByText("Compra checkpoint recente")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Compra checkpoint antigo")
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+
+    await waitFor(() => {
+      expect(screen.getByText("Compra checkpoint recente")).toBeInTheDocument();
+    });
+
+    expect(
+      screen.queryByText("Compra checkpoint antigo")
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+
+    await waitFor(() => {
+      expect(screen.getByText("Compra checkpoint antigo")).toBeInTheDocument();
+    });
   });
 
   it("allows editing shares and auto-balances for two members", async () => {
@@ -919,6 +1237,816 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByText("Tentar novamente")).toBeInTheDocument();
   });
 
+  it("renders dedicated settlement card in list", () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockSettlements = [
+      {
+        id: "settlement-1",
+        transactionDateTime: new Date().toISOString(),
+        payerName: "Owner",
+        recipientName: "Ana",
+        transactionName: "PIX para Ana",
+        amount: 80,
+        amountCents: 8000,
+        ignoredAmountCents: 0,
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.getByText("Acertar contas")).toBeInTheDocument();
+    expect(screen.getByText("Pagamento registrado")).toBeInTheDocument();
+    expect(screen.getByText("Owner -> Ana")).toBeInTheDocument();
+    expect(screen.getByText("PIX para Ana")).toBeInTheDocument();
+    expect(screen.getAllByText("R$ 80,00").length).toBeGreaterThan(0);
+  });
+
+  it("hides settle button when user only has amount to receive", () => {
+    mockBalances = {
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 8000,
+      youOwe: [],
+      owedToYou: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+    };
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.queryByText("Acertar contas")).not.toBeInTheDocument();
+    expect(screen.getByText("Está devendo você")).toBeInTheDocument();
+  });
+
+  it("hides settle drawer actions after payment registration success", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-tx-1",
+        name: "PIX para Ana",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("PIX para Ana")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("PIX para Ana"));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(createSettlementMock).toHaveBeenCalledWith({
+        groupId: "group-1",
+        unifiedTransactionId: "settlement-tx-1",
+      })
+    );
+
+    expect(screen.getByText("Pagamento registrado")).toBeInTheDocument();
+    expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Fechar")).not.toBeInTheDocument();
+  });
+
+  it("shows an explicit warning when part of a registered PIX is ignored", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-tx-1",
+        name: "PIX para Ana",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+    createSettlementMock.mockResolvedValueOnce({
+      id: "settlement-created",
+      groupId: "group-1",
+      unifiedTransactionId: "settlement-tx-1",
+      payerName: "Owner",
+      recipientName: "Ana",
+      direction: "OUTGOING",
+      counterpartyName: "Ana",
+      transactionName: "PIX para Ana",
+      amount: 80,
+      amountCents: 8000,
+      ignoredAmountCents: 0,
+      transactionDateTime: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    });
+
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("PIX para Ana")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("PIX para Ana"));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("Os saldos do grupo foram atualizados.")
+      ).toBeInTheDocument()
+    );
+  });
+
+  it("enters register.syncing and attaches to an existing running sync", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-tx-1",
+        name: "PIX para Ana",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
+    expect(syncJobStartMock).toHaveBeenCalledTimes(1);
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("Registrar pagamento")).toBeInTheDocument()
+    );
+    expect(refetchEligibleSettlementPixMock).toHaveBeenCalled();
+    expect(screen.getByText("PIX para Ana")).toBeInTheDocument();
+  });
+
+  it("exits register.syncing when sync reaches categorization-enqueued", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-tx-1",
+        name: "PIX para Ana",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    mockSyncJobStep = null;
+
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
+
+    mockSyncJobStep = "categorization-enqueued";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("Registrar pagamento")).toBeInTheDocument()
+    );
+    expect(refetchEligibleSettlementPixMock).toHaveBeenCalled();
+    expect(screen.getByText("PIX para Ana")).toBeInTheDocument();
+  });
+
+  it("shows sync-aware empty state without retry or sticky footer actions", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("Pagamento não encontrado")).toBeInTheDocument()
+    );
+    expect(screen.queryByText("Tentar novamente")).not.toBeInTheDocument();
+    expect(screen.queryByText("Confirmar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
+  });
+
+  it("shows a destructive toast and exits loading when sync start fails", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    syncJobStartMock.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 429,
+        data: {
+          error:
+            "Limite de sincronizações atingido. Tente novamente em alguns minutos",
+        },
+      },
+    });
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Não foi possível sincronizar agora",
+          description:
+            "Limite de sincronizações atingido. Tente novamente em alguns minutos",
+          variant: "destructive",
+        })
+      )
+    );
+    expect(refetchEligibleSettlementPixMock).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByText("Registrar pagamento")).toBeInTheDocument()
+    );
+  });
+
+  it("hides Voltar during register.syncing", () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    expect(screen.getByText("Buscando pagamento")).toBeInTheDocument();
+    expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
+  });
+
+  it("shows historical settlement candidates with checkpoint divider and requires inline confirmation", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockCheckpoint = {
+      latestCheckpointAt: "2026-03-20T12:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2026-03-20T12:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-current",
+        name: "PIX recente",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: "2026-03-21T09:00:00.000Z",
+      },
+      {
+        id: "settlement-historical",
+        name: "PIX histórico",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: "2026-03-18T09:00:00.000Z",
+      },
+    ];
+
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("PIX recente")).toBeInTheDocument()
+    );
+    expect(screen.queryByText("PIX histórico")).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText("Mostrar todos os itens").length
+    ).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+    await waitFor(() =>
+      expect(screen.getByText("PIX histórico")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("PIX histórico"));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(screen.getByText("Desfazer acerto de contas")).toBeInTheDocument()
+    );
+    expect(screen.getByText("Continuar")).toBeInTheDocument();
+    expect(screen.getByText("Voltar")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Continuar"));
+
+    await waitFor(() =>
+      expect(createSettlementMock).toHaveBeenCalledWith({
+        groupId: "group-1",
+        unifiedTransactionId: "settlement-historical",
+      })
+    );
+  });
+
+  it("reveals settlement historical checkpoints in cascade (latest first)", async () => {
+    const newestCheckpointAt = "2026-03-20T12:00:00.000Z";
+    const olderCheckpointAt = "2026-03-10T12:00:00.000Z";
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockCheckpoint = {
+      latestCheckpointAt: newestCheckpointAt,
+      historicalSplitCount: 2,
+      checkpoints: [
+        {
+          checkpointAt: newestCheckpointAt,
+          previousCheckpointAt: olderCheckpointAt,
+        },
+        {
+          checkpointAt: olderCheckpointAt,
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-current",
+        name: "PIX recente",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: "2026-03-21T09:00:00.000Z",
+      },
+      {
+        id: "settlement-historical-newest",
+        name: "PIX checkpoint recente",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: "2026-03-18T09:00:00.000Z",
+      },
+      {
+        id: "settlement-historical-older",
+        name: "PIX checkpoint antigo",
+        recipientName: "Ana",
+        amount: 80,
+        dateTime: "2026-03-08T09:00:00.000Z",
+      },
+    ];
+
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("PIX recente")).toBeInTheDocument()
+    );
+
+    expect(
+      screen.queryByText("PIX checkpoint recente")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("PIX checkpoint antigo")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+
+    await waitFor(() => {
+      expect(screen.getByText("PIX checkpoint recente")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("PIX checkpoint antigo")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+
+    await waitFor(() => {
+      expect(screen.getByText("PIX checkpoint antigo")).toBeInTheDocument();
+    });
+  });
+
+  it("auto-fills PIX copy/paste code when entering pay.pix", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    generateSplitGroupPixCodeMock.mockResolvedValueOnce({
+      copyPasteCode: "000201AUTOCPF",
+      txid: "txid-cpf",
+      recipientMemberId: "member-2",
+      keyType: "cpf",
+      amountCents: 8000,
+    });
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Fazer pagamento"));
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(generateSplitGroupPixCodeMock).toHaveBeenCalledWith({
+        groupId: "group-1",
+        recipientMemberId: "member-2",
+        keyType: "cpf",
+        amountCents: 8000,
+      })
+    );
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("PIX Copia e Cola (CPF)")).toHaveValue(
+        "000201AUTOCPF"
+      )
+    );
+    expect(screen.getByText("Copiar")).toBeEnabled();
+  });
+
+  it("shows only members with outstanding debt in the payment selection list", () => {
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-2", name: "Member 2", email: "m2@test.com" },
+      },
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
+      },
+    ];
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 3000,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member 2",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [
+        {
+          userId: "user-3",
+          name: "Member 3",
+          imageUrl: null,
+          amountCents: 3000,
+        },
+      ],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Fazer pagamento"));
+
+    expect(
+      screen.getByRole("button", { name: /Member 2/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Member 3/ })
+    ).not.toBeInTheDocument();
+  });
+
+  it("regenerates PIX code when switching from CPF to E-mail", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    generateSplitGroupPixCodeMock
+      .mockResolvedValueOnce({
+        copyPasteCode: "000201CPF",
+        txid: "txid-cpf",
+        recipientMemberId: "member-2",
+        keyType: "cpf",
+        amountCents: 8000,
+      })
+      .mockResolvedValueOnce({
+        copyPasteCode: "000201EMAIL",
+        txid: "txid-email",
+        recipientMemberId: "member-2",
+        keyType: "email",
+        amountCents: 8000,
+      });
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Fazer pagamento"));
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("PIX Copia e Cola (CPF)")).toHaveValue(
+        "000201CPF"
+      )
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "E-mail" }));
+
+    await waitFor(() =>
+      expect(generateSplitGroupPixCodeMock).toHaveBeenNthCalledWith(2, {
+        groupId: "group-1",
+        recipientMemberId: "member-2",
+        keyType: "email",
+        amountCents: 8000,
+      })
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("PIX Copia e Cola (E-mail)")).toHaveValue(
+        "000201EMAIL"
+      )
+    );
+  });
+
+  it("keeps copy disabled and shows toast when PIX code generation fails", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    generateSplitGroupPixCodeMock.mockRejectedValueOnce(
+      new Error("Chave Pix indisponível para o membro selecionado")
+    );
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Fazer pagamento"));
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Não foi possível gerar o código Pix",
+          description: "Chave Pix indisponível para o membro selecionado",
+          variant: "destructive",
+        })
+      )
+    );
+
+    expect(screen.getByLabelText("PIX Copia e Cola (CPF)")).toHaveValue("");
+    expect(screen.getByText("Copiar")).toBeDisabled();
+  });
+
+  it("shows success toast when copying PIX code", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    generateSplitGroupPixCodeMock.mockResolvedValueOnce({
+      copyPasteCode: "000201AUTOCPF",
+      txid: "txid-cpf",
+      recipientMemberId: "member-2",
+      keyType: "cpf",
+      amountCents: 8000,
+    });
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Fazer pagamento"));
+    fireEvent.click(screen.getByRole("button", { name: /Member/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("PIX Copia e Cola (CPF)")).toHaveValue(
+        "000201AUTOCPF"
+      )
+    );
+
+    fireEvent.click(screen.getByText("Copiar"));
+
+    await waitFor(() =>
+      expect(clipboardWriteTextMock).toHaveBeenCalledWith("000201AUTOCPF")
+    );
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "success",
+          title: "Código Pix copiado",
+          description: "Cole no app do banco para pagar",
+        })
+      )
+    );
+    expect(screen.getByText("Copiado")).toBeInTheDocument();
+    await waitFor(
+      () => expect(screen.getByText("Copiar")).toBeInTheDocument(),
+      { timeout: 2000 }
+    );
+  });
+
   it("renders loading skeleton while balances query is loading", () => {
     mockIsLoadingBalances = true;
 
@@ -1302,6 +2430,75 @@ describe("GroupExpensesPage drawer flow", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Compra antiga")).toBeInTheDocument();
+    });
+  });
+
+  it("reveals historical settlements mixed into checkpoint history", async () => {
+    mockSplits = [];
+    const checkpointAt = new Date("2026-03-04T10:00:00.000Z").toISOString();
+    mockHistoricalSplitsByRange = {
+      [buildHistoryRangeKey(checkpointAt, null)]: [
+        {
+          id: "split-old-1",
+          groupId: "group-1",
+          unifiedTransactionId: "tx-old-1",
+          createdByUserId: "user-1",
+          createdAt: new Date("2026-03-01T10:00:00.000Z"),
+          voidedAt: null,
+          group: { id: "group-1", name: "Grupo", icon: null },
+          participants: [],
+          unifiedTransaction: {
+            id: "tx-old-1",
+            userId: "user-1",
+            transactionName: "Compra antiga",
+            amount: 90,
+            brazilianAmount: null,
+            currency: "BRL",
+            transactionDateTime: new Date(
+              "2026-03-01T10:00:00.000Z"
+            ).toISOString(),
+            creditDebitType: "DEBITO",
+          },
+        },
+      ],
+    };
+    mockHistoricalSettlementsByRange = {
+      [buildHistoryRangeKey(checkpointAt, null)]: [
+        {
+          id: "settlement-old-1",
+          transactionDateTime: new Date(
+            "2026-03-02T08:30:00.000Z"
+          ).toISOString(),
+          payerName: "Owner",
+          recipientName: "Ana",
+          transactionName: "PIX antigo para Ana",
+          amount: 80,
+          amountCents: 8000,
+          ignoredAmountCents: 0,
+        },
+      ],
+    };
+    mockCheckpoint = {
+      latestCheckpointAt: checkpointAt,
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt,
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Mostrar todos os itens"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Compra antiga")).toBeInTheDocument();
+      expect(
+        screen.getAllByText("Pagamento registrado").length
+      ).toBeGreaterThan(0);
+      expect(screen.getByText("PIX antigo para Ana")).toBeInTheDocument();
     });
   });
 

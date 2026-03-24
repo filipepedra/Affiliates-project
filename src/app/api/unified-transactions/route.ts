@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import * as Sentry from "@sentry/nextjs";
 import {
   fetchUnifiedTransactions,
   parseUnifiedTransactionsQuery,
@@ -10,6 +11,12 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
+  let filteringContext: {
+    groupId?: string;
+    excludeInternalGroupTransfers?: boolean;
+    excludeRegisteredSettlements?: boolean;
+  } = {};
+
   try {
     const { searchParams } = new URL(request.url);
     const parsedQuery = parseUnifiedTransactionsQuery(searchParams);
@@ -42,8 +49,22 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { creditDebitType, category, view, limit, days, eligibleOnly } =
-      parsedQuery.params;
+    const {
+      creditDebitType,
+      category,
+      view,
+      limit,
+      days,
+      eligibleOnly,
+      groupId,
+      excludeInternalGroupTransfers,
+      excludeRegisteredSettlements,
+    } = parsedQuery.params;
+    filteringContext = {
+      groupId,
+      excludeInternalGroupTransfers,
+      excludeRegisteredSettlements,
+    };
 
     const result = await fetchUnifiedTransactions({
       userId: user.id,
@@ -53,6 +74,9 @@ export async function GET(request: NextRequest) {
       limit,
       days,
       eligibleOnly,
+      groupId,
+      excludeInternalGroupTransfers,
+      excludeRegisteredSettlements,
     });
 
     return NextResponse.json({
@@ -68,6 +92,15 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    Sentry.captureException(error, {
+      tags: {
+        action: "unified_transactions_filtering",
+      },
+      extra: {
+        message: error instanceof Error ? error.message : String(error),
+        ...filteringContext,
+      },
+    });
     console.error("❌ Error fetching unified transactions:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },

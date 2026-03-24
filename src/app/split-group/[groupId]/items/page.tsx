@@ -12,6 +12,7 @@ import {
 import { useParams, useRouter } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import { usePostHog } from "posthog-js/react";
+import axios from "axios";
 import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 import { Button } from "@/components/ui/button";
@@ -55,12 +56,19 @@ import {
   useTransactionSplitIds,
   useTransactionSplitsInfinite,
 } from "@/hooks/use-transaction-splits";
+import { useCheckpointHistoryFeed } from "@/hooks/use-checkpoint-history-feed";
 import { useTransactionSplitBalances } from "@/hooks/use-transaction-split-balances";
 import { useTransactionSplitCheckpoint } from "@/hooks/use-transaction-split-checkpoint";
 import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-transactions";
+import { useGroupEligibleAddItemExpenseTransactions } from "@/hooks/use-group-eligible-add-item-expense-transactions";
 import { useCreateTransactionSplit } from "@/hooks/use-create-transaction-split";
 import { useDeleteTransactionSplit } from "@/hooks/use-delete-transaction-split";
 import { useLeaveGroup } from "@/hooks/use-leave-group";
+import { useEligibleSplitSettlementPix } from "@/hooks/use-eligible-split-settlement-pix";
+import { useGroupSplitSettlementsWithOptions } from "@/hooks/use-group-split-settlements";
+import { useCreateSplitSettlement } from "@/hooks/use-create-split-settlement";
+import { useGenerateSplitGroupPixCode } from "@/hooks/use-generate-split-group-pix-code";
+import { useSyncJobContext } from "@/contexts/sync-job-context";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn, formatCurrency } from "@/lib/utils";
 import { formatBrazilDate } from "@/lib/date-utils";
@@ -76,11 +84,60 @@ import {
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
+import type { SerializedSplitSettlement } from "@/lib/expense-splitting/types";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
+import type { SyncStatus } from "@/types/sync";
+import { SettleDrawer, type SettleStep } from "./SettleDrawer";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
-type SplitItem = ReturnType<typeof useTransactionSplitsInfinite>["splits"][number];
+type SplitItem = ReturnType<
+  typeof useTransactionSplitsInfinite
+>["splits"][number];
+type GroupFeedItem =
+  | {
+      kind: "split";
+      id: string;
+      dateTime: Date;
+      split: SplitItem;
+    }
+  | {
+      kind: "settlement";
+      id: string;
+      dateTime: Date;
+      settlement: SerializedSplitSettlement;
+    };
 const TRANSACTION_HISTORY_DAYS = 90;
+const TERMINAL_SYNC_STATUSES: SyncStatus[] = ["SUCCESS", "ERROR", "CANCELED"];
+
+function isTerminalSyncStatus(status: SyncStatus | null): status is SyncStatus {
+  return Boolean(status && TERMINAL_SYNC_STATUSES.includes(status));
+}
+
+function getSyncStartErrorMessage(error: unknown) {
+  if (axios.isAxiosError(error)) {
+    const apiError = error.response?.data?.error;
+    if (typeof apiError === "string" && apiError.trim().length > 0) {
+      return apiError;
+    }
+
+    const status = error.response?.status;
+    if (status === 429) {
+      return "Limite de sincronizações atingido. Tente novamente em alguns minutos";
+    }
+    if (status === 401 || status === 403) {
+      return "Não foi possível iniciar a sincronização. Faça login novamente.";
+    }
+    if (status === 503) {
+      return "Sincronização indisponível no momento. Tente novamente em instantes.";
+    }
+  }
+
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+
+  return "Não foi possível iniciar a sincronização agora.";
+}
 
 function classifyErrorKind({
   code,
@@ -91,6 +148,7 @@ function classifyErrorKind({
 }): ErrorKind {
   switch (code) {
     case EXPENSE_SPLIT_ERROR_CODES.splitExists:
+    case EXPENSE_SPLIT_ERROR_CODES.settlementExists:
       return "conflict";
     case EXPENSE_SPLIT_ERROR_CODES.transactionNotFound:
     case EXPENSE_SPLIT_ERROR_CODES.groupNotFound:
@@ -101,6 +159,8 @@ function classifyErrorKind({
     case EXPENSE_SPLIT_ERROR_CODES.invalidParticipants:
     case EXPENSE_SPLIT_ERROR_CODES.invalidShareBps:
     case EXPENSE_SPLIT_ERROR_CODES.splitNotFound:
+    case EXPENSE_SPLIT_ERROR_CODES.settlementInvalid:
+    case EXPENSE_SPLIT_ERROR_CODES.settlementNotFound:
       return "validation";
     default:
       break;
@@ -120,6 +180,45 @@ function classifyErrorKind({
     return "validation";
   }
   return "unknown";
+}
+
+function getSettlementRegisterErrorMessage(error: unknown) {
+  const code = (error as { code?: string } | null)?.code;
+  if (code === EXPENSE_SPLIT_ERROR_CODES.rateLimit) {
+    return "Você atingiu o limite de pagamentos registrados neste grupo. Tente novamente em alguns minutos.";
+  }
+
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+
+  return "Erro ao registrar pagamento";
+}
+
+function buildGroupFeedItems(
+  splits: SplitItem[],
+  settlements: SerializedSplitSettlement[]
+): GroupFeedItem[] {
+  const splitItems = splits.map(split => ({
+    kind: "split" as const,
+    id: split.id,
+    dateTime: new Date(split.unifiedTransaction.transactionDateTime),
+    split,
+  }));
+  const settlementItems = settlements.map(settlement => ({
+    kind: "settlement" as const,
+    id: settlement.id,
+    dateTime: new Date(settlement.transactionDateTime),
+    settlement,
+  }));
+
+  return [...splitItems, ...settlementItems].sort((a, b) => {
+    const timeDiff = b.dateTime.getTime() - a.dateTime.getTime();
+    if (timeDiff !== 0) {
+      return timeDiff;
+    }
+    return b.id.localeCompare(a.id);
+  });
 }
 
 /**
@@ -175,13 +274,22 @@ function IdentityValueRow({
   name,
   imageUrl,
   value,
+  isSelected = false,
+  onClick,
 }: {
   name: string;
   imageUrl?: string | null;
   value: string;
+  isSelected?: boolean;
+  onClick?: () => void;
 }) {
-  return (
-    <div className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4">
+  const content = (
+    <div
+      className={cn(
+        "flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4",
+        isSelected ? "border-primary bg-primary/5" : undefined
+      )}
+    >
       <div className="flex min-w-0 items-center gap-5">
         <Avatar className="h-9 w-9">
           {imageUrl ? <AvatarImage src={imageUrl} alt={name} /> : null}
@@ -191,6 +299,16 @@ function IdentityValueRow({
       </div>
       <p className="ml-auto shrink-0 text-base font-semibold">{value}</p>
     </div>
+  );
+
+  if (!onClick) {
+    return content;
+  }
+
+  return (
+    <button type="button" className="w-full text-left" onClick={onClick}>
+      {content}
+    </button>
   );
 }
 
@@ -216,6 +334,66 @@ type CheckpointTimelineEntry = {
   checkpointAt: string;
   previousCheckpointAt: string | null;
 };
+
+type CheckpointSegment<TItem> = CheckpointTimelineEntry & {
+  items: TItem[];
+};
+
+function buildCheckpointSegments<TItem extends { dateTime: string | Date }>(
+  checkpoints: CheckpointTimelineEntry[],
+  items: TItem[]
+): {
+  currentWindowItems: TItem[];
+  checkpointSegments: CheckpointSegment<TItem>[];
+} {
+  if (checkpoints.length === 0) {
+    return {
+      currentWindowItems: items,
+      checkpointSegments: [],
+    };
+  }
+
+  const latestCheckpointDate = new Date(checkpoints[0].checkpointAt);
+  const currentWindowItems = items
+    .filter(item => new Date(item.dateTime) > latestCheckpointDate)
+    .sort(
+      (left, right) =>
+        new Date(right.dateTime).getTime() - new Date(left.dateTime).getTime()
+    );
+
+  const checkpointSegments = checkpoints.map(checkpoint => {
+    const checkpointDate = new Date(checkpoint.checkpointAt);
+    const previousCheckpointDate = checkpoint.previousCheckpointAt
+      ? new Date(checkpoint.previousCheckpointAt)
+      : null;
+
+    const segmentItems = items
+      .filter(item => {
+        const itemDate = new Date(item.dateTime);
+        if (itemDate > checkpointDate) {
+          return false;
+        }
+        if (previousCheckpointDate && itemDate <= previousCheckpointDate) {
+          return false;
+        }
+        return true;
+      })
+      .sort(
+        (left, right) =>
+          new Date(right.dateTime).getTime() - new Date(left.dateTime).getTime()
+      );
+
+    return {
+      ...checkpoint,
+      items: segmentItems,
+    };
+  });
+
+  return {
+    currentWindowItems,
+    checkpointSegments,
+  };
+}
 
 function SplitMemberRow({
   member,
@@ -271,6 +449,7 @@ function CheckpointHistorySection({
   onExpand,
   onSettled,
   renderSplitCard,
+  renderSettlementCard,
 }: {
   groupId: string;
   checkpoint: CheckpointTimelineEntry;
@@ -282,24 +461,23 @@ function CheckpointHistorySection({
     split: SplitItem,
     options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
   ) => ReactNode;
+  renderSettlementCard: (
+    settlement: SerializedSplitSettlement,
+    options?: { animated?: boolean }
+  ) => ReactNode;
 }) {
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const hasNotifiedSettledRef = useRef(false);
   const sectionContentId = useId();
-  const {
-    splits,
-    isLoading,
-    error,
-    hasMore,
-    isFetchingNextPage,
-    fetchNextPage,
-    refetch,
-  } = useTransactionSplitsInfinite(groupId, {
-    view: "history",
-    enabled: expanded,
-    historyEndAt: checkpoint.checkpointAt,
-    historyStartAfter: checkpoint.previousCheckpointAt ?? undefined,
-  });
+  const { splits, settlements, isLoading, error, refetch } =
+    useCheckpointHistoryFeed(groupId, {
+      enabled: expanded,
+      historyEndAt: checkpoint.checkpointAt,
+      historyStartAfter: checkpoint.previousCheckpointAt ?? undefined,
+    });
+  const historyItems = useMemo(
+    () => buildGroupFeedItems(splits, settlements),
+    [settlements, splits]
+  );
 
   useEffect(() => {
     if (!expanded) {
@@ -314,30 +492,6 @@ function CheckpointHistorySection({
     hasNotifiedSettledRef.current = true;
     onSettled(sectionIndex, checkpoint.checkpointAt);
   }, [checkpoint.checkpointAt, expanded, isLoading, onSettled, sectionIndex]);
-
-  useEffect(() => {
-    if (!expanded || !hasMore || isFetchingNextPage) {
-      return;
-    }
-    const target = loadMoreRef.current;
-    if (!target) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          fetchNextPage();
-        }
-      },
-      { rootMargin: "250px" }
-    );
-
-    observer.observe(target);
-    return () => {
-      observer.disconnect();
-    };
-  }, [expanded, fetchNextPage, hasMore, isFetchingNextPage]);
 
   const checkpointDate = new Date(checkpoint.checkpointAt);
   const hasError = Boolean(error);
@@ -383,10 +537,17 @@ function CheckpointHistorySection({
             </div>
           ) : null}
           {!hasError &&
-            splits.map(split =>
-              renderSplitCard(split, { animated: false, canVoid: false })
+            historyItems.map(item =>
+              item.kind === "split"
+                ? renderSplitCard(item.split, {
+                    animated: false,
+                    canVoid: false,
+                  })
+                : renderSettlementCard(item.settlement, {
+                    animated: false,
+                  })
             )}
-          {!hasError && !isLoading && splits.length === 0 ? (
+          {!hasError && !isLoading && historyItems.length === 0 ? (
             <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
               Nenhum item neste checkpoint
             </div>
@@ -394,20 +555,6 @@ function CheckpointHistorySection({
           {isLoading ? (
             <div className="flex justify-center py-4">
               <Spinner className="h-8 w-8" aria-label="Carregando histórico" />
-            </div>
-          ) : null}
-          {hasMore && !hasError ? (
-            <div
-              ref={loadMoreRef}
-              className="flex justify-center pt-4"
-              aria-live="polite"
-            >
-              {isFetchingNextPage ? (
-                <Spinner
-                  className="h-8 w-8"
-                  aria-label="Carregando mais itens históricos"
-                />
-              ) : null}
             </div>
           ) : null}
         </div>
@@ -441,7 +588,7 @@ function GroupExpensesPage() {
     fetchNextPage,
     hasMore,
     isFetchingNextPage,
-  } = useTransactionSplitsInfinite(groupId, { view: "full" });
+  } = useTransactionSplitsInfinite(groupId, { view: "active" });
   const {
     balances: splitBalances,
     isLoading: isLoadingSplitBalances,
@@ -454,6 +601,14 @@ function GroupExpensesPage() {
     error: checkpointError,
     refetch: refetchCheckpoint,
   } = useTransactionSplitCheckpoint(groupId);
+  const {
+    settlements,
+    isLoading: isLoadingSettlements,
+    error: settlementsError,
+    refetch: refetchSettlements,
+  } = useGroupSplitSettlementsWithOptions(groupId, {
+    view: "active",
+  });
   const { splitIds } = useTransactionSplitIds(
     groupId,
     TRANSACTION_HISTORY_DAYS
@@ -465,25 +620,63 @@ function GroupExpensesPage() {
   >("menu");
   const [nextOwnerUserId, setNextOwnerUserId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerStep, setDrawerStep] = useState<"list" | "split" | "success">(
-    "list"
-  );
+  const [drawerStep, setDrawerStep] = useState<
+    "list" | "confirm-history" | "split" | "success"
+  >("list");
   const [drawerTransactionType, setDrawerTransactionType] =
     useState<UnifiedTransactionCreditDebitType>("DEBITO");
   const [creditTabActivated, setCreditTabActivated] = useState(false);
-  const debitEligibleQuery = useEligibleUnifiedTransactions(
+  const groupDebitEligibleQuery = useGroupEligibleAddItemExpenseTransactions(
+    groupId,
     TRANSACTION_HISTORY_DAYS,
-    "DEBITO",
-    drawerOpen
+    drawerOpen && drawerTransactionType === "DEBITO"
   );
   const creditEligibleQuery = useEligibleUnifiedTransactions(
     TRANSACTION_HISTORY_DAYS,
     "CREDITO",
-    drawerOpen && creditTabActivated
+    drawerOpen && creditTabActivated,
+    { groupId }
   );
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
   const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
   const { leaveGroup, isLoading: isLeavingGroup } = useLeaveGroup();
+  const { createSettlement, isLoading: isCreatingSettlement } =
+    useCreateSplitSettlement();
+  const {
+    generateSplitGroupPixCode,
+    isLoading: isGeneratingSplitGroupPixCode,
+  } = useGenerateSplitGroupPixCode();
+  const syncJob = useSyncJobContext();
+  const [settleDrawerOpen, setSettleDrawerOpen] = useState(false);
+  const [latestRegisteredSettlement, setLatestRegisteredSettlement] =
+    useState<SerializedSplitSettlement | null>(null);
+  const [settleStep, setSettleStep] = useState<SettleStep>("hub");
+  const [registerSyncAttempt, setRegisterSyncAttempt] = useState(0);
+  const [selectedPayMemberId, setSelectedPayMemberId] = useState<string | null>(
+    null
+  );
+  const [pixKeyType, setPixKeyType] = useState<"cpf" | "email">("cpf");
+  const [pixCopyField, setPixCopyField] = useState("");
+  const [pixCopyJustConfirmed, setPixCopyJustConfirmed] = useState(false);
+  const [selectedSettlementTxId, setSelectedSettlementTxId] = useState<
+    string | null
+  >(null);
+  const [visibleEligibleCheckpointCount, setVisibleEligibleCheckpointCount] =
+    useState(1);
+  const [expandedEligibleCheckpointIds, setExpandedEligibleCheckpointIds] =
+    useState<Set<string>>(new Set());
+  const [revealingEligibleCheckpointIds, setRevealingEligibleCheckpointIds] =
+    useState<Set<string>>(new Set());
+  const eligibleRevealTimeoutsRef = useRef<
+    Record<string, ReturnType<typeof setTimeout>>
+  >({});
+  const drawerCloseResetTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
+  const eligibleSettlementQuery = useEligibleSplitSettlementPix(
+    groupId,
+    settleDrawerOpen && settleStep === "register.list"
+  );
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingSplitId, setPendingSplitId] = useState<string | null>(null);
@@ -496,9 +689,16 @@ function GroupExpensesPage() {
   const prefersReducedMotion = useReducedMotion();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const hasLoadError = Boolean(
-    groupError || currentSplitsError || splitBalancesError || checkpointError
+    groupError ||
+      currentSplitsError ||
+      splitBalancesError ||
+      checkpointError ||
+      settlementsError
   );
   const lastReportedErrorRef = useRef<string | null>(null);
+  const registerTerminalHandledRef = useRef(false);
+  const registerSyncStartedAttemptRef = useRef(0);
+  const registerListReleasedRef = useRef(false);
   const groupErrorMessage =
     groupError instanceof Error ? groupError.message : String(groupError ?? "");
   const currentSplitsErrorMessage =
@@ -513,7 +713,11 @@ function GroupExpensesPage() {
     checkpointError instanceof Error
       ? checkpointError.message
       : String(checkpointError ?? "");
-  const loadErrorSignature = `${groupErrorMessage}::${currentSplitsErrorMessage}::${splitBalancesErrorMessage}::${checkpointErrorMessage}`;
+  const settlementsErrorMessage =
+    settlementsError instanceof Error
+      ? settlementsError.message
+      : String(settlementsError ?? "");
+  const loadErrorSignature = `${groupErrorMessage}::${currentSplitsErrorMessage}::${splitBalancesErrorMessage}::${checkpointErrorMessage}::${settlementsErrorMessage}`;
 
   useEffect(() => {
     if (!hasLoadError) {
@@ -532,6 +736,7 @@ function GroupExpensesPage() {
         currentSplitsErrorMessage,
         splitBalancesErrorMessage,
         checkpointErrorMessage,
+        settlementsErrorMessage,
       },
     });
   }, [
@@ -542,6 +747,7 @@ function GroupExpensesPage() {
     currentSplitsErrorMessage,
     splitBalancesErrorMessage,
     checkpointErrorMessage,
+    settlementsErrorMessage,
   ]);
 
   const activeMembers = useMemo(
@@ -569,6 +775,7 @@ function GroupExpensesPage() {
   const GroupIcon = useMemo(() => getGroupIcon(group?.icon), [group?.icon]);
   const hasSplitBalances =
     splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
+  const hasOutstandingDebt = splitBalances.youOweTotalCents > 0;
   const latestCheckpointDate = checkpoint.latestCheckpointAt
     ? new Date(checkpoint.latestCheckpointAt)
     : null;
@@ -607,19 +814,56 @@ function GroupExpensesPage() {
     setVisibleCheckpointCount(1);
     setExpandedCheckpointIds(new Set());
   }, [checkpointTimelineSignature]);
+  const groupFeedItems = useMemo(
+    () => buildGroupFeedItems(currentSplits, settlements),
+    [currentSplits, settlements]
+  );
 
   const transactionsBySelectedType =
     drawerTransactionType === "DEBITO"
-      ? debitEligibleQuery.transactions
+      ? groupDebitEligibleQuery.transactions
       : creditEligibleQuery.transactions;
   const isLoadingEligible =
     drawerTransactionType === "DEBITO"
-      ? debitEligibleQuery.isLoading
+      ? groupDebitEligibleQuery.isLoading
       : creditEligibleQuery.isLoading;
   const eligibleTransactions = useMemo(
     () => transactionsBySelectedType.filter(tx => !splitIds.has(tx.id)),
     [transactionsBySelectedType, splitIds]
   );
+  const {
+    currentWindowItems: currentWindowEligibleTransactions,
+    checkpointSegments: eligibleCheckpointSegments,
+  } = useMemo(
+    () => buildCheckpointSegments(checkpoints, eligibleTransactions),
+    [checkpoints, eligibleTransactions]
+  );
+  const visibleEligibleCheckpointSegments = useMemo(
+    () => eligibleCheckpointSegments.slice(0, visibleEligibleCheckpointCount),
+    [eligibleCheckpointSegments, visibleEligibleCheckpointCount]
+  );
+  const historicalEligibleTransactionIdSet = useMemo(
+    () =>
+      new Set(
+        eligibleCheckpointSegments.flatMap(segment =>
+          segment.items.map(item => item.id)
+        )
+      ),
+    [eligibleCheckpointSegments]
+  );
+  const historicalSettlementEligibleTransactionIdSet = useMemo(() => {
+    if (!latestCheckpointDate) {
+      return new Set<string>();
+    }
+
+    return new Set(
+      eligibleSettlementQuery.transactions
+        .filter(
+          transaction => new Date(transaction.dateTime) <= latestCheckpointDate
+        )
+        .map(transaction => transaction.id)
+    );
+  }, [eligibleSettlementQuery.transactions, latestCheckpointDate]);
   useEffect(() => {
     if (drawerOpen) {
       trackEvent(EXPENSE_SPLITTING_EVENTS.drawerOpened, {
@@ -636,15 +880,73 @@ function GroupExpensesPage() {
   }, [drawerOpen, activeMembers.length, currentSplits.length, posthog]);
 
   useEffect(() => {
-    if (!drawerOpen) {
+    if (drawerOpen) {
+      if (drawerCloseResetTimeoutRef.current) {
+        clearTimeout(drawerCloseResetTimeoutRef.current);
+        drawerCloseResetTimeoutRef.current = null;
+      }
+      return;
+    }
+
+    drawerCloseResetTimeoutRef.current = setTimeout(() => {
       setSelectedIds(new Set());
       setDrawerStep("list");
       setDrawerTransactionType("DEBITO");
       setCreditTabActivated(false);
       setActiveUserIds(new Set());
       setShareBpsByUserId({});
-    }
+      setVisibleEligibleCheckpointCount(1);
+      setExpandedEligibleCheckpointIds(new Set());
+      setRevealingEligibleCheckpointIds(new Set());
+      Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
+        clearTimeout(timeoutId)
+      );
+      eligibleRevealTimeoutsRef.current = {};
+      drawerCloseResetTimeoutRef.current = null;
+    }, 250);
+
+    return () => {
+      if (drawerCloseResetTimeoutRef.current) {
+        clearTimeout(drawerCloseResetTimeoutRef.current);
+        drawerCloseResetTimeoutRef.current = null;
+      }
+    };
   }, [drawerOpen]);
+
+  useEffect(() => {
+    if (drawerStep !== "list") {
+      setVisibleEligibleCheckpointCount(1);
+      setExpandedEligibleCheckpointIds(new Set());
+      setRevealingEligibleCheckpointIds(new Set());
+      Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
+        clearTimeout(timeoutId)
+      );
+      eligibleRevealTimeoutsRef.current = {};
+    }
+  }, [drawerStep]);
+
+  useEffect(() => {
+    setVisibleEligibleCheckpointCount(1);
+    setExpandedEligibleCheckpointIds(new Set());
+    setRevealingEligibleCheckpointIds(new Set());
+    Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
+      clearTimeout(timeoutId)
+    );
+    eligibleRevealTimeoutsRef.current = {};
+  }, [checkpointTimelineSignature, drawerTransactionType]);
+
+  useEffect(() => {
+    return () => {
+      if (drawerCloseResetTimeoutRef.current) {
+        clearTimeout(drawerCloseResetTimeoutRef.current);
+        drawerCloseResetTimeoutRef.current = null;
+      }
+      Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
+        clearTimeout(timeoutId)
+      );
+      eligibleRevealTimeoutsRef.current = {};
+    };
+  }, []);
 
   useEffect(() => {
     if (!groupActionsDrawerOpen) {
@@ -652,6 +954,126 @@ function GroupExpensesPage() {
       setNextOwnerUserId(null);
     }
   }, [groupActionsDrawerOpen]);
+
+  useEffect(() => {
+    if (!settleDrawerOpen) {
+      setSettleStep("hub");
+      setRegisterSyncAttempt(0);
+      registerTerminalHandledRef.current = false;
+      registerSyncStartedAttemptRef.current = 0;
+      registerListReleasedRef.current = false;
+      setSelectedPayMemberId(null);
+      setPixKeyType("cpf");
+      setPixCopyField("");
+      setSelectedSettlementTxId(null);
+      setLatestRegisteredSettlement(null);
+    }
+  }, [settleDrawerOpen]);
+
+  const openRegisterSettlementFlow = useCallback(() => {
+    setSelectedSettlementTxId(null);
+    setLatestRegisteredSettlement(null);
+    registerTerminalHandledRef.current = false;
+    registerListReleasedRef.current = false;
+    setRegisterSyncAttempt(current => current + 1);
+    setSettleStep("register.syncing");
+  }, []);
+
+  useEffect(() => {
+    if (
+      !settleDrawerOpen ||
+      settleStep !== "register.syncing" ||
+      registerSyncAttempt === 0 ||
+      registerSyncStartedAttemptRef.current === registerSyncAttempt
+    ) {
+      return;
+    }
+
+    registerTerminalHandledRef.current = false;
+    registerSyncStartedAttemptRef.current = registerSyncAttempt;
+    let isActive = true;
+    void syncJob.start().catch(async error => {
+      if (!isActive) {
+        return;
+      }
+
+      await eligibleSettlementQuery.refetch();
+      setSettleStep("register.list");
+      toast({
+        title: "Não foi possível sincronizar agora",
+        description: getSyncStartErrorMessage(error),
+        variant: "destructive",
+      });
+    });
+
+    return () => {
+      isActive = false;
+    };
+  }, [
+    registerSyncAttempt,
+    settleDrawerOpen,
+    settleStep,
+    syncJob.jobId,
+    syncJob.start,
+    syncJob.status,
+    toast,
+    eligibleSettlementQuery.refetch,
+  ]);
+
+  useEffect(() => {
+    if (
+      !settleDrawerOpen ||
+      settleStep !== "register.syncing" ||
+      registerListReleasedRef.current
+    ) {
+      return;
+    }
+
+    if (syncJob.step !== "categorization-enqueued") {
+      return;
+    }
+
+    registerListReleasedRef.current = true;
+    void eligibleSettlementQuery.refetch().finally(() => {
+      setSettleStep("register.list");
+    });
+  }, [
+    eligibleSettlementQuery.refetch,
+    settleDrawerOpen,
+    settleStep,
+    syncJob.step,
+  ]);
+
+  useEffect(() => {
+    if (!settleDrawerOpen || settleStep !== "register.syncing") {
+      return;
+    }
+    if (registerTerminalHandledRef.current) {
+      return;
+    }
+    if (!isTerminalSyncStatus(syncJob.status)) {
+      return;
+    }
+
+    registerTerminalHandledRef.current = true;
+    void eligibleSettlementQuery.refetch().finally(() => {
+      setSettleStep("register.list");
+      if (syncJob.status === "ERROR" || syncJob.status === "CANCELED") {
+        toast({
+          title: "Sincronização não concluída",
+          description:
+            "Não conseguimos concluir a sincronização das transações. Você pode tentar novamente.",
+          variant: "destructive",
+        });
+      }
+    });
+  }, [
+    eligibleSettlementQuery.refetch,
+    settleDrawerOpen,
+    settleStep,
+    syncJob.status,
+    toast,
+  ]);
 
   useEffect(() => {
     if (!drawerOpen) {
@@ -663,10 +1085,11 @@ function GroupExpensesPage() {
   }, [drawerOpen, drawerTransactionType]);
 
   useEffect(() => {
-    if (isLoadingCurrentSplits) {
+    if (isLoadingCurrentSplits || isLoadingSettlements) {
       return;
     }
-    if (currentSplits.length > 0) {
+    const hasItems = currentSplits.length > 0 || settlements.length > 0;
+    if (hasItems) {
       setHasRenderedSplits(true);
       setShowEmptyState(false);
     } else if (!hasRenderedSplits || prefersReducedMotion) {
@@ -675,6 +1098,8 @@ function GroupExpensesPage() {
   }, [
     currentSplits.length,
     isLoadingCurrentSplits,
+    settlements.length,
+    isLoadingSettlements,
     prefersReducedMotion,
     hasRenderedSplits,
   ]);
@@ -760,10 +1185,24 @@ function GroupExpensesPage() {
       return;
     }
 
+    const hasHistoricalSelection = selected.some(transactionId =>
+      historicalEligibleTransactionIdSet.has(transactionId)
+    );
+    if (hasHistoricalSelection) {
+      setDrawerStep("confirm-history");
+      return;
+    }
+
     setShareBpsByUserId(defaultShareBpsByUserId);
     setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
     setDrawerStep("split");
   };
+
+  const handleConfirmHistoricalSelection = useCallback(() => {
+    setShareBpsByUserId(defaultShareBpsByUserId);
+    setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
+    setDrawerStep("split");
+  }, [activeMembers, defaultShareBpsByUserId]);
 
   const applyEvenSplit = useCallback(
     (nextActiveIds: Set<string>) => {
@@ -1094,9 +1533,118 @@ function GroupExpensesPage() {
 
       setDrawerTransactionType(value);
       setSelectedIds(new Set());
+      setVisibleEligibleCheckpointCount(1);
+      setExpandedEligibleCheckpointIds(new Set());
+      setRevealingEligibleCheckpointIds(new Set());
+      Object.values(eligibleRevealTimeoutsRef.current).forEach(timeoutId =>
+        clearTimeout(timeoutId)
+      );
+      eligibleRevealTimeoutsRef.current = {};
     },
     [drawerTransactionType]
   );
+
+  const handleSettleBack = useCallback(() => {
+    setSettleStep(prev => {
+      if (prev === "pay.pix") {
+        return "pay.selectMember";
+      }
+      if (
+        prev === "pay.selectMember" ||
+        prev === "register.syncing" ||
+        prev === "register.list"
+      ) {
+        return "hub";
+      }
+      if (prev === "register.confirmHistorical") {
+        return "register.list";
+      }
+      if (prev === "register.success") {
+        return "register.list";
+      }
+      return "hub";
+    });
+  }, []);
+
+  const commitRegisterSettlement = useCallback(async () => {
+    if (!groupId || !selectedSettlementTxId) {
+      return;
+    }
+
+    try {
+      const createdSettlement = await createSettlement({
+        groupId,
+        unifiedTransactionId: selectedSettlementTxId,
+      });
+      setLatestRegisteredSettlement(createdSettlement);
+      setSelectedSettlementTxId(null);
+      setSettleStep("register.success");
+    } catch (error) {
+      toast({
+        title: "Não foi possível registrar",
+        description: getSettlementRegisterErrorMessage(error),
+        variant: "destructive",
+      });
+    }
+  }, [createSettlement, groupId, selectedSettlementTxId, toast]);
+
+  const handleRegisterSettlement = useCallback(async () => {
+    if (!selectedSettlementTxId) {
+      return;
+    }
+
+    if (
+      historicalSettlementEligibleTransactionIdSet.has(selectedSettlementTxId)
+    ) {
+      setSettleStep("register.confirmHistorical");
+      return;
+    }
+
+    await commitRegisterSettlement();
+  }, [
+    commitRegisterSettlement,
+    historicalSettlementEligibleTransactionIdSet,
+    selectedSettlementTxId,
+    setSettleStep,
+  ]);
+
+  const handleCopyPixCode = useCallback(() => {
+    const copyValue = pixCopyField.trim();
+    if (!copyValue) {
+      return;
+    }
+    if (!navigator.clipboard?.writeText) {
+      toast({
+        title: "Não foi possível copiar o código Pix",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    void navigator.clipboard
+      .writeText(copyValue)
+      .then(() => {
+        setPixCopyJustConfirmed(true);
+        if (pixCopyFeedbackTimeoutRef.current) {
+          clearTimeout(pixCopyFeedbackTimeoutRef.current);
+        }
+        pixCopyFeedbackTimeoutRef.current = setTimeout(() => {
+          setPixCopyJustConfirmed(false);
+          pixCopyFeedbackTimeoutRef.current = null;
+        }, 1500);
+        toast({
+          variant: "success",
+          title: "Código Pix copiado",
+          description: "Cole no app do banco para pagar",
+        });
+      })
+      .catch(() => {
+        toast({
+          title: "Não foi possível copiar o código Pix",
+          variant: "destructive",
+        });
+      });
+  }, [pixCopyField, toast]);
 
   const handleOpenLeaveFlow = useCallback(() => {
     setGroupActionsStep("confirm-leave");
@@ -1233,7 +1781,7 @@ function GroupExpensesPage() {
     </motion.div>
   );
   const balanceIndicatorSkeleton = (
-    <div className="space-y-6 pb-3">
+    <div className="space-y-6">
       {Array.from({ length: 1 }).map((_, index) => (
         <div key={`balance-skeleton-${index}`} className="space-y-5 pt-4">
           <div className="flex items-center justify-center gap-2">
@@ -1252,7 +1800,7 @@ function GroupExpensesPage() {
     </div>
   );
   const balanceIndicator = hasSplitBalances ? (
-    <div className="space-y-6 pb-3">
+    <div className="space-y-6">
       {[
         {
           key: "you-owe",
@@ -1313,9 +1861,43 @@ function GroupExpensesPage() {
         ))}
       </div>
     </div>
+  ) : groupFeedItems.length > 0 ? (
+    <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
+      Sem divisões pendentes
+    </div>
   ) : null;
+  const settleAccountsDivider = (
+    <div className="-mx-6 my-7 md:mx-0 md:mt-14">
+      <div className="relative flex h-[84px] items-center justify-center">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#D4D7DE]"
+          aria-hidden="true"
+        />
+      </div>
+    </div>
+  );
+  const settleAccountsButton = (
+    <div className="-mx-6 my-7 md:mx-0 md:mt-14">
+      <div className="relative flex h-[84px] items-center justify-center">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#D4D7DE]"
+          aria-hidden="true"
+        />
+        <Button
+          type="button"
+          variant="default"
+          size="lg"
+          className="relative z-10 rounded-full text-base font-normal shadow-[0_4px_10px_rgba(46,73,214,0.22)]"
+          onClick={() => setSettleDrawerOpen(true)}
+          disabled={!hasMinimumMembers}
+        >
+          Acertar contas
+        </Button>
+      </div>
+    </div>
+  );
   const addExpenseButton = (
-    <div className="-mx-6 mt-9 border-t pt-9 md:mx-0 md:mt-14 md:pt-14">
+    <div className="-mx-6 pt-1 md:mx-0">
       <div className="flex justify-center pb-9 md:pb-14">
         <Button
           type="button"
@@ -1329,6 +1911,154 @@ function GroupExpensesPage() {
       </div>
     </div>
   );
+  const settleMemberOptions = useMemo(() => {
+    const payableUserIds = new Set(
+      splitBalances.youOwe
+        .filter(entry => entry.amountCents > 0)
+        .map(entry => entry.userId)
+    );
+
+    return activeMembers.filter(
+      member =>
+        member.userId !== currentUser?.id && payableUserIds.has(member.userId)
+    );
+  }, [activeMembers, currentUser?.id, splitBalances.youOwe]);
+  const selectedPayMember = useMemo(
+    () =>
+      settleMemberOptions.find(member => member.userId === selectedPayMemberId),
+    [settleMemberOptions, selectedPayMemberId]
+  );
+  const selectedPayMemberDisplayName = getDisplayName(selectedPayMember?.user);
+  const selectedPayMemberOwedAmountCents = useMemo(() => {
+    if (!selectedPayMember) {
+      return 0;
+    }
+
+    return (
+      splitBalances.youOwe.find(
+        entry => entry.userId === selectedPayMember.userId
+      )?.amountCents ?? 0
+    );
+  }, [selectedPayMember, splitBalances.youOwe]);
+  const youOweAmountByUserId = useMemo(
+    () =>
+      new Map(
+        splitBalances.youOwe.map(
+          entry => [entry.userId, entry.amountCents] as const
+        )
+      ),
+    [splitBalances.youOwe]
+  );
+  const latestPixGenerationRequestRef = useRef(0);
+  const pixCopyFeedbackTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pixCopyFeedbackTimeoutRef.current) {
+        clearTimeout(pixCopyFeedbackTimeoutRef.current);
+        pixCopyFeedbackTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (settleStep !== "pay.selectMember") {
+      return;
+    }
+
+    if (settleMemberOptions.length === 1) {
+      setSelectedPayMemberId(settleMemberOptions[0].userId);
+      return;
+    }
+
+    if (
+      selectedPayMemberId &&
+      !settleMemberOptions.some(member => member.userId === selectedPayMemberId)
+    ) {
+      setSelectedPayMemberId(null);
+    }
+  }, [selectedPayMemberId, settleMemberOptions, settleStep]);
+
+  useEffect(() => {
+    if (settleStep !== "pay.pix" || !groupId || !selectedPayMember) {
+      return;
+    }
+
+    if (selectedPayMemberOwedAmountCents <= 0) {
+      setPixCopyField("");
+      setPixCopyJustConfirmed(false);
+      return;
+    }
+
+    const requestId = latestPixGenerationRequestRef.current + 1;
+    latestPixGenerationRequestRef.current = requestId;
+    setPixCopyField("");
+    setPixCopyJustConfirmed(false);
+
+    generateSplitGroupPixCode({
+      groupId,
+      recipientMemberId: selectedPayMember.id,
+      keyType: pixKeyType,
+      amountCents: selectedPayMemberOwedAmountCents,
+    })
+      .then(payload => {
+        if (latestPixGenerationRequestRef.current !== requestId) {
+          return;
+        }
+        setPixCopyField(payload.copyPasteCode);
+      })
+      .catch(error => {
+        if (latestPixGenerationRequestRef.current !== requestId) {
+          return;
+        }
+
+        setPixCopyField("");
+        setPixCopyJustConfirmed(false);
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Não foi possível gerar o código Pix";
+        const status = (error as { status?: number })?.status;
+        const code = (error as { code?: string })?.code;
+        const isExpectedFailure =
+          status === 400 ||
+          status === 401 ||
+          status === 403 ||
+          status === 404 ||
+          status === 422;
+
+        if (!isExpectedFailure) {
+          hashString(groupId).then(hashedGroupId => {
+            Sentry.captureException(error, {
+              tags: {
+                action: "generate_split_group_pix_code",
+                group_id_hash: hashedGroupId,
+                key_type: pixKeyType,
+                status: String(status ?? "unknown"),
+                code: code ?? "unknown",
+              },
+            });
+          });
+        }
+
+        toast({
+          title: "Não foi possível gerar o código Pix",
+          description: message,
+          variant: "destructive",
+        });
+      });
+  }, [
+    generateSplitGroupPixCode,
+    groupId,
+    pixKeyType,
+    selectedPayMember,
+    selectedPayMemberOwedAmountCents,
+    settleStep,
+    toast,
+  ]);
+
   const drawerStickyAction =
     drawerStep === "list"
       ? {
@@ -1344,6 +2074,26 @@ function GroupExpensesPage() {
             loading: isCreating,
           }
         : undefined;
+  const drawerStickyFooter =
+    drawerStep === "confirm-history" ? (
+      <div className="flex flex-col gap-2">
+        <Button
+          type="button"
+          className="w-full"
+          onClick={handleConfirmHistoricalSelection}
+        >
+          Continuar
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => setDrawerStep("list")}
+        >
+          Voltar
+        </Button>
+      </div>
+    ) : undefined;
   const renderSplitCard = (
     split: (typeof currentSplits)[number],
     options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
@@ -1450,6 +2200,73 @@ function GroupExpensesPage() {
     );
   };
 
+  const renderSettlementCard = (
+    settlement: SerializedSplitSettlement,
+    options?: { animated?: boolean }
+  ) => {
+    const animated = options?.animated ?? false;
+    const content = (
+      <Card className="border-sky-200 bg-sky-50/50">
+        <CardContent className="space-y-4 py-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
+                Pagamento registrado
+              </p>
+              <p className="text-base font-semibold text-sky-900">
+                {settlement.payerName} -&gt; {settlement.recipientName}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {settlement.transactionName}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {formatBrazilDate(
+                  new Date(settlement.transactionDateTime),
+                  "dd 'de' MMM, HH:mm"
+                )}
+              </p>
+              {settlement.ignoredAmountCents > 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {formatCurrency(settlement.ignoredAmountCents / 100)}{" "}
+                  excedentes não entraram nesta janela
+                </p>
+              ) : null}
+            </div>
+            <p className="text-base font-semibold text-sky-900">
+              {formatCurrency(settlement.amountCents / 100)}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+
+    if (!animated) {
+      return <div key={settlement.id}>{content}</div>;
+    }
+
+    return (
+      <motion.div
+        key={`settlement-${settlement.id}`}
+        layout
+        initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 8 }}
+        animate={{
+          opacity: 1,
+          y: 0,
+          transition: prefersReducedMotion
+            ? { duration: 0 }
+            : { duration: 0.3, ease: "easeOut" },
+        }}
+        exit={{
+          opacity: 0,
+          y: prefersReducedMotion ? 0 : -12,
+          transition: exitTransition,
+        }}
+      >
+        {content}
+      </motion.div>
+    );
+  };
+
   const handleExpandCheckpoint = useCallback((checkpointAt: string) => {
     setExpandedCheckpointIds(prev => {
       if (prev.has(checkpointAt)) {
@@ -1475,6 +2292,59 @@ function GroupExpensesPage() {
     [checkpoints.length, expandedCheckpointIds]
   );
 
+  const handleExpandEligibleCheckpoint = useCallback(
+    (checkpointAt: string, sectionIndex: number) => {
+      if (
+        expandedEligibleCheckpointIds.has(checkpointAt) ||
+        revealingEligibleCheckpointIds.has(checkpointAt)
+      ) {
+        return;
+      }
+
+      setRevealingEligibleCheckpointIds(prev => {
+        const next = new Set(prev);
+        next.add(checkpointAt);
+        return next;
+      });
+
+      const previousTimeout = eligibleRevealTimeoutsRef.current[checkpointAt];
+      if (previousTimeout) {
+        clearTimeout(previousTimeout);
+      }
+      eligibleRevealTimeoutsRef.current[checkpointAt] = setTimeout(() => {
+        setRevealingEligibleCheckpointIds(prev => {
+          if (!prev.has(checkpointAt)) {
+            return prev;
+          }
+          const next = new Set(prev);
+          next.delete(checkpointAt);
+          return next;
+        });
+        delete eligibleRevealTimeoutsRef.current[checkpointAt];
+      }, 450);
+
+      setExpandedEligibleCheckpointIds(prev => {
+        if (prev.has(checkpointAt)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.add(checkpointAt);
+        return next;
+      });
+
+      setVisibleEligibleCheckpointCount(prev => {
+        const shouldRevealNext =
+          sectionIndex === prev - 1 && prev < eligibleCheckpointSegments.length;
+        return shouldRevealNext ? prev + 1 : prev;
+      });
+    },
+    [
+      eligibleCheckpointSegments.length,
+      expandedEligibleCheckpointIds,
+      revealingEligibleCheckpointIds,
+    ]
+  );
+
   return (
     <Layout>
       <div className="flex flex-wrap items-center justify-between gap-4 pb-16 md:pb-24">
@@ -1490,7 +2360,8 @@ function GroupExpensesPage() {
         !isLoadingGroup &&
         !isLoadingCurrentSplits &&
         !isLoadingSplitBalances &&
-        !isLoadingCheckpoint && (
+        !isLoadingCheckpoint &&
+        !isLoadingSettlements && (
           <div className="py-8">
             <EmptyState
               icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
@@ -1502,6 +2373,8 @@ function GroupExpensesPage() {
                 refetchCurrentSplits();
                 refetchSplitBalances();
                 refetchCheckpoint();
+                refetchSettlements();
+                refetchCheckpoint();
               }}
             />
           </div>
@@ -1511,17 +2384,37 @@ function GroupExpensesPage() {
         (isLoadingGroup ||
           isLoadingCurrentSplits ||
           isLoadingSplitBalances ||
-          isLoadingCheckpoint) && (
+          isLoadingCheckpoint ||
+          isLoadingSettlements) && (
           <>
             {balanceIndicatorSkeleton}
+            {settleAccountsDivider}
             {addExpenseButton}
             <div className="grid gap-4">
               {Array.from({ length: 3 }).map((_, index) => (
                 <Card key={`split-skeleton-${index}`}>
-                  <CardContent className="space-y-3 py-6">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-3 w-32" />
-                    <Skeleton className="h-3 w-24" />
+                  <CardContent className="space-y-4 py-6">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-2">
+                        <Skeleton className="h-5 w-44" />
+                        <Skeleton className="h-4 w-28" />
+                      </div>
+                      <Skeleton className="h-5 w-20 shrink-0" />
+                    </div>
+                    <div className="rounded-lg border">
+                      {Array.from({ length: 3 }).map((__, participantIndex) => (
+                        <div
+                          key={`split-skeleton-row-${index}-${participantIndex}`}
+                          className={cn(
+                            "flex items-center justify-between gap-4 px-3 py-2",
+                            participantIndex > 0 && "border-t"
+                          )}
+                        >
+                          <Skeleton className="h-4 w-28" />
+                          <Skeleton className="h-4 w-16" />
+                        </div>
+                      ))}
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -1532,30 +2425,41 @@ function GroupExpensesPage() {
       {!hasLoadError &&
         !isLoadingCurrentSplits &&
         !isLoadingSplitBalances &&
-        !isLoadingCheckpoint && (
+        !isLoadingCheckpoint &&
+        !isLoadingSettlements && (
           <>
             {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
+            {hasOutstandingDebt
+              ? settleAccountsButton
+              : hasSplitBalances
+                ? settleAccountsDivider
+                : null}
             {(currentSplits.length > 0 || hasHistoricalSection) &&
               addExpenseButton}
             <div className="grid gap-4">
               <AnimatePresence
                 initial={false}
                 onExitComplete={() => {
-                  if (currentSplits.length === 0 && !prefersReducedMotion) {
+                  if (groupFeedItems.length === 0 && !prefersReducedMotion) {
                     setShowEmptyState(true);
                   }
                 }}
               >
-                {currentSplits.map((split, index) =>
-                  renderSplitCard(split, {
-                    animated: true,
-                    isLastItem:
-                      currentSplits.length === 1 ||
-                      index === currentSplits.length - 1,
-                  })
+                {groupFeedItems.map((feedItem, index) =>
+                  feedItem.kind === "split"
+                    ? renderSplitCard(feedItem.split, {
+                        animated: true,
+                        isLastItem:
+                          groupFeedItems.length === 1 ||
+                          index === groupFeedItems.length - 1,
+                      })
+                    : renderSettlementCard(feedItem.settlement, {
+                        animated: true,
+                      })
                 )}
               </AnimatePresence>
             </div>
+
             {currentSplits.length > 0 && hasMore && (
               <div
                 ref={loadMoreRef}
@@ -1570,6 +2474,7 @@ function GroupExpensesPage() {
                 ) : null}
               </div>
             )}
+
             {hasHistoricalSection
               ? visibleCheckpoints.map((checkpointEntry, index) => (
                   <CheckpointHistorySection
@@ -1585,12 +2490,14 @@ function GroupExpensesPage() {
                     }
                     onSettled={handleCheckpointSettled}
                     renderSplitCard={renderSplitCard}
+                    renderSettlementCard={renderSettlementCard}
                   />
                 ))
               : null}
+
             <AnimatePresence initial={false} mode="wait">
               {showEmptyState &&
-                currentSplits.length === 0 &&
+                groupFeedItems.length === 0 &&
                 !hasHistoricalSection && (
                   <motion.div
                     key="splits-empty"
@@ -1628,6 +2535,7 @@ function GroupExpensesPage() {
                   </motion.div>
                 )}
             </AnimatePresence>
+
             {(currentSplits.length > 0 || hasHistoricalSection) && (
               <AlertDialog
                 open={pendingSplitId !== null}
@@ -1700,7 +2608,7 @@ function GroupExpensesPage() {
                 </>
               ) : groupActionsStep === "confirm-leave" ? (
                 <>
-                  <DrawerHeader className="px-0 pb-4 pt-12 text-center sm:text-center">
+                  <DrawerHeader className="px-0 pb-4 pt-12 text-center">
                     <DrawerTitle>Sair do grupo</DrawerTitle>
                   </DrawerHeader>
                   <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
@@ -1710,7 +2618,7 @@ function GroupExpensesPage() {
                 </>
               ) : groupActionsStep === "select-owner" ? (
                 <>
-                  <DrawerHeader className="px-0 pb-4 pt-12 text-center sm:text-center">
+                  <DrawerHeader className="px-0 pb-4 pt-12 text-center">
                     <DrawerTitle>Defina o dono do grupo</DrawerTitle>
                   </DrawerHeader>
                   <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
@@ -1862,6 +2770,40 @@ function GroupExpensesPage() {
         </DrawerContent>
       </Drawer>
 
+      <SettleDrawer
+        open={settleDrawerOpen}
+        onOpenChange={setSettleDrawerOpen}
+        settleStep={settleStep}
+        setSettleStep={setSettleStep}
+        onBack={handleSettleBack}
+        onOpenRegisterSettlementFlow={openRegisterSettlementFlow}
+        onRegisterSettlement={handleRegisterSettlement}
+        onConfirmHistoricalSettlement={commitRegisterSettlement}
+        onCopyPixCode={handleCopyPixCode}
+        settleMemberOptions={settleMemberOptions}
+        selectedPayMemberId={selectedPayMemberId}
+        setSelectedPayMemberId={setSelectedPayMemberId}
+        selectedPayMemberDisplayName={selectedPayMemberDisplayName}
+        youOweAmountByUserId={youOweAmountByUserId}
+        pixKeyType={pixKeyType}
+        setPixKeyType={setPixKeyType}
+        pixCopyField={pixCopyField}
+        setPixCopyField={setPixCopyField}
+        pixCopyJustConfirmed={pixCopyJustConfirmed}
+        isGeneratingSplitGroupPixCode={isGeneratingSplitGroupPixCode}
+        eligibleSettlementLoading={eligibleSettlementQuery.isLoading}
+        eligibleSettlementTransactions={eligibleSettlementQuery.transactions}
+        checkpoints={checkpoint.checkpoints ?? []}
+        selectedSettlementTxId={selectedSettlementTxId}
+        setSelectedSettlementTxId={setSelectedSettlementTxId}
+        isCreatingSettlement={isCreatingSettlement}
+        latestRegisteredSettlement={latestRegisteredSettlement}
+        successIcon={successIcon}
+        IdentityValueRowComponent={IdentityValueRow}
+        SelectableTransactionRowComponent={SelectableTransactionRow}
+        getDisplayName={getDisplayName}
+      />
+
       <Drawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
@@ -1870,6 +2812,7 @@ function GroupExpensesPage() {
         <DrawerContent
           className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
           stickyAction={drawerStickyAction}
+          stickyFooter={drawerStickyFooter}
         >
           <DrawerDescription className="sr-only">
             Fluxo para adicionar itens e definir divisão entre membros do grupo.
@@ -1890,7 +2833,7 @@ function GroupExpensesPage() {
                 <EmptyState
                   icon={successIcon}
                   titleText="Itens adicionados"
-                  bodyText="Adicione mais itens quando quiser"
+                  bodyText="Adicione mais itens quando quiser."
                 />
               </motion.div>
             ) : (
@@ -1910,20 +2853,22 @@ function GroupExpensesPage() {
                     {drawerStep === "list" ? (
                       <>
                         <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                          <DrawerTitle className="sr-only">
-                            Adicionar transações para dividir
-                          </DrawerTitle>
+                          <DrawerTitle>Adicionar item</DrawerTitle>
+                        </DrawerHeader>
+                        <div className="pb-6">
                           <TransactionTypeToggle
                             value={drawerTransactionType}
                             onChange={handleDrawerTransactionTypeChange}
                           />
-                        </DrawerHeader>
+                        </div>
                         <AnimatePresence mode="wait" initial={false}>
                           <motion.div
                             key={`${drawerTransactionType}-${
                               isLoadingEligible
                                 ? "loading"
-                                : eligibleTransactions.length === 0
+                                : currentWindowEligibleTransactions.length ===
+                                      0 &&
+                                    eligibleCheckpointSegments.length === 0
                                   ? "empty"
                                   : "list"
                             }`}
@@ -1959,16 +2904,21 @@ function GroupExpensesPage() {
                                 {Array.from({ length: 4 }).map((_, index) => (
                                   <div
                                     key={`eligible-skeleton-${index}`}
-                                    className="flex items-center gap-3"
+                                    className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
                                   >
                                     <Skeleton className="h-4 w-4 rounded" />
-                                    <Skeleton className="h-4 w-48" />
+                                    <div className="min-w-0 flex-1 space-y-2">
+                                      <Skeleton className="h-4 w-44 max-w-full" />
+                                      <Skeleton className="h-3 w-32 max-w-[70%]" />
+                                    </div>
+                                    <Skeleton className="h-4 w-20 shrink-0" />
                                   </div>
                                 ))}
                               </div>
                             )}
                             {!isLoadingEligible &&
-                              eligibleTransactions.length === 0 && (
+                              currentWindowEligibleTransactions.length === 0 &&
+                              eligibleCheckpointSegments.length === 0 && (
                                 <EmptyState
                                   icon={
                                     <Receipt className="h-6 w-6 text-muted-foreground" />
@@ -1986,65 +2936,147 @@ function GroupExpensesPage() {
                                 />
                               )}
                             {!isLoadingEligible &&
-                              eligibleTransactions.length > 0 && (
+                              currentWindowEligibleTransactions.length > 0 && (
                                 <div className="space-y-3">
-                                  {eligibleTransactions.map(transaction => {
-                                    const date = new Date(transaction.dateTime);
-                                    const amount = formatCurrency(
-                                      transaction.amount ?? 0
-                                    );
-                                    const isSelected = selectedIds.has(
-                                      transaction.id
-                                    );
-                                    return (
-                                      <div
-                                        key={transaction.id}
-                                        role="button"
-                                        tabIndex={0}
-                                        className="flex w-full cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40"
-                                        onClick={() =>
-                                          toggleSelection(transaction.id)
-                                        }
-                                        onKeyDown={event => {
-                                          if (
-                                            event.key === "Enter" ||
-                                            event.key === " "
-                                          ) {
-                                            event.preventDefault();
-                                            toggleSelection(transaction.id);
-                                          }
-                                        }}
-                                      >
-                                        <Checkbox
-                                          checked={isSelected}
-                                          onCheckedChange={() =>
+                                  {currentWindowEligibleTransactions.map(
+                                    transaction => {
+                                      return (
+                                        <SelectableTransactionRow
+                                          key={transaction.id}
+                                          title={transaction.name}
+                                          subtitle={formatBrazilDate(
+                                            new Date(transaction.dateTime),
+                                            "dd 'de' MMM, HH:mm"
+                                          )}
+                                          amountLabel={formatCurrency(
+                                            transaction.amount ?? 0
+                                          )}
+                                          isSelected={selectedIds.has(
+                                            transaction.id
+                                          )}
+                                          controlType="checkbox"
+                                          onToggle={() =>
                                             toggleSelection(transaction.id)
                                           }
-                                          onClick={event =>
-                                            event.stopPropagation()
-                                          }
                                         />
-                                        <div className="flex-1">
-                                          <p className="text-sm font-medium">
-                                            {transaction.name}
-                                          </p>
-                                          <p className="text-xs text-muted-foreground">
-                                            {formatBrazilDate(
-                                              date,
-                                              "dd 'de' MMM, HH:mm"
-                                            )}
-                                          </p>
-                                        </div>
-                                        <span className="text-sm font-semibold">
-                                          {amount}
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
+                                      );
+                                    }
+                                  )}
                                 </div>
+                              )}
+                            {!isLoadingEligible &&
+                              visibleEligibleCheckpointSegments.map(
+                                (segment, index) => {
+                                  const checkpointDate = new Date(
+                                    segment.checkpointAt
+                                  );
+                                  const expanded =
+                                    expandedEligibleCheckpointIds.has(
+                                      segment.checkpointAt
+                                    );
+                                  const isRevealing =
+                                    revealingEligibleCheckpointIds.has(
+                                      segment.checkpointAt
+                                    );
+
+                                  return (
+                                    <div
+                                      key={`eligible-checkpoint-${segment.checkpointAt}`}
+                                      className="pt-2"
+                                    >
+                                      <div className="flex items-center gap-2 py-6">
+                                        <div className="h-px flex-1 bg-border" />
+                                        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                                          {`CONTAS ACERTADAS • ${formatBrazilDate(
+                                            checkpointDate,
+                                            "dd MMM"
+                                          ).toUpperCase()}`}
+                                        </p>
+                                        <div className="h-px flex-1 bg-border" />
+                                      </div>
+                                      {!expanded ? (
+                                        <div className="pt-2">
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            className="w-full text-primary"
+                                            onClick={() =>
+                                              handleExpandEligibleCheckpoint(
+                                                segment.checkpointAt,
+                                                index
+                                              )
+                                            }
+                                          >
+                                            Mostrar todos os itens
+                                          </Button>
+                                        </div>
+                                      ) : (
+                                        <div className="grid gap-3 pt-2">
+                                          {isRevealing ? (
+                                            <div className="flex justify-center py-2">
+                                              <Spinner
+                                                className="h-8 w-8"
+                                                aria-label="Carregando histórico"
+                                              />
+                                            </div>
+                                          ) : (
+                                            <>
+                                              {segment.items.map(
+                                                transaction => (
+                                                  <SelectableTransactionRow
+                                                    key={transaction.id}
+                                                    title={transaction.name}
+                                                    subtitle={formatBrazilDate(
+                                                      new Date(
+                                                        transaction.dateTime
+                                                      ),
+                                                      "dd 'de' MMM, HH:mm"
+                                                    )}
+                                                    amountLabel={formatCurrency(
+                                                      transaction.amount ?? 0
+                                                    )}
+                                                    isSelected={selectedIds.has(
+                                                      transaction.id
+                                                    )}
+                                                    controlType="checkbox"
+                                                    onToggle={() =>
+                                                      toggleSelection(
+                                                        transaction.id
+                                                      )
+                                                    }
+                                                  />
+                                                )
+                                              )}
+                                              {segment.items.length === 0 ? (
+                                                <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
+                                                  Nenhum item neste checkpoint
+                                                </div>
+                                              ) : null}
+                                            </>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                }
                               )}
                           </motion.div>
                         </AnimatePresence>
+                      </>
+                    ) : drawerStep === "confirm-history" ? (
+                      <>
+                        <DrawerHeader className="px-0 pt-10 pb-6 text-center">
+                          <DrawerTitle className="text-center">
+                            Desfazer acerto de contas
+                          </DrawerTitle>
+                        </DrawerHeader>
+                        <div className="space-y-3 pb-8 text-center text-sm text-muted-foreground">
+                          <p>
+                            Você selecionou um item anterior a um ponto de
+                            contas acertadas. Por causa disso, os pontos
+                            afetados serão desfeitos. Deseja continuar?
+                          </p>
+                        </div>
                       </>
                     ) : (
                       <>
@@ -2086,6 +3118,60 @@ function GroupExpensesPage() {
         </DrawerContent>
       </Drawer>
     </Layout>
+  );
+}
+
+type SelectableTransactionRowProps = {
+  title: string;
+  subtitle: string;
+  amountLabel: string;
+  isSelected: boolean;
+  controlType: "checkbox" | "radio";
+  onToggle: () => void;
+};
+
+function SelectableTransactionRow({
+  title,
+  subtitle,
+  amountLabel,
+  isSelected,
+  controlType,
+  onToggle,
+}: SelectableTransactionRowProps) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40",
+        isSelected ? "border-primary bg-primary/5" : "bg-white"
+      )}
+      onClick={onToggle}
+    >
+      {controlType === "checkbox" ? (
+        <Checkbox
+          checked={isSelected}
+          onCheckedChange={onToggle}
+          onClick={event => event.stopPropagation()}
+        />
+      ) : (
+        <span
+          className={cn(
+            "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-primary",
+            isSelected ? "bg-primary/10" : "bg-transparent"
+          )}
+          aria-hidden="true"
+        >
+          {isSelected ? (
+            <span className="h-2 w-2 rounded-full bg-primary" />
+          ) : null}
+        </span>
+      )}
+      <div className="flex-1">
+        <p className="text-sm font-medium">{title}</p>
+        <p className="text-xs text-muted-foreground">{subtitle}</p>
+      </div>
+      <span className="text-sm font-semibold">{amountLabel}</span>
+    </button>
   );
 }
 

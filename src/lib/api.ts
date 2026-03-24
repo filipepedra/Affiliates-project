@@ -9,6 +9,7 @@ import {
   SerializedCreditCardTransaction,
   SerializedCreditCardBill,
   SerializedCreditCardLimits,
+  SerializedSplitSettlement,
 } from "./serializers";
 import queryString from "query-string";
 import { Links } from "@/open-finance/api";
@@ -833,6 +834,58 @@ interface EligibleTransactionsResponse {
   error?: string;
 }
 
+interface SettlementEligibleResponse {
+  success: boolean;
+  data: SettlementEligibleTransaction[];
+  error?: string;
+  code?: string;
+}
+
+interface SplitSettlementsResponse {
+  success: boolean;
+  data: SerializedSplitSettlement[];
+  error?: string;
+  code?: string;
+}
+
+interface SplitSettlementCreateResponse {
+  success: boolean;
+  data: SerializedSplitSettlement;
+  error?: string;
+  code?: string;
+}
+
+export type GenerateSplitGroupPixCodeRequest = {
+  groupId: string;
+  recipientMemberId: string;
+  keyType: "cpf" | "email";
+  amountCents: number;
+};
+
+export type GenerateSplitGroupPixCodeResponse = {
+  copyPasteCode: string;
+  txid: string;
+  recipientMemberId: string;
+  keyType: "cpf" | "email";
+  amountCents: number;
+};
+
+type GenerateSplitGroupPixCodeErrorResponse = {
+  success?: boolean;
+  error?: {
+    code?: string;
+    message?: string;
+  };
+};
+
+export type SettlementEligibleTransaction = {
+  id: string;
+  name: string;
+  amount: number;
+  dateTime: string;
+  recipientName: string;
+};
+
 export const getGroups = async (): Promise<Group[]> => {
   const response = await api.get<GroupsResponse>("/split-groups");
   if (!response.data.success) {
@@ -881,7 +934,7 @@ export const getTransactionSplits = async (
   params?: {
     limit?: number;
     cursor?: string;
-    view?: "full" | "history";
+    view?: "active" | "history";
     historyEndAt?: string;
     historyStartAfter?: string;
   }
@@ -1043,7 +1096,12 @@ export const deleteTransactionSplit = async (splitId: string) => {
 
 export const getEligibleUnifiedTransactions = async (
   days: number = 90,
-  creditDebitType: UnifiedTransactionCreditDebitType = "DEBITO"
+  creditDebitType: UnifiedTransactionCreditDebitType = "DEBITO",
+  options?: {
+    groupId?: string;
+    excludeInternalGroupTransfers?: boolean;
+    excludeRegisteredSettlements?: boolean;
+  }
 ): Promise<SerializedTransaction[]> => {
   const query = buildQueryString({
     view: "transactions",
@@ -1051,6 +1109,13 @@ export const getEligibleUnifiedTransactions = async (
     days,
     eligibleOnly: 1,
     limit: 500,
+    groupId: options?.groupId,
+    excludeInternalGroupTransfers: options?.excludeInternalGroupTransfers
+      ? 1
+      : undefined,
+    excludeRegisteredSettlements: options?.excludeRegisteredSettlements
+      ? 1
+      : undefined,
   });
   const response = await api.get<EligibleTransactionsResponse>(
     `/unified-transactions?${query}`
@@ -1059,6 +1124,116 @@ export const getEligibleUnifiedTransactions = async (
     throw new Error(response.data.error || "Erro ao buscar transações");
   }
   return response.data.data.transactions;
+};
+
+export const getGroupEligibleAddItemExpenseTransactions = async (
+  groupId: string,
+  days: number = 90
+): Promise<SerializedTransaction[]> => {
+  return getEligibleUnifiedTransactions(days, "DEBITO", {
+    groupId,
+    excludeInternalGroupTransfers: true,
+    excludeRegisteredSettlements: true,
+  });
+};
+
+export const getEligibleSplitSettlementPix = async (
+  groupId: string
+): Promise<SettlementEligibleTransaction[]> => {
+  const query = buildQueryString({
+    groupId,
+    view: "eligible",
+  });
+  const response = await api.get<SettlementEligibleResponse>(
+    `/split-settlements?${query}`
+  );
+  if (!response.data.success) {
+    throw new Error(response.data.error || "Erro ao buscar PIX elegíveis");
+  }
+  return response.data.data;
+};
+
+export const getGroupSplitSettlements = async (
+  groupId: string,
+  params?: {
+    view?: "active" | "history";
+    historyEndAt?: string;
+    historyStartAfter?: string;
+  }
+): Promise<SerializedSplitSettlement[]> => {
+  const query = buildQueryString({
+    groupId,
+    view: params?.view ?? "active",
+    historyEndAt: params?.historyEndAt,
+    historyStartAfter: params?.historyStartAfter,
+  });
+  const response = await api.get<SplitSettlementsResponse>(
+    `/split-settlements?${query}`
+  );
+  if (!response.data.success) {
+    throw new Error(
+      response.data.error || "Erro ao buscar pagamentos registrados"
+    );
+  }
+  return response.data.data;
+};
+
+export const createSplitSettlement = async (payload: {
+  groupId: string;
+  unifiedTransactionId: string;
+}): Promise<SerializedSplitSettlement> => {
+  try {
+    const response = await api.post<SplitSettlementCreateResponse>(
+      "/split-settlements",
+      payload
+    );
+    if (!response.data.success) {
+      throw buildApiError(
+        response.data.error || "Erro ao registrar pagamento",
+        response.data.code
+      );
+    }
+    return response.data.data;
+  } catch (error) {
+    const apiError = mapAxiosError(error);
+    if (apiError) {
+      throw apiError;
+    }
+    throw error;
+  }
+};
+
+export const generateSplitGroupPixCode = async (
+  payload: GenerateSplitGroupPixCodeRequest
+): Promise<GenerateSplitGroupPixCodeResponse> => {
+  try {
+    const response = await api.post<GenerateSplitGroupPixCodeResponse>(
+      `/split-groups/${payload.groupId}/settlements/pix-code`,
+      {
+        recipientMemberId: payload.recipientMemberId,
+        keyType: payload.keyType,
+        amountCents: payload.amountCents,
+      }
+    );
+    return response.data;
+  } catch (error) {
+    if (axios.isAxiosError<GenerateSplitGroupPixCodeErrorResponse>(error)) {
+      const message = error.response?.data?.error?.message;
+      if (message) {
+        throw buildApiError(
+          message,
+          error.response?.data?.error?.code,
+          error.response?.status
+        );
+      }
+    }
+
+    const apiError = mapAxiosError(error);
+    if (apiError) {
+      throw apiError;
+    }
+    throw error;
+  }
 };
 
 // Sync unified transactions for the current user

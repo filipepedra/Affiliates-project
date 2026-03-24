@@ -293,6 +293,7 @@ model UnifiedTransactions {
   isInvestment        Boolean            @default(false)
   category            String?
   transactionSplits   TransactionSplit[] @relation("UnifiedTransactionSplit")
+  splitSettlement     SplitSettlement?
 
   @@index([amount])
   @@index([category])
@@ -307,6 +308,7 @@ model UnifiedTransactions {
   @@index([userId, transactionDate])
   @@index([userId, creditDebitType, transactionDate])
   @@index([userId, transactionDateTime])
+  @@index([userId, creditDebitType, isInstallment, isBillPayment, isInvestment, transactionDateTime(sort: Desc)])
 }
 
 model SplitGroup {
@@ -322,6 +324,7 @@ model SplitGroup {
   invitations        SplitGroupInvitation[]
   splits             TransactionSplit[]
   balanceCheckpoints SplitBalanceCheckpoint[]
+  settlements        SplitSettlement[]
 
   @@index([createdByUserId])
   @@index([deletedAt])
@@ -532,8 +535,35 @@ model User {
   groupInvitationsSent         SplitGroupInvitation[]        @relation("SplitGroupInvitationInvitedBy")
   transactionSplitsCreated     TransactionSplit[]            @relation("TransactionSplitCreatedBy")
   transactionSplitParticipants TransactionSplitParticipant[]
+  settlementsCreated           SplitSettlement[]             @relation("SplitSettlementCreatedBy")
+  settlementsAsPayer           SplitSettlement[]             @relation("SplitSettlementPayer")
+  settlementsAsRecipient       SplitSettlement[]             @relation("SplitSettlementRecipient")
 
   @@index([whatsappOptIn])
+}
+
+model SplitSettlement {
+  id                   String              @id @default(cuid())
+  groupId              String
+  unifiedTransactionId String              @unique
+  createdByUserId      String
+  payerUserId          String
+  recipientUserId      String
+  amountCents          Int
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  group                SplitGroup          @relation(fields: [groupId], references: [id])
+  unifiedTransaction   UnifiedTransactions @relation(fields: [unifiedTransactionId], references: [id])
+  createdBy            User                @relation("SplitSettlementCreatedBy", fields: [createdByUserId], references: [id])
+  payer                User                @relation("SplitSettlementPayer", fields: [payerUserId], references: [id])
+  recipient            User                @relation("SplitSettlementRecipient", fields: [recipientUserId], references: [id])
+
+  @@index([groupId])
+  @@index([groupId, createdAt(sort: Desc)])
+  @@index([createdByUserId])
+  @@index([createdByUserId, groupId, createdAt(sort: Desc)])
+  @@index([payerUserId])
+  @@index([recipientUserId])
 }
 
 enum AccessLevel {
