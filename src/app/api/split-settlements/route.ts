@@ -743,32 +743,6 @@ export async function POST(request: NextRequest) {
 
         const amount = transaction.brazilianAmount ?? transaction.amount;
         const transactionAmountCents = toCents(amount);
-        const amountOwedToRecipientCents =
-          await getAmountOwedToRecipientInActiveWindow({
-            db: tx,
-            groupId,
-            currentUserId: user.id,
-            recipientUserId: recipient.userId,
-            activeWindowCreatedAfter:
-              splitBalanceWindow.activeWindowCreatedAfter,
-          });
-
-        if (amountOwedToRecipientCents <= 0) {
-          console.warn(
-            "[split-settlements] no outstanding balance in active window for settlement",
-            {
-              groupId,
-              unifiedTransactionId,
-              createdByUserId: user.id,
-              recipientUserId: recipient.userId,
-            }
-          );
-          throw new SettlementResponseError(400, {
-            success: false,
-            error: "Não há saldo pendente nesta janela para esse pagamento",
-            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-          });
-        }
 
         if (shouldRollbackLatestCheckpoints) {
           try {
@@ -788,6 +762,32 @@ export async function POST(request: NextRequest) {
               error instanceof Error ? error.message : "unknown rollback error";
             throw new Error(`splitBalanceCheckpointRollback:${message}`);
           }
+        }
+
+        const amountOwedToRecipientCents =
+          await getAmountOwedToRecipientInActiveWindow({
+            db: tx,
+            groupId,
+            currentUserId: user.id,
+            recipientUserId: recipient.userId,
+            activeWindowCreatedAfter: activeWindowCreatedAfterForCheckpoint,
+          });
+
+        if (amountOwedToRecipientCents <= 0) {
+          console.warn(
+            "[split-settlements] no outstanding balance in active window for settlement",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+              recipientUserId: recipient.userId,
+            }
+          );
+          throw new SettlementResponseError(400, {
+            success: false,
+            error: "Não há saldo pendente nesta janela para esse pagamento",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
         }
 
         const createdSettlement = await tx.splitSettlement.create({
