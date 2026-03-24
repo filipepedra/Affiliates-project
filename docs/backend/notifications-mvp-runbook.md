@@ -190,6 +190,14 @@ How to read outcomes:
 - `sent`: simulated non-production scheduler path or future direct-sent transports
 - `failed`: unexpected runtime or provider failure
 
+## Candidate and Composer Quality Gates
+
+- Weekly digest candidate generation uses a conservative `skip_no_signal` rule: tiny values below the meaningful threshold are treated as insufficient signal.
+- Candidate suppression reasons remain canonical (for example, `no_meaningful_weekly_signal`) and are the source of truth for no-signal skips.
+- Composer output remains channel-agnostic and must stay in `pt-BR`.
+- If AI output fails validation (schema, numeric guard, channel instruction guard, timeout/provider failures), the composer falls back to deterministic templates from normalized facts.
+- Deterministic fallback copy must not rely on free-form model text and should remain byte-stable for fixed inputs.
+
 ## Scheduler
 
 Current schedule:

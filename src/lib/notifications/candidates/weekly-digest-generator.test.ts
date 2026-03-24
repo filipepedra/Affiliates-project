@@ -255,6 +255,126 @@ describe("generateWeeklyDigestCandidate", () => {
     expect(candidate.evidence).toEqual([]);
   });
 
+  it("sets eligible=false when only tiny values are present below the meaningful threshold", () => {
+    const candidate = generateWeeklyDigestCandidate({
+      input: buildInput(),
+      snapshot: buildSnapshot({
+        income: {
+          status: "available",
+          summaryMetrics: [
+            {
+              key: "total_income",
+              label: "Total income",
+              unit: "currency_cents",
+              value: 500,
+              previousValue: 300,
+              delta: 200,
+              deltaPercent: 0.667,
+            },
+          ],
+        },
+        expenses: {
+          status: "available",
+          summaryMetrics: [
+            {
+              key: "total_expenses",
+              label: "Total expenses",
+              unit: "currency_cents",
+              value: 450,
+              previousValue: 300,
+              delta: 150,
+              deltaPercent: 0.5,
+            },
+            {
+              key: "net_cashflow",
+              label: "Net cashflow",
+              unit: "currency_cents",
+              value: 50,
+              previousValue: 0,
+              delta: 50,
+              deltaPercent: null,
+            },
+          ],
+          breakdowns: [
+            {
+              key: "largest_expense_category",
+              label: "Largest expense category",
+              items: [
+                {
+                  key: "food",
+                  label: "Food",
+                  amount: 600,
+                  share: 0.6,
+                  rank: 1,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    });
+
+    expect(candidate.eligible).toBe(false);
+    expect(candidate.suppressionReasons).toEqual(
+      expect.arrayContaining(["no_meaningful_weekly_signal"])
+    );
+  });
+
+  it("keeps candidate eligible when the signal is exactly at the threshold", () => {
+    const candidate = generateWeeklyDigestCandidate({
+      input: buildInput(),
+      snapshot: buildSnapshot({
+        income: {
+          status: "available",
+          summaryMetrics: [
+            {
+              key: "total_income",
+              label: "Total income",
+              unit: "currency_cents",
+              value: 1_000,
+              previousValue: 0,
+              delta: 1_000,
+              deltaPercent: null,
+            },
+          ],
+        },
+        expenses: {
+          status: "available",
+          summaryMetrics: [
+            {
+              key: "total_expenses",
+              label: "Total expenses",
+              unit: "currency_cents",
+              value: 0,
+              previousValue: 0,
+              delta: 0,
+              deltaPercent: null,
+            },
+            {
+              key: "net_cashflow",
+              label: "Net cashflow",
+              unit: "currency_cents",
+              value: 1_000,
+              previousValue: 0,
+              delta: 1_000,
+              deltaPercent: null,
+            },
+          ],
+          breakdowns: [
+            {
+              key: "largest_expense_category",
+              label: "Largest expense category",
+              items: [],
+            },
+          ],
+        },
+      }),
+    });
+
+    expect(candidate.eligible).toBe(true);
+    expect(candidate.suppressionReasons).toBeUndefined();
+  });
+
   it("uses the expenses theme when expenses are more than 5 percent above income", () => {
     const candidate = generateWeeklyDigestCandidate({
       input: buildInput(),
@@ -381,4 +501,3 @@ describe("generateWeeklyDigestCandidate", () => {
     expect(candidate.tags).toContain("weekly_digest");
   });
 });
-

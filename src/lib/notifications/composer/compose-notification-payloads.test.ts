@@ -71,7 +71,7 @@ function buildSnapshot(
         },
         {
           key: "net_cashflow",
-          label: "Saldo liquido",
+          label: "Saldo líquido",
           unit: "currency_cents",
           value: 60000,
           previousValue: 75000,
@@ -86,7 +86,7 @@ function buildSnapshot(
           items: [
             {
               key: "food",
-              label: "Alimentacao",
+              label: "Alimentação",
               amount: 75000,
               share: 0.417,
               rank: 1,
@@ -122,7 +122,7 @@ function buildCandidate(
     priority: 70,
     confidence: 0.9,
     reasoningSummary:
-      "Weekly digest highlights the overall cashflow balance from weekly aggregates.",
+      "Resumo semanal com foco no equilíbrio entre entradas e despesas no período.",
     evidence: [
       {
         sectionKey: "income",
@@ -146,7 +146,7 @@ function buildCandidate(
         sectionKey: "expenses",
         breakdownKey: "largest_expense_category",
         breakdownItemKey: "food",
-        statement: "Alimentacao is the largest expense category in the week.",
+        statement: "Alimentação is the largest expense category in the week.",
         comparisonBasis: "expense_categories_top1",
       },
     ],
@@ -161,7 +161,7 @@ function buildCandidate(
       suggestedHighlights: [
         {
           id: "weekly_digest_primary",
-          text: "Resumo semanal preparado com base em receitas, despesas e saldo liquido.",
+          text: "Resumo semanal preparado com base em receitas, despesas e saldo líquido.",
         },
       ],
       ctaIntent: {
@@ -516,6 +516,47 @@ describe("createNotificationPayloadRenderer", () => {
     expect(second).toEqual(first);
   });
 
+  it("uses deterministic pt-BR fallback copy when metrics and suggested highlights are absent", async () => {
+    const setup = setupRenderer({
+      invokeModel: jest.fn(async () => "{not-json"),
+    });
+
+    const [payload] = await setup.renderer.renderPayloads({
+      input: buildInput(),
+      snapshot: buildSnapshot({
+        income: {
+          status: "available",
+          summaryMetrics: [],
+        },
+        expenses: {
+          status: "available",
+          summaryMetrics: [],
+          breakdowns: [],
+        },
+      }),
+      selectedCandidates: [
+        buildCandidate({
+          reasoningSummary:
+            "Weekly digest highlights the overall cashflow balance from weekly aggregates.",
+          contentBrief: {
+            headlineAngle: "weekly_digest_cashflow_focus",
+            keyFacts: [],
+            suggestedHighlights: [],
+          },
+        }),
+      ],
+    });
+
+    expect(payload.content.summary).toContain(
+      "consolidamos o resumo semanal com base no seu fluxo de caixa"
+    );
+    expect(payload.content.summary).not.toContain("Weekly digest");
+    expect(payload.content.highlights[0]).toEqual({
+      id: "weekly_digest_default",
+      text: "Destaque da semana: equilíbrio entre entradas e despesas.",
+    });
+  });
+
   it("skips ineligible selected candidates without producing payloads", async () => {
     const setup = setupRenderer();
 
@@ -570,7 +611,7 @@ describe("createNotificationPayloadRenderer", () => {
             suggestedHighlights: [
               {
                 id: "weekly_digest_primary",
-                text: "Resumo semanal focado em despesas e saldo liquido.",
+                text: "Resumo semanal focado em despesas e saldo líquido.",
               },
             ],
             ctaIntent: {

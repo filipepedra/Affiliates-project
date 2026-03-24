@@ -80,7 +80,12 @@ This preserves the agent-first boundary: adapters decide when to call the policy
 - Input stays runtime-owned: `NotificationRunInput`, `NotificationSnapshot`, and `selectedCandidates`.
 - Output stays channel-agnostic: canonical `NotificationPayload[]` in `pt-BR`, ready for WhatsApp, Telegram, push, or email adapters.
 - Composition may use AI, but it must validate structured output, reject unsupported numbers or channel instructions, and fall back to deterministic templates built from the same normalized facts object.
+- Deterministic fallback copy should use canonical `pt-BR` templates and must not leak free-form reasoning text.
 - Dedupe semantics, eligibility, scheduling, and provider delivery remain outside this layer.
+
+Weekly digest candidate quality gate:
+
+- No-signal suppression is conservative: only meaningful weekly signals should produce an eligible candidate; otherwise the runtime should skip with canonical suppression reasons (for example, `no_meaningful_weekly_signal`).
 
 ## Runtime Orchestrator Layer (Issue #291)
 

@@ -8,6 +8,7 @@ import type { CandidateGenerator, CandidateGeneratorParams } from "./types";
 
 const WEEKLY_DIGEST_NOTIFICATION_KIND = "weekly_digest";
 const MIN_MEANINGFUL_DELTA_CENTS = 1000;
+const MIN_MEANINGFUL_ABSOLUTE_CENTS = 1000;
 const EXPENSES_DOMINANT_RATIO = 1.05;
 const INCOME_DOMINANT_RATIO = 1.2;
 const BASE_RELEVANCE_ELIGIBLE = 0.55;
@@ -67,18 +68,25 @@ function buildSuppressionReasons(params: {
 
   const incomeValue = totalIncome?.value ?? 0;
   const expensesValue = totalExpenses?.value ?? 0;
+  const netValue = netCashflow?.value ?? 0;
+  const incomeDelta = totalIncome?.delta ?? 0;
   const netDelta = netCashflow?.delta ?? 0;
   const expensesDelta = totalExpenses?.delta ?? 0;
 
-  const hasMonetaryActivity = incomeValue > 0 || expensesValue > 0;
+  const hasMeaningfulAbsoluteSignal =
+    Math.abs(incomeValue) >= MIN_MEANINGFUL_ABSOLUTE_CENTS ||
+    Math.abs(expensesValue) >= MIN_MEANINGFUL_ABSOLUTE_CENTS ||
+    Math.abs(netValue) >= MIN_MEANINGFUL_ABSOLUTE_CENTS;
   const hasMeaningfulDelta =
+    Math.abs(incomeDelta) >= MIN_MEANINGFUL_DELTA_CENTS ||
     Math.abs(netDelta) >= MIN_MEANINGFUL_DELTA_CENTS ||
     Math.abs(expensesDelta) >= MIN_MEANINGFUL_DELTA_CENTS;
-  const hasCategorySignal = (largestCategory?.amount ?? 0) > 0;
+  const hasCategorySignal =
+    Math.abs(largestCategory?.amount ?? 0) >= MIN_MEANINGFUL_ABSOLUTE_CENTS;
 
   if (
     reasons.length === 0 &&
-    !hasMonetaryActivity &&
+    !hasMeaningfulAbsoluteSignal &&
     !hasMeaningfulDelta &&
     !hasCategorySignal
   ) {
@@ -170,18 +178,18 @@ function buildReasoningSummary(params: {
   eligible: boolean;
 }): string {
   if (!params.eligible) {
-    return "Weekly digest skipped because the snapshot does not contain meaningful signals.";
+    return "Resumo semanal não gerado porque não há sinais financeiros relevantes no período.";
   }
 
   if (params.theme === "expenses") {
-    return "Weekly digest highlights expense pressure compared with available weekly aggregates.";
+    return "Resumo semanal com foco em pressão de despesas no período.";
   }
 
   if (params.theme === "income") {
-    return "Weekly digest highlights income strength against the current weekly expense baseline.";
+    return "Resumo semanal com foco em força de entradas no período.";
   }
 
-  return "Weekly digest highlights the overall cashflow balance from weekly aggregates.";
+  return "Resumo semanal com foco no equilíbrio entre entradas e despesas no período.";
 }
 
 function buildEvidence(params: {

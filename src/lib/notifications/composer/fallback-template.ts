@@ -4,6 +4,10 @@ import type {
 } from "../contracts";
 import type { ComposerFacts } from "./build-composer-facts";
 
+function normalizeContentText(value: string): string {
+  return value.normalize("NFC").replace(/\s+/g, " ").trim();
+}
+
 function findMetric(
   facts: ComposerFacts,
   sectionKey: string,
@@ -60,6 +64,27 @@ function buildTemplateTitle(facts: ComposerFacts): string {
   );
 }
 
+function buildDefaultSummary(facts: ComposerFacts): string {
+  const periodLabel = facts.period.label;
+
+  if (
+    facts.candidate.contentBrief.headlineAngle ===
+    "weekly_digest_insufficient_signal"
+  ) {
+    return `Ainda não há sinais suficientes em ${periodLabel} para um resumo mais específico desta semana.`;
+  }
+
+  if (facts.candidate.theme === "expenses") {
+    return `Em ${periodLabel}, identificamos maior pressão de despesas no período.`;
+  }
+
+  if (facts.candidate.theme === "income") {
+    return `Em ${periodLabel}, identificamos maior força de entradas no período.`;
+  }
+
+  return `Em ${periodLabel}, consolidamos o resumo semanal com base no seu fluxo de caixa.`;
+}
+
 function buildTemplateSummary(facts: ComposerFacts): string {
   const periodLabel = facts.period.label;
   const income = findMetric(facts, "income", "total_income");
@@ -111,7 +136,26 @@ function buildTemplateSummary(facts: ComposerFacts): string {
     return `Em ${periodLabel}, suas receitas foram ${income} e suas despesas ficaram em ${expenses}.`;
   }
 
-  return facts.candidate.reasoningSummary;
+  return buildDefaultSummary(facts);
+}
+
+function buildDefaultHighlightText(facts: ComposerFacts): string {
+  if (
+    facts.candidate.contentBrief.headlineAngle ===
+    "weekly_digest_insufficient_signal"
+  ) {
+    return "Ainda sem sinal suficiente para destacar um insight desta semana.";
+  }
+
+  if (facts.candidate.theme === "expenses") {
+    return "Destaque da semana: atenção ao nível de despesas.";
+  }
+
+  if (facts.candidate.theme === "income") {
+    return "Destaque da semana: evolução positiva nas entradas.";
+  }
+
+  return "Destaque da semana: equilíbrio entre entradas e despesas.";
 }
 
 function buildFallbackHighlights(
@@ -126,7 +170,7 @@ function buildFallbackHighlights(
 
     highlights.push({
       ...(draft.id ? { id: draft.id } : {}),
-      text: draft.text,
+      text: normalizeContentText(draft.text),
     });
   }
 
@@ -143,7 +187,7 @@ function buildFallbackHighlights(
 
     highlights.push({
       id: "weekly_digest_metrics",
-      text: metricParts.join(" | "),
+      text: normalizeContentText(metricParts.join(" | ")),
     });
   }
 
@@ -159,14 +203,16 @@ function buildFallbackHighlights(
   ) {
     highlights.push({
       id: "weekly_digest_category",
-      text: `${largestExpenseCategory.label}: ${largestExpenseCategory.amount}`,
+      text: normalizeContentText(
+        `${largestExpenseCategory.label}: ${largestExpenseCategory.amount}`
+      ),
     });
   }
 
   if (highlights.length === 0) {
     highlights.push({
       id: "weekly_digest_default",
-      text: facts.candidate.reasoningSummary,
+      text: buildDefaultHighlightText(facts),
     });
   }
 
@@ -179,8 +225,8 @@ export function buildFallbackContent(params: {
   const { facts } = params;
 
   return {
-    title: buildTemplateTitle(facts),
-    summary: buildTemplateSummary(facts),
+    title: normalizeContentText(buildTemplateTitle(facts)),
+    summary: normalizeContentText(buildTemplateSummary(facts)),
     highlights: buildFallbackHighlights(facts),
     ...(facts.candidate.contentBrief.ctaIntent
       ? {

@@ -64,6 +64,14 @@ type ValidateModelOutputResult =
       message: string;
     };
 
+function normalizeUserFacingText(value: string): string {
+  return value
+    .normalize("NFC")
+    .replace(/\uFFFD/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function buildComposerPrompt(facts: ComposerFacts): string {
   const factLines = facts.promptFacts.map(fact => `  <fact>${fact}</fact>`);
 
@@ -161,11 +169,11 @@ function buildContentFromModelOutput(params: {
   const { facts, output } = params;
 
   return {
-    title: output.title.trim(),
-    summary: output.summary.trim(),
+    title: normalizeUserFacingText(output.title),
+    summary: normalizeUserFacingText(output.summary),
     highlights: output.highlights.map(highlight => ({
       ...(highlight.id ? { id: highlight.id.trim() } : {}),
-      text: highlight.text.trim(),
+      text: normalizeUserFacingText(highlight.text),
     })),
     ...(output.cta && facts.candidate.contentBrief.ctaIntent
       ? {
