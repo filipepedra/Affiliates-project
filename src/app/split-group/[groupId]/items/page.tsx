@@ -27,16 +27,6 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
@@ -623,6 +613,7 @@ function GroupExpensesPage() {
   const [drawerStep, setDrawerStep] = useState<
     "list" | "confirm-history" | "split" | "success"
   >("list");
+  const [lastAddedItemsCount, setLastAddedItemsCount] = useState(0);
   const [drawerTransactionType, setDrawerTransactionType] =
     useState<UnifiedTransactionCreditDebitType>("DEBITO");
   const [creditTabActivated, setCreditTabActivated] = useState(false);
@@ -680,6 +671,9 @@ function GroupExpensesPage() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingSplitId, setPendingSplitId] = useState<string | null>(null);
+  const [removeSplitDrawerStep, setRemoveSplitDrawerStep] = useState<
+    "confirm" | "success"
+  >("confirm");
   const [showEmptyState, setShowEmptyState] = useState(false);
   const [hasRenderedSplits, setHasRenderedSplits] = useState(false);
   const [activeUserIds, setActiveUserIds] = useState<Set<string>>(new Set());
@@ -1439,6 +1433,7 @@ function GroupExpensesPage() {
       [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
     });
 
+    setLastAddedItemsCount(selected.length);
     setSelectedIds(new Set());
     setDrawerStep("success");
   };
@@ -1469,6 +1464,7 @@ function GroupExpensesPage() {
       posthog?.capture(EXPENSE_SPLITTING_EVENTS.voidSuccess, {
         [EXPENSE_SPLITTING_PROPERTIES.hadConfirmation]: true,
       });
+      return true;
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Erro desconhecido";
@@ -1514,6 +1510,7 @@ function GroupExpensesPage() {
         description: message,
         variant: "destructive",
       });
+      return false;
     }
   };
 
@@ -1521,8 +1518,10 @@ function GroupExpensesPage() {
     if (!pendingSplitId) {
       return;
     }
-    await handleUndoSplit(pendingSplitId);
-    setPendingSplitId(null);
+    const wasRemoved = await handleUndoSplit(pendingSplitId);
+    if (wasRemoved) {
+      setRemoveSplitDrawerStep("success");
+    }
   };
 
   const handleDrawerTransactionTypeChange = useCallback(
@@ -2094,6 +2093,40 @@ function GroupExpensesPage() {
         </Button>
       </div>
     ) : undefined;
+  const removeSplitDrawerOpen = pendingSplitId !== null;
+  const closeRemoveSplitDrawer = () => {
+    setPendingSplitId(null);
+    setRemoveSplitDrawerStep("confirm");
+  };
+  const removeSplitDrawerStickyFooter =
+    removeSplitDrawerStep === "confirm" ? (
+      <div className="flex flex-col gap-2">
+        <Button
+          type="button"
+          className="w-full"
+          onClick={handleConfirmRemoveSplit}
+          disabled={isDeleting}
+        >
+          {isDeleting ? (
+            <>
+              <Spinner size="sm" className="text-white" />
+              <span className="sr-only">Carregando...</span>
+            </>
+          ) : (
+            "Remover"
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={closeRemoveSplitDrawer}
+          disabled={isDeleting}
+        >
+          Cancelar
+        </Button>
+      </div>
+    ) : undefined;
   const renderSplitCard = (
     split: (typeof currentSplits)[number],
     options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
@@ -2114,6 +2147,7 @@ function GroupExpensesPage() {
             if (!canVoid) {
               return;
             }
+            setRemoveSplitDrawerStep("confirm");
             setPendingSplitId(split.id);
           }}
           disabled={isDeleting || !canVoid}
@@ -2537,29 +2571,71 @@ function GroupExpensesPage() {
             </AnimatePresence>
 
             {(currentSplits.length > 0 || hasHistoricalSection) && (
-              <AlertDialog
-                open={pendingSplitId !== null}
+              <Drawer
+                open={removeSplitDrawerOpen}
                 onOpenChange={open => {
                   if (!open) {
-                    setPendingSplitId(null);
+                    closeRemoveSplitDrawer();
                   }
                 }}
               >
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Remover item</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Tem certeza que deseja remover este item?
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleConfirmRemoveSplit}>
-                      Remover
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+                <DrawerContent
+                  className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
+                  stickyFooter={removeSplitDrawerStickyFooter}
+                >
+                  <DrawerDescription className="sr-only">
+                    Fluxo para remover item dividido do grupo.
+                  </DrawerDescription>
+                  <AnimatePresence mode="wait" initial={false}>
+                    {removeSplitDrawerStep === "success" ? (
+                      <motion.div
+                        key="remove-split-success"
+                        className="relative px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]"
+                        initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                        animate={{
+                          opacity: 1,
+                          y: 0,
+                          transition: contentTransition,
+                        }}
+                        exit={{
+                          opacity: 0,
+                          y: prefersReducedMotion ? 0 : -16,
+                          transition: exitTransition,
+                        }}
+                      >
+                        <EmptyState
+                          icon={successIcon}
+                          titleText="Item removido"
+                          bodyText="O item foi removido com sucesso."
+                        />
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="remove-split-confirm"
+                        className="px-6 pb-6 md:px-[10%] lg:px-[30%]"
+                        initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                        animate={{
+                          opacity: 1,
+                          y: 0,
+                          transition: contentTransition,
+                        }}
+                        exit={{
+                          opacity: 0,
+                          y: prefersReducedMotion ? 0 : -16,
+                          transition: exitTransition,
+                        }}
+                      >
+                        <DrawerHeader className="px-0 pt-10 pb-4 text-center">
+                          <DrawerTitle>Remover item</DrawerTitle>
+                        </DrawerHeader>
+                        <p className="pb-2 text-center text-sm text-muted-foreground">
+                          Tem certeza que deseja remover este item?
+                        </p>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </DrawerContent>
+              </Drawer>
             )}
           </>
         )}
@@ -2832,8 +2908,16 @@ function GroupExpensesPage() {
               >
                 <EmptyState
                   icon={successIcon}
-                  titleText="Itens adicionados"
-                  bodyText="Adicione mais itens quando quiser."
+                  titleText={
+                    lastAddedItemsCount === 1
+                      ? "Item adicionado"
+                      : "Itens adicionados"
+                  }
+                  bodyText={
+                    lastAddedItemsCount === 1
+                      ? "O item foi adicionado com sucesso."
+                      : "Os itens foram adicionados com sucesso."
+                  }
                 />
               </motion.div>
             ) : (

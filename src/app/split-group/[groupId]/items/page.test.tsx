@@ -5,6 +5,7 @@ import type React from "react";
 import type { SyncStatus, SyncStep } from "@/types/sync";
 
 const createSplitMock = jest.fn().mockResolvedValue({});
+const deleteSplitMock = jest.fn().mockResolvedValue({});
 const leaveGroupMock = jest.fn().mockResolvedValue({});
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
@@ -280,7 +281,7 @@ jest.mock("@/hooks/use-create-transaction-split", () => ({
 
 jest.mock("@/hooks/use-delete-transaction-split", () => ({
   useDeleteTransactionSplit: () => ({
-    deleteSplit: jest.fn(),
+    deleteSplit: deleteSplitMock,
     isLoading: false,
   }),
 }));
@@ -445,6 +446,7 @@ describe("GroupExpensesPage drawer flow", () => {
     mockIsLoadingEligibleSettlementPix = false;
     refetchEligibleSettlementPixMock.mockClear();
     createSplitMock.mockClear();
+    deleteSplitMock.mockClear();
     createSettlementMock.mockClear();
     generateSplitGroupPixCodeMock.mockReset();
     generateSplitGroupPixCodeMock.mockResolvedValue({
@@ -655,6 +657,117 @@ describe("GroupExpensesPage drawer flow", () => {
       { userId: "user-1", shareBps: 5000 },
       { userId: "user-2", shareBps: 5000 },
     ]);
+    await waitFor(() =>
+      expect(screen.getByText("Item adicionado")).toBeInTheDocument()
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText("O item foi adicionado com sucesso.")
+      ).toBeInTheDocument()
+    );
+  });
+
+  it("shows plural success copy after adding more than one item", async () => {
+    mockEligibleTransactionsByType = {
+      ...mockEligibleTransactionsByType,
+      DEBITO: [
+        {
+          id: "tx-1",
+          name: "Compra no mercado",
+          amount: 120.5,
+          dateTime: new Date().toISOString(),
+        },
+        {
+          id: "tx-3",
+          name: "Farmácia",
+          amount: 80,
+          dateTime: new Date().toISOString(),
+        },
+      ],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    fireEvent.click(screen.getByText("Compra no mercado"));
+    fireEvent.click(screen.getByText("Farmácia"));
+    fireEvent.click(screen.getByText("Adicionar"));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() => expect(createSplitMock).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getByText("Itens adicionados")).toBeInTheDocument()
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText("Os itens foram adicionados com sucesso.")
+      ).toBeInTheDocument()
+    );
+  });
+
+  it("replaces remove modal with drawer and shows success state after removing", async () => {
+    mockSplits = [
+      {
+        id: "split-remove-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-remove-1",
+        createdByUserId: "user-1",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [
+          {
+            id: "participant-remove-1",
+            userId: "user-1",
+            shareBps: 5000,
+            shareAmountCents: 1513,
+            user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+          },
+          {
+            id: "participant-remove-2",
+            userId: "user-2",
+            shareBps: 5000,
+            shareAmountCents: 1512,
+            user: { id: "user-2", name: "Member", email: "member@test.com" },
+          },
+        ],
+        unifiedTransaction: {
+          id: "tx-remove-1",
+          userId: "user-1",
+          transactionName: "Gasto para remover",
+          amount: 30.25,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date().toISOString(),
+          creditDebitType: "DEBITO",
+        },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Gasto para remover"));
+    expect(screen.getByText("Remover item")).toBeInTheDocument();
+    expect(
+      screen.getByText("Tem certeza que deseja remover este item?")
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("drawer-sticky-footer")).toBeInTheDocument();
+    expect(screen.getByText("Remover")).toBeInTheDocument();
+    expect(screen.getByText("Cancelar")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Remover"));
+
+    await waitFor(() =>
+      expect(deleteSplitMock).toHaveBeenCalledWith("split-remove-1")
+    );
+    await waitFor(() =>
+      expect(screen.getByText("Item removido")).toBeInTheDocument()
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText("O item foi removido com sucesso.")
+      ).toBeInTheDocument()
+    );
   });
 
   it("shows historical add-item transactions behind checkpoint divider and reveal CTA", async () => {
