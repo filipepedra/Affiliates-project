@@ -6,6 +6,7 @@ import type { SyncStatus, SyncStep } from "@/types/sync";
 
 const createSplitMock = jest.fn().mockResolvedValue({});
 const deleteSplitMock = jest.fn().mockResolvedValue({});
+const deleteSettlementMock = jest.fn().mockResolvedValue({});
 const leaveGroupMock = jest.fn().mockResolvedValue({});
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
@@ -286,6 +287,13 @@ jest.mock("@/hooks/use-delete-transaction-split", () => ({
   }),
 }));
 
+jest.mock("@/hooks/use-delete-split-settlement", () => ({
+  useDeleteSplitSettlement: () => ({
+    deleteSettlement: deleteSettlementMock,
+    isLoading: false,
+  }),
+}));
+
 jest.mock("@/hooks/use-leave-group", () => ({
   useLeaveGroup: () => ({
     leaveGroup: leaveGroupMock,
@@ -447,6 +455,7 @@ describe("GroupExpensesPage drawer flow", () => {
     refetchEligibleSettlementPixMock.mockClear();
     createSplitMock.mockClear();
     deleteSplitMock.mockClear();
+    deleteSettlementMock.mockClear();
     createSettlementMock.mockClear();
     generateSplitGroupPixCodeMock.mockReset();
     generateSplitGroupPixCodeMock.mockResolvedValue({
@@ -766,6 +775,45 @@ describe("GroupExpensesPage drawer flow", () => {
     await waitFor(() =>
       expect(
         screen.getByText("O item foi removido com sucesso.")
+      ).toBeInTheDocument()
+    );
+  });
+
+  it("reuses remove drawer for settlement and shows payment-specific copy", async () => {
+    mockSettlements = [
+      {
+        id: "settlement-remove-1",
+        groupId: "group-1",
+        unifiedTransactionId: "settlement-tx-remove-1",
+        transactionDateTime: new Date().toISOString(),
+        payerName: "Owner",
+        recipientName: "Ana",
+        transactionName: "PIX para Ana",
+        amount: 80,
+        amountCents: 8000,
+        ignoredAmountCents: 0,
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("PIX para Ana"));
+    expect(screen.getByText("Remover pagamento")).toBeInTheDocument();
+    expect(
+      screen.getByText("Tem certeza que deseja remover este pagamento?")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Remover"));
+
+    await waitFor(() =>
+      expect(deleteSettlementMock).toHaveBeenCalledWith("settlement-remove-1")
+    );
+    await waitFor(() =>
+      expect(screen.getByText("Pagamento removido")).toBeInTheDocument()
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText("O pagamento foi removido com sucesso.")
       ).toBeInTheDocument()
     );
   });

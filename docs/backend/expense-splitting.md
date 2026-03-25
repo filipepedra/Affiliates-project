@@ -249,6 +249,14 @@ Additional group-aware rules:
     - `400` + `INVALID_SETTLEMENT`: transaction is not eligible (for example non-PIX outbound, no member match, or no outstanding debt in active window).
     - `429` + `RATE_LIMIT`: settlement create rate limit exceeded for the requester/group window.
 
+- `DELETE /api/split-settlements/{settlementId}`
+  - Removes a settlement (creator or OWNER only).
+  - Blocks removals for historical settlements already inside a settled checkpoint window (`409` + `FORBIDDEN`).
+  - After delete, backend recomputes active-window checkpoint state.
+  - Error contract:
+    - `404` + `SETTLEMENT_NOT_FOUND`: settlement not found or not visible for the current member.
+    - `403` + `FORBIDDEN`: requester is not allowed to remove this settlement.
+
 ### Group Feed Timeline
 
 - `/split-group/[groupId]/items` uses one checkpoint-based timeline model for both split items and settlements.

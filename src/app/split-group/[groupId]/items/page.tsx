@@ -53,6 +53,7 @@ import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-tra
 import { useGroupEligibleAddItemExpenseTransactions } from "@/hooks/use-group-eligible-add-item-expense-transactions";
 import { useCreateTransactionSplit } from "@/hooks/use-create-transaction-split";
 import { useDeleteTransactionSplit } from "@/hooks/use-delete-transaction-split";
+import { useDeleteSplitSettlement } from "@/hooks/use-delete-split-settlement";
 import { useLeaveGroup } from "@/hooks/use-leave-group";
 import { useEligibleSplitSettlementPix } from "@/hooks/use-eligible-split-settlement-pix";
 import { useGroupSplitSettlementsWithOptions } from "@/hooks/use-group-split-settlements";
@@ -629,7 +630,9 @@ function GroupExpensesPage() {
     { groupId }
   );
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
-  const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
+  const { deleteSplit, isLoading: isDeletingSplit } = useDeleteTransactionSplit();
+  const { deleteSettlement, isLoading: isDeletingSettlement } =
+    useDeleteSplitSettlement();
   const { leaveGroup, isLoading: isLeavingGroup } = useLeaveGroup();
   const { createSettlement, isLoading: isCreatingSettlement } =
     useCreateSplitSettlement();
@@ -671,6 +674,9 @@ function GroupExpensesPage() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingSplitId, setPendingSplitId] = useState<string | null>(null);
+  const [pendingSettlementId, setPendingSettlementId] = useState<string | null>(
+    null
+  );
   const [removeSplitDrawerStep, setRemoveSplitDrawerStep] = useState<
     "confirm" | "success"
   >("confirm");
@@ -1524,6 +1530,32 @@ function GroupExpensesPage() {
     }
   };
 
+  const handleRemoveSettlement = async (settlementId: string) => {
+    try {
+      await deleteSettlement(settlementId);
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Erro desconhecido";
+      toast({
+        title: "Não foi possível remover",
+        description: message,
+        variant: "destructive",
+      });
+      return false;
+    }
+  };
+
+  const handleConfirmRemoveSettlement = async () => {
+    if (!pendingSettlementId) {
+      return;
+    }
+    const wasRemoved = await handleRemoveSettlement(pendingSettlementId);
+    if (wasRemoved) {
+      setRemoveSplitDrawerStep("success");
+    }
+  };
+
   const handleDrawerTransactionTypeChange = useCallback(
     (value: UnifiedTransactionCreditDebitType) => {
       if (value === drawerTransactionType) {
@@ -2093,9 +2125,14 @@ function GroupExpensesPage() {
         </Button>
       </div>
     ) : undefined;
-  const removeSplitDrawerOpen = pendingSplitId !== null;
+  const removeSplitDrawerOpen =
+    pendingSplitId !== null || pendingSettlementId !== null;
+  const isRemoving = isDeletingSplit || isDeletingSettlement;
+  const pendingRemoveType = pendingSettlementId ? "settlement" : "split";
+  const removeEntityLabel = pendingRemoveType === "settlement" ? "pagamento" : "item";
   const closeRemoveSplitDrawer = () => {
     setPendingSplitId(null);
+    setPendingSettlementId(null);
     setRemoveSplitDrawerStep("confirm");
   };
   const removeSplitDrawerStickyFooter =
@@ -2104,10 +2141,14 @@ function GroupExpensesPage() {
         <Button
           type="button"
           className="w-full"
-          onClick={handleConfirmRemoveSplit}
-          disabled={isDeleting}
+          onClick={
+            pendingSettlementId
+              ? handleConfirmRemoveSettlement
+              : handleConfirmRemoveSplit
+          }
+          disabled={isRemoving}
         >
-          {isDeleting ? (
+          {isRemoving ? (
             <>
               <Spinner size="sm" className="text-white" />
               <span className="sr-only">Carregando...</span>
@@ -2121,7 +2162,7 @@ function GroupExpensesPage() {
           variant="outline"
           className="w-full"
           onClick={closeRemoveSplitDrawer}
-          disabled={isDeleting}
+          disabled={isRemoving}
         >
           Cancelar
         </Button>
@@ -2149,8 +2190,9 @@ function GroupExpensesPage() {
             }
             setRemoveSplitDrawerStep("confirm");
             setPendingSplitId(split.id);
+            setPendingSettlementId(null);
           }}
-          disabled={isDeleting || !canVoid}
+          disabled={isRemoving || !canVoid}
         >
           <CardContent className="space-y-4 py-6">
             <div className="flex items-start justify-between gap-4">
@@ -2241,36 +2283,47 @@ function GroupExpensesPage() {
     const animated = options?.animated ?? false;
     const content = (
       <Card className="border-sky-200 bg-sky-50/50">
-        <CardContent className="space-y-4 py-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
-                Pagamento registrado
-              </p>
-              <p className="text-base font-semibold text-sky-900">
-                {settlement.payerName} -&gt; {settlement.recipientName}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {settlement.transactionName}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {formatBrazilDate(
-                  new Date(settlement.transactionDateTime),
-                  "dd 'de' MMM, HH:mm"
-                )}
-              </p>
-              {settlement.ignoredAmountCents > 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {formatCurrency(settlement.ignoredAmountCents / 100)}{" "}
-                  excedentes não entraram nesta janela
+        <button
+          type="button"
+          className="w-full text-left disabled:cursor-default"
+          onClick={() => {
+            setRemoveSplitDrawerStep("confirm");
+            setPendingSplitId(null);
+            setPendingSettlementId(settlement.id);
+          }}
+          disabled={isRemoving}
+        >
+          <CardContent className="space-y-4 py-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
+                  Pagamento registrado
                 </p>
-              ) : null}
+                <p className="text-base font-semibold text-sky-900">
+                  {settlement.payerName} -&gt; {settlement.recipientName}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {settlement.transactionName}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {formatBrazilDate(
+                    new Date(settlement.transactionDateTime),
+                    "dd 'de' MMM, HH:mm"
+                  )}
+                </p>
+                {settlement.ignoredAmountCents > 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    {formatCurrency(settlement.ignoredAmountCents / 100)}{" "}
+                    excedentes não entraram nesta janela
+                  </p>
+                ) : null}
+              </div>
+              <p className="text-base font-semibold text-sky-900">
+                {formatCurrency(settlement.amountCents / 100)}
+              </p>
             </div>
-            <p className="text-base font-semibold text-sky-900">
-              {formatCurrency(settlement.amountCents / 100)}
-            </p>
-          </div>
-        </CardContent>
+          </CardContent>
+        </button>
       </Card>
     );
 
@@ -2570,7 +2623,7 @@ function GroupExpensesPage() {
                 )}
             </AnimatePresence>
 
-            {(currentSplits.length > 0 || hasHistoricalSection) && (
+            {(groupFeedItems.length > 0 || hasHistoricalSection) && (
               <Drawer
                 open={removeSplitDrawerOpen}
                 onOpenChange={open => {
@@ -2584,7 +2637,7 @@ function GroupExpensesPage() {
                   stickyFooter={removeSplitDrawerStickyFooter}
                 >
                   <DrawerDescription className="sr-only">
-                    Fluxo para remover item dividido do grupo.
+                    Fluxo para remover item ou pagamento do grupo.
                   </DrawerDescription>
                   <AnimatePresence mode="wait" initial={false}>
                     {removeSplitDrawerStep === "success" ? (
@@ -2605,8 +2658,12 @@ function GroupExpensesPage() {
                       >
                         <EmptyState
                           icon={successIcon}
-                          titleText="Item removido"
-                          bodyText="O item foi removido com sucesso."
+                          titleText={
+                            pendingRemoveType === "settlement"
+                              ? "Pagamento removido"
+                              : "Item removido"
+                          }
+                          bodyText={`O ${removeEntityLabel} foi removido com sucesso.`}
                         />
                       </motion.div>
                     ) : (
@@ -2626,10 +2683,10 @@ function GroupExpensesPage() {
                         }}
                       >
                         <DrawerHeader className="px-0 pt-10 pb-4 text-center">
-                          <DrawerTitle>Remover item</DrawerTitle>
+                          <DrawerTitle>{`Remover ${removeEntityLabel}`}</DrawerTitle>
                         </DrawerHeader>
                         <p className="pb-2 text-center text-sm text-muted-foreground">
-                          Tem certeza que deseja remover este item?
+                          {`Tem certeza que deseja remover este ${removeEntityLabel}?`}
                         </p>
                       </motion.div>
                     )}
