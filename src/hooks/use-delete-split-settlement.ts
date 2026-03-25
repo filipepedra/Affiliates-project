@@ -20,6 +20,9 @@ export function useDeleteSplitSettlement() {
         queryKey: ["transaction-split-checkpoint", settlement.groupId],
       });
       queryClient.invalidateQueries({
+        queryKey: ["checkpoint-history-feed", settlement.groupId],
+      });
+      queryClient.invalidateQueries({
         queryKey: ["eligible-split-settlement-pix", settlement.groupId],
       });
       queryClient.invalidateQueries({

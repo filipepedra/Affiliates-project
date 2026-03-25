@@ -3,7 +3,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { describeIfDb } from "@/test/db-test-helpers";
-import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 import { DELETE } from "./route";
 
 jest.mock("@clerk/nextjs/server", () => ({
@@ -184,7 +183,7 @@ describeIfDb("DELETE /api/split-settlements/[settlementId]", () => {
     await prisma.unifiedTransactions.delete({ where: { id: txId } });
   });
 
-  it("blocks removing a settlement from settled checkpoint history", async () => {
+  it("allows removing a settlement from settled checkpoint history", async () => {
     const { txId, settlementId } = await createSettlement();
 
     await prisma.splitBalanceCheckpoint.create({
@@ -197,9 +196,12 @@ describeIfDb("DELETE /api/split-settlements/[settlementId]", () => {
     if (!response) throw new Error("No response from DELETE");
     const payload = await response.json();
 
-    expect(response.status).toBe(409);
-    expect(payload.success).toBe(false);
-    expect(payload.code).toBe(EXPENSE_SPLIT_ERROR_CODES.forbidden);
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    const remainingCheckpoints = await prisma.splitBalanceCheckpoint.findMany({
+      where: { groupId: seed.groupId },
+    });
+    expect(remainingCheckpoints).toHaveLength(0);
 
     await prisma.splitSettlement.deleteMany({
       where: { id: settlementId },

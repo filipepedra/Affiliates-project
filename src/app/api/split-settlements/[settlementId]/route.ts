@@ -7,6 +7,7 @@ import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 import {
   getSplitBalanceWindow,
   maybeCreateSplitBalanceCheckpoint,
+  rollbackSplitBalanceCheckpointsAfter,
 } from "@/lib/expense-splitting/split-balance-checkpoints";
 
 export const dynamic = "force-dynamic";
@@ -73,31 +74,66 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     );
   }
 
-  const { latestCheckpointAt } = await getSplitBalanceWindow(
-    prisma,
-    settlement.groupId
-  );
-  const isHistoricalSettlement =
-    latestCheckpointAt !== null && settlement.createdAt <= latestCheckpointAt;
-  if (isHistoricalSettlement) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Não é possível remover um pagamento já acertado.",
-        code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
-      },
-      { status: 409 }
-    );
-  }
-
-  const deletedSettlement = await prisma.splitSettlement.delete({
-    where: { id: settlement.id },
-  });
-
   try {
-    await maybeCreateSplitBalanceCheckpoint({
-      db: prisma,
-      groupId: settlement.groupId,
+    const transactionResult = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${settlement.groupId}))`;
+
+      const splitBalanceWindow = await getSplitBalanceWindow(tx, settlement.groupId);
+      const shouldRollbackLatestCheckpoints =
+        Boolean(splitBalanceWindow.latestCheckpointAt) &&
+        settlement.unifiedTransaction.transactionDateTime <=
+          splitBalanceWindow.latestCheckpointAt!;
+
+      let rollbackResult: {
+        removedCheckpointsCount: number;
+        reopenedBalanceWindow: boolean;
+        groupIdHash: string;
+      } | null = null;
+
+      if (shouldRollbackLatestCheckpoints) {
+        rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
+          db: tx,
+          groupId: settlement.groupId,
+          transactionTimestamp: settlement.unifiedTransaction.transactionDateTime,
+          skipAdvisoryLock: true,
+        });
+      }
+
+      const deleted = await tx.splitSettlement.delete({
+        where: { id: settlement.id },
+      });
+
+      await maybeCreateSplitBalanceCheckpoint({
+        db: tx,
+        groupId: settlement.groupId,
+        skipAdvisoryLock: true,
+      });
+
+      return { deleted, rollbackResult };
+    });
+
+    if (transactionResult.rollbackResult) {
+      console.info("[split-settlements] checkpoint rollback applied", {
+        routeAction: "delete",
+        groupIdHash: transactionResult.rollbackResult.groupIdHash,
+        removedCheckpointsCount:
+          transactionResult.rollbackResult.removedCheckpointsCount,
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: serializeSplitSettlement({
+        settlement: transactionResult.deleted,
+        currentUserId: user.id,
+        payerName: settlement.payer.name,
+        recipientName: settlement.recipient.name,
+        transactionName: settlement.unifiedTransaction.transactionName,
+        transactionAmount:
+          settlement.unifiedTransaction.brazilianAmount ??
+          settlement.unifiedTransaction.amount,
+        transactionDateTime: settlement.unifiedTransaction.transactionDateTime,
+      }),
     });
   } catch (checkpointError) {
     Sentry.captureException(checkpointError, {
@@ -116,20 +152,12 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
       routeAction: "delete",
       phase: "after_delete",
     });
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Não foi possível remover pagamento do grupo.",
+      },
+      { status: 500 }
+    );
   }
-
-  return NextResponse.json({
-    success: true,
-    data: serializeSplitSettlement({
-      settlement: deletedSettlement,
-      currentUserId: user.id,
-      payerName: settlement.payer.name,
-      recipientName: settlement.recipient.name,
-      transactionName: settlement.unifiedTransaction.transactionName,
-      transactionAmount:
-        settlement.unifiedTransaction.brazilianAmount ??
-        settlement.unifiedTransaction.amount,
-      transactionDateTime: settlement.unifiedTransaction.transactionDateTime,
-    }),
-  });
 }

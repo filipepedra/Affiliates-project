@@ -4,7 +4,6 @@ import { DELETE } from "./route";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { describeIfDb } from "@/test/db-test-helpers";
-import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -256,7 +255,7 @@ describeIfDb("DELETE /api/transaction-splits/[splitId]", () => {
     });
   });
 
-  it("blocks deleting a split that is already in the settled checkpoint history", async () => {
+  it("allows deleting a split that is already in the settled checkpoint history", async () => {
     const [tx1, tx2] = await Promise.all([
       createUnifiedTransaction({
         userId: seedContext.userId,
@@ -330,16 +329,18 @@ describeIfDb("DELETE /api/transaction-splits/[splitId]", () => {
     if (!response) throw new Error("No response from DELETE");
     const payload = await response.json();
 
-    expect(response.status).toBe(409);
-    expect(payload.success).toBe(false);
-    expect(payload.code).toBe(EXPENSE_SPLIT_ERROR_CODES.forbidden);
-    expect(payload.error).toBe("Não é possível desfazer um item já acertado.");
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
 
-    const preservedSplit = await prisma.transactionSplit.findUnique({
+    const updatedSplit = await prisma.transactionSplit.findUnique({
       where: { id: historicalSplit1.id },
       select: { voidedAt: true },
     });
-    expect(preservedSplit?.voidedAt).toBeNull();
+    expect(updatedSplit?.voidedAt).not.toBeNull();
+    const remainingCheckpoints = await prisma.splitBalanceCheckpoint.findMany({
+      where: { groupId: seedContext.groupId },
+    });
+    expect(remainingCheckpoints).toHaveLength(0);
 
     await prisma.transactionSplitParticipant.deleteMany({
       where: {

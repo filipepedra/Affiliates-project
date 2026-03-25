@@ -532,7 +532,6 @@ function CheckpointHistorySection({
               item.kind === "split"
                 ? renderSplitCard(item.split, {
                     animated: false,
-                    canVoid: false,
                   })
                 : renderSettlementCard(item.settlement, {
                     animated: false,
@@ -678,8 +677,10 @@ function GroupExpensesPage() {
     null
   );
   const [removeSplitDrawerStep, setRemoveSplitDrawerStep] = useState<
-    "confirm" | "success"
+    "confirm" | "confirm-history" | "success"
   >("confirm");
+  const [removeSplitRequiresHistoryConfirmation, setRemoveSplitRequiresHistoryConfirmation] =
+    useState(false);
   const [showEmptyState, setShowEmptyState] = useState(false);
   const [hasRenderedSplits, setHasRenderedSplits] = useState(false);
   const [activeUserIds, setActiveUserIds] = useState<Set<string>>(new Set());
@@ -1555,6 +1556,28 @@ function GroupExpensesPage() {
       setRemoveSplitDrawerStep("success");
     }
   };
+  const handleProceedRemoveConfirmation = async () => {
+    if (removeSplitRequiresHistoryConfirmation) {
+      setRemoveSplitDrawerStep("confirm-history");
+      return;
+    }
+
+    if (pendingSettlementId) {
+      await handleConfirmRemoveSettlement();
+      return;
+    }
+
+    await handleConfirmRemoveSplit();
+  };
+
+  const handleConfirmHistoricalRemove = async () => {
+    if (pendingSettlementId) {
+      await handleConfirmRemoveSettlement();
+      return;
+    }
+
+    await handleConfirmRemoveSplit();
+  };
 
   const handleDrawerTransactionTypeChange = useCallback(
     (value: UnifiedTransactionCreditDebitType) => {
@@ -2133,6 +2156,7 @@ function GroupExpensesPage() {
   const closeRemoveSplitDrawer = () => {
     setPendingSplitId(null);
     setPendingSettlementId(null);
+    setRemoveSplitRequiresHistoryConfirmation(false);
     setRemoveSplitDrawerStep("confirm");
   };
   const removeSplitDrawerStickyFooter =
@@ -2141,11 +2165,7 @@ function GroupExpensesPage() {
         <Button
           type="button"
           className="w-full"
-          onClick={
-            pendingSettlementId
-              ? handleConfirmRemoveSettlement
-              : handleConfirmRemoveSplit
-          }
+          onClick={handleProceedRemoveConfirmation}
           disabled={isRemoving}
         >
           {isRemoving ? (
@@ -2154,7 +2174,7 @@ function GroupExpensesPage() {
               <span className="sr-only">Carregando...</span>
             </>
           ) : (
-            "Remover"
+            removeSplitRequiresHistoryConfirmation ? "Continuar" : "Remover"
           )}
         </Button>
         <Button
@@ -2165,6 +2185,33 @@ function GroupExpensesPage() {
           disabled={isRemoving}
         >
           Cancelar
+        </Button>
+      </div>
+    ) : removeSplitDrawerStep === "confirm-history" ? (
+      <div className="flex flex-col gap-2">
+        <Button
+          type="button"
+          className="w-full"
+          onClick={handleConfirmHistoricalRemove}
+          disabled={isRemoving}
+        >
+          {isRemoving ? (
+            <>
+              <Spinner size="sm" className="text-white" />
+              <span className="sr-only">Carregando...</span>
+            </>
+          ) : (
+            "Continuar"
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => setRemoveSplitDrawerStep("confirm")}
+          disabled={isRemoving}
+        >
+          Voltar
         </Button>
       </div>
     ) : undefined;
@@ -2188,6 +2235,13 @@ function GroupExpensesPage() {
             if (!canVoid) {
               return;
             }
+            const requiresHistoryConfirmation = Boolean(
+              latestCheckpointDate &&
+                date.getTime() <= latestCheckpointDate.getTime()
+            );
+            setRemoveSplitRequiresHistoryConfirmation(
+              requiresHistoryConfirmation
+            );
             setRemoveSplitDrawerStep("confirm");
             setPendingSplitId(split.id);
             setPendingSettlementId(null);
@@ -2281,12 +2335,20 @@ function GroupExpensesPage() {
     options?: { animated?: boolean }
   ) => {
     const animated = options?.animated ?? false;
+    const settlementDate = new Date(settlement.transactionDateTime);
     const content = (
       <Card className="border-sky-200 bg-sky-50/50">
         <button
           type="button"
           className="w-full text-left disabled:cursor-default"
           onClick={() => {
+            const requiresHistoryConfirmation = Boolean(
+              latestCheckpointDate &&
+                settlementDate.getTime() <= latestCheckpointDate.getTime()
+            );
+            setRemoveSplitRequiresHistoryConfirmation(
+              requiresHistoryConfirmation
+            );
             setRemoveSplitDrawerStep("confirm");
             setPendingSplitId(null);
             setPendingSettlementId(settlement.id);
@@ -2665,6 +2727,29 @@ function GroupExpensesPage() {
                           }
                           bodyText={`O ${removeEntityLabel} foi removido com sucesso.`}
                         />
+                      </motion.div>
+                    ) : removeSplitDrawerStep === "confirm-history" ? (
+                      <motion.div
+                        key="remove-split-confirm-history"
+                        className="px-6 pb-6 md:px-[10%] lg:px-[30%]"
+                        initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                        animate={{
+                          opacity: 1,
+                          y: 0,
+                          transition: contentTransition,
+                        }}
+                        exit={{
+                          opacity: 0,
+                          y: prefersReducedMotion ? 0 : -16,
+                          transition: exitTransition,
+                        }}
+                      >
+                        <DrawerHeader className="px-0 pt-10 pb-4 text-center">
+                          <DrawerTitle>Desfazer acerto de contas</DrawerTitle>
+                        </DrawerHeader>
+                        <p className="pb-2 text-center text-sm text-muted-foreground">
+                          {`Você selecionou um ${removeEntityLabel} anterior a um ponto de contas acertadas. Por causa disso, os pontos afetados serão desfeitos. Deseja continuar?`}
+                        </p>
                       </motion.div>
                     ) : (
                       <motion.div

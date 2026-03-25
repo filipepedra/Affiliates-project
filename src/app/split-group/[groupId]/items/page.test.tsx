@@ -818,6 +818,198 @@ describe("GroupExpensesPage drawer flow", () => {
     );
   });
 
+  it("keeps remove item flow in two steps when transaction is before checkpoint", async () => {
+    mockCheckpoint = {
+      latestCheckpointAt: "2026-03-20T12:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2026-03-20T12:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockSplits = [
+      {
+        id: "split-history-remove-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-history-remove-1",
+        createdByUserId: "user-1",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [
+          {
+            id: "participant-history-remove-1",
+            userId: "user-1",
+            shareBps: 5000,
+            shareAmountCents: 1000,
+            user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+          },
+          {
+            id: "participant-history-remove-2",
+            userId: "user-2",
+            shareBps: 5000,
+            shareAmountCents: 1000,
+            user: { id: "user-2", name: "Member", email: "member@test.com" },
+          },
+        ],
+        unifiedTransaction: {
+          id: "tx-history-remove-1",
+          userId: "user-1",
+          transactionName: "Item histórico para remover",
+          amount: 20,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: "2026-03-18T09:00:00.000Z",
+          creditDebitType: "DEBITO",
+        },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Item histórico para remover"));
+
+    expect(screen.getByText("Remover item")).toBeInTheDocument();
+    expect(
+      screen.getByText("Tem certeza que deseja remover este item?")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Continuar"));
+    expect(deleteSplitMock).not.toHaveBeenCalled();
+    expect(screen.getByText("Desfazer acerto de contas")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Você selecionou um item anterior a um ponto de contas acertadas. Por causa disso, os pontos afetados serão desfeitos. Deseja continuar?"
+      )
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Continuar"));
+
+    await waitFor(() =>
+      expect(deleteSplitMock).toHaveBeenCalledWith("split-history-remove-1")
+    );
+  });
+
+  it("keeps remove payment flow in two steps when payment is before checkpoint", async () => {
+    mockCheckpoint = {
+      latestCheckpointAt: "2026-03-20T12:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2026-03-20T12:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockSettlements = [
+      {
+        id: "settlement-history-remove-1",
+        groupId: "group-1",
+        unifiedTransactionId: "settlement-tx-history-remove-1",
+        transactionDateTime: "2026-03-18T09:00:00.000Z",
+        payerName: "Owner",
+        recipientName: "Ana",
+        transactionName: "PIX histórico para Ana",
+        amount: 80,
+        amountCents: 8000,
+        ignoredAmountCents: 0,
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("PIX histórico para Ana"));
+
+    expect(screen.getByText("Remover pagamento")).toBeInTheDocument();
+    expect(
+      screen.getByText("Tem certeza que deseja remover este pagamento?")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Continuar"));
+    expect(deleteSettlementMock).not.toHaveBeenCalled();
+    expect(screen.getByText("Desfazer acerto de contas")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Você selecionou um pagamento anterior a um ponto de contas acertadas. Por causa disso, os pontos afetados serão desfeitos. Deseja continuar?"
+      )
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Continuar"));
+
+    await waitFor(() =>
+      expect(deleteSettlementMock).toHaveBeenCalledWith(
+        "settlement-history-remove-1"
+      )
+    );
+  });
+
+  it("allows removing a split from checkpoint history section", async () => {
+    mockCheckpoint = {
+      latestCheckpointAt: "2026-03-20T12:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2026-03-20T12:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockHistoricalSplitsByRange = {
+      [buildHistoryRangeKey("2026-03-20T12:00:00.000Z", null)]: [
+        {
+          id: "split-checkpoint-remove-1",
+          groupId: "group-1",
+          unifiedTransactionId: "tx-checkpoint-remove-1",
+          createdByUserId: "user-1",
+          createdAt: new Date(),
+          voidedAt: null,
+          group: { id: "group-1", name: "Grupo", icon: null },
+          participants: [
+            {
+              id: "participant-checkpoint-remove-1",
+              userId: "user-1",
+              shareBps: 5000,
+              shareAmountCents: 1000,
+              user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+            },
+            {
+              id: "participant-checkpoint-remove-2",
+              userId: "user-2",
+              shareBps: 5000,
+              shareAmountCents: 1000,
+              user: { id: "user-2", name: "Member", email: "member@test.com" },
+            },
+          ],
+          unifiedTransaction: {
+            id: "tx-checkpoint-remove-1",
+            userId: "user-1",
+            transactionName: "Item histórico do checkpoint",
+            amount: 20,
+            brazilianAmount: null,
+            currency: "BRL",
+            transactionDateTime: "2026-03-18T09:00:00.000Z",
+            creditDebitType: "DEBITO",
+          },
+        },
+      ],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+    await waitFor(() =>
+      expect(screen.getByText("Item histórico do checkpoint")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("Item histórico do checkpoint"));
+    expect(screen.getByText("Remover item")).toBeInTheDocument();
+    expect(
+      screen.getByText("Tem certeza que deseja remover este item?")
+    ).toBeInTheDocument();
+  });
+
   it("shows historical add-item transactions behind checkpoint divider and reveal CTA", async () => {
     mockCheckpoint = {
       latestCheckpointAt: "2026-03-20T12:00:00.000Z",
