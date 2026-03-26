@@ -153,7 +153,8 @@ docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
 ├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
 ├── mobile/
-│   └── auth-bridge.md                          # Expo wrapper auth bridge (Clerk native + WebView)
+│   ├── auth-bridge.md                          # Bridge contract and prep path for native auth handshake (#517)
+│   └── expo-webview-foundation.md              # Expo shell baseline, runtime policy, and WebView resilience (#511)
 ├── frontend/
 │   └── components.md                           # Frontend component docs (EmptyState, etc.)
 ├── categorization/

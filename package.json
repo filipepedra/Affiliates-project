@@ -37,7 +37,11 @@
     "get-consent-details": "tsx scripts/get-consent-details.ts",
     "sync:consents": "tsx scripts/sync-consents/sync-user-consents.ts",
     "sync:user": "tsx scripts/sync-user-data.ts",
-    "clear:tokens": "tsx scripts/clear-consent-tokens.ts"
+    "clear:tokens": "tsx scripts/clear-consent-tokens.ts",
+    "mobile:start": "npm --prefix apps/mobile start",
+    "mobile:android": "npm --prefix apps/mobile run android",
+    "mobile:ios": "npm --prefix apps/mobile run ios",
+    "mobile:typecheck": "npm --prefix apps/mobile run typecheck"
   },
   "dependencies": {
     "@clerk/localizations": "^3.12.0",

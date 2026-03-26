@@ -1,8 +1,12 @@
-import { useEffect } from "react";
-import { ActivityIndicator, StatusBar, View } from "react-native";
-import { ClerkProvider, SignedIn, SignedOut } from "@clerk/clerk-expo";
-import * as SecureStore from "expo-secure-store";
-import * as WebBrowser from "expo-web-browser";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useFonts } from "expo-font";
 import {
   Poppins_400Regular,
@@ -10,29 +14,57 @@ import {
   Poppins_600SemiBold,
   Poppins_700Bold,
 } from "@expo-google-fonts/poppins";
-import { AuthScreen } from "./src/screens/AuthScreen";
-import { WebWrapper } from "./src/screens/WebWrapper";
-import { MobilePostHogProvider } from "./src/analytics/posthog";
-import { colors } from "./src/theme";
+import type { RuntimePolicy } from "./src/config/runtime-policy";
+import { resolveRuntimePolicy } from "./src/config/runtime-policy";
+import {
+  captureMobileException,
+  initMobileObservability,
+} from "./src/lib/observability";
+import { logRuntimeEvent } from "./src/lib/runtime-logger";
+import { WebAppContainer } from "./src/screens/WebAppContainer";
+import { colors, spacing, typography } from "./src/theme";
 
-WebBrowser.maybeCompleteAuthSession();
-
-const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
-
-if (!publishableKey) {
-  throw new Error("Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY");
-}
-
-const tokenCache = {
-  async getToken(key: string) {
-    return SecureStore.getItemAsync(key);
-  },
-  async saveToken(key: string, value: string) {
-    return SecureStore.setItemAsync(key, value);
-  },
+type BootstrapState = {
+  runtimePolicy: RuntimePolicy | null;
+  error: string | null;
 };
 
+function resolveBootstrapState(): BootstrapState {
+  try {
+    const runtimePolicy = resolveRuntimePolicy({
+      env: process.env,
+      isDev: __DEV__,
+    });
+
+    logRuntimeEvent("startup.profile_url_selected", {
+      profile: runtimePolicy.profile,
+      selectedUrl: runtimePolicy.webAppUrl,
+      isReleaseBuild: runtimePolicy.isReleaseBuild,
+      localhostAllowed: runtimePolicy.isLocalhostAllowed,
+    });
+
+    return { runtimePolicy, error: null };
+  } catch (error) {
+    captureMobileException(error, {
+      scope: "bootstrap",
+      reason: "Failed to resolve runtime policy",
+      extra: {
+        buildProfile: process.env.EXPO_PUBLIC_EAS_BUILD_PROFILE,
+      },
+    });
+
+    return {
+      runtimePolicy: null,
+      error:
+        "Nao foi possivel iniciar o app. Verifique a configuracao e tente novamente.",
+    };
+  }
+}
+
 export default function App() {
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
+  const [isObservabilityReady, setIsObservabilityReady] = useState(false);
+
   const [fontsLoaded] = useFonts({
     Poppins_400Regular,
     Poppins_500Medium,
@@ -41,10 +73,20 @@ export default function App() {
   });
 
   useEffect(() => {
+    initMobileObservability();
+    setIsObservabilityReady(true);
     StatusBar.setBarStyle("dark-content");
+    logRuntimeEvent("startup.phase", { phase: "app_boot" });
   }, []);
 
-  if (!fontsLoaded) {
+  const bootstrapState = useMemo(() => {
+    if (!isObservabilityReady) {
+      return { runtimePolicy: null, error: null };
+    }
+    return resolveBootstrapState();
+  }, [bootstrapAttempt, isObservabilityReady]);
+
+  if (!fontsLoaded || !isObservabilityReady) {
     return (
       <View
         style={{
@@ -59,17 +101,53 @@ export default function App() {
     );
   }
 
-  return (
-    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-      <MobilePostHogProvider>
-        <StatusBar barStyle="dark-content" translucent />
-        <SignedOut>
-          <AuthScreen />
-        </SignedOut>
-        <SignedIn>
-          <WebWrapper />
-        </SignedIn>
-      </MobilePostHogProvider>
-    </ClerkProvider>
-  );
+  if (!bootstrapState.runtimePolicy) {
+    return (
+      <View style={styles.centered}>
+        <Text style={styles.errorText}>
+          {bootstrapState.error ??
+            "Nao foi possivel iniciar o app. Verifique a configuracao e tente novamente."}
+        </Text>
+        <Pressable
+          style={styles.retryButton}
+          onPress={() => {
+            logRuntimeEvent("startup.retry_requested", {
+              attempt: bootstrapAttempt + 1,
+            });
+            setBootstrapAttempt(currentAttempt => currentAttempt + 1);
+          }}
+        >
+          <Text style={styles.retryText}>Tentar novamente</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return <WebAppContainer runtimePolicy={bootstrapState.runtimePolicy} />;
 }
+
+const styles = StyleSheet.create({
+  centered: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.lg,
+    gap: spacing.md,
+  },
+  errorText: {
+    color: colors.danger,
+    fontFamily: typography.medium,
+    textAlign: "center",
+  },
+  retryButton: {
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  retryText: {
+    color: colors.background,
+    fontFamily: typography.semibold,
+  },
+});

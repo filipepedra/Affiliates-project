@@ -30,7 +30,8 @@ A banking service built on top of Open Finance APIs to centralize user financial
 
 ### Mobile
 
-- [`mobile/auth-bridge.md`](./mobile/auth-bridge.md) - Expo wrapper auth bridge (Clerk native + WebView)
+- [`mobile/expo-webview-foundation.md`](./mobile/expo-webview-foundation.md) - Expo shell baseline for #511 (profiles, runtime guard, resilient WebView)
+- [`mobile/auth-bridge.md`](./mobile/auth-bridge.md) - Bridge contract and prep path for native auth handshake (#517)
 
 ### Project Structure
 

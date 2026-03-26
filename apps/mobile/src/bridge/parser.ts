@@ -1,0 +1,140 @@
+import type { BridgeEventFromNative, BridgeEventFromWeb } from "./contracts";
+
+type UnknownRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is UnknownRecord {
+  return typeof value === "object" && value !== null;
+}
+
+function isBridgeVersion(value: unknown): value is "1.0" {
+  return value === "1.0";
+}
+
+function parseJson(raw: unknown): unknown | null {
+  if (typeof raw !== "string") {
+    return null;
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
+  if (!isBridgeVersion(record.version)) {
+    return null;
+  }
+
+  if (!isRecord(record.payload)) {
+    return null;
+  }
+
+  if (record.type === "web.ready") {
+    return {
+      version: "1.0",
+      type: "web.ready",
+      payload: {
+        page:
+          typeof record.payload.page === "string" ? record.payload.page : undefined,
+      },
+    };
+  }
+
+  if (record.type === "web.auth_state") {
+    if (typeof record.payload.isAuthenticated !== "boolean") {
+      return null;
+    }
+
+    return {
+      version: "1.0",
+      type: "web.auth_state",
+      payload: {
+        isAuthenticated: record.payload.isAuthenticated,
+      },
+    };
+  }
+
+  if (record.type === "web.logout_intent") {
+    return {
+      version: "1.0",
+      type: "web.logout_intent",
+      payload: {
+        reason:
+          typeof record.payload.reason === "string"
+            ? record.payload.reason
+            : undefined,
+      },
+    };
+  }
+
+  return null;
+}
+
+function parseNativeEvent(record: UnknownRecord): BridgeEventFromNative | null {
+  if (!isBridgeVersion(record.version)) {
+    return null;
+  }
+
+  if (!isRecord(record.payload)) {
+    return null;
+  }
+
+  if (record.type === "native.session_hint") {
+    if (typeof record.payload.hasNativeSession !== "boolean") {
+      return null;
+    }
+
+    return {
+      version: "1.0",
+      type: "native.session_hint",
+      payload: {
+        hasNativeSession: record.payload.hasNativeSession,
+      },
+    };
+  }
+
+  if (record.type === "native.app_lifecycle") {
+    const state = record.payload.state;
+    const at = record.payload.at;
+
+    if (
+      (state !== "active" && state !== "inactive" && state !== "background") ||
+      typeof at !== "string"
+    ) {
+      return null;
+    }
+
+    return {
+      version: "1.0",
+      type: "native.app_lifecycle",
+      payload: {
+        state,
+        at,
+      },
+    };
+  }
+
+  return null;
+}
+
+export function parseBridgeEventFromWeb(raw: unknown): BridgeEventFromWeb | null {
+  const parsed = parseJson(raw);
+  if (!isRecord(parsed)) {
+    return null;
+  }
+
+  return parseWebEvent(parsed);
+}
+
+export function parseBridgeEventFromNative(
+  raw: unknown
+): BridgeEventFromNative | null {
+  const parsed = parseJson(raw);
+  if (!isRecord(parsed)) {
+    return null;
+  }
+
+  return parseNativeEvent(parsed);
+}
