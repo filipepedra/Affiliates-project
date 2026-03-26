@@ -21,7 +21,6 @@ import {
 import { useState } from "react";
 import Image from "next/image";
 import filteredServers from "@/data/filtered-authorization-server-id.json";
-import { getCurrentUser } from "@/lib/api";
 import { Loader2 } from "lucide-react";
 
 // Função para normalizar texto removendo acentos
@@ -37,7 +36,7 @@ function EscolherBancoPage() {
   const { data: institutions, isLoading } = useInstitutions();
   const { isConnecting } = useBankConnection();
   const { selectedBank, setSelectedBank } = useBankSelection();
-  const { approvedConsents, syncConsentsAsync } = useConsents();
+  const { syncConsentsAsync } = useConsents();
   const [showResults, setShowResults] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -80,23 +79,15 @@ function EscolherBancoPage() {
     setIsProcessing(true);
     try {
       // Sincronizar consentimentos antes do check
-      const user = await getCurrentUser();
-      if (!user?.cpf) {
-        toast.error("CPF do usuário não encontrado");
-        setIsProcessing(false);
-        return;
-      }
-
-      await syncConsentsAsync(user.cpfNumbers);
+      const syncResult = await syncConsentsAsync();
 
       // Verificar se já existe consentimento AUTORIZADO para este banco
-      const hasExistingConsent = approvedConsents?.some(
+      const hasExistingConsent = syncResult.consents.some(
         consent => consent.brandId === selectedBank.value
       );
 
       if (hasExistingConsent) {
         toast.error("Você já tem conexão com o banco escolhido");
-        setIsProcessing(false);
         return;
       }
 
@@ -105,6 +96,7 @@ function EscolherBancoPage() {
     } catch (error) {
       console.error("Error syncing consents:", error);
       toast.error("Erro ao sincronizar consentimentos. Tente novamente.");
+    } finally {
       setIsProcessing(false);
     }
   };

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Code Disabled"
+  short_description: "Discuss without generating code"
+  default_prompt: "Engage in technical discussion without generating or modifying any code."

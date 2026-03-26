@@ -9,6 +9,7 @@
 # envs
 .env
 .env.*
+!.env.sample
 
 # testing
 /coverage
@@ -23,6 +24,8 @@
 # misc
 .DS_Store
 *.pem
+.tmp/
+.codex_*_draft.*
 
 # debug
 npm-debug.log*
@@ -38,6 +41,11 @@ next-env.d.ts
 
 # service worker
 /public/service-worker.js
+/public/service-worker.js.map
 
 # Sentry Config File
 .env.sentry-build-plugin
+snapshots/
+
+*storybook.log
+storybook-static

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vercel CLI"
+  short_description: "Deploy, manage, and develop projects on Vercel from the command line."
+  default_prompt: "Use this skill to operate the Vercel CLI, checking project linking and team context before running commands."

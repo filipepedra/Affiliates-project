@@ -1,0 +1,14 @@
+[mgr]
+linemode = "size"
+ratio = [2, 2, 5]
+show_hidden = true
+
+[opener]
+edit = [
+  { run = 'micro "$@"', block = true, for = "unix" },
+]
+
+[open]
+prepend_rules = [
+  { name = "*", use = "edit" },
+]

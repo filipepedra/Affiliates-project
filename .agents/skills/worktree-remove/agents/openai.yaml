@@ -1,0 +1,4 @@
+interface:
+  display_name: "Worktree Remove"
+  short_description: "Remove a git worktree and delete its local branch."
+  default_prompt: "Use this skill to validate the target worktree, remove it safely, and delete the related local branch."

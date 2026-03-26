@@ -1,5 +1,9 @@
 import type { AxiosError } from "axios";
+import { parsePositiveIntEnv } from "@/lib/env-utils";
 import { OpenFinanceTokenResponse, requestOpenFinanceToken } from "./helper";
+
+const DEFAULT_TOKEN_MANAGER_TTL_MS = 60 * 60 * 1000;
+const MAX_TOKEN_MANAGER_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface TokenManagerStatus {
   hasToken: boolean;
@@ -16,6 +20,7 @@ class OpenFinanceTokenManager {
   private expiresAt: number | null = null;
   private refreshTimeoutId: NodeJS.Timeout | null = null;
   private readonly consentScope: string;
+  private lastUsedAt: number = Date.now();
 
   // Request management
   private isRefreshing: boolean = false;
@@ -144,6 +149,7 @@ class OpenFinanceTokenManager {
   }
 
   public async getToken(): Promise<string> {
+    this.lastUsedAt = Date.now();
     const tokenExpired = this.expiresAt && Date.now() >= this.expiresAt;
 
     // If a refresh is already in progress, queue this request
@@ -198,6 +204,10 @@ class OpenFinanceTokenManager {
     };
   }
 
+  public getLastUsedAt(): number {
+    return this.lastUsedAt;
+  }
+
   // Cleanup method to clear timeout when needed
   public cleanup(): void {
     if (this.refreshTimeoutId) {
@@ -214,8 +224,36 @@ class OpenFinanceTokenManager {
 // Create a factory to manage token manager instances
 class OpenFinanceTokenManagerFactory {
   private static instances: Map<string, OpenFinanceTokenManager> = new Map();
+  private static getTtlMs(): number {
+    const ttlMs = parsePositiveIntEnv(
+      process.env.OPEN_FINANCE_TOKEN_MANAGER_TTL_MS,
+      DEFAULT_TOKEN_MANAGER_TTL_MS
+    );
+
+    if (ttlMs > MAX_TOKEN_MANAGER_TTL_MS) {
+      console.warn(
+        `[TokenManagerFactory] OPEN_FINANCE_TOKEN_MANAGER_TTL_MS (${ttlMs}) exceeds max (${MAX_TOKEN_MANAGER_TTL_MS}); clamping.`
+      );
+      return MAX_TOKEN_MANAGER_TTL_MS;
+    }
+
+    return ttlMs;
+  }
+
+  private static evictExpired(): void {
+    const now = Date.now();
+    const ttlMs = this.getTtlMs();
+
+    this.instances.forEach((instance, consentScope) => {
+      if (now - instance.getLastUsedAt() > ttlMs) {
+        instance.cleanup();
+        this.instances.delete(consentScope);
+      }
+    });
+  }
 
   public static getInstance(consentScope: string): OpenFinanceTokenManager {
+    this.evictExpired();
     if (!this.instances.has(consentScope)) {
       this.instances.set(
         consentScope,
@@ -226,6 +264,7 @@ class OpenFinanceTokenManagerFactory {
   }
 
   public static getAllStatus(): TokenManagerStatus[] {
+    this.evictExpired();
     return Array.from(this.instances.values()).map(instance =>
       instance.getStatus()
     );

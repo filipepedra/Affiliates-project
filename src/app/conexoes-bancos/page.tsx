@@ -6,18 +6,14 @@ import { Layout } from "@/components/layout";
 import { ConnectedConsentList } from "@/components/connected-consent-list";
 import { ConnectAccount } from "@/components/connect-account";
 import { useConsents } from "@/hooks/use-consents";
-import { useCurrentUser } from "@/hooks/use-current-user";
 
 function BankConnectionsPage() {
-  const { user } = useCurrentUser();
   const { approvedConsents, syncConsents } = useConsents();
 
   // Sincronizar consentimentos sempre que o usuário acessar a página
   useEffect(() => {
-    if (user?.cpfNumbers) {
-      syncConsents(user.cpfNumbers);
-    }
-  }, [user?.cpfNumbers, syncConsents]);
+    syncConsents();
+  }, [syncConsents]);
 
   return (
     <Layout showTellerButton={false}>

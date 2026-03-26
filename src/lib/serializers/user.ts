@@ -1,5 +1,6 @@
 import { AccessLevel } from "@prisma/client";
 import { z } from "zod";
+import { maskCpf, normalizeCpf } from "@/lib/validations/cpf";
 
 export const UserSchema = z
   .object({
@@ -7,6 +8,8 @@ export const UserSchema = z
     clerkId: z.string(),
     email: z.string(),
     name: z.string().nullable(),
+    imageUrl: z.string().nullable(),
+    imageUrlSyncedAt: z.date().nullable(),
     cpf: z.string(),
     createdAt: z.date(),
     updatedAt: z.date(),
@@ -18,10 +21,12 @@ export const UserSchema = z
     clerkId: user.clerkId,
     email: user.email,
     name: user.name,
-    cpf: user.cpf,
+    imageUrl: user.imageUrl,
+    imageUrlSyncedAt: user.imageUrlSyncedAt,
+    cpf: maskCpf(user.cpf),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
-    cpfNumbers: user.cpf.replace(/\D/g, ""),
+    cpfNumbers: normalizeCpf(user.cpf),
     accessLevel: user.accessLevel,
     monthStartDay: user.monthStartDay,
   }));

@@ -3,12 +3,13 @@
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
-const Drawer = ({
-  shouldScaleBackground = true,
-  ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Root>) => (
+type DrawerProps = React.ComponentProps<typeof DrawerPrimitive.Root>;
+
+const Drawer = ({ shouldScaleBackground = true, ...props }: DrawerProps) => (
   <DrawerPrimitive.Root
     shouldScaleBackground={shouldScaleBackground}
     {...props}
@@ -34,35 +35,82 @@ const DrawerOverlay = React.forwardRef<
 ));
 DrawerOverlay.displayName = DrawerPrimitive.Overlay.displayName;
 
+type DrawerStickyAction = {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+};
+
+type DrawerContentProps = React.ComponentPropsWithoutRef<
+  typeof DrawerPrimitive.Content
+> & {
+  stickyAction?: DrawerStickyAction;
+  stickyFooter?: React.ReactNode;
+};
+
 const DrawerContent = React.forwardRef<
   React.ElementRef<typeof DrawerPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <DrawerPortal>
-    <DrawerOverlay />
-    <DrawerPrimitive.Content
-      ref={ref}
-      className={cn(
-        "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background px-4 md:px-[10%] lg:px-[30%]",
-        className
-      )}
-      {...props}
-    >
-      <div className="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted" />
-      {children}
-    </DrawerPrimitive.Content>
-  </DrawerPortal>
-));
+  DrawerContentProps
+>(({ className, children, stickyAction, stickyFooter, ...props }, ref) => {
+  const shouldRenderStickyFooter = Boolean(stickyFooter || stickyAction);
+
+  return (
+    <DrawerPortal>
+      <DrawerOverlay />
+      <DrawerPrimitive.Content
+        ref={ref}
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background px-4 md:px-[10%] lg:px-[30%]",
+          className
+        )}
+        {...props}
+      >
+        <div className="mx-auto mt-4 h-[0.3rem] w-[36px] rounded-full bg-zinc-200" />
+        {children}
+        {shouldRenderStickyFooter && (
+          <div
+            data-testid="drawer-sticky-footer"
+            className="w-full shrink-0 border-t bg-background px-6 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] md:px-[10%] lg:px-[30%]"
+          >
+            {stickyFooter ? (
+              stickyFooter
+            ) : stickyAction ? (
+              <Button
+                data-testid="drawer-sticky-action"
+                className="w-full"
+                onClick={stickyAction.onClick}
+                disabled={Boolean(
+                  stickyAction.disabled || stickyAction.loading
+                )}
+              >
+                {stickyAction.loading ? (
+                  <>
+                    <Spinner
+                      data-testid="drawer-sticky-action-spinner"
+                      size="sm"
+                      className="text-white"
+                    />
+                    <span className="sr-only">Carregando...</span>
+                  </>
+                ) : (
+                  <span>{stickyAction.label}</span>
+                )}
+              </Button>
+            ) : null}
+          </div>
+        )}
+      </DrawerPrimitive.Content>
+    </DrawerPortal>
+  );
+});
 DrawerContent.displayName = "DrawerContent";
 
 const DrawerHeader = ({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div
-    className={cn("grid gap-1.5 py-4 text-center sm:text-left", className)}
-    {...props}
-  />
+  <div className={cn("grid gap-1.5 py-4 text-center", className)} {...props} />
 );
 DrawerHeader.displayName = "DrawerHeader";
 

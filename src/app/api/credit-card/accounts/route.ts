@@ -9,6 +9,13 @@ import {
 } from "@/lib/serializers/credit-card";
 import { getSerializedCreditCardsForUser } from "@/lib/credit-cards";
 import { logOpenFinanceError } from "@/open-finance/helper";
+import { getAvailableResourceIdsForConsent } from "@/open-finance/resources-inventory";
+import { ResourceType } from "@prisma/client";
+import {
+  assertCompleteCreditCardDetails,
+  buildCreditCardDetailsSyncData,
+  syncPaymentMethodsForCard,
+} from "@/open-finance/resource-sync-helpers";
 
 const syncCreditCardsSchema = z.object({
   consentId: z.string(),
@@ -36,14 +43,13 @@ export async function POST(request: Request) {
   let validatedData;
   try {
     const body = await request.json();
-    console.log("📦 Request body:", body);
     const result = syncCreditCardsSchema.safeParse(body);
 
     if (!result.success) {
       console.log("❌ Validation error:", result.error.flatten().fieldErrors);
       return NextResponse.json(
         {
-          message: "Invalid request body",
+          message: "Corpo da requisição inválido",
           errors: result.error.flatten().fieldErrors,
         },
         { status: 400 }
@@ -51,10 +57,10 @@ export async function POST(request: Request) {
     }
 
     validatedData = result.data;
-    console.log("✅ Valid consentId:", validatedData.consentId);
+    console.log("✅ Valid sync credit cards request");
   } catch (error) {
     console.error("Error validating request body:", error);
-    return new NextResponse("Invalid request body", { status: 400 });
+    return new NextResponse("Corpo da requisição inválido", { status: 400 });
   }
 
   const { consentId } = validatedData;
@@ -70,23 +76,50 @@ export async function POST(request: Request) {
       console.log("❌ User not found in database");
       return new NextResponse("Usuário não encontrado", { status: 404 });
     }
-    console.log("✅ Found user in database:", dbUser.name);
+    console.log("✅ Found user in database:", dbUser.id);
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
-  // Fetch credit cards from API
-  let apiCreditCards;
   try {
-    console.log("🔄 Fetching credit cards from API...");
-    apiCreditCards = await creditCardsApi.getAllCreditCards(consentId);
-    console.log(`✅ Found ${apiCreditCards.length} credit cards from API`);
+    const consent = await prisma.consent.findUnique({
+      where: { consentId, userId: dbUser.id },
+    });
+
+    if (!consent) {
+      console.log("❌ Consent not found for authenticated user");
+      return new NextResponse("Consentimento não encontrado", { status: 404 });
+    }
   } catch (error) {
-    logOpenFinanceError("Error fetching credit cards from API", error);
+    console.error("Error fetching consent from database:", error);
+    return new NextResponse("Erro no banco de dados", { status: 500 });
+  }
+
+  let creditCardResourceIds: string[] = [];
+  try {
+    const { resourceIds, hadRefreshFailures } =
+      await getAvailableResourceIdsForConsent({
+        consentId,
+        resourceType: ResourceType.CREDIT_CARD_ACCOUNT,
+      });
+    creditCardResourceIds = resourceIds;
+    if (hadRefreshFailures && creditCardResourceIds.length === 0) {
+      return NextResponse.json(
+        {
+          message:
+            "Não foi possível atualizar os recursos de cartões no Open Finance no momento. Tente novamente em instantes.",
+        },
+        { status: 503 }
+      );
+    }
+  } catch (error) {
+    logOpenFinanceError("Error fetching credit card resources", error);
     return new NextResponse(
-      "[Open Finance Error] Error fetching credit cards",
-      { status: 500 }
+      "Erro ao buscar cartões de crédito no Open Finance",
+      {
+        status: 500,
+      }
     );
   }
 
@@ -95,49 +128,64 @@ export async function POST(request: Request) {
   try {
     console.log("🔄 Starting credit card processing...");
     results = await Promise.all(
-      apiCreditCards.map(async apiCreditCard => {
+      creditCardResourceIds.map(async creditCardAccountId => {
         try {
-          console.log(
-            `📝 Processing credit card: ${apiCreditCard.creditCardAccountId}`
-          );
+          console.log(`📝 Processing credit card: ${creditCardAccountId}`);
 
           // Get detailed credit card information
           const creditCardDetails = await creditCardsApi
-            .getCreditCardById(consentId, apiCreditCard.creditCardAccountId)
+            .getCreditCardById(consentId, creditCardAccountId)
             .catch(error => {
               logOpenFinanceError(
-                `❌ Error fetching credit card details for ID: ${apiCreditCard.creditCardAccountId}`,
+                `❌ Error fetching credit card details for ID: ${creditCardAccountId}`,
                 error
               );
               return null;
             });
 
+          assertCompleteCreditCardDetails(
+            creditCardDetails,
+            creditCardAccountId
+          );
+          const creditCardData =
+            buildCreditCardDetailsSyncData(creditCardDetails);
+
           console.log(
-            `✅ Fetched details for credit card ${apiCreditCard.creditCardAccountId}:`,
+            `✅ Fetched details for credit card ${creditCardAccountId}:`,
             {
               hasDetails: !!creditCardDetails,
             }
           );
 
           const data = {
-            creditCardAccountId: apiCreditCard.creditCardAccountId,
-            brandName: apiCreditCard.brandName,
-            companyCnpj: apiCreditCard.companyCnpj,
-            name: apiCreditCard.name,
-            productType: apiCreditCard.productType,
-            productAdditionalInfo: apiCreditCard.productAdditionalInfo,
-            creditCardNetwork: apiCreditCard.creditCardNetwork,
-            networkAdditionalInfo: apiCreditCard.networkAdditionalInfo,
+            creditCardAccountId,
+            brandName: null,
+            companyCnpj: null,
+            ...creditCardData,
+            detailsSyncedAt: new Date(),
           };
 
           const result = await prisma.creditCard.upsert({
-            where: { creditCardAccountId: apiCreditCard.creditCardAccountId },
+            where: {
+              userId_creditCardAccountId: {
+                userId: dbUser.id,
+                creditCardAccountId,
+              },
+            },
             create: {
               userId: dbUser.id,
-              consentId: consentId,
+              consentId,
               ...data,
             },
-            update: data,
+            update: {
+              consentId,
+              name: data.name,
+              productType: data.productType,
+              productAdditionalInfo: data.productAdditionalInfo,
+              creditCardNetwork: data.creditCardNetwork,
+              networkAdditionalInfo: data.networkAdditionalInfo,
+              detailsSyncedAt: data.detailsSyncedAt,
+            },
             include: {
               consent: {
                 select: {
@@ -152,49 +200,19 @@ export async function POST(request: Request) {
           });
 
           // If we have details, update payment methods
-          if (creditCardDetails?.paymentMethod) {
-            // Upsert payment methods using the unique identificationNumber
-            await Promise.all(
-              creditCardDetails.paymentMethod.map(method =>
-                prisma.paymentMethod.upsert({
-                  where: { identificationNumber: method.identificationNumber },
-                  create: {
-                    identificationNumber: method.identificationNumber,
-                    isMultipleCreditCard: method.isMultipleCreditCard,
-                    creditCardId: result.creditCardAccountId,
-                  },
-                  update: {
-                    isMultipleCreditCard: method.isMultipleCreditCard,
-                    creditCardId: result.creditCardAccountId,
-                  },
-                })
-              )
-            );
-
-            // Remove payment methods that are no longer in the API response
-            const apiIdentificationNumbers = new Set(
-              creditCardDetails.paymentMethod.map(
-                method => method.identificationNumber
-              )
-            );
-
-            await prisma.paymentMethod.deleteMany({
-              where: {
-                creditCardId: result.creditCardAccountId,
-                identificationNumber: {
-                  notIn: Array.from(apiIdentificationNumbers),
-                },
-              },
-            });
-          }
+          const paymentMethods = creditCardDetails.paymentMethod ?? [];
+          await syncPaymentMethodsForCard(
+            result.creditCardAccountId,
+            paymentMethods
+          );
 
           console.log(
-            `✅ Successfully upserted credit card: ${apiCreditCard.creditCardAccountId}`
+            `✅ Successfully upserted credit card: ${creditCardAccountId}`
           );
           return serializeCreditCard(result);
         } catch (error) {
           console.error(
-            `❌ Error processing credit card ${apiCreditCard.creditCardAccountId}:`,
+            `❌ Error processing credit card ${creditCardAccountId}:`,
             error
           );
           return null;
@@ -203,7 +221,9 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     console.error("Error processing credit cards:", error);
-    return new NextResponse("Error processing credit cards", { status: 500 });
+    return new NextResponse("Erro ao processar cartões de crédito", {
+      status: 500,
+    });
   }
 
   // Filter results and prepare response
@@ -228,7 +248,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Error preparing response:", error);
-    return new NextResponse("Error preparing response", { status: 500 });
+    return new NextResponse("Erro ao preparar resposta", { status: 500 });
   }
 }
 
@@ -258,7 +278,7 @@ export async function GET() {
     }
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   try {
@@ -266,6 +286,6 @@ export async function GET() {
     return NextResponse.json(creditCards);
   } catch (error) {
     console.error("Error fetching credit cards from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 }

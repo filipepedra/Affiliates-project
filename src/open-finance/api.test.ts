@@ -36,6 +36,7 @@ describe("Open Finance API", () => {
         {
           permissions: ["READ"],
           creationDateTime: "2024-03-20T00:00:00Z",
+          expirationDateTime: "2025-03-20T00:00:00Z",
           status: "AUTHORISED",
           statusUpdateDateTime: "2024-03-20T00:00:00Z",
           loggedUser: {
@@ -65,6 +66,40 @@ describe("Open Finance API", () => {
         expect.stringContaining("/consents"),
         expect.any(Object)
       );
+    });
+
+    it("should support consent list items without expirationDateTime", async () => {
+      const mockConsentsWithoutExpiration = [
+        {
+          permissions: ["READ"],
+          creationDateTime: "2024-03-20T00:00:00Z",
+          status: "AUTHORISED",
+          statusUpdateDateTime: "2024-03-20T00:00:00Z",
+          loggedUser: {
+            document: {
+              identification: mockCpf,
+              rel: "CPF",
+            },
+          },
+          kind: "CONSENT",
+          brandId: "brand1",
+          clientId: "client1",
+          consentId: mockConsentId,
+          organizationName: "Org1",
+          organizationLogo: "logo1",
+          id: "id1",
+          consentTerm: 1,
+          consentTermUnit: "YEAR",
+        },
+      ];
+
+      mockedAxios.get.mockResolvedValueOnce({
+        data: mockConsentsWithoutExpiration,
+      });
+
+      const result = await getConsentList(mockCpf);
+
+      expect(result).toEqual(mockConsentsWithoutExpiration);
     });
   });
 
@@ -187,7 +222,7 @@ describe("Open Finance API", () => {
           data: { data: mockTransactions, links: {} },
         });
 
-        const result = await accountsApi.getTransactions(
+        const result = await accountsApi.getAllTransactions(
           mockConsentId,
           mockAccountId
         );

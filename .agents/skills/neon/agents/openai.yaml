@@ -1,0 +1,4 @@
+interface:
+  display_name: "Neon"
+  short_description: "Control the Neon database using the Neon CLI."
+  default_prompt: "Use this skill to inspect or manage the Neon database environment with the Neon CLI while following the repository's branch and project rules."

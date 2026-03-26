@@ -95,19 +95,31 @@ jest.mock("@prisma/client", () => {
 
 jest.mock("./account-transaction-categorization", () => ({
   accountTransactionCategorization: jest.fn(async () => ({
-    categoryName: "ACC_CAT",
+    status: "ok",
+    result: { categoryName: "ACC_CAT", confidence: 0.9, reasons: ["mock"] },
   })),
 }));
 
 jest.mock("./credit-card-transaction-categorization", () => ({
   creditCardTransactionCategorization: jest.fn(async () => ({
-    categoryName: "CC_CAT",
+    status: "ok",
+    result: { categoryName: "CC_CAT", confidence: 0.9, reasons: ["mock"] },
   })),
 }));
 
 // Access mock store after mocks so the module under test uses them
 const { __store } = jest.requireMock("@prisma/client") as {
   __store: CacheKeyRecord[];
+};
+const { creditCardTransactionCategorization } = jest.requireMock(
+  "./credit-card-transaction-categorization"
+) as {
+  creditCardTransactionCategorization: jest.Mock;
+};
+const { accountTransactionCategorization } = jest.requireMock(
+  "./account-transaction-categorization"
+) as {
+  accountTransactionCategorization: jest.Mock;
 };
 
 // Import after mocks
@@ -156,5 +168,104 @@ describe("transaction-categorization-with-cache", () => {
     expect(fourPart).toBeTruthy();
     expect(threePart?.transactionName).toBe("PADARIA");
     expect(fourPart?.transactionName).toBe("PADARIA");
+  });
+
+  it("collects retryable LLM errors when throwOnLLMError is enabled", async () => {
+    creditCardTransactionCategorization.mockResolvedValueOnce({
+      status: "error",
+      error: new Error(
+        "429 RESOURCE_EXHAUSTED: You exceeded your current quota"
+      ),
+      reason: "unexpected_error",
+    });
+
+    const now = new Date();
+    const transactions = [
+      {
+        transactionId: "tx-llm-1",
+        transactionName: "TEST STORE",
+        amount: 123,
+        transactionDateTime: now,
+        creditDebitType: "DEBITO",
+        sourceType: "credit_card",
+        payeeMcc: null,
+      },
+    ];
+
+    const result = await categorizeTransactionsBatch(transactions, {
+      throwOnLLMError: true,
+    });
+
+    expect(result.meta?.failedTransactionIds).toEqual(["tx-llm-1"]);
+    expect(result.meta?.failedTransactionReasons).toEqual({
+      "tx-llm-1": "quota_exceeded",
+    });
+    expect(result.meta?.failedReasonCounts).toEqual({
+      quota_exceeded: 1,
+    });
+    expect(result.meta?.failedTransactionDetails).toEqual({
+      "tx-llm-1": {
+        reason: "quota_exceeded",
+        llmReason: "unexpected_error",
+        errorName: "Error",
+        errorMessage: "429 RESOURCE_EXHAUSTED: You exceeded your current quota",
+      },
+    });
+  });
+
+  it("does not throw for non-retryable LLM errors", async () => {
+    accountTransactionCategorization.mockResolvedValueOnce({
+      status: "error",
+      error: new Error("Invalid credit/debit type"),
+      reason: "unsupported_credit_debit_type",
+    });
+
+    const now = new Date();
+    const transactions = [
+      {
+        transactionId: "tx-llm-2",
+        transactionName: "TEST ACCOUNT",
+        amount: 50,
+        transactionDateTime: now,
+        creditDebitType: "UNKNOWN",
+        sourceType: "account",
+        partieCnpjCpf: null,
+      },
+    ];
+
+    const result = await categorizeTransactionsBatch(transactions, {
+      throwOnLLMError: true,
+    });
+
+    expect(result.meta?.failedTransactionIds).toEqual([]);
+  });
+
+  it("does not classify unrelated reason text as quota_exceeded", async () => {
+    creditCardTransactionCategorization.mockResolvedValueOnce({
+      status: "error",
+      error: new Error("Transient upstream issue"),
+      reason: "quotation_issue",
+    });
+
+    const now = new Date();
+    const transactions = [
+      {
+        transactionId: "tx-llm-3",
+        transactionName: "TEST STORE 2",
+        amount: 100,
+        transactionDateTime: now,
+        creditDebitType: "DEBITO",
+        sourceType: "credit_card",
+        payeeMcc: null,
+      },
+    ];
+
+    const result = await categorizeTransactionsBatch(transactions, {
+      throwOnLLMError: true,
+    });
+
+    expect(result.meta?.failedTransactionReasons).toEqual({
+      "tx-llm-3": "llm_retryable_error",
+    });
   });
 });

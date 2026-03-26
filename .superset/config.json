@@ -1,0 +1,6 @@
+{
+  "setup": [
+    "npm ci &&\nrepo_root=\"$(dirname \"$(git rev-parse --git-common-dir)\")\" &&\n[ -f \"$repo_root/.env\" ] && cp \"$repo_root/.env\" .env || echo \"Warning: .env not found in $repo_root\""
+  ],
+  "teardown": []
+}

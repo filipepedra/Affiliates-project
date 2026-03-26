@@ -10,6 +10,7 @@ export const ConsentSchema = z
     statusUpdateDateTime: z.date(),
     permissions: z.array(z.string()),
     creationDateTime: z.date(),
+    expirationDateTime: z.date().nullable().optional(),
     loggedUserDocumentId: z.string().nullable(),
     loggedUserRel: z.nativeEnum(DocumentType).nullable(),
     kind: z.string().nullable(),
@@ -21,11 +22,16 @@ export const ConsentSchema = z
     consentTermUnit: z.string().nullable(),
   })
   .transform(consent => ({
+    // Preserve canonical identifiers for downstream services (backend sync uses consentId)
+    consentId: consent.consentId,
+    consentIdUrn: consent.consentIdUrn,
+    // Backwards-compatible aliases used by frontend
     id: consent.consentId,
     urn: consent.consentIdUrn,
     status: consent.status,
     statusUpdatedAt: consent.statusUpdateDateTime,
     createdAt: consent.creationDateTime,
+    expiresAt: consent.expirationDateTime ?? null,
     permissions: consent.permissions,
     brandId: consent.brandId,
     clientId: consent.clientId,

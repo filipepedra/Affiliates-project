@@ -1,18 +1,18 @@
 {
   "installCommand": "npm install",
   "buildCommand": "npm run vercel-build",
-  "functions": {
-    "src/app/api/cron/sync-transactions-manual/route.ts": {
-      "maxDuration": 60
-    },
-    "src/app/api/cron/sync-transactions/route.ts": {
-      "maxDuration": 60
+  "git": {
+    "deploymentEnabled": {
+      "off-*": false,
+      "dependabot/**": false
     }
   },
-  "crons": [
-    {
-      "path": "/api/cron/sync-transactions",
-      "schedule": "0 2 */2 * *"
+  "github": {
+    "autoJobCancelation": true
+  },
+  "functions": {
+    "src/app/api/cron/sync-open-finance-manual/route.ts": {
+      "maxDuration": 60
     }
-  ]
+  }
 }

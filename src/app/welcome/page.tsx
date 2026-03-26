@@ -25,12 +25,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { Layout } from "@/components/layout";
 import { MonthStartDayPicker } from "@/components/month-start-day-picker";
+import { isValidCpf } from "@/lib/validations/cpf";
 
 const formSchema = z.object({
   cpf: z
     .string()
     .min(14, "CPF é obrigatório")
-    .refine(val => val.replace(/[^0-9]/g, "").length === 11, {
+    .refine(isValidCpf, {
       message: "CPF inválido",
     }),
   monthStartDay: z.number().min(1).max(28).default(1).optional(),

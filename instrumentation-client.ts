@@ -21,4 +21,5 @@ Sentry.init({
   debug: false,
 });
 
+// Required for navigation instrumentation per Sentry Next.js SDK
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

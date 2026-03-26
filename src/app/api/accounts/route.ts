@@ -5,7 +5,12 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeAccount } from "@/lib/serializers/account";
 import { logOpenFinanceError } from "@/open-finance/helper";
-import { ConsentStatus } from "@prisma/client";
+import { getAvailableResourceIdsForConsent } from "@/open-finance/resources-inventory";
+import { ConsentStatus, ResourceType } from "@prisma/client";
+import {
+  assertCompleteAccountDetails,
+  buildAccountDetailsSyncData,
+} from "@/open-finance/resource-sync-helpers";
 
 const syncAccountsSchema = z.object({
   consentId: z.string(),
@@ -33,14 +38,13 @@ export async function POST(request: Request) {
   let validatedData;
   try {
     const body = await request.json();
-    console.log("📦 Request body:", body);
     const result = syncAccountsSchema.safeParse(body);
 
     if (!result.success) {
       console.log("❌ Validation error:", result.error.flatten().fieldErrors);
       return NextResponse.json(
         {
-          message: "Invalid request body",
+          message: "Corpo da requisição inválido",
           errors: result.error.flatten().fieldErrors,
         },
         { status: 400 }
@@ -48,10 +52,10 @@ export async function POST(request: Request) {
     }
 
     validatedData = result.data;
-    console.log("✅ Valid consentId:", validatedData.consentId);
+    console.log("✅ Valid sync accounts request");
   } catch (error) {
     console.error("Error validating request body:", error);
-    return new NextResponse("Invalid request body", { status: 400 });
+    return new NextResponse("Corpo da requisição inválido", { status: 400 });
   }
 
   const { consentId } = validatedData;
@@ -67,21 +71,46 @@ export async function POST(request: Request) {
       console.log("❌ User not found in database");
       return new NextResponse("Usuário não encontrado", { status: 404 });
     }
-    console.log("✅ Found user in database:", dbUser.name);
+    console.log("✅ Found user in database:", dbUser.id);
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
-  // Fetch accounts from API
-  let apiAccounts;
   try {
-    console.log("🔄 Fetching accounts from API...");
-    apiAccounts = await accountsApi.getAllAccounts(consentId);
-    console.log(`✅ Found ${apiAccounts.length} accounts from API`);
+    const consent = await prisma.consent.findUnique({
+      where: { consentId, userId: dbUser.id },
+    });
+
+    if (!consent) {
+      console.log("❌ Consent not found for authenticated user");
+      return new NextResponse("Consentimento não encontrado", { status: 404 });
+    }
   } catch (error) {
-    logOpenFinanceError("Error fetching accounts from API", error);
-    return new NextResponse("[Open Finance Error] Error fetching accounts", {
+    console.error("Error fetching consent from database:", error);
+    return new NextResponse("Erro no banco de dados", { status: 500 });
+  }
+
+  let accountResourceIds: string[] = [];
+  try {
+    const { resourceIds, hadRefreshFailures } =
+      await getAvailableResourceIdsForConsent({
+        consentId,
+        resourceType: ResourceType.ACCOUNT,
+      });
+    accountResourceIds = resourceIds;
+    if (hadRefreshFailures && accountResourceIds.length === 0) {
+      return NextResponse.json(
+        {
+          message:
+            "Não foi possível atualizar os recursos do Open Finance no momento. Tente novamente em instantes.",
+        },
+        { status: 503 }
+      );
+    }
+  } catch (error) {
+    logOpenFinanceError("Error fetching account resources", error);
+    return new NextResponse("Erro ao buscar contas no Open Finance", {
       status: 500,
     });
   }
@@ -91,51 +120,41 @@ export async function POST(request: Request) {
   try {
     console.log("🔄 Starting account processing...");
     results = await Promise.all(
-      apiAccounts.map(async apiAccount => {
+      accountResourceIds.map(async accountId => {
         try {
-          console.log(`📝 Processing account: ${apiAccount.accountId}`);
+          console.log(`📝 Processing account: ${accountId}`);
           // Get detailed account information and balance concurrently
           const [accountDetails, balance] = await Promise.all([
-            accountsApi
-              .getAccountById(consentId, apiAccount.accountId)
-              .catch(error => {
-                logOpenFinanceError(
-                  `❌ Error fetching account details for ID: ${apiAccount.accountId}`,
-                  error
-                );
-                return null;
-              }),
-            accountsApi
-              .getBalance(consentId, apiAccount.accountId)
-              .catch(error => {
-                logOpenFinanceError(
-                  `❌ Error fetching balance for ID: ${apiAccount.accountId}`,
-                  error
-                );
-                return null;
-              }),
+            accountsApi.getAccountById(consentId, accountId).catch(error => {
+              logOpenFinanceError(
+                `❌ Error fetching account details for ID: ${accountId}`,
+                error
+              );
+              return null;
+            }),
+            accountsApi.getBalance(consentId, accountId).catch(error => {
+              logOpenFinanceError(
+                `❌ Error fetching balance for ID: ${accountId}`,
+                error
+              );
+              return null;
+            }),
           ]);
 
-          console.log(
-            `✅ Fetched details for account ${apiAccount.accountId}:`,
-            {
-              hasDetails: !!accountDetails,
-              hasBalance: !!balance,
-            }
-          );
+          assertCompleteAccountDetails(accountDetails, accountId);
+          const accountDetailsData =
+            buildAccountDetailsSyncData(accountDetails);
+
+          console.log(`✅ Fetched details for account ${accountId}:`, {
+            hasDetails: !!accountDetails,
+            hasBalance: !!balance,
+          });
 
           const data = {
-            accountId: apiAccount.accountId,
-            brandName: apiAccount.brandName,
-            companyCnpj: apiAccount.companyCnpj,
-            type: apiAccount.type,
-            compeCode: apiAccount.compeCode,
-            number: apiAccount.number,
-            checkDigit: apiAccount.checkDigit,
-            branchCode: apiAccount.branchCode,
-            // From AccountDetails
-            subtype: accountDetails?.subtype ?? null,
-            currency: accountDetails?.currency ?? "BRL",
+            accountId,
+            brandName: null,
+            companyCnpj: null,
+            ...accountDetailsData,
             // From AccountBalance
             availableAmount: parseFloat(
               balance?.availableAmount?.amount ?? "0"
@@ -150,16 +169,40 @@ export async function POST(request: Request) {
             automaticallyInvestedAmountCurrency:
               balance?.automaticallyInvestedAmount?.currency ?? "BRL",
             balanceUpdateDateTime: balance?.updateDateTime,
+            detailsSyncedAt: new Date(),
           };
 
           const result = await prisma.account.upsert({
-            where: { accountId: apiAccount.accountId },
+            where: {
+              userId_accountId: {
+                userId: dbUser.id,
+                accountId,
+              },
+            },
             create: {
               userId: dbUser.id,
-              consentId: consentId,
+              consentId,
               ...data,
             },
-            update: data,
+            update: {
+              consentId,
+              type: data.type,
+              compeCode: data.compeCode,
+              number: data.number,
+              checkDigit: data.checkDigit,
+              branchCode: data.branchCode,
+              subtype: data.subtype,
+              currency: data.currency,
+              availableAmount: data.availableAmount,
+              availableAmountCurrency: data.availableAmountCurrency,
+              blockedAmount: data.blockedAmount,
+              blockedAmountCurrency: data.blockedAmountCurrency,
+              automaticallyInvestedAmount: data.automaticallyInvestedAmount,
+              automaticallyInvestedAmountCurrency:
+                data.automaticallyInvestedAmountCurrency,
+              balanceUpdateDateTime: data.balanceUpdateDateTime,
+              detailsSyncedAt: data.detailsSyncedAt,
+            },
             include: {
               consent: {
                 select: {
@@ -169,22 +212,17 @@ export async function POST(request: Request) {
               },
             },
           });
-          console.log(
-            `✅ Successfully upserted account: ${apiAccount.accountId}`
-          );
+          console.log(`✅ Successfully upserted account: ${accountId}`);
           return serializeAccount(result);
         } catch (error) {
-          console.error(
-            `❌ Error processing account ${apiAccount.accountId}:`,
-            error
-          );
+          console.error(`❌ Error processing account ${accountId}:`, error);
           return null;
         }
       })
     );
   } catch (error) {
     console.error("Error processing accounts:", error);
-    return new NextResponse("Error processing accounts", { status: 500 });
+    return new NextResponse("Erro ao processar contas", { status: 500 });
   }
 
   // Filter results and prepare response
@@ -205,7 +243,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Error preparing response:", error);
-    return new NextResponse("Error preparing response", { status: 500 });
+    return new NextResponse("Erro ao preparar resposta", { status: 500 });
   }
 }
 
@@ -235,7 +273,7 @@ export async function GET() {
     }
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Fetch accounts from database
@@ -266,7 +304,7 @@ export async function GET() {
     });
   } catch (error) {
     console.error("Error fetching accounts from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Serialize and return accounts
@@ -274,6 +312,6 @@ export async function GET() {
     return NextResponse.json(accounts.map(serializeAccount));
   } catch (error) {
     console.error("Error serializing accounts:", error);
-    return new NextResponse("Error processing accounts", { status: 500 });
+    return new NextResponse("Erro ao processar contas", { status: 500 });
   }
 }

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper"
+  short_description: "Use Paper MCP to edit, inspect and implement in code canvas designs."
+  default_prompt: "Use Paper MCP to edit, inspect and implement in code Paper layouts."

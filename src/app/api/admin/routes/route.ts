@@ -3,6 +3,8 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { AccessLevel } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
 interface AdminRoute {
   path: string;
   title: string;

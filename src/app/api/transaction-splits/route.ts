@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
+import * as Sentry from "@sentry/nextjs";
+import { createHash } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
+import { buildGroupMonthlySummary } from "@/lib/expense-splitting/group-monthly-summary";
+import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
+import {
+  getSplitBalanceWindow,
+  maybeCreateSplitBalanceCheckpoint,
+  rollbackSplitBalanceCheckpointsAfter,
+} from "@/lib/expense-splitting/split-balance-checkpoints";
+import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import {
   assertEligibleUnifiedTransaction,
   calculateShareAmounts,
@@ -13,8 +23,27 @@ import {
 } from "@/lib/transaction-splits";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 
+export const dynamic = "force-dynamic";
+
 const SPLIT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const SPLIT_RATE_LIMIT_MAX = 20;
+
+function parseHistoryDateParam(value: string | null): Date | null {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  return parsed;
+}
+
+function hashGroupId(groupId: string) {
+  return createHash("sha256").update(groupId).digest("hex").slice(0, 16);
+}
 
 export async function GET(request: NextRequest) {
   const authResult = await requireUser();
@@ -25,6 +54,27 @@ export async function GET(request: NextRequest) {
   const { user } = authResult;
   const { searchParams } = new URL(request.url);
   const groupId = searchParams.get("groupId") ?? undefined;
+  const daysParam = searchParams.get("days");
+  const days = daysParam ? parseInt(daysParam, 10) : undefined;
+  let daysWindowStart: Date | undefined;
+  const rawView = searchParams.get("view");
+  const isValidView =
+    rawView === null ||
+    rawView === "active" ||
+    rawView === "ids" ||
+    rawView === "summary" ||
+    rawView === "balances" ||
+    rawView === "history" ||
+    rawView === "checkpoint";
+
+  if (!isValidView) {
+    return NextResponse.json(
+      { success: false, error: "Parâmetros inválidos" },
+      { status: 400 }
+    );
+  }
+
+  const view = rawView === null ? "active" : rawView;
 
   // Pagination parameters
   const limit = Math.min(
@@ -32,49 +82,485 @@ export async function GET(request: NextRequest) {
     100
   );
   const cursor = searchParams.get("cursor") ?? undefined;
+  const historyEndAtParam = searchParams.get("historyEndAt");
+  const historyStartAfterParam = searchParams.get("historyStartAfter");
+  const hasHistoryRangeParams =
+    Boolean(historyEndAtParam) || Boolean(historyStartAfterParam);
+  const historyEndAt = parseHistoryDateParam(historyEndAtParam);
+  const historyStartAfter = parseHistoryDateParam(historyStartAfterParam);
 
-  const splits = await prisma.transactionSplit.findMany({
-    where: {
-      voidedAt: null,
-      ...(groupId ? { groupId } : {}),
-      group: {
-        members: {
-          some: { userId: user.id, status: "ACTIVE" },
-        },
+  if (view === "history" && hasHistoryRangeParams) {
+    if (historyEndAtParam && !historyEndAt) {
+      console.warn("[transaction-splits][history] Invalid historyEndAt param", {
+        groupId,
+        userId: user.id,
+      });
+      return NextResponse.json(
+        { success: false, error: "Parâmetro de histórico inválido" },
+        { status: 400 }
+      );
+    }
+
+    if (historyStartAfterParam && !historyStartAfter) {
+      console.warn(
+        "[transaction-splits][history] Invalid historyStartAfter param",
+        {
+          groupId,
+          userId: user.id,
+        }
+      );
+      return NextResponse.json(
+        { success: false, error: "Parâmetro de histórico inválido" },
+        { status: 400 }
+      );
+    }
+
+    if (
+      historyEndAt &&
+      historyStartAfter &&
+      historyStartAfter >= historyEndAt
+    ) {
+      console.warn("[transaction-splits][history] Invalid history range", {
+        groupId,
+        userId: user.id,
+      });
+      return NextResponse.json(
+        { success: false, error: "Parâmetro de histórico inválido" },
+        { status: 400 }
+      );
+    }
+  }
+
+  const where: Prisma.TransactionSplitWhereInput = {
+    voidedAt: null,
+    ...(groupId ? { groupId } : {}),
+    group: {
+      members: {
+        some: { userId: user.id, status: "ACTIVE" },
       },
     },
-    include: {
-      group: { select: { id: true, name: true, icon: true } },
-      participants: {
-        include: {
-          user: { select: { id: true, name: true, email: true } },
+  };
+
+  if (Number.isFinite(days) && days && days > 0) {
+    const windowStart = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    daysWindowStart = windowStart;
+    where.unifiedTransaction = {
+      transactionDateTime: { gte: windowStart },
+    };
+  }
+
+  if (view === "summary") {
+    if (!groupId) {
+      return NextResponse.json(
+        { success: false, error: "Grupo inválido" },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const currentUser = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { monthStartDay: true },
+      });
+      const monthStartDay = currentUser?.monthStartDay ?? 1;
+      const periods = getCustomMonthPeriods(6, monthStartDay);
+      const earliestPeriodStart = periods[0]?.start ?? new Date(0);
+      const summaryWindowStart =
+        daysWindowStart && daysWindowStart > earliestPeriodStart
+          ? daysWindowStart
+          : earliestPeriodStart;
+
+      if (!currentUser) {
+        console.warn(
+          "[transaction-splits][summary] User not found, using default monthStartDay=1",
+          { userId: user.id, groupId }
+        );
+      }
+
+      const splits = await prisma.transactionSplit.findMany({
+        where: {
+          ...where,
+          unifiedTransaction: {
+            transactionDateTime: { gte: summaryWindowStart },
+          },
         },
-      },
-      unifiedTransaction: {
         select: {
           id: true,
-          transactionName: true,
-          amount: true,
-          brazilianAmount: true,
-          currency: true,
-          transactionDateTime: true,
-          creditDebitType: true,
+          unifiedTransactionId: true,
+          unifiedTransaction: {
+            select: {
+              transactionDateTime: true,
+              creditDebitType: true,
+            },
+          },
+          participants: {
+            select: {
+              userId: true,
+              shareAmountCents: true,
+            },
+          },
         },
-      },
-    },
-    orderBy: [
-      {
-        unifiedTransaction: {
-          transactionDateTime: "desc",
+      });
+
+      const summary = buildGroupMonthlySummary({
+        splits: splits.map(split => ({
+          id: split.id,
+          unifiedTransactionId: split.unifiedTransactionId,
+          transactionDateTime: split.unifiedTransaction.transactionDateTime,
+          creditDebitType: split.unifiedTransaction.creditDebitType,
+          participants: split.participants,
+        })),
+        currentUserId: user.id,
+        monthStartDay,
+      });
+
+      return NextResponse.json({
+        success: true,
+        data: summary,
+      });
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_summary",
         },
+        extra: {
+          groupId,
+        },
+      });
+
+      return NextResponse.json(
+        { success: false, error: "Erro ao buscar resumo dos gastos" },
+        { status: 500 }
+      );
+    }
+  }
+
+  if (view === "balances") {
+    if (!groupId) {
+      return NextResponse.json(
+        { success: false, error: "Grupo inválido" },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const hasActiveMembership = await prisma.splitGroupMember.findFirst({
+        where: {
+          groupId,
+          userId: user.id,
+          status: "ACTIVE",
+          group: {
+            deletedAt: null,
+          },
+        },
+        select: { id: true },
+      });
+
+      if (!hasActiveMembership) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            youOweTotalCents: 0,
+            owedToYouTotalCents: 0,
+            youOwe: [],
+            owedToYou: [],
+          },
+        });
+      }
+
+      const { activeWindowCreatedAfter } = await getSplitBalanceWindow(
+        prisma,
+        groupId
+      );
+
+      const [splits, settlements, activeMembers] = await Promise.all([
+        prisma.transactionSplit.findMany({
+          where: {
+            groupId,
+            voidedAt: null,
+            ...(activeWindowCreatedAfter
+              ? { createdAt: { gt: activeWindowCreatedAfter } }
+              : {}),
+          },
+          select: {
+            unifiedTransaction: {
+              select: {
+                userId: true,
+                creditDebitType: true,
+              },
+            },
+            participants: {
+              select: {
+                userId: true,
+                shareAmountCents: true,
+              },
+            },
+          },
+        }),
+        prisma.splitSettlement.findMany({
+          where: {
+            groupId,
+            ...(activeWindowCreatedAfter
+              ? { createdAt: { gt: activeWindowCreatedAfter } }
+              : {}),
+          },
+          select: {
+            payerUserId: true,
+            recipientUserId: true,
+            amountCents: true,
+          },
+        }),
+        prisma.splitGroupMember.findMany({
+          where: {
+            groupId,
+            status: "ACTIVE",
+          },
+          select: {
+            userId: true,
+            user: {
+              select: {
+                id: true,
+                name: true,
+                imageUrl: true,
+              },
+            },
+          },
+        }),
+      ]);
+
+      const membersById = Object.fromEntries(
+        activeMembers.map(member => [
+          member.userId,
+          {
+            id: member.user.id,
+            name: member.user.name,
+            imageUrl: member.user.imageUrl,
+          },
+        ])
+      );
+
+      const balances = buildSplitBalances({
+        splits,
+        settlements,
+        currentUserId: user.id,
+        membersById,
+      });
+
+      return NextResponse.json({
+        success: true,
+        data: balances,
+      });
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_balances",
+        },
+        extra: {
+          groupId,
+        },
+      });
+
+      console.error(
+        "[transaction-splits][balances] Failed to compute balances",
+        {
+          groupId,
+          userId: user.id,
+        }
+      );
+
+      return NextResponse.json(
+        { success: false, error: "Erro ao buscar saldo de divisão" },
+        { status: 500 }
+      );
+    }
+  }
+
+  if (view === "checkpoint") {
+    if (!groupId) {
+      return NextResponse.json(
+        { success: false, error: "Grupo inválido" },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const hasActiveMembership = await prisma.splitGroupMember.findFirst({
+        where: {
+          groupId,
+          userId: user.id,
+          status: "ACTIVE",
+          group: {
+            deletedAt: null,
+          },
+        },
+        select: { id: true },
+      });
+
+      if (!hasActiveMembership) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            latestCheckpointAt: null,
+            historicalSplitCount: 0,
+            checkpoints: [],
+          },
+        });
+      }
+
+      const checkpoints = await prisma.splitBalanceCheckpoint.findMany({
+        where: { groupId },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      });
+
+      const latestCheckpointAtDate = checkpoints[0]?.createdAt ?? null;
+      const historicalSplitCount = latestCheckpointAtDate
+        ? await prisma.transactionSplit.count({
+            where: {
+              groupId,
+              voidedAt: null,
+              createdAt: { lte: latestCheckpointAtDate },
+            },
+          })
+        : 0;
+
+      return NextResponse.json({
+        success: true,
+        data: {
+          latestCheckpointAt: latestCheckpointAtDate?.toISOString() ?? null,
+          historicalSplitCount,
+          checkpoints: checkpoints.map((checkpoint, index) => ({
+            checkpointAt: checkpoint.createdAt.toISOString(),
+            previousCheckpointAt:
+              checkpoints[index + 1]?.createdAt.toISOString() ?? null,
+          })),
+        },
+      });
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_checkpoint",
+        },
+        extra: {
+          groupId,
+        },
+      });
+
+      return NextResponse.json(
+        { success: false, error: "Erro ao buscar checkpoint do grupo" },
+        { status: 500 }
+      );
+    }
+  }
+
+  let latestCheckpointAt: Date | null = null;
+  if (groupId && (view === "active" || view === "history")) {
+    const checkpointWindow = await getSplitBalanceWindow(prisma, groupId);
+    latestCheckpointAt = checkpointWindow.latestCheckpointAt;
+  }
+
+  if (view === "history" && !latestCheckpointAt) {
+    return NextResponse.json({
+      success: true,
+      data: [],
+      pagination: {
+        nextCursor: null,
+        hasMore: false,
+        limit,
       },
-      {
-        id: "desc",
-      },
-    ],
-    take: limit + 1, // Fetch one extra to determine if there are more results
-    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-  });
+    });
+  }
+
+  const listWhere: Prisma.TransactionSplitWhereInput = {
+    ...where,
+    ...(view === "active" && latestCheckpointAt
+      ? { createdAt: { gt: latestCheckpointAt } }
+      : {}),
+    ...(view === "history"
+      ? {
+          ...(hasHistoryRangeParams
+            ? {
+                createdAt: {
+                  ...(historyEndAt ? { lte: historyEndAt } : {}),
+                  ...(historyStartAfter ? { gt: historyStartAfter } : {}),
+                },
+              }
+            : latestCheckpointAt
+              ? { createdAt: { lte: latestCheckpointAt } }
+              : {}),
+        }
+      : {}),
+  };
+
+  const include =
+    view === "active" || view === "history"
+      ? {
+          group: { select: { id: true, name: true, icon: true } },
+          participants: {
+            include: {
+              user: {
+                select: { id: true, name: true, email: true, imageUrl: true },
+              },
+            },
+          },
+          unifiedTransaction: {
+            select: {
+              id: true,
+              userId: true,
+              transactionName: true,
+              amount: true,
+              brazilianAmount: true,
+              currency: true,
+              transactionDateTime: true,
+              creditDebitType: true,
+            },
+          },
+        }
+      : undefined;
+  const select =
+    view === "ids"
+      ? {
+          id: true,
+          unifiedTransactionId: true,
+          unifiedTransaction: {
+            select: { transactionDateTime: true },
+          },
+        }
+      : undefined;
+
+  let splits;
+  try {
+    splits = await prisma.transactionSplit.findMany({
+      where: listWhere,
+      ...(include ? { include } : {}),
+      ...(select ? { select } : {}),
+      orderBy: [
+        {
+          unifiedTransaction: {
+            transactionDateTime: "desc",
+          },
+        },
+        {
+          id: "desc",
+        },
+      ],
+      take: limit + 1, // Fetch one extra to determine if there are more results
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+  } catch (error) {
+    if (view === "history" && hasHistoryRangeParams) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_history_segment",
+        },
+        extra: {
+          groupId,
+          hasHistoryRangeParams,
+        },
+      });
+    }
+    throw error;
+  }
 
   // Check if there are more results
   const hasMore = splits.length > limit;
@@ -117,7 +603,7 @@ export async function POST(request: Request) {
     prisma.unifiedTransactions.findFirst({
       where: { id: unifiedTransactionId, userId: user.id },
     }),
-    prisma.group.findFirst({
+    prisma.splitGroup.findFirst({
       where: { id: groupId, deletedAt: null },
       select: {
         id: true,
@@ -228,7 +714,7 @@ export async function POST(request: Request) {
     throw error;
   }
 
-  const activeMembersCount = await prisma.groupMember.count({
+  const activeMembersCount = await prisma.splitGroupMember.count({
     where: { groupId, status: "ACTIVE" },
   });
 
@@ -244,7 +730,7 @@ export async function POST(request: Request) {
   }
 
   const participantIds = participants.map(participant => participant.userId);
-  const groupMembers = await prisma.groupMember.findMany({
+  const groupMembers = await prisma.splitGroupMember.findMany({
     where: {
       groupId,
       userId: { in: participantIds },
@@ -294,7 +780,30 @@ export async function POST(request: Request) {
 
   let createdSplit;
   try {
-    createdSplit = await prisma.$transaction(async tx => {
+    const transactionResult = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
+
+      const splitBalanceWindow = await getSplitBalanceWindow(tx, groupId);
+      const shouldRollbackLatestCheckpoints =
+        Boolean(splitBalanceWindow.latestCheckpointAt) &&
+        transaction.transactionDateTime <=
+          splitBalanceWindow.latestCheckpointAt!;
+
+      let rollbackResult: {
+        removedCheckpointsCount: number;
+        reopenedBalanceWindow: boolean;
+        groupIdHash: string;
+      } | null = null;
+
+      if (shouldRollbackLatestCheckpoints) {
+        rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
+          db: tx,
+          groupId,
+          transactionTimestamp: transaction.transactionDateTime,
+          skipAdvisoryLock: true,
+        });
+      }
+
       const split = await tx.transactionSplit.create({
         data: {
           unifiedTransactionId,
@@ -312,12 +821,15 @@ export async function POST(request: Request) {
           group: { select: { id: true, name: true, icon: true } },
           participants: {
             include: {
-              user: { select: { id: true, name: true, email: true } },
+              user: {
+                select: { id: true, name: true, email: true, imageUrl: true },
+              },
             },
           },
           unifiedTransaction: {
             select: {
               id: true,
+              userId: true,
               transactionName: true,
               amount: true,
               brazilianAmount: true,
@@ -329,9 +841,42 @@ export async function POST(request: Request) {
         },
       });
 
-      return split;
+      await maybeCreateSplitBalanceCheckpoint({
+        db: tx,
+        groupId,
+        skipAdvisoryLock: true,
+      });
+
+      return { split, rollbackResult };
     });
+
+    createdSplit = transactionResult.split;
+
+    if (transactionResult.rollbackResult) {
+      console.info("[transaction-splits] checkpoint rollback applied", {
+        routeAction: "post",
+        groupIdHash: transactionResult.rollbackResult.groupIdHash,
+        selectedTransactionId: unifiedTransactionId,
+        removedCheckpointsCount:
+          transactionResult.rollbackResult.removedCheckpointsCount,
+        reopenedBalanceWindow:
+          transactionResult.rollbackResult.reopenedBalanceWindow,
+      });
+    }
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.toLowerCase().includes("splitbalancecheckpoint")
+    ) {
+      Sentry.captureException(error, {
+        tags: {
+          action: "transaction_splits_checkpoint_rollback",
+          route: "transaction-splits.post",
+          group_id_hash: hashGroupId(groupId),
+        },
+      });
+    }
+
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"

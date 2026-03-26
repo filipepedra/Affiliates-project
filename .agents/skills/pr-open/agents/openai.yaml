@@ -1,0 +1,4 @@
+interface:
+  display_name: "PR Open"
+  short_description: "Create or update a GitHub pull request from the current branch."
+  default_prompt: "Use this skill to summarize the branch changes, prepare the pull request body, and create or update the GitHub pull request."

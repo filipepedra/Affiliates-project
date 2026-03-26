@@ -1,0 +1,4 @@
+interface:
+  display_name: "Worktree List"
+  short_description: "List git worktrees exactly as git worktree list prints them."
+  default_prompt: "Use this skill to validate the repository context and list existing git worktrees exactly as the Git command prints them."

@@ -4,6 +4,7 @@ import {
   getCategoriesByMCCs,
   MCCMapping,
 } from "@/lib/mcc-mapping";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 
 /**
  * Hook para buscar categoria de um único código MCC
@@ -89,7 +90,7 @@ export const useMCCCategories = (mccCodes: string[]) => {
  */
 export const useMCCCategoryWithFallback = (
   mccCode: string | null,
-  fallbackCategory: string = "Outros"
+  fallbackCategory: string = UNCATEGORIZED_LABEL
 ) => {
   const { category, loading, error } = useMCCCategory(mccCode);
 

@@ -25,7 +25,7 @@ describe("transaction splits helpers", () => {
     expect(rounded).toEqual([333, 667]);
   });
 
-  it("rejects ineligible transactions", () => {
+  it("accepts debit and credit transactions when other constraints are valid", () => {
     expect(() =>
       assertEligibleUnifiedTransaction({
         creditDebitType: "CREDITO",
@@ -33,7 +33,36 @@ describe("transaction splits helpers", () => {
         isBillPayment: false,
         isInvestment: false,
       })
-    ).toThrow();
+    ).not.toThrow();
+
+    expect(() =>
+      assertEligibleUnifiedTransaction({
+        creditDebitType: "DEBITO",
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      })
+    ).not.toThrow();
+  });
+
+  it("rejects unsupported credit debit types and ineligible flags", () => {
+    expect(() =>
+      assertEligibleUnifiedTransaction({
+        creditDebitType: "PIX",
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      })
+    ).toThrow("Somente transações de débito ou crédito podem ser divididas");
+
+    expect(() =>
+      assertEligibleUnifiedTransaction({
+        creditDebitType: "TED",
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      })
+    ).toThrow("Somente transações de débito ou crédito podem ser divididas");
 
     expect(() =>
       assertEligibleUnifiedTransaction({
@@ -63,6 +92,19 @@ describe("createTransactionSplitSchema", () => {
       groupId: "group",
       useDefaultWeights: true,
       participants: [{ userId: "user-1" }, { userId: "user-2" }],
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it("accepts shareBps with zero when total is 10000", () => {
+    const parsed = createTransactionSplitSchema.safeParse({
+      unifiedTransactionId: "tx",
+      groupId: "group",
+      participants: [
+        { userId: "user-1", shareBps: 0 },
+        { userId: "user-2", shareBps: 10000 },
+      ],
     });
 
     expect(parsed.success).toBe(true);

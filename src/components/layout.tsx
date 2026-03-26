@@ -10,6 +10,8 @@ import { Suspense } from "react";
 import { UserNav } from "@/components/user-nav";
 import { TellerButton } from "@/components/teller-button";
 import { Toaster } from "@/components/ui/sonner";
+import { SyncProgressBar } from "@/components/sync-progress-bar";
+import { useSyncJobContext } from "@/contexts/sync-job-context";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -17,10 +19,26 @@ interface LayoutProps {
 }
 
 export function Layout({ children, showTellerButton = true }: LayoutProps) {
+  const syncJob = useSyncJobContext();
+  const shouldShowSyncBar = syncJob.isVisible;
+
   return (
     <div className="flex min-h-screen flex-col">
       <SplashScreen />
-      <header className="sticky top-0 z-40 border-b bg-background safe-area-top">
+      <SyncProgressBar
+        status={syncJob.status}
+        progressPct={syncJob.progressPct}
+        step={syncJob.step}
+        error={syncJob.error}
+        message={syncJob.message}
+        categorizationPhase={syncJob.categorizationPhase}
+        isVisible={shouldShowSyncBar}
+      />
+      <header
+        className={`sticky z-40 border-b bg-background safe-area-top ${
+          shouldShowSyncBar ? "top-[64px]" : "top-0"
+        }`}
+      >
         <div className="container px-3 md:px-8 flex h-16 items-center justify-between py-4">
           <div className="flex items-center md:hidden">
             <Logo />

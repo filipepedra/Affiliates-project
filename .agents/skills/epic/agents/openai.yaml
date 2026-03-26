@@ -1,0 +1,4 @@
+interface:
+  display_name: "Epic"
+  short_description: "Plan and create epic with child issues"
+  default_prompt: "Use $epic to create a parent epic issue, define child issues, map blockers, and execute issue creation via $issue."

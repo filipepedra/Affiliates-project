@@ -1,0 +1,4 @@
+interface:
+  display_name: "Plan Write"
+  short_description: "Add plan mode rules when writing plans"
+  default_prompt: "Write plans in Plan mode following required sections and headings from template."

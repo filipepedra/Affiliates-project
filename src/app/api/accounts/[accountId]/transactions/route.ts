@@ -87,7 +87,7 @@ export async function POST(
 
   return updateTransactions({
     accountId: context.params.accountId,
-    getTransactionsFn: accountsApi.getTransactions,
+    getTransactionsFn: accountsApi.getAllTransactions,
     errorMessage: "Error fetching transactions",
     successMessage: "Transactions updated successfully",
     searchParams,

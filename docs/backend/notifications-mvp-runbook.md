@@ -1,0 +1,334 @@
+# Weekly Notifications MVP Runbook
+
+## Purpose
+
+This runbook explains how to operate, inspect, and debug the current weekly notifications MVP end to end without reverse engineering the code.
+
+The MVP covers one notification family:
+
+- `weekly_digest`
+
+The relevant adapters are:
+
+- runtime orchestrator: `src/lib/notifications/orchestrators/run-weekly-digest.ts`
+- manual trigger control plane: `src/app/api/admin/notifications/weekly-digest/trigger/route.ts`
+- scheduler control plane: `src/inngest/functions/weekly-digest-scheduler.ts`
+- delivery adapter: `src/lib/notifications/delivery/whatsapp`
+- settings surface: `GET/PATCH /api/settings/notifications`
+
+## Architecture View
+
+The system is intentionally split into core plus adapters:
+
+- Core runtime owns snapshot building, candidate generation, phone resolution, policy evaluation, payload rendering, run or delivery persistence, and delivery outcome handling.
+- Manual trigger owns auth, request validation, period selection, and sanitized response shaping.
+- Scheduler owns cron timing, audience selection, concurrency, and retries.
+- WhatsApp delivery owns Meta transport formatting and normalized provider outcomes only.
+- Settings own user opt-in and contact inputs; they do not decide delivery outcomes.
+
+## Canonical Observability Taxonomy
+
+Every layer should reuse the same stage names where applicable.
+
+Runtime stages:
+
+- `create_run`
+- `build_snapshot`
+- `generate_candidates`
+- `skip_no_signal`
+- `resolve_phone`
+- `evaluate_policy`
+- `skip_policy_blocked`
+- `create_pending_delivery`
+- `render_payloads`
+- `skip_dry_run`
+- `send_delivery`
+- `mark_delivery_skipped`
+- `mark_delivery_queued`
+- `mark_delivery_sent`
+- `mark_delivery_failed`
+- `mark_run_completed`
+- `mark_run_failed`
+
+Scheduler stages:
+
+- `batch_started`
+- `audience_selected`
+- `audience_prefiltered`
+- `materialize_phone`
+- `batch_completed`
+- `batch_failed`
+- `user_started`
+- `user_attempt_started`
+- `user_attempt_outcome`
+- `user_attempt_failed`
+- `user_terminal_failure`
+
+Manual trigger stage:
+
+- `manual_trigger`
+
+Common operational fields:
+
+- `notificationKind`
+- `component`
+- `trigger`
+- `stage`
+- `periodKey`
+- `mode`
+- `runRef`
+- `idempotencyRef`
+- `notificationRunRef`
+- `notificationDeliveryRef`
+- `userRef`
+- `clerkUserRef`
+- `outcome`
+- `errorClass`
+- `failureClass`
+- `skipReason`
+
+Rules:
+
+- `userRef` must be opaque when user correlation is needed.
+- Do not log phone numbers, payload text, raw transaction data, or raw provider bodies.
+
+## Sentry Contract
+
+Canonical tags:
+
+- `feature=notifications-weekly-digest`
+- `component=runtime|manual-trigger|scheduler|delivery-adapter|composer`
+- `stage=<canonical stage>`
+- `notification_kind=weekly_digest`
+- `delivery_mode=real|simulated` when applicable
+
+Expected Sentry usage:
+
+- runtime unexpected failures: `captureException`
+- scheduler heartbeat: `captureMessage` on `started`, `completed`, `failed`
+- scheduler user terminal failures: warning-level `captureException`
+- scheduler freshness lookup failures: warning-level `captureException`
+- manual trigger route/runtime failures: `captureException`
+
+## PostHog Contract
+
+Server-side coarse-grained events:
+
+- `notifications_weekly_digest_manual_trigger_requested`
+- `notifications_weekly_digest_manual_trigger_completed`
+- `notifications_weekly_digest_manual_trigger_failed`
+- `notifications_weekly_digest_manual_monitoring_requested`
+- `notifications_weekly_digest_manual_monitoring_completed`
+- `notifications_weekly_digest_manual_monitoring_failed`
+- `notifications_weekly_digest_scheduler_started`
+- `notifications_weekly_digest_scheduler_completed`
+- `notifications_weekly_digest_scheduler_failed`
+- `notifications_weekly_digest_runtime_outcome_recorded`
+
+Safe properties:
+
+- `mode`
+- `trigger`
+- `stage`
+- `outcome`
+- `delivery_mode`
+- `audience_size`
+- `processed`
+- `sent`
+- `skipped`
+- `failed`
+- `has_provider_message_id`
+- `failure_class`
+- `error_class`
+- `has_period_key_filter`
+- `has_run_status_filter`
+- `has_delivery_status_filter`
+- `has_outcome_filter`
+- `limit`
+- `result_count`
+
+Do not send:
+
+- raw `userId`
+- phone
+- message content
+- raw provider payloads
+- raw transaction/category details
+
+## Local Validation
+
+Start the app:
+
+```bash
+npm run dev
+```
+
+If you want scheduler execution through Inngest locally, start the worker too:
+
+```bash
+npx inngest-cli@latest dev -u http://localhost:3000/api/inngest
+```
+
+## Manual Trigger
+
+Endpoint:
+
+- `POST /api/admin/notifications/weekly-digest/trigger`
+- `GET /api/admin/notifications/weekly-digest/trigger`
+
+Minimum dry run example:
+
+```json
+{
+  "userId": "user_x",
+  "mode": "dry_run",
+  "weekRef": "2026-02-16"
+}
+```
+
+Behavior:
+
+- `dry_run` renders payloads and persists the operational trail without calling the real provider
+- `live` uses the canonical week key as runtime dedupe
+- `dry_run` isolates dedupe with `${canonicalPeriodKey}:dryrun:${runId}`
+
+How to read outcomes:
+
+- `skipped` + `DRY_RUN`: preview path succeeded without transport
+- `skipped` + policy reasons: runtime blocked transport
+- `queued`: provider accepted the request and returned a provider id
+- `sent`: simulated non-production scheduler path or future direct-sent transports
+- `failed`: unexpected runtime or provider failure
+
+### Read-Only Monitoring Query (GET)
+
+The same route exposes an admin-only read model for operational troubleshooting.
+
+Query params:
+
+- `periodKey` (optional, exact match)
+- `runStatus` (optional list from `NotificationRunStatus`)
+- `deliveryStatus` (optional list from `NotificationDeliveryStatus`)
+- `outcome` (optional list from `blocked_or_skipped | queued | sent | failed`)
+- `limit` (optional, default `50`, min `1`, max `200`)
+- `offset` (optional, default `0`)
+
+Example requests:
+
+```bash
+GET /api/admin/notifications/weekly-digest/trigger?limit=20&offset=0
+GET /api/admin/notifications/weekly-digest/trigger?periodKey=2026-02-16&outcome=queued
+GET /api/admin/notifications/weekly-digest/trigger?runStatus=FAILED&deliveryStatus=FAILED
+```
+
+Response shape:
+
+- `success`
+- `data[]` with `run`, `deliveries[]`, and derived `outcome`
+- `count` (total rows matching filters)
+- `pagination` (`limit`, `offset`)
+
+Derived `outcome` precedence:
+
+- `failed` when `run.status=FAILED` or any delivery has `status=FAILED`
+- `sent` when no failure condition applies and any delivery has `status=SENT`
+- `queued` when no failure or sent condition applies and any delivery has `status=QUEUED`
+- otherwise `blocked_or_skipped`
+
+## Candidate and Composer Quality Gates
+
+- Weekly digest candidate generation uses a conservative `skip_no_signal` rule: tiny values below the meaningful threshold are treated as insufficient signal.
+- Candidate suppression reasons remain canonical (for example, `no_meaningful_weekly_signal`) and are the source of truth for no-signal skips.
+- Composer output remains channel-agnostic and must stay in `pt-BR`.
+- If AI output fails validation (schema, numeric guard, channel instruction guard, timeout/provider failures), the composer falls back to deterministic templates from normalized facts.
+- Deterministic fallback copy must not rely on free-form model text and should remain byte-stable for fixed inputs.
+
+## Scheduler
+
+Current schedule:
+
+- cron: `0 4 * * 1` UTC
+- local meaning: Monday 01:00 in `America/Sao_Paulo`
+
+Audience selection:
+
+- users with persisted notification signals (`User.phone` or `whatsappOptIn`)
+- users with `whatsappOptIn = true` remain eligible for the runtime path only if a usable phone is present or materialized via Clerk lookup
+- if a selected user has no persisted phone but Clerk returns a valid phone, the scheduler writes `User.phone` and `User.phoneSource = CLERK` before handing the user to runtime
+- users that still lack a usable phone after Clerk lookup are excluded before runtime
+- user-level freshness gate based on the newest `Account.lastTransactionSync` or `CreditCard.lastTransactionSync`
+- stale users are skipped before `runWeeklyDigestForUser(...)` runs
+
+Delivery mode:
+
+- production: `real`
+- local/dev/preview: `simulated`
+
+Counters in the batch summary:
+
+- `processed`
+- `sent`
+- `skipped`
+- `failed`
+
+Note:
+
+- scheduler `sent` aggregates runtime outcomes `queued` and `sent`
+- scheduler `skipped` includes runtime skips and preflight freshness skips with `skipReason=open_finance_data_stale`
+
+## Settings and Delivery Relationship
+
+`/api/settings/notifications` is the source for persisted notification contact and opt-in state. The runtime consumes those facts through phone resolution and policy evaluation; it does not let the manual trigger or scheduler override them.
+
+The recurring scheduler may materialize a valid Clerk phone into `User.phone` before runtime, but runtime policy remains the final eligibility check.
+
+WhatsApp delivery status semantics for the MVP:
+
+- `PENDING`: delivery row created before transport
+- `QUEUED`: Meta accepted the request
+- `SENT`: simulated scheduler mode or later reconciliation-driven state
+- `SKIPPED`: dry run, no signal, or policy block
+- `FAILED`: renderer, persistence, or provider failure
+
+## Debug Checklist
+
+If a manual trigger fails:
+
+1. Check route log entries `manual_weekly_digest_trigger_requested` and `manual_weekly_digest_trigger_failed`.
+2. Inspect the Sentry event for `component=manual-trigger` or `component=runtime`.
+3. Confirm the stage tag matches the failing step.
+4. Check whether the runtime returned sanitized identifiers (`notificationRunRef`, `notificationDeliveryRef`) for DB lookup.
+
+If the scheduler behaves unexpectedly:
+
+1. Check `batch_started`, `audience_selected`, and `audience_prefiltered`.
+2. Confirm `delivery_mode` is the expected one for the environment.
+3. Inspect `user_attempt_outcome` for `outcome=skipped` and `skipReason=open_finance_data_stale` when users are skipped by the freshness gate.
+4. Inspect `user_attempt_failed` and `user_terminal_failure` events for retry exhaustion, terminal provider errors, or freshness lookup failures.
+5. Compare batch summary counters against persisted `NotificationRun` and `NotificationDelivery` rows.
+
+If delivery looks wrong:
+
+1. Inspect `NotificationDelivery.status`.
+2. Check `providerMessageId` presence.
+3. Review normalized provider metadata in `NotificationDelivery.meta`.
+4. Check whether the result is expected for `real` vs `simulated` mode.
+
+## Retryable vs Terminal Failures
+
+Treat as usually retryable:
+
+- provider timeout
+- provider `429`
+- provider `5xx`
+- transient network failures
+
+Treat as usually terminal:
+
+- invalid or missing provider config
+- unsupported locale or payload shape
+- provider auth/configuration rejection
+- explicit policy block
+- missing phone/opt-in facts after resolution
+
+The source of truth for retryability is the normalized provider failure class stored by the runtime.

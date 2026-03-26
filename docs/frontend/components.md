@@ -38,6 +38,8 @@ import { EmptyState } from "@/components/empty-state";
 
 - `titleText` (string): Title text for the header.
 - `backButtonFunction` (() => void, optional): Handler for the back button; when omitted, the button is hidden.
+- `menuButtonFunction` (() => void, optional): Handler for the 3-dots action button on the right; when omitted, the menu button is hidden.
+- `menuButtonAriaLabel` (string, optional): Accessible label for the 3-dots button (default: `"Abrir menu"`).
 
 **Usage**
 
@@ -46,7 +48,9 @@ import { TitleHeader } from "@/components/title-header";
 
 <TitleHeader
   titleText="Casal"
-  backButtonFunction={() => router.push("/dividir-gastos")}
+  backButtonFunction={() => router.push("/split-group")}
+  menuButtonFunction={() => setDrawerOpen(true)}
+  menuButtonAriaLabel="Abrir ações do grupo"
 />;
 ```
 
@@ -94,4 +98,102 @@ import { Layout } from "@/components/layout";
 <Layout showTellerButton={false}>
   <p>Conteúdo principal da tela.</p>
 </Layout>;
+```
+
+## SyncProgressBar
+
+**Name**: `SyncProgressBar`
+
+**Import**: `@/components/sync-progress-bar`
+
+**Parameters**
+
+- `status` (string | null): Status atual do sync job.
+- `progressPct` (number): Percentual de progresso exibido no anel radial.
+- `step` (string | null): Etapa atual do sync job.
+- `error` (string | null): Erro retornado pelo sync job.
+- `message` (string | null): Mensagem adicional do sync job.
+- `categorizationPhase` (`"categorizing" | "analyzing" | null`): Fase projetada da categorização quando `step="categorization-enqueued"`.
+- `isVisible` (boolean): Controla se a barra aparece no topo.
+
+**Usage**
+
+```tsx
+import { SyncProgressBar } from "@/components/sync-progress-bar";
+
+<SyncProgressBar
+  status="RUNNING"
+  progressPct={15}
+  step="resources"
+  error={null}
+  message={null}
+  categorizationPhase={null}
+  isVisible
+/>;
+```
+
+## WhatsAppNotificationSettings
+
+**Name**: `WhatsAppNotificationSettings`
+
+**Import**: `@/components/whatsapp-notification-settings`
+
+**Parameters**
+
+- None.
+
+**Usage**
+
+```tsx
+import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification-settings";
+
+<WhatsAppNotificationSettings />;
+```
+
+## DrawerContent
+
+**Name**: `DrawerContent`
+
+**Import**: `@/components/ui/drawer`
+
+**Parameters**
+
+- `stickyAction` (`{ label: string; onClick: () => void; disabled?: boolean; loading?: boolean }`, optional): Renders a single CTA in the fixed drawer footer.
+- `stickyFooter` (`ReactNode`, optional): Renders a custom footer (for example, 2+ buttons). Takes precedence over `stickyAction`.
+
+**Usage**
+
+```tsx
+import { DrawerContent } from "@/components/ui/drawer";
+
+<DrawerContent
+  stickyAction={{
+    label: "Confirmar",
+    onClick: handleConfirm,
+    disabled: !canSubmit,
+    loading: isSubmitting,
+  }}
+>
+  {/* conteúdo do drawer */}
+</DrawerContent>;
+```
+
+## Drawer
+
+**Name**: `Drawer`
+
+**Import**: `@/components/ui/drawer`
+
+**Parameters**
+
+- `repositionInputs` (`boolean`, optional): Native Vaul prop.
+
+**Usage**
+
+```tsx
+import { Drawer } from "@/components/ui/drawer";
+
+<Drawer repositionInputs={false} open={open} onOpenChange={setOpen}>
+  {/* drawer content */}
+</Drawer>;
 ```

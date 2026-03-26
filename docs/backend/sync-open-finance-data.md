@@ -1,0 +1,284 @@
+# Open Finance Sync (data)
+
+## Overview
+
+This document explains, step by step, how the Open Finance data sync system works in the backend. It covers the entry points that trigger the sync, SyncJob creation, the Inngest event consumption, and the pipeline execution with its stages. It also explains the incremental vs full rules and the role of lastTransactionSync and lastTransactionUpdate. The goal is to reflect the current code behavior.
+
+## Diagram
+
+```mermaid
+ flowchart TD
+    %% Entry points
+    subgraph Home["1) Home (botão sync)"]
+      H1["POST /api/open-finance/sync<br>trigger=CLIENT"]
+    end
+
+    subgraph Cron["2) Inngest scheduler diário (produção)"]
+      C1["Inngest cron<br>`0 7 * * *` (UTC)"]
+      C2["daily-open-finance-sync"]
+      C3["markStaleSyncJobs"]
+      C4["enqueueDailyOpenFinanceSync"]
+      C5{"para cada user com consent AUTHORIZED<br>trigger=CRON"}
+      C1 --> C2 --> C3 --> C4 --> C5
+    end
+
+    subgraph Script["3) Script local"]
+      S1["npm run sync:user <id|email><br>trigger=SCRIPT"]
+    end
+
+    %% Shared enqueue + event (fora dos subgraphs)
+    H1 --> SJ
+    C5 --> SJ
+    S1 --> SJ
+    SJ["enqueueSyncJob<br>dedupeKey = userId:sync<br>cria/reusa SyncJob
+  PENDING<br>mode=AUTO; trigger=CLIENT/CRON/SCRIPT<br>→ publica evento"]
+
+    SJ --> E["Inngest event `open-finance/sync.requested`<br>(jobId,userId,trigger)"]
+    E --> F["Função Inngest `open-finance-sync-user`<br>concurrency=1 por
+  user<br>retries=2"]
+    F --> P["syncUserPipeline"]
+
+    %% Pipeline steps
+    P --> P1["consents"]
+    P1 --> P2["resources"]
+    P2 --> P3["accounts-details"]
+    P3 --> P4["accounts-balance"]
+    P4 --> P5["account-transactions<br>current(7d) OR full(12m)"]
+    P5 --> P6["credit-cards-details"]
+    P6 --> P7["bills"]
+    P7 --> P8["credit-cards-limits"]
+    P8 --> P9["card-transactions<br>current(7d) OR bills fallback(30d) OR full(12m)"]
+    P9 --> P10["unified"]
+    P10 --> P11["categorization-enqueued<br>`transaction/
+  categorize.requested`<br>SyncJob SUCCESS"]
+
+    %% Erros fatais (ex.: sem CPF) e falhas ao publicar evento marcam ERROR
+    P -->|fatal| PX["SyncJob ERROR + Sentry"]
+
+    style P11 fill:#c1f1c1,stroke:#2f8f2f
+    style PX fill:#ffd6d6,stroke:#c22
+    style C3 fill:#f0f0f0,stroke:#999
+```
+
+## Entry points (how sync is triggered)
+
+1. Home (app): `POST /api/open-finance/sync`.
+2. Daily scheduler: Inngest function `daily-open-finance-sync` (production only), with cron `0 7 * * *` (07:00 UTC / 04:00 BRT).
+3. Local script: `npm run sync:user <id|email>`.
+
+All of these call `enqueueSyncJob`, which deduplicates and publishes the Inngest event.
+Important:
+
+- The daily Inngest scheduler enqueues **1 job per user** with an authorized consent.
+- Home and Script enqueue **1 job for a single user** (the logged user or the user passed in the CLI).
+
+## Enqueueing and SyncJob
+
+- `enqueueSyncJob` uses `dedupeKey = userId:sync` to prevent concurrent jobs per user.
+- If a SyncJob exists with `PENDING` or `RUNNING`, it is reused (no new job enqueued).
+- Otherwise it creates or reuses a SyncJob, sets `status=PENDING`, `mode=AUTO`, and `trigger` (CLIENT/CRON/SCRIPT).
+- Then it publishes the `open-finance/sync.requested` event with `{ jobId, userId, trigger }`.
+- If publishing fails, the SyncJob is marked `ERROR`.
+
+### Consent-authorized immediate enqueue + replay
+
+- `POST /api/consents` now detects transitions where a consent changes to `AUTHORISED` (`previousStatus !== AUTHORISED` and `apiStatus === AUTHORISED`).
+- When at least one transition is detected, the route does a best-effort sync orchestration:
+  - Calls `enqueueSyncJob({ trigger: CLIENT })` immediately.
+  - If enqueue reuses an active job (`PENDING`/`RUNNING`), it marks replay intent in `SyncJob.meta` (`consentReplayRequested*` fields) on that active job.
+- Replay metadata is internal operational state, not part of public sync APIs.
+- If enqueue/replay-flag persistence fails, consent sync response still succeeds; errors are logged and sent to Sentry as warnings.
+- Manual sync limits in `POST /api/open-finance/sync` stay unchanged (3 requests/10 min). The consent-driven path bypasses that endpoint and relies on server orchestration.
+
+## syncUserPipeline x sync-steps
+
+- `syncUserPipeline` **orchestrates** the stages: calls each sync function in order, updates `SyncJob` (status, step, progress), and handles errors.
+- `sync-steps.ts` **implements** the logic for each stage (consents, accounts, balances, transactions, cards, bills, limits).
+- `syncUserPipeline` runs **once per job** and, inside each stage, the corresponding function loops over accounts/cards from **all active consents**.
+- In other words, **each stage is global to the user**, and inside the stage it iterates over consents/accounts/cards as applicable.
+
+## Inngest event and orchestration
+
+- The Inngest function `open-finance-sync-user` consumes the `open-finance/sync.requested` event.
+- Concurrency: 1 per `userId`. Retries: 2.
+- It only sets Sentry tags and calls `syncUserPipeline`.
+
+## Pipeline: stages and order
+
+`syncUserPipeline` updates the SyncJob with status, stage, and progress. The order is fixed:
+
+1. `consents`
+2. `resources`
+3. `accounts-details`
+4. `accounts-balance`
+5. `account-transactions`
+6. `credit-cards-details`
+7. `bills`
+8. `credit-cards-limits`
+9. `card-transactions`
+10. `unified`
+11. `categorization-enqueued`
+
+At the end, it marks the SyncJob as `SUCCESS`.
+
+### Stage 1: consents
+
+- Runs `syncConsentsForUser` and filters approved consents (`AUTHORISED`).
+- Any consent that ends in a non-authorized state (`status != AUTHORISED`) immediately has all linked `Resource` rows soft-deactivated to `UNAVAILABLE` (no hard delete).
+- If the user has no CPF, the sync aborts (fatal error) and the job becomes `ERROR`.
+
+### Stage 2: resources
+
+- Sync is resources-first:
+  1. For each authorized consent, call `/resources`.
+  2. Upsert `Resource` rows by `(consentId, resourceId)`.
+  3. Mark rows not present in the current snapshot as `UNAVAILABLE`.
+  4. Build available key sets for accounts and cards from `Resource.status=AVAILABLE`.
+- Stage 2 currently persists inventory for `ACCOUNT`, `CREDIT_CARD_ACCOUNT`, `FINANCING`, `INVOICE_FINANCING`, `LOAN`, `TREASURE_TITLE`, `FUND`, `CREDIT_FIXED_INCOME`, `BANK_FIXED_INCOME`, and `VARIABLE_INCOME`.
+- Downstream stages currently consume only `ACCOUNT` and `CREDIT_CARD_ACCOUNT` worksets; the other resource families are stored for inventory completeness and future flows.
+- Resource inventory is considered usable only when linked to `Consent.status=AUTHORISED`; non-authorized consents are excluded from resource worksets and per-consent inventory reads.
+- If `/resources` fails for one or more consents, the pipeline still reuses persisted inventory for those consents, but the stage is marked as failed (non-fatal) via `stepStatus.resources=failed`.
+- Direct per-consent API sync routes now surface this degraded state as an error when refresh fails and there are no usable resources in the persisted snapshot (instead of silently returning success with empty worksets).
+- If the whole stage fails unexpectedly (throw), the pipeline keeps going with persisted baseline inventory loaded from DB (non-fatal).
+
+## Other resource invalidation entry points
+
+- Consent revoke route (`DELETE /api/consents/[consentId]`):
+  - After a successful upstream revoke call, local persistence runs in one DB transaction:
+    1. set consent status to `REJECTED`;
+    2. mark all linked active resources as `UNAVAILABLE`.
+  - If upstream revoke succeeds but local transaction fails, the API returns error and captures this as a dedicated partial-failure signal for operators.
+- Mid-pipeline unhealthy consent handling (stages 3/6 detail fetches):
+  - When a consent starts failing with unhealthy signals (for example 401/expired token), sync force-rejects that consent and invalidates its resources atomically.
+  - This prevents later stages from continuing to use stale `AVAILABLE` resources for that consent in the same pipeline run.
+
+### Stages 3-4: accounts-details and accounts-balance
+
+- Syncs accounts details and balance.
+- Account workset is filtered by resources discovered in Stage 2 (`Resource.type=ACCOUNT`, `status=AVAILABLE`).
+- Details refresh policy is global (for `CLIENT`, `CRON`, and `SCRIPT`):
+  1. refresh when local account does not exist;
+  2. refresh when `detailsSyncedAt` is null or stale by 7 or more UTC days;
+  3. refresh when the resource `consentId` changed for the same account;
+  4. otherwise skip `/accounts/{id}` and keep persisted details in the workset.
+- Hydrate each account via `/accounts/{id}` only when refresh is required; balances still sync via `/accounts/{id}/balances`.
+- Accounts are created from per-ID responses.
+
+### Stage 5: account-transactions (incremental vs full)
+
+- Stage 5 only processes accounts marked as `Resource.status=AVAILABLE` in the Stage 2 resources snapshot.
+
+Fresh/stale definition:
+
+- `fresh`: `lastTransactionSync` < 6 days (UTC day).
+- `stale`: no `lastTransactionSync` or >= 6 days.
+
+Flow:
+
+- If fresh: try `transactions-current`.
+  - On error, fall back to full (`fallback_full`).
+  - If empty, stay incremental (do not fall back to full).
+- If stale: go straight to full.
+- Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
+
+Cursor updates:
+
+- `lastTransactionSync` always updates on success.
+- `lastTransactionUpdate` only advances if newer transactions arrived and `shouldAdvanceCursor` approves.
+
+### Stages 6-8: credit-cards-details, bills, limits
+
+- Syncs cards (details), bills, and limits.
+- Credit card detail sync consumes the resources snapshot from Stage 2:
+  1. Workset comes from `Resource.type=CREDIT_CARD_ACCOUNT` and `status=AVAILABLE`.
+  2. Each card is hydrated through `/credit-cards-accounts/{id}` only when refresh is required by the same 7-day global details policy used for accounts.
+  3. Payment methods are upserted/deleted from the per-ID response.
+- Bill ID reconciliation also starts here when new bills are created. See `Bill ID reconciliation (cross-stage)`.
+
+### Stage 9: card-transactions (incremental vs full)
+
+- Only cards with `Resource.status=AVAILABLE` are included in this stage workset.
+
+Fresh/stale definition is the same (< 6 days).
+
+Flow:
+
+- If fresh: try `transactions-current`.
+  - If empty and there are bills, try bills (mode `incremental_bills`).
+  - If current errors, try bills; if still empty/error, fall back to full (`fallback_full`).
+- If stale: go straight to full.
+- Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
+
+Cursor updates:
+
+- `lastTransactionSync` always updates on success.
+- `lastTransactionUpdate` only advances if newer transactions arrived and `shouldAdvanceCursor` approves.
+- This stage also runs placeholder-based Bill ID reconciliation. See `Bill ID reconciliation (cross-stage)`.
+
+## Bill ID reconciliation (cross-stage)
+
+In Open Finance, the bills endpoint (`/bills`) only returns a bill after it is closed.
+This creates a timing gap: in some institutions, the credit card transactions endpoint (`/credit-cards-accounts/.../transactions`) already returns a `billId` before that bill exists in our local `CreditCardBill` table.
+
+The `billId` column in `CreditCardTransaction` references `CreditCardBill.billId` (database relation).
+Because of that, we cannot persist every `billId` received from the API while the corresponding bill does not yet exist locally.
+
+To avoid losing this early signal, we use `billIdPlaceholder`:
+
+- `billIdPlaceholder` stores the API `billId` even when the bill does not yet exist in the bills table.
+- `billId` is only set when that `billId` already exists in `CreditCardBill`.
+
+Reconciliation happens through two complementary paths:
+
+1. Bill-transactions reconciliation (after new bills sync, stages 6-8):
+   - When new bills are created during `/bills` sync, we fetch `/bills/{billId}/transactions` for those new bills.
+   - Using that response, we reconcile by `transactionId` and fill `billId` even when `billIdPlaceholder` was null (common in some institutions).
+
+2. Placeholder-based reconciliation (after transaction sync, stage 9):
+   - After syncing transactions, we look for rows with `billId = null` and a known `billIdPlaceholder`.
+   - When the matching bill already exists in `CreditCardBill`, we promote `billIdPlaceholder` into `billId`.
+
+This process is idempotent and only updates bill-identification fields, without overwriting other transaction data.
+
+### Stage 10: unified
+
+- Generates unified transactions without categories (`syncNewUnifiedTransactionsWithoutCategories`).
+
+### Stage 11: categorization-enqueued
+
+- Enqueues the `transaction/categorize.requested` event.
+- Keeps `SyncJob.status = RUNNING` while categorization runs asynchronously.
+- `SyncJob` only transitions to:
+  - `SUCCESS` when pending eligible uncategorized transactions reaches `0`;
+  - `ERROR` when categorization exhausts retries or fanout pagination cap is reached.
+- On terminalization (`SUCCESS` or `ERROR`), if `meta.consentReplayRequested === true`, the system attempts exactly one follow-up enqueue via `enqueueSyncJob`.
+  - The existing `dedupeKey=userId:sync` still bounds concurrent runs.
+  - When a new run is created/reset, `enqueueSyncJob` clears job `meta` to `{}`, consuming the replay flag.
+- Replay is also checked in the `open-finance-sync-user` fatal catch path:
+  - if `syncUserPipeline` throws before categorization finalization, the function marks the job as `ERROR` and then performs the same best-effort replay check based on `meta.consentReplayRequested`.
+
+## lastTransactionSync x lastTransactionUpdate
+
+- `lastTransactionSync`: marks when the sync for that account/card ran successfully, even with no new transactions.
+- `lastTransactionUpdate`: marks the most recent persisted transaction date; only advances when newer transactions arrive.
+
+## Errors and resilience
+
+- Stage errors are recorded in `meta.stepErrors` and sent to Sentry.
+- Fatal errors (e.g., user without CPF) end the job as `ERROR`.
+- Non-fatal errors in a stage do not prevent later stages from running.
+
+## Frontend progress bar
+
+See [`../frontend/sync-open-finance-progress-bar.md`](../frontend/sync-open-finance-progress-bar.md) for the full frontend behavior, including:
+
+- backend stage to frontend label mapping;
+- projected progress rules for `categorization-enqueued`;
+- polling lifecycle in `useSyncJob`.
+
+## SyncJob state and progress semantics
+
+See [`./sync-job-state-and-progress.md`](./sync-job-state-and-progress.md) for:
+
+- SyncJob columns and field semantics;
+- mode transitions (`AUTO`, `INCREMENTAL`, `FULL`).

@@ -1,13 +1,13 @@
 import {
-  adjustCategoryTotalsForSplitMode,
-  adjustMonthlyTotalsForSplitMode,
+  adjustCategoryMonthlyTotalsForSplits,
+  adjustCategoryTotalsForSplits,
+  adjustMonthlyTotalsForSplits,
   filterSplitsForMonth,
   getDisplayAmount,
   getEffectiveAmountForAggregation,
-  shouldShowTransaction,
-  type SplitViewMode,
 } from "@/lib/split-view-utils";
 import type { UserSplitInfo } from "@/lib/api";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 
 const baseSplit: UserSplitInfo = {
   id: "split-1",
@@ -29,14 +29,12 @@ const baseSplit: UserSplitInfo = {
     {
       userId: "user-1",
       userName: "User",
-      userEmail: "user@example.com",
       shareBps: 4000,
       shareAmountCents: 2000,
     },
     {
       userId: "user-2",
       userName: "Other",
-      userEmail: "other@example.com",
       shareBps: 6000,
       shareAmountCents: 3000,
     },
@@ -44,37 +42,14 @@ const baseSplit: UserSplitInfo = {
 };
 
 describe("split-view-utils", () => {
-  describe("shouldShowTransaction", () => {
-    const cases: Array<[SplitViewMode, boolean, boolean]> = [
-      ["mine", false, true],
-      ["mine", true, false],
-      ["shared", false, false],
-      ["shared", true, true],
-      ["mine-and-shared", false, true],
-      ["mine-and-shared", true, true],
-    ];
-
-    it.each(cases)(
-      "mode %s returns %s when hasSplit=%s",
-      (mode, hasSplit, expected) => {
-        expect(shouldShowTransaction(hasSplit, mode)).toBe(expected);
-      }
-    );
-  });
-
   describe("getDisplayAmount", () => {
     it("returns full amount when there is no split", () => {
-      const result = getDisplayAmount(1200, undefined, "mine");
+      const result = getDisplayAmount(1200, undefined);
       expect(result).toEqual({ primary: 1200, hasSplit: false });
     });
 
-    it("returns total amount for shared mode", () => {
-      const result = getDisplayAmount(1200, baseSplit, "shared");
-      expect(result).toEqual({ primary: 5000, hasSplit: true });
-    });
-
-    it("returns user share and total for mine-and-shared", () => {
-      const result = getDisplayAmount(1200, baseSplit, "mine-and-shared");
+    it("getDisplayAmount returns user share as primary and total as secondary for split transactions", () => {
+      const result = getDisplayAmount(1200, baseSplit);
       expect(result).toEqual({
         primary: 2000,
         secondary: 5000,
@@ -84,125 +59,200 @@ describe("split-view-utils", () => {
   });
 
   describe("getEffectiveAmountForAggregation", () => {
-    it("returns 0 for split transactions in mine mode", () => {
-      expect(getEffectiveAmountForAggregation(1200, baseSplit, "mine")).toBe(0);
+    it("returns user share for split transactions", () => {
+      expect(getEffectiveAmountForAggregation(1200, baseSplit)).toBe(2000);
     });
 
-    it("returns full amount for split transactions in shared mode", () => {
-      expect(getEffectiveAmountForAggregation(1200, baseSplit, "shared")).toBe(
-        5000
-      );
-    });
-
-    it("returns user share for split transactions in mine-and-shared mode", () => {
-      expect(
-        getEffectiveAmountForAggregation(1200, baseSplit, "mine-and-shared")
-      ).toBe(2000);
-    });
-
-    it("returns amount for non-split transactions in mine mode", () => {
-      expect(getEffectiveAmountForAggregation(1200, undefined, "mine")).toBe(
-        1200
-      );
+    it("returns amount for non-split transactions", () => {
+      expect(getEffectiveAmountForAggregation(1200, undefined)).toBe(1200);
     });
   });
 
-  describe("adjustMonthlyTotalsForSplitMode", () => {
+  describe("adjustMonthlyTotalsForSplits", () => {
     const monthlyTotals = [
       { date: "2025-01-01T00:00:00.000Z", total: 100, label: "Jan" },
       { date: "2025-02-01T00:00:00.000Z", total: 200, label: "Feb" },
     ];
 
-    it("subtracts split totals in mine mode", () => {
-      const result = adjustMonthlyTotalsForSplitMode(
+    it("subtracts paid amount and adds user share", () => {
+      const result = adjustMonthlyTotalsForSplits(
         monthlyTotals,
         [baseSplit],
-        "mine"
-      );
-      expect(result[0].total).toBe(50);
-      expect(result[1].total).toBe(200);
-    });
-
-    it("returns only split totals in shared mode", () => {
-      const result = adjustMonthlyTotalsForSplitMode(
-        monthlyTotals,
-        [baseSplit],
-        "shared"
-      );
-      expect(result[0].total).toBe(50);
-      expect(result[1].total).toBe(0);
-    });
-
-    it("subtracts totals and adds user share in mine-and-shared mode", () => {
-      const result = adjustMonthlyTotalsForSplitMode(
-        monthlyTotals,
-        [baseSplit],
-        "mine-and-shared"
+        "expenses"
       );
       expect(result[0].total).toBe(70);
       expect(result[1].total).toBe(200);
     });
 
-    it("returns zeros for shared mode with no splits", () => {
-      const result = adjustMonthlyTotalsForSplitMode(
+    it("returns original totals when there are no splits", () => {
+      const result = adjustMonthlyTotalsForSplits(
         monthlyTotals,
         [],
-        "shared"
+        "expenses"
       );
-      expect(result[0].total).toBe(0);
-      expect(result[1].total).toBe(0);
+      expect(result).toEqual(monthlyTotals);
+    });
+
+    it("adds user share for splits paid by others", () => {
+      const otherPaidSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-other-paid",
+        unifiedTransactionId: "txn-other-paid",
+        paidByCurrentUser: false,
+      };
+
+      const result = adjustMonthlyTotalsForSplits(
+        monthlyTotals,
+        [otherPaidSplit],
+        "expenses"
+      );
+      expect(result[0].total).toBe(120);
+    });
+
+    it("ignores CREDITO splits when adjusting expense monthly totals", () => {
+      const creditSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-credit-monthly",
+        unifiedTransactionId: "txn-credit-monthly",
+        creditDebitType: "CREDITO",
+      };
+
+      const result = adjustMonthlyTotalsForSplits(
+        monthlyTotals,
+        [creditSplit],
+        "expenses"
+      );
+
+      expect(result).toEqual(monthlyTotals);
     });
   });
 
-  describe("adjustCategoryTotalsForSplitMode", () => {
+  describe("adjustCategoryTotalsForSplits", () => {
     const categories = [
       { name: "Mercado", value: 100, percentage: 50 },
       { name: "Viagem", value: 50, percentage: 25 },
       { name: "Zero", value: 10, percentage: 5 },
     ];
 
-    const otherSplit: UserSplitInfo = {
-      ...baseSplit,
-      id: "split-2",
-      unifiedTransactionId: "txn-2",
-      category: "Outros",
-      totalAmountCents: 1000,
-      userShareAmountCents: 1000,
-    };
+    it("adjusts categories and adds split-only categories using user share", () => {
+      const splitOnly: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-only",
+        unifiedTransactionId: "txn-split-only",
+        category: UNCATEGORIZED_LABEL,
+        totalAmountCents: 3000,
+        userShareAmountCents: 1000,
+        paidByCurrentUser: false,
+      };
 
-    const zeroSplit: UserSplitInfo = {
-      ...baseSplit,
-      id: "split-3",
-      unifiedTransactionId: "txn-3",
-      category: "Zero",
-      totalAmountCents: 1000,
-      userShareAmountCents: 0,
-    };
-
-    it("adjusts categories for shared mode and adds split-only categories", () => {
-      const result = adjustCategoryTotalsForSplitMode(
+      const result = adjustCategoryTotalsForSplits(
         categories,
-        [baseSplit, otherSplit],
-        "shared"
+        [baseSplit, splitOnly],
+        "expenses"
       );
 
       const mercado = result.find(item => item.name === "Mercado");
-      const outros = result.find(item => item.name === "Outros");
+      const splitCategory = result.find(
+        item => item.name === UNCATEGORIZED_LABEL
+      );
 
-      expect(mercado?.value).toBe(50);
-      expect(outros?.value).toBe(10);
-      expect(mercado?.percentage).toBe(83);
-      expect(outros?.percentage).toBe(17);
+      expect(mercado?.value).toBe(70);
+      expect(splitCategory?.value).toBe(10);
     });
 
     it("filters out zero-value categories after adjustment", () => {
-      const result = adjustCategoryTotalsForSplitMode(
+      const zeroingSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-zeroing",
+        unifiedTransactionId: "txn-zeroing",
+        category: "Zero",
+        totalAmountCents: 1000,
+        userShareAmountCents: 0,
+        paidByCurrentUser: true,
+      };
+
+      const result = adjustCategoryTotalsForSplits(
         categories,
-        [zeroSplit],
-        "shared"
+        [zeroingSplit],
+        "expenses"
       );
 
       expect(result.find(item => item.name === "Zero")).toBeUndefined();
+    });
+
+    it("handles userShareAmountCents larger than totalAmountCents", () => {
+      const invalidShareSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-invalid-share",
+        unifiedTransactionId: "txn-invalid-share",
+        category: "Mercado",
+        totalAmountCents: 1000,
+        userShareAmountCents: 2500,
+        paidByCurrentUser: false,
+      };
+
+      const result = adjustCategoryTotalsForSplits(
+        categories,
+        [invalidShareSplit],
+        "expenses"
+      );
+
+      const mercado = result.find(item => item.name === "Mercado");
+      expect(mercado?.value).toBe(125);
+    });
+
+    it("ignores CREDITO splits when adjusting expense category totals", () => {
+      const creditSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-credit-category",
+        unifiedTransactionId: "txn-credit-category",
+        creditDebitType: "CREDITO",
+      };
+
+      const result = adjustCategoryTotalsForSplits(
+        categories,
+        [creditSplit],
+        "expenses"
+      );
+
+      expect(result).toEqual(categories);
+    });
+  });
+
+  describe("adjustCategoryMonthlyTotalsForSplits", () => {
+    const monthlyTotals = [
+      { date: "2025-01-01T00:00:00.000Z", total: 80, label: "Jan" },
+      { date: "2025-02-01T00:00:00.000Z", total: 120, label: "Feb" },
+    ];
+
+    it("returns adjusted totals for the selected category", () => {
+      const result = adjustCategoryMonthlyTotalsForSplits(
+        monthlyTotals,
+        [baseSplit],
+        "expenses",
+        "Mercado"
+      );
+
+      expect(result[0].total).toBe(50);
+      expect(result[1].total).toBe(120);
+    });
+
+    it("adds user share for splits paid by others", () => {
+      const otherPaidSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-monthly-other",
+        unifiedTransactionId: "txn-monthly-other",
+        paidByCurrentUser: false,
+      };
+
+      const result = adjustCategoryMonthlyTotalsForSplits(
+        monthlyTotals,
+        [otherPaidSplit],
+        "expenses",
+        "Mercado"
+      );
+
+      expect(result[0].total).toBe(100);
     });
   });
 
@@ -227,6 +277,50 @@ describe("split-view-utils", () => {
 
       expect(result).toHaveLength(1);
       expect(result[0].id).toBe("split-1");
+    });
+
+    it("includes splits on period boundaries", () => {
+      const startSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-start",
+        unifiedTransactionId: "txn-start",
+        transactionDate: "2025-01-01T00:00:00.000Z",
+        transactionDateTime: "2025-01-01T00:00:00.000Z",
+      };
+
+      const endSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-end",
+        unifiedTransactionId: "txn-end",
+        transactionDate: "2025-01-31T23:59:59.000Z",
+        transactionDateTime: "2025-01-31T23:59:59.000Z",
+      };
+
+      const result = filterSplitsForMonth(
+        [startSplit, endSplit],
+        new Date("2025-01-01T00:00:00.000Z"),
+        new Date("2025-01-31T23:59:59.000Z")
+      );
+
+      expect(result).toHaveLength(2);
+    });
+
+    it("excludes splits with missing dates", () => {
+      const missingDateSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-missing-date",
+        unifiedTransactionId: "txn-missing-date",
+        transactionDate: "",
+        transactionDateTime: "",
+      };
+
+      const result = filterSplitsForMonth(
+        [missingDateSplit],
+        new Date("2025-01-01T00:00:00.000Z"),
+        new Date("2025-01-31T23:59:59.000Z")
+      );
+
+      expect(result).toHaveLength(0);
     });
   });
 });

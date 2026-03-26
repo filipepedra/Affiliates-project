@@ -1,0 +1,172 @@
+# Notifications WhatsApp Delivery (Meta Cloud API)
+
+## Overview
+
+This document describes the first concrete WhatsApp delivery adapter for notifications, implemented in `src/lib/notifications/delivery/whatsapp`. The adapter is intentionally thin: it formats canonical `NotificationPayload[]` into one Meta Cloud API template request, classifies provider outcomes, and returns typed transport results to the runtime. Persistence remains owned by `runWeeklyDigestForUser(...)`, so the adapter never writes to Prisma directly. The current MVP is template-only, uses one configured weekly digest template, and ignores `content.cta`.
+
+## Diagram
+
+```mermaid
+flowchart LR
+    RT["runWeeklyDigestForUser"] --> AD["MetaCloudDeliveryAdapter"]
+    AD --> API["Meta Cloud API"]
+    API --> AD
+    AD --> RT
+    RT --> DB["NotificationDelivery / NotificationRun"]
+```
+
+## Adapter Boundary
+
+The adapter exists to keep transport concerns out of the core runtime while preserving the agent-first contract boundary.
+
+In scope:
+
+- Read server-side Meta configuration
+- Validate the transport-specific preconditions for the current template sender
+- Map one canonical `NotificationPayload` into a Meta template envelope
+- Perform one HTTP `POST` attempt to `/{apiVersion}/{phoneNumberId}/messages`
+- Normalize provider outcomes into a success result or a typed `NotificationDeliverySendError`
+
+Out of scope:
+
+- Choosing whether a notification should be sent
+- Composing or rewriting message copy
+- Persisting `NotificationRun` or `NotificationDelivery`
+- Exposing manual trigger or scheduler entrypoints
+- Webhook reconciliation for downstream `SENT` status
+
+## Control Plane Boundary (Issue #294)
+
+Manual triggering is handled by the admin control-plane route:
+
+- `POST /api/admin/notifications/weekly-digest/trigger`
+
+That route and its control-plane wiring module own authorization, request validation, period selection, dedupe mode selection (`dry_run` vs `live`), and sanitized response shaping.
+
+The Meta Cloud delivery adapter remains transport-only and is called only by runtime orchestration. It must not take ownership of trigger contracts, policy decisions, idempotency strategy, or route-level error mapping.
+
+The same rule applies to the scheduler and settings surfaces:
+
+- the scheduler chooses audience, retries, and environment delivery mode
+- settings own persisted contact and opt-in facts
+- the delivery adapter only translates canonical payloads into provider requests and normalized provider outcomes
+
+## Configuration
+
+The adapter reads these server-side environment variables:
+
+- `WHATSAPP_META_API_BASE_URL`
+  - Optional
+  - Defaults to `https://graph.facebook.com`
+- `WHATSAPP_META_API_VERSION`
+  - Required
+  - The Graph API version must be configured explicitly; it is not hardcoded in code
+- `WHATSAPP_META_PHONE_NUMBER_ID`
+  - Required
+- `WHATSAPP_META_ACCESS_TOKEN`
+  - Required
+- `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
+  - Required
+- `WHATSAPP_META_REQUEST_TIMEOUT_MS`
+  - Optional
+  - Defaults to `10000`
+
+If any required value is missing, the adapter throws a terminal `NotificationDeliverySendError` with a sanitized configuration message.
+
+## Template Mapping
+
+The current sender supports exactly one payload and one approved weekly digest template.
+
+- `payloads.length !== 1` is rejected as a terminal adapter error
+- The only mapped locale today is `pt-BR`, which becomes Meta language code `pt_BR`
+- Unsupported locales are rejected as terminal adapter errors
+- `content.cta` is ignored in the transport layer
+
+The single body variable is rendered from canonical content only:
+
+1. `content.title`
+2. A blank line
+3. `content.summary`
+4. A blank line
+5. Each `content.highlights[].text` on its own bullet line
+
+The adapter preserves the original wording and only applies formatting for the template variable.
+
+## Provider Request Shape
+
+The Meta request uses:
+
+- `messaging_product = "whatsapp"`
+- `type = "template"`
+- `to = delivery.destination`
+- `template.name = WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
+- `template.language.code = "pt_BR"` for the current locale mapping
+- One body parameter containing the rendered canonical message
+- `biz_opaque_callback_data = delivery.dedupeKey` as the provider correlation key
+
+## Status Mapping
+
+The adapter returns transport results to the runtime; the runtime owns persistence.
+
+- `2xx` with a stable provider message id returns `status = "queued"`
+- The Meta adapter does not return `status = "sent"` in normal production flow
+- `2xx` without a provider message id is treated as a terminal error because the acceptance is ambiguous
+- `400`, `401`, `403`, `404`, and `422` are classified as terminal failures
+- `408`, `429`, all `5xx`, timeouts, and network errors are classified as retryable failures
+- The adapter performs one HTTP attempt per invocation and does not retry internally
+
+Operationally, this means:
+
+- `QUEUED` is the expected production acceptance state for the current Meta path
+- `SENT` currently appears in simulated scheduler mode and should not be read as proof of a real Meta delivery
+- downstream webhook reconciliation remains the future mechanism for provider-confirmed sent state
+
+## Scheduler Simulation Mode (Non-Production)
+
+The weekly scheduler adapter (`src/inngest/functions/weekly-digest-scheduler.ts`) runs with an env-aware sender strategy:
+
+- production (`VERCEL_ENV=production`): real `MetaCloudDeliveryAdapter`
+- non-production (local/dev/preview): simulated sender
+
+The simulated sender is intentionally adapter-only and does not call external providers. It returns:
+
+- `status = "sent"`
+- deterministic fake `providerMessageId`
+- `meta.simulated = true`
+
+This keeps scheduler validation cheap and safe outside production while preserving full runtime persistence and state transitions (for example `NotificationDelivery.SENT`) with `dryRun=false`.
+
+## Error Normalization
+
+Expected provider failures throw `NotificationDeliverySendError`. The normalized payload keeps only safe operational fields:
+
+- `provider`
+- `failureClass`
+- `reasonCode`
+- `httpStatus`
+- `providerCode`
+- `providerSubcode`
+- `providerTraceId`
+- `retryAfterSeconds`
+
+The runtime writes these normalized fields into `NotificationDelivery.meta` (together with `stage = "send_delivery"`) and keeps `NotificationDelivery.error` as a short sanitized string.
+
+## Data Safety Rules
+
+The adapter and runtime should store or log operational metadata only.
+
+Do not persist or log:
+
+- Destination phone numbers outside the existing `NotificationDelivery.destination` field
+- Raw canonical message text
+- Bearer tokens or configuration secrets
+- Raw Meta response bodies
+
+Safe metadata for persistence and logs includes provider name, provider message id, provider trace id, template name, language, HTTP status, retry classification, and the delivery dedupe key used as the provider request key.
+
+For MVP observability, delivery-related Sentry or log records should also carry:
+
+- `component=delivery-adapter` or `component=runtime`
+- `stage=send_delivery` or the matching persistence stage
+- `notification_kind=weekly_digest`
+- `delivery_mode=real|simulated` when known

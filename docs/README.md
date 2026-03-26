@@ -14,19 +14,31 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - **Form Handling**: React Hook Form with Zod validation
 - **UI Components**: Shadcn (Radix UI components)
 - **Monitoring**: Sentry
-- **Analytics**: Segment
+- **Analytics**: PostHog
 
 ## Documentation
 
 ### Architecture & Refactoring
 
 - [`refactor-transaction.md`](../.agents/plans/refactor-transaction.md) - Complete plan and results of transaction categorization refactoring
-- [`categorization-architecture.md`](./categorization/categorization-architecture.md) - Detailed architecture documentation for the categorization system
-- [`expense-splitting.md`](./expense-splitting.md) - Backend design for expense splitting with groups and transaction splits
+- [`backend/categorization-architecture.md`](./backend/categorization-architecture.md) - Detailed architecture documentation for the categorization system
+- [`backend/expense-splitting.md`](./backend/expense-splitting.md) - Backend design for expense splitting with groups and transaction splits
+- [`backend/sync-open-finance-data.md`](./backend/sync-open-finance-data.md) - Open Finance sync pipeline (jobs, steps, progress, modes, consent-triggered immediate replay)
+- [`backend/sync-job-state-and-progress.md`](./backend/sync-job-state-and-progress.md) - SyncJob state semantics and mode transitions
+- [`backend/inngest-jobs.md`](./backend/inngest-jobs.md) - Inngest categorization fanout + chunk worker flow
+- [`backend/notifications-agent-first-adr.md`](./backend/notifications-agent-first-adr.md) - Notifications module ADR (agent-first contracts, boundaries, weekly digest runtime and candidate registry, and `InsightCandidate.tags`)
+- [`backend/notifications-contact-consent.md`](./backend/notifications-contact-consent.md) - User notification contact + WhatsApp consent persistence (PR3)
+- [`backend/notifications-operational-persistence.md`](./backend/notifications-operational-persistence.md) - NotificationRun/NotificationDelivery schema, dedupe, and operational status model (PR2)
+- [`backend/notifications-mvp-runbook.md`](./backend/notifications-mvp-runbook.md) - Weekly notifications MVP operations, observability, trigger, scheduler, and debug runbook
+- [`backend/notifications-whatsapp-delivery.md`](./backend/notifications-whatsapp-delivery.md) - Meta Cloud WhatsApp delivery adapter, template mapping, status transitions, and normalized provider errors
+- [`backend/open-finance/open-finance-transactions.md`](./backend/open-finance/open-finance-transactions.md) - Open Finance transactions endpoint limits, windows, and quotas
+- [`backend/open-finance/open-finance-tokens.md`](./backend/open-finance/open-finance-tokens.md) - Open Finance token model and flows
+- [`backend/open-finance/dcr-dcm-notes.md`](./backend/open-finance/dcr-dcm-notes.md) - DCR/DCM notes and ERRO_FLUXO_DCM handling
 
 ### Frontend
 
 - [`frontend/components.md`](./frontend/components.md) - Shared frontend components (e.g., EmptyState)
+- [`frontend/sync-open-finance-progress-bar.md`](./frontend/sync-open-finance-progress-bar.md) - Frontend sync progress bar mapping and projection rules
 
 ### Mobile
 
@@ -123,7 +135,7 @@ const classifier = await accountClassifier(identifier.summary, creditDebitType);
 
 When working with the categorization system:
 
-1. Follow the architecture documented in `categorization/categorization-architecture.md`
+1. Follow the architecture documented in `backend/categorization-architecture.md`
 2. Maintain the separation between client and server-side code
 3. Use the universal `callLLM()` function for LLM interactions
 4. Keep categorization logic in the appropriate module files
@@ -132,5 +144,5 @@ When working with the categorization system:
 
 For questions about the categorization system or architecture, refer to:
 
-- [`categorization-architecture.md`](./categorization/categorization-architecture.md)
+- [`backend/categorization-architecture.md`](./backend/categorization-architecture.md)
 - [`refactor-transaction.md`](../.agents/plans/refactor-transaction.md)

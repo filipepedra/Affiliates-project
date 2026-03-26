@@ -9,8 +9,8 @@ type BoxButtonProps = {
 
 export function BoxButton({ icon, titleText, secondaryText }: BoxButtonProps) {
   return (
-    <Card className="transition hover:shadow-md">
-      <CardContent className="flex items-center gap-4 py-6">
+    <Card className="transition shadow-sm hover:shadow-md">
+      <CardContent className="flex items-center gap-4 py-4">
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
           {icon}
         </div>

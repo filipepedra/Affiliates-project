@@ -12,7 +12,6 @@ import { CheckCircle2 } from "lucide-react";
 import { ConnectAccount } from "@/components/connect-account";
 import { useConsents } from "@/hooks/use-consents";
 import { useEffect } from "react";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import { useRouter } from "next/navigation";
 import { ConsentStatus } from "@prisma/client";
 
@@ -25,15 +24,11 @@ const LIST_ITEMS = [
 
 function ConnectBankPage() {
   const router = useRouter();
-  const { user } = useCurrentUser();
   const { syncConsents, consents } = useConsents();
 
   useEffect(() => {
-    // Sync consents
-    if (user?.cpfNumbers) {
-      syncConsents(user.cpfNumbers);
-    }
-  }, [user?.cpfNumbers, syncConsents]);
+    syncConsents();
+  }, [syncConsents]);
 
   useEffect(() => {
     // Redirect to home page if existing authorized consents are found

@@ -4,7 +4,7 @@
 
 - Next.js (App Router) + React 18 TypeScript app for Open Finance aggregation (accounts, credit cards, transactions, consents) with Prisma/PostgreSQL, Clerk auth, background jobs via Inngest, and AI-powered transaction categorization.
 - Open Finance APIs are the source of truth, but rate limits require caching data in our DB; prefer reading from DB for UI and syncing in the background when appropriate.
-- Open Finance endpoint limits and date windows live in `docs/open-finance/open-finance-transactions.md`.
+- Open Finance endpoint limits and date windows live in `docs/backend/open-finance/open-finance-transactions.md`.
 
 ## Environment Setup
 
@@ -16,8 +16,8 @@
 
 - `src/app` houses the Next.js route tree, server components, and layout files; keep any new pages or API helpers under the appropriate segment.
 - `src/components`, `src/hooks`, `src/contexts`, `src/lib`, and `src/open-finance` contain reusable UI, state management, utility helpers, and the Open Finance integrations respectively; mirror those folders when adding related logic.
-- `src/ingest`, `src/instrumentation.ts`, and `middleware.ts` coordinate background jobs, instrumentation, and request guards; keep long-running utilities in `scripts/` so they can be invoked with `tsx` commands.
-- Assets like Prisma schemas live under `prisma/`, while living documentation stays in `docs/` (see `docs/categorization/` and `docs/open-finance/`).
+- `src/inngest`, `src/instrumentation.ts`, and `middleware.ts` coordinate background jobs, instrumentation, and request guards; keep long-running utilities in `scripts/` so they can be invoked with `tsx` commands.
+- Assets like Prisma schemas live under `prisma/`, while living documentation stays in `docs/` (see `docs/backend/` and `docs/backend/open-finance/`).
 
 ## Architecture & Data Flow
 
@@ -27,12 +27,16 @@
 
 ## Build, Test, and Development Commands
 
-- `npm install` to bootstrap dependencies and `npm run dev` to launch `next dev` on `localhost:3000`.
+- `npm install` to bootstrap dependencies.
+- `npm run dev` to launch `next dev` on `localhost:<port>` (default: `3000`).
+- `npx inngest-cli@latest dev -u http://localhost:<port>/api/inngest` to run the local Inngest worker required for all async sync flows (use the same `<port>` as `npm run dev`).
 - `npm run build` / `npm start` for production builds and served releases.
 - `npx tsc --noEmit` to type-check without emitting files (recommended before PRs because `next.config.mjs` may ignore TS/ESLint errors during build).
 - `npm run lint` and `npm run lint:fix` rely on Next.js’ bundled ESLint rules plus `eslint-config-prettier`; run before commits.
 - `npm run format` / `npm run format:check` use Prettier 3 to keep spacing and imports consistent.
 - `npm run test` invokes Jest with `ts-jest`—run it after touching shared logic.
+- `npm run storybook` starts Storybook locally on `localhost:6006`.
+- `npm run build-storybook` generates a static Storybook build.
 - Prisma helpers (`npm run db:generate`, `db:push`, `db:reset`, `db:studio`, `db:deploy`) and data scripts (`npm run db:dump-restore-local`, `sync:user`, `logdev`, etc.) belong to `scripts/`; run them with their descriptive names when updating the database layer.
 - Useful scripts:
   - `npm run sync:user <user-id-or-email>` full user sync (consents, accounts, cards, transactions, unified).
@@ -52,6 +56,7 @@
 - Tests live alongside the code they cover (`__tests__` folders or `*.test.ts[x]`) and target business rules (e.g., categorization helpers) via Jest.
 - Use the existing `jest.config.js` mapping (`^@/(.*)$` → `src/$1`) so imports remain rooted at `@/`.
 - Keep each spec focused, give descriptive names (`credit-card-transaction-categorization.test.ts`), and rerun `npm run test` before merging.
+- DB-backed integration specs should be opt-in: gate them behind `RUN_DB_TESTS=true` and require a reachable `DATABASE_URL`, so the default `npm run test` stays deterministic in offline or sandboxed environments.
 
 ## Critical Development Rules
 
@@ -68,12 +73,6 @@
 - Sentry is configured for Next.js; prefer capturing unexpected errors rather than swallowing them.
 - When adding new critical flows, ensure errors are captured with enough context (tags/extras) to debug, but avoid sending PII or sensitive financial data.
 - If you introduce custom error handling, keep the original error available for capture/logging.
-
-### Segment (Browser Analytics)
-
-- Prefer using the existing wrapper in `src/lib/analytics.ts` for page views, identification, and events.
-- Keep analytics disabled in development/localhost and enabled only in production builds (follow the existing pattern).
-- Do not scatter raw `analytics.track(...)` calls across the app; use helper functions and centralize event/property names.
 
 ### PostHog (Browser + Server Events)
 
@@ -95,12 +94,8 @@
 
 ## Implementation Checklist (New Pages/Routes/Flows)
 
-- Data flow: use hooks (`src/hooks/*`) → API wrapper (`src/lib/api.ts`) → route handler (`src/app/api/*`) → serializer (`src/lib/serializers/*`).
+- Data flow: follow the canonical flow in [Architecture & Data Flow](#architecture--data-flow).
 - Errors: ensure failures are visible (captured/logged) and return safe error responses (no secrets/PII).
-- Segment:
-  - Add `trackPageView` for meaningful navigations (where it provides value).
-  - Add `trackEvent` for key product actions (start/success/failure when applicable).
-  - Use a centralized event name/property map (avoid ad-hoc strings).
 - PostHog:
   - Confirm the provider/client setup is used and remains disabled in dev/localhost.
   - Prefer a small, consistent set of events for the new flow; avoid verbose properties.
@@ -109,44 +104,48 @@
   - Avoid caching personalized/authenticated API responses by default.
   - Verify behavior in a production build if the change is cache/offline-sensitive.
 
-## Agent Interaction
+## Coding agent guidance
 
-- **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$mermaid-diagram`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
+### Skills
 
-## Commit & Pull Request Guidelines
+- **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$pr-open`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
 
-- Never run commits without explicit permission from the user in the current session. Always confirm with the user before executing `git commit`, even if the command was approved earlier.
-- Commits follow short action phrases—past history shows verbs like `sync`, `add`, `update`, `remove` (e.g., `sync user data script`). Match that tone and keep the subject line to ~50 chars.
-- Pull requests should include a clear summary, linked issue or Jira reference when applicable, and a short testing list (commands run locally).
-- Attach screenshots or recordings only when UI changes require validation; mention backend migrations or script runs in the description so reviewers can reproduce.
+### Plan mode
 
-## Plans
+- Write plans in English.
+- When generating a plan in Plan mode, include the following information:
+  - Logs: define what should be captured in Sentry vs internal logs. Focus on intent (error class / visibility), not full payload details.
+  - Validation and Acceptance:
+    - Describe how to start or exercise the system and what to observe. Phrase acceptance as behavior, with specific inputs and outputs. If tests are involved, say: "run <project’s test command> and expect <N> passed; the new test <name> fails before the change and passes after"
+    - When the plan includes manual or UI validation, make it operational and explicit. Include exact URL(s)/route(s) and concrete observable checks. Do not use only generic wording such as "validate manually" or "visit page X".
+  - (Optional) Product Analytics: list events to be added or updated. For each event, include the event name and properties.
+  - (Optional) UI Reference: List all Figma links referenced while drafting this plan, each with a one-line explanation.
+  - (Optional) Documentation: list all documentation to be created and/or updated. To create documentation, use `$doc-create`:
+    - Root-level docs: `$doc-create <FILENAME> "<CONTEXT>"`
+    - Nested docs: `$doc-create <FOLDER> <FILENAME> "<CONTEXT>"`
 
-- When writing complex features or significant refactors, write an execution plan (as described in `.agents/PLANS.md`) from design to implementation.
-- Each plan must be saved as a new file in `.agents/plans/$FEATURE.md` (for example, `payments-refactor.md`), ensuring future agents can easily locate and follow all plans.
+## Documentation
 
-## Generating frontend code
+### Accessing external documentation
 
-- Do not edit shared “base/root” components in `src/components`. If a UI change is needed, update the **instance** of the component on the specific page/screen. Only modify the base component if the developer explicitly asks.
-- Use existing project components by default. The list lives in `src/components` and `docs/frontend/components.md`.
-- If there is no suitable project component, use **shadcn/ui** components. Only use components from other libraries if the developer explicitly asks.
-- When creating a new component, add its description to `docs/frontend/components.md` following the existing format.
-- Style using **Tailwind classes** directly in JSX/TSX (avoid ad-hoc CSS outside the project’s conventions).
-- Add PostHog events for meaningful user actions; use centralized event/property names and include necessary properties.
-- Respect Tailwind's **design tokens** (CSS variables, color/spacing scales) and keep the UI consistent with the theme.
-- For frontend animations, use `framer-motion` library to maintain consistency.
-- Any UI implementation must be validated using $browser. Check basic responsiveness and the main flow.
+- To check Open Finance documentation, use https://openfinancebrasil.atlassian.net/wiki/spaces/OF/overview.
+- For other external documentation, use $context7 first. If not found or insufficient, use web search and prioritize official documentation sources.
 
-# Documentation
-
-## How to document
+### How to document
 
 - Documentation entrypoint: `docs/README.md`.
 - Keep new architecture notes in `docs/` under the appropriate subfolder
-- Update `docs/README.md` when introducing new subsystems.
-- Update this file (`AGENTS.md`) when creating new documentation.
+- Use $doc-create to create the documentation.
 
-## Documentation map
+### Keeping documentation updated
+
+- Documentation must reflect the current codebase behavior at all times.
+- Every time you implement code changes, perform a documentation impact check before finishing the task.
+- Update existing docs when behavior, architecture, APIs, data flow, jobs, environment requirements, or operational commands change.
+- Create new docs when a new subsystem, flow, integration, or convention is introduced and no existing document covers it clearly.
+- Keep documentation indexes synchronized when structure changes: update `docs/README.md` for new/renamed/removed docs, update the Documentation map in `AGENTS.md` for the same changes, and keep both references consistent in the same change when applicable.
+
+### Documentation map
 
 ```
 docs/
@@ -154,14 +153,22 @@ docs/
 ├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
 ├── mobile/
 │   ├── auth-bridge.md                          # Bridge contract and prep path for native auth handshake (#517)
-│   └── expo-webview-foundation.md              # Expo shell baseline, runtime policy, and WebView resilience (#511)
-├── frontend/
-│   └── components.md                           # Frontend component docs (EmptyState, etc.)
-├── categorization/
+├── backend/
 │   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)
-│   └── mcc-categorization.md                  # MCC categorization system (scripts, UI review, APIs, usage)
-└── open-finance/
-    ├── open-finance-transactions.md           # Transaction endpoints, date windows, quotas, and internal usage
-    ├── open-finance-tokens.md                 # Token model (system vs consent), flows, and where it lives in code
-    └── dcr-dcm-notes.md                       # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
+│   ├── expense-splitting.md                   # Expense splitting backend (groups, splits, eligibility)
+│   ├── inngest-jobs.md                        # Inngest categorization fanout + worker flow
+│   ├── notifications-agent-first-adr.md       # Agent-first notifications architecture, contracts, and adapter boundaries
+│   ├── notifications-contact-consent.md       # User contact fields + WhatsApp consent current state and audit history (PR3)
+│   ├── notifications-mvp-runbook.md           # Weekly notifications MVP operation, observability, trigger, scheduler, and debug guide
+│   ├── notifications-operational-persistence.md # Notifications operational schema (run/delivery, dedupe, statuses)
+│   ├── notifications-whatsapp-delivery.md     # Meta Cloud WhatsApp delivery adapter, template mapping, and normalized provider outcomes
+│   ├── open-finance/
+│   │   ├── dcr-dcm-notes.md                   # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
+│   │   ├── open-finance-tokens.md             # Token model (system vs consent), flows, and where it lives in code
+│   │   └── open-finance-transactions.md       # Transaction endpoints, date windows, quotas, and internal usage
+│   ├── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes)
+│   └── sync-job-state-and-progress.md          # SyncJob state semantics and mode transitions
+├── frontend/
+│   ├── components.md                          # Frontend component docs (EmptyState, etc.)
+│   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection
 ```

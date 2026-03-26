@@ -3,6 +3,8 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { ConsentStatus } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   // Verify user is authenticated
   let session;
@@ -68,11 +70,13 @@ export async function GET() {
 
     // Check if environment is configured
     const hasEnvConfig = {
-      CRON_SECRET: !!process.env.CRON_SECRET,
+      INNGEST_EVENT_KEY: !!process.env.INNGEST_EVENT_KEY,
+      INNGEST_SIGNING_KEY: !!process.env.INNGEST_SIGNING_KEY,
     };
 
     const status = {
-      systemReady: hasEnvConfig.CRON_SECRET,
+      systemReady:
+        hasEnvConfig.INNGEST_EVENT_KEY && hasEnvConfig.INNGEST_SIGNING_KEY,
       usersWithActiveConsents: usersWithActiveConsents.length,
       accounts: {
         accounts: allAccounts,
@@ -96,11 +100,11 @@ export async function GET() {
       },
       environment: hasEnvConfig,
       endpoints: {
-        cronSync: "/api/cron/sync-transactions",
-        manualSync: "/api/cron/sync-transactions-manual",
+        inngest: "/api/inngest",
+        manualSync: "/api/cron/sync-open-finance-manual",
         statusCheck: "/api/test/sync-status",
       },
-      nextScheduledRun: "Daily at 2:00 AM UTC",
+      nextScheduledRun: "Daily at 04:00 BRT (07:00 UTC)",
     };
 
     return NextResponse.json(status);

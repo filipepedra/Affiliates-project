@@ -119,3 +119,8 @@ export interface ClassificationResult {
   confidence: number;
   reasons: string[];
 }
+
+export type CategorizationOutcome =
+  | { status: "ok"; result: ClassificationResult }
+  | { status: "no_result"; reason: string }
+  | { status: "error"; error: Error; reason: string };

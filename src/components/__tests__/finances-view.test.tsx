@@ -1,0 +1,404 @@
+import "@testing-library/jest-dom";
+import React from "react";
+import { render, fireEvent, screen } from "@testing-library/react";
+import {
+  FinancesView,
+  type FinancesViewHooks,
+  getSignedAmountFromTransaction,
+} from "@/components/finances/FinancesView";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+import type { CategoryTransaction } from "@/hooks/use-category-transactions";
+import type { UserSplitInfo } from "@/lib/api";
+
+const categoryTransactionListSpy = jest.fn();
+const monthlyAnalysisSpy = jest.fn();
+
+jest.mock("@/components/category-transaction-list", () => ({
+  CategoryTransactionList: (props: { transactions: CategoryTransaction[] }) => {
+    categoryTransactionListSpy(props);
+    return <div data-testid="category-transaction-list" />;
+  },
+}));
+
+jest.mock("@/components/category-list", () => ({
+  CategoryList: ({
+    categories,
+    onCategoryClick,
+  }: {
+    categories?: Array<{ name: string; value: number; percentage: number }>;
+    onCategoryClick?: (categoryName: string) => void;
+  }) => (
+    <div>
+      {categories?.map(category => (
+        <button
+          key={category.name}
+          type="button"
+          onClick={() => onCategoryClick?.(category.name)}
+        >
+          {category.name}
+        </button>
+      ))}
+    </div>
+  ),
+  getCategoryColors: () => ({ backgroundColor: "#fff", progressColor: "#000" }),
+  getCategoryIcon: () => () => null,
+}));
+
+jest.mock("@/components/monthly-analysis", () => ({
+  MonthlyAnalysis: (props: Record<string, unknown>) => {
+    monthlyAnalysisSpy(props);
+    return <div data-testid="monthly-analysis" />;
+  },
+}));
+
+jest.mock("@/components/ui/drawer", () => ({
+  Drawer: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  DrawerTrigger: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  DrawerContent: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  DrawerClose: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+}));
+
+jest.mock("@/components/empty-state", () => ({
+  EmptyState: ({ titleText }: { titleText: string }) => <div>{titleText}</div>,
+}));
+
+jest.mock("@/components/ui/skeleton", () => ({
+  Skeleton: () => <div data-testid="skeleton" />,
+}));
+
+jest.mock("@/components/credit-cards-overview", () => ({
+  CreditCardsOverview: () => <div data-testid="credit-cards-overview" />,
+}));
+
+jest.mock("@/components/recent-transactions-list", () => ({
+  RecentTransactionsList: () => <div data-testid="recent-transactions" />,
+}));
+
+jest.mock("@/components/bank-logo", () => ({
+  BankLogo: () => <div data-testid="bank-logo" />,
+}));
+
+jest.mock("@/hooks/use-current-user", () => ({
+  useCurrentUser: () => ({ user: { monthStartDay: 1 } }),
+}));
+
+jest.mock("@/hooks/use-initial-month", () => ({
+  useInitialMonth: () => [5, jest.fn()],
+}));
+
+const buildSplit = (overrides: Partial<UserSplitInfo> = {}): UserSplitInfo => ({
+  id: overrides.id ?? "split-1",
+  groupId: overrides.groupId ?? "group-1",
+  groupName: overrides.groupName ?? "Group",
+  groupIcon: overrides.groupIcon ?? null,
+  unifiedTransactionId: overrides.unifiedTransactionId ?? "txn-1",
+  transactionName: overrides.transactionName ?? "Split Transaction",
+  transactionDateTime: overrides.transactionDateTime ?? "2025-12-10T10:00:00Z",
+  transactionDate: overrides.transactionDate ?? "2025-12-10",
+  category: overrides.category === undefined ? "Food" : overrides.category,
+  creditDebitType: overrides.creditDebitType ?? "DEBITO",
+  totalAmountCents: overrides.totalAmountCents ?? 1234,
+  userShareAmountCents: overrides.userShareAmountCents ?? 617,
+  userShareBps: overrides.userShareBps ?? 5000,
+  paidByCurrentUser: overrides.paidByCurrentUser ?? false,
+  paidByUserId: overrides.paidByUserId ?? "user-1",
+  participants: overrides.participants ?? [],
+});
+
+const buildTransaction = (
+  overrides: Partial<CategoryTransaction> = {}
+): CategoryTransaction => ({
+  id: overrides.id ?? "txn-1",
+  transactionName: overrides.transactionName ?? "Original Transaction",
+  amount: overrides.amount ?? 12.34,
+  dateTime: overrides.dateTime ?? "2025-12-10T10:00:00Z",
+  transactionDateTime: overrides.transactionDateTime ?? "2025-12-10T10:00:00Z",
+  category: overrides.category ?? "Food",
+  creditDebitType: overrides.creditDebitType ?? "DEBITO",
+});
+
+describe("FinancesView split transaction merging", () => {
+  let splits: UserSplitInfo[] = [];
+  let rawExpenseCategoryTransactions: CategoryTransaction[] = [];
+  let rawSelectedExpenseCategories: Array<{
+    name: string;
+    value: number;
+    percentage: number;
+  }> = [];
+  let splitsIsLoading = false;
+  let splitsIsError = false;
+
+  const hooks: Partial<FinancesViewHooks> = {
+    useAccounts: () =>
+      ({
+        accounts: [],
+      }) as unknown as ReturnType<FinancesViewHooks["useAccounts"]>,
+    useCreditCards: () =>
+      ({
+        creditCards: [],
+        isLoadingCreditCards: false,
+      }) as unknown as ReturnType<FinancesViewHooks["useCreditCards"]>,
+    useAllTransactions: () =>
+      ({
+        allTransactions: [],
+      }) as unknown as ReturnType<FinancesViewHooks["useAllTransactions"]>,
+    useUnifiedTransactions: () =>
+      ({
+        data: {
+          monthlyTotals: [{ month: "2025-12-01", total: 100, label: "Dez" }],
+        },
+      }) as unknown as ReturnType<FinancesViewHooks["useUnifiedTransactions"]>,
+    useUnifiedTransactionsForMonth: (type: "expenses" | "income") =>
+      ({
+        data: type === "expenses" ? rawSelectedExpenseCategories : [],
+      }) as unknown as ReturnType<
+        FinancesViewHooks["useUnifiedTransactionsForMonth"]
+      >,
+    useCategoryTransactions: (type: "expenses" | "income") =>
+      ({
+        transactions: type === "expenses" ? rawExpenseCategoryTransactions : [],
+        monthlyAverage: 0,
+        monthTotal: 0,
+        monthlyData: [],
+      }) as unknown as ReturnType<FinancesViewHooks["useCategoryTransactions"]>,
+    useUserSplits: () =>
+      ({
+        splits,
+        splitsByTransactionId: Object.fromEntries(
+          splits.map(split => [split.unifiedTransactionId, split])
+        ),
+        isLoading: splitsIsLoading,
+        isError: splitsIsError,
+      }) as unknown as ReturnType<FinancesViewHooks["useUserSplits"]>,
+  };
+
+  beforeAll(() => {
+    jest.useFakeTimers({ legacyFakeTimers: false });
+    jest.setSystemTime(new Date("2025-12-15T12:00:00Z"));
+    window.scrollTo = jest.fn();
+  });
+
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
+  beforeEach(() => {
+    categoryTransactionListSpy.mockClear();
+    monthlyAnalysisSpy.mockClear();
+    splits = [];
+    rawExpenseCategoryTransactions = [];
+    rawSelectedExpenseCategories = [];
+    splitsIsLoading = false;
+    splitsIsError = false;
+  });
+
+  it("merges split transactions without duplicating unified ids", () => {
+    splits = [
+      buildSplit({
+        id: "split-1",
+        unifiedTransactionId: "txn-1",
+        transactionName: "Split One",
+      }),
+      buildSplit({
+        id: "split-2",
+        unifiedTransactionId: "txn-2",
+        transactionName: "Split Two",
+        transactionDateTime: "2025-12-11T10:00:00Z",
+        transactionDate: "2025-12-11",
+        totalAmountCents: 500,
+      }),
+    ];
+
+    rawExpenseCategoryTransactions = [
+      buildTransaction({
+        id: "txn-1",
+        transactionName: "Original Txn",
+      }),
+    ];
+
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Food"));
+
+    const lastCall =
+      categoryTransactionListSpy.mock.calls[
+        categoryTransactionListSpy.mock.calls.length - 1
+      ]?.[0];
+    expect(lastCall).toBeDefined();
+
+    const transactionIds = lastCall.transactions.map(
+      (transaction: CategoryTransaction) => transaction.id
+    );
+    expect(transactionIds).toEqual(expect.arrayContaining(["txn-1", "txn-2"]));
+    expect(new Set(transactionIds).size).toBe(2);
+  });
+
+  it("includes uncategorized splits when the category is selected", () => {
+    splits = [
+      buildSplit({
+        id: "split-uncat",
+        unifiedTransactionId: "txn-3",
+        transactionName: "Uncategorized Split",
+        category: "",
+      }),
+    ];
+
+    rawExpenseCategoryTransactions = [];
+    rawSelectedExpenseCategories = [];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText(UNCATEGORIZED_LABEL));
+
+    const lastCall =
+      categoryTransactionListSpy.mock.calls[
+        categoryTransactionListSpy.mock.calls.length - 1
+      ]?.[0];
+    expect(lastCall).toBeDefined();
+    expect(
+      lastCall.transactions.some(
+        (transaction: CategoryTransaction) =>
+          transaction.transactionName === "Uncategorized Split"
+      )
+    ).toBe(true);
+  });
+
+  it("shows regular expenses even when the user has no splits", () => {
+    rawExpenseCategoryTransactions = [
+      buildTransaction({
+        id: "txn-regular",
+        transactionName: "Regular Transaction",
+      }),
+    ];
+
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    expect(screen.getByText("Food")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhum gasto dividido")).not.toBeInTheDocument();
+  });
+
+  it("shows loading skeleton while combined splits are loading", () => {
+    splitsIsLoading = true;
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Food")).not.toBeInTheDocument();
+  });
+
+  it("does not merge splits paid by current user into category drilldown", () => {
+    splits = [
+      buildSplit({
+        id: "split-paid-by-me",
+        unifiedTransactionId: "txn-paid-by-me",
+        transactionName: "Should Not Appear",
+        paidByCurrentUser: true,
+      }),
+    ];
+
+    rawExpenseCategoryTransactions = [];
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+    fireEvent.click(screen.getByText("Food"));
+
+    const lastCall =
+      categoryTransactionListSpy.mock.calls[
+        categoryTransactionListSpy.mock.calls.length - 1
+      ]?.[0];
+    expect(lastCall).toBeDefined();
+    expect(lastCall.transactions).toHaveLength(0);
+  });
+
+  it("expense aggregates are unaffected by credit splits", () => {
+    splits = [
+      buildSplit({
+        id: "split-credit-only",
+        unifiedTransactionId: "txn-credit-only",
+        creditDebitType: "CREDITO",
+      }),
+    ];
+
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 100, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    const expenseCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as { type?: string; expenses?: { total: number }[] })
+      .find(call => call.type === undefined);
+
+    expect(expenseCall).toBeDefined();
+    expect(expenseCall?.expenses?.[0]?.total).toBe(100);
+  });
+});
+
+describe("getSignedAmountFromTransaction", () => {
+  it("treats credit as positive and debit as negative regardless of raw sign", () => {
+    expect(
+      getSignedAmountFromTransaction({
+        amount: -250,
+        creditDebitType: "CREDITO",
+      })
+    ).toBe(250);
+
+    expect(
+      getSignedAmountFromTransaction({
+        amount: 250,
+        creditDebitType: "CREDITO",
+      })
+    ).toBe(250);
+
+    expect(
+      getSignedAmountFromTransaction({
+        amount: -250,
+        creditDebitType: "DEBITO",
+      })
+    ).toBe(-250);
+
+    expect(
+      getSignedAmountFromTransaction({
+        amount: 250,
+        creditDebitType: "DEBITO",
+      })
+    ).toBe(-250);
+  });
+
+  it("returns zero when amount is null or type is unknown", () => {
+    expect(
+      getSignedAmountFromTransaction({
+        amount: null,
+        creditDebitType: "CREDITO",
+      })
+    ).toBe(0);
+
+    expect(
+      getSignedAmountFromTransaction({
+        amount: 100,
+        creditDebitType: "UNKNOWN",
+      })
+    ).toBe(0);
+  });
+});

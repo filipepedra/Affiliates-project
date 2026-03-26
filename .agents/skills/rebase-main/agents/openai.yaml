@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rebase Main"
+  short_description: "Rebase origin/main onto the current branch"
+  default_prompt: "Rebase origin/main onto the current branch onto main and ask before running push --force-with-lease."

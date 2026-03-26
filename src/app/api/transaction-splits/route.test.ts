@@ -4,10 +4,18 @@ import { GET, POST } from "./route";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
+import * as Sentry from "@sentry/nextjs";
+import { describeIfDb } from "@/test/db-test-helpers";
+import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
 }));
+jest.mock("@sentry/nextjs", () => ({
+  captureException: jest.fn(),
+}));
+
+jest.setTimeout(20000);
 
 type SeedContext = {
   userId: string;
@@ -17,6 +25,102 @@ type SeedContext = {
   participantUserId: string;
 };
 
+async function createTransactionWithSplit({
+  userId,
+  participantUserId,
+  groupId,
+  transactionName,
+  transactionDateTime,
+  amount = 50,
+  participantShareAmountsCents,
+  creditDebitType = "DEBITO",
+}: {
+  userId: string;
+  participantUserId: string;
+  groupId: string;
+  transactionName: string;
+  transactionDateTime: Date;
+  amount?: number;
+  participantShareAmountsCents?: [number, number];
+  creditDebitType?: "DEBITO" | "CREDITO" | null;
+}) {
+  const totalAmount = amount;
+  const shareAmounts = participantShareAmountsCents ?? [
+    Math.round((totalAmount * 100) / 2),
+    Math.round((totalAmount * 100) / 2),
+  ];
+  const transaction = await prisma.unifiedTransactions.create({
+    data: {
+      sourceType: "TEST",
+      transactionId: `tx-${Date.now()}-${Math.random()}`,
+      transactionName,
+      amount: totalAmount,
+      brazilianAmount: totalAmount,
+      currency: "BRL",
+      transactionDate: new Date(transactionDateTime),
+      transactionDateTime,
+      creditDebitType: creditDebitType ?? "DEBITO",
+      userId,
+      monthYear: "2025-12",
+      dayOfWeek: 1,
+      amountAbs: 50.0,
+      isInstallment: false,
+      isBillPayment: false,
+      isInvestment: false,
+    },
+  });
+
+  const split = await prisma.transactionSplit.create({
+    data: {
+      unifiedTransactionId: transaction.id,
+      groupId,
+      createdByUserId: userId,
+      participants: {
+        create: [
+          {
+            userId,
+            shareBps: 5000,
+            shareAmountCents: shareAmounts[0],
+          },
+          {
+            userId: participantUserId,
+            shareBps: 5000,
+            shareAmountCents: shareAmounts[1],
+          },
+        ],
+      },
+    },
+  });
+
+  return { transaction, split };
+}
+
+async function cleanupTransactionWithSplitItems(
+  items: Array<{
+    transaction: { id: string };
+    split: { id: string };
+  }>
+) {
+  const splitIds = items.map(item => item.split.id);
+  const transactionIds = items.map(item => item.transaction.id);
+
+  await prisma.transactionSplitParticipant.deleteMany({
+    where: {
+      transactionSplitId: { in: splitIds },
+    },
+  });
+  await prisma.transactionSplit.deleteMany({
+    where: {
+      id: { in: splitIds },
+    },
+  });
+  await prisma.unifiedTransactions.deleteMany({
+    where: {
+      id: { in: transactionIds },
+    },
+  });
+}
+
 const seedContext: SeedContext = {
   userId: "",
   clerkId: "",
@@ -25,7 +129,7 @@ const seedContext: SeedContext = {
   participantUserId: "",
 };
 
-describe("POST /api/transaction-splits", () => {
+describeIfDb("POST /api/transaction-splits", () => {
   beforeAll(async () => {
     seedContext.clerkId = `clerk_test_${Date.now()}`;
     const participantClerkId = `clerk_test_participant_${Date.now()}`;
@@ -52,7 +156,7 @@ describe("POST /api/transaction-splits", () => {
     seedContext.userId = user.id;
     seedContext.participantUserId = participant.id;
 
-    const group = await prisma.group.create({
+    const group = await prisma.splitGroup.create({
       data: {
         name: "Grupo Teste",
         icon: "GP",
@@ -113,16 +217,22 @@ describe("POST /api/transaction-splits", () => {
       },
     });
     await prisma.transactionSplit.deleteMany({
-      where: { unifiedTransactionId: seedContext.transactionId },
-    });
-    await prisma.groupMember.deleteMany({
       where: { groupId: seedContext.groupId },
     });
-    await prisma.group.deleteMany({
+    await prisma.splitGroupMember.deleteMany({
+      where: { groupId: seedContext.groupId },
+    });
+    await prisma.splitBalanceCheckpoint.deleteMany({
+      where: { groupId: seedContext.groupId },
+    });
+    await prisma.splitGroup.deleteMany({
       where: { id: seedContext.groupId },
     });
     await prisma.unifiedTransactions.deleteMany({
-      where: { id: seedContext.transactionId },
+      where: {
+        userId: { in: [seedContext.userId, seedContext.participantUserId] },
+        sourceType: "TEST",
+      },
     });
     await prisma.user.deleteMany({
       where: {
@@ -173,6 +283,227 @@ describe("POST /api/transaction-splits", () => {
       where: { id: payload.data.id },
       data: { voidedAt: new Date() },
     });
+  });
+
+  it("creates a checkpoint after POST when the open window reaches zero", async () => {
+    const txA = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-checkpoint-a-${Date.now()}`,
+        transactionName: "Checkpoint A",
+        amount: 100,
+        brazilianAmount: 100,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-20T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-20T10:00:00Z"),
+        creditDebitType: "DEBITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 1,
+        amountAbs: 100,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    const txB = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-checkpoint-b-${Date.now()}`,
+        transactionName: "Checkpoint B",
+        amount: 100,
+        brazilianAmount: 100,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-21T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-21T10:00:00Z"),
+        creditDebitType: "CREDITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 2,
+        amountAbs: 100,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    try {
+      const requestOne = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: txA.id,
+            groupId: seedContext.groupId,
+            participants: [
+              { userId: seedContext.userId, shareBps: 5000 },
+              { userId: seedContext.participantUserId, shareBps: 5000 },
+            ],
+          }),
+        }
+      );
+      const responseOne = await POST(requestOne);
+      if (!responseOne) throw new Error("No response from first POST");
+      expect(responseOne.status).toBe(201);
+
+      const requestTwo = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: txB.id,
+            groupId: seedContext.groupId,
+            participants: [
+              { userId: seedContext.userId, shareBps: 5000 },
+              { userId: seedContext.participantUserId, shareBps: 5000 },
+            ],
+          }),
+        }
+      );
+      const responseTwo = await POST(requestTwo);
+      if (!responseTwo) throw new Error("No response from second POST");
+      expect(responseTwo.status).toBe(201);
+
+      const checkpoints = await prisma.splitBalanceCheckpoint.findMany({
+        where: { groupId: seedContext.groupId },
+      });
+      expect(checkpoints).toHaveLength(1);
+    } finally {
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: {
+            groupId: seedContext.groupId,
+            unifiedTransactionId: { in: [txA.id, txB.id] },
+          },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: {
+          groupId: seedContext.groupId,
+          unifiedTransactionId: { in: [txA.id, txB.id] },
+        },
+      });
+      await prisma.splitBalanceCheckpoint.deleteMany({
+        where: { groupId: seedContext.groupId },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: { in: [txA.id, txB.id] } },
+      });
+    }
+  });
+
+  it("rolls back every newer checkpoint when creating a split from historical transaction", async () => {
+    const historicalTx = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-historical-split-${Date.now()}`,
+        transactionName: "Histórico split",
+        amount: 95,
+        brazilianAmount: 95,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-10T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-10T10:00:00Z"),
+        creditDebitType: "DEBITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 1,
+        amountAbs: 95,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    const remainingCheckpoint = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seedContext.groupId,
+        createdAt: new Date("2026-01-08T10:00:00Z"),
+      },
+    });
+    const removedCheckpointA = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seedContext.groupId,
+        createdAt: new Date("2026-01-12T10:00:00Z"),
+      },
+    });
+    const removedCheckpointB = await prisma.splitBalanceCheckpoint.create({
+      data: {
+        groupId: seedContext.groupId,
+        createdAt: new Date("2026-01-15T10:00:00Z"),
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: historicalTx.id,
+            groupId: seedContext.groupId,
+            participants: [
+              { userId: seedContext.userId, shareBps: 5000 },
+              { userId: seedContext.participantUserId, shareBps: 5000 },
+            ],
+          }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+
+      const checkpoints = await prisma.splitBalanceCheckpoint.findMany({
+        where: { groupId: seedContext.groupId },
+        orderBy: { createdAt: "asc" },
+      });
+      expect(checkpoints.map(item => item.id)).toEqual([
+        remainingCheckpoint.id,
+      ]);
+      expect(checkpoints.find(item => item.id === removedCheckpointA.id)).toBe(
+        undefined
+      );
+      expect(checkpoints.find(item => item.id === removedCheckpointB.id)).toBe(
+        undefined
+      );
+    } finally {
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: {
+            groupId: seedContext.groupId,
+            unifiedTransactionId: historicalTx.id,
+          },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: {
+          groupId: seedContext.groupId,
+          unifiedTransactionId: historicalTx.id,
+        },
+      });
+      await prisma.splitBalanceCheckpoint.deleteMany({
+        where: {
+          groupId: seedContext.groupId,
+          id: {
+            in: [
+              remainingCheckpoint.id,
+              removedCheckpointA.id,
+              removedCheckpointB.id,
+            ],
+          },
+        },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: historicalTx.id },
+      });
+    }
   });
 
   it("filters out voided splits in GET", async () => {
@@ -377,5 +708,677 @@ describe("POST /api/transaction-splits", () => {
     await prisma.unifiedTransactions.deleteMany({
       where: { id: { in: [tx1.id, tx2.id, tx3.id] } },
     });
+  });
+
+  it("returns minimal payload for view=ids", async () => {
+    const { transaction, split } = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Transaction IDs View",
+      transactionDateTime: new Date("2025-12-22T10:00:00Z"),
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=ids`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data).toHaveLength(1);
+    expect(payload.data[0]).toEqual(
+      expect.objectContaining({
+        id: split.id,
+        unifiedTransactionId: transaction.id,
+        unifiedTransaction: expect.objectContaining({
+          transactionDateTime: expect.anything(),
+        }),
+      })
+    );
+    expect(payload.data[0]).not.toHaveProperty("participants");
+    expect(payload.data[0]).not.toHaveProperty("group");
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: { transactionSplitId: split.id },
+    });
+    await prisma.transactionSplit.deleteMany({ where: { id: split.id } });
+    await prisma.unifiedTransactions.deleteMany({
+      where: { id: transaction.id },
+    });
+  });
+
+  it("scopes active/history/balances to the latest checkpoint and keeps ids unscoped", async () => {
+    const oldSplit = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Old split before checkpoint",
+      transactionDateTime: new Date("2025-12-18T10:00:00Z"),
+    });
+
+    const checkpoint = await prisma.splitBalanceCheckpoint.create({
+      data: { groupId: seedContext.groupId },
+    });
+
+    const newSplit = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "New split after checkpoint",
+      transactionDateTime: new Date("2025-12-22T10:00:00Z"),
+    });
+
+    try {
+      const activeRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=active`
+      );
+      const activeResponse = await GET(activeRequest);
+      if (!activeResponse) throw new Error("No response from active GET");
+      const activePayload = await activeResponse.json();
+
+      expect(activeResponse.status).toBe(200);
+      expect(activePayload.data).toHaveLength(1);
+      expect(activePayload.data[0].id).toBe(newSplit.split.id);
+
+      const historyRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=history`
+      );
+      const historyResponse = await GET(historyRequest);
+      if (!historyResponse) throw new Error("No response from history GET");
+      const historyPayload = await historyResponse.json();
+
+      expect(historyResponse.status).toBe(200);
+      expect(historyPayload.data).toHaveLength(1);
+      expect(historyPayload.data[0].id).toBe(oldSplit.split.id);
+
+      const checkpointRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=checkpoint`
+      );
+      const checkpointResponse = await GET(checkpointRequest);
+      if (!checkpointResponse) {
+        throw new Error("No response from checkpoint GET");
+      }
+      const checkpointPayload = await checkpointResponse.json();
+
+      expect(checkpointResponse.status).toBe(200);
+      expect(
+        new Date(checkpointPayload.data.latestCheckpointAt).toISOString()
+      ).toBe(checkpoint.createdAt.toISOString());
+      expect(checkpointPayload.data.historicalSplitCount).toBe(1);
+      expect(checkpointPayload.data.checkpoints).toEqual([
+        {
+          checkpointAt: checkpoint.createdAt.toISOString(),
+          previousCheckpointAt: null,
+        },
+      ]);
+
+      const balancesRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
+      );
+      const balancesResponse = await GET(balancesRequest);
+      if (!balancesResponse) throw new Error("No response from balances GET");
+      const balancesPayload = await balancesResponse.json();
+
+      expect(balancesResponse.status).toBe(200);
+      expect(balancesPayload.data.owedToYouTotalCents).toBe(2500);
+
+      const idsRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=ids`
+      );
+      const idsResponse = await GET(idsRequest);
+      if (!idsResponse) throw new Error("No response from ids GET");
+      const idsPayload = await idsResponse.json();
+
+      const ids = idsPayload.data.map(
+        (item: { unifiedTransactionId: string }) => item.unifiedTransactionId
+      );
+      expect(ids).toContain(oldSplit.transaction.id);
+      expect(ids).toContain(newSplit.transaction.id);
+    } finally {
+      await cleanupTransactionWithSplitItems([oldSplit, newSplit]);
+      await prisma.splitBalanceCheckpoint.deleteMany({
+        where: { groupId: seedContext.groupId },
+      });
+    }
+  });
+
+  it("returns segmented history when history range params are provided", async () => {
+    const splitBeforeOldest = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Split before oldest checkpoint",
+      transactionDateTime: new Date("2025-12-10T10:00:00Z"),
+    });
+
+    const olderCheckpoint = await prisma.splitBalanceCheckpoint.create({
+      data: { groupId: seedContext.groupId },
+    });
+
+    const splitBetween = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Split between checkpoints",
+      transactionDateTime: new Date("2025-12-15T10:00:00Z"),
+    });
+
+    const newestCheckpoint = await prisma.splitBalanceCheckpoint.create({
+      data: { groupId: seedContext.groupId },
+    });
+
+    const splitCurrent = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Split after newest checkpoint",
+      transactionDateTime: new Date("2025-12-20T10:00:00Z"),
+    });
+
+    try {
+      const checkpointRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=checkpoint`
+      );
+      const checkpointResponse = await GET(checkpointRequest);
+      if (!checkpointResponse) {
+        throw new Error("No response from checkpoint GET");
+      }
+      const checkpointPayload = await checkpointResponse.json();
+
+      expect(checkpointResponse.status).toBe(200);
+      expect(checkpointPayload.data.checkpoints).toEqual([
+        {
+          checkpointAt: newestCheckpoint.createdAt.toISOString(),
+          previousCheckpointAt: olderCheckpoint.createdAt.toISOString(),
+        },
+        {
+          checkpointAt: olderCheckpoint.createdAt.toISOString(),
+          previousCheckpointAt: null,
+        },
+      ]);
+
+      const middleHistoryRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=history&historyEndAt=${encodeURIComponent(
+          newestCheckpoint.createdAt.toISOString()
+        )}&historyStartAfter=${encodeURIComponent(olderCheckpoint.createdAt.toISOString())}`
+      );
+      const middleHistoryResponse = await GET(middleHistoryRequest);
+      if (!middleHistoryResponse) {
+        throw new Error("No response from segmented history GET");
+      }
+      const middleHistoryPayload = await middleHistoryResponse.json();
+
+      expect(middleHistoryResponse.status).toBe(200);
+      expect(middleHistoryPayload.data).toHaveLength(1);
+      expect(middleHistoryPayload.data[0].id).toBe(splitBetween.split.id);
+
+      const oldestHistoryRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=history&historyEndAt=${encodeURIComponent(
+          olderCheckpoint.createdAt.toISOString()
+        )}`
+      );
+      const oldestHistoryResponse = await GET(oldestHistoryRequest);
+      if (!oldestHistoryResponse) {
+        throw new Error("No response from oldest history GET");
+      }
+      const oldestHistoryPayload = await oldestHistoryResponse.json();
+
+      expect(oldestHistoryResponse.status).toBe(200);
+      expect(oldestHistoryPayload.data).toHaveLength(1);
+      expect(oldestHistoryPayload.data[0].id).toBe(splitBeforeOldest.split.id);
+
+      const currentRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}`
+      );
+      const currentResponse = await GET(currentRequest);
+      if (!currentResponse) throw new Error("No response from active GET");
+      const currentPayload = await currentResponse.json();
+
+      expect(currentResponse.status).toBe(200);
+      expect(currentPayload.data).toHaveLength(1);
+      expect(currentPayload.data[0].id).toBe(splitCurrent.split.id);
+    } finally {
+      await cleanupTransactionWithSplitItems([
+        splitBeforeOldest,
+        splitBetween,
+        splitCurrent,
+      ]);
+      await prisma.splitBalanceCheckpoint.deleteMany({
+        where: { groupId: seedContext.groupId },
+      });
+    }
+  });
+
+  it("returns 400 for invalid history range params", async () => {
+    const invalidRequest = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=history&historyEndAt=not-a-date`
+    );
+    const invalidResponse = await GET(invalidRequest);
+    if (!invalidResponse) throw new Error("No response from invalid GET");
+    const invalidPayload = await invalidResponse.json();
+
+    expect(invalidResponse.status).toBe(400);
+    expect(invalidPayload).toEqual({
+      success: false,
+      error: "Parâmetro de histórico inválido",
+    });
+  });
+
+  it("rejects view=full after the rename", async () => {
+    const response = await GET(
+      new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=full`
+      )
+    );
+    if (!response) throw new Error("No response from invalid GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: "Parâmetros inválidos",
+    });
+  });
+
+  it("filters by days window when provided", async () => {
+    const recentDate = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+    const oldDate = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+
+    const recent = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Recent transaction",
+      transactionDateTime: recentDate,
+    });
+    const old = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Old transaction",
+      transactionDateTime: oldDate,
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&days=30&view=ids`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data).toHaveLength(1);
+    expect(payload.data[0].unifiedTransactionId).toBe(recent.transaction.id);
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: {
+        transactionSplitId: { in: [recent.split.id, old.split.id] },
+      },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: { in: [recent.split.id, old.split.id] } },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: { id: { in: [recent.transaction.id, old.transaction.id] } },
+    });
+  });
+
+  it("paginates results with cursor", async () => {
+    const first = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Page 1",
+      transactionDateTime: new Date("2025-12-25T10:00:00Z"),
+    });
+    const second = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Page 2",
+      transactionDateTime: new Date("2025-12-24T10:00:00Z"),
+    });
+    const third = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Page 3",
+      transactionDateTime: new Date("2025-12-23T10:00:00Z"),
+    });
+
+    const requestPage1 = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&limit=2`
+    );
+    const responsePage1 = await GET(requestPage1);
+    if (!responsePage1) throw new Error("No response from GET");
+    const payloadPage1 = await responsePage1.json();
+
+    expect(responsePage1.status).toBe(200);
+    expect(payloadPage1.success).toBe(true);
+    expect(payloadPage1.data).toHaveLength(2);
+    expect(payloadPage1.pagination.hasMore).toBe(true);
+    expect(payloadPage1.pagination.nextCursor).toBeTruthy();
+
+    const requestPage2 = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&limit=2&cursor=${payloadPage1.pagination.nextCursor}`
+    );
+    const responsePage2 = await GET(requestPage2);
+    if (!responsePage2) throw new Error("No response from GET");
+    const payloadPage2 = await responsePage2.json();
+
+    expect(responsePage2.status).toBe(200);
+    expect(payloadPage2.success).toBe(true);
+    expect(payloadPage2.data).toHaveLength(1);
+    expect(payloadPage2.pagination.hasMore).toBe(false);
+
+    const returnedIds = [
+      ...payloadPage1.data.map(
+        (item: { unifiedTransactionId: string }) => item.unifiedTransactionId
+      ),
+      ...payloadPage2.data.map(
+        (item: { unifiedTransactionId: string }) => item.unifiedTransactionId
+      ),
+    ];
+    expect(returnedIds).toEqual([
+      first.transaction.id,
+      second.transaction.id,
+      third.transaction.id,
+    ]);
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: {
+        transactionSplitId: {
+          in: [first.split.id, second.split.id, third.split.id],
+        },
+      },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: { in: [first.split.id, second.split.id, third.split.id] } },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: {
+        id: {
+          in: [
+            first.transaction.id,
+            second.transaction.id,
+            third.transaction.id,
+          ],
+        },
+      },
+    });
+  });
+
+  it("returns monthly summary data for the chart route", async () => {
+    await prisma.user.update({
+      where: { id: seedContext.userId },
+      data: { monthStartDay: 1 },
+    });
+
+    const december = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "December split",
+      transactionDateTime: new Date("2025-12-12T10:00:00Z"),
+      amount: 120,
+      participantShareAmountsCents: [4000, 8000],
+    });
+    const february = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "February split",
+      transactionDateTime: new Date("2026-02-08T10:00:00Z"),
+      amount: 80,
+      participantShareAmountsCents: [3000, 5000],
+      creditDebitType: "CREDITO",
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=summary`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    const periods = getCustomMonthPeriods(6, 1);
+    const decemberIndex = periods.findIndex(period => period.key === "2025-12");
+    const februaryIndex = periods.findIndex(period => period.key === "2026-02");
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data.monthlyTotals).toHaveLength(6);
+    expect(payload.data.userShareMonthlyTotals).toHaveLength(6);
+    expect(payload.data.monthlyExpenseTotals).toHaveLength(6);
+    expect(payload.data.monthlyGainTotals).toHaveLength(6);
+    expect(payload.data.userShareMonthlyExpenseTotals).toHaveLength(6);
+    expect(payload.data.userShareMonthlyGainTotals).toHaveLength(6);
+    expect(decemberIndex).toBeGreaterThanOrEqual(0);
+    expect(februaryIndex).toBeGreaterThanOrEqual(0);
+    expect(payload.data.monthlyTotals[decemberIndex].total).toBe(120);
+    expect(payload.data.userShareMonthlyTotals[decemberIndex].total).toBe(40);
+    expect(payload.data.monthlyTotals[februaryIndex].total).toBe(80);
+    expect(payload.data.userShareMonthlyTotals[februaryIndex].total).toBe(30);
+    expect(payload.data.monthlyExpenseTotals[decemberIndex].total).toBe(120);
+    expect(payload.data.monthlyGainTotals[decemberIndex].total).toBe(0);
+    expect(payload.data.monthlyExpenseTotals[februaryIndex].total).toBe(0);
+    expect(payload.data.monthlyGainTotals[februaryIndex].total).toBe(80);
+    expect(
+      payload.data.userShareMonthlyExpenseTotals[decemberIndex].total
+    ).toBe(40);
+    expect(payload.data.userShareMonthlyGainTotals[decemberIndex].total).toBe(
+      0
+    );
+    expect(
+      payload.data.userShareMonthlyExpenseTotals[februaryIndex].total
+    ).toBe(0);
+    expect(payload.data.userShareMonthlyGainTotals[februaryIndex].total).toBe(
+      30
+    );
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: {
+        transactionSplitId: { in: [december.split.id, february.split.id] },
+      },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: { in: [december.split.id, february.split.id] } },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: {
+        id: { in: [december.transaction.id, february.transaction.id] },
+      },
+    });
+  });
+
+  it("returns 400 when balances view is requested without groupId", async () => {
+    const request = new NextRequest(
+      "http://localhost/api/transaction-splits?view=balances"
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({ success: false, error: "Grupo inválido" });
+  });
+
+  it("returns net balances for view=balances with mixed DEBITO/CREDITO", async () => {
+    const debit = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Balance debit transaction",
+      transactionDateTime: new Date("2026-01-10T10:00:00Z"),
+      amount: 100,
+      participantShareAmountsCents: [2000, 8000],
+      creditDebitType: "DEBITO",
+    });
+    const credit = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Balance credit transaction",
+      transactionDateTime: new Date("2026-01-11T10:00:00Z"),
+      amount: 60,
+      participantShareAmountsCents: [3000, 3000],
+      creditDebitType: "CREDITO",
+    });
+    const otherPayerDebit = await createTransactionWithSplit({
+      userId: seedContext.participantUserId,
+      participantUserId: seedContext.userId,
+      groupId: seedContext.groupId,
+      transactionName: "Balance reverse debit transaction",
+      transactionDateTime: new Date("2026-01-12T10:00:00Z"),
+      amount: 24,
+      participantShareAmountsCents: [1200, 1200],
+      creditDebitType: "DEBITO",
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data.youOweTotalCents).toBe(0);
+    expect(payload.data.owedToYouTotalCents).toBe(3800);
+    expect(payload.data.youOwe).toEqual([]);
+    expect(payload.data.owedToYou).toEqual([
+      expect.objectContaining({
+        userId: seedContext.participantUserId,
+        amountCents: 3800,
+      }),
+    ]);
+    expect(payload.data.owedToYou[0]).not.toHaveProperty("email");
+
+    await cleanupTransactionWithSplitItems([debit, credit, otherPayerDebit]);
+  });
+
+  it("excludes voided splits from balances view", async () => {
+    const active = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Active balance split",
+      transactionDateTime: new Date("2026-01-13T10:00:00Z"),
+      amount: 100,
+      participantShareAmountsCents: [5000, 5000],
+      creditDebitType: "DEBITO",
+    });
+    const voided = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Voided balance split",
+      transactionDateTime: new Date("2026-01-14T10:00:00Z"),
+      amount: 100,
+      participantShareAmountsCents: [3000, 7000],
+      creditDebitType: "DEBITO",
+    });
+
+    await prisma.transactionSplit.update({
+      where: { id: voided.split.id },
+      data: { voidedAt: new Date() },
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data.youOweTotalCents).toBe(0);
+    expect(payload.data.owedToYouTotalCents).toBe(5000);
+    expect(payload.data.owedToYou).toEqual([
+      expect.objectContaining({
+        userId: seedContext.participantUserId,
+        amountCents: 5000,
+      }),
+    ]);
+
+    await cleanupTransactionWithSplitItems([active, voided]);
+  });
+
+  it("returns 400 when summary view is requested without groupId", async () => {
+    const request = new NextRequest(
+      "http://localhost/api/transaction-splits?view=summary"
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({ success: false, error: "Grupo inválido" });
+  });
+
+  it("returns 500 and captures sentry exception when summary query fails", async () => {
+    const captureExceptionMock = jest.mocked(Sentry.captureException);
+    captureExceptionMock.mockClear();
+    const findManySpy = jest
+      .spyOn(prisma.transactionSplit, "findMany")
+      .mockRejectedValueOnce(new Error("summary db error"));
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=summary`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toEqual({
+      success: false,
+      error: "Erro ao buscar resumo dos gastos",
+    });
+    expect(captureExceptionMock).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: { action: "transaction_splits_summary" },
+        extra: { groupId: seedContext.groupId },
+      })
+    );
+
+    findManySpy.mockRestore();
+  });
+
+  it("returns 500 and captures sentry exception when balances query fails", async () => {
+    const captureExceptionMock = jest.mocked(Sentry.captureException);
+    captureExceptionMock.mockClear();
+    const findManySpy = jest
+      .spyOn(prisma.transactionSplit, "findMany")
+      .mockRejectedValueOnce(new Error("balances db error"));
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toEqual({
+      success: false,
+      error: "Erro ao buscar saldo de divisão",
+    });
+    expect(captureExceptionMock).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: { action: "transaction_splits_balances" },
+        extra: { groupId: seedContext.groupId },
+      })
+    );
+
+    findManySpy.mockRestore();
   });
 });

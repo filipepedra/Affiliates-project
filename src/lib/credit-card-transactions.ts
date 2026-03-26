@@ -141,7 +141,7 @@ export async function updateCreditCardTransactions({
           billId:
             creditCard.bills.find(bill => bill.billId === apiTransaction.billId)
               ?.billId || null,
-          // Always add billIdPlaceholder (even if not in database yet, so we can save transaction)
+          // Always persist billIdPlaceholder for reconciliation with Open Finance bill IDs
           billIdPlaceholder: apiTransaction.billId || null,
           creditDebitType:
             apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,

@@ -1,44 +1,19 @@
 import { isValid, parseISO } from "date-fns";
+import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import type { UserSplitInfo } from "./api";
+import type { UnifiedTransactionCreditDebitType } from "./unified-transactions";
 
 type MonthPeriod = { start: Date; end: Date; key: string };
 
-export type SplitViewMode = "mine" | "shared" | "mine-and-shared";
+export type SplitAggregationDataset = "expenses" | "income";
 
-export const SPLIT_VIEW_MODE_LABELS: Record<SplitViewMode, string> = {
-  mine: "Meus",
-  shared: "Divididos",
-  "mine-and-shared": "Ambos",
+const DATASET_CREDIT_DEBIT_TYPE: Record<
+  SplitAggregationDataset,
+  UnifiedTransactionCreditDebitType
+> = {
+  expenses: "DEBITO",
+  income: "CREDITO",
 };
-
-export const DEFAULT_SPLIT_VIEW_MODE: SplitViewMode = "mine";
-
-/**
- * Determines if a transaction should be shown based on the split view mode.
- *
- * Mode behaviors:
- * - "mine": Show only transactions without splits (user's own expenses)
- * - "shared": Show only transactions that have been split
- * - "mine-and-shared": Show all transactions (both split and non-split)
- */
-export function shouldShowTransaction(
-  hasSplit: boolean,
-  mode: SplitViewMode
-): boolean {
-  switch (mode) {
-    case "mine":
-      // Only show transactions without splits
-      return !hasSplit;
-    case "shared":
-      // Only show transactions with splits
-      return hasSplit;
-    case "mine-and-shared":
-      // Show all transactions
-      return true;
-    default:
-      return true;
-  }
-}
 
 export interface DisplayAmount {
   /** The primary amount to display (in cents) */
@@ -49,18 +24,9 @@ export interface DisplayAmount {
   hasSplit: boolean;
 }
 
-/**
- * Calculates the display amounts for a transaction based on the split view mode.
- *
- * Mode behaviors:
- * - "mine": Full amount (no split info shown)
- * - "shared": Full amount (total value of the split)
- * - "mine-and-shared": User's share as primary, total as secondary
- */
 export function getDisplayAmount(
   amountCents: number,
-  splitInfo: UserSplitInfo | undefined,
-  mode: SplitViewMode
+  splitInfo: UserSplitInfo | undefined
 ): DisplayAmount {
   if (!splitInfo) {
     return {
@@ -69,67 +35,22 @@ export function getDisplayAmount(
     };
   }
 
-  switch (mode) {
-    case "mine":
-      // Shouldn't happen (filtered out), but return full amount
-      return {
-        primary: amountCents,
-        hasSplit: true,
-      };
-    case "shared":
-      // Show total amount (full value of split expense)
-      return {
-        primary: splitInfo.totalAmountCents,
-        hasSplit: true,
-      };
-    case "mine-and-shared":
-      // Show user's share as primary, total as secondary
-      return {
-        primary: splitInfo.userShareAmountCents,
-        secondary: splitInfo.totalAmountCents,
-        hasSplit: true,
-      };
-    default:
-      return {
-        primary: amountCents,
-        hasSplit: !!splitInfo,
-      };
-  }
+  return {
+    primary: splitInfo.userShareAmountCents,
+    secondary: splitInfo.totalAmountCents,
+    hasSplit: true,
+  };
 }
 
-/**
- * Calculates the effective amount for aggregation purposes (totals, categories).
- *
- * Mode behaviors:
- * - "mine": Full amount for non-split transactions, 0 for split (filtered out)
- * - "shared": Full amount for split transactions, 0 for non-split (filtered out)
- * - "mine-and-shared": Full amount for non-split, user's share for split
- */
 export function getEffectiveAmountForAggregation(
   amountCents: number,
-  splitInfo: UserSplitInfo | undefined,
-  mode: SplitViewMode
+  splitInfo: UserSplitInfo | undefined
 ): number {
-  const hasSplit = !!splitInfo;
-
-  if (!shouldShowTransaction(hasSplit, mode)) {
-    return 0;
-  }
-
   if (!splitInfo) {
     return amountCents;
   }
 
-  switch (mode) {
-    case "shared":
-      // In shared mode, use full amount
-      return splitInfo.totalAmountCents;
-    case "mine-and-shared":
-      // In combined mode, use user's share
-      return splitInfo.userShareAmountCents;
-    default:
-      return amountCents;
-  }
+  return splitInfo.userShareAmountCents;
 }
 
 // ============================================================================
@@ -155,29 +76,73 @@ function getMonthKeyForDate(date: Date, periods?: MonthPeriod[]): string {
   return `${year}-${String(month).padStart(2, "0")}`;
 }
 
-function groupSplitsByMonth(
+type SplitGroupTotals = {
+  totalCents: number;
+  userShareCents: number;
+  paidByCurrentUserTotalCents: number;
+};
+
+function groupSplitsBy<K extends string>(
   splits: UserSplitInfo[],
-  periods?: MonthPeriod[]
-): Record<string, { totalCents: number; userShareCents: number }> {
-  const result: Record<string, { totalCents: number; userShareCents: number }> =
-    {};
+  getKey: (split: UserSplitInfo) => K | null
+): Record<K, SplitGroupTotals> {
+  const result = {} as Record<K, SplitGroupTotals>;
 
   for (const split of splits) {
-    // Extract month from transactionDate (format: "YYYY-MM-DD" or ISO string)
-    const date = getSplitDate(split);
-    if (!date) {
+    const key = getKey(split);
+    if (!key) {
       continue;
     }
-    const monthKey = getMonthKeyForDate(date, periods);
 
-    if (!result[monthKey]) {
-      result[monthKey] = { totalCents: 0, userShareCents: 0 };
+    if (!result[key]) {
+      result[key] = {
+        totalCents: 0,
+        userShareCents: 0,
+        paidByCurrentUserTotalCents: 0,
+      };
     }
-    result[monthKey].totalCents += split.totalAmountCents;
-    result[monthKey].userShareCents += split.userShareAmountCents;
+
+    result[key].totalCents += split.totalAmountCents;
+    result[key].userShareCents += split.userShareAmountCents;
+    if (split.paidByCurrentUser) {
+      result[key].paidByCurrentUserTotalCents += split.totalAmountCents;
+    }
   }
 
   return result;
+}
+
+function groupSplitsByMonth(
+  splits: UserSplitInfo[],
+  periods?: MonthPeriod[]
+): Record<string, SplitGroupTotals> {
+  return groupSplitsBy(splits, split => {
+    // Extract month from transactionDate (format: "YYYY-MM-DD" or ISO string)
+    const date = getSplitDate(split);
+    if (!date) {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(
+          "[groupSplitsByMonth] Split missing/invalid transaction date, excluding from monthly grouping",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+            transactionDate: split.transactionDate,
+            transactionDateTime: split.transactionDateTime,
+          }
+        );
+      }
+      return null;
+    }
+    return getMonthKeyForDate(date, periods);
+  });
+}
+
+function filterSplitsForDataset(
+  splits: UserSplitInfo[],
+  dataset: SplitAggregationDataset
+): UserSplitInfo[] {
+  const expectedType = DATASET_CREDIT_DEBIT_TYPE[dataset];
+  return splits.filter(split => split.creditDebitType === expectedType);
 }
 
 /**
@@ -186,78 +151,57 @@ function groupSplitsByMonth(
  */
 function groupSplitsByCategory(
   splits: UserSplitInfo[]
-): Record<string, { totalCents: number; userShareCents: number }> {
-  const result: Record<string, { totalCents: number; userShareCents: number }> =
-    {};
-
-  for (const split of splits) {
-    const category = split.category || "Outros";
-
-    if (!result[category]) {
-      result[category] = { totalCents: 0, userShareCents: 0 };
-    }
-    result[category].totalCents += split.totalAmountCents;
-    result[category].userShareCents += split.userShareAmountCents;
-  }
-
-  return result;
+): Record<string, SplitGroupTotals> {
+  return groupSplitsBy(
+    splits,
+    split => (split.category || UNCATEGORIZED_LABEL) as string
+  );
 }
 
 /**
- * Adjusts pre-aggregated monthly totals based on split mode.
+ * Adjusts pre-aggregated monthly totals based on split shares.
  * This function works without needing individual transactions.
  *
  * Logic:
- * - "mine": Subtract all split totals (splits are hidden in this mode)
- * - "shared": Return ONLY the split totals (regular expenses hidden)
- * - "mine-and-shared": Subtract split totals, add back user's share
+ * - Subtract splits paid by the current user, add back user's share
  */
-export function adjustMonthlyTotalsForSplitMode(
+export function adjustMonthlyTotalsForSplits(
   monthlyTotals: Array<{ date: string; total: number; label: string }>,
   splits: UserSplitInfo[],
-  mode: SplitViewMode,
+  dataset: SplitAggregationDataset,
   periods?: MonthPeriod[]
 ): Array<{ date: string; total: number; label: string }> {
-  if (splits.length === 0) {
-    // No splits - in "mine" mode, return as-is; in "shared" mode, return zeros
-    if (mode === "shared") {
-      return monthlyTotals.map(m => ({ ...m, total: 0 }));
-    }
+  const datasetSplits = filterSplitsForDataset(splits, dataset);
+
+  if (datasetSplits.length === 0) {
     return monthlyTotals;
   }
 
-  const splitsByMonth = groupSplitsByMonth(splits, periods);
+  const effectivePeriods =
+    periods && periods.length === monthlyTotals.length ? periods : undefined;
+
+  if (periods && periods.length !== monthlyTotals.length) {
+    console.warn(
+      "[adjustMonthlyTotalsForSplits] Period/total length mismatch",
+      { periods: periods.length, totals: monthlyTotals.length }
+    );
+  }
+
+  const splitsByMonth = groupSplitsByMonth(datasetSplits, effectivePeriods);
 
   return monthlyTotals.map((monthData, index) => {
-    const periodKey = periods?.[index]?.key;
+    const periodKey = effectivePeriods?.[index]?.key;
     const monthKey = periodKey ?? getMonthKeyForDate(new Date(monthData.date));
     const splitData = splitsByMonth[monthKey] || {
       totalCents: 0,
       userShareCents: 0,
+      paidByCurrentUserTotalCents: 0,
     };
 
-    let newTotal: number;
-
-    switch (mode) {
-      case "mine":
-        // Subtract all split amounts (they should be hidden)
-        newTotal = monthData.total - splitData.totalCents / 100;
-        break;
-      case "shared":
-        // Only show split totals (ignore zero-share splits)
-        newTotal =
-          splitData.userShareCents > 0 ? splitData.totalCents / 100 : 0;
-        break;
-      case "mine-and-shared":
-        // Subtract full split amounts, add back user's share
-        newTotal =
-          monthData.total -
-          splitData.totalCents / 100 +
-          splitData.userShareCents / 100;
-        break;
-      default:
-        newTotal = monthData.total;
-    }
+    const newTotal =
+      monthData.total -
+      splitData.paidByCurrentUserTotalCents / 100 +
+      splitData.userShareCents / 100;
 
     return {
       ...monthData,
@@ -267,28 +211,24 @@ export function adjustMonthlyTotalsForSplitMode(
 }
 
 /**
- * Adjusts pre-aggregated category totals based on split mode.
+ * Adjusts pre-aggregated category totals based on split shares.
  * This function works without needing individual transactions.
  *
  * Logic:
- * - "mine": Subtract split totals from each category
- * - "shared": Return ONLY the split totals per category
- * - "mine-and-shared": Subtract split totals, add back user's share
+ * - Subtract splits paid by the current user, add back user's share
  */
-export function adjustCategoryTotalsForSplitMode(
+export function adjustCategoryTotalsForSplits(
   categories: Array<{ name: string; value: number; percentage: number }>,
   splits: UserSplitInfo[],
-  mode: SplitViewMode
+  dataset: SplitAggregationDataset
 ): Array<{ name: string; value: number; percentage: number }> {
-  if (splits.length === 0) {
-    // No splits - in "mine" mode, return as-is; in "shared" mode, return empty
-    if (mode === "shared") {
-      return [];
-    }
+  const datasetSplits = filterSplitsForDataset(splits, dataset);
+
+  if (datasetSplits.length === 0) {
     return categories;
   }
 
-  const splitsByCategory = groupSplitsByCategory(splits);
+  const splitsByCategory = groupSplitsByCategory(datasetSplits);
 
   let grandTotal = 0;
 
@@ -297,30 +237,13 @@ export function adjustCategoryTotalsForSplitMode(
     const splitData = splitsByCategory[category.name] || {
       totalCents: 0,
       userShareCents: 0,
+      paidByCurrentUserTotalCents: 0,
     };
 
-    let newValue: number;
-
-    switch (mode) {
-      case "mine":
-        // Subtract split amounts from this category
-        newValue = category.value - splitData.totalCents / 100;
-        break;
-      case "shared":
-        // Only show split totals for this category (ignore zero-share splits)
-        newValue =
-          splitData.userShareCents > 0 ? splitData.totalCents / 100 : 0;
-        break;
-      case "mine-and-shared":
-        // Subtract full split amounts, add back user's share
-        newValue =
-          category.value -
-          splitData.totalCents / 100 +
-          splitData.userShareCents / 100;
-        break;
-      default:
-        newValue = category.value;
-    }
+    let newValue =
+      category.value -
+      splitData.paidByCurrentUserTotalCents / 100 +
+      splitData.userShareCents / 100;
 
     newValue = Math.max(0, newValue);
     grandTotal += newValue;
@@ -331,22 +254,20 @@ export function adjustCategoryTotalsForSplitMode(
     };
   });
 
-  // For "shared" mode, we might have categories that only exist in splits
+  // Some categories may exist only in split data.
   // Add them if they're not already in the list
-  if (mode === "shared") {
-    for (const [categoryName, splitData] of Object.entries(splitsByCategory)) {
-      const existingCategory = adjustedCategories.find(
-        c => c.name === categoryName
-      );
-      if (!existingCategory) {
-        const value = splitData.totalCents / 100;
-        grandTotal += value;
-        adjustedCategories.push({
-          name: categoryName,
-          value,
-          percentage: 0, // Will be recalculated
-        });
-      }
+  for (const [categoryName, splitData] of Object.entries(splitsByCategory)) {
+    const existingCategory = adjustedCategories.find(
+      c => c.name === categoryName
+    );
+    if (!existingCategory) {
+      const value = splitData.userShareCents / 100;
+      grandTotal += value;
+      adjustedCategories.push({
+        name: categoryName,
+        value,
+        percentage: 0, // Will be recalculated
+      });
     }
   }
 
@@ -362,6 +283,34 @@ export function adjustCategoryTotalsForSplitMode(
 }
 
 /**
+ * Adjusts monthly totals for a specific category based on split shares.
+ * This function works with pre-aggregated category data and split info only.
+ */
+export function adjustCategoryMonthlyTotalsForSplits(
+  baseMonthlyTotals: Array<{ date: string; total: number; label: string }>,
+  splits: UserSplitInfo[],
+  dataset: SplitAggregationDataset,
+  categoryName: string | null,
+  periods?: MonthPeriod[]
+): Array<{ date: string; total: number; label: string }> {
+  if (categoryName === null) {
+    return baseMonthlyTotals;
+  }
+
+  const normalizedCategoryName = categoryName;
+  const splitsForCategory = splits.filter(
+    split => (split.category || UNCATEGORIZED_LABEL) === normalizedCategoryName
+  );
+
+  return adjustMonthlyTotalsForSplits(
+    baseMonthlyTotals,
+    splitsForCategory,
+    dataset,
+    periods
+  );
+}
+
+/**
  * Filters splits to only include those within a specific month period.
  */
 export function filterSplitsForMonth(
@@ -372,6 +321,17 @@ export function filterSplitsForMonth(
   return splits.filter(split => {
     const splitDate = getSplitDate(split);
     if (!splitDate) {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(
+          "[filterSplitsForMonth] Split missing/invalid transaction date, excluding from month filter",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+            transactionDate: split.transactionDate,
+            transactionDateTime: split.transactionDateTime,
+          }
+        );
+      }
       return false;
     }
     return splitDate >= periodStart && splitDate <= periodEnd;

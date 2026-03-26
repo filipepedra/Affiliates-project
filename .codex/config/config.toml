@@ -1,42 +1,55 @@
-model = "gpt-5.2"
+model = "gpt-5.4"
 model_reasoning_effort = "medium"
+personality = "friendly"
+web_search = "live"
 
-# Install terminal-notifier (`brew install terminal-notifier`) and enable it in macOS Notification settings.
-# If Do Not Disturb is enabled, add terminal-notifier to the allowed apps list.
-notify = ["bash", "-lc", "terminal-notifier -title 'Codex' -message 'Task finished' -sound Glass"]
+# IMPORTANT: replace `<YOUR_PATH>` with your machine's local path
 
-# IMPORTANT: set this to the folder that contains your main repo
-[projects."/Users/<YOUR_USER>/<YOUR_REPO_PATH>/open-bank-v0"]
+[projects."/<YOUR_PATH>/teller"]
 trust_level = "trusted"
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
 
-# IMPORTANT: set this to your local Codex config directory
-[projects."/Users/<YOUR_USER>/.codex"]
+[projects."/<YOUR_PATH>/worktrees"]
 trust_level = "trusted"
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
 
-# IMPORTANT: set writable_roots to your local absolute repo path (no ~ or $HOME expansion)
-[sandbox_workspace_write]
-network_access = true
-writable_roots = ["/Users/<YOUR_USER>/<YOUR_REPO_PATH>/open-bank-v0/.git"]
+[projects."/<YOUR_PATH>/.codex"]
+trust_level = "trusted"
 
 [features]
-web_search_request = true
-rmcp_client = true
-ghost_commit = true
-skills = true
-tui2 = false
 unified_exec = true
 shell_snapshot = true
+steer = true
+collaboration_modes = true
+apps = true
+request_rule = true
+multi_agent = true
+prevent_idle_sleep = true
+rmcp_client = true
+memories = true
+js_repl = true
+default_mode_request_user_input = true
 
-# IMPORTANT: insert your API key
 [mcp_servers.context7]
 command = "npx"
-args = ["-y", "@upstash/context7-mcp", "--api-key", "<YOUR_API_KEY>"]
+args = ["-y", "@upstash/context7-mcp", "--api-key", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
 enabled = false
 startup_timeout_sec = 20.0
 
 [mcp_servers.chrome-devtools]
 command = "npx"
 args = ["chrome-devtools-mcp@latest"]
+enabled = false
+
+[mcp_servers.mermaid]
+command = "claude-mermaid"
+enabled = false
+
+[mcp_servers.neon]
+command = "npx"
+args = ["-y", "mcp-remote", "https://mcp.neon.tech/mcp"]
 enabled = false
 
 [mcp_servers.figma]
@@ -49,15 +62,6 @@ X-Figma-Region = "us-east-1"
 [mcp_servers.github]
 url = "https://api.githubcopilot.com/mcp/"
 bearer_token_env_var = "GITHUB_TOKEN"
-enabled = false
-
-[mcp_servers.mermaid]
-command = "claude-mermaid"
-enabled = false
-
-[mcp_servers.neon]
-command = "npx"
-args = ["-y", "mcp-remote", "https://mcp.neon.tech/mcp"]
 enabled = false
 
 [mcp_servers.playwright]
@@ -74,12 +78,62 @@ command = "npx"
 args = ["mcp-remote", "https://mcp.vercel.com"]
 enabled = false
 
-[mcp_servers.browsermcp]
-command = "npx"
-args = ["@browsermcp/mcp@latest"]
-enabled = false
-
 [mcp_servers.shadcn]
 command = "npx"
 args = ["shadcn@latest", "mcp"]
 enabled = false
+
+[mcp_servers.playwriter]
+command = "npx"
+args = ["-y", "playwriter@latest"]
+enabled = false
+startup_timeout_sec = 20.0
+
+[mcp_servers.inspector-gateway]
+url = "http://127.0.0.1:7778/mcp"
+enabled = false
+
+[mcp_servers.paper]
+url = "http://127.0.0.1:29979/mcp"
+enabled = false
+
+[mcp_servers.stitch]
+url = "https://stitch.googleapis.com/mcp"
+enabled = false
+
+[mcp_servers.stitch.http_headers]
+X-Goog-Api-Key = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+
+[mcp_servers.figma-console]
+command = "npx"
+args = ["-y", "figma-console-mcp@latest"]
+enabled = false
+startup_timeout_sec = 30.0
+
+[mcp_servers.pencil]
+command = "/Applications/Pencil.app/Contents/Resources/app.asar.unpacked/out/mcp-server-darwin-arm64"
+args = ["--app", "desktop"]
+enabled = false
+
+[mcp_servers.openaiDeveloperDocs]
+url = "https://developers.openai.com/mcp"
+
+[apps.connector_37316be7febe4224b3d31465bae4dbd7]
+enabled = false
+disabled_reason = "user"
+
+[apps.connector_76869538009648d5b282a4bb21c3d157]
+enabled = false
+disabled_reason = "user"
+
+[apps.connector_2128aebfecb84f64a069897515042a44]
+enabled = false
+disabled_reason = "user"
+
+[tui]
+status_line = ["git-branch", "model-with-reasoning", "context-remaining"]
+notifications = true
+notification_method = "osc9"
+  
+[notice]
+hide_full_access_warning = true

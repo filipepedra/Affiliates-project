@@ -78,9 +78,9 @@ export function assertEligibleUnifiedTransaction(tx: {
   isBillPayment: boolean;
   isInvestment: boolean;
 }): void {
-  if (tx.creditDebitType !== "DEBITO") {
+  if (tx.creditDebitType !== "DEBITO" && tx.creditDebitType !== "CREDITO") {
     throw new TransactionSplitEligibilityError(
-      "Somente transações de débito podem ser divididas"
+      "Somente transações de débito ou crédito podem ser divididas"
     );
   }
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Security Check"
+  short_description: "Perform a security audit on the current codebase."
+  default_prompt: "Use this skill to review the current codebase for the most relevant security risks and report prioritized findings."
