@@ -2,7 +2,7 @@
 
 ## Scope
 
-This document covers the baseline Expo shell in `mobile/` for issue `#511`.
+This document covers the baseline Expo shell in `apps/mobile/` for issue `#511`.
 It intentionally excludes full Clerk native authentication, which is planned for `#517`.
 
 ## Runtime profile and URL policy
@@ -17,7 +17,7 @@ It intentionally excludes full Clerk native authentication, which is planned for
 
 ## EAS profiles
 
-`mobile/eas.json` defines:
+`apps/mobile/eas.json` defines:
 
 - `development` -> `EXPO_PUBLIC_EAS_BUILD_PROFILE=development`
 - `preview` -> `EXPO_PUBLIC_EAS_BUILD_PROFILE=preview`
@@ -25,7 +25,7 @@ It intentionally excludes full Clerk native authentication, which is planned for
 
 ## WebView runtime behavior
 
-`mobile/src/screens/WebAppContainer.tsx` provides:
+`apps/mobile/src/webview/web-app-container.tsx` provides:
 
 - loading state while initial navigation is in progress
 - recoverable error state with retry button
@@ -34,16 +34,16 @@ It intentionally excludes full Clerk native authentication, which is planned for
 
 ## Bridge contract baseline
 
-Typed contracts live in `mobile/src/lib/bridge-contract.ts`:
+Typed contracts live in `apps/mobile/src/bridge/contracts.ts`:
 
 - Web -> native: `web.auth_state`, `web.logout_intent`
-- Native -> web: `native.lifecycle`, `native.session_hint`
-- All events include protocol version `1`
+- Native -> web: `native.app_lifecycle`, `native.session_hint`
+- All events include protocol version `"1.0"`
 
 `parseBridgeEventFromWeb` validates incoming payloads and drops unknown/invalid messages safely.
 
 ## Observability
 
-- Internal logs are centralized in `mobile/src/lib/runtime-logger.ts`.
-- Wrapper bootstrap, WebView load failures, and unrecoverable retry exhaustion call `captureMobileException` (`mobile/src/lib/observability.ts`).
+- Internal logs are centralized in `apps/mobile/src/observability/internal-logger.ts`.
+- Wrapper bootstrap, WebView load failures, and unrecoverable retry exhaustion call `captureWrapperError` (`apps/mobile/src/observability/sentry.ts`).
 - Sentry initialization uses `EXPO_PUBLIC_SENTRY_DSN` and disables `sendDefaultPii`.

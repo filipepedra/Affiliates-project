@@ -15,15 +15,18 @@ import {
   type RuntimeConfigFailure,
 } from "./src/config/runtime-policy";
 import {
+  BRIDGE_PROTOCOL_VERSION,
   type BridgeEventFromNative,
   type BridgeEventFromWeb,
 } from "./src/bridge/contracts";
+import { MOBILE_COPY } from "./src/ui/copy";
 import {
   WebAppContainer,
   type WebAppContainerHandle,
 } from "./src/webview/web-app-container";
 import { captureWrapperError } from "./src/observability/sentry";
 import { logInternal } from "./src/observability/internal-logger";
+import { colors, spacing, typography } from "./src/theme";
 
 function BootFailureScreen({
   failure,
@@ -35,10 +38,12 @@ function BootFailureScreen({
   return (
     <SafeAreaView style={styles.fullscreen}>
       <View style={styles.centered}>
-        <Text style={styles.title}>Nao foi possivel iniciar o app</Text>
+        <Text style={styles.title}>{MOBILE_COPY.errors.bootstrapTitle}</Text>
         <Text style={styles.message}>{failure.userMessage}</Text>
         <Pressable onPress={onRetry} style={styles.retryButton}>
-          <Text style={styles.retryButtonText}>Tentar novamente</Text>
+          <Text style={styles.retryButtonText}>
+            {MOBILE_COPY.actions.retry}
+          </Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -47,7 +52,10 @@ function BootFailureScreen({
 
 export default function App() {
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
-  const runtimeConfig = useMemo(() => createRuntimeConfig(), [bootstrapAttempt]);
+  const runtimeConfig = useMemo(
+    () => createRuntimeConfig(),
+    [bootstrapAttempt]
+  );
   const webAppRef = useRef<WebAppContainerHandle | null>(null);
 
   const sendNativeEvent = useCallback((event: BridgeEventFromNative) => {
@@ -105,7 +113,7 @@ export default function App() {
             : "background";
 
       sendNativeEvent({
-        version: "1.0",
+        version: BRIDGE_PROTOCOL_VERSION,
         type: "native.app_lifecycle",
         payload: {
           state: lifecycleState,
@@ -131,7 +139,7 @@ export default function App() {
       switch (event.type) {
         case "web.ready":
           sendNativeEvent({
-            version: "1.0",
+            version: BRIDGE_PROTOCOL_VERSION,
             type: "native.session_hint",
             payload: {
               hasNativeSession: false,
@@ -154,7 +162,7 @@ export default function App() {
   );
 
   const handleRetryBootstrap = useCallback(() => {
-    setBootstrapAttempt((prev) => prev + 1);
+    setBootstrapAttempt(prev => prev + 1);
   }, []);
 
   if (!runtimeConfig.ok) {
@@ -177,7 +185,7 @@ export default function App() {
           ref={webAppRef}
           webAppUrl={runtimeConfig.webAppUrl}
           onWebEvent={handleWebEvent}
-          onUnrecoverableError={(error) => {
+          onUnrecoverableError={error => {
             captureWrapperError(error, {
               stage: "webview",
               reason: "unrecoverable_error_state",
@@ -194,46 +202,44 @@ export default function App() {
 const styles = StyleSheet.create({
   fullscreen: {
     flex: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.background,
   },
   centered: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
-    gap: 12,
+    paddingHorizontal: spacing.xl,
+    gap: spacing.md,
   },
   title: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: "#0f172a",
+    ...typography.title,
+    color: colors.textPrimary,
     textAlign: "center",
   },
   message: {
-    fontSize: 15,
-    color: "#475569",
+    ...typography.body,
+    color: colors.textSecondary,
     textAlign: "center",
   },
   retryButton: {
-    marginTop: 8,
+    marginTop: spacing.xs,
     borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    backgroundColor: "#1d4ed8",
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.primary,
   },
   retryButtonText: {
-    color: "#ffffff",
-    fontSize: 14,
-    fontWeight: "600",
+    color: colors.onPrimary,
+    ...typography.button,
   },
   loading: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
+    gap: spacing.sm,
   },
   loadingText: {
-    color: "#475569",
-    fontSize: 14,
+    color: colors.textSecondary,
+    ...typography.caption,
   },
 });

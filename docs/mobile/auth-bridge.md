@@ -6,8 +6,8 @@ Definir um contrato estavel de mensagens entre WebView e camada nativa para perm
 
 ## Contrato atual
 
-- Local: `mobile/src/lib/bridge-contract.ts`
-- Versao: `1`
+- Local: `apps/mobile/src/bridge/contracts.ts`
+- Versao: `"1.0"`
 
 ### Web -> Native
 
@@ -18,7 +18,7 @@ Definir um contrato estavel de mensagens entre WebView e camada nativa para perm
 
 ### Native -> Web
 
-- `native.lifecycle`
+- `native.app_lifecycle`
   - `state: "active" | "inactive" | "background"`
 - `native.session_hint`
   - `hasNativeSession: boolean`

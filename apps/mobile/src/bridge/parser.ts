@@ -1,4 +1,8 @@
-import type { BridgeEventFromNative, BridgeEventFromWeb } from "./contracts";
+import {
+  BRIDGE_PROTOCOL_VERSION,
+  type BridgeEventFromNative,
+  type BridgeEventFromWeb,
+} from "./contracts";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -6,8 +10,10 @@ function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === "object" && value !== null;
 }
 
-function isBridgeVersion(value: unknown): value is "1.0" {
-  return value === "1.0";
+function isBridgeVersion(
+  value: unknown
+): value is typeof BRIDGE_PROTOCOL_VERSION {
+  return value === BRIDGE_PROTOCOL_VERSION;
 }
 
 function parseJson(raw: unknown): unknown | null {
@@ -33,11 +39,13 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
 
   if (record.type === "web.ready") {
     return {
-      version: "1.0",
+      version: BRIDGE_PROTOCOL_VERSION,
       type: "web.ready",
       payload: {
         page:
-          typeof record.payload.page === "string" ? record.payload.page : undefined,
+          typeof record.payload.page === "string"
+            ? record.payload.page
+            : undefined,
       },
     };
   }
@@ -48,7 +56,7 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
     }
 
     return {
-      version: "1.0",
+      version: BRIDGE_PROTOCOL_VERSION,
       type: "web.auth_state",
       payload: {
         isAuthenticated: record.payload.isAuthenticated,
@@ -58,7 +66,7 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
 
   if (record.type === "web.logout_intent") {
     return {
-      version: "1.0",
+      version: BRIDGE_PROTOCOL_VERSION,
       type: "web.logout_intent",
       payload: {
         reason:
@@ -87,7 +95,7 @@ function parseNativeEvent(record: UnknownRecord): BridgeEventFromNative | null {
     }
 
     return {
-      version: "1.0",
+      version: BRIDGE_PROTOCOL_VERSION,
       type: "native.session_hint",
       payload: {
         hasNativeSession: record.payload.hasNativeSession,
@@ -107,7 +115,7 @@ function parseNativeEvent(record: UnknownRecord): BridgeEventFromNative | null {
     }
 
     return {
-      version: "1.0",
+      version: BRIDGE_PROTOCOL_VERSION,
       type: "native.app_lifecycle",
       payload: {
         state,
@@ -119,7 +127,9 @@ function parseNativeEvent(record: UnknownRecord): BridgeEventFromNative | null {
   return null;
 }
 
-export function parseBridgeEventFromWeb(raw: unknown): BridgeEventFromWeb | null {
+export function parseBridgeEventFromWeb(
+  raw: unknown
+): BridgeEventFromWeb | null {
   const parsed = parseJson(raw);
   if (!isRecord(parsed)) {
     return null;

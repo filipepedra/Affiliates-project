@@ -1,3 +1,5 @@
+import { MOBILE_COPY } from "../ui/copy";
+
 export type AppProfile = "development" | "preview" | "production";
 
 export type RuntimeConfigSuccess = {
@@ -47,7 +49,10 @@ export function isReleaseBuild(profile: AppProfile): boolean {
   return profile !== "development";
 }
 
-export function isLocalhostAllowed(profile: AppProfile, isDev: boolean): boolean {
+export function isLocalhostAllowed(
+  profile: AppProfile,
+  isDev: boolean
+): boolean {
   if (!isReleaseBuild(profile)) {
     return true;
   }
@@ -63,7 +68,9 @@ export function isLocalhostUrl(url: string): boolean {
       return true;
     }
 
-    return parsed.hostname === "127.0.0.1" || parsed.hostname.endsWith(".local");
+    return (
+      parsed.hostname === "127.0.0.1" || parsed.hostname.endsWith(".local")
+    );
   } catch {
     return false;
   }
@@ -105,7 +112,7 @@ export function createRuntimeConfig(): RuntimeConfig {
       ok: false,
       profile,
       reason: "missing_webapp_url",
-      userMessage: "A configuracao do app esta incompleta.",
+      userMessage: MOBILE_COPY.errors.runtimeMissingConfig,
       logMessage: "Missing web app URL for selected profile.",
       sanitizedHost: "missing",
     };
@@ -115,12 +122,15 @@ export function createRuntimeConfig(): RuntimeConfig {
     const parsed = new URL(webAppUrl);
     const localhostAllowed = isLocalhostAllowed(profile, __DEV__);
 
-    if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.host) {
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !parsed.host
+    ) {
       return {
         ok: false,
         profile,
         reason: "invalid_webapp_url",
-        userMessage: "A configuracao do app esta invalida.",
+        userMessage: MOBILE_COPY.errors.runtimeInvalidConfig,
         logMessage: `Invalid web app URL protocol/host for profile ${profile}.`,
         sanitizedHost: "invalid-url",
       };
@@ -131,8 +141,7 @@ export function createRuntimeConfig(): RuntimeConfig {
         ok: false,
         profile,
         reason: "localhost_not_allowed",
-        userMessage:
-          "Esta versao do app nao permite URL local. Use um dominio valido.",
+        userMessage: MOBILE_COPY.errors.runtimeLocalhostBlocked,
         logMessage: `Localhost URL blocked for profile ${profile}.`,
         sanitizedHost: sanitizeHost(webAppUrl),
       };
@@ -151,7 +160,7 @@ export function createRuntimeConfig(): RuntimeConfig {
       ok: false,
       profile,
       reason: "invalid_webapp_url",
-      userMessage: "A configuracao do app esta invalida.",
+      userMessage: MOBILE_COPY.errors.runtimeInvalidConfig,
       logMessage: `Failed to parse web app URL for profile ${profile}.`,
       sanitizedHost: "invalid-url",
     };
