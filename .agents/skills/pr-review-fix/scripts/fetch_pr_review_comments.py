@@ -82,7 +82,7 @@ def run_gh_json(args: list[str]) -> Any:
 
 # The active review window is anchored to the latest eligible event timestamp,
 # not wall clock time, so clustered historical reviews can still be selected.
-WINDOW_MINUTES = 20
+WINDOW_MINUTES = 30
 DEFAULT_CHECKS_TIMEOUT_SECONDS = 16 * 60
 CHECKS_POLL_INTERVAL_SECONDS = 2 * 60
 NO_RELEVANT_RUNS_RETRY_LIMIT = 2
