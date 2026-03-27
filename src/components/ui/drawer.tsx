@@ -67,23 +67,24 @@ const DrawerContent = React.forwardRef<
     ref
   ) => {
     const prefersReducedMotion = useReducedMotion();
+    const softDrawerResizeTransition = prefersReducedMotion
+      ? { duration: 0 }
+      : { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const };
+    const softDrawerFadeTransition = prefersReducedMotion
+      ? { duration: 0 }
+      : { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const };
     const shouldRenderStickyFooter = Boolean(stickyFooter || stickyAction);
-    const previousShouldRenderStickyFooterRef = React.useRef(false);
-    const hadStickyFooterPreviously =
-      previousShouldRenderStickyFooterRef.current;
-    const shouldAnimateStickyFooterContainer =
-      shouldRenderStickyFooter && !hadStickyFooterPreviously;
-
-    React.useEffect(() => {
-      previousShouldRenderStickyFooterRef.current = shouldRenderStickyFooter;
-    }, [shouldRenderStickyFooter]);
+    const shouldReserveStickyFooterSpace =
+      stickyFooterAnimationKey !== undefined;
+    const shouldRenderStickyFooterContainer =
+      shouldRenderStickyFooter || shouldReserveStickyFooterSpace;
 
     const stickyFooterContent = stickyFooter ? (
       stickyFooter
     ) : stickyAction ? (
       <Button
         data-testid="drawer-sticky-action"
-        className="w-full"
+        className="w-full disabled:bg-primary/60 disabled:text-primary-foreground disabled:opacity-100"
         onClick={stickyAction.onClick}
         disabled={Boolean(stickyAction.disabled || stickyAction.loading)}
       >
@@ -114,60 +115,50 @@ const DrawerContent = React.forwardRef<
           {...props}
         >
           <div className="mx-auto mt-4 h-[0.3rem] w-[36px] rounded-full bg-zinc-200" />
-          {children}
-          <AnimatePresence initial={false}>
-            {shouldRenderStickyFooter ? (
-              <motion.div
-                key="drawer-sticky-footer"
-                data-testid="drawer-sticky-footer"
-                className="w-full shrink-0 border-t bg-background px-6 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] md:px-[10%] lg:px-[30%]"
-                initial={
-                  shouldAnimateStickyFooterContainer
-                    ? { opacity: 0, y: prefersReducedMotion ? 0 : 16 }
-                    : false
-                }
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  transition: prefersReducedMotion
-                    ? { duration: 0 }
-                    : { duration: 0.22, ease: "easeOut" },
-                }}
-                exit={{
-                  opacity: 0,
-                  y: prefersReducedMotion ? 0 : -12,
-                  transition: prefersReducedMotion
-                    ? { duration: 0 }
-                    : { duration: 0.18, ease: "easeOut" },
-                }}
-              >
-                {stickyFooterAnimationKey !== undefined ? (
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.div
-                      key={`drawer-sticky-footer-content-${String(stickyFooterAnimationKey)}`}
-                      initial={{ opacity: 0 }}
-                      animate={{
-                        opacity: 1,
-                        transition: prefersReducedMotion
-                          ? { duration: 0 }
-                          : { duration: 0.24, ease: "easeOut" },
-                      }}
-                      exit={{
-                        opacity: 0,
-                        transition: prefersReducedMotion
-                          ? { duration: 0 }
-                          : { duration: 0.18, ease: "easeOut" },
-                      }}
-                    >
-                      {stickyFooterContent}
-                    </motion.div>
-                  </AnimatePresence>
-                ) : (
-                  stickyFooterContent
-                )}
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
+          <motion.div
+            layout="size"
+            initial={false}
+            transition={softDrawerResizeTransition}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            {children}
+          </motion.div>
+          {shouldRenderStickyFooterContainer && (
+            <motion.div
+              layout="size"
+              className="w-full shrink-0 overflow-hidden"
+              initial={false}
+              transition={softDrawerResizeTransition}
+            >
+              {shouldRenderStickyFooter ? (
+                <div
+                  data-testid="drawer-sticky-footer"
+                  className="border-t bg-background px-6 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] md:px-[10%] lg:px-[30%]"
+                >
+                  {stickyFooterAnimationKey !== undefined ? (
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.div
+                        key={`drawer-sticky-footer-content-${String(stickyFooterAnimationKey)}`}
+                        initial={{ opacity: 0 }}
+                        animate={{
+                          opacity: 1,
+                          transition: softDrawerFadeTransition,
+                        }}
+                        exit={{
+                          opacity: 0,
+                          transition: softDrawerFadeTransition,
+                        }}
+                      >
+                        {stickyFooterContent}
+                      </motion.div>
+                    </AnimatePresence>
+                  ) : (
+                    stickyFooterContent
+                  )}
+                </div>
+              ) : null}
+            </motion.div>
+          )}
         </DrawerPrimitive.Content>
       </DrawerPortal>
     );
