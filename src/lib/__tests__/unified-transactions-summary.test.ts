@@ -91,6 +91,8 @@ describe("fetchUnifiedTransactions summary grouping", () => {
     const febCategories = result.data.categoriesByMonth.find(
       m => m.label === "Fev/2025"
     )?.categories;
-    expect(febCategories).toEqual([{ name: "Restaurantes e bares", value: 100 }]);
+    expect(febCategories).toEqual([
+      { name: "Restaurantes e bares", value: 100 },
+    ]);
   });
 });

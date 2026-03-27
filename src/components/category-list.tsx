@@ -314,7 +314,7 @@ export function CategoryList({
   // Se categories dinâmicas foram fornecidas, usar elas; senão, usar hardcoded
   const isDynamic = !!dynamicCategories;
   const categories = isDynamic
-    ? normalizedDynamicCategories ?? []
+    ? (normalizedDynamicCategories ?? [])
     : type === "income"
       ? incomeCategories
       : expenseCategories;

@@ -153,9 +153,8 @@ function filterSplitsForDataset(
 function groupSplitsByCategory(
   splits: UserSplitInfo[]
 ): Record<string, SplitGroupTotals> {
-  return groupSplitsBy(
-    splits,
-    split => normalizeCategoryForDisplay(split.category || UNCATEGORIZED_LABEL)
+  return groupSplitsBy(splits, split =>
+    normalizeCategoryForDisplay(split.category || UNCATEGORIZED_LABEL)
   );
 }
 
