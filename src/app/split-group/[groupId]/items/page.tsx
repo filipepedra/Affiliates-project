@@ -2051,7 +2051,6 @@ function GroupExpensesPage() {
     exitTransition,
     listItemTransition,
     listItemExitTransition,
-    toggleHeightTransition,
     toggleContentTransition,
     toggleContentExitTransition,
   } = useMemo(() => {
@@ -2061,7 +2060,6 @@ function GroupExpensesPage() {
         exitTransition: { duration: 0 },
         listItemTransition: { duration: 0 },
         listItemExitTransition: { duration: 0 },
-        toggleHeightTransition: { duration: 0 },
         toggleContentTransition: { duration: 0 },
         toggleContentExitTransition: { duration: 0 },
       };
@@ -2072,7 +2070,6 @@ function GroupExpensesPage() {
       exitTransition: { duration: 0.25 },
       listItemTransition: { type: "spring", stiffness: 520, damping: 42 },
       listItemExitTransition: { duration: 0.22, ease: "easeInOut" },
-      toggleHeightTransition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] },
       toggleContentTransition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
       toggleContentExitTransition: { duration: 0.16, ease: [0.4, 0, 1, 1] },
     };
@@ -3473,14 +3470,11 @@ function GroupExpensesPage() {
                               initial={{
                                 opacity: 0,
                                 y: prefersReducedMotion ? 0 : 10,
-                                height: prefersReducedMotion ? "auto" : 0,
                               }}
                               animate={{
                                 opacity: 1,
                                 y: 0,
-                                height: "auto",
                                 transition: {
-                                  height: toggleHeightTransition,
                                   opacity: toggleContentTransition,
                                   y: toggleContentTransition,
                                 },
@@ -3488,9 +3482,7 @@ function GroupExpensesPage() {
                               exit={{
                                 opacity: 0,
                                 y: prefersReducedMotion ? 0 : -8,
-                                height: prefersReducedMotion ? "auto" : 0,
                                 transition: {
-                                  height: toggleHeightTransition,
                                   opacity: toggleContentExitTransition,
                                   y: toggleContentExitTransition,
                                 },
