@@ -28,18 +28,14 @@ import {
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 import {
   ShoppingBag,
-  Coffee,
   Home,
   Car,
   Utensils,
-  Smartphone,
   HeartPulse,
-  Shirt,
-  GraduationCap,
-  Plane,
   Plus,
   PencilLine,
 } from "lucide-react";
+import { CategoryIcon } from "@/components/category-icon";
 import {
   Dialog,
   DialogContent,
@@ -57,20 +53,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-
-// Category icons mapping
-const categoryIcons = {
-  Mercado: ShoppingBag,
-  Alimentação: Utensils,
-  Moradia: Home,
-  Transporte: Car,
-  Entretenimento: Smartphone,
-  Saúde: HeartPulse,
-  Vestuário: Shirt,
-  Educação: GraduationCap,
-  Viagem: Plane,
-  Café: Coffee,
-};
 
 // Mock data - would come from API in real application
 const categoryData = [
@@ -131,12 +113,6 @@ export function CategoryOverview() {
       title: "Categoria criada",
       description: "A nova categoria foi criada com sucesso.",
     });
-  };
-
-  const getCategoryIcon = (categoryName: string) => {
-    const IconComponent =
-      categoryIcons[categoryName as keyof typeof categoryIcons] || ShoppingBag;
-    return <IconComponent className="h-4 w-4" />;
   };
 
   return (
@@ -401,11 +377,12 @@ export function CategoryOverview() {
                         className="flex items-center justify-between"
                       >
                         <div className="flex items-center">
-                          <div
-                            className="mr-3 flex h-8 w-8 items-center justify-center rounded-full"
-                            style={{ backgroundColor: category.color }}
-                          >
-                            {getCategoryIcon(category.name)}
+                          <div className="mr-3">
+                            <CategoryIcon
+                              categoryName={category.name}
+                              size="md"
+                              backgroundColor={category.color}
+                            />
                           </div>
                           <div>
                             <p className="font-medium">{category.name}</p>
@@ -546,11 +523,12 @@ export function CategoryOverview() {
                             className="flex items-center justify-between"
                           >
                             <div className="flex items-center">
-                              <div
-                                className="mr-3 flex h-8 w-8 items-center justify-center rounded-full"
-                                style={{ backgroundColor: category.color }}
-                              >
-                                {getCategoryIcon(category.name)}
+                              <div className="mr-3">
+                                <CategoryIcon
+                                  categoryName={category.name}
+                                  size="md"
+                                  backgroundColor={category.color}
+                                />
                               </div>
                               <div>
                                 <p className="font-medium">{category.name}</p>

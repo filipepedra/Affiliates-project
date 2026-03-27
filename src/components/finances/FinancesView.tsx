@@ -3,11 +3,8 @@
 import React, { useMemo, useState } from "react";
 import { MonthlyAnalysis } from "@/components/monthly-analysis";
 import { CategoryTransactionList } from "@/components/category-transaction-list";
-import {
-  CategoryList,
-  getCategoryColors,
-  getCategoryIcon,
-} from "@/components/category-list";
+import { CategoryList } from "@/components/category-list";
+import { CategoryIcon } from "@/components/category-icon";
 import {
   Drawer,
   DrawerClose,
@@ -33,6 +30,7 @@ import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+import { getCategoryColors } from "@/lib/categories/category-style";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import { useUserSplits } from "@/hooks/use-user-splits";
 import {
@@ -609,19 +607,14 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         {currentView === "financas" && selectedExpenseCategory && (
           <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
             <div className="flex items-center gap-4">
-              <div
-                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
-                style={{
-                  backgroundColor: getCategoryColors(selectedExpenseCategory)
-                    .backgroundColor,
-                }}
-              >
-                {React.createElement(getCategoryIcon(selectedExpenseCategory), {
-                  size: 24,
-                  weight: "regular",
-                  className: "text-black",
-                })}
-              </div>
+              <CategoryIcon
+                categoryName={selectedExpenseCategory}
+                type="expenses"
+                size="lg"
+                backgroundColor={
+                  getCategoryColors(selectedExpenseCategory).backgroundColor
+                }
+              />
               <p className="font-semibold text-lg text-black">
                 {selectedExpenseCategory}
               </p>
@@ -641,19 +634,14 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         {currentView === "receitas" && selectedIncomeCategory && (
           <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
             <div className="flex items-center gap-4">
-              <div
-                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
-                style={{
-                  backgroundColor: getCategoryColors(selectedIncomeCategory)
-                    .backgroundColor,
-                }}
-              >
-                {React.createElement(getCategoryIcon(selectedIncomeCategory), {
-                  size: 24,
-                  weight: "regular",
-                  className: "text-black",
-                })}
-              </div>
+              <CategoryIcon
+                categoryName={selectedIncomeCategory}
+                type="income"
+                size="lg"
+                backgroundColor={
+                  getCategoryColors(selectedIncomeCategory).backgroundColor
+                }
+              />
               <p className="font-semibold text-lg text-black">
                 {selectedIncomeCategory}
               </p>
