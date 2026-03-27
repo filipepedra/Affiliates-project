@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+import { getCategoryFilterLabels } from "@/lib/categories/category-display";
 import { getCustomMonthPeriods } from "./transactions/date-utils";
 import {
   buildActiveGroupMembersByCpf,
@@ -356,6 +357,35 @@ export async function fetchUnifiedTransactions({
   excludeInternalGroupTransfers,
   excludeRegisteredSettlements,
 }: FetchUnifiedTransactionsParams): Promise<UnifiedTransactionsResult> {
+  const categoryFilterLabels = category
+    ? getCategoryFilterLabels(category)
+    : null;
+
+  const categoryFilterWhere = categoryFilterLabels
+    ? categoryFilterLabels.includes(UNCATEGORIZED_LABEL)
+      ? {
+          OR: [{ category: { in: categoryFilterLabels } }, { category: null }],
+        }
+      : { category: { in: categoryFilterLabels } }
+    : null;
+
+  const appendAndFilter = (
+    where: Prisma.UnifiedTransactionsWhereInput,
+    filter: Prisma.UnifiedTransactionsWhereInput
+  ) => {
+    if (!where.AND) {
+      where.AND = [filter];
+      return;
+    }
+
+    if (Array.isArray(where.AND)) {
+      where.AND = [...where.AND, filter];
+      return;
+    }
+
+    where.AND = [where.AND, filter];
+  };
+
   const effectiveView: UnifiedTransactionsView =
     view === "transactions"
       ? "transactions"
@@ -396,8 +426,8 @@ export async function fetchUnifiedTransactions({
       baseWhere.creditDebitType = creditDebitType;
     }
 
-    if (category) {
-      baseWhere.category = category;
+    if (categoryFilterWhere) {
+      appendAndFilter(baseWhere, categoryFilterWhere);
     }
 
     if (eligibleOnly) {
@@ -512,8 +542,8 @@ export async function fetchUnifiedTransactions({
     },
   };
 
-  if (category) {
-    whereClause.category = category;
+  if (categoryFilterWhere) {
+    appendAndFilter(whereClause, categoryFilterWhere);
   }
 
   if (effectiveView === "category") {

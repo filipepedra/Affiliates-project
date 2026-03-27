@@ -12,6 +12,16 @@ const CATEGORY_DISPLAY_ALIASES: Record<string, string> = {
   Viagem: "Viagens",
 };
 
+const CANONICAL_CATEGORY_TO_ALIASES = Object.entries(
+  CATEGORY_DISPLAY_ALIASES
+).reduce<Record<string, string[]>>((acc, [rawLabel, canonicalLabel]) => {
+  if (!acc[canonicalLabel]) {
+    acc[canonicalLabel] = [];
+  }
+  acc[canonicalLabel].push(rawLabel);
+  return acc;
+}, {});
+
 export function normalizeCategoryForDisplay(
   category: string | null | undefined
 ): string {
@@ -20,4 +30,10 @@ export function normalizeCategoryForDisplay(
   }
 
   return CATEGORY_DISPLAY_ALIASES[category] ?? category;
+}
+
+export function getCategoryFilterLabels(category: string): string[] {
+  const canonicalCategory = normalizeCategoryForDisplay(category);
+  const aliases = CANONICAL_CATEGORY_TO_ALIASES[canonicalCategory] ?? [];
+  return Array.from(new Set([canonicalCategory, ...aliases]));
 }

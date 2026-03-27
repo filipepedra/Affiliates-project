@@ -1,8 +1,15 @@
-import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
+import {
+  getCategoryFilterLabels,
+  normalizeCategoryForDisplay,
+} from "@/lib/categories/category-display";
 
 describe("normalizeCategoryForDisplay", () => {
   it("maps null to Outros", () => {
     expect(normalizeCategoryForDisplay(null)).toBe("Outros");
+  });
+
+  it("maps undefined to Outros", () => {
+    expect(normalizeCategoryForDisplay(undefined)).toBe("Outros");
   });
 
   it("maps all legacy aliases to canonical labels", () => {
@@ -32,5 +39,19 @@ describe("normalizeCategoryForDisplay", () => {
       "Taxas e tributos"
     );
     expect(normalizeCategoryForDisplay("Viagens")).toBe("Viagens");
+  });
+});
+
+describe("getCategoryFilterLabels", () => {
+  it("returns canonical category and aliases without duplicates", () => {
+    expect(getCategoryFilterLabels("Restaurantes e bares")).toEqual(
+      expect.arrayContaining(["Restaurantes e bares", "Alimentação", "Café"])
+    );
+  });
+
+  it("includes legacy uncategorized labels for Outros", () => {
+    expect(getCategoryFilterLabels("Outros")).toEqual(
+      expect.arrayContaining(["Outros", "Sem categoria", "Serviços"])
+    );
   });
 });

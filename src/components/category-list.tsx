@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import {
   HouseLine,
   ForkKnife,
@@ -287,29 +288,31 @@ export function CategoryList({
   onCategoryClick,
   selectedCategory = null,
 }: CategoryListProps) {
-  const normalizedDynamicCategories = dynamicCategories
-    ? (() => {
-        const aggregatedByName = new Map<string, number>();
-        for (const category of dynamicCategories) {
-          const normalizedName = normalizeCategoryForDisplay(category.name);
-          const previousValue = aggregatedByName.get(normalizedName) ?? 0;
-          aggregatedByName.set(normalizedName, previousValue + category.value);
-        }
+  const normalizedDynamicCategories = useMemo(() => {
+    if (!dynamicCategories || selectedCategory) {
+      return dynamicCategories;
+    }
 
-        const total = Array.from(aggregatedByName.values()).reduce(
-          (sum, value) => sum + value,
-          0
-        );
+    const aggregatedByName = new Map<string, number>();
+    for (const category of dynamicCategories) {
+      const normalizedName = normalizeCategoryForDisplay(category.name);
+      const previousValue = aggregatedByName.get(normalizedName) ?? 0;
+      aggregatedByName.set(normalizedName, previousValue + category.value);
+    }
 
-        return Array.from(aggregatedByName.entries())
-          .map(([name, value]) => ({
-            name,
-            value,
-            percentage: total > 0 ? Math.round((value / total) * 100) : 0,
-          }))
-          .sort((a, b) => b.value - a.value);
-      })()
-    : undefined;
+    const total = Array.from(aggregatedByName.values()).reduce(
+      (sum, value) => sum + value,
+      0
+    );
+
+    return Array.from(aggregatedByName.entries())
+      .map(([name, value]) => ({
+        name,
+        value,
+        percentage: total > 0 ? Math.round((value / total) * 100) : 0,
+      }))
+      .sort((a, b) => b.value - a.value);
+  }, [dynamicCategories, selectedCategory]);
 
   // Se categories dinâmicas foram fornecidas, usar elas; senão, usar hardcoded
   const isDynamic = !!dynamicCategories;
@@ -326,7 +329,7 @@ export function CategoryList({
 
   return (
     <div className="flex flex-col gap-4">
-      {categories.map((category, index) => {
+      {categories.map(category => {
         const normalizedCategoryName = normalizeCategoryForDisplay(
           category.name
         );
@@ -340,7 +343,7 @@ export function CategoryList({
 
         return (
           <div
-            key={index}
+            key={normalizedCategoryName}
             className="flex items-start gap-4 cursor-pointer hover:bg-gray-50 transition-colors rounded-lg p-2 -mx-2"
             onClick={() => onCategoryClick?.(normalizedCategoryName)}
           >

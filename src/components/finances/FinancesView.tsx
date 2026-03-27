@@ -618,9 +618,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                 categoryName={selectedExpenseCategory}
                 type="expenses"
                 size="lg"
-                backgroundColor={
-                  getCategoryColors(selectedExpenseCategory).backgroundColor
-                }
+                backgroundColor={expenseCategoryColors?.backgroundColor}
               />
               <p className="font-semibold text-lg text-black">
                 {selectedExpenseCategory}
@@ -645,9 +643,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                 categoryName={selectedIncomeCategory}
                 type="income"
                 size="lg"
-                backgroundColor={
-                  getCategoryColors(selectedIncomeCategory).backgroundColor
-                }
+                backgroundColor={incomeCategoryColors?.backgroundColor}
               />
               <p className="font-semibold text-lg text-black">
                 {selectedIncomeCategory}

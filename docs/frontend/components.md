@@ -197,3 +197,61 @@ import { Drawer } from "@/components/ui/drawer";
   {/* drawer content */}
 </Drawer>;
 ```
+
+## CategoryIcon
+
+**Name**: `CategoryIcon`
+
+**Import**: `@/components/category-icon`
+
+**Parameters**
+
+- `categoryName` (string): Nome da categoria já normalizado para exibição.
+- `type` (`"expenses" | "income" | undefined`): Tipo usado para resolver cores/ícones em casos especiais.
+- `size` (`"sm" | "md" | "lg"`, optional): Tamanho do ícone (default: `"md"`).
+- `showCircle` (boolean, optional): Renderiza fundo circular quando `true` (default: `true`).
+- `backgroundColor` (string, optional): Sobrescreve a cor de fundo quando necessário.
+- `className` (string, optional): Classe adicional no container.
+
+**Usage**
+
+```tsx
+import { CategoryIcon } from "@/components/category-icon";
+
+<CategoryIcon
+  categoryName="Restaurantes e bares"
+  type="expenses"
+  size="lg"
+  showCircle
+/>;
+```
+
+## Category Display & Style Helpers
+
+**Modules**
+
+- `@/lib/categories/category-display`
+- `@/lib/categories/category-style`
+
+**Purpose**
+
+- `category-display` centraliza normalização de nomes legados para labels canônicos.
+- `category-style` centraliza mapeamento de cores/ícones por categoria e tipo.
+
+**Usage**
+
+```ts
+import {
+  getCategoryFilterLabels,
+  normalizeCategoryForDisplay,
+} from "@/lib/categories/category-display";
+import {
+  getCategoryColors,
+  getCategoryIcon,
+} from "@/lib/categories/category-style";
+
+const normalized = normalizeCategoryForDisplay(rawCategory);
+const labelsForQuery = getCategoryFilterLabels(normalized);
+const colors = getCategoryColors(normalized, "expenses");
+const Icon = getCategoryIcon(normalized, "expenses");
+```
