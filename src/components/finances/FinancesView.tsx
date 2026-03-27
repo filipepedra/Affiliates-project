@@ -537,8 +537,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                     ? "Gastos"
                     : currentView === "cartoes"
                       ? "Cartões"
-                        : currentView === "contas"
-                          ? "Contas"
+                      : currentView === "contas"
+                        ? "Contas"
                         : currentView === "receitas"
                           ? "Receitas"
                           : "Resultado"}
