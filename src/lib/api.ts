@@ -727,13 +727,13 @@ export interface TransactionSplitsSummaryData {
     total: number;
   }>;
   monthlyExpenseTotals: Array<{ month: string; label: string; total: number }>;
-  monthlyGainTotals: Array<{ month: string; label: string; total: number }>;
+  monthlyIncomeTotals: Array<{ month: string; label: string; total: number }>;
   userShareMonthlyExpenseTotals: Array<{
     month: string;
     label: string;
     total: number;
   }>;
-  userShareMonthlyGainTotals: Array<{
+  userShareMonthlyIncomeTotals: Array<{
     month: string;
     label: string;
     total: number;

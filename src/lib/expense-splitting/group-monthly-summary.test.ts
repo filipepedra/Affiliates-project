@@ -10,9 +10,9 @@ function getTotalAtMonth(
     | "monthlyTotals"
     | "userShareMonthlyTotals"
     | "monthlyExpenseTotals"
-    | "monthlyGainTotals"
+    | "monthlyIncomeTotals"
     | "userShareMonthlyExpenseTotals"
-    | "userShareMonthlyGainTotals",
+    | "userShareMonthlyIncomeTotals",
   monthIso: string
 ) {
   const item = summary[field].find(entry => entry.month === monthIso);
@@ -58,7 +58,7 @@ describe("buildGroupMonthlySummary", () => {
     expect(
       getTotalAtMonth(
         summary,
-        "monthlyGainTotals",
+        "monthlyIncomeTotals",
         targetMonth.start.toISOString()
       )
     ).toBe(0);
@@ -88,14 +88,14 @@ describe("buildGroupMonthlySummary", () => {
     expect(
       getTotalAtMonth(
         summary,
-        "monthlyGainTotals",
+        "monthlyIncomeTotals",
         targetMonth.start.toISOString()
       )
     ).toBe(80);
     expect(
       getTotalAtMonth(
         summary,
-        "userShareMonthlyGainTotals",
+        "userShareMonthlyIncomeTotals",
         targetMonth.start.toISOString()
       )
     ).toBe(30);

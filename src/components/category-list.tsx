@@ -319,7 +319,7 @@ export const getCategoryIcon = (
     Saques: Money,
     [UNCATEGORIZED_LABEL]: GridNine,
 
-    // Entradas
+    // Receitas
     "Salário e renda": BuildingOffice,
     Rendimentos: ChartLineUp,
     "Cashback e pontos": Coins,
@@ -434,7 +434,7 @@ export const getCategoryColors = (
       progressWidth: 12, // Valor exato do Figma
     },
 
-    // Entradas - Cores exatas do Figma
+    // Receitas - Cores exatas do Figma
     "Salário e renda": {
       backgroundColor: "#D9D9D9",
       progressColor: "#D9D9D9",
@@ -455,7 +455,7 @@ export const getCategoryColors = (
       progressColor: "#C8D6C2",
       progressWidth: 12, // Valor exato do Figma
     },
-    // Nota: "Sem categoria" e "Transferências" têm cores diferentes entre gastos e entradas
+    // Nota: "Sem categoria" e "Transferências" têm cores diferentes entre gastos e receitas
   };
 
   // Tratamento especial para "Transferências" baseado no tipo

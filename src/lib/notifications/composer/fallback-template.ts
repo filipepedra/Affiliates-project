@@ -43,7 +43,7 @@ function buildTemplateTitle(facts: ComposerFacts): string {
   const templateByHeadlineAngle: Record<string, string> = {
     weekly_digest_cashflow_focus: "Resumo da sua semana",
     weekly_digest_expenses_focus: "Resumo das suas despesas na semana",
-    weekly_digest_income_focus: "Resumo das suas entradas na semana",
+    weekly_digest_income_focus: "Resumo das suas receitas na semana",
     weekly_digest_insufficient_signal: "Resumo semanal em preparação",
   };
 
@@ -55,7 +55,7 @@ function buildTemplateTitle(facts: ComposerFacts): string {
 
   const templateByTheme: Record<string, string> = {
     expenses: "Resumo das suas despesas na semana",
-    income: "Resumo das suas entradas na semana",
+    income: "Resumo das suas receitas na semana",
     cashflow: "Resumo da sua semana",
   };
 
@@ -79,7 +79,7 @@ function buildDefaultSummary(facts: ComposerFacts): string {
   }
 
   if (facts.candidate.theme === "income") {
-    return `Em ${periodLabel}, identificamos maior força de entradas no período.`;
+    return `Em ${periodLabel}, identificamos maior força de receitas no período.`;
   }
 
   return `Em ${periodLabel}, consolidamos o resumo semanal com base no seu fluxo de caixa.`;
@@ -107,11 +107,11 @@ function buildTemplateSummary(facts: ComposerFacts): string {
     facts.candidate.contentBrief.headlineAngle === "weekly_digest_income_focus"
   ) {
     if (income && netCashflow) {
-      return `Em ${periodLabel}, suas entradas somaram ${income} e o saldo da semana ficou em ${netCashflow}.`;
+      return `Em ${periodLabel}, suas receitas somaram ${income} e o saldo da semana ficou em ${netCashflow}.`;
     }
 
     if (income) {
-      return `Em ${periodLabel}, suas entradas somaram ${income}.`;
+      return `Em ${periodLabel}, suas receitas somaram ${income}.`;
     }
   }
 
@@ -152,10 +152,10 @@ function buildDefaultHighlightText(facts: ComposerFacts): string {
   }
 
   if (facts.candidate.theme === "income") {
-    return "Destaque da semana: evolução positiva nas entradas.";
+    return "Destaque da semana: evolução positiva nas receitas.";
   }
 
-  return "Destaque da semana: equilíbrio entre entradas e despesas.";
+  return "Destaque da semana: equilíbrio entre receitas e despesas.";
 }
 
 function buildFallbackHighlights(

@@ -44,12 +44,12 @@ describe("MonthlyAnalysis fills", () => {
 });
 
 describe("normalizeMonthlyAnalysisTotal", () => {
-  it("normalizes gains values to positive totals", () => {
-    expect(normalizeMonthlyAnalysisTotal(-250, "gains")).toBe(250);
-    expect(normalizeMonthlyAnalysisTotal(250, "gains")).toBe(250);
+  it("normalizes income values to positive totals", () => {
+    expect(normalizeMonthlyAnalysisTotal(-250, "income")).toBe(250);
+    expect(normalizeMonthlyAnalysisTotal(250, "income")).toBe(250);
   });
 
-  it("keeps non-gains totals unchanged", () => {
+  it("keeps non-income totals unchanged", () => {
     expect(normalizeMonthlyAnalysisTotal(-120, "expenses")).toBe(-120);
     expect(normalizeMonthlyAnalysisTotal(-80, "result")).toBe(-80);
   });

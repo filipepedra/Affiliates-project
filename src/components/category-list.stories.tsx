@@ -42,7 +42,7 @@ export const Gastos: Story = {
   },
 };
 
-export const Entradas: Story = {
+export const Receitas: Story = {
   args: {
     type: "income",
     categories: incomeCategories,

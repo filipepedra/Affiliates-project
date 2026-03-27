@@ -29,7 +29,7 @@ export function BankAccountsOverview() {
     0
   );
 
-  // Calculate gains and expenses for current month
+  // Calculate income and expenses for current month
   const currentMonthData = useMemo(() => {
     const now = new Date();
     const currentMonth = startOfMonth(now);
@@ -39,7 +39,7 @@ export function BankAccountsOverview() {
       return isAfter(transactionDate, currentMonth);
     });
 
-    const gains = currentMonthTransactions
+    const income = currentMonthTransactions
       .filter(t => t.creditDebitType === "CREDITO")
       .reduce((sum, t) => sum + (t.amount ?? 0), 0);
 
@@ -47,7 +47,7 @@ export function BankAccountsOverview() {
       .filter(t => t.creditDebitType === "DEBITO")
       .reduce((sum, t) => sum + (t.amount ?? 0), 0);
 
-    return { gains, expenses };
+    return { income, expenses };
   }, [allTransactions]);
 
   if (accounts.length === 0) {
@@ -103,16 +103,16 @@ export function BankAccountsOverview() {
               </div>
 
               <div className="space-y-2">
-                {/* Entradas */}
+                {/* Receitas */}
                 <div className="flex flex-col">
                   <span className="text-muted-foreground text-sm">
-                    Entradas
+                    Receitas
                   </span>
                   <div className="flex items-center gap-1">
                     <TrendingUp className="h-4 w-4 text-green-500" />
                     <span className="text-green-500 font-medium text-sm">
                       R${" "}
-                      {currentMonthData.gains.toLocaleString("pt-BR", {
+                      {currentMonthData.income.toLocaleString("pt-BR", {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}

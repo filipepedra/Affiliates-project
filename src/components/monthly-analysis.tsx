@@ -22,7 +22,7 @@ interface MonthlyAnalysisProps {
     label?: string;
   }[];
   months?: number;
-  type?: "expenses" | "gains" | "result";
+  type?: "expenses" | "income" | "result";
   selectedMonth?: number;
   onMonthSelect?: (
     monthIndex: number,
@@ -70,9 +70,9 @@ export function getMonthlyAnalysisOverlayFill(isSelected: boolean) {
 
 export function normalizeMonthlyAnalysisTotal(
   total: number,
-  type: "expenses" | "gains" | "result"
+  type: "expenses" | "income" | "result"
 ) {
-  return type === "gains" ? Math.abs(total) : total;
+  return type === "income" ? Math.abs(total) : total;
 }
 
 function getLastXMonthsExpenses(
@@ -107,12 +107,12 @@ function getLastXMonthsExpenses(
   });
 }
 
-const getChartConfig = (type: "expenses" | "gains" | "result" = "expenses") =>
+const getChartConfig = (type: "expenses" | "income" | "result" = "expenses") =>
   ({
     total: {
       label:
-        type === "gains"
-          ? "Entradas"
+        type === "income"
+          ? "Receitas"
           : type === "result"
             ? "Resultado"
             : "Gastos",
@@ -183,7 +183,7 @@ export function MonthlyAnalysis({
   selectedCategoryColor,
 }: MonthlyAnalysisProps) {
   const [isLargeScreen, setIsLargeScreen] = useState(false);
-  const isGains = type === "gains";
+  const isIncome = type === "income";
   const isResult = type === "result";
 
   useEffect(() => {
@@ -299,8 +299,8 @@ export function MonthlyAnalysis({
                         ) : null}
                         <div className="flex items-center gap-1">
                           <span className="text-muted-foreground mr-1">
-                            {isGains
-                              ? "Entradas"
+                            {isIncome
+                              ? "Receitas"
                               : isResult
                                 ? "Resultado"
                                 : "Gastos"}
@@ -351,7 +351,7 @@ export function MonthlyAnalysis({
             {formatCurrency(displayAverage)}
           </div>
           <div className="text-muted-foreground leading-none">
-            {isGains
+            {isIncome
               ? "Receita média mensal"
               : isResult
                 ? "Resultado médio mensal"
@@ -363,7 +363,7 @@ export function MonthlyAnalysis({
             {formatCurrency(displayMonthTotal)}
           </div>
           <div className="text-muted-foreground leading-none text-right">
-            {isGains
+            {isIncome
               ? `Receitas ${selectedMonthName.slice(0, 3)}`
               : isResult
                 ? `Resultado ${selectedMonthName.slice(0, 3)}`

@@ -1154,9 +1154,9 @@ describeIfDb("POST /api/transaction-splits", () => {
     expect(payload.data.monthlyTotals).toHaveLength(6);
     expect(payload.data.userShareMonthlyTotals).toHaveLength(6);
     expect(payload.data.monthlyExpenseTotals).toHaveLength(6);
-    expect(payload.data.monthlyGainTotals).toHaveLength(6);
+    expect(payload.data.monthlyIncomeTotals).toHaveLength(6);
     expect(payload.data.userShareMonthlyExpenseTotals).toHaveLength(6);
-    expect(payload.data.userShareMonthlyGainTotals).toHaveLength(6);
+    expect(payload.data.userShareMonthlyIncomeTotals).toHaveLength(6);
     expect(decemberIndex).toBeGreaterThanOrEqual(0);
     expect(februaryIndex).toBeGreaterThanOrEqual(0);
     expect(payload.data.monthlyTotals[decemberIndex].total).toBe(120);
@@ -1164,19 +1164,19 @@ describeIfDb("POST /api/transaction-splits", () => {
     expect(payload.data.monthlyTotals[februaryIndex].total).toBe(80);
     expect(payload.data.userShareMonthlyTotals[februaryIndex].total).toBe(30);
     expect(payload.data.monthlyExpenseTotals[decemberIndex].total).toBe(120);
-    expect(payload.data.monthlyGainTotals[decemberIndex].total).toBe(0);
+    expect(payload.data.monthlyIncomeTotals[decemberIndex].total).toBe(0);
     expect(payload.data.monthlyExpenseTotals[februaryIndex].total).toBe(0);
-    expect(payload.data.monthlyGainTotals[februaryIndex].total).toBe(80);
+    expect(payload.data.monthlyIncomeTotals[februaryIndex].total).toBe(80);
     expect(
       payload.data.userShareMonthlyExpenseTotals[decemberIndex].total
     ).toBe(40);
-    expect(payload.data.userShareMonthlyGainTotals[decemberIndex].total).toBe(
+    expect(payload.data.userShareMonthlyIncomeTotals[decemberIndex].total).toBe(
       0
     );
     expect(
       payload.data.userShareMonthlyExpenseTotals[februaryIndex].total
     ).toBe(0);
-    expect(payload.data.userShareMonthlyGainTotals[februaryIndex].total).toBe(
+    expect(payload.data.userShareMonthlyIncomeTotals[februaryIndex].total).toBe(
       30
     );
 

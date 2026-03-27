@@ -122,7 +122,7 @@ function buildCandidate(
     priority: 70,
     confidence: 0.9,
     reasoningSummary:
-      "Resumo semanal com foco no equilíbrio entre entradas e despesas no período.",
+      "Resumo semanal com foco no equilíbrio entre receitas e despesas no período.",
     evidence: [
       {
         sectionKey: "income",
@@ -553,7 +553,7 @@ describe("createNotificationPayloadRenderer", () => {
     expect(payload.content.summary).not.toContain("Weekly digest");
     expect(payload.content.highlights[0]).toEqual({
       id: "weekly_digest_default",
-      text: "Destaque da semana: equilíbrio entre entradas e despesas.",
+      text: "Destaque da semana: equilíbrio entre receitas e despesas.",
     });
   });
 

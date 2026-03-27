@@ -5,20 +5,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { AdminEntryTransaction } from "@/hooks/use-admin-entry-breakdown";
+import { AdminIncomeTransaction } from "@/hooks/use-admin-income-breakdown";
 import { formatCurrency } from "@/lib/utils";
 
-type EntryTransactionsSectionProps = {
+type IncomeTransactionsSectionProps = {
   periodLabel?: string;
-  regularTransactions: AdminEntryTransaction[];
-  salaryTransactions: AdminEntryTransaction[];
+  regularTransactions: AdminIncomeTransaction[];
+  salaryTransactions: AdminIncomeTransaction[];
 };
 
-export function EntryTransactionsSection({
+export function IncomeTransactionsSection({
   periodLabel,
   regularTransactions,
   salaryTransactions,
-}: EntryTransactionsSectionProps) {
+}: IncomeTransactionsSectionProps) {
   if (!regularTransactions.length && !salaryTransactions.length) {
     return null;
   }
@@ -26,19 +26,19 @@ export function EntryTransactionsSection({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Entradas consideradas</CardTitle>
+        <CardTitle>Receitas consideradas</CardTitle>
         <CardDescription>
           Transações utilizadas no cálculo do último período
           {periodLabel ? ` (${periodLabel})` : ""}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <EntryTable
+        <IncomeTable
           title="Créditos gerais"
           emptyMessage="Nenhum crédito encontrado no período"
           transactions={regularTransactions}
         />
-        <EntryTable
+        <IncomeTable
           title="Salários (same holder)"
           emptyMessage="Nenhum salário encontrado no período"
           transactions={salaryTransactions}
@@ -48,13 +48,13 @@ export function EntryTransactionsSection({
   );
 }
 
-function EntryTable({
+function IncomeTable({
   title,
   transactions,
   emptyMessage,
 }: {
   title: string;
-  transactions: AdminEntryTransaction[];
+  transactions: AdminIncomeTransaction[];
   emptyMessage: string;
 }) {
   return (
