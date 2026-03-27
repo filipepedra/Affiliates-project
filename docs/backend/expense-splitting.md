@@ -144,7 +144,7 @@ Additional group-aware rules:
   - `view=summary` returns:
     - `monthlyTotals` (saldo mensal)
     - `monthlyExpenseTotals` (gastos mensais)
-    - `monthlyGainTotals` (receitas mensais)
+    - `monthlyIncomeTotals` (receitas mensais)
     - user-share variants for the same series
   - Summary reads are bounded to the chart horizon window (6 custom month periods based on `monthStartDay`) and also respect the stricter `days` filter when provided.
   - `view=balances` returns:

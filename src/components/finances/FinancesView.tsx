@@ -141,7 +141,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const monthStartDay = user?.monthStartDay || 1;
 
   const [currentView, setCurrentView] = useState<
-    "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
+    "financas" | "cartoes" | "contas" | "income" | "resultado"
   >("financas");
 
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<
@@ -486,7 +486,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   }, [selectedIncomeCategories]);
 
   const handleViewChange = (
-    view: "financas" | "cartoes" | "contas" | "ganhos" | "resultado"
+    view: "financas" | "cartoes" | "contas" | "income" | "resultado"
   ) => {
     setCurrentView(view);
     setSelectedExpenseCategory(null);
@@ -539,8 +539,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                       ? "Cartões"
                       : currentView === "contas"
                         ? "Contas"
-                        : currentView === "ganhos"
-                          ? "Entradas"
+                        : currentView === "income"
+                          ? "Receitas"
                           : "Resultado"}
                 </h1>
                 <ChevronsUpDown
@@ -561,13 +561,13 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                     </button>
                   </DrawerClose>
                 )}
-                {currentView !== "ganhos" && (
+                {currentView !== "income" && (
                   <DrawerClose asChild>
                     <button
                       className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                      onClick={() => handleViewChange("ganhos")}
+                      onClick={() => handleViewChange("income")}
                     >
-                      Entradas
+                      Receitas
                     </button>
                   </DrawerClose>
                 )}
@@ -638,7 +638,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           </div>
         )}
 
-        {currentView === "ganhos" && selectedIncomeCategory && (
+        {currentView === "income" && selectedIncomeCategory && (
           <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
             <div className="flex items-center gap-4">
               <div
@@ -799,7 +799,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
             <RecentTransactionsList transactions={allTransactions} />
           </div>
-        ) : currentView === "ganhos" ? (
+        ) : currentView === "income" ? (
           <>
             {(selectedIncomeCategory
               ? incomeCategoryMonthlyData.length > 0
@@ -810,7 +810,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                     ? incomeCategoryMonthlyData
                     : incomeChartData
                 }
-                type="gains"
+                type="income"
                 selectedMonth={incomeMonthIndex}
                 onMonthSelect={monthIndex => setSelectedIncomeMonth(monthIndex)}
                 categoryMonthlyAverage={
@@ -826,7 +826,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
             <div className="space-y-4">
               {selectedMonthIncomeTotal === 0 ? (
                 <div className="flex items-center justify-center py-12">
-                  <p className="text-muted-foreground">Ainda não há entradas</p>
+                  <p className="text-muted-foreground">Ainda não há receitas</p>
                 </div>
               ) : (
                 <CategoryList

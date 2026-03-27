@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     Sentry.captureException(error, {
-      tags: { route: "admin-entry-breakdown" },
+      tags: { route: "admin-income-breakdown" },
     });
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },

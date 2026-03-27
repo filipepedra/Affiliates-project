@@ -138,7 +138,7 @@ describe("GroupMonthlyChartPage", () => {
           { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 279.86 },
           { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
         ],
-        monthlyGainTotals: [
+        monthlyIncomeTotals: [
           { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
           { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
           { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
@@ -146,7 +146,7 @@ describe("GroupMonthlyChartPage", () => {
           { month: "2026-02-01T00:00:00.000Z", label: "fev", total: 0 },
           { month: "2026-03-01T00:00:00.000Z", label: "mar", total: 0 },
         ],
-        userShareMonthlyGainTotals: [
+        userShareMonthlyIncomeTotals: [
           { month: "2025-10-01T00:00:00.000Z", label: "out", total: 0 },
           { month: "2025-11-01T00:00:00.000Z", label: "nov", total: 0 },
           { month: "2025-12-01T00:00:00.000Z", label: "dez", total: 0 },
@@ -214,12 +214,12 @@ describe("GroupMonthlyChartPage", () => {
         label: `m${index + 1}`,
         total: 0,
       })),
-      monthlyGainTotals: Array.from({ length: 6 }, (_, index) => ({
+      monthlyIncomeTotals: Array.from({ length: 6 }, (_, index) => ({
         month: `2026-0${index + 1}-01T00:00:00.000Z`,
         label: `m${index + 1}`,
         total: 0,
       })),
-      userShareMonthlyGainTotals: Array.from({ length: 6 }, (_, index) => ({
+      userShareMonthlyIncomeTotals: Array.from({ length: 6 }, (_, index) => ({
         month: `2026-0${index + 1}-01T00:00:00.000Z`,
         label: `m${index + 1}`,
         total: 0,

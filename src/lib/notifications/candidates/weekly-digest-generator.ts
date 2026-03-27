@@ -186,10 +186,10 @@ function buildReasoningSummary(params: {
   }
 
   if (params.theme === "income") {
-    return "Resumo semanal com foco em força de entradas no período.";
+    return "Resumo semanal com foco em força de receitas no período.";
   }
 
-  return "Resumo semanal com foco no equilíbrio entre entradas e despesas no período.";
+  return "Resumo semanal com foco no equilíbrio entre receitas e despesas no período.";
 }
 
 function buildEvidence(params: {

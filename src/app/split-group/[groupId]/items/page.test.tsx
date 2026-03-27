@@ -1333,7 +1333,7 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(getMemberInput()).toHaveValue("30");
   });
 
-  it("switches the drawer list between gastos and entradas", async () => {
+  it("switches the drawer list between gastos and receitas", async () => {
     render(<GroupExpensesPage />);
 
     fireEvent.click(screen.getByText("+ Adicionar item"));
@@ -1351,7 +1351,7 @@ describe("GroupExpensesPage drawer flow", () => {
     );
   });
 
-  it("submits a selected credit transaction from the entradas drawer", async () => {
+  it("submits a selected credit transaction from the receitas drawer", async () => {
     render(<GroupExpensesPage />);
 
     fireEvent.click(screen.getByText("+ Adicionar item"));

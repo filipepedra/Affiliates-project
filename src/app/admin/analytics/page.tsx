@@ -7,12 +7,12 @@ import { CategoryMonthlyDistributionTable } from "@/components/admin/analytics/c
 import { CategoryMonthlyTable } from "@/components/admin/analytics/category-monthly-table";
 import { VariationTable } from "@/components/admin/analytics/variation-table";
 import { InvestmentsTable } from "@/components/admin/analytics/investments-table";
-import { EntryTransactionsSection } from "@/components/admin/analytics/entry-transactions-section";
+import { IncomeTransactionsSection } from "@/components/admin/analytics/income-transactions-section";
 import { AnalyticsSkeleton } from "@/components/admin/analytics/analytics-skeleton";
 import { useAdminUnifiedTransactions } from "@/hooks/use-admin-unified-transactions";
 import { useAdminUsers } from "@/hooks/use-admin-users";
 import { useAdminInvestments } from "@/hooks/use-admin-investments";
-import { useAdminEntryBreakdown } from "@/hooks/use-admin-entry-breakdown";
+import { useAdminIncomeBreakdown } from "@/hooks/use-admin-income-breakdown";
 import {
   Select,
   SelectContent,
@@ -45,10 +45,10 @@ export default function AdminAnalyticsPage() {
   const { data: investmentData = [], isLoading: isInvestmentsLoading } =
     useAdminInvestments(selectedUserId);
   const {
-    data: entryBreakdown,
-    isLoading: isEntriesLoading,
-    error: entryError,
-  } = useAdminEntryBreakdown(selectedUserId);
+    data: incomeBreakdown,
+    isLoading: isIncomeBreakdownLoading,
+    error: incomeBreakdownError,
+  } = useAdminIncomeBreakdown(selectedUserId);
 
   const categoryAnalytics = useMemo(
     () => buildCategoryAnalytics(expenseSummary),
@@ -85,12 +85,12 @@ export default function AdminAnalyticsPage() {
 
   const expenseLastMonth = expenseSummary?.monthlyTotals.at(-1)?.total || 0;
   const regularEntriesTotal =
-    entryBreakdown?.regularTransactions.reduce(
+    incomeBreakdown?.regularTransactions.reduce(
       (sum, tx) => sum + tx.amount,
       0
     ) || 0;
   const salaryEntriesTotal =
-    entryBreakdown?.salaryTransactions.reduce(
+    incomeBreakdown?.salaryTransactions.reduce(
       (sum, tx) => sum + tx.amount,
       0
     ) || 0;
@@ -125,7 +125,7 @@ export default function AdminAnalyticsPage() {
     isSummaryLoading ||
     isSummaryFetching ||
     isInvestmentsLoading ||
-    isEntriesLoading;
+    isIncomeBreakdownLoading;
 
   return (
     <div className="md:[&_main>div]:!w-full md:[&_main>div]:max-w-[1400px] md:[&_main>div]:mx-auto">
@@ -182,10 +182,10 @@ export default function AdminAnalyticsPage() {
             <div className="space-y-6">
               {isLoadingAny ? (
                 <AnalyticsSkeleton />
-              ) : entryError ? (
+              ) : incomeBreakdownError ? (
                 <Card>
                   <CardContent className="py-10 text-center text-sm text-destructive">
-                    Não foi possível carregar as entradas deste usuário.
+                    Não foi possível carregar as receitas deste usuário.
                   </CardContent>
                 </Card>
               ) : categoryAnalytics.length === 0 ? (
@@ -203,7 +203,7 @@ export default function AdminAnalyticsPage() {
                       helper="Somatório das despesas do mês mais recente"
                     />
                     <SummaryCard
-                      label="Entradas - último mês"
+                      label="Receitas - último mês"
                       value={formatCurrency(adjustedIncomeLastMonth)}
                       helper="Créditos do período (com salários same-holder)"
                     />
@@ -245,13 +245,13 @@ export default function AdminAnalyticsPage() {
                     />
                   </div>
 
-                  <EntryTransactionsSection
-                    periodLabel={entryBreakdown?.period.label}
+                  <IncomeTransactionsSection
+                    periodLabel={incomeBreakdown?.period.label}
                     regularTransactions={
-                      entryBreakdown?.regularTransactions || []
+                      incomeBreakdown?.regularTransactions || []
                     }
                     salaryTransactions={
-                      entryBreakdown?.salaryTransactions || []
+                      incomeBreakdown?.salaryTransactions || []
                     }
                   />
 

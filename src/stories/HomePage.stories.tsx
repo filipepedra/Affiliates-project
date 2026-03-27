@@ -91,7 +91,7 @@ function HomeOverviewMock({ accounts }: { accounts: MockAccount[] }) {
             </div>
             <div className="space-y-2">
               <div className="flex flex-col">
-                <span className="text-muted-foreground text-sm">Entradas</span>
+                <span className="text-muted-foreground text-sm">Receitas</span>
                 <div className="flex items-center gap-1">
                   <TrendingUp className="h-4 w-4 text-green-500" />
                   <span className="text-green-500 font-medium text-sm">
@@ -273,7 +273,7 @@ function HomeConceptWalletStory() {
 
             <div className="mb-4 grid grid-cols-2 gap-3">
               <article className="rounded-3xl bg-neutral-50 p-4">
-                <p className="text-sm text-neutral-500">Entradas</p>
+                <p className="text-sm text-neutral-500">Receitas</p>
                 <p className="mt-2 text-3xl font-bold tracking-tight text-neutral-900">
                   R$ 8.200
                 </p>
