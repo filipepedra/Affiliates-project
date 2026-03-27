@@ -34,12 +34,6 @@ export function useDeleteSplitSettlement() {
           settlement.groupId,
         ],
       });
-      queryClient.invalidateQueries({
-        queryKey: ["unified-transactions", "DEBITO"],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["category-transactions", "DEBITO"],
-      });
     },
   });
 

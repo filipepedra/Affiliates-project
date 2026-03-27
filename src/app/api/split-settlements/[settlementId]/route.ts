@@ -31,6 +31,15 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
       },
     },
     include: {
+      group: {
+        select: {
+          members: {
+            where: { userId: user.id, status: "ACTIVE" },
+            select: { role: true },
+            take: 1,
+          },
+        },
+      },
       payer: { select: { name: true } },
       recipient: { select: { name: true } },
       unifiedTransaction: {
@@ -55,13 +64,9 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     );
   }
 
-  const membership = await prisma.splitGroupMember.findFirst({
-    where: { userId: user.id, groupId: settlement.groupId, status: "ACTIVE" },
-    select: { role: true },
-  });
-
   const canDelete =
-    settlement.createdByUserId === user.id || membership?.role === "OWNER";
+    settlement.createdByUserId === user.id ||
+    settlement.group.members[0]?.role === "OWNER";
 
   if (!canDelete) {
     return NextResponse.json(
@@ -78,7 +83,10 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     const transactionResult = await prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${settlement.groupId}))`;
 
-      const splitBalanceWindow = await getSplitBalanceWindow(tx, settlement.groupId);
+      const splitBalanceWindow = await getSplitBalanceWindow(
+        tx,
+        settlement.groupId
+      );
       const shouldRollbackLatestCheckpoints =
         Boolean(splitBalanceWindow.latestCheckpointAt) &&
         settlement.unifiedTransaction.transactionDateTime <=
@@ -94,7 +102,8 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
         rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
           db: tx,
           groupId: settlement.groupId,
-          transactionTimestamp: settlement.unifiedTransaction.transactionDateTime,
+          transactionTimestamp:
+            settlement.unifiedTransaction.transactionDateTime,
           skipAdvisoryLock: true,
         });
       }

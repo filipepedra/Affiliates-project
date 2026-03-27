@@ -629,7 +629,8 @@ function GroupExpensesPage() {
     { groupId }
   );
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
-  const { deleteSplit, isLoading: isDeletingSplit } = useDeleteTransactionSplit();
+  const { deleteSplit, isLoading: isDeletingSplit } =
+    useDeleteTransactionSplit();
   const { deleteSettlement, isLoading: isDeletingSettlement } =
     useDeleteSplitSettlement();
   const { leaveGroup, isLoading: isLeavingGroup } = useLeaveGroup();
@@ -679,8 +680,10 @@ function GroupExpensesPage() {
   const [removeSplitDrawerStep, setRemoveSplitDrawerStep] = useState<
     "confirm" | "confirm-history" | "success"
   >("confirm");
-  const [removeSplitRequiresHistoryConfirmation, setRemoveSplitRequiresHistoryConfirmation] =
-    useState(false);
+  const [
+    removeSplitRequiresHistoryConfirmation,
+    setRemoveSplitRequiresHistoryConfirmation,
+  ] = useState(false);
   const [showEmptyState, setShowEmptyState] = useState(false);
   const [hasRenderedSplits, setHasRenderedSplits] = useState(false);
   const [activeUserIds, setActiveUserIds] = useState<Set<string>>(new Set());
@@ -1556,12 +1559,8 @@ function GroupExpensesPage() {
       setRemoveSplitDrawerStep("success");
     }
   };
-  const handleProceedRemoveConfirmation = async () => {
-    if (removeSplitRequiresHistoryConfirmation) {
-      setRemoveSplitDrawerStep("confirm-history");
-      return;
-    }
 
+  const executePendingRemove = async () => {
     if (pendingSettlementId) {
       await handleConfirmRemoveSettlement();
       return;
@@ -1570,13 +1569,17 @@ function GroupExpensesPage() {
     await handleConfirmRemoveSplit();
   };
 
-  const handleConfirmHistoricalRemove = async () => {
-    if (pendingSettlementId) {
-      await handleConfirmRemoveSettlement();
+  const handleProceedRemoveConfirmation = async () => {
+    if (removeSplitRequiresHistoryConfirmation) {
+      setRemoveSplitDrawerStep("confirm-history");
       return;
     }
 
-    await handleConfirmRemoveSplit();
+    await executePendingRemove();
+  };
+
+  const handleConfirmHistoricalRemove = async () => {
+    await executePendingRemove();
   };
 
   const handleDrawerTransactionTypeChange = useCallback(
@@ -2152,7 +2155,8 @@ function GroupExpensesPage() {
     pendingSplitId !== null || pendingSettlementId !== null;
   const isRemoving = isDeletingSplit || isDeletingSettlement;
   const pendingRemoveType = pendingSettlementId ? "settlement" : "split";
-  const removeEntityLabel = pendingRemoveType === "settlement" ? "pagamento" : "item";
+  const removeEntityLabel =
+    pendingRemoveType === "settlement" ? "pagamento" : "item";
   const closeRemoveSplitDrawer = () => {
     setPendingSplitId(null);
     setPendingSettlementId(null);
@@ -2173,8 +2177,10 @@ function GroupExpensesPage() {
               <Spinner size="sm" className="text-white" />
               <span className="sr-only">Carregando...</span>
             </>
+          ) : removeSplitRequiresHistoryConfirmation ? (
+            "Continuar"
           ) : (
-            removeSplitRequiresHistoryConfirmation ? "Continuar" : "Remover"
+            "Remover"
           )}
         </Button>
         <Button
@@ -2685,100 +2691,98 @@ function GroupExpensesPage() {
                 )}
             </AnimatePresence>
 
-            {(groupFeedItems.length > 0 || hasHistoricalSection) && (
-              <Drawer
-                open={removeSplitDrawerOpen}
-                onOpenChange={open => {
-                  if (!open) {
-                    closeRemoveSplitDrawer();
-                  }
-                }}
+            <Drawer
+              open={removeSplitDrawerOpen}
+              onOpenChange={open => {
+                if (!open) {
+                  closeRemoveSplitDrawer();
+                }
+              }}
+            >
+              <DrawerContent
+                className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
+                stickyFooter={removeSplitDrawerStickyFooter}
               >
-                <DrawerContent
-                  className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
-                  stickyFooter={removeSplitDrawerStickyFooter}
-                >
-                  <DrawerDescription className="sr-only">
-                    Fluxo para remover item ou pagamento do grupo.
-                  </DrawerDescription>
-                  <AnimatePresence mode="wait" initial={false}>
-                    {removeSplitDrawerStep === "success" ? (
-                      <motion.div
-                        key="remove-split-success"
-                        className="relative px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]"
-                        initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
-                        animate={{
-                          opacity: 1,
-                          y: 0,
-                          transition: contentTransition,
-                        }}
-                        exit={{
-                          opacity: 0,
-                          y: prefersReducedMotion ? 0 : -16,
-                          transition: exitTransition,
-                        }}
-                      >
-                        <EmptyState
-                          icon={successIcon}
-                          titleText={
-                            pendingRemoveType === "settlement"
-                              ? "Pagamento removido"
-                              : "Item removido"
-                          }
-                          bodyText={`O ${removeEntityLabel} foi removido com sucesso.`}
-                        />
-                      </motion.div>
-                    ) : removeSplitDrawerStep === "confirm-history" ? (
-                      <motion.div
-                        key="remove-split-confirm-history"
-                        className="px-6 pb-6 md:px-[10%] lg:px-[30%]"
-                        initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
-                        animate={{
-                          opacity: 1,
-                          y: 0,
-                          transition: contentTransition,
-                        }}
-                        exit={{
-                          opacity: 0,
-                          y: prefersReducedMotion ? 0 : -16,
-                          transition: exitTransition,
-                        }}
-                      >
-                        <DrawerHeader className="px-0 pt-10 pb-4 text-center">
-                          <DrawerTitle>Desfazer acerto de contas</DrawerTitle>
-                        </DrawerHeader>
-                        <p className="pb-2 text-center text-sm text-muted-foreground">
-                          {`Você selecionou um ${removeEntityLabel} anterior a um ponto de contas acertadas. Por causa disso, os pontos afetados serão desfeitos. Deseja continuar?`}
-                        </p>
-                      </motion.div>
-                    ) : (
-                      <motion.div
-                        key="remove-split-confirm"
-                        className="px-6 pb-6 md:px-[10%] lg:px-[30%]"
-                        initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
-                        animate={{
-                          opacity: 1,
-                          y: 0,
-                          transition: contentTransition,
-                        }}
-                        exit={{
-                          opacity: 0,
-                          y: prefersReducedMotion ? 0 : -16,
-                          transition: exitTransition,
-                        }}
-                      >
-                        <DrawerHeader className="px-0 pt-10 pb-4 text-center">
-                          <DrawerTitle>{`Remover ${removeEntityLabel}`}</DrawerTitle>
-                        </DrawerHeader>
-                        <p className="pb-2 text-center text-sm text-muted-foreground">
-                          {`Tem certeza que deseja remover este ${removeEntityLabel}?`}
-                        </p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </DrawerContent>
-              </Drawer>
-            )}
+                <DrawerDescription className="sr-only">
+                  Fluxo para remover item ou pagamento do grupo.
+                </DrawerDescription>
+                <AnimatePresence mode="wait" initial={false}>
+                  {removeSplitDrawerStep === "success" ? (
+                    <motion.div
+                      key="remove-split-success"
+                      className="relative px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]"
+                      initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        transition: contentTransition,
+                      }}
+                      exit={{
+                        opacity: 0,
+                        y: prefersReducedMotion ? 0 : -16,
+                        transition: exitTransition,
+                      }}
+                    >
+                      <EmptyState
+                        icon={successIcon}
+                        titleText={
+                          pendingRemoveType === "settlement"
+                            ? "Pagamento removido"
+                            : "Item removido"
+                        }
+                        bodyText={`O ${removeEntityLabel} foi removido com sucesso.`}
+                      />
+                    </motion.div>
+                  ) : removeSplitDrawerStep === "confirm-history" ? (
+                    <motion.div
+                      key="remove-split-confirm-history"
+                      className="px-6 pb-6 md:px-[10%] lg:px-[30%]"
+                      initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        transition: contentTransition,
+                      }}
+                      exit={{
+                        opacity: 0,
+                        y: prefersReducedMotion ? 0 : -16,
+                        transition: exitTransition,
+                      }}
+                    >
+                      <DrawerHeader className="px-0 pt-10 pb-4 text-center">
+                        <DrawerTitle>Desfazer acerto de contas</DrawerTitle>
+                      </DrawerHeader>
+                      <p className="pb-2 text-center text-sm text-muted-foreground">
+                        {`Você selecionou um ${removeEntityLabel} anterior a um ponto de contas acertadas. Por causa disso, os pontos afetados serão desfeitos. Deseja continuar?`}
+                      </p>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="remove-split-confirm"
+                      className="px-6 pb-6 md:px-[10%] lg:px-[30%]"
+                      initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        transition: contentTransition,
+                      }}
+                      exit={{
+                        opacity: 0,
+                        y: prefersReducedMotion ? 0 : -16,
+                        transition: exitTransition,
+                      }}
+                    >
+                      <DrawerHeader className="px-0 pt-10 pb-4 text-center">
+                        <DrawerTitle>{`Remover ${removeEntityLabel}`}</DrawerTitle>
+                      </DrawerHeader>
+                      <p className="pb-2 text-center text-sm text-muted-foreground">
+                        {`Tem certeza que deseja remover este ${removeEntityLabel}?`}
+                      </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </DrawerContent>
+            </Drawer>
           </>
         )}
 

@@ -14,6 +14,7 @@ type SeedContext = {
   userId: string;
   participantUserId: string;
   clerkId: string;
+  participantClerkId: string;
   groupId: string;
 };
 
@@ -55,12 +56,13 @@ describeIfDb("DELETE /api/transaction-splits/[splitId]", () => {
     userId: "",
     participantUserId: "",
     clerkId: "",
+    participantClerkId: "",
     groupId: "",
   };
 
   beforeAll(async () => {
     seedContext.clerkId = `clerk-delete-${Date.now()}`;
-    const participantClerkId = `clerk-delete-participant-${Date.now()}`;
+    seedContext.participantClerkId = `clerk-delete-participant-${Date.now()}`;
 
     const [user, participant] = await prisma.$transaction([
       prisma.user.create({
@@ -73,7 +75,7 @@ describeIfDb("DELETE /api/transaction-splits/[splitId]", () => {
       }),
       prisma.user.create({
         data: {
-          clerkId: participantClerkId,
+          clerkId: seedContext.participantClerkId,
           email: `split-delete-participant-${Date.now()}@example.com`,
           cpf: `333333333${Math.floor(Math.random() * 1000)}`,
           name: "Split Delete Participant",
@@ -356,5 +358,61 @@ describeIfDb("DELETE /api/transaction-splits/[splitId]", () => {
     await prisma.unifiedTransactions.deleteMany({
       where: { id: { in: [tx1.id, tx2.id] } },
     });
+  });
+
+  it("returns 403 when an active MEMBER tries to delete another user's split", async () => {
+    const tx = await createUnifiedTransaction({
+      userId: seedContext.userId,
+      transactionName: "Split forbidden delete",
+      transactionDateTime: new Date("2026-01-25T10:00:00Z"),
+      amount: 120,
+    });
+
+    const split = await prisma.transactionSplit.create({
+      data: {
+        unifiedTransactionId: tx.id,
+        groupId: seedContext.groupId,
+        createdByUserId: seedContext.userId,
+        participants: {
+          create: [
+            {
+              userId: seedContext.userId,
+              shareBps: 5000,
+              shareAmountCents: 6000,
+            },
+            {
+              userId: seedContext.participantUserId,
+              shareBps: 5000,
+              shareAmountCents: 6000,
+            },
+          ],
+        },
+      },
+    });
+
+    (auth as jest.Mock).mockResolvedValueOnce({
+      userId: seedContext.participantClerkId,
+    });
+
+    const response = await DELETE(new Request("http://localhost"), {
+      params: { splitId: split.id },
+    });
+    if (!response) throw new Error("No response from DELETE");
+    const payload = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(payload.success).toBe(false);
+
+    const persisted = await prisma.transactionSplit.findUnique({
+      where: { id: split.id },
+      select: { voidedAt: true },
+    });
+    expect(persisted?.voidedAt).toBeNull();
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: { transactionSplitId: split.id },
+    });
+    await prisma.transactionSplit.delete({ where: { id: split.id } });
+    await prisma.unifiedTransactions.delete({ where: { id: tx.id } });
   });
 });

@@ -818,6 +818,94 @@ describe("GroupExpensesPage drawer flow", () => {
     );
   });
 
+  it("keeps remove item drawer open and shows destructive toast when delete fails", async () => {
+    deleteSplitMock.mockRejectedValueOnce(new Error("Falha ao desfazer split"));
+    mockSplits = [
+      {
+        id: "split-remove-error-1",
+        groupId: "group-1",
+        unifiedTransactionId: "tx-remove-error-1",
+        createdByUserId: "user-1",
+        createdAt: new Date(),
+        voidedAt: null,
+        group: { id: "group-1", name: "Grupo", icon: null },
+        participants: [],
+        unifiedTransaction: {
+          id: "tx-remove-error-1",
+          userId: "user-1",
+          transactionName: "Gasto com erro",
+          amount: 40,
+          brazilianAmount: null,
+          currency: "BRL",
+          transactionDateTime: new Date().toISOString(),
+          creditDebitType: "DEBITO",
+        },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Gasto com erro"));
+    fireEvent.click(screen.getByText("Remover"));
+
+    await waitFor(() =>
+      expect(deleteSplitMock).toHaveBeenCalledWith("split-remove-error-1")
+    );
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Não foi possível desfazer",
+          description: "Falha ao desfazer split",
+          variant: "destructive",
+        })
+      )
+    );
+    expect(screen.getByText("Remover item")).toBeInTheDocument();
+    expect(screen.queryByText("Item removido")).not.toBeInTheDocument();
+  });
+
+  it("keeps remove settlement drawer open and shows destructive toast when delete fails", async () => {
+    deleteSettlementMock.mockRejectedValueOnce(
+      new Error("Falha ao remover pagamento")
+    );
+    mockSettlements = [
+      {
+        id: "settlement-remove-error-1",
+        groupId: "group-1",
+        unifiedTransactionId: "settlement-tx-remove-error-1",
+        transactionDateTime: new Date().toISOString(),
+        payerName: "Owner",
+        recipientName: "Ana",
+        transactionName: "PIX com erro",
+        amount: 80,
+        amountCents: 8000,
+        ignoredAmountCents: 0,
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("PIX com erro"));
+    fireEvent.click(screen.getByText("Remover"));
+
+    await waitFor(() =>
+      expect(deleteSettlementMock).toHaveBeenCalledWith(
+        "settlement-remove-error-1"
+      )
+    );
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Não foi possível remover",
+          description: "Falha ao remover pagamento",
+          variant: "destructive",
+        })
+      )
+    );
+    expect(screen.getByText("Remover pagamento")).toBeInTheDocument();
+    expect(screen.queryByText("Pagamento removido")).not.toBeInTheDocument();
+  });
+
   it("keeps remove item flow in two steps when transaction is before checkpoint", async () => {
     mockCheckpoint = {
       latestCheckpointAt: "2026-03-20T12:00:00.000Z",
@@ -1000,7 +1088,9 @@ describe("GroupExpensesPage drawer flow", () => {
 
     fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
     await waitFor(() =>
-      expect(screen.getByText("Item histórico do checkpoint")).toBeInTheDocument()
+      expect(
+        screen.getByText("Item histórico do checkpoint")
+      ).toBeInTheDocument()
     );
 
     fireEvent.click(screen.getByText("Item histórico do checkpoint"));
@@ -1008,6 +1098,56 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(
       screen.getByText("Tem certeza que deseja remover este item?")
     ).toBeInTheDocument();
+  });
+
+  it("allows removing a settlement from checkpoint history section", async () => {
+    mockCheckpoint = {
+      latestCheckpointAt: "2026-03-20T12:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2026-03-20T12:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    mockHistoricalSettlementsByRange = {
+      [buildHistoryRangeKey("2026-03-20T12:00:00.000Z", null)]: [
+        {
+          id: "settlement-checkpoint-remove-1",
+          groupId: "group-1",
+          unifiedTransactionId: "settlement-tx-checkpoint-remove-1",
+          transactionDateTime: "2026-03-18T09:00:00.000Z",
+          payerName: "Owner",
+          recipientName: "Ana",
+          transactionName: "PIX histórico do checkpoint",
+          amount: 80,
+          amountCents: 8000,
+          ignoredAmountCents: 0,
+        },
+      ],
+    };
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getAllByText("Mostrar todos os itens").at(-1)!);
+    await waitFor(() =>
+      expect(
+        screen.getByText("PIX histórico do checkpoint")
+      ).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("PIX histórico do checkpoint"));
+    expect(screen.getByText("Remover pagamento")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Continuar"));
+    expect(deleteSettlementMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Continuar"));
+
+    await waitFor(() =>
+      expect(deleteSettlementMock).toHaveBeenCalledWith(
+        "settlement-checkpoint-remove-1"
+      )
+    );
   });
 
   it("shows historical add-item transactions behind checkpoint divider and reveal CTA", async () => {

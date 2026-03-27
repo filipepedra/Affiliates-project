@@ -170,6 +170,7 @@ Additional group-aware rules:
 
 - `DELETE /api/transaction-splits/{splitId}`
   - Voids a split (creator or OWNER only).
+  - If the split transaction is historical (at or before latest checkpoint), backend deletes checkpoints newer than the split transaction timestamp before recomputing balances.
   - Automatic checkpoint behavior:
     - After voiding, backend recomputes the active balance window.
     - If the window still has at least one split and all debts net to zero, a new `SplitBalanceCheckpoint` is created.
@@ -251,7 +252,7 @@ Additional group-aware rules:
 
 - `DELETE /api/split-settlements/{settlementId}`
   - Removes a settlement (creator or OWNER only).
-  - Blocks removals for historical settlements already inside a settled checkpoint window (`409` + `FORBIDDEN`).
+  - If the settlement transaction is historical (at or before latest checkpoint), backend rolls back checkpoints newer than the settlement transaction timestamp before deleting and recomputing active-window checkpoint state.
   - After delete, backend recomputes active-window checkpoint state.
   - Error contract:
     - `404` + `SETTLEMENT_NOT_FOUND`: settlement not found or not visible for the current member.

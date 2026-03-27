@@ -18,8 +18,10 @@ jest.setTimeout(30000);
 type SeedContext = {
   ownerUserId: string;
   memberUserId: string;
+  outsiderUserId: string;
   ownerClerkId: string;
   memberClerkId: string;
+  outsiderClerkId: string;
   groupId: string;
 };
 
@@ -27,16 +29,19 @@ describeIfDb("DELETE /api/split-settlements/[settlementId]", () => {
   const seed: SeedContext = {
     ownerUserId: "",
     memberUserId: "",
+    outsiderUserId: "",
     ownerClerkId: "",
     memberClerkId: "",
+    outsiderClerkId: "",
     groupId: "",
   };
 
   beforeAll(async () => {
     seed.ownerClerkId = `clerk-settlement-delete-owner-${Date.now()}`;
     seed.memberClerkId = `clerk-settlement-delete-member-${Date.now()}`;
+    seed.outsiderClerkId = `clerk-settlement-delete-outsider-${Date.now()}`;
 
-    const [owner, member] = await prisma.$transaction([
+    const [owner, member, outsider] = await prisma.$transaction([
       prisma.user.create({
         data: {
           clerkId: seed.ownerClerkId,
@@ -57,10 +62,21 @@ describeIfDb("DELETE /api/split-settlements/[settlementId]", () => {
           name: "Member",
         },
       }),
+      prisma.user.create({
+        data: {
+          clerkId: seed.outsiderClerkId,
+          email: `settlement-delete-outsider-${Date.now()}@example.com`,
+          cpf: String((Date.now() + 2) % 100000000000)
+            .padStart(11, "0")
+            .slice(-11),
+          name: "Outsider",
+        },
+      }),
     ]);
 
     seed.ownerUserId = owner.id;
     seed.memberUserId = member.id;
+    seed.outsiderUserId = outsider.id;
 
     const group = await prisma.splitGroup.create({
       data: {
@@ -119,7 +135,7 @@ describeIfDb("DELETE /api/split-settlements/[settlementId]", () => {
     });
     await prisma.user.deleteMany({
       where: {
-        id: { in: [seed.ownerUserId, seed.memberUserId] },
+        id: { in: [seed.ownerUserId, seed.memberUserId, seed.outsiderUserId] },
       },
     });
   });
@@ -210,5 +226,55 @@ describeIfDb("DELETE /api/split-settlements/[settlementId]", () => {
     await prisma.splitBalanceCheckpoint.deleteMany({
       where: { groupId: seed.groupId },
     });
+  });
+
+  it("returns 403 when an active MEMBER tries to delete another user's settlement", async () => {
+    const { txId, settlementId } = await createSettlement();
+    (auth as jest.Mock).mockResolvedValueOnce({ userId: seed.memberClerkId });
+
+    const response = await DELETE(new Request("http://localhost"), {
+      params: { settlementId },
+    });
+    if (!response) throw new Error("No response from DELETE");
+    const payload = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(payload.success).toBe(false);
+
+    const stillExists = await prisma.splitSettlement.findUnique({
+      where: { id: settlementId },
+    });
+    expect(stillExists).not.toBeNull();
+
+    await prisma.splitSettlement.delete({ where: { id: settlementId } });
+    await prisma.unifiedTransactions.delete({ where: { id: txId } });
+  });
+
+  it("returns 404 when settlement does not exist", async () => {
+    const response = await DELETE(new Request("http://localhost"), {
+      params: { settlementId: "missing-settlement-id" },
+    });
+    if (!response) throw new Error("No response from DELETE");
+    const payload = await response.json();
+
+    expect(response.status).toBe(404);
+    expect(payload.success).toBe(false);
+  });
+
+  it("returns 404 when requester is not an active member of the settlement group", async () => {
+    const { txId, settlementId } = await createSettlement();
+    (auth as jest.Mock).mockResolvedValueOnce({ userId: seed.outsiderClerkId });
+
+    const response = await DELETE(new Request("http://localhost"), {
+      params: { settlementId },
+    });
+    if (!response) throw new Error("No response from DELETE");
+    const payload = await response.json();
+
+    expect(response.status).toBe(404);
+    expect(payload.success).toBe(false);
+
+    await prisma.splitSettlement.delete({ where: { id: settlementId } });
+    await prisma.unifiedTransactions.delete({ where: { id: txId } });
   });
 });
