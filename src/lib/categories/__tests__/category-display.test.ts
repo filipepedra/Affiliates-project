@@ -1,15 +1,28 @@
 import {
   getCategoryFilterLabels,
+  normalizeCategoryForStorage,
   normalizeCategoryForDisplay,
 } from "@/lib/categories/category-display";
+import {
+  UNCATEGORIZED_DISPLAY_LABEL,
+  UNCATEGORIZED_INTERNAL,
+} from "@/lib/constants/category-labels";
 
 describe("normalizeCategoryForDisplay", () => {
   it("maps null to Outros", () => {
-    expect(normalizeCategoryForDisplay(null)).toBe("Outros");
+    expect(normalizeCategoryForDisplay(null)).toBe(UNCATEGORIZED_DISPLAY_LABEL);
   });
 
   it("maps undefined to Outros", () => {
-    expect(normalizeCategoryForDisplay(undefined)).toBe("Outros");
+    expect(normalizeCategoryForDisplay(undefined)).toBe(
+      UNCATEGORIZED_DISPLAY_LABEL
+    );
+  });
+
+  it("maps internal sentinel to Outros", () => {
+    expect(normalizeCategoryForDisplay(UNCATEGORIZED_INTERNAL)).toBe(
+      UNCATEGORIZED_DISPLAY_LABEL
+    );
   });
 
   it("maps all legacy aliases to canonical labels", () => {
@@ -42,6 +55,25 @@ describe("normalizeCategoryForDisplay", () => {
   });
 });
 
+describe("normalizeCategoryForStorage", () => {
+  it("maps nullish and legacy uncategorized labels to internal sentinel", () => {
+    expect(normalizeCategoryForStorage(null)).toBe(UNCATEGORIZED_INTERNAL);
+    expect(normalizeCategoryForStorage(undefined)).toBe(
+      UNCATEGORIZED_INTERNAL
+    );
+    expect(normalizeCategoryForStorage("")).toBe(UNCATEGORIZED_INTERNAL);
+    expect(normalizeCategoryForStorage("Sem categoria")).toBe(
+      UNCATEGORIZED_INTERNAL
+    );
+    expect(normalizeCategoryForStorage("Serviços")).toBe(
+      UNCATEGORIZED_INTERNAL
+    );
+    expect(normalizeCategoryForStorage(UNCATEGORIZED_DISPLAY_LABEL)).toBe(
+      UNCATEGORIZED_INTERNAL
+    );
+  });
+});
+
 describe("getCategoryFilterLabels", () => {
   it("returns canonical category and aliases without duplicates", () => {
     expect(getCategoryFilterLabels("Restaurantes e bares")).toEqual(
@@ -50,8 +82,13 @@ describe("getCategoryFilterLabels", () => {
   });
 
   it("includes legacy uncategorized labels for Outros", () => {
-    expect(getCategoryFilterLabels("Outros")).toEqual(
-      expect.arrayContaining(["Outros", "Sem categoria", "Serviços"])
+    expect(getCategoryFilterLabels(UNCATEGORIZED_DISPLAY_LABEL)).toEqual(
+      expect.arrayContaining([
+        UNCATEGORIZED_DISPLAY_LABEL,
+        UNCATEGORIZED_INTERNAL,
+        "Sem categoria",
+        "Serviços",
+      ])
     );
   });
 });

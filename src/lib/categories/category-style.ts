@@ -25,7 +25,7 @@ import {
   Tote,
 } from "@phosphor-icons/react";
 import type { IconProps } from "@phosphor-icons/react";
-import type { ComponentType } from "react";
+import type { CSSProperties, ComponentType } from "react";
 import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 
@@ -35,6 +35,11 @@ type CategoryColorStyle = {
   backgroundColor: string;
   progressColor: string;
   progressWidth: number;
+};
+
+type CategoryBadgeStyle = {
+  className: string;
+  style: CSSProperties;
 };
 
 const iconMap: Record<string, ComponentType<IconProps>> = {
@@ -229,4 +234,32 @@ export const getCategoryColors = (
       progressWidth: 40,
     }
   );
+};
+
+function getContrastTextColor(backgroundColor: string): string {
+  const hex = backgroundColor.replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) {
+    return "#1f2937";
+  }
+
+  const red = Number.parseInt(hex.slice(0, 2), 16);
+  const green = Number.parseInt(hex.slice(2, 4), 16);
+  const blue = Number.parseInt(hex.slice(4, 6), 16);
+  const brightness = red * 0.299 + green * 0.587 + blue * 0.114;
+
+  return brightness >= 170 ? "#1f2937" : "#111827";
+}
+
+export const getCategoryBadgeStyle = (
+  categoryName: string,
+  type?: CategoryType
+): CategoryBadgeStyle => {
+  const colors = getCategoryColors(categoryName, type);
+  return {
+    className: "border-transparent",
+    style: {
+      backgroundColor: colors.backgroundColor,
+      color: getContrastTextColor(colors.backgroundColor),
+    },
+  };
 };

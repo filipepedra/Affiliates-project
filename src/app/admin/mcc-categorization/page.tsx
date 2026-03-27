@@ -22,8 +22,8 @@ import {
 } from "@/lib/mcc-mapping";
 import {
   EXPENSE_CATEGORIES,
-  getCategoryColor,
 } from "@/lib/constants/expense-categories";
+import { getCategoryBadgeStyle } from "@/lib/categories/category-style";
 
 interface MappingWithCode extends MCCMapping {
   code: string;
@@ -561,15 +561,21 @@ export default function MCCategorizationPage() {
 
             {/* Lista de Mapeamentos */}
             <div className="grid gap-4">
-              {paginatedMappings.map(mapping => (
-                <Card
-                  key={mapping.code}
-                  className={
-                    mapping.verified
-                      ? "border-green-200 bg-green-50/30"
-                      : "border-yellow-200 bg-yellow-50/30"
-                  }
-                >
+              {paginatedMappings.map(mapping => {
+                const categoryBadgeStyle = getCategoryBadgeStyle(
+                  mapping.category,
+                  "expenses"
+                );
+
+                return (
+                  <Card
+                    key={mapping.code}
+                    className={
+                      mapping.verified
+                        ? "border-green-200 bg-green-50/30"
+                        : "border-yellow-200 bg-yellow-50/30"
+                    }
+                  >
                   <CardContent className="p-6">
                     <div className="flex flex-col lg:flex-row gap-4">
                       {/* Informações do código */}
@@ -598,10 +604,8 @@ export default function MCCategorizationPage() {
                             Categoria atual:
                           </span>
                           <Badge
-                            className={getCategoryColor(
-                              mapping.category,
-                              false
-                            )}
+                            className={categoryBadgeStyle.className}
+                            style={categoryBadgeStyle.style}
                           >
                             {mapping.category}
                           </Badge>
@@ -652,8 +656,9 @@ export default function MCCategorizationPage() {
                       </div>
                     </div>
                   </CardContent>
-                </Card>
-              ))}
+                  </Card>
+                );
+              })}
             </div>
 
             {filteredMappings.length === 0 && (

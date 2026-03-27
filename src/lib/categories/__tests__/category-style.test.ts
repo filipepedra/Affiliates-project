@@ -9,6 +9,8 @@ import {
   getCategoryIcon,
 } from "@/lib/categories/category-style";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+import { isValidExpenseCategory } from "@/lib/constants/expense-categories";
+import { isValidIncomeCategory } from "@/lib/constants/income-categories";
 
 describe("category-style", () => {
   it("returns transfer icon based on category type", () => {
@@ -32,6 +34,11 @@ describe("category-style", () => {
       progressColor: "#A6A6A6",
       progressWidth: 12,
     });
+    expect(getCategoryColors(UNCATEGORIZED_LABEL, "expenses")).toEqual({
+      backgroundColor: "#d9d9d9",
+      progressColor: "#d9d9d9",
+      progressWidth: 12,
+    });
   });
 
   it("falls back safely for unknown categories", () => {
@@ -48,5 +55,11 @@ describe("category-style", () => {
     expect(getCategoryColors("Tributos")).toEqual(
       getCategoryColors("Taxas e tributos")
     );
+  });
+
+  it("accepts Transferências and Saques in canonical taxonomy validation", () => {
+    expect(isValidExpenseCategory("Transferências")).toBe(true);
+    expect(isValidExpenseCategory("Saques")).toBe(true);
+    expect(isValidIncomeCategory("Transferências")).toBe(true);
   });
 });

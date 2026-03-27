@@ -495,10 +495,17 @@ describe("buildWeeklySnapshotFromFacts", () => {
           date: "2026-02-18T00:00:00.000Z",
           category: "Mercado",
         }),
+        tx({
+          id: "legacy-uncat",
+          kind: "DEBITO",
+          amount: -15,
+          date: "2026-02-19T00:00:00.000Z",
+          category: "Sem categoria",
+        }),
       ],
     });
 
-    expect(metric(snapshot, "uncategorized_expenses").value).toBe(5000);
+    expect(metric(snapshot, "uncategorized_expenses").value).toBe(6500);
     expect(
       expenseBreakdown(snapshot, "expense_categories_all").items.map(
         i => i.label

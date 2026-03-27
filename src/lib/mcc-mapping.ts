@@ -6,7 +6,8 @@ import type {
   ExpenseCategory,
   MCCCategory,
 } from "./constants/expense-categories";
-import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+import { normalizeCategoryForStorage } from "@/lib/categories/category-display";
+import { UNCATEGORIZED_INTERNAL } from "@/lib/constants/category-labels";
 
 export interface MCCMapping {
   description: string;
@@ -221,9 +222,9 @@ export const isValidMCCCategory = (
  */
 export const categorizeTransaction = async (
   mccCode: string,
-  fallbackCategory: MCCCategory = UNCATEGORIZED_LABEL
+  fallbackCategory: string = UNCATEGORIZED_INTERNAL
 ): Promise<{
-  category: MCCCategory;
+  category: string;
   confidence: number;
   source: "mcc" | "fallback";
 }> => {
@@ -231,14 +232,14 @@ export const categorizeTransaction = async (
 
   if (mapping && isValidMCCCategory(mapping.category)) {
     return {
-      category: mapping.category,
+      category: normalizeCategoryForStorage(mapping.category),
       confidence: mapping.confidence,
       source: "mcc",
     };
   }
 
   return {
-    category: fallbackCategory,
+    category: normalizeCategoryForStorage(fallbackCategory),
     confidence: 0.1,
     source: "fallback",
   };

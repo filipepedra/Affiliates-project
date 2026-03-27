@@ -3,7 +3,7 @@
 import { useMCCCategory } from "@/hooks/use-mcc-category";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getCategoryColor } from "@/lib/constants/expense-categories";
+import { getCategoryBadgeStyle } from "@/lib/categories/category-style";
 
 interface MCCCategoryDisplayProps {
   mccCode: string;
@@ -32,6 +32,11 @@ export function MCCCategoryDisplay({
     return <Badge variant="secondary">Não encontrado</Badge>;
   }
 
+  const categoryBadgeStyle = getCategoryBadgeStyle(
+    category.category,
+    "expenses"
+  );
+
   const getConfidenceBadge = (confidence: number) => {
     if (confidence >= 0.9) return { variant: "default" as const, text: "Alta" };
     if (confidence >= 0.7)
@@ -42,7 +47,10 @@ export function MCCCategoryDisplay({
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 flex-wrap">
-        <Badge className={getCategoryColor(category.category, true)}>
+        <Badge
+          className={categoryBadgeStyle.className}
+          style={categoryBadgeStyle.style}
+        >
           {category.category}
         </Badge>
 

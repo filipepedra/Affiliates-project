@@ -5,6 +5,7 @@ import {
 import { processInvestments } from "./investment-identifier";
 import { prisma } from "./prisma";
 import { categorizeTransactionsBatch } from "./transactions/categorization/transaction-categorization-with-cache";
+import { normalizeCategoryForStorage } from "./categories/category-display";
 import {
   transformAccountTransaction,
   transformCreditCardTransaction,
@@ -297,7 +298,9 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
 
     const transactionsWithCategory = processedTransactions.map(tx => ({
       ...tx,
-      category: categorizationResult.categoryMap.get(tx.transactionId) || null,
+      category:
+        normalizeStoredCategory(categorizationResult.categoryMap.get(tx.transactionId)) ??
+        null,
     }));
 
     // 5. Inserir as novas transações
@@ -319,4 +322,14 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
     console.error(`❌ Error during sync for user ${userId}:`, error);
     throw error;
   }
+}
+
+function normalizeStoredCategory(
+  category: string | null | undefined
+): string | null {
+  if (!category) {
+    return null;
+  }
+
+  return normalizeCategoryForStorage(category);
 }

@@ -240,15 +240,32 @@ import { CategoryIcon } from "@/components/category-icon";
 
 **Purpose**
 
-- `category-display` centraliza normalização de nomes legados para labels canônicos.
+- `category-display` centraliza o contrato de categoria entre storage e display.
 - `category-summary` centraliza agregação e cálculo de porcentagens para listas de categoria.
-- `category-style` centraliza mapeamento de cores/ícones por categoria e tipo.
+- `category-style` é a fonte única de verdade de estilo visual por categoria.
+
+**Category Normalization Contract**
+
+- `normalizeCategoryForStorage`:
+  - Converte `null`, `undefined`, string vazia, `"Sem categoria"` e `"Serviços"` para o sentinel interno `__UNCATEGORIZED__`.
+  - Mantém categorias canônicas em formato persistível.
+- `normalizeCategoryForDisplay`:
+  - Converte `__UNCATEGORIZED__` e aliases legados para `"Outros"`.
+  - Garante que payloads de UI não exibam sentinel interno.
+- `getCategoryFilterLabels("Outros")` inclui `"Outros"`, `__UNCATEGORIZED__`, `"Sem categoria"` e `"Serviços"` para compatibilidade com dados legados.
+
+**Visual Source of Truth**
+
+- Use `getCategoryColors(category, type)` como fonte principal para cores.
+- Para badges, use `getCategoryBadgeStyle(category, type)` (adapter derivado de `getCategoryColors`, sem map duplicado).
+- `getCategoryColor` e `EXPENSE_CATEGORY_COLORS*` ficaram somente como compatibilidade legada (deprecados).
 
 **Usage**
 
 ```ts
 import {
   getCategoryFilterLabels,
+  normalizeCategoryForStorage,
   normalizeCategoryForDisplay,
 } from "@/lib/categories/category-display";
 import {
@@ -257,6 +274,7 @@ import {
 } from "@/lib/categories/category-summary";
 import type { CategorySummaryItem } from "@/lib/categories/category-summary";
 import {
+  getCategoryBadgeStyle,
   getCategoryColors,
   getCategoryIcon,
 } from "@/lib/categories/category-style";
@@ -267,8 +285,10 @@ const rawCollection: CategorySummaryItem[] = [
 ];
 const normalizedCollection = normalizeCategoryCollection(rawCollection);
 const categoriesForList = addCategoryPercentages(normalizedCollection);
+const storedCategory = normalizeCategoryForStorage(rawCategory);
 const normalized = normalizeCategoryForDisplay(rawCategory);
 const labelsForQuery = getCategoryFilterLabels(normalized);
 const colors = getCategoryColors(normalized, "expenses");
+const badge = getCategoryBadgeStyle(normalized, "expenses");
 const Icon = getCategoryIcon(normalized, "expenses");
 ```

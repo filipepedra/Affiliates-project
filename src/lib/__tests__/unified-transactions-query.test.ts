@@ -270,7 +270,14 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     expect(categoryOr).toEqual(
       expect.arrayContaining([
         {
-          category: { in: expect.arrayContaining(["Outros", "Sem categoria"]) },
+          category: {
+            in: expect.arrayContaining([
+              "Outros",
+              "__UNCATEGORIZED__",
+              "Sem categoria",
+              "Serviços",
+            ]),
+          },
         },
         { category: null },
       ])

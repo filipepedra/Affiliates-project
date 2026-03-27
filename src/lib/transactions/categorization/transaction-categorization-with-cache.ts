@@ -11,6 +11,7 @@ import {
   sanitizeMessageForLogs as sanitizeErrorMessage,
   type RetryableLLMFailureReason,
 } from "./categorization-utils";
+import { normalizeCategoryForStorage } from "@/lib/categories/category-display";
 import PostHogClient from "@/lib/posthog";
 import {
   CATEGORIZATION_EVENTS,
@@ -243,7 +244,11 @@ export async function getCachedCategory(
     },
   });
 
-  return cached?.category || null;
+  if (!cached?.category) {
+    return null;
+  }
+
+  return normalizeCategoryForStorage(cached.category);
 }
 
 /**
@@ -256,6 +261,7 @@ export async function saveCategoryToCache(
   category: string,
   partieCnpjCpf?: string | null
 ) {
+  const normalizedCategory = normalizeCategoryForStorage(category);
   const partieCnpjCpfKey = getPartieCnpjCpfKeyValue(partieCnpjCpf);
 
   await prisma.transactionCategory.upsert({
@@ -267,12 +273,12 @@ export async function saveCategoryToCache(
         partieCnpjCpf: partieCnpjCpfKey,
       },
     },
-    update: { category },
+    update: { category: normalizedCategory },
     create: {
       transactionName,
       sourceType,
       creditDebitType,
-      category,
+      category: normalizedCategory,
       partieCnpjCpf: partieCnpjCpfKey,
     },
   });
@@ -431,7 +437,9 @@ export async function categorizeTransaction(
   }
 
   const category =
-    result && result.status === "ok" ? result.result.categoryName : null;
+    result && result.status === "ok"
+      ? normalizeCategoryForStorage(result.result.categoryName)
+      : null;
 
   // Não salvar no cache aqui - será feito em batch no final
   // Apenas retornar a categoria
@@ -539,7 +547,7 @@ export async function categorizeTransactionsBatch(
         c.creditDebitType,
         normalizePartieCnpjCpf(c.partieCnpjCpf)
       ),
-      c.category,
+      normalizeCategoryForStorage(c.category),
     ])
   );
 

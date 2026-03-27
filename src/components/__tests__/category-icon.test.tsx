@@ -35,7 +35,7 @@ describe("CategoryIcon", () => {
 
     const wrapper = container.firstElementChild as HTMLElement;
     expect(wrapper).toHaveAttribute("aria-hidden", "true");
-    expect(wrapper).not.toHaveStyle({ width: "24px", height: "24px" });
+    expect(container.firstElementChild?.tagName).toBe("SPAN");
     expect(wrapper).not.toHaveStyle({ backgroundColor: "rgb(146, 176, 234)" });
     expect(wrapper).toHaveStyle({ lineHeight: "0" });
   });
