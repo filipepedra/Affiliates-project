@@ -3006,6 +3006,7 @@ function GroupExpensesPage() {
               <DrawerContent
                 className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
                 stickyFooter={removeSplitDrawerStickyFooter}
+                stickyFooterAnimationKey={removeSplitDrawerStep}
               >
                 <DrawerDescription className="sr-only">
                   Fluxo para remover item ou pagamento do grupo.
@@ -3095,204 +3096,220 @@ function GroupExpensesPage() {
         onOpenChange={setGroupActionsDrawerOpen}
       >
         <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 [&>div:first-child]:shrink-0">
-          <div className="flex max-h-[90vh] flex-col">
-            <DrawerDescription className="sr-only">
-              Ações do grupo, incluindo gráfico mensal e saída do grupo.
-            </DrawerDescription>
-            <div className="flex-1 overflow-y-auto px-6 pb-0 md:px-[10%] lg:px-[30%]">
-              {groupActionsStep === "menu" ? (
-                <>
-                  <DrawerHeader className="px-0 pb-16 pt-8">
-                    <DrawerTitle className="sr-only">
-                      Ações do grupo
-                    </DrawerTitle>
-                    <div className="flex items-center justify-center gap-3 text-center">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
-                        <GroupIcon className="h-5 w-5 text-foreground" />
+          <DrawerDescription className="sr-only">
+            Ações do grupo, incluindo gráfico mensal e saída do grupo.
+          </DrawerDescription>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={`group-actions-${groupActionsStep}`}
+              className="flex max-h-[90vh] flex-col"
+              initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                transition: contentTransition,
+              }}
+              exit={{
+                opacity: 0,
+                y: prefersReducedMotion ? 0 : -16,
+                transition: exitTransition,
+              }}
+            >
+              <div className="flex-1 overflow-y-auto px-6 pb-0 md:px-[10%] lg:px-[30%]">
+                {groupActionsStep === "menu" ? (
+                  <>
+                    <DrawerHeader className="px-0 pb-16 pt-8">
+                      <DrawerTitle className="sr-only">
+                        Ações do grupo
+                      </DrawerTitle>
+                      <div className="flex items-center justify-center gap-3 text-center">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+                          <GroupIcon className="h-5 w-5 text-foreground" />
+                        </div>
+                        <p className="text-lg font-medium">
+                          {group?.name || "Grupo"}
+                        </p>
                       </div>
-                      <p className="text-lg font-medium">
-                        {group?.name || "Grupo"}
-                      </p>
+                    </DrawerHeader>
+
+                    <div className="mx-auto w-full max-w-md space-y-3">
+                      {activeMembers.map(member => {
+                        const displayName = getDisplayName(member.user);
+                        const memberShare =
+                          defaultShareBpsByUserId[member.userId] ?? 0;
+                        return (
+                          <IdentityValueRow
+                            key={member.id}
+                            name={displayName}
+                            imageUrl={member.user?.imageUrl}
+                            value={`${formatPercent(memberShare)}%`}
+                          />
+                        );
+                      })}
                     </div>
-                  </DrawerHeader>
+                  </>
+                ) : groupActionsStep === "confirm-leave" ? (
+                  <>
+                    <DrawerHeader className="px-0 pb-4 pt-12 text-center">
+                      <DrawerTitle>Sair do grupo</DrawerTitle>
+                    </DrawerHeader>
+                    <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
+                      Tem certeza que deseja sair? Você não verá mais os itens e
+                      resumos deste grupo.
+                    </p>
+                  </>
+                ) : groupActionsStep === "select-owner" ? (
+                  <>
+                    <DrawerHeader className="px-0 pb-4 pt-12 text-center">
+                      <DrawerTitle>Defina o dono do grupo</DrawerTitle>
+                    </DrawerHeader>
+                    <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
+                      Antes de sair, escolha um membro ativo para continuar como
+                      dono do grupo.
+                    </p>
+                    <div className="mx-auto mt-6 w-full max-w-md space-y-3">
+                      {remainingActiveMembers.map(member => {
+                        const displayName = getDisplayName(member.user);
+                        const isSelected = nextOwnerUserId === member.userId;
+                        return (
+                          <button
+                            key={member.id}
+                            type="button"
+                            onClick={() =>
+                              setNextOwnerUserId(current =>
+                                current === member.userId ? null : member.userId
+                              )
+                            }
+                            className={cn(
+                              "mx-auto flex w-full max-w-md items-center gap-3 rounded-2xl border px-4 py-3 text-left transition",
+                              isSelected
+                                ? "border-primary bg-primary/5"
+                                : "border-border bg-white hover:bg-muted/30"
+                            )}
+                            aria-pressed={isSelected}
+                          >
+                            <Avatar className="h-10 w-10">
+                              {member.user?.imageUrl ? (
+                                <AvatarImage
+                                  src={member.user.imageUrl}
+                                  alt={displayName}
+                                />
+                              ) : null}
+                              <AvatarFallback>
+                                {getInitials(displayName)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="font-medium">{displayName}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : null}
+              </div>
 
-                  <div className="mx-auto w-full max-w-md space-y-3">
-                    {activeMembers.map(member => {
-                      const displayName = getDisplayName(member.user);
-                      const memberShare =
-                        defaultShareBpsByUserId[member.userId] ?? 0;
-                      return (
-                        <IdentityValueRow
-                          key={member.id}
-                          name={displayName}
-                          imageUrl={member.user?.imageUrl}
-                          value={`${formatPercent(memberShare)}%`}
-                        />
-                      );
-                    })}
+              <div className="bg-background px-6 pt-12 pb-9 md:px-[10%] lg:px-[30%]">
+                {groupActionsStep === "menu" ? (
+                  <div className="flex flex-col items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="gap-2 px-6 text-primary"
+                      onClick={() => {
+                        if (!groupId) {
+                          return;
+                        }
+                        setGroupActionsDrawerOpen(false);
+                        router.push(`/split-group/${groupId}/monthly-chart`);
+                      }}
+                    >
+                      <BarChart3 className="h-5 w-5" />
+                      Gráfico mensal
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="gap-2 px-6 text-primary"
+                      onClick={handleOpenLeaveFlow}
+                    >
+                      <LogOut className="h-5 w-5" />
+                      Sair do grupo
+                    </Button>
                   </div>
-                </>
-              ) : groupActionsStep === "confirm-leave" ? (
-                <>
-                  <DrawerHeader className="px-0 pb-4 pt-12 text-center">
-                    <DrawerTitle>Sair do grupo</DrawerTitle>
-                  </DrawerHeader>
-                  <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
-                    Tem certeza que deseja sair? Você não verá mais os itens e
-                    resumos deste grupo.
-                  </p>
-                </>
-              ) : groupActionsStep === "select-owner" ? (
-                <>
-                  <DrawerHeader className="px-0 pb-4 pt-12 text-center">
-                    <DrawerTitle>Defina o dono do grupo</DrawerTitle>
-                  </DrawerHeader>
-                  <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
-                    Antes de sair, escolha um membro ativo para continuar como
-                    dono do grupo.
-                  </p>
-                  <div className="mx-auto mt-6 w-full max-w-md space-y-3">
-                    {remainingActiveMembers.map(member => {
-                      const displayName = getDisplayName(member.user);
-                      const isSelected = nextOwnerUserId === member.userId;
-                      return (
-                        <button
-                          key={member.id}
-                          type="button"
-                          onClick={() =>
-                            setNextOwnerUserId(current =>
-                              current === member.userId ? null : member.userId
-                            )
-                          }
-                          className={cn(
-                            "mx-auto flex w-full max-w-md items-center gap-3 rounded-2xl border px-4 py-3 text-left transition",
-                            isSelected
-                              ? "border-primary bg-primary/5"
-                              : "border-border bg-white hover:bg-muted/30"
-                          )}
-                          aria-pressed={isSelected}
-                        >
-                          <Avatar className="h-10 w-10">
-                            {member.user?.imageUrl ? (
-                              <AvatarImage
-                                src={member.user.imageUrl}
-                                alt={displayName}
-                              />
-                            ) : null}
-                            <AvatarFallback>
-                              {getInitials(displayName)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <span className="font-medium">{displayName}</span>
-                        </button>
-                      );
-                    })}
+                ) : groupActionsStep === "confirm-leave" ? (
+                  <div className="flex flex-col items-center gap-2">
+                    <Button
+                      type="button"
+                      className="w-full max-w-md"
+                      onClick={() => {
+                        if (
+                          isCurrentUserOwner &&
+                          remainingActiveMembers.length > 0
+                        ) {
+                          setGroupActionsStep("select-owner");
+                          return;
+                        }
+
+                        handleLeaveGroup();
+                      }}
+                      disabled={isLeavingGroup}
+                    >
+                      {isLeavingGroup ? (
+                        <>
+                          <Spinner size="sm" className="text-white" />
+                          <span className="sr-only">Saindo do grupo...</span>
+                        </>
+                      ) : (
+                        "Sair"
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full max-w-md"
+                      onClick={() => setGroupActionsStep("menu")}
+                      disabled={isLeavingGroup}
+                    >
+                      Cancelar
+                    </Button>
                   </div>
-                </>
-              ) : null}
-            </div>
-
-            <div className="bg-background px-6 pt-12 pb-9 md:px-[10%] lg:px-[30%]">
-              {groupActionsStep === "menu" ? (
-                <div className="flex flex-col items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="gap-2 px-6 text-primary"
-                    onClick={() => {
-                      if (!groupId) {
-                        return;
+                ) : (
+                  <div className="flex flex-col items-center gap-2">
+                    <Button
+                      type="button"
+                      className="w-full max-w-md"
+                      onClick={() =>
+                        nextOwnerUserId
+                          ? handleLeaveGroup(nextOwnerUserId)
+                          : undefined
                       }
-                      setGroupActionsDrawerOpen(false);
-                      router.push(`/split-group/${groupId}/monthly-chart`);
-                    }}
-                  >
-                    <BarChart3 className="h-5 w-5" />
-                    Gráfico mensal
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="gap-2 px-6 text-primary"
-                    onClick={handleOpenLeaveFlow}
-                  >
-                    <LogOut className="h-5 w-5" />
-                    Sair do grupo
-                  </Button>
-                </div>
-              ) : groupActionsStep === "confirm-leave" ? (
-                <div className="flex flex-col items-center gap-2">
-                  <Button
-                    type="button"
-                    className="w-full max-w-md"
-                    onClick={() => {
-                      if (
-                        isCurrentUserOwner &&
-                        remainingActiveMembers.length > 0
-                      ) {
-                        setGroupActionsStep("select-owner");
-                        return;
-                      }
-
-                      handleLeaveGroup();
-                    }}
-                    disabled={isLeavingGroup}
-                  >
-                    {isLeavingGroup ? (
-                      <>
-                        <Spinner size="sm" className="text-white" />
-                        <span className="sr-only">Saindo do grupo...</span>
-                      </>
-                    ) : (
-                      "Sair"
-                    )}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full max-w-md"
-                    onClick={() => setGroupActionsStep("menu")}
-                    disabled={isLeavingGroup}
-                  >
-                    Cancelar
-                  </Button>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-2">
-                  <Button
-                    type="button"
-                    className="w-full max-w-md"
-                    onClick={() =>
-                      nextOwnerUserId
-                        ? handleLeaveGroup(nextOwnerUserId)
-                        : undefined
-                    }
-                    disabled={!nextOwnerUserId || isLeavingGroup}
-                  >
-                    {isLeavingGroup ? (
-                      <>
-                        <Spinner size="sm" className="text-white" />
-                        <span className="sr-only">
-                          Transferindo dono do grupo e saindo...
-                        </span>
-                      </>
-                    ) : (
-                      "Confirmar"
-                    )}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full max-w-md"
-                    onClick={() => setGroupActionsStep("confirm-leave")}
-                    disabled={isLeavingGroup}
-                  >
-                    Voltar
-                  </Button>
-                </div>
-              )}
-            </div>
-          </div>
+                      disabled={!nextOwnerUserId || isLeavingGroup}
+                    >
+                      {isLeavingGroup ? (
+                        <>
+                          <Spinner size="sm" className="text-white" />
+                          <span className="sr-only">
+                            Transferindo dono do grupo e saindo...
+                          </span>
+                        </>
+                      ) : (
+                        "Confirmar"
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full max-w-md"
+                      onClick={() => setGroupActionsStep("confirm-leave")}
+                      disabled={isLeavingGroup}
+                    >
+                      Voltar
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </AnimatePresence>
         </DrawerContent>
       </Drawer>
 
@@ -3344,6 +3361,7 @@ function GroupExpensesPage() {
           className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
           stickyAction={drawerStickyAction}
           stickyFooter={drawerStickyFooter}
+          stickyFooterAnimationKey={drawerStep}
         >
           <DrawerDescription className="sr-only">
             Fluxo para adicionar itens e definir divisão entre membros do grupo.

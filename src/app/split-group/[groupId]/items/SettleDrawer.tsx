@@ -10,6 +10,7 @@ import {
 } from "react";
 import { CheckCircle, Copy, Receipt } from "lucide-react";
 import { PixLogo, Receipt as ReceiptPhosphor } from "@phosphor-icons/react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BoxButton } from "@/components/box-button";
 import { EmptyState } from "@/components/empty-state";
 import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
@@ -153,6 +154,7 @@ export function SettleDrawer({
   SelectableTransactionRowComponent,
   getDisplayName,
 }: SettleDrawerProps) {
+  const prefersReducedMotion = useReducedMotion();
   const [visibleCheckpointCount, setVisibleCheckpointCount] = useState(1);
   const [expandedCheckpointIds, setExpandedCheckpointIds] = useState<
     Set<string>
@@ -399,15 +401,38 @@ export function SettleDrawer({
       </div>
     );
 
+  const contentTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : { type: "spring" as const, duration: 0.45, bounce: 0.25 };
+  const exitTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : { duration: 0.16, ease: "easeOut" as const };
+
   return (
     <Drawer open={open} onOpenChange={onOpenChange} repositionInputs={false}>
       <DrawerContent
         className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
         stickyFooter={stickyFooter}
+        stickyFooterAnimationKey={settleStep}
       >
         <div className="flex max-h-[90vh] min-h-0 flex-col">
           <div className="flex-1 overflow-y-auto px-6 md:px-[10%] lg:px-[30%]">
-            {settleStep === "hub" ? (
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`settle-step-${settleStep}`}
+                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                  transition: contentTransition,
+                }}
+                exit={{
+                  opacity: 0,
+                  y: prefersReducedMotion ? 0 : -16,
+                  transition: exitTransition,
+                }}
+              >
+                {settleStep === "hub" ? (
               <>
                 <DrawerHeader className="px-0 pb-6 pt-10 text-center">
                   <DrawerTitle>Acertar contas</DrawerTitle>
@@ -736,6 +761,8 @@ export function SettleDrawer({
                 />
               </div>
             ) : null}
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </DrawerContent>
