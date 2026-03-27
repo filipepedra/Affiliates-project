@@ -145,7 +145,9 @@ Additional group-aware rules:
     - `monthlyTotals` (saldo mensal)
     - `monthlyExpenseTotals` (gastos mensais)
     - `monthlyIncomeTotals` (receitas mensais)
-    - user-share variants for the same series
+    - `userShareMonthlyTotals` (saldo mensal da cota do usuário)
+    - `userShareMonthlyExpenseTotals` (gastos mensais da cota do usuário)
+    - `userShareMonthlyIncomeTotals` (receitas mensais da cota do usuário)
   - Summary reads are bounded to the chart horizon window (6 custom month periods based on `monthStartDay`) and also respect the stricter `days` filter when provided.
   - `view=balances` returns:
     - `youOweTotalCents`

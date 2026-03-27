@@ -141,7 +141,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const monthStartDay = user?.monthStartDay || 1;
 
   const [currentView, setCurrentView] = useState<
-    "financas" | "cartoes" | "contas" | "income" | "resultado"
+    "financas" | "cartoes" | "contas" | "receitas" | "resultado"
   >("financas");
 
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<
@@ -486,7 +486,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   }, [selectedIncomeCategories]);
 
   const handleViewChange = (
-    view: "financas" | "cartoes" | "contas" | "income" | "resultado"
+    view: "financas" | "cartoes" | "contas" | "receitas" | "resultado"
   ) => {
     setCurrentView(view);
     setSelectedExpenseCategory(null);
@@ -537,9 +537,9 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                     ? "Gastos"
                     : currentView === "cartoes"
                       ? "Cartões"
-                      : currentView === "contas"
-                        ? "Contas"
-                        : currentView === "income"
+                        : currentView === "contas"
+                          ? "Contas"
+                        : currentView === "receitas"
                           ? "Receitas"
                           : "Resultado"}
                 </h1>
@@ -561,11 +561,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
                     </button>
                   </DrawerClose>
                 )}
-                {currentView !== "income" && (
+                {currentView !== "receitas" && (
                   <DrawerClose asChild>
                     <button
                       className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                      onClick={() => handleViewChange("income")}
+                      onClick={() => handleViewChange("receitas")}
                     >
                       Receitas
                     </button>
@@ -638,7 +638,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           </div>
         )}
 
-        {currentView === "income" && selectedIncomeCategory && (
+        {currentView === "receitas" && selectedIncomeCategory && (
           <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
             <div className="flex items-center gap-4">
               <div
@@ -799,7 +799,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
             <RecentTransactionsList transactions={allTransactions} />
           </div>
-        ) : currentView === "income" ? (
+        ) : currentView === "receitas" ? (
           <>
             {(selectedIncomeCategory
               ? incomeCategoryMonthlyData.length > 0

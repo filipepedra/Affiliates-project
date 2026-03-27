@@ -183,7 +183,7 @@ export function MonthlyAnalysis({
   selectedCategoryColor,
 }: MonthlyAnalysisProps) {
   const [isLargeScreen, setIsLargeScreen] = useState(false);
-  const isGains = type === "income";
+  const isIncome = type === "income";
   const isResult = type === "result";
 
   useEffect(() => {
@@ -299,7 +299,7 @@ export function MonthlyAnalysis({
                         ) : null}
                         <div className="flex items-center gap-1">
                           <span className="text-muted-foreground mr-1">
-                            {isGains
+                            {isIncome
                               ? "Receitas"
                               : isResult
                                 ? "Resultado"
@@ -351,7 +351,7 @@ export function MonthlyAnalysis({
             {formatCurrency(displayAverage)}
           </div>
           <div className="text-muted-foreground leading-none">
-            {isGains
+            {isIncome
               ? "Receita média mensal"
               : isResult
                 ? "Resultado médio mensal"
@@ -363,7 +363,7 @@ export function MonthlyAnalysis({
             {formatCurrency(displayMonthTotal)}
           </div>
           <div className="text-muted-foreground leading-none text-right">
-            {isGains
+            {isIncome
               ? `Receitas ${selectedMonthName.slice(0, 3)}`
               : isResult
                 ? `Resultado ${selectedMonthName.slice(0, 3)}`
