@@ -27,16 +27,6 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
@@ -63,6 +53,7 @@ import { useEligibleUnifiedTransactions } from "@/hooks/use-eligible-unified-tra
 import { useGroupEligibleAddItemExpenseTransactions } from "@/hooks/use-group-eligible-add-item-expense-transactions";
 import { useCreateTransactionSplit } from "@/hooks/use-create-transaction-split";
 import { useDeleteTransactionSplit } from "@/hooks/use-delete-transaction-split";
+import { useDeleteSplitSettlement } from "@/hooks/use-delete-split-settlement";
 import { useLeaveGroup } from "@/hooks/use-leave-group";
 import { useEligibleSplitSettlementPix } from "@/hooks/use-eligible-split-settlement-pix";
 import { useGroupSplitSettlementsWithOptions } from "@/hooks/use-group-split-settlements";
@@ -463,7 +454,7 @@ function CheckpointHistorySection({
   ) => ReactNode;
   renderSettlementCard: (
     settlement: SerializedSplitSettlement,
-    options?: { animated?: boolean }
+    options?: { animated?: boolean; canDelete?: boolean }
   ) => ReactNode;
 }) {
   const hasNotifiedSettledRef = useRef(false);
@@ -541,7 +532,6 @@ function CheckpointHistorySection({
               item.kind === "split"
                 ? renderSplitCard(item.split, {
                     animated: false,
-                    canVoid: false,
                   })
                 : renderSettlementCard(item.settlement, {
                     animated: false,
@@ -623,6 +613,7 @@ function GroupExpensesPage() {
   const [drawerStep, setDrawerStep] = useState<
     "list" | "confirm-history" | "split" | "success"
   >("list");
+  const [lastAddedItemsCount, setLastAddedItemsCount] = useState(0);
   const [drawerTransactionType, setDrawerTransactionType] =
     useState<UnifiedTransactionCreditDebitType>("DEBITO");
   const [creditTabActivated, setCreditTabActivated] = useState(false);
@@ -638,7 +629,10 @@ function GroupExpensesPage() {
     { groupId }
   );
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
-  const { deleteSplit, isLoading: isDeleting } = useDeleteTransactionSplit();
+  const { deleteSplit, isLoading: isDeletingSplit } =
+    useDeleteTransactionSplit();
+  const { deleteSettlement, isLoading: isDeletingSettlement } =
+    useDeleteSplitSettlement();
   const { leaveGroup, isLoading: isLeavingGroup } = useLeaveGroup();
   const { createSettlement, isLoading: isCreatingSettlement } =
     useCreateSplitSettlement();
@@ -680,6 +674,16 @@ function GroupExpensesPage() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingSplitId, setPendingSplitId] = useState<string | null>(null);
+  const [pendingSettlementId, setPendingSettlementId] = useState<string | null>(
+    null
+  );
+  const [removeSplitDrawerStep, setRemoveSplitDrawerStep] = useState<
+    "confirm" | "confirm-history" | "success"
+  >("confirm");
+  const [
+    removeSplitRequiresHistoryConfirmation,
+    setRemoveSplitRequiresHistoryConfirmation,
+  ] = useState(false);
   const [showEmptyState, setShowEmptyState] = useState(false);
   const [hasRenderedSplits, setHasRenderedSplits] = useState(false);
   const [activeUserIds, setActiveUserIds] = useState<Set<string>>(new Set());
@@ -769,6 +773,22 @@ function GroupExpensesPage() {
     member => member.userId === currentUser?.id
   );
   const isCurrentUserOwner = currentMember?.role === "OWNER";
+  const canCurrentUserVoidSplit = useCallback(
+    (split: SplitItem) =>
+      Boolean(
+        currentUser?.id &&
+          (isCurrentUserOwner || split.createdByUserId === currentUser.id)
+      ),
+    [currentUser?.id, isCurrentUserOwner]
+  );
+  const canCurrentUserDeleteSettlement = useCallback(
+    (settlement: SerializedSplitSettlement) =>
+      Boolean(
+        currentUser?.id &&
+          (isCurrentUserOwner || settlement.createdByUserId === currentUser.id)
+      ),
+    [currentUser?.id, isCurrentUserOwner]
+  );
   const remainingActiveMembers = activeMembers.filter(
     member => member.userId !== currentUser?.id
   );
@@ -1439,6 +1459,7 @@ function GroupExpensesPage() {
       [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
     });
 
+    setLastAddedItemsCount(selected.length);
     setSelectedIds(new Set());
     setDrawerStep("success");
   };
@@ -1469,6 +1490,7 @@ function GroupExpensesPage() {
       posthog?.capture(EXPENSE_SPLITTING_EVENTS.voidSuccess, {
         [EXPENSE_SPLITTING_PROPERTIES.hadConfirmation]: true,
       });
+      return true;
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Erro desconhecido";
@@ -1514,6 +1536,7 @@ function GroupExpensesPage() {
         description: message,
         variant: "destructive",
       });
+      return false;
     }
   };
 
@@ -1521,8 +1544,58 @@ function GroupExpensesPage() {
     if (!pendingSplitId) {
       return;
     }
-    await handleUndoSplit(pendingSplitId);
-    setPendingSplitId(null);
+    const wasRemoved = await handleUndoSplit(pendingSplitId);
+    if (wasRemoved) {
+      setRemoveSplitDrawerStep("success");
+    }
+  };
+
+  const handleRemoveSettlement = async (settlementId: string) => {
+    try {
+      await deleteSettlement(settlementId);
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Erro desconhecido";
+      toast({
+        title: "Não foi possível remover",
+        description: message,
+        variant: "destructive",
+      });
+      return false;
+    }
+  };
+
+  const handleConfirmRemoveSettlement = async () => {
+    if (!pendingSettlementId) {
+      return;
+    }
+    const wasRemoved = await handleRemoveSettlement(pendingSettlementId);
+    if (wasRemoved) {
+      setRemoveSplitDrawerStep("success");
+    }
+  };
+
+  const executePendingRemove = async () => {
+    if (pendingSettlementId) {
+      await handleConfirmRemoveSettlement();
+      return;
+    }
+
+    await handleConfirmRemoveSplit();
+  };
+
+  const handleProceedRemoveConfirmation = async () => {
+    if (removeSplitRequiresHistoryConfirmation) {
+      setRemoveSplitDrawerStep("confirm-history");
+      return;
+    }
+
+    await executePendingRemove();
+  };
+
+  const handleConfirmHistoricalRemove = async () => {
+    await executePendingRemove();
   };
 
   const handleDrawerTransactionTypeChange = useCallback(
@@ -2094,6 +2167,76 @@ function GroupExpensesPage() {
         </Button>
       </div>
     ) : undefined;
+  const removeSplitDrawerOpen =
+    pendingSplitId !== null || pendingSettlementId !== null;
+  const isRemoving = isDeletingSplit || isDeletingSettlement;
+  const pendingRemoveType = pendingSettlementId ? "settlement" : "split";
+  const removeEntityLabel =
+    pendingRemoveType === "settlement" ? "pagamento" : "item";
+  const closeRemoveSplitDrawer = () => {
+    setPendingSplitId(null);
+    setPendingSettlementId(null);
+    setRemoveSplitRequiresHistoryConfirmation(false);
+    setRemoveSplitDrawerStep("confirm");
+  };
+  const removeSplitDrawerStickyFooter =
+    removeSplitDrawerStep === "confirm" ? (
+      <div className="flex flex-col gap-2">
+        <Button
+          type="button"
+          className="w-full"
+          onClick={handleProceedRemoveConfirmation}
+          disabled={isRemoving}
+        >
+          {isRemoving ? (
+            <>
+              <Spinner size="sm" className="text-white" />
+              <span className="sr-only">Carregando...</span>
+            </>
+          ) : removeSplitRequiresHistoryConfirmation ? (
+            "Continuar"
+          ) : (
+            "Remover"
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={closeRemoveSplitDrawer}
+          disabled={isRemoving}
+        >
+          Cancelar
+        </Button>
+      </div>
+    ) : removeSplitDrawerStep === "confirm-history" ? (
+      <div className="flex flex-col gap-2">
+        <Button
+          type="button"
+          className="w-full"
+          onClick={handleConfirmHistoricalRemove}
+          disabled={isRemoving}
+        >
+          {isRemoving ? (
+            <>
+              <Spinner size="sm" className="text-white" />
+              <span className="sr-only">Carregando...</span>
+            </>
+          ) : (
+            "Continuar"
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => setRemoveSplitDrawerStep("confirm")}
+          disabled={isRemoving}
+        >
+          Voltar
+        </Button>
+      </div>
+    ) : undefined;
   const renderSplitCard = (
     split: (typeof currentSplits)[number],
     options?: { animated?: boolean; isLastItem?: boolean; canVoid?: boolean }
@@ -2103,7 +2246,7 @@ function GroupExpensesPage() {
       split.unifiedTransaction.amount;
     const date = new Date(split.unifiedTransaction.transactionDateTime);
     const animated = options?.animated ?? false;
-    const canVoid = options?.canVoid ?? true;
+    const canVoid = options?.canVoid ?? canCurrentUserVoidSplit(split);
 
     const content = (
       <Card>
@@ -2114,9 +2257,18 @@ function GroupExpensesPage() {
             if (!canVoid) {
               return;
             }
+            const requiresHistoryConfirmation = Boolean(
+              latestCheckpointDate &&
+                date.getTime() <= latestCheckpointDate.getTime()
+            );
+            setRemoveSplitRequiresHistoryConfirmation(
+              requiresHistoryConfirmation
+            );
+            setRemoveSplitDrawerStep("confirm");
             setPendingSplitId(split.id);
+            setPendingSettlementId(null);
           }}
-          disabled={isDeleting || !canVoid}
+          disabled={isRemoving || !canVoid}
         >
           <CardContent className="space-y-4 py-6">
             <div className="flex items-start justify-between gap-4">
@@ -2202,41 +2354,65 @@ function GroupExpensesPage() {
 
   const renderSettlementCard = (
     settlement: SerializedSplitSettlement,
-    options?: { animated?: boolean }
+    options?: { animated?: boolean; canDelete?: boolean }
   ) => {
     const animated = options?.animated ?? false;
+    const canDelete =
+      options?.canDelete ?? canCurrentUserDeleteSettlement(settlement);
+    const settlementDate = new Date(settlement.transactionDateTime);
     const content = (
       <Card className="border-sky-200 bg-sky-50/50">
-        <CardContent className="space-y-4 py-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
-                Pagamento registrado
-              </p>
-              <p className="text-base font-semibold text-sky-900">
-                {settlement.payerName} -&gt; {settlement.recipientName}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {settlement.transactionName}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {formatBrazilDate(
-                  new Date(settlement.transactionDateTime),
-                  "dd 'de' MMM, HH:mm"
-                )}
-              </p>
-              {settlement.ignoredAmountCents > 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {formatCurrency(settlement.ignoredAmountCents / 100)}{" "}
-                  excedentes não entraram nesta janela
+        <button
+          type="button"
+          className="w-full text-left disabled:cursor-default"
+          onClick={() => {
+            if (!canDelete) {
+              return;
+            }
+            const requiresHistoryConfirmation = Boolean(
+              latestCheckpointDate &&
+                settlementDate.getTime() <= latestCheckpointDate.getTime()
+            );
+            setRemoveSplitRequiresHistoryConfirmation(
+              requiresHistoryConfirmation
+            );
+            setRemoveSplitDrawerStep("confirm");
+            setPendingSplitId(null);
+            setPendingSettlementId(settlement.id);
+          }}
+          disabled={isRemoving || !canDelete}
+        >
+          <CardContent className="space-y-4 py-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
+                  Pagamento registrado
                 </p>
-              ) : null}
+                <p className="text-base font-semibold text-sky-900">
+                  {settlement.payerName} -&gt; {settlement.recipientName}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {settlement.transactionName}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {formatBrazilDate(
+                    new Date(settlement.transactionDateTime),
+                    "dd 'de' MMM, HH:mm"
+                  )}
+                </p>
+                {settlement.ignoredAmountCents > 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    {formatCurrency(settlement.ignoredAmountCents / 100)}{" "}
+                    excedentes não entraram nesta janela
+                  </p>
+                ) : null}
+              </div>
+              <p className="text-base font-semibold text-sky-900">
+                {formatCurrency(settlement.amountCents / 100)}
+              </p>
             </div>
-            <p className="text-base font-semibold text-sky-900">
-              {formatCurrency(settlement.amountCents / 100)}
-            </p>
-          </div>
-        </CardContent>
+          </CardContent>
+        </button>
       </Card>
     );
 
@@ -2536,31 +2712,98 @@ function GroupExpensesPage() {
                 )}
             </AnimatePresence>
 
-            {(currentSplits.length > 0 || hasHistoricalSection) && (
-              <AlertDialog
-                open={pendingSplitId !== null}
-                onOpenChange={open => {
-                  if (!open) {
-                    setPendingSplitId(null);
-                  }
-                }}
+            <Drawer
+              open={removeSplitDrawerOpen}
+              onOpenChange={open => {
+                if (!open) {
+                  closeRemoveSplitDrawer();
+                }
+              }}
+            >
+              <DrawerContent
+                className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
+                stickyFooter={removeSplitDrawerStickyFooter}
               >
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Remover item</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Tem certeza que deseja remover este item?
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleConfirmRemoveSplit}>
-                      Remover
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            )}
+                <DrawerDescription className="sr-only">
+                  Fluxo para remover item ou pagamento do grupo.
+                </DrawerDescription>
+                <AnimatePresence mode="wait" initial={false}>
+                  {removeSplitDrawerStep === "success" ? (
+                    <motion.div
+                      key="remove-split-success"
+                      className="relative px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]"
+                      initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        transition: contentTransition,
+                      }}
+                      exit={{
+                        opacity: 0,
+                        y: prefersReducedMotion ? 0 : -16,
+                        transition: exitTransition,
+                      }}
+                    >
+                      <EmptyState
+                        icon={successIcon}
+                        titleText={
+                          pendingRemoveType === "settlement"
+                            ? "Pagamento removido"
+                            : "Item removido"
+                        }
+                        bodyText={`O ${removeEntityLabel} foi removido com sucesso.`}
+                      />
+                    </motion.div>
+                  ) : removeSplitDrawerStep === "confirm-history" ? (
+                    <motion.div
+                      key="remove-split-confirm-history"
+                      className="px-6 pb-6 md:px-[10%] lg:px-[30%]"
+                      initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        transition: contentTransition,
+                      }}
+                      exit={{
+                        opacity: 0,
+                        y: prefersReducedMotion ? 0 : -16,
+                        transition: exitTransition,
+                      }}
+                    >
+                      <DrawerHeader className="px-0 pt-10 pb-4 text-center">
+                        <DrawerTitle>Desfazer acerto de contas</DrawerTitle>
+                      </DrawerHeader>
+                      <p className="pb-2 text-center text-sm text-muted-foreground">
+                        {`Você selecionou um ${removeEntityLabel} anterior a um ponto de contas acertadas. Por causa disso, os pontos afetados serão desfeitos. Deseja continuar?`}
+                      </p>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="remove-split-confirm"
+                      className="px-6 pb-6 md:px-[10%] lg:px-[30%]"
+                      initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        transition: contentTransition,
+                      }}
+                      exit={{
+                        opacity: 0,
+                        y: prefersReducedMotion ? 0 : -16,
+                        transition: exitTransition,
+                      }}
+                    >
+                      <DrawerHeader className="px-0 pt-10 pb-4 text-center">
+                        <DrawerTitle>{`Remover ${removeEntityLabel}`}</DrawerTitle>
+                      </DrawerHeader>
+                      <p className="pb-2 text-center text-sm text-muted-foreground">
+                        {`Tem certeza que deseja remover este ${removeEntityLabel}?`}
+                      </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </DrawerContent>
+            </Drawer>
           </>
         )}
 
@@ -2832,8 +3075,16 @@ function GroupExpensesPage() {
               >
                 <EmptyState
                   icon={successIcon}
-                  titleText="Itens adicionados"
-                  bodyText="Adicione mais itens quando quiser."
+                  titleText={
+                    lastAddedItemsCount === 1
+                      ? "Item adicionado"
+                      : "Itens adicionados"
+                  }
+                  bodyText={
+                    lastAddedItemsCount === 1
+                      ? "O item foi adicionado com sucesso."
+                      : "Os itens foram adicionados com sucesso."
+                  }
                 />
               </motion.div>
             ) : (

@@ -170,6 +170,7 @@ Additional group-aware rules:
 
 - `DELETE /api/transaction-splits/{splitId}`
   - Voids a split (creator or OWNER only).
+  - If the split transaction is historical (at or before latest checkpoint), backend deletes checkpoints newer than the split transaction timestamp before recomputing balances.
   - Automatic checkpoint behavior:
     - After voiding, backend recomputes the active balance window.
     - If the window still has at least one split and all debts net to zero, a new `SplitBalanceCheckpoint` is created.
@@ -248,6 +249,14 @@ Additional group-aware rules:
     - `409` + `INVALID_SETTLEMENT`: transaction already used by a non-voided split item.
     - `400` + `INVALID_SETTLEMENT`: transaction is not eligible (for example non-PIX outbound, no member match, or no outstanding debt in active window).
     - `429` + `RATE_LIMIT`: settlement create rate limit exceeded for the requester/group window.
+
+- `DELETE /api/split-settlements/{settlementId}`
+  - Removes a settlement (creator or OWNER only).
+  - If the settlement transaction is historical (at or before latest checkpoint), backend rolls back checkpoints newer than the settlement transaction timestamp before deleting and recomputing active-window checkpoint state.
+  - After delete, backend recomputes active-window checkpoint state.
+  - Error contract:
+    - `404` + `SETTLEMENT_NOT_FOUND`: settlement not found or not visible for the current member.
+    - `403` + `FORBIDDEN`: requester is not allowed to remove this settlement.
 
 ### Group Feed Timeline
 

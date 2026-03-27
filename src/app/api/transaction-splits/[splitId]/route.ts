@@ -6,6 +6,7 @@ import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
 import {
   getSplitBalanceWindow,
   maybeCreateSplitBalanceCheckpoint,
+  rollbackSplitBalanceCheckpointsAfter,
 } from "@/lib/expense-splitting/split-balance-checkpoints";
 
 export const dynamic = "force-dynamic";
@@ -78,7 +79,23 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
         members: { some: { userId: user.id, status: "ACTIVE" } },
       },
     },
-    select: { id: true, createdByUserId: true, groupId: true, createdAt: true },
+    select: {
+      id: true,
+      createdByUserId: true,
+      groupId: true,
+      group: {
+        select: {
+          members: {
+            where: { userId: user.id, status: "ACTIVE" },
+            select: { role: true },
+            take: 1,
+          },
+        },
+      },
+      unifiedTransaction: {
+        select: { transactionDateTime: true },
+      },
+    },
   });
 
   if (!split) {
@@ -92,13 +109,9 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     );
   }
 
-  const membership = await prisma.splitGroupMember.findFirst({
-    where: { userId: user.id, groupId: split.groupId, status: "ACTIVE" },
-    select: { role: true },
-  });
-
   const canVoid =
-    split.createdByUserId === user.id || membership?.role === "OWNER";
+    split.createdByUserId === user.id ||
+    split.group.members[0]?.role === "OWNER";
 
   if (!canVoid) {
     return NextResponse.json(
@@ -111,32 +124,79 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     );
   }
 
-  const { latestCheckpointAt } = await getSplitBalanceWindow(
-    prisma,
-    split.groupId
-  );
-  const isHistoricalSplit =
-    latestCheckpointAt !== null && split.createdAt <= latestCheckpointAt;
-  if (isHistoricalSplit) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Não é possível desfazer um item já acertado.",
-        code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
-      },
-      { status: 409 }
-    );
-  }
-
-  const updated = await prisma.transactionSplit.update({
-    where: { id: split.id },
-    data: { voidedAt: new Date() },
-  });
-
   try {
-    await maybeCreateSplitBalanceCheckpoint({
-      db: prisma,
-      groupId: split.groupId,
+    const transactionResult = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${split.groupId}))`;
+
+      const splitBalanceWindow = await getSplitBalanceWindow(tx, split.groupId);
+      const shouldRollbackLatestCheckpoints =
+        Boolean(splitBalanceWindow.latestCheckpointAt) &&
+        split.unifiedTransaction.transactionDateTime <=
+          splitBalanceWindow.latestCheckpointAt!;
+
+      let rollbackResult: {
+        removedCheckpointsCount: number;
+        reopenedBalanceWindow: boolean;
+        groupIdHash: string;
+      } | null = null;
+
+      if (shouldRollbackLatestCheckpoints) {
+        rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
+          db: tx,
+          groupId: split.groupId,
+          transactionTimestamp: split.unifiedTransaction.transactionDateTime,
+          skipAdvisoryLock: true,
+        });
+      }
+
+      const updatedSplit = await tx.transactionSplit.update({
+        where: { id: split.id },
+        data: { voidedAt: new Date() },
+        include: {
+          group: { select: { id: true, name: true, icon: true } },
+          participants: {
+            include: {
+              user: {
+                select: { id: true, name: true, email: true, imageUrl: true },
+              },
+            },
+          },
+          unifiedTransaction: {
+            select: {
+              id: true,
+              userId: true,
+              transactionName: true,
+              amount: true,
+              brazilianAmount: true,
+              currency: true,
+              transactionDateTime: true,
+              creditDebitType: true,
+            },
+          },
+        },
+      });
+
+      await maybeCreateSplitBalanceCheckpoint({
+        db: tx,
+        groupId: split.groupId,
+        skipAdvisoryLock: true,
+      });
+
+      return { updatedSplit, rollbackResult };
+    });
+
+    if (transactionResult.rollbackResult) {
+      console.info("[transaction-splits] checkpoint rollback applied", {
+        routeAction: "delete",
+        groupIdHash: transactionResult.rollbackResult.groupIdHash,
+        removedCheckpointsCount:
+          transactionResult.rollbackResult.removedCheckpointsCount,
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: transactionResult.updatedSplit,
     });
   } catch (checkpointError) {
     Sentry.captureException(checkpointError, {
@@ -155,7 +215,12 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
       routeAction: "delete",
       phase: "after_void",
     });
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Não foi possível desfazer item do grupo.",
+      },
+      { status: 500 }
+    );
   }
-
-  return NextResponse.json({ success: true, data: updated });
 }

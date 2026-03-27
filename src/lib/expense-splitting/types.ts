@@ -79,6 +79,7 @@ export type SplitSettlement = {
 export type SerializedSplitSettlement = {
   id: string;
   groupId: string;
+  createdByUserId: string;
   unifiedTransactionId: string;
   direction: "OUTGOING" | "INCOMING" | "UNKNOWN";
   counterpartyName: string;

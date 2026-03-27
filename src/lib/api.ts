@@ -848,7 +848,7 @@ interface SplitSettlementsResponse {
   code?: string;
 }
 
-interface SplitSettlementCreateResponse {
+interface SplitSettlementMutationResponse {
   success: boolean;
   data: SerializedSplitSettlement;
   error?: string;
@@ -1183,13 +1183,36 @@ export const createSplitSettlement = async (payload: {
   unifiedTransactionId: string;
 }): Promise<SerializedSplitSettlement> => {
   try {
-    const response = await api.post<SplitSettlementCreateResponse>(
+    const response = await api.post<SplitSettlementMutationResponse>(
       "/split-settlements",
       payload
     );
     if (!response.data.success) {
       throw buildApiError(
         response.data.error || "Erro ao registrar pagamento",
+        response.data.code
+      );
+    }
+    return response.data.data;
+  } catch (error) {
+    const apiError = mapAxiosError(error);
+    if (apiError) {
+      throw apiError;
+    }
+    throw error;
+  }
+};
+
+export const deleteSplitSettlement = async (
+  settlementId: string
+): Promise<SerializedSplitSettlement> => {
+  try {
+    const response = await api.delete<SplitSettlementMutationResponse>(
+      `/split-settlements/${settlementId}`
+    );
+    if (!response.data.success) {
+      throw buildApiError(
+        response.data.error || "Erro ao remover pagamento",
         response.data.code
       );
     }

@@ -21,6 +21,9 @@ export function useDeleteTransactionSplit() {
         queryKey: ["transaction-split-checkpoint"],
       });
       queryClient.invalidateQueries({
+        queryKey: ["checkpoint-history-feed", split.groupId],
+      });
+      queryClient.invalidateQueries({
         queryKey: [
           "group-eligible-add-item-expense-transactions",
           split.groupId,
