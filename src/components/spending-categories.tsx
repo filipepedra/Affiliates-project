@@ -20,7 +20,7 @@ import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 
 // Mock data - would come from API in real application
 const spendingCategories = [
-  { name: "Alimentação", value: 1250, color: "hsl(var(--chart-1))" },
+  { name: "Restaurantes e bares", value: 1250, color: "hsl(var(--chart-1))" },
   { name: "Moradia", value: 2450, color: "hsl(var(--chart-2))" },
   { name: "Transporte", value: 850, color: "hsl(var(--chart-3))" },
   { name: "Lazer", value: 560, color: "hsl(var(--chart-4))" },
@@ -29,21 +29,21 @@ const spendingCategories = [
 
 const bankCategories = {
   bb: [
-    { name: "Alimentação", value: 450, color: "hsl(var(--chart-1))" },
+    { name: "Restaurantes e bares", value: 450, color: "hsl(var(--chart-1))" },
     { name: "Moradia", value: 1200, color: "hsl(var(--chart-2))" },
     { name: "Transporte", value: 350, color: "hsl(var(--chart-3))" },
     { name: "Lazer", value: 180, color: "hsl(var(--chart-4))" },
     { name: "Saúde", value: 220, color: "hsl(var(--chart-5))" },
   ],
   nubank: [
-    { name: "Alimentação", value: 550, color: "hsl(var(--chart-1))" },
+    { name: "Restaurantes e bares", value: 550, color: "hsl(var(--chart-1))" },
     { name: "Moradia", value: 450, color: "hsl(var(--chart-2))" },
     { name: "Transporte", value: 250, color: "hsl(var(--chart-3))" },
     { name: "Lazer", value: 380, color: "hsl(var(--chart-4))" },
     { name: "Saúde", value: 300, color: "hsl(var(--chart-5))" },
   ],
   itau: [
-    { name: "Alimentação", value: 250, color: "hsl(var(--chart-1))" },
+    { name: "Restaurantes e bares", value: 250, color: "hsl(var(--chart-1))" },
     { name: "Moradia", value: 800, color: "hsl(var(--chart-2))" },
     { name: "Transporte", value: 250, color: "hsl(var(--chart-3))" },
     { name: "Lazer", value: 0, color: "hsl(var(--chart-4))" },

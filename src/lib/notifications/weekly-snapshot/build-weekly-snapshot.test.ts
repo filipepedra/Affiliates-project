@@ -632,7 +632,7 @@ describe("buildWeeklySnapshotFromFacts", () => {
           amount: -20,
           brazilianAmount: -80,
           date: "2026-02-17T00:00:00.000Z",
-          category: "Viagem",
+          category: "Viagens",
         }),
       ],
     });
@@ -640,7 +640,7 @@ describe("buildWeeklySnapshotFromFacts", () => {
     expect(metric(snapshot, "total_expenses").value).toBe(8000);
     expect(
       expenseBreakdown(snapshot, "expense_categories_all").items[0]
-    ).toMatchObject({ label: "Viagem", amount: 8000 });
+    ).toMatchObject({ label: "Viagens", amount: 8000 });
   });
 
   it("uses brazilianAmount for FX transactions in income totals", () => {

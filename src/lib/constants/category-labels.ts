@@ -1,1 +1,1 @@
-export const UNCATEGORIZED_LABEL = "Sem categoria";
+export const UNCATEGORIZED_LABEL = "Outros";

@@ -4,7 +4,7 @@ export const INCOME_CATEGORIES = [
   "Salário e renda",
   "Rendimentos",
   "Cashback e pontos",
-  "Reembolsos e estornos",
+  "Estornos e reembolsos",
   UNCATEGORIZED_LABEL,
 ] as const;
 

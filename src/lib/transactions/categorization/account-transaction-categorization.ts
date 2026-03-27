@@ -778,7 +778,7 @@ REGRAS ESPECIAIS PARA TRANSAÇÕES DE CRÉDITO (RECEBIMENTOS):
 - Se a identificação menciona "PIX", "TED" ou "DOC", analise se é de terceiros ou contas próprias
 - Valores positivos indicam entrada de dinheiro na conta
 - Foque em "QUEM está enviando" e "POR QUÊ"
-- Se não conseguir determinar o tipo específico, use "Sem categoria" e justifique
+- Se não conseguir determinar o tipo específico, use "Outros" e justifique
 - Considere o contexto da transação para determinar a categoria mais apropriada
 """
 

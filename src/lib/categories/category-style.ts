@@ -7,7 +7,6 @@ import {
   Carrot,
   ChartLineUp,
   Coins,
-  Coffee,
   ForkKnife,
   Gift,
   GraduationCap,
@@ -24,10 +23,10 @@ import {
   Scales,
   SuitcaseRolling,
   Tote,
-  VideoConference,
 } from "@phosphor-icons/react";
 import type { IconProps } from "@phosphor-icons/react";
 import type { ComponentType } from "react";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 
 export type CategoryType = "expenses" | "income";
@@ -52,21 +51,15 @@ const iconMap: Record<string, ComponentType<IconProps>> = {
   "Taxas e tributos": Scales,
   "Lazer e cultura": Popcorn,
   Viagens: SuitcaseRolling,
-  Viagem: SuitcaseRolling,
   "Presentes e doações": Gift,
   Pets: PawPrint,
   Assinaturas: ArrowsClockwise,
-  Serviços: VideoConference,
+  Outros: GridNine,
   Saques: Money,
   "Salário e renda": BuildingOffice,
   Rendimentos: ChartLineUp,
   "Cashback e pontos": Coins,
-  "Reembolsos e estornos": ArrowBendUpLeft,
-  Alimentação: ForkKnife,
-  Entretenimento: Popcorn,
-  Vestuário: Tote,
-  Café: Coffee,
-  [UNCATEGORIZED_LABEL]: GridNine,
+  "Estornos e reembolsos": ArrowBendUpLeft,
 };
 
 const colorMap: Record<string, CategoryColorStyle> = {
@@ -150,7 +143,7 @@ const colorMap: Record<string, CategoryColorStyle> = {
     progressColor: "#e4d8e3",
     progressWidth: 12,
   },
-  Serviços: {
+  Outros: {
     backgroundColor: "#cdb3ca",
     progressColor: "#cdb3ca",
     progressWidth: 12,
@@ -175,35 +168,10 @@ const colorMap: Record<string, CategoryColorStyle> = {
     progressColor: "#AECCA1",
     progressWidth: 12,
   },
-  "Reembolsos e estornos": {
+  "Estornos e reembolsos": {
     backgroundColor: "#C8D6C2",
     progressColor: "#C8D6C2",
     progressWidth: 12,
-  },
-  Alimentação: {
-    backgroundColor: "#92b0ea",
-    progressColor: "#92b0ea",
-    progressWidth: 30,
-  },
-  Entretenimento: {
-    backgroundColor: "#9cddd5",
-    progressColor: "#9cddd5",
-    progressWidth: 20,
-  },
-  Vestuário: {
-    backgroundColor: "#7b89be",
-    progressColor: "#7b89be",
-    progressWidth: 30,
-  },
-  Viagem: {
-    backgroundColor: "#c7ad97",
-    progressColor: "#c7ad97",
-    progressWidth: 20,
-  },
-  Café: {
-    backgroundColor: "#edb37d",
-    progressColor: "#edb37d",
-    progressWidth: 27,
   },
 };
 
@@ -211,18 +179,22 @@ export const getCategoryIcon = (
   categoryName: string,
   type?: CategoryType
 ): ComponentType<IconProps> => {
-  if (categoryName === "Transferências" && type) {
+  const normalizedCategoryName = normalizeCategoryForDisplay(categoryName);
+
+  if (normalizedCategoryName === "Transferências" && type) {
     return type === "expenses" ? HandArrowUp : HandArrowDown;
   }
 
-  return iconMap[categoryName] || GridNine;
+  return iconMap[normalizedCategoryName] || GridNine;
 };
 
 export const getCategoryColors = (
   categoryName: string,
   type?: CategoryType
 ): CategoryColorStyle => {
-  if (categoryName === "Transferências" && type) {
+  const normalizedCategoryName = normalizeCategoryForDisplay(categoryName);
+
+  if (normalizedCategoryName === "Transferências" && type) {
     return type === "expenses"
       ? {
           backgroundColor: "#d9d9d9",
@@ -236,7 +208,7 @@ export const getCategoryColors = (
         };
   }
 
-  if (categoryName === UNCATEGORIZED_LABEL && type) {
+  if (normalizedCategoryName === UNCATEGORIZED_LABEL && type) {
     return type === "expenses"
       ? {
           backgroundColor: "#d9d9d9",
@@ -251,7 +223,7 @@ export const getCategoryColors = (
   }
 
   return (
-    colorMap[categoryName] || {
+    colorMap[normalizedCategoryName] || {
       backgroundColor: "#d1e4e2",
       progressColor: "#d1e4e2",
       progressWidth: 40,

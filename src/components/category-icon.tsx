@@ -4,6 +4,7 @@ import {
   getCategoryColors,
   getCategoryIcon,
 } from "@/lib/categories/category-style";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 
 type CategoryIconSize = "sm" | "md" | "lg";
 
@@ -31,15 +32,17 @@ export function CategoryIcon({
   backgroundColor,
   className,
 }: CategoryIconProps) {
-  const Icon = getCategoryIcon(categoryName, type);
+  const normalizedCategoryName = normalizeCategoryForDisplay(categoryName);
+  const Icon = getCategoryIcon(normalizedCategoryName, type);
   const config = SIZE_CONFIG[size];
   const resolvedBackgroundColor =
-    backgroundColor ?? getCategoryColors(categoryName, type).backgroundColor;
+    backgroundColor ??
+    getCategoryColors(normalizedCategoryName, type).backgroundColor;
 
   if (!showCircle) {
     return (
       <span
-        aria-label={`Categoria: ${categoryName}`}
+        aria-label={`Categoria: ${normalizedCategoryName}`}
         className={className}
         style={{ lineHeight: 0 }}
       >
@@ -50,7 +53,7 @@ export function CategoryIcon({
 
   return (
     <div
-      aria-label={`Categoria: ${categoryName}`}
+      aria-label={`Categoria: ${normalizedCategoryName}`}
       className={`flex items-center justify-center rounded-full shrink-0 ${className ?? ""}`.trim()}
       style={{
         width: `${config.circle}px`,

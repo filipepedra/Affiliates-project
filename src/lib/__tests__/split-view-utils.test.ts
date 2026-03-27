@@ -130,7 +130,7 @@ describe("split-view-utils", () => {
   describe("adjustCategoryTotalsForSplits", () => {
     const categories = [
       { name: "Mercado", value: 100, percentage: 50 },
-      { name: "Viagem", value: 50, percentage: 25 },
+      { name: "Viagens", value: 50, percentage: 25 },
       { name: "Zero", value: 10, percentage: 5 },
     ];
 

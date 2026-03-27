@@ -60,7 +60,7 @@ const transactions = [
   {
     id: "4",
     description: "Restaurante Sabor Brasil",
-    category: "Alimentação",
+    category: "Restaurantes e bares",
     amount: 142.7,
     date: "2023-07-25",
     bank: "Nubank",
@@ -78,7 +78,7 @@ const transactions = [
   {
     id: "6",
     description: "Netflix",
-    category: "Entretenimento",
+    category: "Lazer e cultura",
     amount: 39.9,
     date: "2023-07-23",
     bank: "Nubank",
@@ -96,7 +96,7 @@ const transactions = [
   {
     id: "8",
     description: "Starbucks",
-    category: "Café",
+    category: "Restaurantes e bares",
     amount: 22.5,
     date: "2023-07-21",
     bank: "Nubank",
@@ -105,7 +105,7 @@ const transactions = [
   {
     id: "9",
     description: "Zara",
-    category: "Vestuário",
+    category: "Compras",
     amount: 320.0,
     date: "2023-07-20",
     bank: "Itaú",

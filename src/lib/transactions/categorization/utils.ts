@@ -66,7 +66,7 @@ export function classifyByTransactionName(
     return "Estornos e reembolsos";
   }
 
-  // IOF = sempre Estorno (não Tributos)
+  // IOF = sempre Estorno (não Taxas e tributos)
   if (nameNorm.includes("iof")) {
     return "Estornos e reembolsos";
   }

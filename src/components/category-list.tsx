@@ -29,6 +29,7 @@ import {
 } from "@phosphor-icons/react";
 import type { IconProps } from "@phosphor-icons/react";
 import { CategoryIcon } from "@/components/category-icon";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 import { getCategoryColors } from "@/lib/categories/category-style";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 
@@ -188,21 +189,12 @@ const expenseCategories: Category[] = [
     progressWidth: 12,
   },
   {
-    name: "Serviços",
+    name: "Outros",
     value: 164.08,
     percentage: 2,
     icon: VideoConference,
     backgroundColor: "#cdb3ca",
     progressColor: "#cdb3ca",
-    progressWidth: 12,
-  },
-  {
-    name: UNCATEGORIZED_LABEL,
-    value: 159.52,
-    percentage: 2,
-    icon: GridNine,
-    backgroundColor: "#d9d9d9",
-    progressColor: "#d9d9d9",
     progressWidth: 12,
   },
   {
@@ -263,7 +255,7 @@ const incomeCategories: Category[] = [
     progressWidth: 12,
   },
   {
-    name: "Reembolsos e estornos",
+    name: "Estornos e reembolsos",
     value: 100.21,
     percentage: 1,
     icon: ArrowBendUpLeft,
@@ -295,10 +287,34 @@ export function CategoryList({
   onCategoryClick,
   selectedCategory = null,
 }: CategoryListProps) {
+  const normalizedDynamicCategories = dynamicCategories
+    ? (() => {
+        const aggregatedByName = new Map<string, number>();
+        for (const category of dynamicCategories) {
+          const normalizedName = normalizeCategoryForDisplay(category.name);
+          const previousValue = aggregatedByName.get(normalizedName) ?? 0;
+          aggregatedByName.set(normalizedName, previousValue + category.value);
+        }
+
+        const total = Array.from(aggregatedByName.values()).reduce(
+          (sum, value) => sum + value,
+          0
+        );
+
+        return Array.from(aggregatedByName.entries())
+          .map(([name, value]) => ({
+            name,
+            value,
+            percentage: total > 0 ? Math.round((value / total) * 100) : 0,
+          }))
+          .sort((a, b) => b.value - a.value);
+      })()
+    : undefined;
+
   // Se categories dinâmicas foram fornecidas, usar elas; senão, usar hardcoded
   const isDynamic = !!dynamicCategories;
   const categories = isDynamic
-    ? dynamicCategories
+    ? normalizedDynamicCategories ?? []
     : type === "income"
       ? incomeCategories
       : expenseCategories;
@@ -311,8 +327,11 @@ export function CategoryList({
   return (
     <div className="flex flex-col gap-4">
       {categories.map((category, index) => {
+        const normalizedCategoryName = normalizeCategoryForDisplay(
+          category.name
+        );
         const colors = isDynamic
-          ? getCategoryColors(category.name, type)
+          ? getCategoryColors(normalizedCategoryName, type)
           : {
               backgroundColor: (category as Category).backgroundColor,
               progressColor: (category as Category).progressColor,
@@ -323,11 +342,11 @@ export function CategoryList({
           <div
             key={index}
             className="flex items-start gap-4 cursor-pointer hover:bg-gray-50 transition-colors rounded-lg p-2 -mx-2"
-            onClick={() => onCategoryClick?.(category.name)}
+            onClick={() => onCategoryClick?.(normalizedCategoryName)}
           >
             {/* Icon Circle */}
             <CategoryIcon
-              categoryName={category.name}
+              categoryName={normalizedCategoryName}
               type={type}
               size="lg"
               backgroundColor={colors.backgroundColor}
@@ -338,7 +357,7 @@ export function CategoryList({
               <div className="flex items-start justify-between gap-4 mb-1.5">
                 <div className="flex flex-col gap-1">
                   <p className="font-semibold text-sm text-black">
-                    {category.name}
+                    {normalizedCategoryName}
                   </p>
                   {/* Progress Bar */}
                   <div

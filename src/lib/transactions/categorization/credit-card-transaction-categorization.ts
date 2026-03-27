@@ -262,7 +262,7 @@ EXEMPLOS DE MAPEAMENTO (a partir de summary):
    → Motivo: Taxa governamental sobre transação financeira
 
 8. Identificação: "Estabelecimento não identificado ou genérico"
-   → Categoria: "Sem categoria"
+   → Categoria: "Outros"
    → Motivo: Escolha a categoria mais próxima disponível; quando ambíguo, justifique sucintamente
 
 REGRAS ESPECIAIS PARA IFOOD:
@@ -408,7 +408,7 @@ EXEMPLOS DE MAPEAMENTO PARA APPLE:
    → Motivo: Serviço de streaming com assinatura
 
 4. Identificação: "Serviço de reparo de MacBook"
-   → Categoria: "Sem categoria"
+   → Categoria: "Outros"
    → Motivo: Serviço técnico/suporte
 
 ${STRICT_JSON_FORMAT_RULES}

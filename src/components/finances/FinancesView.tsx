@@ -29,6 +29,7 @@ import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import { getCategoryColors } from "@/lib/categories/category-style";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
@@ -258,7 +259,9 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         continue;
       }
 
-      const category = split.category || UNCATEGORIZED_LABEL;
+      const category = normalizeCategoryForDisplay(
+        split.category || UNCATEGORIZED_LABEL
+      );
       const dateTime = split.transactionDateTime || split.transactionDate;
       if (!dateTime) {
         console.warn(
@@ -290,7 +293,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         amount: amountCents / 100,
         dateTime,
         transactionDateTime: split.transactionDateTime ?? null,
-        category: split.category,
+        category: normalizeCategoryForDisplay(split.category),
         creditDebitType: "DEBITO",
       };
 
@@ -492,10 +495,12 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   };
 
   const handleExpenseCategoryClick = (categoryName: string) => {
-    if (selectedExpenseCategory === categoryName) {
+    const normalizedCategoryName = normalizeCategoryForDisplay(categoryName);
+
+    if (selectedExpenseCategory === normalizedCategoryName) {
       setSelectedExpenseCategory(null);
     } else {
-      setSelectedExpenseCategory(categoryName);
+      setSelectedExpenseCategory(normalizedCategoryName);
     }
     setTimeout(() => {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -503,10 +508,12 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   };
 
   const handleIncomeCategoryClick = (categoryName: string) => {
-    if (selectedIncomeCategory === categoryName) {
+    const normalizedCategoryName = normalizeCategoryForDisplay(categoryName);
+
+    if (selectedIncomeCategory === normalizedCategoryName) {
       setSelectedIncomeCategory(null);
     } else {
-      setSelectedIncomeCategory(categoryName);
+      setSelectedIncomeCategory(normalizedCategoryName);
     }
     setTimeout(() => {
       window.scrollTo({ top: 0, behavior: "smooth" });

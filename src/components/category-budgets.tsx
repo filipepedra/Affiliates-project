@@ -56,7 +56,7 @@ const budgets = [
   },
   {
     id: "4",
-    category: "Alimentação",
+    category: "Restaurantes e bares",
     limit: 800,
     spent: 560,
     color: "hsl(var(--chart-4))",
@@ -72,14 +72,14 @@ const budgets = [
 
 const budgetCategoryOptions = [
   "Mercado",
-  "Alimentação",
+  "Restaurantes e bares",
   "Moradia",
   "Transporte",
-  "Entretenimento",
+  "Lazer e cultura",
   "Saúde",
-  "Vestuário",
+  "Compras",
   "Educação",
-  "Café",
+  "Outros",
 ];
 
 export function CategoryBudgets() {

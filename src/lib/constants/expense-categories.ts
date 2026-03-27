@@ -23,7 +23,7 @@ export const EXPENSE_CATEGORIES = [
   "Transporte",
   "Assinaturas",
   "Viagens",
-  "Tributos",
+  "Taxas e tributos",
   UNCATEGORIZED_LABEL,
 ] as const;
 
@@ -49,7 +49,7 @@ export const EXPENSE_CATEGORY_COLORS: Record<ExpenseCategory, string> = {
   Transporte: "bg-sky-100 text-sky-800 border-sky-200",
   Assinaturas: "bg-emerald-100 text-emerald-800 border-emerald-200",
   Viagens: "bg-teal-100 text-teal-800 border-teal-200",
-  Tributos: "bg-zinc-100 text-zinc-800 border-zinc-200",
+  "Taxas e tributos": "bg-zinc-100 text-zinc-800 border-zinc-200",
   [UNCATEGORIZED_LABEL]: "bg-gray-100 text-gray-800 border-gray-200",
 };
 
@@ -72,7 +72,7 @@ export const EXPENSE_CATEGORY_COLORS_SIMPLE: Record<ExpenseCategory, string> = {
   Transporte: "bg-sky-100 text-sky-800",
   Assinaturas: "bg-emerald-100 text-emerald-800",
   Viagens: "bg-teal-100 text-teal-800",
-  Tributos: "bg-zinc-100 text-zinc-800",
+  "Taxas e tributos": "bg-zinc-100 text-zinc-800",
   [UNCATEGORIZED_LABEL]: "bg-gray-100 text-gray-800",
 };
 

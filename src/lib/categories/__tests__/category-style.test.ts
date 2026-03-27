@@ -1,4 +1,9 @@
-import { GridNine, HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
+import {
+  ForkKnife,
+  GridNine,
+  HandArrowDown,
+  HandArrowUp,
+} from "@phosphor-icons/react";
 import {
   getCategoryColors,
   getCategoryIcon,
@@ -36,5 +41,12 @@ describe("category-style", () => {
       progressColor: "#d1e4e2",
       progressWidth: 40,
     });
+  });
+
+  it("normalizes legacy display labels before resolving icon and color", () => {
+    expect(getCategoryIcon("Café")).toBe(ForkKnife);
+    expect(getCategoryColors("Tributos")).toEqual(
+      getCategoryColors("Taxas e tributos")
+    );
   });
 });
