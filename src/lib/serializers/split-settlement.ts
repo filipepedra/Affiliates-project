@@ -4,6 +4,7 @@ import type { SplitSettlement } from "@prisma/client";
 const splitSettlementSchema = z.object({
   id: z.string(),
   groupId: z.string(),
+  createdByUserId: z.string(),
   unifiedTransactionId: z.string(),
   direction: z.enum(["OUTGOING", "INCOMING", "UNKNOWN"]),
   counterpartyName: z.string(),
@@ -49,6 +50,7 @@ export function serializeSplitSettlement(input: {
   const payload = {
     id: input.settlement.id,
     groupId: input.settlement.groupId,
+    createdByUserId: input.settlement.createdByUserId,
     unifiedTransactionId: input.settlement.unifiedTransactionId,
     direction,
     counterpartyName,

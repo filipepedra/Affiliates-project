@@ -454,7 +454,7 @@ function CheckpointHistorySection({
   ) => ReactNode;
   renderSettlementCard: (
     settlement: SerializedSplitSettlement,
-    options?: { animated?: boolean }
+    options?: { animated?: boolean; canDelete?: boolean }
   ) => ReactNode;
 }) {
   const hasNotifiedSettledRef = useRef(false);
@@ -773,6 +773,22 @@ function GroupExpensesPage() {
     member => member.userId === currentUser?.id
   );
   const isCurrentUserOwner = currentMember?.role === "OWNER";
+  const canCurrentUserVoidSplit = useCallback(
+    (split: SplitItem) =>
+      Boolean(
+        currentUser?.id &&
+          (isCurrentUserOwner || split.createdByUserId === currentUser.id)
+      ),
+    [currentUser?.id, isCurrentUserOwner]
+  );
+  const canCurrentUserDeleteSettlement = useCallback(
+    (settlement: SerializedSplitSettlement) =>
+      Boolean(
+        currentUser?.id &&
+          (isCurrentUserOwner || settlement.createdByUserId === currentUser.id)
+      ),
+    [currentUser?.id, isCurrentUserOwner]
+  );
   const remainingActiveMembers = activeMembers.filter(
     member => member.userId !== currentUser?.id
   );
@@ -2230,7 +2246,7 @@ function GroupExpensesPage() {
       split.unifiedTransaction.amount;
     const date = new Date(split.unifiedTransaction.transactionDateTime);
     const animated = options?.animated ?? false;
-    const canVoid = options?.canVoid ?? true;
+    const canVoid = options?.canVoid ?? canCurrentUserVoidSplit(split);
 
     const content = (
       <Card>
@@ -2338,9 +2354,11 @@ function GroupExpensesPage() {
 
   const renderSettlementCard = (
     settlement: SerializedSplitSettlement,
-    options?: { animated?: boolean }
+    options?: { animated?: boolean; canDelete?: boolean }
   ) => {
     const animated = options?.animated ?? false;
+    const canDelete =
+      options?.canDelete ?? canCurrentUserDeleteSettlement(settlement);
     const settlementDate = new Date(settlement.transactionDateTime);
     const content = (
       <Card className="border-sky-200 bg-sky-50/50">
@@ -2348,6 +2366,9 @@ function GroupExpensesPage() {
           type="button"
           className="w-full text-left disabled:cursor-default"
           onClick={() => {
+            if (!canDelete) {
+              return;
+            }
             const requiresHistoryConfirmation = Boolean(
               latestCheckpointDate &&
                 settlementDate.getTime() <= latestCheckpointDate.getTime()
@@ -2359,7 +2380,7 @@ function GroupExpensesPage() {
             setPendingSplitId(null);
             setPendingSettlementId(settlement.id);
           }}
-          disabled={isRemoving}
+          disabled={isRemoving || !canDelete}
         >
           <CardContent className="space-y-4 py-6">
             <div className="flex items-start justify-between gap-4">
