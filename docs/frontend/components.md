@@ -206,12 +206,16 @@ import { Drawer } from "@/components/ui/drawer";
 
 **Parameters**
 
-- `categoryName` (string): Nome da categoria já normalizado para exibição.
+- `categoryName` (string): Nome da categoria (normalizado internamente para exibição).
 - `type` (`"expenses" | "income" | undefined`): Tipo usado para resolver cores/ícones em casos especiais.
 - `size` (`"sm" | "md" | "lg"`, optional): Tamanho do ícone (default: `"md"`).
 - `showCircle` (boolean, optional): Renderiza fundo circular quando `true` (default: `true`).
 - `backgroundColor` (string, optional): Sobrescreve a cor de fundo quando necessário.
-- `className` (string, optional): Classe adicional no container.
+
+**Acessibilidade**
+
+- O componente é decorativo por padrão e renderiza com `aria-hidden="true"`.
+- O texto da categoria deve ser exposto por elementos de texto adjacentes no layout.
 
 **Usage**
 
@@ -231,11 +235,13 @@ import { CategoryIcon } from "@/components/category-icon";
 **Modules**
 
 - `@/lib/categories/category-display`
+- `@/lib/categories/category-summary`
 - `@/lib/categories/category-style`
 
 **Purpose**
 
 - `category-display` centraliza normalização de nomes legados para labels canônicos.
+- `category-summary` centraliza agregação e cálculo de porcentagens para listas de categoria.
 - `category-style` centraliza mapeamento de cores/ícones por categoria e tipo.
 
 **Usage**
@@ -246,10 +252,21 @@ import {
   normalizeCategoryForDisplay,
 } from "@/lib/categories/category-display";
 import {
+  addCategoryPercentages,
+  normalizeCategoryCollection,
+} from "@/lib/categories/category-summary";
+import type { CategorySummaryItem } from "@/lib/categories/category-summary";
+import {
   getCategoryColors,
   getCategoryIcon,
 } from "@/lib/categories/category-style";
 
+const rawCollection: CategorySummaryItem[] = [
+  { name: "Café", value: 20 },
+  { name: "Alimentação", value: 10 },
+];
+const normalizedCollection = normalizeCategoryCollection(rawCollection);
+const categoriesForList = addCategoryPercentages(normalizedCollection);
 const normalized = normalizeCategoryForDisplay(rawCategory);
 const labelsForQuery = getCategoryFilterLabels(normalized);
 const colors = getCategoryColors(normalized, "expenses");

@@ -14,7 +14,6 @@ interface CategoryIconProps {
   size?: CategoryIconSize;
   showCircle?: boolean;
   backgroundColor?: string;
-  className?: string;
 }
 
 const SIZE_CONFIG: Record<CategoryIconSize, { circle: number; icon: number }> =
@@ -30,7 +29,6 @@ export function CategoryIcon({
   size = "md",
   showCircle = true,
   backgroundColor,
-  className,
 }: CategoryIconProps) {
   const normalizedCategoryName = normalizeCategoryForDisplay(categoryName);
   const Icon = getCategoryIcon(normalizedCategoryName, type);
@@ -39,29 +37,25 @@ export function CategoryIcon({
     backgroundColor ??
     getCategoryColors(normalizedCategoryName, type).backgroundColor;
 
-  if (!showCircle) {
-    return (
-      <span
-        aria-label={`Categoria: ${normalizedCategoryName}`}
-        className={className}
-        style={{ lineHeight: 0 }}
-      >
-        <Icon size={config.icon} weight="regular" className="text-black" />
-      </span>
-    );
-  }
-
   return (
-    <div
-      aria-label={`Categoria: ${normalizedCategoryName}`}
-      className={`flex items-center justify-center rounded-full shrink-0 ${className ?? ""}`.trim()}
+    <span
+      aria-hidden="true"
+      className={
+        showCircle
+          ? "flex items-center justify-center rounded-full shrink-0"
+          : "inline-flex items-center justify-center shrink-0"
+      }
       style={{
-        width: `${config.circle}px`,
-        height: `${config.circle}px`,
-        backgroundColor: resolvedBackgroundColor,
+        ...(showCircle
+          ? {
+              width: `${config.circle}px`,
+              height: `${config.circle}px`,
+              backgroundColor: resolvedBackgroundColor,
+            }
+          : { lineHeight: 0 }),
       }}
     >
       <Icon size={config.icon} weight="regular" className="text-black" />
-    </div>
+    </span>
   );
 }

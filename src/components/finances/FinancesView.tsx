@@ -30,6 +30,10 @@ import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
+import {
+  addCategoryPercentages,
+  normalizeCategoryCollection,
+} from "@/lib/categories/category-summary";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import { getCategoryColors } from "@/lib/categories/category-style";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
@@ -244,10 +248,13 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   // Apply split adjustments to categories
   const selectedExpenseCategories = useMemo(() => {
     if (!rawSelectedExpenseCategories) return undefined;
-    return adjustCategoryTotalsForSplits(
+    const splitAdjustedCategories = adjustCategoryTotalsForSplits(
       rawSelectedExpenseCategories,
       splitsForSelectedMonth,
       "expenses"
+    );
+    return addCategoryPercentages(
+      normalizeCategoryCollection(splitAdjustedCategories)
     );
   }, [rawSelectedExpenseCategories, splitsForSelectedMonth]);
 

@@ -3,7 +3,7 @@ import {
   createUnifiedTransactionsHooks,
   UnifiedTransactionData,
 } from "./unified-transactions-shared";
-import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
+import { normalizeCategoryCollection } from "@/lib/categories/category-summary";
 import { UnifiedTransactionsView } from "@/lib/unified-transactions";
 
 interface ApiResponse {
@@ -11,22 +11,6 @@ interface ApiResponse {
   data: UnifiedTransactionData;
   view?: UnifiedTransactionsView;
   error?: string;
-}
-
-function normalizeCategoryCollection(
-  categories: Array<{ name: string; value: number }>
-) {
-  const aggregated = new Map<string, number>();
-
-  for (const category of categories) {
-    const normalizedName = normalizeCategoryForDisplay(category.name);
-    const previousValue = aggregated.get(normalizedName) ?? 0;
-    aggregated.set(normalizedName, previousValue + category.value);
-  }
-
-  return Array.from(aggregated.entries())
-    .map(([name, value]) => ({ name, value }))
-    .sort((a, b) => b.value - a.value);
 }
 
 function normalizeSummaryForDisplay(data: UnifiedTransactionData) {

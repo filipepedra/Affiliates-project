@@ -1,4 +1,7 @@
-import { filterTransactionsByCustomPeriod } from "@/hooks/unified-transactions-shared";
+import {
+  filterTransactionsByCustomPeriod,
+  getMonthlyCategoryPercentages,
+} from "@/hooks/unified-transactions-shared";
 import {
   getCustomMonthEnd,
   getCustomMonthStart,
@@ -81,6 +84,35 @@ describe("filterTransactionsByCustomPeriod", () => {
       "start",
       "middle",
       "end",
+    ]);
+  });
+});
+
+describe("getMonthlyCategoryPercentages", () => {
+  it("computes percentages from the pre-aggregated category collection", () => {
+    const result = getMonthlyCategoryPercentages(
+      {
+        monthlyTotals: [{ month: "2025-01", label: "Jan/2025", total: 300 }],
+        categoriesByMonth: [
+          {
+            month: "2025-01",
+            label: "Jan/2025",
+            categories: [
+              { name: "Restaurantes e bares", value: 200 },
+              { name: "Mercado", value: 100 },
+            ],
+          },
+        ],
+        overallCategories: [],
+        totalTransactions: 2,
+      },
+      0
+    );
+
+    expect(result.monthlyTotal).toBe(300);
+    expect(result.categoriesWithPercentages).toEqual([
+      { name: "Restaurantes e bares", value: 200, percentage: 67 },
+      { name: "Mercado", value: 100, percentage: 33 },
     ]);
   });
 });
