@@ -287,6 +287,29 @@ class FetchPrReviewCommentsTests(unittest.TestCase):
 
         self.assertEqual([event["id"] for event in filtered], [2, 3])
 
+    def test_filter_recent_unique_events_includes_25_minute_event_with_30_minute_window(self) -> None:
+        events = [
+            {
+                "id": 1,
+                "reviewer": "carol",
+                "created_at_dt": MODULE.parse_github_datetime("2026-03-07T20:41:00Z"),
+            },
+            {
+                "id": 2,
+                "reviewer": "alice",
+                "created_at_dt": MODULE.parse_github_datetime("2026-03-07T20:47:00Z"),
+            },
+            {
+                "id": 3,
+                "reviewer": "bob",
+                "created_at_dt": MODULE.parse_github_datetime("2026-03-07T21:12:00Z"),
+            },
+        ]
+
+        filtered = MODULE.filter_recent_unique_events(events)
+
+        self.assertEqual([event["id"] for event in filtered], [2, 3])
+
     def test_filter_recent_unique_events_merges_same_review_before_reviewer_dedup(self) -> None:
         timestamp_a = MODULE.parse_github_datetime("2026-03-08T00:35:00Z")
         timestamp_b = MODULE.parse_github_datetime("2026-03-08T00:36:00Z")
