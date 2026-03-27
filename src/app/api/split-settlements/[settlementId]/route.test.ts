@@ -219,13 +219,7 @@ describeIfDb("DELETE /api/split-settlements/[settlementId]", () => {
     });
     expect(remainingCheckpoints).toHaveLength(0);
 
-    await prisma.splitSettlement.deleteMany({
-      where: { id: settlementId },
-    });
     await prisma.unifiedTransactions.delete({ where: { id: txId } });
-    await prisma.splitBalanceCheckpoint.deleteMany({
-      where: { groupId: seed.groupId },
-    });
   });
 
   it("returns 403 when an active MEMBER tries to delete another user's settlement", async () => {
