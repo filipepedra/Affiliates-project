@@ -40,6 +40,11 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`frontend/components.md`](./frontend/components.md) - Shared frontend components (e.g., EmptyState)
 - [`frontend/sync-open-finance-progress-bar.md`](./frontend/sync-open-finance-progress-bar.md) - Frontend sync progress bar mapping and projection rules
 
+### Mobile
+
+- [`mobile/expo-webview-foundation.md`](./mobile/expo-webview-foundation.md) - Expo shell baseline for #511 (profiles, runtime guard, resilient WebView)
+- [`mobile/auth-bridge.md`](./mobile/auth-bridge.md) - Bridge contract and prep path for native auth handshake (#517)
+
 ### Project Structure
 
 ```

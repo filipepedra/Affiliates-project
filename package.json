@@ -43,6 +43,10 @@
     "consents:backfill-expiration": "tsx scripts/sync-consents/backfill-consent-expiration.ts",
     "sync:user": "tsx scripts/sync-user-data.ts",
     "clear:tokens": "tsx scripts/clear-consent-tokens.ts",
+    "mobile:start": "npm --prefix apps/mobile start",
+    "mobile:android": "npm --prefix apps/mobile run android",
+    "mobile:ios": "npm --prefix apps/mobile run ios",
+    "mobile:typecheck": "npm --prefix apps/mobile run typecheck",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "inngest:dev": "inngest-cli dev"
