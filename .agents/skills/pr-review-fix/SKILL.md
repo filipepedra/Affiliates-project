@@ -31,7 +31,7 @@ Run a reviewer loop: fetch comments, analyze, apply safe fixes, and produce a cl
      - If the fetch step reports in-progress review checks, keep waiting for the scripted gate to finish instead of treating the interim status as a blocker before that timeout.
    - Include inline review comments, top-level review comments marked with `Code Review`, and PR timeline issue comments whose body contains a `Code Review` section.
    - Treat all inline comments from the same `pull_request_review_id` as a single review event.
-   - Find the most recent eligible review event, then keep only events created within the 20 minutes before that latest event.
+   - Find the most recent eligible review event, then keep only events created within the 30 minutes before that latest event.
    - After that window filter, merge events that belong to the same review before keeping only the most recent merged event per reviewer.
    - If no events survive the timestamp filter, treat the result as "no eligible recent review events found", not proof that the PR has never been reviewed.
    - Include bot reviewers and human reviewers.
@@ -105,19 +105,16 @@ Validation
 
 ---
 
-## Programmer Help Needed
+## Programmer Input Needed
 
-### Pending human decisions
+1. <comment id or short summary>:
+What is missing: <decision/context needed or "None">
+Why it blocks: <why automation could not proceed or "None">
+Suggested next action: <what the programmer should confirm/decide/do or "None">
 
-1. <decision needed or "None">
+When there are no pending items, output:
 
-### Missing context from programmer
-
-1. <missing info or "None">
-
-### Suggested next action per skipped comment
-
-1. <comment id or short summary> — <what the programmer should confirm/decide/do>
+None.
 ```
 
 Keep implementation details concise but concrete (files/functions changed).
@@ -134,8 +131,9 @@ Keep implementation details concise but concrete (files/functions changed).
 - Number items by finding, not by raw GitHub comment event. A single review comment may therefore produce multiple numbered items.
 - When a review contains six actionable findings, the report should contain six numbered finding blocks with six corresponding `Fix` sections.
 - Every finding block must include `Validation`, even when no checks were run. In that case, write `Not run: <reason>`.
-- Always include `## Programmer Help Needed` at the end, even when there are no skipped comments.
-- When nothing is pending, explicitly write `None` in each subsection.
+- Always include `## Programmer Input Needed` at the end.
+- For each listed item in `## Programmer Input Needed`, at least one of `What is missing`, `Why it blocks`, or `Suggested next action` must be non-`None`.
+- If there are no pending items, write exactly `None.`.
 
 ## Execution Notes
 

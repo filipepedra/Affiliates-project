@@ -82,7 +82,7 @@ def run_gh_json(args: list[str]) -> Any:
 
 # The active review window is anchored to the latest eligible event timestamp,
 # not wall clock time, so clustered historical reviews can still be selected.
-WINDOW_MINUTES = 20
+WINDOW_MINUTES = 30
 DEFAULT_CHECKS_TIMEOUT_SECONDS = 16 * 60
 CHECKS_POLL_INTERVAL_SECONDS = 2 * 60
 NO_RELEVANT_RUNS_RETRY_LIMIT = 2
@@ -823,7 +823,10 @@ def to_markdown(repo: str, pr_number: int, reviewers: list[dict[str, Any]]) -> s
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Fetch PR review comments grouped by reviewer."
+        description=(
+            "Fetch PR review comments grouped by reviewer. "
+            f"Applies a {WINDOW_MINUTES}-minute recent-event window anchored to the latest eligible event."
+        )
     )
     parser.add_argument("--repo", help="GitHub repo in owner/name format.")
     parser.add_argument("--pr", type=int, help="Pull request number.")
