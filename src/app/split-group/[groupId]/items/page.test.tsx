@@ -731,10 +731,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
     expect(screen.getByText("Defina como dividir")).toBeInTheDocument();
-    expect(screen.getByTestId("drawer-sticky-action")).toHaveTextContent(
-      "Confirmar"
-    );
-    fireEvent.click(screen.getByText("Confirmar"));
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Voltar" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
 
     await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
     const firstCall = createSplitMock.mock.calls[0]?.[0];
