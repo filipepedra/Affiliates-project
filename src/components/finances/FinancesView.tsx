@@ -3,11 +3,8 @@
 import React, { useMemo, useState } from "react";
 import { MonthlyAnalysis } from "@/components/monthly-analysis";
 import { CategoryTransactionList } from "@/components/category-transaction-list";
-import {
-  CategoryList,
-  getCategoryColors,
-  getCategoryIcon,
-} from "@/components/category-list";
+import { CategoryList } from "@/components/category-list";
+import { CategoryIcon } from "@/components/category-icon";
 import {
   Drawer,
   DrawerClose,
@@ -32,7 +29,13 @@ import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
+import {
+  addCategoryPercentages,
+  normalizeCategoryCollection,
+} from "@/lib/categories/category-summary";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+import { getCategoryColors } from "@/lib/categories/category-style";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import { useUserSplits } from "@/hooks/use-user-splits";
 import {
@@ -245,10 +248,13 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   // Apply split adjustments to categories
   const selectedExpenseCategories = useMemo(() => {
     if (!rawSelectedExpenseCategories) return undefined;
-    return adjustCategoryTotalsForSplits(
+    const splitAdjustedCategories = adjustCategoryTotalsForSplits(
       rawSelectedExpenseCategories,
       splitsForSelectedMonth,
       "expenses"
+    );
+    return addCategoryPercentages(
+      normalizeCategoryCollection(splitAdjustedCategories)
     );
   }, [rawSelectedExpenseCategories, splitsForSelectedMonth]);
 
@@ -260,7 +266,9 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         continue;
       }
 
-      const category = split.category || UNCATEGORIZED_LABEL;
+      const category = normalizeCategoryForDisplay(
+        split.category || UNCATEGORIZED_LABEL
+      );
       const dateTime = split.transactionDateTime || split.transactionDate;
       if (!dateTime) {
         console.warn(
@@ -292,7 +300,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         amount: amountCents / 100,
         dateTime,
         transactionDateTime: split.transactionDateTime ?? null,
-        category: split.category,
+        category: normalizeCategoryForDisplay(split.category),
         creditDebitType: "DEBITO",
       };
 
@@ -494,10 +502,12 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   };
 
   const handleExpenseCategoryClick = (categoryName: string) => {
-    if (selectedExpenseCategory === categoryName) {
+    const normalizedCategoryName = normalizeCategoryForDisplay(categoryName);
+
+    if (selectedExpenseCategory === normalizedCategoryName) {
       setSelectedExpenseCategory(null);
     } else {
-      setSelectedExpenseCategory(categoryName);
+      setSelectedExpenseCategory(normalizedCategoryName);
     }
     setTimeout(() => {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -505,10 +515,12 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   };
 
   const handleIncomeCategoryClick = (categoryName: string) => {
-    if (selectedIncomeCategory === categoryName) {
+    const normalizedCategoryName = normalizeCategoryForDisplay(categoryName);
+
+    if (selectedIncomeCategory === normalizedCategoryName) {
       setSelectedIncomeCategory(null);
     } else {
-      setSelectedIncomeCategory(categoryName);
+      setSelectedIncomeCategory(normalizedCategoryName);
     }
     setTimeout(() => {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -609,19 +621,12 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         {currentView === "financas" && selectedExpenseCategory && (
           <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
             <div className="flex items-center gap-4">
-              <div
-                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
-                style={{
-                  backgroundColor: getCategoryColors(selectedExpenseCategory)
-                    .backgroundColor,
-                }}
-              >
-                {React.createElement(getCategoryIcon(selectedExpenseCategory), {
-                  size: 24,
-                  weight: "regular",
-                  className: "text-black",
-                })}
-              </div>
+              <CategoryIcon
+                categoryName={selectedExpenseCategory}
+                type="expenses"
+                size="lg"
+                backgroundColor={expenseCategoryColors?.backgroundColor}
+              />
               <p className="font-semibold text-lg text-black">
                 {selectedExpenseCategory}
               </p>
@@ -641,19 +646,12 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         {currentView === "receitas" && selectedIncomeCategory && (
           <div className="flex items-center justify-between p-4 bg-white border rounded-lg">
             <div className="flex items-center gap-4">
-              <div
-                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
-                style={{
-                  backgroundColor: getCategoryColors(selectedIncomeCategory)
-                    .backgroundColor,
-                }}
-              >
-                {React.createElement(getCategoryIcon(selectedIncomeCategory), {
-                  size: 24,
-                  weight: "regular",
-                  className: "text-black",
-                })}
-              </div>
+              <CategoryIcon
+                categoryName={selectedIncomeCategory}
+                type="income"
+                size="lg"
+                backgroundColor={incomeCategoryColors?.backgroundColor}
+              />
               <p className="font-semibold text-lg text-black">
                 {selectedIncomeCategory}
               </p>

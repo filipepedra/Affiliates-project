@@ -28,18 +28,14 @@ import {
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 import {
   ShoppingBag,
-  Coffee,
   Home,
   Car,
   Utensils,
-  Smartphone,
   HeartPulse,
-  Shirt,
-  GraduationCap,
-  Plane,
   Plus,
   PencilLine,
 } from "lucide-react";
+import { CategoryIcon } from "@/components/category-icon";
 import {
   Dialog,
   DialogContent,
@@ -58,33 +54,19 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 
-// Category icons mapping
-const categoryIcons = {
-  Mercado: ShoppingBag,
-  Alimentação: Utensils,
-  Moradia: Home,
-  Transporte: Car,
-  Entretenimento: Smartphone,
-  Saúde: HeartPulse,
-  Vestuário: Shirt,
-  Educação: GraduationCap,
-  Viagem: Plane,
-  Café: Coffee,
-};
-
 // Mock data - would come from API in real application
 const categoryData = [
   { name: "Mercado", value: 1250, color: "hsl(var(--chart-1))" },
   { name: "Moradia", value: 2450, color: "hsl(var(--chart-2))" },
   { name: "Transporte", value: 850, color: "hsl(var(--chart-3))" },
-  { name: "Alimentação", value: 560, color: "hsl(var(--chart-4))" },
+  { name: "Restaurantes e bares", value: 560, color: "hsl(var(--chart-4))" },
   { name: "Saúde", value: 720, color: "hsl(var(--chart-5))" },
   {
-    name: "Entretenimento",
+    name: "Lazer e cultura",
     value: 480,
     color: "hsl(var(--chart-6), 70%, 50%)",
   },
-  { name: "Vestuário", value: 320, color: "hsl(var(--chart-7), 70%, 50%)" },
+  { name: "Compras", value: 320, color: "hsl(var(--chart-7), 70%, 50%)" },
   { name: "Educação", value: 550, color: "hsl(var(--chart-8), 70%, 50%)" },
 ];
 
@@ -93,16 +75,16 @@ const bankCategories = {
     { name: "Mercado", value: 450, color: "hsl(var(--chart-1))" },
     { name: "Moradia", value: 1200, color: "hsl(var(--chart-2))" },
     { name: "Transporte", value: 350, color: "hsl(var(--chart-3))" },
-    { name: "Alimentação", value: 180, color: "hsl(var(--chart-4))" },
+    { name: "Restaurantes e bares", value: 180, color: "hsl(var(--chart-4))" },
     { name: "Saúde", value: 220, color: "hsl(var(--chart-5))" },
   ],
   nubank: [
     { name: "Mercado", value: 550, color: "hsl(var(--chart-1))" },
     { name: "Moradia", value: 450, color: "hsl(var(--chart-2))" },
     { name: "Transporte", value: 250, color: "hsl(var(--chart-3))" },
-    { name: "Alimentação", value: 380, color: "hsl(var(--chart-4))" },
+    { name: "Restaurantes e bares", value: 380, color: "hsl(var(--chart-4))" },
     {
-      name: "Entretenimento",
+      name: "Lazer e cultura",
       value: 300,
       color: "hsl(var(--chart-6), 70%, 50%)",
     },
@@ -111,7 +93,7 @@ const bankCategories = {
     { name: "Mercado", value: 250, color: "hsl(var(--chart-1))" },
     { name: "Moradia", value: 800, color: "hsl(var(--chart-2))" },
     { name: "Transporte", value: 250, color: "hsl(var(--chart-3))" },
-    { name: "Vestuário", value: 320, color: "hsl(var(--chart-7), 70%, 50%)" },
+    { name: "Compras", value: 320, color: "hsl(var(--chart-7), 70%, 50%)" },
     { name: "Educação", value: 550, color: "hsl(var(--chart-8), 70%, 50%)" },
   ],
 };
@@ -131,12 +113,6 @@ export function CategoryOverview() {
       title: "Categoria criada",
       description: "A nova categoria foi criada com sucesso.",
     });
-  };
-
-  const getCategoryIcon = (categoryName: string) => {
-    const IconComponent =
-      categoryIcons[categoryName as keyof typeof categoryIcons] || ShoppingBag;
-    return <IconComponent className="h-4 w-4" />;
   };
 
   return (
@@ -195,7 +171,7 @@ export function CategoryOverview() {
                       <SelectItem value="food">
                         <div className="flex items-center">
                           <Utensils className="mr-2 h-4 w-4" />
-                          <span>Alimentação</span>
+                          <span>Restaurantes e bares</span>
                         </div>
                       </SelectItem>
                       <SelectItem value="home">
@@ -401,11 +377,12 @@ export function CategoryOverview() {
                         className="flex items-center justify-between"
                       >
                         <div className="flex items-center">
-                          <div
-                            className="mr-3 flex h-8 w-8 items-center justify-center rounded-full"
-                            style={{ backgroundColor: category.color }}
-                          >
-                            {getCategoryIcon(category.name)}
+                          <div className="mr-3">
+                            <CategoryIcon
+                              categoryName={category.name}
+                              size="md"
+                              backgroundColor={category.color}
+                            />
                           </div>
                           <div>
                             <p className="font-medium">{category.name}</p>
@@ -546,11 +523,12 @@ export function CategoryOverview() {
                             className="flex items-center justify-between"
                           >
                             <div className="flex items-center">
-                              <div
-                                className="mr-3 flex h-8 w-8 items-center justify-center rounded-full"
-                                style={{ backgroundColor: category.color }}
-                              >
-                                {getCategoryIcon(category.name)}
+                              <div className="mr-3">
+                                <CategoryIcon
+                                  categoryName={category.name}
+                                  size="md"
+                                  backgroundColor={category.color}
+                                />
                               </div>
                               <div>
                                 <p className="font-medium">{category.name}</p>

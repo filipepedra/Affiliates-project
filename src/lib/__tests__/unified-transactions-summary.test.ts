@@ -52,7 +52,7 @@ describe("fetchUnifiedTransactions summary grouping", () => {
         amount: 100,
         brazilianAmount: null,
         transactionDate: new Date("2025-02-05T10:00:00.000Z"),
-        category: "Alimentação",
+        category: "Restaurantes e bares",
       },
       {
         amount: 50,
@@ -91,6 +91,8 @@ describe("fetchUnifiedTransactions summary grouping", () => {
     const febCategories = result.data.categoriesByMonth.find(
       m => m.label === "Fev/2025"
     )?.categories;
-    expect(febCategories).toEqual([{ name: "Alimentação", value: 100 }]);
+    expect(febCategories).toEqual([
+      { name: "Restaurantes e bares", value: 100 },
+    ]);
   });
 });

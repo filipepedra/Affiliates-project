@@ -49,7 +49,7 @@ const getMCCDetails = (mcc: string) => {
     "5999": { name: "Compras Online", emoji: "💻" },
 
     // Entertainment
-    "7997": { name: "Entretenimento", emoji: "🎬" },
+    "7997": { name: "Lazer e cultura", emoji: "🎬" },
     "7832": { name: "Cinema", emoji: "🎥" },
     "7991": { name: "Academia", emoji: "💪" },
     "5815": { name: "Streaming", emoji: "📺" },

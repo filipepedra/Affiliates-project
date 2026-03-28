@@ -1,11 +1,12 @@
-import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+import { UNCATEGORIZED_DISPLAY_LABEL } from "@/lib/constants/category-labels";
 
 export const INCOME_CATEGORIES = [
   "Salário e renda",
   "Rendimentos",
+  "Transferências",
   "Cashback e pontos",
-  "Reembolsos e estornos",
-  UNCATEGORIZED_LABEL,
+  "Estornos e reembolsos",
+  UNCATEGORIZED_DISPLAY_LABEL,
 ] as const;
 
 export type IncomeCategory = (typeof INCOME_CATEGORIES)[number];

@@ -2,7 +2,14 @@ import { subDays, subMonths } from "date-fns";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
-import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+import {
+  UNCATEGORIZED_DISPLAY_LABEL,
+  UNCATEGORIZED_INTERNAL,
+} from "@/lib/constants/category-labels";
+import {
+  getCategoryFilterLabels,
+  normalizeCategoryForDisplay,
+} from "@/lib/categories/category-display";
 import { getCustomMonthPeriods } from "./transactions/date-utils";
 import {
   buildActiveGroupMembersByCpf,
@@ -356,6 +363,36 @@ export async function fetchUnifiedTransactions({
   excludeInternalGroupTransfers,
   excludeRegisteredSettlements,
 }: FetchUnifiedTransactionsParams): Promise<UnifiedTransactionsResult> {
+  const categoryFilterLabels = category
+    ? getCategoryFilterLabels(category)
+    : null;
+
+  const categoryFilterWhere = categoryFilterLabels
+    ? categoryFilterLabels.includes(UNCATEGORIZED_DISPLAY_LABEL) ||
+      categoryFilterLabels.includes(UNCATEGORIZED_INTERNAL)
+      ? {
+          OR: [{ category: { in: categoryFilterLabels } }, { category: null }],
+        }
+      : { category: { in: categoryFilterLabels } }
+    : null;
+
+  const appendAndFilter = (
+    where: Prisma.UnifiedTransactionsWhereInput,
+    filter: Prisma.UnifiedTransactionsWhereInput
+  ) => {
+    if (!where.AND) {
+      where.AND = [filter];
+      return;
+    }
+
+    if (Array.isArray(where.AND)) {
+      where.AND = [...where.AND, filter];
+      return;
+    }
+
+    where.AND = [where.AND, filter];
+  };
+
   const effectiveView: UnifiedTransactionsView =
     view === "transactions"
       ? "transactions"
@@ -396,8 +433,8 @@ export async function fetchUnifiedTransactions({
       baseWhere.creditDebitType = creditDebitType;
     }
 
-    if (category) {
-      baseWhere.category = category;
+    if (categoryFilterWhere) {
+      appendAndFilter(baseWhere, categoryFilterWhere);
     }
 
     if (eligibleOnly) {
@@ -428,6 +465,9 @@ export async function fetchUnifiedTransactions({
       excludeInternalGroupTransfers && groupId
         ? Math.min(500, safeLimit * 3)
         : safeLimit;
+    const includeTransferMatchFields = Boolean(
+      excludeInternalGroupTransfers && groupId
+    );
 
     const transactions = await prisma.unifiedTransactions.findMany({
       where: baseWhere,
@@ -447,8 +487,12 @@ export async function fetchUnifiedTransactions({
         paymentType: true,
         currency: true,
         accountId: true,
-        userId: true,
-        partieCnpjCpf: true,
+        ...(includeTransferMatchFields
+          ? {
+              userId: true,
+              partieCnpjCpf: true,
+            }
+          : {}),
       },
     });
 
@@ -458,8 +502,12 @@ export async function fetchUnifiedTransactions({
       const matches = findInternalGroupTransferMatches({
         transactions: transactions.map(transaction => ({
           id: transaction.id,
-          userId: transaction.userId,
-          partieCnpjCpf: transaction.partieCnpjCpf,
+          userId:
+            "userId" in transaction && typeof transaction.userId === "string"
+              ? transaction.userId
+              : "",
+          partieCnpjCpf:
+            "partieCnpjCpf" in transaction ? transaction.partieCnpjCpf : null,
         })),
         currentUserId: userId,
         activeMembersByCpf: membersByCpf,
@@ -512,11 +560,12 @@ export async function fetchUnifiedTransactions({
     },
   };
 
-  if (category) {
-    whereClause.category = category;
+  if (categoryFilterWhere) {
+    appendAndFilter(whereClause, categoryFilterWhere);
   }
 
   if (effectiveView === "category") {
+    const safeCategoryLimit = Math.min(Math.max(limit, 1), 2000);
     const detailedTransactions = await prisma.unifiedTransactions.findMany({
       where: whereClause,
       select: {
@@ -535,6 +584,7 @@ export async function fetchUnifiedTransactions({
         accountId: true,
       },
       orderBy: { transactionDate: "desc" },
+      take: safeCategoryLimit,
     });
 
     return {
@@ -579,7 +629,7 @@ export async function fetchUnifiedTransactions({
       const amount = Math.abs(
         transaction.brazilianAmount ?? transaction.amount
       );
-      const txnCategory = transaction.category || UNCATEGORIZED_LABEL;
+      const txnCategory = normalizeCategoryForDisplay(transaction.category);
 
       monthlyTotals[period.key] += amount;
 

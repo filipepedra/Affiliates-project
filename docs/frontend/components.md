@@ -197,3 +197,98 @@ import { Drawer } from "@/components/ui/drawer";
   {/* drawer content */}
 </Drawer>;
 ```
+
+## CategoryIcon
+
+**Name**: `CategoryIcon`
+
+**Import**: `@/components/category-icon`
+
+**Parameters**
+
+- `categoryName` (string): Nome da categoria (normalizado internamente para exibição).
+- `type` (`"expenses" | "income" | undefined`): Tipo usado para resolver cores/ícones em casos especiais.
+- `size` (`"sm" | "md" | "lg"`, optional): Tamanho do ícone (default: `"md"`).
+- `showCircle` (boolean, optional): Renderiza fundo circular quando `true` (default: `true`).
+- `backgroundColor` (string, optional): Sobrescreve a cor de fundo quando necessário.
+
+**Acessibilidade**
+
+- O componente é decorativo por padrão e renderiza com `aria-hidden="true"`.
+- O texto da categoria deve ser exposto por elementos de texto adjacentes no layout.
+
+**Usage**
+
+```tsx
+import { CategoryIcon } from "@/components/category-icon";
+
+<CategoryIcon
+  categoryName="Restaurantes e bares"
+  type="expenses"
+  size="lg"
+  showCircle
+/>;
+```
+
+## Category Display & Style Helpers
+
+**Modules**
+
+- `@/lib/categories/category-display`
+- `@/lib/categories/category-summary`
+- `@/lib/categories/category-style`
+
+**Purpose**
+
+- `category-display` centraliza o contrato de categoria entre storage e display.
+- `category-summary` centraliza agregação e cálculo de porcentagens para listas de categoria.
+- `category-style` é a fonte única de verdade de estilo visual por categoria.
+
+**Category Normalization Contract**
+
+- `normalizeCategoryForStorage`:
+  - Converte `null`, `undefined`, string vazia, `"Sem categoria"` e `"Serviços"` para o sentinel interno `__UNCATEGORIZED__`.
+  - Mantém categorias canônicas em formato persistível.
+- `normalizeCategoryForDisplay`:
+  - Converte `__UNCATEGORIZED__` e aliases legados para `"Outros"`.
+  - Garante que payloads de UI não exibam sentinel interno.
+- `getCategoryFilterLabels("Outros")` inclui `"Outros"`, `__UNCATEGORIZED__`, `"Sem categoria"` e `"Serviços"` para compatibilidade com dados legados.
+
+**Visual Source of Truth**
+
+- Use `getCategoryColors(category, type)` como fonte principal para cores.
+- Para badges, use `getCategoryBadgeStyle(category, type)` (adapter derivado de `getCategoryColors`, sem map duplicado).
+- `getCategoryColor` e `EXPENSE_CATEGORY_COLORS*` ficaram somente como compatibilidade legada (deprecados).
+
+**Usage**
+
+```ts
+import {
+  getCategoryFilterLabels,
+  normalizeCategoryForStorage,
+  normalizeCategoryForDisplay,
+} from "@/lib/categories/category-display";
+import {
+  addCategoryPercentages,
+  normalizeCategoryCollection,
+} from "@/lib/categories/category-summary";
+import type { CategorySummaryItem } from "@/lib/categories/category-summary";
+import {
+  getCategoryBadgeStyle,
+  getCategoryColors,
+  getCategoryIcon,
+} from "@/lib/categories/category-style";
+
+const rawCollection: CategorySummaryItem[] = [
+  { name: "Café", value: 20 },
+  { name: "Alimentação", value: 10 },
+];
+const normalizedCollection = normalizeCategoryCollection(rawCollection);
+const categoriesForList = addCategoryPercentages(normalizedCollection);
+const storedCategory = normalizeCategoryForStorage(rawCategory);
+const normalized = normalizeCategoryForDisplay(rawCategory);
+const labelsForQuery = getCategoryFilterLabels(normalized);
+const colors = getCategoryColors(normalized, "expenses");
+const badge = getCategoryBadgeStyle(normalized, "expenses");
+const Icon = getCategoryIcon(normalized, "expenses");
+```

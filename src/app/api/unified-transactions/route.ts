@@ -6,12 +6,16 @@ import {
   parseUnifiedTransactionsQuery,
   UnifiedTransactionsError,
 } from "@/lib/unified-transactions";
+import { CategoryNormalizationContractError } from "@/lib/categories/category-display";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   let filteringContext: {
+    view?: string;
+    hasCategoryParam?: boolean;
+    creditDebitType?: string;
     groupId?: string;
     excludeInternalGroupTransfers?: boolean;
     excludeRegisteredSettlements?: boolean;
@@ -61,6 +65,9 @@ export async function GET(request: NextRequest) {
       excludeRegisteredSettlements,
     } = parsedQuery.params;
     filteringContext = {
+      view,
+      hasCategoryParam: Boolean(category),
+      creditDebitType,
       groupId,
       excludeInternalGroupTransfers,
       excludeRegisteredSettlements,
@@ -92,15 +99,33 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    Sentry.captureException(error, {
-      tags: {
-        action: "unified_transactions_filtering",
-      },
-      extra: {
-        message: error instanceof Error ? error.message : String(error),
-        ...filteringContext,
-      },
-    });
+    if (error instanceof CategoryNormalizationContractError) {
+      Sentry.captureException(error, {
+        tags: {
+          category_normalization_contract: "true",
+        },
+        extra: {
+          view: filteringContext.view ?? "unknown",
+          hasCategoryParam: filteringContext.hasCategoryParam ?? false,
+          creditDebitType: filteringContext.creditDebitType ?? null,
+          groupId:
+            typeof filteringContext.groupId === "string" &&
+            filteringContext.groupId.length > 0
+              ? "present"
+              : "absent",
+        },
+      });
+    } else {
+      Sentry.captureException(error, {
+        tags: {
+          action: "unified_transactions_filtering",
+        },
+        extra: {
+          message: error instanceof Error ? error.message : String(error),
+          ...filteringContext,
+        },
+      });
+    }
     console.error("❌ Error fetching unified transactions:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },

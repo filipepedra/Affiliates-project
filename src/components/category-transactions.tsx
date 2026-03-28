@@ -10,20 +10,8 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  ShoppingBag,
-  Coffee,
-  Home,
-  Car,
-  Utensils,
-  Smartphone,
-  HeartPulse,
-  Shirt,
-  GraduationCap,
-  Plane,
-  Search,
-  ArrowUpDown,
-} from "lucide-react";
+import { Search, ArrowUpDown } from "lucide-react";
+import { CategoryIcon } from "@/components/category-icon";
 import {
   Select,
   SelectContent,
@@ -39,20 +27,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-
-// Category icons mapping
-const categoryIcons = {
-  Mercado: ShoppingBag,
-  Alimentação: Utensils,
-  Moradia: Home,
-  Transporte: Car,
-  Entretenimento: Smartphone,
-  Saúde: HeartPulse,
-  Vestuário: Shirt,
-  Educação: GraduationCap,
-  Viagem: Plane,
-  Café: Coffee,
-} as const;
 
 // Mock data - would come from API in real application
 const transactions = [
@@ -86,7 +60,7 @@ const transactions = [
   {
     id: "4",
     description: "Restaurante Sabor Brasil",
-    category: "Alimentação",
+    category: "Restaurantes e bares",
     amount: 142.7,
     date: "2023-07-25",
     bank: "Nubank",
@@ -104,7 +78,7 @@ const transactions = [
   {
     id: "6",
     description: "Netflix",
-    category: "Entretenimento",
+    category: "Lazer e cultura",
     amount: 39.9,
     date: "2023-07-23",
     bank: "Nubank",
@@ -122,7 +96,7 @@ const transactions = [
   {
     id: "8",
     description: "Starbucks",
-    category: "Café",
+    category: "Restaurantes e bares",
     amount: 22.5,
     date: "2023-07-21",
     bank: "Nubank",
@@ -131,7 +105,7 @@ const transactions = [
   {
     id: "9",
     description: "Zara",
-    category: "Vestuário",
+    category: "Compras",
     amount: 320.0,
     date: "2023-07-20",
     bank: "Itaú",
@@ -172,12 +146,6 @@ export function CategoryTransactions() {
         return b.amount - a.amount;
       }
     });
-
-  const getCategoryIcon = (categoryName: string) => {
-    const IconComponent =
-      categoryIcons[categoryName as keyof typeof categoryIcons] || ShoppingBag;
-    return <IconComponent className="h-4 w-4" />;
-  };
 
   const getCategoryColor = (categoryName: string) => {
     const categoryIndex = categories.indexOf(categoryName);
@@ -226,7 +194,11 @@ export function CategoryTransactions() {
               {categories.map(category => (
                 <SelectItem key={category} value={category}>
                   <div className="flex items-center">
-                    {getCategoryIcon(category)}
+                    <CategoryIcon
+                      categoryName={category}
+                      size="sm"
+                      showCircle={false}
+                    />
                     <span className="ml-2">{category}</span>
                   </div>
                 </SelectItem>
@@ -279,15 +251,14 @@ export function CategoryTransactions() {
                   <TableRow key={transaction.id}>
                     <TableCell>
                       <div className="flex items-center">
-                        <div
-                          className="mr-2 flex h-6 w-6 items-center justify-center rounded-full"
-                          style={{
-                            backgroundColor: getCategoryColor(
+                        <div className="mr-2">
+                          <CategoryIcon
+                            categoryName={transaction.category}
+                            size="sm"
+                            backgroundColor={getCategoryColor(
                               transaction.category
-                            ),
-                          }}
-                        >
-                          {getCategoryIcon(transaction.category)}
+                            )}
+                          />
                         </div>
                         <span>{transaction.category}</span>
                       </div>

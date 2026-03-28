@@ -1,4 +1,5 @@
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 import { prisma } from "@/lib/prisma";
 import type { DbUserSplit } from "@/lib/serializers/user-splits";
 import { transformDbSplits } from "@/lib/serializers/user-splits";
@@ -129,7 +130,8 @@ function toCurrencyCents(
 }
 
 function normalizeCategory(category: string | null | undefined): string {
-  return category?.trim() || UNCATEGORIZED_LABEL;
+  const normalized = normalizeCategoryForDisplay(category?.trim());
+  return normalized || UNCATEGORIZED_LABEL;
 }
 
 function toBreakdownItem(

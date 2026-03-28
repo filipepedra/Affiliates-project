@@ -3,6 +3,7 @@ import {
   createUnifiedTransactionsHooks,
   UnifiedTransactionData,
 } from "./unified-transactions-shared";
+import { normalizeCategoryCollection } from "@/lib/categories/category-summary";
 import { UnifiedTransactionsView } from "@/lib/unified-transactions";
 
 interface ApiResponse {
@@ -10,6 +11,17 @@ interface ApiResponse {
   data: UnifiedTransactionData;
   view?: UnifiedTransactionsView;
   error?: string;
+}
+
+function normalizeSummaryForDisplay(data: UnifiedTransactionData) {
+  return {
+    ...data,
+    categoriesByMonth: data.categoriesByMonth.map(month => ({
+      ...month,
+      categories: normalizeCategoryCollection(month.categories),
+    })),
+    overallCategories: normalizeCategoryCollection(data.overallCategories),
+  };
 }
 
 const {
@@ -31,7 +43,7 @@ const {
       throw new Error(response.data.error || "Erro ao buscar transações");
     }
 
-    return response.data.data;
+    return normalizeSummaryForDisplay(response.data.data);
   },
 });
 

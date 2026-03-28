@@ -24,7 +24,7 @@ let mockGroupState: {
   isLoading: boolean;
   error: Error | null;
 } = {
-  group: { id: "group-1", name: "Viagem" },
+  group: { id: "group-1", name: "Viagens" },
   isLoading: false,
   error: null,
 };
@@ -159,7 +159,7 @@ describe("GroupMonthlyChartPage", () => {
       error: null,
     };
     mockGroupState = {
-      group: { id: "group-1", name: "Viagem" },
+      group: { id: "group-1", name: "Viagens" },
       isLoading: false,
       error: null,
     };
@@ -231,7 +231,7 @@ describe("GroupMonthlyChartPage", () => {
     expect(screen.getByText("Nenhum gasto dividido ainda")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Adicione gastos em Viagem para acompanhar a evolução mensal."
+        "Adicione gastos em Viagens para acompanhar a evolução mensal."
       )
     ).toBeInTheDocument();
   });

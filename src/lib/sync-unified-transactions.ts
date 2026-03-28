@@ -5,6 +5,7 @@ import {
 } from "./bill-payment-identifier";
 import { processInvestments } from "./investment-identifier";
 import { categorizeTransactionsBatch } from "./transactions/categorization/transaction-categorization-with-cache";
+import { normalizeCategoryForStorage } from "./categories/category-display";
 import {
   transformAccountTransaction,
   transformCreditCardTransaction,
@@ -115,7 +116,10 @@ export async function syncUnifiedTransactions() {
     // Adicionar categorias às transações
     const transactionsWithCategory = processedTransactions.map(tx => ({
       ...tx,
-      category: categorizationResult.categoryMap.get(tx.transactionId) || null,
+      category:
+        categorizeByStorage(
+          categorizationResult.categoryMap.get(tx.transactionId)
+        ) ?? null,
     }));
 
     // 7. Limpar tabela existente (para recriar)
@@ -212,4 +216,14 @@ export async function syncUnifiedTransactions() {
   } finally {
     await prisma.$disconnect();
   }
+}
+
+function categorizeByStorage(
+  category: string | null | undefined
+): string | null {
+  if (!category) {
+    return null;
+  }
+
+  return normalizeCategoryForStorage(category);
 }

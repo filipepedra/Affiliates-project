@@ -10,19 +10,8 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import {
-  ShoppingBag,
-  Coffee,
-  Home,
-  Car,
-  Utensils,
-  Smartphone,
-  HeartPulse,
-  Shirt,
-  GraduationCap,
-  Plus,
-  AlertTriangle,
-} from "lucide-react";
+import { Plus, AlertTriangle } from "lucide-react";
+import { CategoryIcon } from "@/components/category-icon";
 import {
   Dialog,
   DialogContent,
@@ -41,19 +30,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-
-// Category icons mapping
-const categoryIcons = {
-  Mercado: ShoppingBag,
-  Alimentação: Utensils,
-  Moradia: Home,
-  Transporte: Car,
-  Entretenimento: Smartphone,
-  Saúde: HeartPulse,
-  Vestuário: Shirt,
-  Educação: GraduationCap,
-  Café: Coffee,
-};
 
 // Mock data - would come from API in real application
 const budgets = [
@@ -80,7 +56,7 @@ const budgets = [
   },
   {
     id: "4",
-    category: "Alimentação",
+    category: "Restaurantes e bares",
     limit: 800,
     spent: 560,
     color: "hsl(var(--chart-4))",
@@ -94,6 +70,18 @@ const budgets = [
   },
 ];
 
+const budgetCategoryOptions = [
+  "Mercado",
+  "Restaurantes e bares",
+  "Moradia",
+  "Transporte",
+  "Lazer e cultura",
+  "Saúde",
+  "Compras",
+  "Educação",
+  "Outros",
+];
+
 export function CategoryBudgets() {
   const [budgetsList] = useState(budgets);
   const { toast } = useToast();
@@ -103,12 +91,6 @@ export function CategoryBudgets() {
       title: "Orçamento criado",
       description: "O novo orçamento foi criado com sucesso.",
     });
-  };
-
-  const getCategoryIcon = (categoryName: string) => {
-    const IconComponent =
-      categoryIcons[categoryName as keyof typeof categoryIcons] || ShoppingBag;
-    return <IconComponent className="h-4 w-4" />;
   };
 
   // TODO: fix this
@@ -150,10 +132,14 @@ export function CategoryBudgets() {
                     <SelectValue placeholder="Selecione uma categoria" />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.keys(categoryIcons).map(category => (
+                    {budgetCategoryOptions.map(category => (
                       <SelectItem key={category} value={category}>
                         <div className="flex items-center">
-                          {getCategoryIcon(category)}
+                          <CategoryIcon
+                            categoryName={category}
+                            size="sm"
+                            showCircle={false}
+                          />
                           <span className="ml-2">{category}</span>
                         </div>
                       </SelectItem>
@@ -182,11 +168,12 @@ export function CategoryBudgets() {
               <div key={budget.id} className="space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center">
-                    <div
-                      className="mr-2 flex h-6 w-6 items-center justify-center rounded-full"
-                      style={{ backgroundColor: budget.color }}
-                    >
-                      {getCategoryIcon(budget.category)}
+                    <div className="mr-2">
+                      <CategoryIcon
+                        categoryName={budget.category}
+                        size="sm"
+                        backgroundColor={budget.color}
+                      />
                     </div>
                     <span className="font-medium">{budget.category}</span>
                   </div>

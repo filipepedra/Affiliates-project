@@ -3,6 +3,7 @@ import axios from "axios";
 import { createCategoryTransactionsHook } from "./unified-transactions-shared";
 import { useUnifiedTransactions } from "./use-unified-transactions";
 import { useCurrentUser } from "./use-current-user";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 
 export interface CategoryTransaction {
   id: string;
@@ -46,8 +47,8 @@ export function normalizeCategoryTransaction(
     transactionDateTime: rawTransactionDateTime ?? null,
     category:
       typeof record.category === "string" || record.category === null
-        ? (record.category as string | null)
-        : null,
+        ? normalizeCategoryForDisplay(record.category as string | null)
+        : normalizeCategoryForDisplay(null),
     creditDebitType: String(record.creditDebitType ?? ""),
   };
 }
@@ -68,6 +69,9 @@ export function useCategoryTransactions(
   categoryName: string | null
 ) {
   const { user } = useCurrentUser();
+  const normalizedCategoryName = categoryName
+    ? normalizeCategoryForDisplay(categoryName)
+    : null;
 
   // Create hook with getMonthStartDay using useMemo to avoid recreating on every render
   const hookWithMonthStart = useMemo(
@@ -102,5 +106,5 @@ export function useCategoryTransactions(
     [user?.monthStartDay]
   );
 
-  return hookWithMonthStart(type, monthIndex, categoryName);
+  return hookWithMonthStart(type, monthIndex, normalizedCategoryName);
 }

@@ -1,4 +1,5 @@
 import { isValid, parseISO } from "date-fns";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import type { UserSplitInfo } from "./api";
 import type { UnifiedTransactionCreditDebitType } from "./unified-transactions";
@@ -152,9 +153,8 @@ function filterSplitsForDataset(
 function groupSplitsByCategory(
   splits: UserSplitInfo[]
 ): Record<string, SplitGroupTotals> {
-  return groupSplitsBy(
-    splits,
-    split => (split.category || UNCATEGORIZED_LABEL) as string
+  return groupSplitsBy(splits, split =>
+    normalizeCategoryForDisplay(split.category || UNCATEGORIZED_LABEL)
   );
 }
 
@@ -297,9 +297,11 @@ export function adjustCategoryMonthlyTotalsForSplits(
     return baseMonthlyTotals;
   }
 
-  const normalizedCategoryName = categoryName;
+  const normalizedCategoryName = normalizeCategoryForDisplay(categoryName);
   const splitsForCategory = splits.filter(
-    split => (split.category || UNCATEGORIZED_LABEL) === normalizedCategoryName
+    split =>
+      normalizeCategoryForDisplay(split.category || UNCATEGORIZED_LABEL) ===
+      normalizedCategoryName
   );
 
   return adjustMonthlyTotalsForSplits(

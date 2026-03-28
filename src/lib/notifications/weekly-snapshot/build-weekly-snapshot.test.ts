@@ -495,10 +495,17 @@ describe("buildWeeklySnapshotFromFacts", () => {
           date: "2026-02-18T00:00:00.000Z",
           category: "Mercado",
         }),
+        tx({
+          id: "legacy-uncat",
+          kind: "DEBITO",
+          amount: -15,
+          date: "2026-02-19T00:00:00.000Z",
+          category: "Sem categoria",
+        }),
       ],
     });
 
-    expect(metric(snapshot, "uncategorized_expenses").value).toBe(5000);
+    expect(metric(snapshot, "uncategorized_expenses").value).toBe(6500);
     expect(
       expenseBreakdown(snapshot, "expense_categories_all").items.map(
         i => i.label
@@ -632,7 +639,7 @@ describe("buildWeeklySnapshotFromFacts", () => {
           amount: -20,
           brazilianAmount: -80,
           date: "2026-02-17T00:00:00.000Z",
-          category: "Viagem",
+          category: "Viagens",
         }),
       ],
     });
@@ -640,7 +647,7 @@ describe("buildWeeklySnapshotFromFacts", () => {
     expect(metric(snapshot, "total_expenses").value).toBe(8000);
     expect(
       expenseBreakdown(snapshot, "expense_categories_all").items[0]
-    ).toMatchObject({ label: "Viagem", amount: 8000 });
+    ).toMatchObject({ label: "Viagens", amount: 8000 });
   });
 
   it("uses brazilianAmount for FX transactions in income totals", () => {

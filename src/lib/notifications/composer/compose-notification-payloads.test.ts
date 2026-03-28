@@ -86,7 +86,7 @@ function buildSnapshot(
           items: [
             {
               key: "food",
-              label: "Alimentação",
+              label: "Restaurantes e bares",
               amount: 75000,
               share: 0.417,
               rank: 1,
@@ -146,7 +146,8 @@ function buildCandidate(
         sectionKey: "expenses",
         breakdownKey: "largest_expense_category",
         breakdownItemKey: "food",
-        statement: "Alimentação is the largest expense category in the week.",
+        statement:
+          "Restaurantes e bares is the largest expense category in the week.",
         comparisonBasis: "expense_categories_top1",
       },
     ],

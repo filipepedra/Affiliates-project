@@ -246,4 +246,41 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     );
     expect(where.transactionDate).toBeUndefined();
   });
+
+  it("expands canonical category filters to include legacy aliases and nulls", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      category: "Outros",
+      limit: 10,
+    });
+
+    const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
+    const where = call.where;
+    const andConditions = Array.isArray(where.AND) ? where.AND : [where.AND];
+    const categoryFilter = andConditions.find(
+      (condition: unknown) =>
+        typeof condition === "object" && condition !== null && "OR" in condition
+    );
+
+    expect(categoryFilter).toBeDefined();
+    const categoryOr = (categoryFilter as { OR: Array<unknown> }).OR;
+    expect(categoryOr).toEqual(
+      expect.arrayContaining([
+        {
+          category: {
+            in: expect.arrayContaining([
+              "Outros",
+              "__UNCATEGORIZED__",
+              "Sem categoria",
+              "Serviços",
+            ]),
+          },
+        },
+        { category: null },
+      ])
+    );
+  });
 });

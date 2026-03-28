@@ -20,10 +20,8 @@ import {
   getMCCMappingsStats,
   MCCMapping,
 } from "@/lib/mcc-mapping";
-import {
-  EXPENSE_CATEGORIES,
-  getCategoryColor,
-} from "@/lib/constants/expense-categories";
+import { EXPENSE_CATEGORIES } from "@/lib/constants/expense-categories";
+import { getCategoryBadgeStyle } from "@/lib/categories/category-style";
 
 interface MappingWithCode extends MCCMapping {
   code: string;
@@ -561,99 +559,106 @@ export default function MCCategorizationPage() {
 
             {/* Lista de Mapeamentos */}
             <div className="grid gap-4">
-              {paginatedMappings.map(mapping => (
-                <Card
-                  key={mapping.code}
-                  className={
-                    mapping.verified
-                      ? "border-green-200 bg-green-50/30"
-                      : "border-yellow-200 bg-yellow-50/30"
-                  }
-                >
-                  <CardContent className="p-6">
-                    <div className="flex flex-col lg:flex-row gap-4">
-                      {/* Informações do código */}
-                      <div className="flex-1 space-y-2">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-bold text-lg">
-                            MCC {mapping.code}
-                          </h3>
-                          {getConfidenceBadge(mapping.confidence)}
-                          <Badge
-                            variant={mapping.verified ? "default" : "secondary"}
-                            className={mapping.verified ? "bg-green-600" : ""}
+              {paginatedMappings.map(mapping => {
+                const categoryBadgeStyle = getCategoryBadgeStyle(
+                  mapping.category,
+                  "expenses"
+                );
+
+                return (
+                  <Card
+                    key={mapping.code}
+                    className={
+                      mapping.verified
+                        ? "border-green-200 bg-green-50/30"
+                        : "border-yellow-200 bg-yellow-50/30"
+                    }
+                  >
+                    <CardContent className="p-6">
+                      <div className="flex flex-col lg:flex-row gap-4">
+                        {/* Informações do código */}
+                        <div className="flex-1 space-y-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-bold text-lg">
+                              MCC {mapping.code}
+                            </h3>
+                            {getConfidenceBadge(mapping.confidence)}
+                            <Badge
+                              variant={
+                                mapping.verified ? "default" : "secondary"
+                              }
+                              className={mapping.verified ? "bg-green-600" : ""}
+                            >
+                              {mapping.verified
+                                ? "✓ Verificado"
+                                : "⏳ Não verificado"}
+                            </Badge>
+                          </div>
+
+                          <p className="text-gray-700 font-medium">
+                            {mapping.description}
+                          </p>
+
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm text-gray-500">
+                              Categoria atual:
+                            </span>
+                            <Badge
+                              className={categoryBadgeStyle.className}
+                              style={categoryBadgeStyle.style}
+                            >
+                              {mapping.category}
+                            </Badge>
+                          </div>
+
+                          <p className="text-sm text-gray-600">
+                            <strong>Confiança:</strong>{" "}
+                            {(mapping.confidence * 100).toFixed(1)}%
+                          </p>
+
+                          <p className="text-sm text-gray-600">
+                            <strong>Motivo:</strong> {mapping.reasoning}
+                          </p>
+                        </div>
+
+                        {/* Controles */}
+                        <div className="flex flex-col gap-2 min-w-64">
+                          <Select
+                            value={mapping.category}
+                            onValueChange={newCategory =>
+                              updateMapping(mapping.code, {
+                                category: newCategory,
+                              })
+                            }
+                          >
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {EXPENSE_CATEGORIES.map(category => (
+                                <SelectItem key={category} value={category}>
+                                  {category}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+
+                          <Button
+                            onClick={() => markAsVerified(mapping.code)}
+                            disabled={mapping.verified}
+                            className="w-full"
+                            variant={mapping.verified ? "outline" : "default"}
                           >
                             {mapping.verified
                               ? "✓ Verificado"
-                              : "⏳ Não verificado"}
-                          </Badge>
+                              : "✓ Marcar como Verificado"}
+                          </Button>
                         </div>
-
-                        <p className="text-gray-700 font-medium">
-                          {mapping.description}
-                        </p>
-
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm text-gray-500">
-                            Categoria atual:
-                          </span>
-                          <Badge
-                            className={getCategoryColor(
-                              mapping.category,
-                              false
-                            )}
-                          >
-                            {mapping.category}
-                          </Badge>
-                        </div>
-
-                        <p className="text-sm text-gray-600">
-                          <strong>Confiança:</strong>{" "}
-                          {(mapping.confidence * 100).toFixed(1)}%
-                        </p>
-
-                        <p className="text-sm text-gray-600">
-                          <strong>Motivo:</strong> {mapping.reasoning}
-                        </p>
                       </div>
-
-                      {/* Controles */}
-                      <div className="flex flex-col gap-2 min-w-64">
-                        <Select
-                          value={mapping.category}
-                          onValueChange={newCategory =>
-                            updateMapping(mapping.code, {
-                              category: newCategory,
-                            })
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {EXPENSE_CATEGORIES.map(category => (
-                              <SelectItem key={category} value={category}>
-                                {category}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-
-                        <Button
-                          onClick={() => markAsVerified(mapping.code)}
-                          disabled={mapping.verified}
-                          className="w-full"
-                          variant={mapping.verified ? "outline" : "default"}
-                        >
-                          {mapping.verified
-                            ? "✓ Verificado"
-                            : "✓ Marcar como Verificado"}
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
 
             {filteredMappings.length === 0 && (

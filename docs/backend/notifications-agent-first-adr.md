@@ -328,7 +328,7 @@ const snapshotExcerpt = {
         items: [
           {
             key: "food",
-            label: "Alimentação",
+            label: "Restaurantes e bares",
             amount: 185000,
             share: 0.3,
             rank: 1,
@@ -378,10 +378,10 @@ const payload = {
   content: {
     title: "Resumo semanal: atenção aos gastos",
     summary:
-      "Seus gastos subiram em relação à semana anterior, com maior peso em Alimentação.",
+      "Seus gastos subiram em relação à semana anterior, com maior peso em Restaurantes e bares.",
     highlights: [
       { text: "Despesas totais: R$ 6.150,00 (+50% vs semana anterior)" },
-      { text: "Maior categoria: Alimentação" },
+      { text: "Maior categoria: Restaurantes e bares" },
     ],
     cta: { label: "Ver detalhes", actionKey: "open_weekly_breakdown" },
     locale: "pt-BR",

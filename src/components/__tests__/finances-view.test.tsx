@@ -40,8 +40,14 @@ jest.mock("@/components/category-list", () => ({
       ))}
     </div>
   ),
+}));
+
+jest.mock("@/components/category-icon", () => ({
+  CategoryIcon: () => <div data-testid="category-icon" />,
+}));
+
+jest.mock("@/lib/categories/category-style", () => ({
   getCategoryColors: () => ({ backgroundColor: "#fff", progressColor: "#000" }),
-  getCategoryIcon: () => () => null,
 }));
 
 jest.mock("@/components/monthly-analysis", () => ({

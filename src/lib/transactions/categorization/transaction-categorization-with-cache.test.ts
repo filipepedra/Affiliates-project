@@ -124,6 +124,7 @@ const { accountTransactionCategorization } = jest.requireMock(
 
 // Import after mocks
 import { categorizeTransactionsBatch } from "./transaction-categorization-with-cache";
+import { UNCATEGORIZED_INTERNAL } from "@/lib/constants/category-labels";
 
 describe("transaction-categorization-with-cache", () => {
   beforeEach(() => {
@@ -267,5 +268,36 @@ describe("transaction-categorization-with-cache", () => {
     expect(result.meta?.failedTransactionReasons).toEqual({
       "tx-llm-3": "llm_retryable_error",
     });
+  });
+
+  it("normalizes uncategorized aliases before persisting cache/category map", async () => {
+    accountTransactionCategorization.mockResolvedValueOnce({
+      status: "ok",
+      result: {
+        categoryName: "Serviços",
+        confidence: 0.8,
+        reasons: ["legacy-uncategorized"],
+      },
+    });
+
+    const now = new Date();
+    const tx = {
+      transactionId: "tx-legacy-uncat",
+      transactionName: "TEST ACCOUNT LEGACY",
+      amount: 35,
+      transactionDateTime: now,
+      creditDebitType: "DEBITO",
+      sourceType: "account",
+      partieCnpjCpf: null,
+    };
+
+    const result = await categorizeTransactionsBatch([tx]);
+
+    expect(result.categoryMap.get("tx-legacy-uncat")).toBe(
+      UNCATEGORIZED_INTERNAL
+    );
+    expect(
+      __store.some(entry => entry.category === UNCATEGORIZED_INTERNAL)
+    ).toBe(true);
   });
 });

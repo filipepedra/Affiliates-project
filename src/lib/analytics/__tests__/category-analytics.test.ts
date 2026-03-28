@@ -11,7 +11,7 @@ const baseSummary: UnifiedTransactionData = {
       month: "2024-01",
       label: "Jan",
       categories: [
-        { name: "Alimentação", value: 300 },
+        { name: "Restaurantes e bares", value: 300 },
         { name: "Transporte", value: 200 },
       ],
     },
@@ -19,14 +19,14 @@ const baseSummary: UnifiedTransactionData = {
       month: "2024-02",
       label: "Fev",
       categories: [
-        { name: "Alimentação", value: 400 },
+        { name: "Restaurantes e bares", value: 400 },
         { name: "Transporte", value: 100 },
         { name: "Educação", value: 250 },
       ],
     },
   ],
   overallCategories: [
-    { name: "Alimentação", value: 700 },
+    { name: "Restaurantes e bares", value: 700 },
     { name: "Transporte", value: 300 },
     { name: "Educação", value: 250 },
   ],
@@ -43,7 +43,7 @@ describe("buildCategoryAnalytics", () => {
 
   it("calcula métricas por categoria incluindo médias e participação", () => {
     const result = buildCategoryAnalytics(baseSummary);
-    const food = result.find(item => item.name === "Alimentação");
+    const food = result.find(item => item.name === "Restaurantes e bares");
     expect(food).toBeDefined();
     expect(food?.total).toBe(700);
     expect(food?.monthlyAverage).toBeCloseTo(350);

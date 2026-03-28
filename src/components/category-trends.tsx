@@ -34,7 +34,7 @@ const monthlyData = [
     Mercado: 980,
     Moradia: 2450,
     Transporte: 750,
-    Alimentação: 480,
+    "Restaurantes e bares": 480,
     Saúde: 650,
   },
   {
@@ -42,7 +42,7 @@ const monthlyData = [
     Mercado: 1050,
     Moradia: 2450,
     Transporte: 800,
-    Alimentação: 520,
+    "Restaurantes e bares": 520,
     Saúde: 700,
   },
   {
@@ -50,7 +50,7 @@ const monthlyData = [
     Mercado: 1100,
     Moradia: 2450,
     Transporte: 780,
-    Alimentação: 540,
+    "Restaurantes e bares": 540,
     Saúde: 680,
   },
   {
@@ -58,7 +58,7 @@ const monthlyData = [
     Mercado: 1200,
     Moradia: 2450,
     Transporte: 820,
-    Alimentação: 550,
+    "Restaurantes e bares": 550,
     Saúde: 710,
   },
   {
@@ -66,7 +66,7 @@ const monthlyData = [
     Mercado: 1150,
     Moradia: 2450,
     Transporte: 840,
-    Alimentação: 530,
+    "Restaurantes e bares": 530,
     Saúde: 690,
   },
   {
@@ -74,7 +74,7 @@ const monthlyData = [
     Mercado: 1180,
     Moradia: 2450,
     Transporte: 830,
-    Alimentação: 570,
+    "Restaurantes e bares": 570,
     Saúde: 700,
   },
   {
@@ -82,7 +82,7 @@ const monthlyData = [
     Mercado: 1250,
     Moradia: 2450,
     Transporte: 850,
-    Alimentação: 560,
+    "Restaurantes e bares": 560,
     Saúde: 720,
   },
 ];
@@ -91,7 +91,7 @@ export function CategoryTrends() {
   const [selectedPeriod, setSelectedPeriod] = useState("year");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([
     "Mercado",
-    "Alimentação",
+    "Restaurantes e bares",
     "Transporte",
   ]);
 

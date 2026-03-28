@@ -172,6 +172,25 @@ Admin UI → llm-caller.ts → fetch() → /api/categorize-transaction → Gemin
 Cron/Script → llm-caller.ts → langchainModel → Gemini API
 ```
 
+## Category Canonicalization Contract
+
+### Internal vs Display Uncategorized
+
+- Internal persistence uses sentinel `__UNCATEGORIZED__`.
+- User-facing APIs/UI must always expose `"Outros"` (never the sentinel).
+- Storage normalization rules:
+  - `null`, `undefined`, `""`, `"Sem categoria"` and `"Serviços"` => `__UNCATEGORIZED__`.
+- Display normalization rules:
+  - `__UNCATEGORIZED__`, `"Sem categoria"` and `"Serviços"` => `"Outros"`.
+- Query compatibility:
+  - Filtering by `"Outros"` expands to `["Outros", "__UNCATEGORIZED__", "Sem categoria", "Serviços"]` plus `category IS NULL`.
+
+### Shared Taxonomy Additions
+
+- Canonical expense categories now include `"Transferências"` and `"Saques"`.
+- Canonical income categories now include `"Transferências"`.
+- Categorization flows and category validation should rely on shared constants so prompt/category lists remain aligned.
+
 ## Type System
 
 ### Core Interfaces
