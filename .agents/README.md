@@ -42,14 +42,12 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `custom-agent` — Create and install Codex custom agent roles and validate their config.
 - `doc-create` — (folder?, filename, context) Create documentation in Markdown.
 - `epic` — Plan and orchestrate an epic as a parent issue with child issues, explicit dependency mapping, and a Mermaid blocker diagram.
-- `figma` — Implement UI from Figma designs in code. Use when the task asks to build screens or components based on Figma files, translating layout, typography, spacing, colors, variants, and motion into the project’s frontend.
 - `frontend-code` — Implement and adjust frontend code following project UI conventions.
 - `frontend-design` — Create distinctive, production-grade frontend interfaces with high design quality and a deliberate visual direction.
 - `issue` — Create, edit, and fetch Github issues using the Github CLI. Use when the user asks to create Github issues for the Teller project, set title/labels, edit issue title/labels/body or fetch.
 - `local-branch-remove` — Safely delete one or more local git branches using non-force deletion.
 - `mermaid-diagram` — Create Mermaid diagrams, open them in Mermaid Live through cmux-browser, and retry until the render succeeds without syntax errors.
 - `neon` — Instructions to use Neon CLI for database tasks.
-- `paper` — Short alias for Paper MCP operations. Use when the user asks to implement existing Paper layouts in code, create new canvas layouts, adjust styles/text, duplicate nodes, or inspect structure.
 - `plan-execute` — Execute approved implementation plans for coding agents.
 - `pr-comment-analysis` — (comments) Analyze PR review comments and suggest fixes.
 - `pr-merge` — Merge a GitHub pull request from the current branch and clean up the remote branch.
@@ -63,6 +61,10 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `worktree-create` — Create a new git worktree from a chosen base branch, prepare it, and open a dedicated `cmux` workspace for it. Trigger when the user asks to create a new worktree.
 - `worktree-list` — List git worktrees exactly as `git worktree list` prints them. Trigger when the user asks to list worktrees.
 - `worktree-remove` — Remove a git worktree, delete its local branch, and close a matching `cmux` workspace when present. Trigger when the user asks to remove/delete a worktree and its branch.
+
+### Disabled skills
+
+- `figma` — Implement UI from Figma designs in code.
 
 ## Maintenance tips
 
