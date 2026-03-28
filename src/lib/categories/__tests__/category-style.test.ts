@@ -24,22 +24,18 @@ describe("category-style", () => {
     expect(getCategoryColors("Transferências", "expenses")).toEqual({
       backgroundColor: "#d9d9d9",
       progressColor: "#d9d9d9",
-      progressWidth: 12,
     });
     expect(getCategoryColors("Transferências", "income")).toEqual({
       backgroundColor: "#A8B6D3",
       progressColor: "#A8B6D3",
-      progressWidth: 38,
     });
     expect(getCategoryColors(UNCATEGORIZED_LABEL, "income")).toEqual({
       backgroundColor: "#A6A6A6",
       progressColor: "#A6A6A6",
-      progressWidth: 12,
     });
     expect(getCategoryColors(UNCATEGORIZED_LABEL, "expenses")).toEqual({
       backgroundColor: "#d9d9d9",
       progressColor: "#d9d9d9",
-      progressWidth: 12,
     });
   });
 
@@ -48,7 +44,6 @@ describe("category-style", () => {
     expect(getCategoryColors("Categoria inexistente")).toEqual({
       backgroundColor: "#d1e4e2",
       progressColor: "#d1e4e2",
-      progressWidth: 40,
     });
   });
 

@@ -25,10 +25,17 @@ export function CategoryList({
     return null;
   }
 
+  const firstCategoryPercentage = categories[0].percentage;
+  const widthScaleFactor = firstCategoryPercentage < 50 ? 2 : 1;
+
   return (
     <div className="flex flex-col gap-4">
       {categories.map(category => {
         const colors = getCategoryColors(category.name, type);
+        const clampedPercentage = Math.max(
+          0,
+          Math.min(100, category.percentage * widthScaleFactor)
+        );
 
         return (
           <div
@@ -45,17 +52,21 @@ export function CategoryList({
 
             <div className="flex-1 min-w-0">
               <div className="flex items-start justify-between gap-4 mb-1.5">
-                <div className="flex flex-col gap-1">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <p className="font-semibold text-sm text-black">
                     {category.name}
                   </p>
-                  <div
-                    className="h-[9px] rounded-lg"
-                    style={{
-                      backgroundColor: colors.progressColor,
-                      width: `${colors.progressWidth}px`,
-                    }}
-                  />
+                  {/* Percentage width on the inner bar needs a sized parent. */}
+                  <div className="w-full">
+                    <div
+                      data-testid={`category-progress-${category.name}`}
+                      className="h-[9px] rounded-lg"
+                      style={{
+                        backgroundColor: colors.progressColor,
+                        width: `${clampedPercentage}%`,
+                      }}
+                    />
+                  </div>
                 </div>
                 <div className="text-right shrink-0">
                   <p className="font-semibold text-sm text-black whitespace-nowrap">
