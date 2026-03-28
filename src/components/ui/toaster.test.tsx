@@ -106,4 +106,24 @@ describe("Toaster", () => {
       expect(button).toHaveClass("hidden");
     });
   });
+
+  it("does not enforce a fixed max width on toast root", () => {
+    mockToasts = [
+      {
+        id: "toast-width",
+        open: true,
+        title: "Toast sem largura fixa",
+        description: "Descrição",
+        variant: "default",
+      },
+    ];
+
+    render(<Toaster />);
+
+    const toastTitle = screen.getByText("Toast sem largura fixa");
+    const toastRoot = toastTitle.closest("[data-state='open']");
+
+    expect(toastRoot).toBeInTheDocument();
+    expect(toastRoot).not.toHaveClass("max-w-[360px]");
+  });
 });

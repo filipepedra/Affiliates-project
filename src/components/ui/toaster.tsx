@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckCircle, Info, XCircle } from "lucide-react";
+import { CheckCircle, Info } from "lucide-react";
+import { XCircle as PhosphorXCircle } from "@phosphor-icons/react";
 import { useToast } from "@/hooks/use-toast";
 import {
   Toast,
@@ -18,7 +19,7 @@ const toastIconByVariant = {
     iconClassName: "text-zinc-500",
   },
   destructive: {
-    icon: XCircle,
+    icon: PhosphorXCircle,
     iconClassName: "text-red-600",
   },
   success: {
