@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getNotificationSettings, updateNotificationSettings } from "@/lib/api";
 import type { SerializedNotificationSettings } from "@/lib/serializers";
@@ -24,7 +24,19 @@ function getEffectiveSourceLabel(
   return "Nenhum celular ativo";
 }
 
-export function WhatsAppNotificationSettings() {
+interface WhatsAppNotificationSettingsProps {
+  showSaveButton?: boolean;
+  onSaveStateChange?: (state: {
+    onSave: () => void;
+    disabled: boolean;
+    loading: boolean;
+  }) => void;
+}
+
+export function WhatsAppNotificationSettings({
+  showSaveButton = true,
+  onSaveStateChange,
+}: WhatsAppNotificationSettingsProps) {
   const queryClient = useQueryClient();
   const settingsQuery = useQuery({
     queryKey: ["notification-settings"],
@@ -64,6 +76,8 @@ export function WhatsAppNotificationSettings() {
       });
     },
   });
+  const isSaving = saveMutation.isPending;
+  const mutateNotificationSettings = saveMutation.mutate;
 
   const trimmedFallbackPhone = fallbackPhone.trim();
   const persistedFallbackPhone = settingsQuery.data?.fallbackPhone.e164 ?? "";
@@ -91,19 +105,33 @@ export function WhatsAppNotificationSettings() {
     return "Usaremos este numero quando nao houver um celular valido na sua conta.";
   }, [settingsQuery.data]);
 
-  const handleSave = () => {
-    if (!settingsQuery.data || saveMutation.isPending) {
+  const handleSave = useCallback(() => {
+    if (!settingsQuery.data || isSaving) {
       return;
     }
 
     setFieldError(null);
 
-    saveMutation.mutate({
+    mutateNotificationSettings({
       fallbackPhone:
         trimmedFallbackPhone.length > 0 ? trimmedFallbackPhone : null,
       whatsappOptIn,
     });
-  };
+  }, [
+    isSaving,
+    mutateNotificationSettings,
+    settingsQuery.data,
+    trimmedFallbackPhone,
+    whatsappOptIn,
+  ]);
+
+  useEffect(() => {
+    onSaveStateChange?.({
+      onSave: handleSave,
+      disabled: !isDirty || isSaving,
+      loading: isSaving,
+    });
+  }, [handleSave, isDirty, isSaving, onSaveStateChange]);
 
   if (settingsQuery.isLoading && !settingsQuery.data) {
     return (
@@ -156,7 +184,7 @@ export function WhatsAppNotificationSettings() {
           value={fallbackPhone}
           onChange={event => setFallbackPhone(event.target.value)}
           placeholder="+55 11 99999-9999"
-          disabled={saveMutation.isPending}
+          disabled={isSaving}
         />
         <p className="text-sm text-muted-foreground">{helperText}</p>
         {fieldError ? (
@@ -171,7 +199,7 @@ export function WhatsAppNotificationSettings() {
           id="notification-whatsapp-opt-in"
           checked={whatsappOptIn}
           onCheckedChange={checked => setWhatsappOptIn(Boolean(checked))}
-          disabled={!settingsQuery.data.hasValidPhone || saveMutation.isPending}
+          disabled={!settingsQuery.data.hasValidPhone || isSaving}
           aria-label="Receber notificacoes no WhatsApp"
           className="mt-1"
         />
@@ -187,13 +215,15 @@ export function WhatsAppNotificationSettings() {
         </div>
       </div>
 
-      <Button
-        onClick={handleSave}
-        disabled={!isDirty || saveMutation.isPending}
-        className="w-full"
-      >
-        {saveMutation.isPending ? "Salvando..." : "Salvar configuracao"}
-      </Button>
+      {showSaveButton ? (
+        <Button
+          onClick={handleSave}
+          disabled={!isDirty || isSaving}
+          className="w-full"
+        >
+          {isSaving ? "Salvando..." : "Salvar configuracao"}
+        </Button>
+      ) : null}
     </div>
   );
 }
