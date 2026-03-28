@@ -39,4 +39,44 @@ describe("CategoryList", () => {
 
     expect(onCategoryClick).toHaveBeenCalledWith("Café");
   });
+
+  it("renders progress bars scaled by 2x when first category percentage is below 50", () => {
+    render(
+      <CategoryList
+        categories={[
+          { name: "Café", value: 100, percentage: 40 },
+          { name: "Alimentação", value: 200, percentage: 25 },
+          { name: "Serviços", value: 300, percentage: 25 },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("category-progress-Café")).toHaveStyle({
+      width: "80%",
+    });
+    expect(screen.getByTestId("category-progress-Alimentação")).toHaveStyle({
+      width: "50%",
+    });
+    expect(screen.getByTestId("category-progress-Serviços")).toHaveStyle({
+      width: "50%",
+    });
+  });
+
+  it("renders progress bars without scaling when first category percentage is above 50", () => {
+    render(
+      <CategoryList
+        categories={[
+          { name: "Outros", value: 150, percentage: 75 },
+          { name: "Transferências", value: 50, percentage: 25 },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("category-progress-Outros")).toHaveStyle({
+      width: "75%",
+    });
+    expect(screen.getByTestId("category-progress-Transferências")).toHaveStyle({
+      width: "25%",
+    });
+  });
 });
