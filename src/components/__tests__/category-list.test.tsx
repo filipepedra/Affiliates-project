@@ -62,7 +62,7 @@ describe("CategoryList", () => {
     });
   });
 
-  it("renders progress bars without scaling when first category percentage is above 50", () => {
+  it("renders progress bars without scaling when first category percentage is 50 or above", () => {
     render(
       <CategoryList
         categories={[
@@ -77,6 +77,42 @@ describe("CategoryList", () => {
     });
     expect(screen.getByTestId("category-progress-Transferências")).toHaveStyle({
       width: "25%",
+    });
+  });
+
+  it("renders progress bars without scaling when first category percentage is exactly 50", () => {
+    render(
+      <CategoryList
+        categories={[
+          { name: "Mercado", value: 100, percentage: 50 },
+          { name: "Casa", value: 100, percentage: 50 },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("category-progress-Mercado")).toHaveStyle({
+      width: "50%",
+    });
+    expect(screen.getByTestId("category-progress-Casa")).toHaveStyle({
+      width: "50%",
+    });
+  });
+
+  it("clamps scaled progress bars at 100%", () => {
+    render(
+      <CategoryList
+        categories={[
+          { name: "Café", value: 100, percentage: 40 },
+          { name: "Alimentação", value: 200, percentage: 60 },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("category-progress-Café")).toHaveStyle({
+      width: "80%",
+    });
+    expect(screen.getByTestId("category-progress-Alimentação")).toHaveStyle({
+      width: "100%",
     });
   });
 });
