@@ -9,7 +9,7 @@ import { useInstitutions } from "@/hooks/use-institutions";
 import { useBankConnection } from "@/hooks/use-bank-connection";
 import { useBankSelection } from "@/contexts/BankSelectionContext";
 import { useConsents } from "@/hooks/use-consents";
-import { toast } from "sonner";
+import { toast } from "@/hooks/use-toast";
 import {
   Command,
   CommandEmpty,
@@ -72,7 +72,10 @@ function EscolherBancoPage() {
 
   const handleContinue = async () => {
     if (!selectedBank) {
-      toast.error("Selecione um banco para continuar");
+      toast({
+        variant: "destructive",
+        description: "Selecione um banco para continuar",
+      });
       return;
     }
 
@@ -87,7 +90,10 @@ function EscolherBancoPage() {
       );
 
       if (hasExistingConsent) {
-        toast.error("Você já tem conexão com o banco escolhido");
+        toast({
+          variant: "destructive",
+          description: "Você já tem conexão com o banco escolhido",
+        });
         return;
       }
 
@@ -95,7 +101,10 @@ function EscolherBancoPage() {
       router.push("/nova-conexao/detalhes");
     } catch (error) {
       console.error("Error syncing consents:", error);
-      toast.error("Erro ao sincronizar consentimentos. Tente novamente.");
+      toast({
+        variant: "destructive",
+        description: "Erro ao sincronizar consentimentos. Tente novamente.",
+      });
     } finally {
       setIsProcessing(false);
     }

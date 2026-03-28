@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { toast } from "sonner";
+import { toast } from "@/hooks/use-toast";
 
 function getEffectiveSourceLabel(
   source: SerializedNotificationSettings["effectivePhone"]["source"]
@@ -48,14 +48,20 @@ export function WhatsAppNotificationSettings() {
     mutationFn: updateNotificationSettings,
     onSuccess: updatedSettings => {
       queryClient.setQueryData(["notification-settings"], updatedSettings);
-      toast.success("Configuracao salva com sucesso!");
+      toast({
+        variant: "success",
+        description: "Configuracao salva com sucesso!",
+      });
     },
     onError: error => {
       const message =
         error instanceof Error ? error.message : "Erro ao salvar configuracao";
 
       setFieldError(message);
-      toast.error(message);
+      toast({
+        variant: "destructive",
+        description: message,
+      });
     },
   });
 

@@ -5,8 +5,8 @@ import Image from "next/image";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { ChatInterface } from "@/components/chat-interface";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { toast } from "@/hooks/use-toast";
 import { AccessLevel } from "@prisma/client";
-import { toast } from "sonner";
 import { useState } from "react";
 
 interface TellerButtonProps {
@@ -20,9 +20,11 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
   const handleButtonClick = () => {
     // Se não é admin, mostrar toast e não abrir o drawer
     if (user?.accessLevel !== AccessLevel.ADMIN) {
-      toast("Em breve", {
+      toast({
+        title: "Em breve",
         description: "Esta funcionalidade estará disponível em breve!",
         duration: 3000,
+        variant: "default",
       });
       return;
     }
