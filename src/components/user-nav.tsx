@@ -11,13 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerDescription,
-} from "@/components/ui/drawer";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import {
   Settings,
   LogOut,
@@ -177,14 +171,14 @@ export function UserNav() {
         open={showNotificationSettings}
         onOpenChange={setShowNotificationSettings}
       >
-        <DrawerContent className="max-h-[90vh]">
-          <DrawerHeader className="pt-9 text-center">
-            <DrawerTitle className="pb-6 text-center">Notificacoes</DrawerTitle>
-            <DrawerDescription className="text-left">
-              Configure o celular de fallback e a permissao de notificacoes no
-              WhatsApp
-            </DrawerDescription>
-          </DrawerHeader>
+        <DrawerContent
+          className="max-h-[90vh]"
+          title="Notificacoes"
+          description="Configure o celular de fallback e a permissao de notificacoes no WhatsApp"
+          headerClassName="pt-9 text-center"
+          titleClassName="pb-6 text-center"
+          descriptionClassName="text-left"
+        >
           <div className="overflow-auto max-h-[calc(90vh-80px)]">
             <WhatsAppNotificationSettings />
           </div>
@@ -195,16 +189,14 @@ export function UserNav() {
         open={showMonthStartSettings}
         onOpenChange={setShowMonthStartSettings}
       >
-        <DrawerContent className="max-h-[90vh]">
-          <DrawerHeader className="pt-9 text-center">
-            <DrawerTitle className="pb-6 text-center">
-              Início do mês
-            </DrawerTitle>
-            <DrawerDescription className="text-left">
-              Configure qual dia do mês será considerado como início para seus
-              relatórios financeiros
-            </DrawerDescription>
-          </DrawerHeader>
+        <DrawerContent
+          className="max-h-[90vh]"
+          title="Início do mês"
+          description="Configure qual dia do mês será considerado como início para seus relatórios financeiros"
+          headerClassName="pt-9 text-center"
+          titleClassName="pb-6 text-center"
+          descriptionClassName="text-left"
+        >
           <div className="overflow-auto max-h-[calc(90vh-80px)]">
             <MonthStartSettings
               onClose={() => setShowMonthStartSettings(false)}

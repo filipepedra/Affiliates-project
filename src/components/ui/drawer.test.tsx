@@ -2,7 +2,12 @@ import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import React, { type ReactNode } from "react";
 
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
 
 var mockDrawerRoot: jest.Mock;
 
@@ -155,5 +160,77 @@ describe("Drawer root props forwarding", () => {
     render(<Drawer repositionInputs={false} />);
     const secondCallProps = mockDrawerRoot.mock.calls.at(-1)?.[0];
     expect(secondCallProps?.repositionInputs).toBe(false);
+  });
+});
+
+describe("DrawerContent auto header", () => {
+  it("renders title and description when provided via props", () => {
+    render(
+      <DrawerContent title="Título" description="Descrição">
+        Body
+      </DrawerContent>
+    );
+
+    expect(screen.getByRole("heading", { name: "Título" })).toBeInTheDocument();
+    expect(screen.getByText("Descrição")).toBeInTheDocument();
+  });
+
+  it("renders titleIcon inside badge wrapper when title is provided", () => {
+    render(
+      <DrawerContent
+        title="Grupo"
+        titleIcon={<span data-testid="drawer-title-icon">I</span>}
+      >
+        Body
+      </DrawerContent>
+    );
+
+    const badge = screen.getByTestId("drawer-title-icon").closest("div");
+    expect(badge).toHaveAttribute("aria-hidden", "true");
+    expect(badge).toHaveClass(
+      "h-10",
+      "w-10",
+      "rounded-full",
+      "bg-muted",
+      "items-center",
+      "justify-center"
+    );
+  });
+
+  it("warns and ignores titleIcon when title is missing", () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+
+    render(
+      <DrawerContent
+        titleIcon={<span data-testid="icon-without-title">I</span>}
+      >
+        Body
+      </DrawerContent>
+    );
+
+    expect(screen.queryByTestId("icon-without-title")).not.toBeInTheDocument();
+    expect(warnSpy).toHaveBeenCalledWith(
+      "DrawerContent: `titleIcon` was provided without `title`. The icon will be ignored."
+    );
+
+    warnSpy.mockRestore();
+  });
+
+  it("warns when auto-header props are mixed with manual header", () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+
+    render(
+      <DrawerContent title="Auto">
+        <DrawerHeader>
+          <DrawerTitle>Manual</DrawerTitle>
+        </DrawerHeader>
+      </DrawerContent>
+    );
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      "DrawerContent: Avoid mixing auto-header props (`title`/`description`) with manual `DrawerHeader` in the same `DrawerContent`."
+    );
+
+    warnSpy.mockRestore();
   });
 });

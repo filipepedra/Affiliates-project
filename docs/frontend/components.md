@@ -186,6 +186,15 @@ toast({
 
 **Parameters**
 
+- `title` (`ReactNode`, optional): Renders an automatic `DrawerHeader` + `DrawerTitle`.
+- `description` (`ReactNode`, optional): Renders an automatic `DrawerDescription` below the title.
+- `titleIcon` (`ReactNode`, optional): Renders a decorative icon badge (`h-10 w-10 rounded-full bg-muted`) next to `title`.
+  - `titleIcon` is ignored when `title` is not provided.
+- `headerClassName` (`string`, optional): Extra classes for the auto `DrawerHeader`.
+- `titleClassName` (`string`, optional): Extra classes for the auto `DrawerTitle`.
+- `descriptionClassName` (`string`, optional): Extra classes for the auto `DrawerDescription`.
+- `titleIconBadgeClassName` (`string`, optional): Extra classes for the icon badge wrapper.
+- `titleRowClassName` (`string`, optional): Extra classes for the row that contains icon + title.
 - `stickyAction` (`{ label: string; onClick: () => void; disabled?: boolean; loading?: boolean }`, optional): Renders a single CTA in the fixed drawer footer.
 - `stickyFooter` (`ReactNode`, optional): Renders a custom footer (for example, 2+ buttons). Takes precedence over `stickyAction`.
 
@@ -193,6 +202,23 @@ toast({
 
 ```tsx
 import { DrawerContent } from "@/components/ui/drawer";
+
+<DrawerContent title="Configurações">{/* conteúdo do drawer */}</DrawerContent>;
+
+<DrawerContent
+  title="Notificações"
+  description="Escolha como você quer receber alertas."
+>
+  {/* conteúdo do drawer */}
+</DrawerContent>;
+
+<DrawerContent
+  title="Grupo"
+  titleIcon={<Users className="h-5 w-5 text-foreground" />}
+  titleClassName="text-lg font-medium tracking-normal"
+>
+  {/* conteúdo do drawer */}
+</DrawerContent>;
 
 <DrawerContent
   stickyAction={{
@@ -203,6 +229,14 @@ import { DrawerContent } from "@/components/ui/drawer";
   }}
 >
   {/* conteúdo do drawer */}
+</DrawerContent>;
+
+// Fallback manual (casos especiais/customizados)
+<DrawerContent>
+  <DrawerHeader>
+    <DrawerTitle>Título custom</DrawerTitle>
+  </DrawerHeader>
+  {/* conteúdo custom */}
 </DrawerContent>;
 ```
 

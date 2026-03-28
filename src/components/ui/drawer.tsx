@@ -46,146 +46,19 @@ type DrawerStickyAction = {
 type DrawerContentProps = React.ComponentPropsWithoutRef<
   typeof DrawerPrimitive.Content
 > & {
+  title?: React.ReactNode;
+  description?: React.ReactNode;
+  titleIcon?: React.ReactNode;
+  headerClassName?: string;
+  titleClassName?: string;
+  descriptionClassName?: string;
+  titleIconBadgeClassName?: string;
+  titleRowClassName?: string;
   contentAnimationKey?: React.Key;
   stickyAction?: DrawerStickyAction;
   stickyFooter?: React.ReactNode;
   stickyFooterAnimationKey?: React.Key;
 };
-
-const DrawerContent = React.forwardRef<
-  React.ElementRef<typeof DrawerPrimitive.Content>,
-  DrawerContentProps
->(
-  (
-    {
-      className,
-      children,
-      contentAnimationKey,
-      stickyAction,
-      stickyFooter,
-      stickyFooterAnimationKey,
-      ...props
-    },
-    ref
-  ) => {
-    const prefersReducedMotion = useReducedMotion();
-    const softDrawerResizeTransition = prefersReducedMotion
-      ? { duration: 0 }
-      : { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const };
-    const softDrawerFadeTransition = prefersReducedMotion
-      ? { duration: 0 }
-      : { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const };
-    const shouldAnimateContent = contentAnimationKey !== undefined;
-    const shouldRenderStickyFooter = Boolean(stickyFooter || stickyAction);
-    const shouldReserveStickyFooterSpace =
-      stickyFooterAnimationKey !== undefined;
-    const shouldRenderStickyFooterContainer =
-      shouldRenderStickyFooter || shouldReserveStickyFooterSpace;
-
-    const stickyFooterContent = stickyFooter ? (
-      stickyFooter
-    ) : stickyAction ? (
-      <Button
-        data-testid="drawer-sticky-action"
-        className="w-full disabled:bg-primary/60 disabled:text-primary-foreground disabled:opacity-100"
-        onClick={stickyAction.onClick}
-        disabled={Boolean(stickyAction.disabled || stickyAction.loading)}
-      >
-        {stickyAction.loading ? (
-          <>
-            <Spinner
-              data-testid="drawer-sticky-action-spinner"
-              size="sm"
-              className="text-white"
-            />
-            <span className="sr-only">Carregando...</span>
-          </>
-        ) : (
-          <span>{stickyAction.label}</span>
-        )}
-      </Button>
-    ) : null;
-
-    return (
-      <DrawerPortal>
-        <DrawerOverlay />
-        <DrawerPrimitive.Content
-          ref={ref}
-          className={cn(
-            "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background px-4 md:px-[10%] lg:px-[30%]",
-            className
-          )}
-          {...props}
-        >
-          <div className="mx-auto mt-4 h-[0.3rem] w-[36px] rounded-full bg-zinc-200" />
-          <motion.div
-            initial={false}
-            transition={softDrawerResizeTransition}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden"
-          >
-            {shouldAnimateContent ? (
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={`drawer-content-${String(contentAnimationKey)}`}
-                  initial={{ opacity: 0 }}
-                  animate={{
-                    opacity: 1,
-                    transition: softDrawerFadeTransition,
-                  }}
-                  exit={{
-                    opacity: 0,
-                    transition: softDrawerFadeTransition,
-                  }}
-                  className="flex min-h-0 flex-1 flex-col"
-                >
-                  {children}
-                </motion.div>
-              </AnimatePresence>
-            ) : (
-              children
-            )}
-          </motion.div>
-          {shouldRenderStickyFooterContainer ? (
-            <motion.div
-              className="w-full shrink-0 overflow-hidden"
-              initial={false}
-              transition={softDrawerResizeTransition}
-            >
-              {shouldRenderStickyFooter ? (
-                <div
-                  data-testid="drawer-sticky-footer"
-                  className="border-t bg-background px-6 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] md:px-[10%] lg:px-[30%]"
-                >
-                  {stickyFooterAnimationKey !== undefined ? (
-                    <AnimatePresence mode="wait">
-                      <motion.div
-                        key={`drawer-sticky-footer-content-${String(stickyFooterAnimationKey)}`}
-                        initial={{ opacity: 0 }}
-                        animate={{
-                          opacity: 1,
-                          transition: softDrawerFadeTransition,
-                        }}
-                        exit={{
-                          opacity: 0,
-                          transition: softDrawerFadeTransition,
-                        }}
-                      >
-                        {stickyFooterContent}
-                      </motion.div>
-                    </AnimatePresence>
-                  ) : (
-                    stickyFooterContent
-                  )}
-                </div>
-              ) : null}
-            </motion.div>
-          ) : null}
-        </DrawerPrimitive.Content>
-      </DrawerPortal>
-    );
-  }
-);
-DrawerContent.displayName = "DrawerContent";
 
 const DrawerHeader = ({
   className,
@@ -232,6 +105,229 @@ const DrawerDescription = React.forwardRef<
   />
 ));
 DrawerDescription.displayName = DrawerPrimitive.Description.displayName;
+
+const hasDrawerHeaderInChildrenTree = (children: React.ReactNode): boolean => {
+  return React.Children.toArray(children).some(child => {
+    if (!React.isValidElement(child)) {
+      return false;
+    }
+
+    const childType = child.type as { displayName?: string };
+    if (
+      child.type === DrawerHeader ||
+      childType.displayName === DrawerHeader.displayName
+    ) {
+      return true;
+    }
+
+    return hasDrawerHeaderInChildrenTree(child.props.children);
+  });
+};
+
+const DrawerContent = React.forwardRef<
+  React.ElementRef<typeof DrawerPrimitive.Content>,
+  DrawerContentProps
+>(
+  (
+    {
+      className,
+      children,
+      title,
+      description,
+      titleIcon,
+      headerClassName,
+      titleClassName,
+      descriptionClassName,
+      titleIconBadgeClassName,
+      titleRowClassName,
+      contentAnimationKey,
+      stickyAction,
+      stickyFooter,
+      stickyFooterAnimationKey,
+      ...props
+    },
+    ref
+  ) => {
+    const prefersReducedMotion = useReducedMotion();
+    const softDrawerResizeTransition = prefersReducedMotion
+      ? { duration: 0 }
+      : { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const };
+    const softDrawerFadeTransition = prefersReducedMotion
+      ? { duration: 0 }
+      : { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const };
+    const shouldAnimateContent = contentAnimationKey !== undefined;
+    const shouldRenderStickyFooter = Boolean(stickyFooter || stickyAction);
+    const shouldReserveStickyFooterSpace =
+      stickyFooterAnimationKey !== undefined;
+    const shouldRenderStickyFooterContainer =
+      shouldRenderStickyFooter || shouldReserveStickyFooterSpace;
+    const hasAutoHeaderContent =
+      title !== undefined || description !== undefined;
+    const hasManualHeader = hasDrawerHeaderInChildrenTree(children);
+    const shouldShowTitleIcon = Boolean(title) && Boolean(titleIcon);
+
+    React.useEffect(() => {
+      if (process.env.NODE_ENV === "production") {
+        return;
+      }
+
+      if (titleIcon !== undefined && !title) {
+        console.warn(
+          "DrawerContent: `titleIcon` was provided without `title`. The icon will be ignored."
+        );
+      }
+
+      if (hasAutoHeaderContent && hasManualHeader) {
+        console.warn(
+          "DrawerContent: Avoid mixing auto-header props (`title`/`description`) with manual `DrawerHeader` in the same `DrawerContent`."
+        );
+      }
+    }, [hasAutoHeaderContent, hasManualHeader, title, titleIcon]);
+
+    const stickyFooterContent = stickyFooter ? (
+      stickyFooter
+    ) : stickyAction ? (
+      <Button
+        data-testid="drawer-sticky-action"
+        className="w-full disabled:bg-primary/60 disabled:text-primary-foreground disabled:opacity-100"
+        onClick={stickyAction.onClick}
+        disabled={Boolean(stickyAction.disabled || stickyAction.loading)}
+      >
+        {stickyAction.loading ? (
+          <>
+            <Spinner
+              data-testid="drawer-sticky-action-spinner"
+              size="sm"
+              className="text-white"
+            />
+            <span className="sr-only">Carregando...</span>
+          </>
+        ) : (
+          <span>{stickyAction.label}</span>
+        )}
+      </Button>
+    ) : null;
+
+    const autoHeader = hasAutoHeaderContent ? (
+      <DrawerHeader className={headerClassName}>
+        {title !== undefined ? (
+          shouldShowTitleIcon ? (
+            <div
+              className={cn(
+                "flex items-center justify-center gap-3",
+                titleRowClassName
+              )}
+            >
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "flex h-10 w-10 items-center justify-center rounded-full bg-muted",
+                  titleIconBadgeClassName
+                )}
+              >
+                {titleIcon}
+              </div>
+              <DrawerTitle className={titleClassName}>{title}</DrawerTitle>
+            </div>
+          ) : (
+            <DrawerTitle className={titleClassName}>{title}</DrawerTitle>
+          )
+        ) : null}
+        {description !== undefined ? (
+          <DrawerDescription className={descriptionClassName}>
+            {description}
+          </DrawerDescription>
+        ) : null}
+      </DrawerHeader>
+    ) : null;
+
+    const contentWithAutoHeader = (
+      <>
+        {autoHeader}
+        {children}
+      </>
+    );
+
+    return (
+      <DrawerPortal>
+        <DrawerOverlay />
+        <DrawerPrimitive.Content
+          ref={ref}
+          className={cn(
+            "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background px-4 md:px-[10%] lg:px-[30%]",
+            className
+          )}
+          {...props}
+        >
+          <div className="mx-auto mt-4 h-[0.3rem] w-[36px] rounded-full bg-zinc-200" />
+          <motion.div
+            initial={false}
+            transition={softDrawerResizeTransition}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            {shouldAnimateContent ? (
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`drawer-content-${String(contentAnimationKey)}`}
+                  initial={{ opacity: 0 }}
+                  animate={{
+                    opacity: 1,
+                    transition: softDrawerFadeTransition,
+                  }}
+                  exit={{
+                    opacity: 0,
+                    transition: softDrawerFadeTransition,
+                  }}
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  {contentWithAutoHeader}
+                </motion.div>
+              </AnimatePresence>
+            ) : (
+              contentWithAutoHeader
+            )}
+          </motion.div>
+          {shouldRenderStickyFooterContainer ? (
+            <motion.div
+              className="w-full shrink-0 overflow-hidden"
+              initial={false}
+              transition={softDrawerResizeTransition}
+            >
+              {shouldRenderStickyFooter ? (
+                <div
+                  data-testid="drawer-sticky-footer"
+                  className="border-t bg-background px-6 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] md:px-[10%] lg:px-[30%]"
+                >
+                  {stickyFooterAnimationKey !== undefined ? (
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={`drawer-sticky-footer-content-${String(stickyFooterAnimationKey)}`}
+                        initial={{ opacity: 0 }}
+                        animate={{
+                          opacity: 1,
+                          transition: softDrawerFadeTransition,
+                        }}
+                        exit={{
+                          opacity: 0,
+                          transition: softDrawerFadeTransition,
+                        }}
+                      >
+                        {stickyFooterContent}
+                      </motion.div>
+                    </AnimatePresence>
+                  ) : (
+                    stickyFooterContent
+                  )}
+                </div>
+              ) : null}
+            </motion.div>
+          ) : null}
+        </DrawerPrimitive.Content>
+      </DrawerPortal>
+    );
+  }
+);
+DrawerContent.displayName = "DrawerContent";
 
 export {
   Drawer,
