@@ -299,8 +299,9 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
     const transactionsWithCategory = processedTransactions.map(tx => ({
       ...tx,
       category:
-        normalizeStoredCategory(categorizationResult.categoryMap.get(tx.transactionId)) ??
-        null,
+        normalizeStoredCategory(
+          categorizationResult.categoryMap.get(tx.transactionId)
+        ) ?? null,
     }));
 
     // 5. Inserir as novas transações

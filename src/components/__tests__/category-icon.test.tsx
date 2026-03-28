@@ -43,6 +43,8 @@ describe("CategoryIcon", () => {
   it("does not expose label-based accessible name", () => {
     render(<CategoryIcon categoryName="Mercado" />);
 
-    expect(screen.queryByLabelText("Categoria: Mercado")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Categoria: Mercado")
+    ).not.toBeInTheDocument();
   });
 });

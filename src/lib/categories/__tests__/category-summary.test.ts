@@ -42,10 +42,7 @@ describe("addCategoryPercentages", () => {
   });
 
   it("supports explicit total override", () => {
-    const result = addCategoryPercentages(
-      [{ name: "Outros", value: 10 }],
-      50
-    );
+    const result = addCategoryPercentages([{ name: "Outros", value: 10 }], 50);
 
     expect(result).toEqual([{ name: "Outros", value: 10, percentage: 20 }]);
   });

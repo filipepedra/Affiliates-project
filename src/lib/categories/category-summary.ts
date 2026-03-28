@@ -36,6 +36,8 @@ export function addCategoryPercentages(
   return items.map(item => ({
     ...item,
     percentage:
-      normalizedTotal > 0 ? Math.round((item.value / normalizedTotal) * 100) : 0,
+      normalizedTotal > 0
+        ? Math.round((item.value / normalizedTotal) * 100)
+        : 0,
   }));
 }

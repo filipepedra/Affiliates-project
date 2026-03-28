@@ -296,8 +296,8 @@ describe("transaction-categorization-with-cache", () => {
     expect(result.categoryMap.get("tx-legacy-uncat")).toBe(
       UNCATEGORIZED_INTERNAL
     );
-    expect(__store.some(entry => entry.category === UNCATEGORIZED_INTERNAL)).toBe(
-      true
-    );
+    expect(
+      __store.some(entry => entry.category === UNCATEGORIZED_INTERNAL)
+    ).toBe(true);
   });
 });

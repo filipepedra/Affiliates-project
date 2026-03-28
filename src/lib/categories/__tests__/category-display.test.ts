@@ -58,9 +58,7 @@ describe("normalizeCategoryForDisplay", () => {
 describe("normalizeCategoryForStorage", () => {
   it("maps nullish and legacy uncategorized labels to internal sentinel", () => {
     expect(normalizeCategoryForStorage(null)).toBe(UNCATEGORIZED_INTERNAL);
-    expect(normalizeCategoryForStorage(undefined)).toBe(
-      UNCATEGORIZED_INTERNAL
-    );
+    expect(normalizeCategoryForStorage(undefined)).toBe(UNCATEGORIZED_INTERNAL);
     expect(normalizeCategoryForStorage("")).toBe(UNCATEGORIZED_INTERNAL);
     expect(normalizeCategoryForStorage("Sem categoria")).toBe(
       UNCATEGORIZED_INTERNAL

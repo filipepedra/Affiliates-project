@@ -117,8 +117,9 @@ export async function syncUnifiedTransactions() {
     const transactionsWithCategory = processedTransactions.map(tx => ({
       ...tx,
       category:
-        categorizeByStorage(categorizationResult.categoryMap.get(tx.transactionId)) ??
-        null,
+        categorizeByStorage(
+          categorizationResult.categoryMap.get(tx.transactionId)
+        ) ?? null,
     }));
 
     // 7. Limpar tabela existente (para recriar)
@@ -217,7 +218,9 @@ export async function syncUnifiedTransactions() {
   }
 }
 
-function categorizeByStorage(category: string | null | undefined): string | null {
+function categorizeByStorage(
+  category: string | null | undefined
+): string | null {
   if (!category) {
     return null;
   }
