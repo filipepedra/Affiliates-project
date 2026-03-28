@@ -3356,6 +3356,7 @@ function GroupExpensesPage() {
       >
         <DrawerContent
           className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
+          contentAnimationKey={drawerStep}
           stickyAction={drawerStickyAction}
           stickyFooter={drawerStickyFooter}
           stickyFooterAnimationKey={drawerStep}
@@ -3363,19 +3364,8 @@ function GroupExpensesPage() {
           <DrawerDescription className="sr-only">
             Fluxo para adicionar itens e definir divisão entre membros do grupo.
           </DrawerDescription>
-          <AnimatePresence mode="wait" initial={false}>
-            {drawerStep === "success" ? (
-              <motion.div
-                key="drawer-success"
-                className="relative px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]"
-                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
-                animate={{ opacity: 1, y: 0, transition: contentTransition }}
-                exit={{
-                  opacity: 0,
-                  y: prefersReducedMotion ? 0 : -16,
-                  transition: exitTransition,
-                }}
-              >
+          {drawerStep === "success" ? (
+            <div className="relative px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]">
                 <EmptyState
                   icon={successIcon}
                   titleText={
@@ -3389,19 +3379,9 @@ function GroupExpensesPage() {
                       : "Os itens foram adicionados com sucesso."
                   }
                 />
-              </motion.div>
-            ) : (
-              <motion.div
-                key={`drawer-${drawerStep}`}
-                className="flex max-h-[90vh] min-h-0 flex-col"
-                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
-                animate={{ opacity: 1, y: 0, transition: contentTransition }}
-                exit={{
-                  opacity: 0,
-                  y: prefersReducedMotion ? 0 : -16,
-                  transition: exitTransition,
-                }}
-              >
+            </div>
+          ) : (
+            <div className="flex max-h-[90vh] min-h-0 flex-col">
                 <div className="flex-1 overflow-y-auto">
                   <div className="px-6 md:px-[10%] lg:px-[30%]">
                     {drawerStep === "list" ? (
@@ -3719,9 +3699,8 @@ function GroupExpensesPage() {
                     )}
                   </div>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+            </div>
+          )}
         </DrawerContent>
       </Drawer>
     </Layout>

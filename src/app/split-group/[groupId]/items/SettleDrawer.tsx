@@ -403,6 +403,7 @@ export function SettleDrawer({
     <Drawer open={open} onOpenChange={onOpenChange} repositionInputs={false}>
       <DrawerContent
         className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
+        contentAnimationKey={settleStep}
         stickyFooter={stickyFooter}
       >
         <div className="flex max-h-[90vh] min-h-0 flex-col">

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Drawer as DrawerPrimitive } from "vaul";
 
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ type DrawerStickyAction = {
 type DrawerContentProps = React.ComponentPropsWithoutRef<
   typeof DrawerPrimitive.Content
 > & {
+  contentAnimationKey?: React.Key;
   stickyAction?: DrawerStickyAction;
   stickyFooter?: React.ReactNode;
   stickyFooterAnimationKey?: React.Key;
@@ -59,9 +60,10 @@ const DrawerContent = React.forwardRef<
     {
       className,
       children,
+      contentAnimationKey,
       stickyAction,
       stickyFooter,
-      stickyFooterAnimationKey: _stickyFooterAnimationKey,
+      stickyFooterAnimationKey,
       ...props
     },
     ref
@@ -70,7 +72,15 @@ const DrawerContent = React.forwardRef<
     const softDrawerResizeTransition = prefersReducedMotion
       ? { duration: 0 }
       : { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const };
+    const softDrawerFadeTransition = prefersReducedMotion
+      ? { duration: 0 }
+      : { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const };
+    const shouldAnimateContent = contentAnimationKey !== undefined;
     const shouldRenderStickyFooter = Boolean(stickyFooter || stickyAction);
+    const shouldReserveStickyFooterSpace =
+      stickyFooterAnimationKey !== undefined;
+    const shouldRenderStickyFooterContainer =
+      shouldRenderStickyFooter || shouldReserveStickyFooterSpace;
 
     const stickyFooterContent = stickyFooter ? (
       stickyFooter
@@ -113,15 +123,62 @@ const DrawerContent = React.forwardRef<
             transition={softDrawerResizeTransition}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
-            {children}
+            {shouldAnimateContent ? (
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`drawer-content-${String(contentAnimationKey)}`}
+                  initial={{ opacity: 0 }}
+                  animate={{
+                    opacity: 1,
+                    transition: softDrawerFadeTransition,
+                  }}
+                  exit={{
+                    opacity: 0,
+                    transition: softDrawerFadeTransition,
+                  }}
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  {children}
+                </motion.div>
+              </AnimatePresence>
+            ) : (
+              children
+            )}
           </motion.div>
-          {shouldRenderStickyFooter ? (
-            <div
-              data-testid="drawer-sticky-footer"
-              className="w-full shrink-0 overflow-hidden border-t bg-background px-6 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] md:px-[10%] lg:px-[30%]"
+          {shouldRenderStickyFooterContainer ? (
+            <motion.div
+              className="w-full shrink-0 overflow-hidden"
+              initial={false}
+              transition={softDrawerResizeTransition}
             >
-              {stickyFooterContent}
-            </div>
+              {shouldRenderStickyFooter ? (
+                <div
+                  data-testid="drawer-sticky-footer"
+                  className="border-t bg-background px-6 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] md:px-[10%] lg:px-[30%]"
+                >
+                  {stickyFooterAnimationKey !== undefined ? (
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={`drawer-sticky-footer-content-${String(stickyFooterAnimationKey)}`}
+                        initial={{ opacity: 0 }}
+                        animate={{
+                          opacity: 1,
+                          transition: softDrawerFadeTransition,
+                        }}
+                        exit={{
+                          opacity: 0,
+                          transition: softDrawerFadeTransition,
+                        }}
+                      >
+                        {stickyFooterContent}
+                      </motion.div>
+                    </AnimatePresence>
+                  ) : (
+                    stickyFooterContent
+                  )}
+                </div>
+              ) : null}
+            </motion.div>
           ) : null}
         </DrawerPrimitive.Content>
       </DrawerPortal>
