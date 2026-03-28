@@ -211,42 +211,42 @@ const DrawerContent = React.forwardRef<
       </Button>
     ) : null;
 
-    const autoHeader = hasAutoHeaderContent ? (
+    const autoHeader = title !== undefined ? (
       <DrawerHeader className={headerClassName}>
-        {title !== undefined ? (
-          shouldShowTitleIcon ? (
+        {shouldShowTitleIcon ? (
+          <div
+            className={cn(
+              "flex items-center justify-center gap-3",
+              titleRowClassName
+            )}
+          >
             <div
+              aria-hidden="true"
               className={cn(
-                "flex items-center justify-center gap-3",
-                titleRowClassName
+                "flex h-10 w-10 items-center justify-center rounded-full bg-muted",
+                titleIconBadgeClassName
               )}
             >
-              <div
-                aria-hidden="true"
-                className={cn(
-                  "flex h-10 w-10 items-center justify-center rounded-full bg-muted",
-                  titleIconBadgeClassName
-                )}
-              >
-                {titleIcon}
-              </div>
-              <DrawerTitle className={titleClassName}>{title}</DrawerTitle>
+              {titleIcon}
             </div>
-          ) : (
             <DrawerTitle className={titleClassName}>{title}</DrawerTitle>
-          )
-        ) : null}
-        {description !== undefined ? (
-          <DrawerDescription className={descriptionClassName}>
-            {description}
-          </DrawerDescription>
-        ) : null}
+          </div>
+        ) : (
+          <DrawerTitle className={titleClassName}>{title}</DrawerTitle>
+        )}
       </DrawerHeader>
     ) : null;
 
     const contentWithAutoHeader = (
       <>
         {autoHeader}
+        {description !== undefined ? (
+          <DrawerDescription
+            className={cn("pb-7 text-center", descriptionClassName)}
+          >
+            {description}
+          </DrawerDescription>
+        ) : null}
         {children}
       </>
     );

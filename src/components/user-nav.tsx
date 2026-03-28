@@ -175,9 +175,6 @@ export function UserNav() {
           className="max-h-[90vh]"
           title="Notificacoes"
           description="Configure o celular de fallback e a permissao de notificacoes no WhatsApp"
-          headerClassName="pt-9 text-center"
-          titleClassName="pb-6 text-center"
-          descriptionClassName="text-left"
         >
           <div className="overflow-auto max-h-[calc(90vh-80px)]">
             <WhatsAppNotificationSettings />
@@ -193,9 +190,6 @@ export function UserNav() {
           className="max-h-[90vh]"
           title="Início do mês"
           description="Configure qual dia do mês será considerado como início para seus relatórios financeiros"
-          headerClassName="pt-9 text-center"
-          titleClassName="pb-6 text-center"
-          descriptionClassName="text-left"
         >
           <div className="overflow-auto max-h-[calc(90vh-80px)]">
             <MonthStartSettings
