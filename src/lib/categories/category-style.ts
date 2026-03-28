@@ -1,6 +1,6 @@
 import {
   ArrowsClockwise,
-  ArrowBendUpLeft,
+  ArrowULeftDown,
   Bank,
   BuildingOffice,
   Car,
@@ -64,7 +64,7 @@ const iconMap: Record<string, ComponentType<IconProps>> = {
   "Salário e renda": BuildingOffice,
   Rendimentos: ChartLineUp,
   "Cashback e pontos": Coins,
-  "Estornos e reembolsos": ArrowBendUpLeft,
+  "Estornos e reembolsos": ArrowULeftDown,
 };
 
 const colorMap: Record<string, CategoryColorStyle> = {

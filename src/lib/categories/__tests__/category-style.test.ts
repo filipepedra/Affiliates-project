@@ -1,4 +1,5 @@
 import {
+  ArrowULeftDown,
   ForkKnife,
   GridNine,
   HandArrowDown,
@@ -16,6 +17,7 @@ describe("category-style", () => {
   it("returns transfer icon based on category type", () => {
     expect(getCategoryIcon("Transferências", "expenses")).toBe(HandArrowUp);
     expect(getCategoryIcon("Transferências", "income")).toBe(HandArrowDown);
+    expect(getCategoryIcon("Estornos e reembolsos")).toBe(ArrowULeftDown);
   });
 
   it("returns uncategorized and transfer colors with type-specific overrides", () => {
