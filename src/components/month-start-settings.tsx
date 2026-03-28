@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { MonthStartDayPicker } from "@/components/month-start-day-picker";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -11,9 +11,19 @@ import { Button } from "@/components/ui/button";
 
 interface MonthStartSettingsProps {
   onClose?: () => void;
+  showSaveButton?: boolean;
+  onSaveStateChange?: (state: {
+    onSave: () => void;
+    disabled: boolean;
+    loading: boolean;
+  }) => void;
 }
 
-export function MonthStartSettings({ onClose }: MonthStartSettingsProps) {
+export function MonthStartSettings({
+  onClose,
+  showSaveButton = true,
+  onSaveStateChange,
+}: MonthStartSettingsProps) {
   const { user } = useCurrentUser();
   const queryClient = useQueryClient();
   const [selectedDay, setSelectedDay] = useState(user?.monthStartDay || 1);
@@ -50,10 +60,26 @@ export function MonthStartSettings({ onClose }: MonthStartSettingsProps) {
       });
     },
   });
+  const isSaving = updateMutation.isPending;
+  const mutateMonthStartDay = updateMutation.mutate;
 
-  const handleSave = () => {
-    updateMutation.mutate(selectedDay);
-  };
+  const handleSave = useCallback(() => {
+    mutateMonthStartDay(selectedDay);
+  }, [mutateMonthStartDay, selectedDay]);
+
+  useEffect(() => {
+    onSaveStateChange?.({
+      onSave: handleSave,
+      disabled: isSaving || selectedDay === user?.monthStartDay,
+      loading: isSaving,
+    });
+  }, [
+    handleSave,
+    isSaving,
+    onSaveStateChange,
+    selectedDay,
+    user?.monthStartDay,
+  ]);
 
   return (
     <div className="pb-9 space-y-6">
@@ -74,17 +100,17 @@ export function MonthStartSettings({ onClose }: MonthStartSettingsProps) {
           />
         </div>
 
-        <div>
-          <Button
-            onClick={handleSave}
-            disabled={
-              updateMutation.isPending || selectedDay === user?.monthStartDay
-            }
-            className="w-full"
-          >
-            {updateMutation.isPending ? "Salvando..." : "Salvar configuração"}
-          </Button>
-        </div>
+        {showSaveButton ? (
+          <div>
+            <Button
+              onClick={handleSave}
+              disabled={isSaving || selectedDay === user?.monthStartDay}
+              className="w-full"
+            >
+              {isSaving ? "Salvando..." : "Salvar configuração"}
+            </Button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

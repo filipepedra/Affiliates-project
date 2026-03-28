@@ -25,6 +25,7 @@ import { useRouter } from "next/navigation";
 import { MonthStartSettings } from "@/components/month-start-settings";
 import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification-settings";
 import { emitWebLogoutIntent } from "@/lib/mobile-bridge-events";
+import { Button } from "@/components/ui/button";
 
 export function UserNav() {
   const { user } = useUser();
@@ -33,6 +34,15 @@ export function UserNav() {
   const [showMonthStartSettings, setShowMonthStartSettings] = useState(false);
   const [showNotificationSettings, setShowNotificationSettings] =
     useState(false);
+  const [monthStartSaveState, setMonthStartSaveState] = useState<{
+    onSave: () => void;
+    disabled: boolean;
+    loading: boolean;
+  }>({
+    onSave: () => {},
+    disabled: true,
+    loading: false,
+  });
 
   if (!user) return null;
 
@@ -187,13 +197,26 @@ export function UserNav() {
         onOpenChange={setShowMonthStartSettings}
       >
         <DrawerContent
-          className="max-h-[90vh]"
+          className="max-h-[90vh] px-0"
           title="Início do mês"
           description="Configure qual dia do mês será considerado como início para seus relatórios financeiros"
+          stickyFooter={
+            <Button
+              onClick={monthStartSaveState.onSave}
+              disabled={monthStartSaveState.disabled}
+              className="w-full"
+            >
+              {monthStartSaveState.loading
+                ? "Salvando..."
+                : "Salvar configuração"}
+            </Button>
+          }
         >
-          <div className="overflow-auto max-h-[calc(90vh-80px)]">
+          <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
             <MonthStartSettings
               onClose={() => setShowMonthStartSettings(false)}
+              showSaveButton={false}
+              onSaveStateChange={setMonthStartSaveState}
             />
           </div>
         </DrawerContent>
