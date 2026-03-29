@@ -3,7 +3,8 @@
 import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
-import { trackPageView, identifyUser } from "@/lib/analytics";
+import posthog from "posthog-js";
+import { identifyUser, trackPageView } from "@/lib/analytics";
 import { Suspense } from "react";
 
 export function AnalyticsProvider() {
@@ -17,7 +18,7 @@ export function AnalyticsProvider() {
 function AnalyticsProviderContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
 
   useEffect(() => {
     if (pathname) {
@@ -27,15 +28,29 @@ function AnalyticsProviderContent() {
   }, [pathname, searchParams]);
 
   useEffect(() => {
-    if (user?.emailAddresses[0]?.emailAddress) {
-      // Identify user when they log in
-      identifyUser(user.emailAddresses[0].emailAddress, {
-        firstName: user.firstName,
-        lastName: user.lastName,
-        id: user.id,
-      });
+    if (!isLoaded) {
+      return;
     }
-  }, [user]);
+
+    if (user?.id) {
+      posthog.identify(user.id);
+      const userEmail =
+        user.primaryEmailAddress?.emailAddress ||
+        user.emailAddresses[0]?.emailAddress;
+
+      if (userEmail) {
+        identifyUser(userEmail, {
+          firstName: user.firstName,
+          lastName: user.lastName,
+          id: user.id,
+        });
+      }
+
+      return;
+    }
+
+    posthog.reset();
+  }, [isLoaded, user]);
 
   return null;
 }

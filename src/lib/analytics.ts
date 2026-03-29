@@ -25,6 +25,10 @@ export const trackPageView = (url: string) => {
 };
 
 // Helper function to identify users
+/**
+ * @deprecated Use PostHog identification in AnalyticsProvider for new work.
+ * This Segment identify helper is kept for backward compatibility.
+ */
 export const identifyUser = (
   email: string,
   traits?: Record<string, unknown>
