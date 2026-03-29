@@ -38,4 +38,37 @@ describe("BoxButton", () => {
 
     expect(screen.queryByText("Detalhes adicionais")).not.toBeInTheDocument();
   });
+
+  it("keeps explicit class contract for standalone layout", () => {
+    const { container } = render(
+      <BoxButton
+        icon={<span data-testid="icon">+</span>}
+        titleText="Nova divisão"
+      />
+    );
+
+    const root = container.firstElementChild;
+    const content = root?.firstElementChild;
+
+    expect(root).toHaveClass(
+      "rounded-xl",
+      "border",
+      "bg-card",
+      "text-card-foreground",
+      "shadow-sm",
+      "transition",
+      "hover:shadow-md"
+    );
+
+    expect(content).toHaveClass(
+      "flex",
+      "items-center",
+      "gap-4",
+      "py-4",
+      "pl-4",
+      "pr-3"
+    );
+
+    expect(screen.getByText("Nova divisão")).toHaveClass("font-medium");
+  });
 });
