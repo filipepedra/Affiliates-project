@@ -72,7 +72,9 @@ describe("MonthStartSettings", () => {
     renderComponent(onClose);
 
     fireEvent.click(screen.getByRole("button", { name: "Selecionar dia 02" }));
-    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar configuração" })
+    );
 
     await waitFor(() => {
       expect(toast).toHaveBeenCalledWith({
@@ -89,7 +91,9 @@ describe("MonthStartSettings", () => {
     renderComponent();
 
     fireEvent.click(screen.getByRole("button", { name: "Selecionar dia 02" }));
-    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar configuração" })
+    );
 
     await waitFor(() => {
       expect(toast).toHaveBeenCalledWith({

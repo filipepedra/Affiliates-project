@@ -47,15 +47,23 @@ jest.mock("@/components/ui/button", () => ({
 
 jest.mock("@/components/ui/command", () => ({
   Command: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CommandInput: ({ onValueChange }: { onValueChange?: (value: string) => void }) => (
+  CommandInput: ({
+    onValueChange,
+  }: {
+    onValueChange?: (value: string) => void;
+  }) => (
     <input
       aria-label="Digite o nome do banco..."
       onChange={event => onValueChange?.(event.target.value)}
     />
   ),
   CommandList: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CommandEmpty: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CommandGroup: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  CommandEmpty: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+  CommandGroup: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
   CommandItem: ({
     children,
     onSelect,

@@ -40,11 +40,15 @@ jest.mock("@/components/ui/button", () => ({
 
 jest.mock("@/components/ui/accordion", () => ({
   Accordion: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  AccordionItem: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  AccordionItem: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
   AccordionTrigger: ({ children }: { children: ReactNode }) => (
     <button>{children}</button>
   ),
-  AccordionContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  AccordionContent: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
 }));
 
 jest.mock("@/components/ui/select", () => ({
@@ -53,14 +57,20 @@ jest.mock("@/components/ui/select", () => ({
     <button>{children}</button>
   ),
   SelectValue: () => <span>Indeterminado</span>,
-  SelectContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  SelectContent: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
   SelectItem: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
 jest.mock("@/components/ui/dialog", () => ({
   Dialog: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DialogContent: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+  DialogHeader: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
   DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
   DialogTrigger: ({ children }: { children: ReactNode }) => (
     <span>{children}</span>
