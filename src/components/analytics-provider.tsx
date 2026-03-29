@@ -3,9 +3,9 @@
 import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
-import { trackPageView } from "@/lib/analytics";
+import posthog from "posthog-js";
+import { identifyUser, trackPageView } from "@/lib/analytics";
 import { Suspense } from "react";
-import { usePostHog } from "posthog-js/react";
 
 export function AnalyticsProvider() {
   return (
@@ -18,10 +18,7 @@ export function AnalyticsProvider() {
 function AnalyticsProviderContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { user } = useUser();
-  const posthog = usePostHog();
-  const userEmail =
-    user?.primaryEmailAddress?.emailAddress || user?.emailAddresses[0]?.emailAddress;
+  const { user, isLoaded } = useUser();
 
   useEffect(() => {
     if (pathname) {
@@ -31,23 +28,29 @@ function AnalyticsProviderContent() {
   }, [pathname, searchParams]);
 
   useEffect(() => {
-    if (user?.id) {
-      posthog?.identify(user.id, {
-        email: userEmail,
-        firstName: user.firstName,
-        lastName: user.lastName,
-      });
+    if (!isLoaded) {
       return;
     }
 
-    posthog?.reset();
-  }, [
-    posthog,
-    user?.id,
-    user?.firstName,
-    user?.lastName,
-    userEmail,
-  ]);
+    if (user?.id) {
+      posthog.identify(user.id);
+      const userEmail =
+        user.primaryEmailAddress?.emailAddress ||
+        user.emailAddresses[0]?.emailAddress;
+
+      if (userEmail) {
+        identifyUser(userEmail, {
+          firstName: user.firstName,
+          lastName: user.lastName,
+          id: user.id,
+        });
+      }
+
+      return;
+    }
+
+    posthog.reset();
+  }, [isLoaded, user]);
 
   return null;
 }

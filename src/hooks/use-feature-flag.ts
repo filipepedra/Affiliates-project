@@ -1,9 +1,12 @@
 "use client";
 
 import { usePostHog } from "posthog-js/react";
-import { isFeatureFlagEnabled } from "@/lib/posthog-feature-flags";
+import {
+  type FeatureFlag,
+  isFeatureFlagEnabled,
+} from "@/lib/posthog-feature-flags";
 
-export function useFeatureFlag(flagKey: string): boolean {
+export function useFeatureFlag(flagKey: FeatureFlag): boolean {
   const posthog = usePostHog();
 
   return isFeatureFlagEnabled(flagKey, posthog);

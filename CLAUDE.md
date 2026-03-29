@@ -75,7 +75,7 @@
 
 ### PostHog (Browser + Server Events)
 
-- Client-side PostHog should be initialized via the existing provider pattern and should remain disabled in development/localhost.
+- Client-side PostHog should be initialized via the existing provider pattern and is enabled by default only in production; development/localhost can opt in with `NEXT_PUBLIC_POSTHOG_ENABLED=true`.
 - Server-side PostHog usage should go through the Node client helper and must not block request/response lifecycles (best-effort delivery).
 - Never hardcode keys; always read from environment variables.
 - Centralize event names and shared property keys in a single module (until a formal standard exists, add a small `const`/enum map rather than inventing new strings per feature).

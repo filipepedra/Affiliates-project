@@ -1,8 +1,19 @@
-import { isFeatureFlagEnabled } from "@/lib/posthog-feature-flags";
+import {
+  FEATURE_FLAGS,
+  isFeatureFlagEnabled,
+} from "@/lib/posthog-feature-flags";
 
 describe("isFeatureFlagEnabled", () => {
   it("returns false when PostHog client is unavailable", () => {
-    expect(isFeatureFlagEnabled("any-flag", null)).toBe(false);
+    expect(isFeatureFlagEnabled(FEATURE_FLAGS.POSTHOG_FEATURE_FLAG, null)).toBe(
+      false
+    );
+  });
+
+  it("returns false when PostHog client is undefined", () => {
+    expect(
+      isFeatureFlagEnabled(FEATURE_FLAGS.POSTHOG_FEATURE_FLAG, undefined)
+    ).toBe(false);
   });
 
   it("returns true only when PostHog reports flag as enabled", () => {
@@ -10,7 +21,9 @@ describe("isFeatureFlagEnabled", () => {
       isFeatureEnabled: jest.fn().mockReturnValue(true),
     };
 
-    expect(isFeatureFlagEnabled("payments-redesign", mockClient)).toBe(true);
+    expect(
+      isFeatureFlagEnabled(FEATURE_FLAGS.POSTHOG_FEATURE_FLAG, mockClient)
+    ).toBe(true);
   });
 
   it("returns false when PostHog reports flag as disabled", () => {
@@ -18,7 +31,9 @@ describe("isFeatureFlagEnabled", () => {
       isFeatureEnabled: jest.fn().mockReturnValue(false),
     };
 
-    expect(isFeatureFlagEnabled("payments-redesign", mockClient)).toBe(false);
+    expect(
+      isFeatureFlagEnabled(FEATURE_FLAGS.POSTHOG_FEATURE_FLAG, mockClient)
+    ).toBe(false);
   });
 
   it("returns false when PostHog throws", () => {
@@ -28,6 +43,8 @@ describe("isFeatureFlagEnabled", () => {
       }),
     };
 
-    expect(isFeatureFlagEnabled("payments-redesign", mockClient)).toBe(false);
+    expect(
+      isFeatureFlagEnabled(FEATURE_FLAGS.POSTHOG_FEATURE_FLAG, mockClient)
+    ).toBe(false);
   });
 });

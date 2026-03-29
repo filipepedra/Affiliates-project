@@ -10,7 +10,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
     const isOptInEnabled = process.env.NEXT_PUBLIC_POSTHOG_ENABLED === "true";
     const isPostHogEnabled = isProduction || isOptInEnabled;
     const posthogKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-    const posthogHost = process.env.NEXT_PUBLIC_POSTHOG_HOST;
+    const posthogHost = "/ingest";
 
     // PostHog is enabled by default in production and opt-in elsewhere.
     if (!isPostHogEnabled) {
