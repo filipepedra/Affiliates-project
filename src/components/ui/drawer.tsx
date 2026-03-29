@@ -65,7 +65,7 @@ const DrawerHeader = ({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
-    className={cn("grid gap-1.5 pt-12 pb-9 text-center", className)}
+    className={cn("grid gap-1.5 pt-12 pb-10 text-center", className)}
     {...props}
   />
 );
@@ -89,7 +89,7 @@ const DrawerTitle = React.forwardRef<
   <DrawerPrimitive.Title
     ref={ref}
     className={cn(
-      "text-lg font-semibold leading-none tracking-tight",
+      "text-lg font-medium leading-none",
       className
     )}
     {...props}

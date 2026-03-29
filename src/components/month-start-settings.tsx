@@ -82,7 +82,7 @@ export function MonthStartSettings({
   ]);
 
   return (
-    <div className="pb-9 space-y-6">
+    <div className="space-y-6">
       <div className="space-y-4 pt-0">
         <div>
           <MonthStartDayPicker

@@ -41,7 +41,7 @@ export function TransactionTypeToggle({
           role="tab"
           aria-selected={value === item.value}
           className={cn(
-            "inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+            "inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
             value === item.value
               ? "bg-background text-foreground shadow"
               : "text-muted-foreground"

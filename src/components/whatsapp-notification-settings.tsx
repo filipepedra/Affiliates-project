@@ -135,7 +135,7 @@ export function WhatsAppNotificationSettings({
 
   if (settingsQuery.isLoading && !settingsQuery.data) {
     return (
-      <div className="pb-9 pt-2 text-sm text-muted-foreground">
+      <div className="pt-2 text-sm text-muted-foreground">
         Carregando...
       </div>
     );
@@ -143,14 +143,14 @@ export function WhatsAppNotificationSettings({
 
   if (settingsQuery.isError || !settingsQuery.data) {
     return (
-      <div className="pb-9 pt-2 text-sm text-muted-foreground">
+      <div className="pt-2 text-sm text-muted-foreground">
         Nao foi possivel carregar as configuracoes.
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 pb-9">
+    <div className="space-y-6">
       <div className="space-y-2">
         <p className="text-sm font-medium">WhatsApp</p>
         <p className="text-sm text-muted-foreground">

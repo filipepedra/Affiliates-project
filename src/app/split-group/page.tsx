@@ -92,8 +92,8 @@ function GroupsPage() {
             <DrawerDescription className="sr-only">
               Você saiu do grupo com sucesso.
             </DrawerDescription>
-            <div className="flex-1 px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]">
-              <div className="px-0 pt-6 pb-8">
+            <div className="flex-1 px-6 pt-6 md:px-[10%] lg:px-[30%]">
+              <div className="px-0 pt-6">
                 <EmptyState
                   icon={
                     <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted/70">
