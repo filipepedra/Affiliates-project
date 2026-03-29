@@ -26,8 +26,10 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
 
     posthog.init(posthogKey, {
       api_host: posthogHost,
-      defaults: "2025-05-24",
-      capture_exceptions: true, // enables capturing exceptions using Error Tracking
+      // Keep this snapshot aligned when upgrading posthog-js to avoid stale SDK defaults.
+      defaults: "2026-01-30",
+      // Keep exception capture in Sentry only to avoid leaking sensitive financial context to analytics.
+      capture_exceptions: false,
       debug: process.env.NODE_ENV === "development",
     });
   }, []);
