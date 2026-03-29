@@ -127,6 +127,32 @@ const hasDrawerHeaderInChildrenTree = (children: React.ReactNode): boolean => {
   });
 };
 
+const createsVerticalScroll = (element: HTMLElement): boolean => {
+  const className =
+    typeof element.className === "string" ? element.className : "";
+
+  if (
+    className.includes("overflow-y-auto") ||
+    className.includes("overflow-y-scroll") ||
+    className.includes("overflow-auto") ||
+    className.includes("overflow-scroll")
+  ) {
+    return true;
+  }
+
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  const computedStyle = window.getComputedStyle(element);
+  return (
+    computedStyle.overflowY === "auto" ||
+    computedStyle.overflowY === "scroll" ||
+    computedStyle.overflow === "auto" ||
+    computedStyle.overflow === "scroll"
+  );
+};
+
 const DrawerContent = React.forwardRef<
   React.ElementRef<typeof DrawerPrimitive.Content>,
   DrawerContentProps
@@ -152,6 +178,9 @@ const DrawerContent = React.forwardRef<
     ref
   ) => {
     const prefersReducedMotion = useReducedMotion();
+    const contentContainerRef = React.useRef<HTMLDivElement | null>(null);
+    const [hasOverflowingScrollableDescendant, setHasOverflowingScrollableDescendant] =
+      React.useState(false);
     const softDrawerResizeTransition = prefersReducedMotion
       ? { duration: 0 }
       : { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const };
@@ -168,6 +197,8 @@ const DrawerContent = React.forwardRef<
       title !== undefined || description !== undefined;
     const hasManualHeader = hasDrawerHeaderInChildrenTree(children);
     const shouldShowTitleIcon = Boolean(title) && Boolean(titleIcon);
+    const shouldAddBottomContentSpacing =
+      !shouldRenderStickyFooter || !hasOverflowingScrollableDescendant;
 
     React.useEffect(() => {
       if (process.env.NODE_ENV === "production") {
@@ -186,6 +217,90 @@ const DrawerContent = React.forwardRef<
         );
       }
     }, [hasAutoHeaderContent, hasManualHeader, title, titleIcon]);
+
+    React.useLayoutEffect(() => {
+      if (!shouldRenderStickyFooter) {
+        setHasOverflowingScrollableDescendant(false);
+        return;
+      }
+
+      const contentContainer = contentContainerRef.current;
+      if (!contentContainer) {
+        setHasOverflowingScrollableDescendant(false);
+        return;
+      }
+
+      let frameId: number | null = null;
+
+      const measureOverflow = () => {
+        const candidates = [
+          contentContainer,
+          ...Array.from(contentContainer.querySelectorAll<HTMLElement>("*")),
+        ];
+
+        const nextValue = candidates.some(element => {
+          if (!createsVerticalScroll(element)) {
+            return false;
+          }
+
+          return element.scrollHeight > element.clientHeight + 1;
+        });
+
+        setHasOverflowingScrollableDescendant(previousValue =>
+          previousValue === nextValue ? previousValue : nextValue
+        );
+      };
+
+      const scheduleMeasurement = () => {
+        if (frameId !== null) {
+          window.cancelAnimationFrame(frameId);
+        }
+
+        frameId = window.requestAnimationFrame(() => {
+          frameId = null;
+          measureOverflow();
+        });
+      };
+
+      scheduleMeasurement();
+
+      if (typeof ResizeObserver === "undefined") {
+        return () => {
+          if (frameId !== null) {
+            window.cancelAnimationFrame(frameId);
+          }
+        };
+      }
+
+      const resizeObserver = new ResizeObserver(() => {
+        scheduleMeasurement();
+      });
+
+      resizeObserver.observe(contentContainer);
+      Array.from(contentContainer.querySelectorAll<HTMLElement>("*")).forEach(
+        element => {
+          resizeObserver.observe(element);
+        }
+      );
+
+      window.addEventListener("resize", scheduleMeasurement);
+
+      return () => {
+        if (frameId !== null) {
+          window.cancelAnimationFrame(frameId);
+        }
+
+        resizeObserver.disconnect();
+        window.removeEventListener("resize", scheduleMeasurement);
+      };
+    }, [
+      children,
+      contentAnimationKey,
+      description,
+      shouldRenderStickyFooter,
+      stickyFooterAnimationKey,
+      title,
+    ]);
 
     const stickyFooterContent = stickyFooter ? (
       stickyFooter
@@ -264,9 +379,13 @@ const DrawerContent = React.forwardRef<
         >
           <div className="mx-auto mt-4 h-[0.3rem] w-[36px] rounded-full bg-zinc-200" />
           <motion.div
+            ref={contentContainerRef}
             initial={false}
             transition={softDrawerResizeTransition}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+            className={cn(
+              "flex min-h-0 flex-1 flex-col overflow-hidden",
+              shouldAddBottomContentSpacing && "pb-9"
+            )}
           >
             {shouldAnimateContent ? (
               <AnimatePresence mode="wait">
