@@ -3,18 +3,15 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WhatsAppNotificationSettings } from "./whatsapp-notification-settings";
 import { getNotificationSettings, updateNotificationSettings } from "@/lib/api";
-import { toast } from "sonner";
+import { toast } from "@/hooks/use-toast";
 
 jest.mock("@/lib/api", () => ({
   getNotificationSettings: jest.fn(),
   updateNotificationSettings: jest.fn(),
 }));
 
-jest.mock("sonner", () => ({
-  toast: {
-    success: jest.fn(),
-    error: jest.fn(),
-  },
+jest.mock("@/hooks/use-toast", () => ({
+  toast: jest.fn(),
 }));
 
 const mockedGetNotificationSettings =
@@ -186,9 +183,10 @@ describe("WhatsAppNotificationSettings", () => {
     );
 
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith(
-        "Configuracao salva com sucesso!"
-      );
+      expect(toast).toHaveBeenCalledWith({
+        variant: "success",
+        description: "Configuração salva com sucesso!",
+      });
     });
   });
 
@@ -212,6 +210,9 @@ describe("WhatsAppNotificationSettings", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Digite um celular valido."
     );
-    expect(toast.error).toHaveBeenCalledWith("Digite um celular valido.");
+    expect(toast).toHaveBeenCalledWith({
+      variant: "destructive",
+      description: "Digite um celular valido.",
+    });
   });
 });

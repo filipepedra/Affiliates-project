@@ -1,17 +1,15 @@
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useBankConnection } from "./use-bank-connection";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/hooks/use-toast";
 import axios from "axios";
 import { redirectToOpenFinance } from "./bank-connection-redirect";
 
 jest.mock("axios");
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
-jest.mock("sonner", () => ({
-  toast: {
-    error: jest.fn(),
-  },
+jest.mock("@/hooks/use-toast", () => ({
+  toast: jest.fn(),
 }));
 
 jest.mock("./bank-connection-redirect", () => ({
@@ -90,9 +88,11 @@ describe("useBankConnection", () => {
       result.current.connectBank(connectParams);
     });
 
-    expect(toast.error).toHaveBeenCalledWith(
-      "A conexão com a instituição escolhida está temporariamente indisponível, tente novamente mais tarde."
-    );
+    expect(toast).toHaveBeenCalledWith({
+      variant: "destructive",
+      description:
+        "A conexão com a instituição escolhida está temporariamente indisponível, tente novamente mais tarde.",
+    });
     expect(redirectToOpenFinance).not.toHaveBeenCalled();
   });
 

@@ -6,7 +6,7 @@ import { useCurrentUser } from "@/hooks/use-current-user";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { SerializedUser } from "@/lib/serializers";
-import { toast } from "sonner";
+import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 
 interface MonthStartSettingsProps {
@@ -34,13 +34,20 @@ export function MonthStartSettings({ onClose }: MonthStartSettingsProps) {
     onSuccess: updatedUser => {
       queryClient.setQueryData(["user"], updatedUser);
       queryClient.invalidateQueries({ queryKey: ["unified-transactions"] });
-      toast.success("Configuração salva com sucesso!");
+      toast({
+        variant: "success",
+        description: "Configuração salva com sucesso!",
+      });
       onClose?.();
     },
     onError: error => {
-      toast.error(
-        error instanceof Error ? error.message : "Erro ao salvar configuração"
-      );
+      toast({
+        variant: "destructive",
+        description:
+          error instanceof Error
+            ? error.message
+            : "Erro ao salvar configuração",
+      });
     },
   });
 

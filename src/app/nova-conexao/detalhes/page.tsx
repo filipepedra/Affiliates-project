@@ -28,7 +28,7 @@ import {
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useBankSelection } from "@/contexts/BankSelectionContext";
 import { useBankConnection } from "@/hooks/use-bank-connection";
-import { toast } from "sonner";
+import { toast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useConsents } from "@/hooks/use-consents";
@@ -45,12 +45,18 @@ function DadosPage() {
 
   const handleContinue = async () => {
     if (!selectedBank) {
-      toast.error("Banco não selecionado");
+      toast({
+        variant: "destructive",
+        description: "Banco não selecionado",
+      });
       return;
     }
 
     if (!user?.cpfNumbers) {
-      toast.error("CPF do usuário não encontrado");
+      toast({
+        variant: "destructive",
+        description: "CPF do usuário não encontrado",
+      });
       return;
     }
 
@@ -65,12 +71,16 @@ function DadosPage() {
       );
 
       if (hasExistingConsent) {
-        toast.error("Você já tem conexão com o banco escolhido");
+        toast({
+          variant: "destructive",
+          description: "Você já tem conexão com o banco escolhido",
+        });
         return;
       }
 
       // Calcular expirationDateTime baseado na seleção
-      const expirationDateTime = getConsentExpirationDateTime(connectionDuration);
+      const expirationDateTime =
+        getConsentExpirationDateTime(connectionDuration);
 
       connectBank({
         cpf: user.cpfNumbers,
@@ -80,7 +90,10 @@ function DadosPage() {
       });
     } catch (error) {
       console.error("Error syncing consents:", error);
-      toast.error("Erro ao sincronizar consentimentos. Tente novamente.");
+      toast({
+        variant: "destructive",
+        description: "Erro ao sincronizar consentimentos. Tente novamente.",
+      });
     } finally {
       setIsProcessing(false);
     }

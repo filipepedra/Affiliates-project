@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/hooks/use-toast";
 import axios from "axios";
 import { redirectToOpenFinance } from "./bank-connection-redirect";
 
@@ -56,9 +56,11 @@ export function useBankConnection() {
       }
     },
     onError: () => {
-      toast.error(
-        "A conexão com a instituição escolhida está temporariamente indisponível, tente novamente mais tarde."
-      );
+      toast({
+        variant: "destructive",
+        description:
+          "A conexão com a instituição escolhida está temporariamente indisponível, tente novamente mais tarde.",
+      });
     },
   });
 

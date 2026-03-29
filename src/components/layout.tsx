@@ -9,7 +9,6 @@ import { NetworkStatus } from "@/components/network-status";
 import { Suspense } from "react";
 import { UserNav } from "@/components/user-nav";
 import { TellerButton } from "@/components/teller-button";
-import { Toaster } from "@/components/ui/sonner";
 import { SyncProgressBar } from "@/components/sync-progress-bar";
 import { useSyncJobContext } from "@/contexts/sync-job-context";
 
@@ -70,7 +69,6 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
       )}
       <PWAInstallPrompt />
       <NetworkStatus />
-      <Toaster />
     </div>
   );
 }
