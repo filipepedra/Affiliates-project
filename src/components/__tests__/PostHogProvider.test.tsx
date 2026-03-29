@@ -91,7 +91,7 @@ describe("PostHogProvider", () => {
         expect.objectContaining({
           api_host: "/ingest",
           defaults: "2026-01-30",
-          capture_exceptions: true,
+          capture_exceptions: false,
           debug: false,
         })
       );
@@ -116,7 +116,7 @@ describe("PostHogProvider", () => {
         expect.objectContaining({
           api_host: "/ingest",
           defaults: "2026-01-30",
-          capture_exceptions: true,
+          capture_exceptions: false,
           debug: false,
         })
       );

@@ -1,4 +1,6 @@
 /// <reference lib="webworker" />
+import { CacheableResponsePlugin } from "@serwist/cacheable-response";
+import { ExpirationPlugin } from "@serwist/expiration";
 import {
   CacheFirst,
   NetworkFirst,
@@ -28,12 +30,41 @@ installSerwist({
         },
       }),
     },
+    // Next.js emits hashed bundle names under /_next/static, so CacheFirst is safe here.
+    {
+      urlPattern: ({ url, request }) =>
+        (request.destination === "script" || request.destination === "style") &&
+        url.pathname.startsWith("/_next/static/"),
+      handler: new CacheFirst({
+        cacheName: "next-static-bundles",
+        plugins: [
+          new CacheableResponsePlugin({
+            statuses: [0, 200],
+          }),
+          new ExpirationPlugin({
+            maxEntries: 120,
+            maxAgeSeconds: 30 * 24 * 60 * 60, // 30 days
+          }),
+        ],
+      }),
+    },
     // App bundles and styles should prioritize fresh network responses.
     {
-      urlPattern: /\.(js|css)$/i,
+      urlPattern: ({ url, request }) =>
+        (request.destination === "script" || request.destination === "style") &&
+        !url.pathname.startsWith("/_next/static/"),
       handler: new NetworkFirst({
         cacheName: "app-bundles",
         networkTimeoutSeconds: 5,
+        plugins: [
+          new CacheableResponsePlugin({
+            statuses: [0, 200],
+          }),
+          new ExpirationPlugin({
+            maxEntries: 60,
+            maxAgeSeconds: 24 * 60 * 60, // 1 day
+          }),
+        ],
       }),
     },
     // Static media assets
@@ -41,6 +72,15 @@ installSerwist({
       urlPattern: /\.(png|jpg|jpeg|svg|gif|ico|woff2?)$/i,
       handler: new CacheFirst({
         cacheName: "static-media-assets",
+        plugins: [
+          new CacheableResponsePlugin({
+            statuses: [0, 200],
+          }),
+          new ExpirationPlugin({
+            maxEntries: 200,
+            maxAgeSeconds: 365 * 24 * 60 * 60, // 1 year
+          }),
+        ],
       }),
     },
     // HTML pages

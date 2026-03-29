@@ -81,6 +81,8 @@
     "@radix-ui/react-tooltip": "^1.0.7",
     "@segment/analytics-next": "^1.79.0",
     "@sentry/nextjs": "^9.9.0",
+    "@serwist/cacheable-response": "^9.5.7",
+    "@serwist/expiration": "^9.5.7",
     "@serwist/next": "^9.0.12",
     "@serwist/precaching": "^8.4.4",
     "@serwist/strategies": "^9.0.12",
