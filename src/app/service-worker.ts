@@ -28,11 +28,19 @@ installSerwist({
         },
       }),
     },
-    // Static assets
+    // App bundles and styles should prioritize fresh network responses.
     {
-      urlPattern: /\.(js|css|png|jpg|jpeg|svg|gif|ico|woff2?)$/i,
+      urlPattern: /\.(js|css)$/i,
+      handler: new NetworkFirst({
+        cacheName: "app-bundles",
+        networkTimeoutSeconds: 5,
+      }),
+    },
+    // Static media assets
+    {
+      urlPattern: /\.(png|jpg|jpeg|svg|gif|ico|woff2?)$/i,
       handler: new CacheFirst({
-        cacheName: "static-assets",
+        cacheName: "static-media-assets",
       }),
     },
     // HTML pages

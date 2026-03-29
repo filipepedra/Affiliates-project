@@ -90,7 +90,7 @@ describe("PostHogProvider", () => {
         "prod-key",
         expect.objectContaining({
           api_host: "/ingest",
-          defaults: "2025-05-24",
+          defaults: "2026-01-30",
           capture_exceptions: true,
           debug: false,
         })
@@ -115,7 +115,7 @@ describe("PostHogProvider", () => {
         "opt-in-key",
         expect.objectContaining({
           api_host: "/ingest",
-          defaults: "2025-05-24",
+          defaults: "2026-01-30",
           capture_exceptions: true,
           debug: false,
         })

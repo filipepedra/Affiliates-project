@@ -26,7 +26,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
 
     posthog.init(posthogKey, {
       api_host: posthogHost,
-      defaults: "2025-05-24",
+      defaults: "2026-01-30",
       capture_exceptions: true, // enables capturing exceptions using Error Tracking
       debug: process.env.NODE_ENV === "development",
     });
