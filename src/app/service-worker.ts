@@ -6,6 +6,7 @@ import {
   NetworkFirst,
   StaleWhileRevalidate,
 } from "@serwist/strategies";
+import type { RouteMatchCallbackOptions } from "@serwist/core";
 import type { PrecacheEntry } from "@serwist/precaching";
 import { installSerwist } from "@serwist/sw";
 
@@ -32,7 +33,7 @@ installSerwist({
     },
     // Next.js emits hashed bundle names under /_next/static, so CacheFirst is safe here.
     {
-      urlPattern: ({ url, request }) =>
+      urlPattern: ({ url, request }: RouteMatchCallbackOptions) =>
         (request.destination === "script" || request.destination === "style") &&
         url.pathname.startsWith("/_next/static/"),
       handler: new CacheFirst({
@@ -50,7 +51,7 @@ installSerwist({
     },
     // App bundles and styles should prioritize fresh network responses.
     {
-      urlPattern: ({ url, request }) =>
+      urlPattern: ({ url, request }: RouteMatchCallbackOptions) =>
         (request.destination === "script" || request.destination === "style") &&
         !url.pathname.startsWith("/_next/static/"),
       handler: new NetworkFirst({
