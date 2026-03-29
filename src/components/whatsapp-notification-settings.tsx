@@ -50,7 +50,7 @@ export function WhatsAppNotificationSettings() {
       queryClient.setQueryData(["notification-settings"], updatedSettings);
       toast({
         variant: "success",
-        description: "Configuracao salva com sucesso!",
+        description: "Configuração salva com sucesso!",
       });
     },
     onError: error => {

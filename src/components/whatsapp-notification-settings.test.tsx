@@ -185,7 +185,7 @@ describe("WhatsAppNotificationSettings", () => {
     await waitFor(() => {
       expect(toast).toHaveBeenCalledWith({
         variant: "success",
-        description: "Configuracao salva com sucesso!",
+        description: "Configuração salva com sucesso!",
       });
     });
   });

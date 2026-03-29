@@ -150,6 +150,34 @@ import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification
 <WhatsAppNotificationSettings />;
 ```
 
+## Toast (Custom)
+
+**Module**: `@/hooks/use-toast`
+
+**Renderer**: `@/components/ui/toaster` (mounted globally in `ClientProviders`)
+
+**Supported variants**
+
+- `default`
+- `success`
+- `destructive`
+
+**Usage**
+
+```tsx
+import { toast } from "@/hooks/use-toast";
+
+toast({
+  variant: "destructive",
+  description: "Não foi possível salvar",
+});
+```
+
+**Guideline**
+
+- Use only the custom toast system above.
+- Do not import `sonner` in new code.
+
 ## DrawerContent
 
 **Name**: `DrawerContent`
