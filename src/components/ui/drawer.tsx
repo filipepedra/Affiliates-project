@@ -4,6 +4,7 @@ import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Drawer as DrawerPrimitive } from "vaul";
 
+import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -108,6 +109,35 @@ const DrawerDescription = React.forwardRef<
   />
 ));
 DrawerDescription.displayName = DrawerPrimitive.Description.displayName;
+
+type DrawerSuccessStateProps = {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  className?: string;
+  contentClassName?: string;
+  children?: React.ReactNode;
+};
+
+const DrawerSuccessState = ({
+  icon,
+  title,
+  description,
+  className,
+  contentClassName,
+  children,
+}: DrawerSuccessStateProps) => (
+  <div
+    className={cn("relative px-6 pt-6 md:px-[10%] lg:px-[30%]", className)}
+    data-testid="drawer-success-state"
+  >
+    <div className={cn("w-full", contentClassName)} data-testid="drawer-success-state-content">
+      <EmptyState icon={icon} titleText={title} bodyText={description} />
+      {children}
+    </div>
+  </div>
+);
+DrawerSuccessState.displayName = "DrawerSuccessState";
 
 const hasDrawerHeaderInChildrenTree = (children: React.ReactNode): boolean => {
   return React.Children.toArray(children).some(child => {
@@ -462,4 +492,5 @@ export {
   DrawerFooter,
   DrawerTitle,
   DrawerDescription,
+  DrawerSuccessState,
 };

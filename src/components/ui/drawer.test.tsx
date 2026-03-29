@@ -6,6 +6,7 @@ import {
   Drawer,
   DrawerContent,
   DrawerHeader,
+  DrawerSuccessState,
   DrawerTitle,
 } from "@/components/ui/drawer";
 
@@ -232,5 +233,42 @@ describe("DrawerContent auto header", () => {
     );
 
     warnSpy.mockRestore();
+  });
+});
+
+describe("DrawerSuccessState", () => {
+  it("renders icon, title and description", () => {
+    render(
+      <DrawerSuccessState
+        icon={<span data-testid="success-icon">ok</span>}
+        title="Concluido"
+        description="A operacao foi concluida."
+      />
+    );
+
+    expect(screen.getByTestId("success-icon")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Concluido" })).toBeInTheDocument();
+    expect(screen.getByText("A operacao foi concluida.")).toBeInTheDocument();
+  });
+
+  it("applies wrapper and content class names", () => {
+    render(
+      <DrawerSuccessState
+        icon={<span>ok</span>}
+        title="Sucesso"
+        description="Tudo certo"
+        className="custom-wrapper"
+        contentClassName="custom-content"
+      />
+    );
+
+    expect(screen.getByTestId("drawer-success-state")).toHaveClass(
+      "px-6",
+      "pt-6",
+      "custom-wrapper"
+    );
+
+    const content = screen.getByTestId("drawer-success-state-content");
+    expect(content).toHaveClass("custom-content");
   });
 });
