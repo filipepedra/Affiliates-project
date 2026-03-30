@@ -7,6 +7,7 @@ import {
   getLatestTransactionTimestampMs,
   shouldAdvanceCursor,
 } from "@/lib/sync-cursor";
+import { resolveUserAccountAccessByClerkId } from "@/lib/user-account-access";
 
 type UpdateTransactionsParams = {
   accountId: string;
@@ -49,11 +50,13 @@ export async function updateTransactions({
   // Get user and account from database
   let account;
   let dbUser;
+  let consentId;
   try {
-    dbUser = await prisma.user.findUnique({
-      where: { clerkId: session.userId, accounts: { some: { accountId } } },
-      include: { accounts: true },
-    });
+    const resolved = await resolveUserAccountAccessByClerkId(
+      session.userId,
+      accountId
+    );
+    dbUser = resolved.user;
 
     if (!dbUser) {
       console.log(
@@ -62,23 +65,21 @@ export async function updateTransactions({
       return new NextResponse("Usuário não encontrado", { status: 404 });
     }
 
-    account = dbUser.accounts.find(account => account.accountId === accountId)!;
-
-    if (!account.consentId) {
-      console.log("❌ Account has no associated consent");
-      return new NextResponse("Account has no associated consent", {
-        status: 400,
-      });
+    if (!resolved.accountAccess) {
+      return new NextResponse("Conta não encontrada", { status: 404 });
     }
+
+    account = resolved.accountAccess.account;
+    consentId = resolved.accountAccess.consentId;
     console.log(
       "✅ Found account:",
       accountId,
       "with consent:",
-      account.consentId
+      consentId
     );
   } catch (error) {
     console.error("❌ Error fetching user and account:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Fetch transactions from API
@@ -87,7 +88,7 @@ export async function updateTransactions({
   try {
     console.log("🔄 Fetching transactions from API...");
     const data = await getTransactionsFn(
-      account.consentId,
+      consentId,
       accountId,
       searchParams,
       next
@@ -132,7 +133,6 @@ export async function updateTransactions({
           partieNumber: transaction?.partieNumber,
           partieCheckDigit: transaction?.partieCheckDigit,
           accountId: account.accountId,
-          userId: dbUser.id,
         };
 
         return prisma.transaction.upsert({
@@ -152,7 +152,7 @@ export async function updateTransactions({
     );
   } catch (error) {
     console.error("❌ Error updating transactions in database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Update account's lastTransactionUpdate
@@ -180,7 +180,7 @@ export async function updateTransactions({
       "❌ Error updating account's lastTransactionSync/Update:",
       error
     );
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Serialize and return transactions
@@ -197,6 +197,6 @@ export async function updateTransactions({
     });
   } catch (error) {
     console.error("❌ Error serializing transactions:", error);
-    return new NextResponse("Error processing transactions", { status: 500 });
+    return new NextResponse("Erro ao processar transações", { status: 500 });
   }
 }

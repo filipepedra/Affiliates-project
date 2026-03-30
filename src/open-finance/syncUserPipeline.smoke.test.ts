@@ -4,7 +4,7 @@ import { SyncTrigger, SyncJobStatus } from "@prisma/client";
 jest.mock("@/lib/prisma", () => {
   const syncJob = { update: jest.fn(), findUnique: jest.fn() };
   const user = { findUnique: jest.fn() };
-  const account = { findMany: jest.fn() };
+  const userAccountAccess = { findMany: jest.fn() };
   const creditCard = { findMany: jest.fn() };
   const resource = { findMany: jest.fn() };
   const unifiedTransactions = { count: jest.fn() };
@@ -12,7 +12,7 @@ jest.mock("@/lib/prisma", () => {
     prisma: {
       syncJob,
       user,
-      account,
+      userAccountAccess,
       creditCard,
       resource,
       unifiedTransactions,
@@ -90,7 +90,7 @@ describe("syncUserPipeline (smoke)", () => {
       id: "user-1",
       cpf: "123.456.789-00",
     });
-    prisma.account.findMany.mockResolvedValue([]);
+    prisma.userAccountAccess.findMany.mockResolvedValue([]);
     prisma.creditCard.findMany.mockResolvedValue([]);
     prisma.resource.findMany.mockResolvedValue([]);
     prisma.unifiedTransactions.count.mockResolvedValue(0);

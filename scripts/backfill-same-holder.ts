@@ -53,10 +53,19 @@ async function backfillSameHolder() {
         transactionId: { in: transactionIds },
       },
       include: {
-        user: {
-          select: {
-            cpf: true,
-            name: true,
+        account: {
+          include: {
+            userAccesses: {
+              take: 1,
+              include: {
+                user: {
+                  select: {
+                    cpf: true,
+                    name: true,
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -101,11 +110,12 @@ async function backfillSameHolder() {
         }
 
         // Recalcular sameHolder usando a nova lógica
+        const linkedUser = originalTx.account.userAccesses[0]?.user;
         const newSameHolder = isSameHolder(
-          originalTx.user?.cpf,
+          linkedUser?.cpf,
           originalTx.partieCnpjCpf,
           originalTx.partiePersonType,
-          originalTx.user?.name,
+          linkedUser?.name,
           originalTx.transactionName
         );
 

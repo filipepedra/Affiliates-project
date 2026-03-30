@@ -42,6 +42,7 @@ import {
   buildCreditCardDetailsSyncData,
   syncPaymentMethodsForCard,
 } from "@/open-finance/resource-sync-helpers";
+import { upsertUserAccountAccessByRecency } from "@/lib/user-account-access";
 
 export type SyncedAccount = {
   accountId: string;
@@ -64,6 +65,7 @@ type ConsentWithPermissions = {
   consentId: string;
   permissions: string[];
   status?: ConsentStatus | null;
+  statusUpdatedAt?: Date | null;
 };
 
 const ACCOUNT_PERMISSIONS_REQUIRED = [
@@ -136,18 +138,15 @@ function isStaleByUtcDay(
 }
 
 type ExistingResourceDetails = {
-  consentId: string;
   detailsSyncedAt: Date | null;
 };
 
 function shouldRefreshResourceDetails(
   existing: ExistingResourceDetails | undefined,
-  consentId: string,
   freshnessDays: number,
   nowUtcDay: Date
 ) {
   if (!existing) return true;
-  if (existing.consentId !== consentId) return true;
   return isStaleByUtcDay(existing.detailsSyncedAt, freshnessDays, nowUtcDay);
 }
 
@@ -634,23 +633,24 @@ export async function syncAccountDetailsForUser(
   const now = new Date();
   const nowUtcDay = startOfUtcDay(now);
   const existingAccounts = await prisma.account.findMany({
-    where: { userId },
     select: {
       accountId: true,
-      consentId: true,
       detailsSyncedAt: true,
       lastTransactionUpdate: true,
       lastTransactionSync: true,
-      userId: true,
     },
   });
   const existingAccountById = new Map(
     existingAccounts.map(account => [account.accountId, account] as const)
   );
 
-  const accountConsents = approvedConsents.filter(consent =>
-    hasRequiredPermissions(consent, ACCOUNT_PERMISSIONS_REQUIRED)
-  );
+  const accountConsents = approvedConsents
+    .filter(consent => hasRequiredPermissions(consent, ACCOUNT_PERMISSIONS_REQUIRED))
+    .sort((a, b) => {
+      const aUpdatedAt = (a.statusUpdatedAt as Date | null | undefined)?.getTime() ?? 0;
+      const bUpdatedAt = (b.statusUpdatedAt as Date | null | undefined)?.getTime() ?? 0;
+      return aUpdatedAt - bUpdatedAt;
+    });
 
   for (const consent of accountConsents) {
     const consentResources =
@@ -676,61 +676,65 @@ export async function syncAccountDetailsForUser(
           const existingAccount = existingAccountById.get(resource.resourceId);
           const shouldRefreshDetails = shouldRefreshResourceDetails(
             existingAccount,
-            consent.consentId,
             DETAILS_FRESHNESS_DAYS,
             nowUtcDay
           );
 
-          if (!shouldRefreshDetails) {
-            return {
-              ok: true as const,
-              account: existingAccount,
-              skippedFresh: true as const,
-            };
-          }
+          let accountRecord = existingAccount;
 
           try {
-            const accountDetails = await accountsApi.getAccountById(
-              consent.consentId,
-              resource.resourceId
-            );
-            assertCompleteAccountDetails(accountDetails, resource.resourceId);
-            const accountData = buildAccountDetailsSyncData(accountDetails);
+            if (shouldRefreshDetails) {
+              const accountDetails = await accountsApi.getAccountById(
+                consent.consentId,
+                resource.resourceId
+              );
+              assertCompleteAccountDetails(accountDetails, resource.resourceId);
+              const accountData = buildAccountDetailsSyncData(accountDetails);
 
-            const account = await prisma.account.upsert({
-              where: {
-                userId_accountId: {
-                  userId,
+              accountRecord = await prisma.account.upsert({
+                where: { accountId: resource.resourceId },
+                create: {
                   accountId: resource.resourceId,
+                  brandName: null,
+                  companyCnpj: null,
+                  ...accountData,
+                  availableAmount: 0,
+                  availableAmountCurrency: "BRL",
+                  blockedAmount: 0,
+                  blockedAmountCurrency: "BRL",
+                  automaticallyInvestedAmount: 0,
+                  automaticallyInvestedAmountCurrency: "BRL",
+                  balanceUpdateDateTime: null,
+                  detailsSyncedAt: now,
                 },
-              },
-              create: {
-                accountId: resource.resourceId,
-                consentId: consent.consentId,
-                userId,
-                brandName: null,
-                companyCnpj: null,
-                ...accountData,
-                availableAmount: 0,
-                availableAmountCurrency: "BRL",
-                blockedAmount: 0,
-                blockedAmountCurrency: "BRL",
-                automaticallyInvestedAmount: 0,
-                automaticallyInvestedAmountCurrency: "BRL",
-                balanceUpdateDateTime: null,
-                detailsSyncedAt: now,
-              },
-              update: {
-                consentId: consent.consentId,
-                ...accountData,
-                detailsSyncedAt: now,
-              },
+                update: {
+                  ...accountData,
+                  detailsSyncedAt: now,
+                },
+              });
+            }
+
+            const access = await upsertUserAccountAccessByRecency({
+              userId,
+              accountId: resource.resourceId,
+              consentId: consent.consentId,
+              consentStatusUpdatedAt:
+                (consent.statusUpdatedAt as Date | null | undefined) ?? null,
+              stage: "syncAccountDetailsForUser",
             });
+
+            if (!accountRecord) {
+              throw new Error(
+                `Unable to resolve account ${resource.resourceId} for user access link`
+              );
+            }
+            existingAccountById.set(resource.resourceId, accountRecord);
 
             return {
               ok: true as const,
-              account,
-              skippedFresh: false as const,
+              account: accountRecord,
+              access,
+              skippedFresh: (!shouldRefreshDetails) as boolean,
             };
           } catch (error) {
             captureSyncStepError(error, "syncAccountDetailsForUser.resource", {
@@ -765,17 +769,22 @@ export async function syncAccountDetailsForUser(
         }
 
         const account = result.account;
+        const access = result.access;
         if (!account) {
+          totalFailed++;
+          continue;
+        }
+        if (!access) {
           totalFailed++;
           continue;
         }
 
         allAccounts.push({
           accountId: account.accountId,
-          consentId: account.consentId,
+          consentId: access.consentId,
           lastTransactionUpdate: account.lastTransactionUpdate,
           lastTransactionSync: account.lastTransactionSync,
-          userId: account.userId,
+          userId,
         });
       }
     }
@@ -924,7 +933,6 @@ export async function syncAccountTransactions(
             partieBranchCode: apiTransaction.partieBranchCode || null,
             partieNumber: apiTransaction.partieNumber || null,
             partieCheckDigit: apiTransaction.partieCheckDigit || null,
-            userId: account.userId,
           };
 
           await prisma.transaction.upsert({
@@ -1109,12 +1117,12 @@ export async function syncCreditCardDetailsForUser(
           const existingCreditCard = existingCreditCardById.get(
             resource.resourceId
           );
-          const shouldRefreshDetails = shouldRefreshResourceDetails(
-            existingCreditCard,
-            consent.consentId,
-            DETAILS_FRESHNESS_DAYS,
-            nowUtcDay
-          );
+          const shouldRefreshDetails =
+            shouldRefreshResourceDetails(
+              existingCreditCard,
+              DETAILS_FRESHNESS_DAYS,
+              nowUtcDay
+            ) || existingCreditCard?.consentId !== consent.consentId;
 
           if (!shouldRefreshDetails) {
             return {

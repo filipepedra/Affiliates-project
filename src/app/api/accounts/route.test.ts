@@ -1,4 +1,4 @@
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -19,9 +19,19 @@ jest.mock("@/lib/prisma", () => ({
     account: {
       upsert: jest.fn(),
     },
+    userAccountAccess: {
+      findMany: jest.fn(),
+    },
   },
 }));
 const { prisma } = jest.requireMock("@/lib/prisma");
+
+jest.mock("@/lib/user-account-access", () => ({
+  upsertUserAccountAccessByRecency: jest.fn(),
+}));
+const { upsertUserAccountAccessByRecency } = jest.requireMock(
+  "@/lib/user-account-access"
+);
 
 jest.mock("@/open-finance/api", () => ({
   accountsApi: {
@@ -76,8 +86,10 @@ describe("POST /api/accounts", () => {
     });
     prisma.account.upsert.mockResolvedValue({
       accountId: "acc-1",
-      consentId: "consent-1",
       brandName: null,
+    });
+    upsertUserAccountAccessByRecency.mockResolvedValue({
+      consentId: "consent-1",
       consent: {
         organizationName: "Banco Teste",
         organizationLogo: "logo",
@@ -200,5 +212,134 @@ describe("POST /api/accounts", () => {
     expect(payload.updatedCount).toBe(0);
     expect(payload.failedToUpdateCount).toBe(1);
     expect(prisma.account.upsert).not.toHaveBeenCalled();
+  });
+
+  it("GET returns accounts through user access links and preserves user consent fields", async () => {
+    prisma.userAccountAccess.findMany.mockResolvedValue([
+      {
+        accountId: "acc-1",
+        consentId: "consent-user-1",
+        account: {
+          id: "db-1",
+          accountId: "acc-1",
+          brandName: null,
+          type: "CONTA",
+          compeCode: "001",
+          availableAmount: 100,
+          blockedAmount: 0,
+          automaticallyInvestedAmount: 0,
+          availableAmountCurrency: "BRL",
+          balanceUpdateDateTime: null,
+          branchCode: "0001",
+          number: "123",
+          checkDigit: "0",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+        },
+        consent: {
+          organizationName: "Banco do Usuario",
+          organizationLogo: "logo",
+        },
+      },
+    ]);
+
+    const response = await GET();
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(prisma.userAccountAccess.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: "user-1",
+          consent: { status: "AUTHORISED" },
+        }),
+      })
+    );
+    expect(payload[0]).toEqual(
+      expect.objectContaining({
+        accountId: "acc-1",
+        consentId: "consent-user-1",
+        consent: {
+          organizationName: "Banco do Usuario",
+          organizationLogo: "logo",
+        },
+      })
+    );
+  });
+
+  it("GET returns same global account for two users with caller-specific consent metadata", async () => {
+    auth
+      .mockResolvedValueOnce({ userId: "clerk-1" })
+      .mockResolvedValueOnce({ userId: "clerk-2" });
+    prisma.user.findUnique
+      .mockResolvedValueOnce({ id: "user-1", name: "User 1" })
+      .mockResolvedValueOnce({ id: "user-2", name: "User 2" });
+    prisma.userAccountAccess.findMany
+      .mockResolvedValueOnce([
+        {
+          accountId: "acc-shared",
+          consentId: "consent-user-1",
+          account: {
+            id: "db-1",
+            accountId: "acc-shared",
+            brandName: null,
+            type: "CONTA",
+            compeCode: "001",
+            availableAmount: 100,
+            blockedAmount: 0,
+            automaticallyInvestedAmount: 0,
+            availableAmountCurrency: "BRL",
+            balanceUpdateDateTime: null,
+            branchCode: "0001",
+            number: "123",
+            checkDigit: "0",
+            lastTransactionUpdate: null,
+            lastTransactionSync: null,
+          },
+          consent: {
+            organizationName: "Banco A",
+            organizationLogo: "logo-a",
+          },
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          accountId: "acc-shared",
+          consentId: "consent-user-2",
+          account: {
+            id: "db-1",
+            accountId: "acc-shared",
+            brandName: null,
+            type: "CONTA",
+            compeCode: "001",
+            availableAmount: 100,
+            blockedAmount: 0,
+            automaticallyInvestedAmount: 0,
+            availableAmountCurrency: "BRL",
+            balanceUpdateDateTime: null,
+            branchCode: "0001",
+            number: "123",
+            checkDigit: "0",
+            lastTransactionUpdate: null,
+            lastTransactionSync: null,
+          },
+          consent: {
+            organizationName: "Banco B",
+            organizationLogo: "logo-b",
+          },
+        },
+      ]);
+
+    const responseA = await GET();
+    const payloadA = await responseA.json();
+    const responseB = await GET();
+    const payloadB = await responseB.json();
+
+    expect(responseA.status).toBe(200);
+    expect(responseB.status).toBe(200);
+    expect(payloadA[0].accountId).toBe("acc-shared");
+    expect(payloadB[0].accountId).toBe("acc-shared");
+    expect(payloadA[0].consentId).toBe("consent-user-1");
+    expect(payloadB[0].consentId).toBe("consent-user-2");
   });
 });

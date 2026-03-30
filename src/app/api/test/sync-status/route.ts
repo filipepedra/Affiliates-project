@@ -34,7 +34,11 @@ export async function GET() {
             status: ConsentStatus.AUTHORISED,
           },
           include: {
-            accounts: true,
+            userAccountAccesses: {
+              include: {
+                account: true,
+              },
+            },
             creditCards: true,
           },
         },
@@ -44,13 +48,13 @@ export async function GET() {
     // Collect all accounts
     const allAccounts = usersWithActiveConsents.flatMap(user =>
       user.consents.flatMap(consent =>
-        consent.accounts.map(account => ({
-          accountId: account.accountId,
+        consent.userAccountAccesses.map(access => ({
+          accountId: access.account.accountId,
           userId: user.id,
           userClerkId: user.clerkId,
           consentId: consent.consentId,
-          lastTransactionUpdate: account.lastTransactionUpdate,
-          lastTransactionSync: account.lastTransactionSync,
+          lastTransactionUpdate: access.account.lastTransactionUpdate,
+          lastTransactionSync: access.account.lastTransactionSync,
         }))
       )
     );

@@ -68,9 +68,13 @@ export async function GET(request: NextRequest) {
             name: true,
           },
         },
-        accounts: {
+        userAccountAccesses: {
           select: {
-            type: true,
+            account: {
+              select: {
+                type: true,
+              },
+            },
           },
         },
       },
@@ -142,8 +146,8 @@ export async function GET(request: NextRequest) {
       );
 
       const group = user.consentGroups.get(institutionName);
-      const accountTypes = consent.accounts
-        .map(account => account.type)
+      const accountTypes = consent.userAccountAccesses
+        .map(access => access.account.type)
         .filter((type): type is string => Boolean(type));
 
       if (group) {

@@ -7,6 +7,7 @@ import { serializeAccount } from "@/lib/serializers/account";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import { getAvailableResourceIdsForConsent } from "@/open-finance/resources-inventory";
 import { ConsentStatus, ResourceType } from "@prisma/client";
+import { upsertUserAccountAccessByRecency } from "@/lib/user-account-access";
 import {
   assertCompleteAccountDetails,
   buildAccountDetailsSyncData,
@@ -77,12 +78,19 @@ export async function POST(request: Request) {
     return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
+  let consentRecord;
   try {
-    const consent = await prisma.consent.findUnique({
+    consentRecord = await prisma.consent.findUnique({
       where: { consentId, userId: dbUser.id },
+      select: {
+        consentId: true,
+        statusUpdateDateTime: true,
+        organizationName: true,
+        organizationLogo: true,
+      },
     });
 
-    if (!consent) {
+    if (!consentRecord) {
       console.log("❌ Consent not found for authenticated user");
       return new NextResponse("Consentimento não encontrado", { status: 404 });
     }
@@ -173,19 +181,11 @@ export async function POST(request: Request) {
           };
 
           const result = await prisma.account.upsert({
-            where: {
-              userId_accountId: {
-                userId: dbUser.id,
-                accountId,
-              },
-            },
+            where: { accountId },
             create: {
-              userId: dbUser.id,
-              consentId,
               ...data,
             },
             update: {
-              consentId,
               type: data.type,
               compeCode: data.compeCode,
               number: data.number,
@@ -203,17 +203,25 @@ export async function POST(request: Request) {
               balanceUpdateDateTime: data.balanceUpdateDateTime,
               detailsSyncedAt: data.detailsSyncedAt,
             },
-            include: {
-              consent: {
-                select: {
-                  organizationLogo: true,
-                  organizationName: true,
-                },
-              },
+          });
+
+          const accountAccess = await upsertUserAccountAccessByRecency({
+            userId: dbUser.id,
+            accountId,
+            consentId,
+            consentStatusUpdatedAt: consentRecord.statusUpdateDateTime,
+            stage: "POST /api/accounts",
+          });
+
+          console.log(`✅ Successfully upserted account: ${accountId}`);
+          return serializeAccount({
+            ...result,
+            consentId: accountAccess.consentId,
+            consent: {
+              organizationName: accountAccess.consent.organizationName,
+              organizationLogo: accountAccess.consent.organizationLogo,
             },
           });
-          console.log(`✅ Successfully upserted account: ${accountId}`);
-          return serializeAccount(result);
         } catch (error) {
           console.error(`❌ Error processing account ${accountId}:`, error);
           return null;
@@ -279,21 +287,13 @@ export async function GET() {
   // Fetch accounts from database
   let accounts;
   try {
-    accounts = await prisma.account.findMany({
+    const accountAccesses = await prisma.userAccountAccess.findMany({
       where: {
         userId: dbUser.id,
         consent: { status: ConsentStatus.AUTHORISED },
       },
-      orderBy: { availableAmount: "desc" },
       include: {
-        // TODO: think about this (adding all transactions may impact performance)
-        // transactions: {
-        //   orderBy: {
-        //     createdAt: "desc",
-        //   },
-        //   // Including all transactions - note this may impact performance
-        //   // for accounts with many transactions
-        // },
+        account: true,
         consent: {
           select: {
             organizationLogo: true,
@@ -301,7 +301,21 @@ export async function GET() {
           },
         },
       },
+      orderBy: {
+        account: {
+          availableAmount: "desc",
+        },
+      },
     });
+
+    accounts = accountAccesses.map(access => ({
+      ...access.account,
+      consentId: access.consentId,
+      consent: {
+        organizationName: access.consent.organizationName,
+        organizationLogo: access.consent.organizationLogo,
+      },
+    }));
   } catch (error) {
     console.error("Error fetching accounts from database:", error);
     return new NextResponse("Erro no banco de dados", { status: 500 });

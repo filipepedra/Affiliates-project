@@ -216,22 +216,28 @@ export async function syncUserPipeline({
 
   let accountsForWork: SyncedAccount[] = [];
   try {
-    const dbAccounts = await prisma.account.findMany({
-      where: { userId },
+    const dbAccountAccesses = await prisma.userAccountAccess.findMany({
+      where: {
+        userId,
+        consent: { status: ConsentStatus.AUTHORISED },
+      },
       select: {
         accountId: true,
         consentId: true,
-        lastTransactionUpdate: true,
-        lastTransactionSync: true,
-        userId: true,
+        account: {
+          select: {
+            lastTransactionUpdate: true,
+            lastTransactionSync: true,
+          },
+        },
       },
     });
-    accountsForWork = dbAccounts.map(account => ({
-      accountId: account.accountId,
-      consentId: account.consentId,
-      lastTransactionUpdate: account.lastTransactionUpdate,
-      lastTransactionSync: account.lastTransactionSync,
-      userId: account.userId,
+    accountsForWork = dbAccountAccesses.map(accountAccess => ({
+      accountId: accountAccess.accountId,
+      consentId: accountAccess.consentId,
+      lastTransactionUpdate: accountAccess.account.lastTransactionUpdate,
+      lastTransactionSync: accountAccess.account.lastTransactionSync,
+      userId,
     }));
   } catch {
     // If DB access fails, keep an empty baseline so API results can still proceed.

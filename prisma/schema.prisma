@@ -28,17 +28,11 @@ model Account {
   automaticallyInvestedAmount         Float         @default(0)
   automaticallyInvestedAmountCurrency String        @default("BRL")
   balanceUpdateDateTime               DateTime?
-  userId                              String
-  consentId                           String
   detailsSyncedAt                     DateTime?
   lastTransactionUpdate               DateTime?
   lastTransactionSync                 DateTime?
-  consent                             Consent       @relation(fields: [consentId], references: [consentId])
-  user                                User          @relation(fields: [userId], references: [id])
   transactions                        Transaction[]
-
-  @@unique([userId, accountId])
-  @@index([userId])
+  userAccesses                        UserAccountAccess[]
 }
 
 model Consent {
@@ -62,7 +56,7 @@ model Consent {
   consentTerm          Int?
   consentTermUnit      String?
   expirationDateTime   DateTime?
-  accounts             Account[]
+  userAccountAccesses  UserAccountAccess[]
   user                 User           @relation(fields: [userId], references: [id])
   creditCards          CreditCard[]
   resources            Resource[]
@@ -237,11 +231,7 @@ model Transaction {
   partieNumber                   String?
   partieCheckDigit               String?
   accountId                      String
-  userId                         String?
   account                        Account                    @relation(fields: [accountId], references: [accountId])
-  user                           User?                      @relation(fields: [userId], references: [id])
-
-  @@index([userId, transactionDateTime])
 }
 
 model TransactionCategory {
@@ -309,6 +299,7 @@ model UnifiedTransactions {
   @@index([userId, creditDebitType, transactionDate])
   @@index([userId, transactionDateTime])
   @@index([userId, creditDebitType, isInstallment, isBillPayment, isInvestment, transactionDateTime(sort: Desc)])
+  @@unique([userId, sourceType, transactionId])
 }
 
 model SplitGroup {
@@ -523,11 +514,10 @@ model User {
   whatsappOptInAt              DateTime?
   accessLevel                  AccessLevel                   @default(USER)
   monthStartDay                Int                           @default(1)
-  accounts                     Account[]
+  userAccountAccesses          UserAccountAccess[]
   consents                     Consent[]
   creditCards                  CreditCard[]
   creditCardTransactions       CreditCardTransaction[]
-  transactions                 Transaction[]
   syncJobs                     SyncJob[]
   notificationRuns             NotificationRun[]
   notificationDeliveries       NotificationDelivery[]
@@ -542,6 +532,23 @@ model User {
   settlementsAsRecipient       SplitSettlement[]             @relation("SplitSettlementRecipient")
 
   @@index([whatsappOptIn])
+}
+
+model UserAccountAccess {
+  id        String   @id @default(cuid())
+  userId    String
+  accountId String
+  consentId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account   Account  @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
+  consent   Consent  @relation(fields: [consentId], references: [consentId], onDelete: Cascade)
+
+  @@unique([userId, accountId])
+  @@index([accountId])
+  @@index([consentId])
+  @@index([userId])
 }
 
 model SplitSettlement {

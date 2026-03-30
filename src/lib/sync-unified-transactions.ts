@@ -26,17 +26,21 @@ export async function syncUnifiedTransactions() {
       include: {
         account: {
           include: {
-            consent: {
-              select: {
-                organizationName: true,
+            userAccesses: {
+              include: {
+                user: {
+                  select: {
+                    cpf: true,
+                    name: true,
+                  },
+                },
+                consent: {
+                  select: {
+                    organizationName: true,
+                  },
+                },
               },
             },
-          },
-        },
-        user: {
-          select: {
-            cpf: true,
-            name: true,
           },
         },
       },
@@ -73,9 +77,18 @@ export async function syncUnifiedTransactions() {
     // 3. Transformar dados
     console.log("🔄 Transformando dados...");
     const unifiedTransactions = [
-      ...accountTransactions
-        .filter(tx => tx.userId)
-        .map(transformAccountTransaction),
+      ...accountTransactions.flatMap(tx =>
+        tx.account.userAccesses.map(accountAccess =>
+          transformAccountTransaction({
+            ...tx,
+            userId: accountAccess.userId,
+            user: accountAccess.user,
+            account: {
+              organizationName: accountAccess.consent.organizationName ?? null,
+            },
+          })
+        )
+      ),
       ...creditCardTransactions
         .filter(tx => tx.userId)
         .map(transformCreditCardTransaction),

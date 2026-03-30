@@ -97,6 +97,13 @@ Important:
 - `syncUserPipeline` runs **once per job** and, inside each stage, the corresponding function loops over accounts/cards from **all active consents**.
 - In other words, **each stage is global to the user**, and inside the stage it iterates over consents/accounts/cards as applicable.
 
+## Account ownership model (global account + user access link)
+
+- `Account` is now a global Open Finance resource keyed by `accountId` (single row per Open Finance account).
+- User-level ownership moved to `UserAccountAccess` (`userId`, `accountId`, `consentId`), with one primary link per `(userId, accountId)`.
+- `Transaction` is also global by `transactionId`; downstream user visibility is projected in `UnifiedTransactions`.
+- When the same account appears through multiple authorized consents for the same user, the primary link in `UserAccountAccess` is replaced only when the incoming consent is newer (`Consent.statusUpdateDateTime`).
+
 ## Inngest event and orchestration
 
 - The Inngest function `open-finance-sync-user` consumes the `open-finance/sync.requested` event.
@@ -159,14 +166,15 @@ At the end, it marks the SyncJob as `SUCCESS`.
 - Details refresh policy is global (for `CLIENT`, `CRON`, and `SCRIPT`):
   1. refresh when local account does not exist;
   2. refresh when `detailsSyncedAt` is null or stale by 7 or more UTC days;
-  3. refresh when the resource `consentId` changed for the same account;
-  4. otherwise skip `/accounts/{id}` and keep persisted details in the workset.
+  3. otherwise skip `/accounts/{id}` and keep persisted details in the workset.
+- Even when details are skipped as fresh, stage `accounts-details` still upserts `UserAccountAccess` for the acting user/account pair and applies primary-consent replacement when a newer authorized consent is observed.
 - Hydrate each account via `/accounts/{id}` only when refresh is required; balances still sync via `/accounts/{id}/balances`.
-- Accounts are created from per-ID responses.
+- Accounts are upserted globally from per-ID responses (`where: { accountId }`), while per-user access is tracked separately.
 
 ### Stage 5: account-transactions (incremental vs full)
 
 - Stage 5 only processes accounts marked as `Resource.status=AVAILABLE` in the Stage 2 resources snapshot.
+- Open Finance token resolution for account balance/transaction calls uses `UserAccountAccess.consentId` from the acting user workset, not an ownership field on `Account`.
 
 Fresh/stale definition:
 
