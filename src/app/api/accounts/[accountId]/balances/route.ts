@@ -91,36 +91,14 @@ export async function POST(
 
   // Serialize and return account
   try {
-    const refreshedAccess = await prisma.userAccountAccess.findUnique({
-      where: {
-        userId_accountId: {
-          userId: dbUser.id,
-          accountId,
-        },
-      },
-      include: {
-        consent: {
-          select: {
-            organizationName: true,
-            organizationLogo: true,
-            status: true,
-          },
-        },
-      },
-    });
-
-    if (!refreshedAccess || refreshedAccess.consent.status !== "AUTHORISED") {
-      return new NextResponse("Conta não encontrada", { status: 404 });
-    }
-
     return NextResponse.json({
       message: "Saldo atualizado com sucesso",
       account: serializeAccount({
         ...updatedAccount,
-        consentId: refreshedAccess.consentId,
+        consentId: accountAccess.consentId,
         consent: {
-          organizationName: refreshedAccess.consent.organizationName,
-          organizationLogo: refreshedAccess.consent.organizationLogo,
+          organizationName: accountAccess.consent.organizationName,
+          organizationLogo: accountAccess.consent.organizationLogo,
         },
       }),
     });

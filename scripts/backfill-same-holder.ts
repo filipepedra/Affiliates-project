@@ -32,6 +32,7 @@ async function backfillSameHolder() {
       },
       select: {
         id: true,
+        userId: true,
         transactionId: true,
         sameHolder: true,
         category: true,
@@ -47,6 +48,7 @@ async function backfillSameHolder() {
 
     // Bulk fetch: Buscar todas as transações originais de uma vez
     console.log("📥 Fetching original transactions in batches...");
+    const userIds = Array.from(new Set(unifiedTransactions.map(tx => tx.userId)));
     const transactionIds = unifiedTransactions.map(tx => tx.transactionId);
     const originalTransactions = await prisma.transaction.findMany({
       where: {
@@ -56,7 +58,12 @@ async function backfillSameHolder() {
         account: {
           include: {
             userAccesses: {
-              take: 1,
+              where: {
+                userId: { in: userIds },
+              },
+              orderBy: {
+                createdAt: "asc",
+              },
               include: {
                 user: {
                   select: {
@@ -110,7 +117,17 @@ async function backfillSameHolder() {
         }
 
         // Recalcular sameHolder usando a nova lógica
-        const linkedUser = originalTx.account.userAccesses[0]?.user;
+        const linkedAccess = originalTx.account.userAccesses.find(
+          access => access.userId === unifiedTx.userId
+        );
+        const linkedUser = linkedAccess?.user;
+        if (!linkedUser) {
+          console.warn(
+            `⚠️  No UserAccountAccess found for unified userId=${unifiedTx.userId} tx=${unifiedTx.transactionId}`
+          );
+          skipped++;
+          continue;
+        }
         const newSameHolder = isSameHolder(
           linkedUser?.cpf,
           originalTx.partieCnpjCpf,

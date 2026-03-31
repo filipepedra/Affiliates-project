@@ -255,19 +255,8 @@ async function deleteAllUserData(
 
     // 2.3 Deletar transações de conta
     console.log("  🏦 Deleting account transactions...");
-    const deletedAccountTransactions = await prisma.transaction.deleteMany({
-      where: {
-        account: {
-          userAccesses: {
-            some: {
-              userId: user.id,
-            },
-          },
-        },
-      },
-    });
     console.log(
-      `    ✅ ${deletedAccountTransactions.count} account transactions deleted`
+      "    ⏭️  Skipped: account transactions are global/shared; they are deleted only for orphan accounts later"
     );
 
     // 2.4 Deletar faturas e dados relacionados de cartão

@@ -633,6 +633,10 @@ export async function syncAccountDetailsForUser(
   const now = new Date();
   const nowUtcDay = startOfUtcDay(now);
   const existingAccounts = await prisma.account.findMany({
+    where: {
+      // Avoid scanning the entire global accounts table on every user sync.
+      userAccesses: { some: { userId } },
+    },
     select: {
       accountId: true,
       detailsSyncedAt: true,
@@ -718,6 +722,7 @@ export async function syncAccountDetailsForUser(
               userId,
               accountId: resource.resourceId,
               consentId: consent.consentId,
+              consentStatus: consent.status,
               consentStatusUpdatedAt:
                 (consent.statusUpdatedAt as Date | null | undefined) ?? null,
               stage: "syncAccountDetailsForUser",

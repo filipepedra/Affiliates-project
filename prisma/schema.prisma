@@ -549,6 +549,7 @@ model UserAccountAccess {
   @@index([accountId])
   @@index([consentId])
   @@index([userId])
+  @@index([userId, consentId])
 }
 
 model SplitSettlement {

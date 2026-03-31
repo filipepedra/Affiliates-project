@@ -25,7 +25,7 @@ type AccountAccessWithRelations = {
   consent: {
     consentId: string;
     status: ConsentStatus | null;
-    statusUpdateDateTime: Date;
+    statusUpdateDateTime: Date | null;
     organizationName: string | null;
     organizationLogo: string | null;
   };
@@ -76,6 +76,7 @@ type UpsertUserAccountAccessInput = {
   userId: string;
   accountId: string;
   consentId: string;
+  consentStatus?: ConsentStatus | null;
   consentStatusUpdatedAt?: Date | null;
   stage: string;
 };
@@ -84,6 +85,7 @@ export async function upsertUserAccountAccessByRecency({
   userId,
   accountId,
   consentId,
+  consentStatus,
   consentStatusUpdatedAt,
   stage,
 }: UpsertUserAccountAccessInput) {
@@ -98,6 +100,7 @@ export async function upsertUserAccountAccessByRecency({
       consent: {
         select: {
           consentId: true,
+          status: true,
           statusUpdateDateTime: true,
           organizationName: true,
           organizationLogo: true,
@@ -113,6 +116,7 @@ export async function upsertUserAccountAccessByRecency({
         consent: {
           select: {
             consentId: true,
+            status: true,
             statusUpdateDateTime: true,
             organizationName: true,
             organizationLogo: true,
@@ -134,12 +138,27 @@ export async function upsertUserAccountAccessByRecency({
     return existing;
   }
 
-  const incomingUpdatedAt = consentStatusUpdatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
-  const existingUpdatedAt =
-    existing.consent.statusUpdateDateTime?.getTime() ?? Number.NEGATIVE_INFINITY;
+  const incomingIsAuthorised = consentStatus === ConsentStatus.AUTHORISED;
+  const existingIsAuthorised = existing.consent.status === ConsentStatus.AUTHORISED;
+  const shouldPreferIncomingByStatus = !existingIsAuthorised && incomingIsAuthorised;
 
-  if (incomingUpdatedAt < existingUpdatedAt) {
+  // Prefer AUTHORISED consents over non-authorised ones, even if they're older.
+  // This prevents the access link from getting stuck on a rejected/revoked consent and
+  // breaking account visibility + downstream token usage.
+  if (existingIsAuthorised && !incomingIsAuthorised) {
     return existing;
+  }
+
+  if (!shouldPreferIncomingByStatus) {
+    const incomingUpdatedAt =
+      consentStatusUpdatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
+    const existingUpdatedAt =
+      existing.consent.statusUpdateDateTime?.getTime() ?? Number.NEGATIVE_INFINITY;
+
+    // Keep existing on tie so two "equal recency" consents don't cause flip-flopping.
+    if (incomingUpdatedAt <= existingUpdatedAt) {
+      return existing;
+    }
   }
 
   const updated = await prisma.userAccountAccess.update({
@@ -154,6 +173,7 @@ export async function upsertUserAccountAccessByRecency({
       consent: {
         select: {
           consentId: true,
+          status: true,
           statusUpdateDateTime: true,
           organizationName: true,
           organizationLogo: true,
@@ -162,7 +182,7 @@ export async function upsertUserAccountAccessByRecency({
     },
   });
 
-  console.info(`[${stage}] Replaced account access consent with newer authorised consent`, {
+  console.info(`[${stage}] Replaced account access consent`, {
     userId,
     accountId,
     previousConsentId: existing.consentId,

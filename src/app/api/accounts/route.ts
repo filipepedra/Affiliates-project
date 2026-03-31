@@ -84,6 +84,7 @@ export async function POST(request: Request) {
       where: { consentId, userId: dbUser.id },
       select: {
         consentId: true,
+        status: true,
         statusUpdateDateTime: true,
         organizationName: true,
         organizationLogo: true,
@@ -209,6 +210,7 @@ export async function POST(request: Request) {
             userId: dbUser.id,
             accountId,
             consentId,
+            consentStatus: consentRecord.status,
             consentStatusUpdatedAt: consentRecord.statusUpdateDateTime,
             stage: "POST /api/accounts",
           });
