@@ -279,6 +279,68 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     }
   });
 
+  it("fetches additional batches when internal-transfer filtering underfills the response limit", async () => {
+    const makeTx = (id: string, cpf: string) => ({
+      id,
+      userId: "user-1",
+      transactionName: `tx-${id}`,
+      amount: 10,
+      brazilianAmount: 10,
+      transactionDate: new Date("2025-12-10T00:00:00.000Z"),
+      transactionDateTime: new Date("2025-12-10T12:00:00.000Z"),
+      category: "Outros",
+      creditDebitType: "DEBITO",
+      transactionType: "PIX",
+      sourceType: "account",
+      paymentType: "PIX",
+      currency: "BRL",
+      accountId: null,
+      partieCnpjCpf: cpf,
+    });
+    const internalBatch = Array.from({ length: 500 }, (_, index) =>
+      makeTx(`tx-internal-${index}`, "12345678901")
+    );
+    const externalBatch = Array.from({ length: 10 }, (_, index) =>
+      makeTx(`tx-external-${index}`, "10987654321")
+    );
+
+    mockPrisma.unifiedTransactions.findMany
+      .mockResolvedValueOnce(internalBatch)
+      .mockResolvedValueOnce(externalBatch);
+    (
+      internalGroupTransfer.buildActiveGroupMembersByCpf as jest.Mock
+    ).mockResolvedValue(new Map([["12345678901", [{ userId: "member-1" }]]]));
+    (
+      internalGroupTransfer.findInternalGroupTransferMatches as jest.Mock
+    ).mockImplementation(({ transactions }: { transactions: Array<{ id: string }> }) => {
+      const internalIds = transactions
+        .filter(transaction => transaction.id.startsWith("tx-internal-"))
+        .map(transaction => [transaction.id, { userId: "member-1" }] as const);
+      return new Map(internalIds);
+    });
+
+    const result = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "DEBITO",
+      eligibleOnly: true,
+      groupId: "group-1",
+      excludeInternalGroupTransfers: true,
+      limit: 2,
+    });
+
+    expect(mockPrisma.unifiedTransactions.findMany).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.unifiedTransactions.findMany.mock.calls[1][0]).toMatchObject({
+      skip: 500,
+    });
+    if (result.view === "transactions") {
+      expect(result.data.transactions).toHaveLength(2);
+      expect(result.data.transactions[0].id).toBe("tx-external-0");
+      expect(result.data.transactions[1].id).toBe("tx-external-1");
+      expect(result.data.totalTransactions).toBe(2);
+    }
+  });
+
   it("expands canonical category filters to include legacy aliases and nulls", async () => {
     mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
 

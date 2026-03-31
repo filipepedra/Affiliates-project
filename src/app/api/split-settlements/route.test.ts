@@ -1478,7 +1478,7 @@ describeIfDb("split settlements route", () => {
       if (!response) throw new Error("No response from POST");
       const payload = await response.json();
 
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(422);
       expect(payload.success).toBe(false);
       expect(payload.code).toBe("INVALID_SETTLEMENT");
     } finally {

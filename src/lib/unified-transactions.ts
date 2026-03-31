@@ -352,6 +352,9 @@ interface FetchUnifiedTransactionsParams {
   excludeInternalGroupTransfers?: boolean;
 }
 
+const UNIFIED_TRANSACTIONS_BATCH_SIZE = 500;
+const UNIFIED_TRANSACTIONS_FILTER_SCAN_MULTIPLIER = 5;
+
 export async function fetchUnifiedTransactions({
   userId,
   creditDebitType,
@@ -459,47 +462,102 @@ export async function fetchUnifiedTransactions({
     }
 
     const safeLimit = Math.min(Math.max(limit, 1), 500);
-    const transactions = await prisma.unifiedTransactions.findMany({
-      where: baseWhere,
-      orderBy: { transactionDate: "desc" },
-      take: safeLimit,
-      select: {
-        id: true,
-        userId: true,
-        transactionName: true,
-        amount: true,
-        brazilianAmount: true,
-        transactionDate: true,
-        transactionDateTime: true,
-        category: true,
-        creditDebitType: true,
-        transactionType: true,
-        sourceType: true,
-        paymentType: true,
-        currency: true,
-        accountId: true,
-        partieCnpjCpf: true,
-      },
-    });
-
-    let eligibleTransactions = transactions;
-    if (
+    const shouldFilterInternalTransfers =
       eligibleOnly &&
       groupId &&
       excludeInternalGroupTransfers &&
-      creditDebitType === "DEBITO"
+      creditDebitType === "DEBITO";
+    const transactionSelect = {
+      id: true,
+      userId: true,
+      transactionName: true,
+      amount: true,
+      brazilianAmount: true,
+      transactionDate: true,
+      transactionDateTime: true,
+      category: true,
+      creditDebitType: true,
+      transactionType: true,
+      sourceType: true,
+      paymentType: true,
+      currency: true,
+      accountId: true,
+      partieCnpjCpf: true,
+    } satisfies Prisma.UnifiedTransactionsSelect;
+
+    if (!shouldFilterInternalTransfers) {
+      const transactions = await prisma.unifiedTransactions.findMany({
+        where: baseWhere,
+        orderBy: { transactionDate: "desc" },
+        take: safeLimit,
+        select: transactionSelect,
+      });
+
+      return {
+        view: "transactions",
+        data: {
+          transactions: transactions.map(mapUnifiedTransactionToSerialized),
+          totalTransactions: transactions.length,
+        },
+      };
+    }
+
+    const activeMembersByCpf = await buildActiveGroupMembersByCpf(groupId);
+    const preFilterScanLimit = Math.min(
+      5000,
+      Math.max(
+        UNIFIED_TRANSACTIONS_BATCH_SIZE * 2,
+        safeLimit * UNIFIED_TRANSACTIONS_FILTER_SCAN_MULTIPLIER
+      )
+    );
+    type FilteredTransactionRow = Prisma.UnifiedTransactionsGetPayload<{
+      select: typeof transactionSelect;
+    }>;
+    const filteredTransactions: FilteredTransactionRow[] = [];
+    let skip = 0;
+
+    while (
+      filteredTransactions.length < safeLimit &&
+      skip < preFilterScanLimit
     ) {
-      const activeMembersByCpf = await buildActiveGroupMembersByCpf(groupId);
+      const batchTake = Math.min(
+        UNIFIED_TRANSACTIONS_BATCH_SIZE,
+        preFilterScanLimit - skip
+      );
+      if (batchTake <= 0) {
+        break;
+      }
+
+      const batch = await prisma.unifiedTransactions.findMany({
+        where: baseWhere,
+        orderBy: { transactionDate: "desc" },
+        skip,
+        take: batchTake,
+        select: transactionSelect,
+      });
+
+      if (batch.length === 0) {
+        break;
+      }
+
       const internalTransferMatches = findInternalGroupTransferMatches({
-        transactions,
+        transactions: batch,
         currentUserId: userId,
         activeMembersByCpf,
       });
 
-      eligibleTransactions = transactions.filter(
+      const eligibleBatch = batch.filter(
         transaction => !internalTransferMatches.has(transaction.id)
       );
+      filteredTransactions.push(...eligibleBatch);
+      skip += batch.length;
+
+      if (batch.length < batchTake) {
+        break;
+      }
     }
+
+    const eligibleTransactions = filteredTransactions.slice(0, safeLimit);
 
     return {
       view: "transactions",

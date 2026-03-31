@@ -646,7 +646,7 @@ export async function POST(request: NextRequest) {
               recipientUserId,
             }
           );
-          throw new SettlementResponseError(400, {
+          throw new SettlementResponseError(422, {
             success: false,
             error: "Não há saldo pendente nesta janela para esse pagamento",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
