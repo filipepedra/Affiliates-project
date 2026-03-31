@@ -2,7 +2,7 @@
 name: worktree-create
 description: Create a new git worktree from a chosen base branch and prepare its environment. Trigger when the user asks to create a new worktree.
 metadata:
-  short-description: (NAME, [BASE_BRANCH], ISSUE) Create a new worktree, open cmux workspace, and open issue in browser
+  short-description: (NAME, [BASE_BRANCH], ISSUE) Create a new worktree, open cmux workspace, start lazygit in a new tab, and open issue in browser
 ---
 
 # Create Worktree
@@ -21,7 +21,7 @@ worktree-create <NAME> [BASE_BRANCH] <ISSUE>
 
 ## Objective
 
-Create a new worktree from a chosen base branch, prepare the environment (push the branch, npm ci, and copy `.env`), open a dedicated `cmux` workspace already pointed at the new worktree, and open the issue URL in a browser surface in that same workspace.
+Create a new worktree from a chosen base branch, prepare the environment (push the branch, npm ci, and copy `.env`), open a dedicated `cmux` workspace already pointed at the new worktree, open a new terminal tab in that same workspace with `lazygit` running from the worktree directory, and open the issue URL in a browser surface.
 
 ## Instructions
 
@@ -113,6 +113,20 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 - Trigger a flash on the resolved terminal surface so the workspace is easy to find.
 - During validation, avoid changing workspace focus by using explicit `--workspace` / `--surface` targeting. Do not force a final workspace selection.
 - If any `cmux` step fails after the worktree is created, report the failure clearly and include `<WORKTREE_PATH>` so the programmer can open/manage the workspace manually.
+- After the first terminal surface is validated, create a second terminal tab (surface) in the same workspace and open `lazygit` there:
+
+```bash
+  cmux new-surface --type terminal --workspace <workspace-ref>
+```
+
+- Capture the returned terminal surface ref as `<lazygit-surface-ref>`.
+- Start `lazygit` in the new tab:
+
+```bash
+  cmux send --workspace <workspace-ref> --surface <lazygit-surface-ref> "lazygit\n"
+```
+
+- If `lazygit` tab creation or startup fails, report the failure clearly and include `<workspace-ref>`, `<lazygit-surface-ref>` (when available), and `<WORKTREE_PATH>`.
 
 ### 5) Open the issue URL in a browser surface in the new workspace
 
