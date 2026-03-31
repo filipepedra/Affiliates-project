@@ -109,28 +109,30 @@ beforeEach(() => {
   prisma.resource.updateMany.mockResolvedValue({ count: 0 });
   prisma.account.findMany.mockResolvedValue([]);
   prisma.userAccountAccess.findUnique.mockResolvedValue(null);
-  prisma.userAccountAccess.create.mockImplementation(({ data }: { data: unknown }) =>
-    Promise.resolve({
-      ...(data as Record<string, unknown>),
-      consent: {
-        consentId: "consent-1",
-        statusUpdateDateTime: new Date("2025-01-01T00:00:00Z"),
-        organizationName: "Banco",
-        organizationLogo: null,
-      },
-    })
+  prisma.userAccountAccess.create.mockImplementation(
+    ({ data }: { data: unknown }) =>
+      Promise.resolve({
+        ...(data as Record<string, unknown>),
+        consent: {
+          consentId: "consent-1",
+          statusUpdateDateTime: new Date("2025-01-01T00:00:00Z"),
+          organizationName: "Banco",
+          organizationLogo: null,
+        },
+      })
   );
-  prisma.userAccountAccess.update.mockImplementation(({ data }: { data: unknown }) =>
-    Promise.resolve({
-      ...(data as Record<string, unknown>),
-      consentId: (data as { consentId: string }).consentId,
-      consent: {
+  prisma.userAccountAccess.update.mockImplementation(
+    ({ data }: { data: unknown }) =>
+      Promise.resolve({
+        ...(data as Record<string, unknown>),
         consentId: (data as { consentId: string }).consentId,
-        statusUpdateDateTime: new Date("2025-01-02T00:00:00Z"),
-        organizationName: "Banco",
-        organizationLogo: null,
-      },
-    })
+        consent: {
+          consentId: (data as { consentId: string }).consentId,
+          statusUpdateDateTime: new Date("2025-01-02T00:00:00Z"),
+          organizationName: "Banco",
+          organizationLogo: null,
+        },
+      })
   );
   prisma.paymentMethod.upsert.mockResolvedValue({});
   prisma.paymentMethod.deleteMany.mockResolvedValue({ count: 0 });
@@ -769,7 +771,13 @@ describe("sync-steps consent updates", () => {
     ];
     await syncAccountDetailsForUser(approved, "user-a");
     await syncAccountDetailsForUser(
-      [{ ...approved[0], consentId: "consent-b", statusUpdatedAt: new Date("2025-01-02T00:00:00Z") }],
+      [
+        {
+          ...approved[0],
+          consentId: "consent-b",
+          statusUpdatedAt: new Date("2025-01-02T00:00:00Z"),
+        },
+      ],
       "user-b"
     );
 

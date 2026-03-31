@@ -147,7 +147,9 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
             },
           });
         })
-        .filter((tx): tx is ReturnType<typeof transformAccountTransaction> => Boolean(tx)),
+        .filter((tx): tx is ReturnType<typeof transformAccountTransaction> =>
+          Boolean(tx)
+        ),
       ...newCreditCardTransactions
         .filter(tx => tx.userId)
         .map(transformCreditCardTransaction),
@@ -332,7 +334,9 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
             },
           });
         })
-        .filter((tx): tx is ReturnType<typeof transformAccountTransaction> => Boolean(tx)),
+        .filter((tx): tx is ReturnType<typeof transformAccountTransaction> =>
+          Boolean(tx)
+        ),
       ...newCreditCardTransactions
         .filter(tx => tx.userId)
         .map(transformCreditCardTransaction),

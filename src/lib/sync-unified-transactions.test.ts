@@ -37,71 +37,78 @@ jest.mock("./investment-identifier", () => ({
   processInvestments: jest.fn((items: MockUnifiedTx[]) => items),
 }));
 
-jest.mock("./transactions/categorization/transaction-categorization-with-cache", () => ({
-  categorizeTransactionsBatch: jest.fn(async () => ({
-    categoryMap: new Map<string, string>(),
-  })),
-}));
+jest.mock(
+  "./transactions/categorization/transaction-categorization-with-cache",
+  () => ({
+    categorizeTransactionsBatch: jest.fn(async () => ({
+      categoryMap: new Map<string, string>(),
+    })),
+  })
+);
 
 jest.mock("./transactions/unified-transactions/unified-transactions", () => ({
-  transformAccountTransaction: jest.fn((tx: { userId: string; transactionId: string }) => ({
-    userId: tx.userId,
-    transactionId: tx.transactionId,
-    sourceType: "account",
-    transactionName: "PIX",
-    amount: 100,
-    brazilianAmount: 100,
-    currency: "BRL",
-    transactionDate: new Date("2026-03-31T00:00:00.000Z"),
-    transactionDateTime: new Date("2026-03-31T00:00:00.000Z"),
-    creditDebitType: "DEBITO",
-    paymentType: null,
-    payeeMcc: null,
-    chargeNumber: null,
-    chargeIdentificator: null,
-    otherCreditsType: null,
-    feeType: null,
-    isInstallment: false,
-    accountId: "acc-1",
-    bankName: "Banco A",
-    sameHolder: false,
-    partiePersonType: null,
-    partieCnpjCpf: null,
-    monthYear: "2026-03",
-    dayOfWeek: 2,
-    amountAbs: 100,
-    isBillPayment: false,
-    isInvestment: false,
-  })),
-  transformCreditCardTransaction: jest.fn((tx: { userId: string; transactionId: string }) => ({
-    userId: tx.userId,
-    transactionId: tx.transactionId,
-    sourceType: "credit_card",
-    transactionName: "FATURA",
-    amount: 50,
-    brazilianAmount: 50,
-    currency: "BRL",
-    transactionDate: new Date("2026-03-31T00:00:00.000Z"),
-    transactionDateTime: new Date("2026-03-31T00:00:00.000Z"),
-    creditDebitType: "DEBITO",
-    paymentType: null,
-    payeeMcc: null,
-    chargeNumber: null,
-    chargeIdentificator: null,
-    otherCreditsType: null,
-    feeType: null,
-    isInstallment: false,
-    accountId: null,
-    bankName: "Banco B",
-    sameHolder: false,
-    partiePersonType: null,
-    partieCnpjCpf: null,
-    monthYear: "2026-03",
-    dayOfWeek: 2,
-    amountAbs: 50,
-    isBillPayment: false,
-    isInvestment: false,
-  })),
+  transformAccountTransaction: jest.fn(
+    (tx: { userId: string; transactionId: string }) => ({
+      userId: tx.userId,
+      transactionId: tx.transactionId,
+      sourceType: "account",
+      transactionName: "PIX",
+      amount: 100,
+      brazilianAmount: 100,
+      currency: "BRL",
+      transactionDate: new Date("2026-03-31T00:00:00.000Z"),
+      transactionDateTime: new Date("2026-03-31T00:00:00.000Z"),
+      creditDebitType: "DEBITO",
+      paymentType: null,
+      payeeMcc: null,
+      chargeNumber: null,
+      chargeIdentificator: null,
+      otherCreditsType: null,
+      feeType: null,
+      isInstallment: false,
+      accountId: "acc-1",
+      bankName: "Banco A",
+      sameHolder: false,
+      partiePersonType: null,
+      partieCnpjCpf: null,
+      monthYear: "2026-03",
+      dayOfWeek: 2,
+      amountAbs: 100,
+      isBillPayment: false,
+      isInvestment: false,
+    })
+  ),
+  transformCreditCardTransaction: jest.fn(
+    (tx: { userId: string; transactionId: string }) => ({
+      userId: tx.userId,
+      transactionId: tx.transactionId,
+      sourceType: "credit_card",
+      transactionName: "FATURA",
+      amount: 50,
+      brazilianAmount: 50,
+      currency: "BRL",
+      transactionDate: new Date("2026-03-31T00:00:00.000Z"),
+      transactionDateTime: new Date("2026-03-31T00:00:00.000Z"),
+      creditDebitType: "DEBITO",
+      paymentType: null,
+      payeeMcc: null,
+      chargeNumber: null,
+      chargeIdentificator: null,
+      otherCreditsType: null,
+      feeType: null,
+      isInstallment: false,
+      accountId: null,
+      bankName: "Banco B",
+      sameHolder: false,
+      partiePersonType: null,
+      partieCnpjCpf: null,
+      monthYear: "2026-03",
+      dayOfWeek: 2,
+      amountAbs: 50,
+      isBillPayment: false,
+      isInvestment: false,
+    })
+  ),
 }));
 
 import { syncUnifiedTransactions } from "./sync-unified-transactions";
@@ -118,8 +125,8 @@ describe("syncUnifiedTransactions", () => {
 
     txClient.unifiedTransactions.deleteMany.mockResolvedValue({ count: 0 });
     txClient.unifiedTransactions.createMany.mockResolvedValue({ count: 0 });
-    prismaMock.$transaction.mockImplementation(async (cb: (tx: typeof txClient) => unknown) =>
-      cb(txClient)
+    prismaMock.$transaction.mockImplementation(
+      async (cb: (tx: typeof txClient) => unknown) => cb(txClient)
     );
   });
 

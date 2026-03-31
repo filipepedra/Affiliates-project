@@ -22,9 +22,12 @@ jest.mock("./bill-payment-identifier", () => ({
 jest.mock("./investment-identifier", () => ({
   processInvestments: jest.fn((transactions: unknown[]) => transactions),
 }));
-jest.mock("./transactions/categorization/transaction-categorization-with-cache", () => ({
-  categorizeTransactionsBatch: jest.fn(),
-}));
+jest.mock(
+  "./transactions/categorization/transaction-categorization-with-cache",
+  () => ({
+    categorizeTransactionsBatch: jest.fn(),
+  })
+);
 jest.mock("./transactions/unified-transactions/unified-transactions", () => ({
   transformAccountTransaction: jest.fn((tx: Record<string, unknown>) => ({
     sourceType: "account",

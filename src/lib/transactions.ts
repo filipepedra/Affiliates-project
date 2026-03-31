@@ -71,12 +71,7 @@ export async function updateTransactions({
 
     account = resolved.accountAccess.account;
     consentId = resolved.accountAccess.consentId;
-    console.log(
-      "✅ Found account:",
-      accountId,
-      "with consent:",
-      consentId
-    );
+    console.log("✅ Found account:", accountId, "with consent:", consentId);
   } catch (error) {
     console.error("❌ Error fetching user and account:", error);
     return new NextResponse("Erro no banco de dados", { status: 500 });

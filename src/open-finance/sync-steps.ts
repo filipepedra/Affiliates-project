@@ -649,10 +649,14 @@ export async function syncAccountDetailsForUser(
   );
 
   const accountConsents = approvedConsents
-    .filter(consent => hasRequiredPermissions(consent, ACCOUNT_PERMISSIONS_REQUIRED))
+    .filter(consent =>
+      hasRequiredPermissions(consent, ACCOUNT_PERMISSIONS_REQUIRED)
+    )
     .sort((a, b) => {
-      const aUpdatedAt = (a.statusUpdatedAt as Date | null | undefined)?.getTime() ?? 0;
-      const bUpdatedAt = (b.statusUpdatedAt as Date | null | undefined)?.getTime() ?? 0;
+      const aUpdatedAt =
+        (a.statusUpdatedAt as Date | null | undefined)?.getTime() ?? 0;
+      const bUpdatedAt =
+        (b.statusUpdatedAt as Date | null | undefined)?.getTime() ?? 0;
       return aUpdatedAt - bUpdatedAt;
     });
 
@@ -739,7 +743,7 @@ export async function syncAccountDetailsForUser(
               ok: true as const,
               account: accountRecord,
               access,
-              skippedFresh: (!shouldRefreshDetails) as boolean,
+              skippedFresh: !shouldRefreshDetails as boolean,
             };
           } catch (error) {
             captureSyncStepError(error, "syncAccountDetailsForUser.resource", {

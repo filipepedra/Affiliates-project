@@ -48,7 +48,9 @@ async function backfillSameHolder() {
 
     // Bulk fetch: Buscar todas as transações originais de uma vez
     console.log("📥 Fetching original transactions in batches...");
-    const userIds = Array.from(new Set(unifiedTransactions.map(tx => tx.userId)));
+    const userIds = Array.from(
+      new Set(unifiedTransactions.map(tx => tx.userId))
+    );
     const transactionIds = unifiedTransactions.map(tx => tx.transactionId);
     const originalTransactions = await prisma.transaction.findMany({
       where: {

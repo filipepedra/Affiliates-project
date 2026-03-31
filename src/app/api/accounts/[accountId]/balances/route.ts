@@ -104,6 +104,8 @@ export async function POST(
     });
   } catch (error) {
     console.error("Error serializing account:", error);
-    return new NextResponse("Erro ao processar dados da conta", { status: 500 });
+    return new NextResponse("Erro ao processar dados da conta", {
+      status: 500,
+    });
   }
 }
