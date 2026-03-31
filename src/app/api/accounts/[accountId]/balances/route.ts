@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { serializeAccount } from "@/lib/serializers/account";
 import { logOpenFinanceError } from "@/open-finance/helper";
+import { resolveUserAccountAccessByClerkId } from "@/lib/user-account-access";
 
 // Force dynamic route generation
 export const dynamic = "force-dynamic";
@@ -28,40 +29,39 @@ export async function POST(
   const { accountId } = context.params;
 
   // Get user from database and verify account belongs to user
-  let account;
+  let accountAccess;
+  let dbUser;
   try {
     console.log("🔄 Getting user from database for account", accountId);
-    const dbUser = await prisma.user.findUnique({
-      where: { clerkId: session.userId, accounts: { some: { accountId } } },
-      include: { accounts: true },
-    });
+    const resolved = await resolveUserAccountAccessByClerkId(
+      session.userId,
+      accountId
+    );
+    dbUser = resolved.user;
+    accountAccess = resolved.accountAccess;
 
     if (!dbUser) {
       return new NextResponse("Usuário não encontrado", { status: 404 });
     }
 
-    account = dbUser.accounts.find(account => account.accountId === accountId)!;
-
-    if (!account.consentId) {
-      return new NextResponse("Account has no associated consent", {
-        status: 400,
-      });
+    if (!accountAccess) {
+      return new NextResponse("Conta não encontrada", { status: 404 });
     }
   } catch (error) {
     console.error("Error fetching user and account:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Fetch balance from API
   let balance;
   try {
-    balance = await accountsApi.getBalance(account.consentId, accountId);
+    balance = await accountsApi.getBalance(accountAccess.consentId, accountId);
   } catch (error) {
     logOpenFinanceError(
       `Error fetching balance for account ${accountId}`,
       error
     );
-    return new NextResponse("[Open Finance Error] Error fetching balance", {
+    return new NextResponse("Erro ao buscar saldo no Open Finance", {
       status: 500,
     });
   }
@@ -83,28 +83,29 @@ export async function POST(
           balance?.automaticallyInvestedAmount?.currency,
         balanceUpdateDateTime: balance?.updateDateTime,
       },
-      include: {
-        consent: {
-          select: {
-            organizationLogo: true,
-            organizationName: true,
-          },
-        },
-      },
     });
   } catch (error) {
     console.error("Error updating account balance in database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Serialize and return account
   try {
     return NextResponse.json({
-      message: "Balance updated successfully",
-      account: serializeAccount(updatedAccount),
+      message: "Saldo atualizado com sucesso",
+      account: serializeAccount({
+        ...updatedAccount,
+        consentId: accountAccess.consentId,
+        consent: {
+          organizationName: accountAccess.consent.organizationName,
+          organizationLogo: accountAccess.consent.organizationLogo,
+        },
+      }),
     });
   } catch (error) {
     console.error("Error serializing account:", error);
-    return new NextResponse("Error processing account data", { status: 500 });
+    return new NextResponse("Erro ao processar dados da conta", {
+      status: 500,
+    });
   }
 }

@@ -56,7 +56,9 @@ type WeeklyDigestBatchLogger = Pick<Console, "info" | "warn" | "error">;
 type WeeklyDigestRuntimePrismaClient = typeof prisma;
 
 type WeeklyDigestFreshnessRecord = {
-  accounts: Array<{ lastTransactionSync: Date | null }>;
+  userAccountAccesses: Array<{
+    account: { lastTransactionSync: Date | null };
+  }>;
   creditCards: Array<{ lastTransactionSync: Date | null }>;
 };
 
@@ -323,9 +325,13 @@ async function fetchWeeklyDigestUserFreshness(params: {
         id: params.userId,
       },
       select: {
-        accounts: {
+        userAccountAccesses: {
           select: {
-            lastTransactionSync: true,
+            account: {
+              select: {
+                lastTransactionSync: true,
+              },
+            },
           },
         },
         creditCards: {
@@ -343,7 +349,9 @@ async function fetchWeeklyDigestUserFreshness(params: {
     }
 
     return {
-      accounts: user.accounts,
+      accounts: user.userAccountAccesses.map(access => ({
+        lastTransactionSync: access.account.lastTransactionSync,
+      })),
       creditCards: user.creditCards,
     };
   } catch (error) {

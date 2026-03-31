@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "./prisma";
 import {
   processBillPayments,
   type UnifiedTransaction as BillPaymentTransaction,
@@ -10,8 +10,6 @@ import {
   transformAccountTransaction,
   transformCreditCardTransaction,
 } from "./transactions/unified-transactions/unified-transactions";
-
-const prisma = new PrismaClient();
 
 /**
  * Função principal para sincronizar transações unificadas
@@ -26,17 +24,21 @@ export async function syncUnifiedTransactions() {
       include: {
         account: {
           include: {
-            consent: {
-              select: {
-                organizationName: true,
+            userAccesses: {
+              include: {
+                user: {
+                  select: {
+                    cpf: true,
+                    name: true,
+                  },
+                },
+                consent: {
+                  select: {
+                    organizationName: true,
+                  },
+                },
               },
             },
-          },
-        },
-        user: {
-          select: {
-            cpf: true,
-            name: true,
           },
         },
       },
@@ -73,9 +75,18 @@ export async function syncUnifiedTransactions() {
     // 3. Transformar dados
     console.log("🔄 Transformando dados...");
     const unifiedTransactions = [
-      ...accountTransactions
-        .filter(tx => tx.userId)
-        .map(transformAccountTransaction),
+      ...accountTransactions.flatMap(tx =>
+        tx.account.userAccesses.map(accountAccess =>
+          transformAccountTransaction({
+            ...tx,
+            userId: accountAccess.userId,
+            user: accountAccess.user,
+            account: {
+              organizationName: accountAccess.consent.organizationName ?? null,
+            },
+          })
+        )
+      ),
       ...creditCardTransactions
         .filter(tx => tx.userId)
         .map(transformCreditCardTransaction),
@@ -122,25 +133,27 @@ export async function syncUnifiedTransactions() {
         ) ?? null,
     }));
 
-    // 7. Limpar tabela existente (para recriar)
-    console.log("🗑️ Limpando tabela existente...");
-    await prisma.unifiedTransactions.deleteMany({});
+    // 7-8. Limpar tabela existente e inserir os dados unificados de forma atômica
+    // para evitar deixar a tabela vazia caso o processo seja interrompido no meio.
+    await prisma.$transaction(async tx => {
+      console.log("🗑️ Limpando tabela existente...");
+      await tx.unifiedTransactions.deleteMany({});
 
-    // 8. Inserir dados unificados
-    console.log("💾 Inserting unified transactions...");
+      console.log("💾 Inserting unified transactions...");
 
-    // Inserir em lotes para evitar problemas de memória
-    const batchSize = 1000;
-    for (let i = 0; i < transactionsWithCategory.length; i += batchSize) {
-      const batch = transactionsWithCategory.slice(i, i + batchSize);
-      await prisma.unifiedTransactions.createMany({
-        data: batch,
-        skipDuplicates: true,
-      });
-      console.log(
-        `📦 Inserido lote ${Math.floor(i / batchSize) + 1}/${Math.ceil(transactionsWithCategory.length / batchSize)}`
-      );
-    }
+      // Inserir em lotes para evitar problemas de memória
+      const batchSize = 1000;
+      for (let i = 0; i < transactionsWithCategory.length; i += batchSize) {
+        const batch = transactionsWithCategory.slice(i, i + batchSize);
+        await tx.unifiedTransactions.createMany({
+          data: batch,
+          skipDuplicates: true,
+        });
+        console.log(
+          `📦 Inserido lote ${Math.floor(i / batchSize) + 1}/${Math.ceil(transactionsWithCategory.length / batchSize)}`
+        );
+      }
+    });
 
     console.log(
       `✅ Sincronização concluída! ${transactionsWithCategory.length} transações processadas`
@@ -213,8 +226,6 @@ export async function syncUnifiedTransactions() {
   } catch (error) {
     console.error("❌ Error during sync:", error);
     throw error;
-  } finally {
-    await prisma.$disconnect();
   }
 }
 

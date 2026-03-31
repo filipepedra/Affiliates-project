@@ -19,6 +19,11 @@ jest.mock("@/lib/prisma", () => ({
       upsert: jest.fn(),
       update: jest.fn(),
     },
+    userAccountAccess: {
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+    },
     resource: {
       findMany: jest.fn(),
       upsert: jest.fn(),
@@ -103,6 +108,32 @@ beforeEach(() => {
   prisma.resource.upsert.mockResolvedValue({});
   prisma.resource.updateMany.mockResolvedValue({ count: 0 });
   prisma.account.findMany.mockResolvedValue([]);
+  prisma.userAccountAccess.findUnique.mockResolvedValue(null);
+  prisma.userAccountAccess.create.mockImplementation(
+    ({ data }: { data: unknown }) =>
+      Promise.resolve({
+        ...(data as Record<string, unknown>),
+        consent: {
+          consentId: "consent-1",
+          statusUpdateDateTime: new Date("2025-01-01T00:00:00Z"),
+          organizationName: "Banco",
+          organizationLogo: null,
+        },
+      })
+  );
+  prisma.userAccountAccess.update.mockImplementation(
+    ({ data }: { data: unknown }) =>
+      Promise.resolve({
+        ...(data as Record<string, unknown>),
+        consentId: (data as { consentId: string }).consentId,
+        consent: {
+          consentId: (data as { consentId: string }).consentId,
+          statusUpdateDateTime: new Date("2025-01-02T00:00:00Z"),
+          organizationName: "Banco",
+          organizationLogo: null,
+        },
+      })
+  );
   prisma.paymentMethod.upsert.mockResolvedValue({});
   prisma.paymentMethod.deleteMany.mockResolvedValue({ count: 0 });
   prisma.consent.update.mockResolvedValue({});
@@ -635,10 +666,8 @@ describe("sync-steps consent updates", () => {
     });
     prisma.account.upsert.mockResolvedValue({
       accountId: "acc-1",
-      consentId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
-      userId: "user-1",
     });
 
     const result = await syncAccountDetailsForUser(
@@ -663,13 +692,11 @@ describe("sync-steps consent updates", () => {
     expect(prisma.account.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         create: expect.objectContaining({
-          consentId: "consent-new",
           brandName: null,
           companyCnpj: null,
           detailsSyncedAt: expect.any(Date),
         }),
         update: expect.objectContaining({
-          consentId: "consent-new",
           detailsSyncedAt: expect.any(Date),
         }),
       })
@@ -681,6 +708,102 @@ describe("sync-steps consent updates", () => {
           consentId: "consent-new",
         }),
       ])
+    );
+  });
+
+  it("creates one global account and per-user access links when two users share accountId", async () => {
+    prisma.resource.findMany.mockResolvedValue([
+      {
+        consentId: "consent-a",
+        resourceId: "shared-acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockResolvedValue({
+      type: "CONTA",
+      compeCode: "001",
+      number: "123",
+      checkDigit: "0",
+      branchCode: "0001",
+      subtype: "CONTA_DEPOSITO_A_VISTA",
+      currency: "BRL",
+    });
+    prisma.account.upsert.mockResolvedValue({
+      accountId: "shared-acc-1",
+      lastTransactionUpdate: null,
+      lastTransactionSync: null,
+    });
+    prisma.userAccountAccess.create
+      .mockResolvedValueOnce({
+        userId: "user-a",
+        accountId: "shared-acc-1",
+        consentId: "consent-a",
+        consent: {
+          consentId: "consent-a",
+          statusUpdateDateTime: new Date("2025-01-01T00:00:00Z"),
+          organizationName: "Banco A",
+          organizationLogo: null,
+        },
+      })
+      .mockResolvedValueOnce({
+        userId: "user-b",
+        accountId: "shared-acc-1",
+        consentId: "consent-b",
+        consent: {
+          consentId: "consent-b",
+          statusUpdateDateTime: new Date("2025-01-02T00:00:00Z"),
+          organizationName: "Banco B",
+          organizationLogo: null,
+        },
+      });
+
+    const approved = [
+      {
+        consentId: "consent-a",
+        statusUpdatedAt: new Date("2025-01-01T00:00:00Z"),
+        permissions: [
+          "ACCOUNTS_READ",
+          "ACCOUNTS_BALANCES_READ",
+          "ACCOUNTS_TRANSACTIONS_READ",
+        ],
+      },
+    ];
+    await syncAccountDetailsForUser(approved, "user-a");
+    await syncAccountDetailsForUser(
+      [
+        {
+          ...approved[0],
+          consentId: "consent-b",
+          statusUpdatedAt: new Date("2025-01-02T00:00:00Z"),
+        },
+      ],
+      "user-b"
+    );
+
+    expect(prisma.account.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { accountId: "shared-acc-1" },
+      })
+    );
+    expect(prisma.userAccountAccess.create).toHaveBeenCalledTimes(2);
+    expect(prisma.userAccountAccess.create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: "user-a",
+          accountId: "shared-acc-1",
+        }),
+      })
+    );
+    expect(prisma.userAccountAccess.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: "user-b",
+          accountId: "shared-acc-1",
+        }),
+      })
     );
   });
 
@@ -912,17 +1035,37 @@ describe("sync-steps consent updates", () => {
     expect(result.skippedFresh).toBe(0);
   });
 
-  it("syncAccountDetailsForUser refreshes when consentId changed even if details are fresh", async () => {
+  it("syncAccountDetailsForUser keeps details fresh but updates account access to newer consent", async () => {
     prisma.account.findMany.mockResolvedValueOnce([
       {
         accountId: "acc-1",
-        consentId: "consent-old",
         detailsSyncedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
         lastTransactionUpdate: null,
         lastTransactionSync: null,
-        userId: "user-1",
       },
     ]);
+    prisma.userAccountAccess.findUnique.mockResolvedValueOnce({
+      userId: "user-1",
+      accountId: "acc-1",
+      consentId: "consent-old",
+      consent: {
+        consentId: "consent-old",
+        statusUpdateDateTime: new Date("2025-01-01T00:00:00Z"),
+        organizationName: "Banco 1",
+        organizationLogo: null,
+      },
+    });
+    prisma.userAccountAccess.update.mockResolvedValueOnce({
+      userId: "user-1",
+      accountId: "acc-1",
+      consentId: "consent-new",
+      consent: {
+        consentId: "consent-new",
+        statusUpdateDateTime: new Date("2025-01-10T00:00:00Z"),
+        organizationName: "Banco 2",
+        organizationLogo: null,
+      },
+    });
     prisma.resource.findMany.mockResolvedValueOnce([
       {
         consentId: "consent-new",
@@ -931,27 +1074,12 @@ describe("sync-steps consent updates", () => {
         status: "AVAILABLE",
       },
     ]);
-    accountsApi.getAccountById.mockResolvedValueOnce({
-      type: "CONTA",
-      compeCode: "001",
-      number: "123",
-      checkDigit: "0",
-      branchCode: "0001",
-      subtype: "CONTA_DEPOSITO_A_VISTA",
-      currency: "BRL",
-    });
-    prisma.account.upsert.mockResolvedValueOnce({
-      accountId: "acc-1",
-      consentId: "consent-new",
-      lastTransactionUpdate: null,
-      lastTransactionSync: null,
-      userId: "user-1",
-    });
 
     const result = await syncAccountDetailsForUser(
       [
         {
           consentId: "consent-new",
+          statusUpdatedAt: new Date("2025-01-10T00:00:00Z"),
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -962,12 +1090,15 @@ describe("sync-steps consent updates", () => {
       "user-1"
     );
 
-    expect(accountsApi.getAccountById).toHaveBeenCalledWith(
-      "consent-new",
-      "acc-1"
+    expect(accountsApi.getAccountById).not.toHaveBeenCalled();
+    expect(prisma.account.upsert).not.toHaveBeenCalled();
+    expect(prisma.userAccountAccess.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { consentId: "consent-new" },
+      })
     );
-    expect(result.synced).toBe(1);
-    expect(result.skippedFresh).toBe(0);
+    expect(result.synced).toBe(0);
+    expect(result.skippedFresh).toBe(1);
   });
 
   it("syncs credit cards from available resources and refreshes payment methods", async () => {

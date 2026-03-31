@@ -52,7 +52,13 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
     // 2. Buscar novas transações de conta para este usuário
     const newAccountTransactions = await prisma.transaction.findMany({
       where: {
-        userId: userId,
+        account: {
+          userAccesses: {
+            some: {
+              userId,
+            },
+          },
+        },
         transactionId: {
           notIn: Array.from(existingAccountTxIds),
         },
@@ -60,17 +66,25 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
       include: {
         account: {
           include: {
-            consent: {
-              select: {
-                organizationName: true,
+            userAccesses: {
+              where: {
+                userId,
+              },
+              take: 1,
+              include: {
+                consent: {
+                  select: {
+                    organizationName: true,
+                  },
+                },
+                user: {
+                  select: {
+                    cpf: true,
+                    name: true,
+                  },
+                },
               },
             },
-          },
-        },
-        user: {
-          select: {
-            cpf: true,
-            name: true,
           },
         },
       },
@@ -118,8 +132,24 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
     // 4. Transformar e processar (bill payments, investments)
     const newUnifiedTransactions = [
       ...newAccountTransactions
-        .filter(tx => tx.userId)
-        .map(transformAccountTransaction),
+        .map(tx => {
+          const accountAccess = tx.account.userAccesses[0];
+          if (!accountAccess) {
+            return null;
+          }
+
+          return transformAccountTransaction({
+            ...tx,
+            userId: accountAccess.userId,
+            user: accountAccess.user,
+            account: {
+              organizationName: accountAccess.consent.organizationName ?? null,
+            },
+          });
+        })
+        .filter((tx): tx is ReturnType<typeof transformAccountTransaction> =>
+          Boolean(tx)
+        ),
       ...newCreditCardTransactions
         .filter(tx => tx.userId)
         .map(transformCreditCardTransaction),
@@ -202,7 +232,13 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
     // 2. Buscar novas transações de conta para este usuário
     const newAccountTransactions = await prisma.transaction.findMany({
       where: {
-        userId: userId,
+        account: {
+          userAccesses: {
+            some: {
+              userId,
+            },
+          },
+        },
         transactionId: {
           notIn: Array.from(existingAccountTxIds),
         },
@@ -210,17 +246,25 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
       include: {
         account: {
           include: {
-            consent: {
-              select: {
-                organizationName: true,
+            userAccesses: {
+              where: {
+                userId,
+              },
+              take: 1,
+              include: {
+                consent: {
+                  select: {
+                    organizationName: true,
+                  },
+                },
+                user: {
+                  select: {
+                    cpf: true,
+                    name: true,
+                  },
+                },
               },
             },
-          },
-        },
-        user: {
-          select: {
-            cpf: true,
-            name: true,
           },
         },
       },
@@ -275,8 +319,24 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
     // 4. Processar as transações (mesmo processo da função principal)
     const newUnifiedTransactions = [
       ...newAccountTransactions
-        .filter(tx => tx.userId)
-        .map(transformAccountTransaction),
+        .map(tx => {
+          const accountAccess = tx.account.userAccesses[0];
+          if (!accountAccess) {
+            return null;
+          }
+
+          return transformAccountTransaction({
+            ...tx,
+            userId: accountAccess.userId,
+            user: accountAccess.user,
+            account: {
+              organizationName: accountAccess.consent.organizationName ?? null,
+            },
+          });
+        })
+        .filter((tx): tx is ReturnType<typeof transformAccountTransaction> =>
+          Boolean(tx)
+        ),
       ...newCreditCardTransactions
         .filter(tx => tx.userId)
         .map(transformCreditCardTransaction),

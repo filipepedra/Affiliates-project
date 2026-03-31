@@ -58,6 +58,15 @@ config();
 
 const prisma = new PrismaClient();
 
+function maskCpf(cpf: string | null | undefined) {
+  const digits = cpf?.replace(/\D/g, "") ?? "";
+  if (digits.length !== 11) {
+    return "[CPF_INVALIDO]";
+  }
+
+  return `${digits.slice(0, 3)}.***.***-${digits.slice(-2)}`;
+}
+
 // Interfaces removidas - não são mais necessárias após simplificação
 
 // Funções de verificação removidas - não são mais necessárias
@@ -82,7 +91,6 @@ async function deleteAllUserData(
       include: {
         consents: {
           include: {
-            accounts: true,
             creditCards: {
               include: {
                 transactions: true,
@@ -99,9 +107,12 @@ async function deleteAllUserData(
             resources: true,
           },
         },
-        transactions: true,
+        userAccountAccesses: {
+          include: {
+            account: true,
+          },
+        },
         creditCardTransactions: true,
-        accounts: true,
         creditCards: true,
       },
     });
@@ -111,12 +122,29 @@ async function deleteAllUserData(
       return;
     }
 
-    console.log(`👤 User found: ${user.name || user.email} (CPF: ${user.cpf})`);
+    const userAccountIds = Array.from(
+      new Set(user.userAccountAccesses.map(access => access.accountId))
+    );
+    const accountTransactionsCount = await prisma.transaction.count({
+      where: {
+        account: {
+          userAccesses: {
+            some: {
+              userId: user.id,
+            },
+          },
+        },
+      },
+    });
+
+    console.log(
+      `👤 User found: ${user.name || user.email} (CPF: ${maskCpf(user.cpf)})`
+    );
     console.log("📊 User data stats:");
     console.log(`  - Consents: ${user.consents.length}`);
-    console.log(`  - Accounts: ${user.accounts.length}`);
+    console.log(`  - Account accesses: ${user.userAccountAccesses.length}`);
     console.log(`  - Credit cards: ${user.creditCards.length}`);
-    console.log(`  - Account transactions: ${user.transactions.length}`);
+    console.log(`  - Account transactions: ${accountTransactionsCount}`);
     console.log(`  - Card transactions: ${user.creditCardTransactions.length}`);
 
     // Contar transações unificadas
@@ -148,15 +176,15 @@ async function deleteAllUserData(
     console.log("=====================================");
     console.log("You are about to PERMANENTLY delete:");
     console.log(`- User: ${user.name || user.email}`);
-    console.log(`- CPF: ${user.cpf} (will be kept)`);
+    console.log(`- CPF: ${maskCpf(user.cpf)} (will be kept)`);
     console.log(`- ID: ${user.id}`);
     console.log(`- Clerk ID: ${user.clerkId}`);
     console.log("=====================================");
     console.log("Data that will be deleted:");
     console.log(`- ${user.consents.length} consents`);
-    console.log(`- ${user.accounts.length} accounts`);
+    console.log(`- ${user.userAccountAccesses.length} account access links`);
     console.log(`- ${user.creditCards.length} credit cards`);
-    console.log(`- ${user.transactions.length} account transactions`);
+    console.log(`- ${accountTransactionsCount} account transactions`);
     console.log(`- ${user.creditCardTransactions.length} card transactions`);
     console.log(`- ${unifiedTransactionsCount} unified transactions`);
     console.log("=====================================");
@@ -238,11 +266,8 @@ async function deleteAllUserData(
 
     // 2.3 Deletar transações de conta
     console.log("  🏦 Deleting account transactions...");
-    const deletedAccountTransactions = await prisma.transaction.deleteMany({
-      where: { userId: user.id },
-    });
     console.log(
-      `    ✅ ${deletedAccountTransactions.count} account transactions deleted`
+      "    ⏭️  Skipped: account transactions are global/shared; they are deleted only for orphan accounts later"
     );
 
     // 2.4 Deletar faturas e dados relacionados de cartão
@@ -295,25 +320,38 @@ async function deleteAllUserData(
     });
     console.log(`    ✅ ${deletedCreditCards.count} credit cards deleted`);
 
-    // 2.6 Deletar TODAS as transações das contas primeiro
-    console.log("  🏦 Deleting account transactions...");
-    for (const account of user.accounts) {
-      const deletedTransactions = await prisma.transaction.deleteMany({
-        where: { accountId: account.accountId },
+    // 2.6 Deletar acessos do usuário às contas
+    console.log("  🔗 Deleting user account access links...");
+    const deletedUserAccountAccesses =
+      await prisma.userAccountAccess.deleteMany({
+        where: { userId: user.id },
       });
-      if (deletedTransactions.count > 0) {
-        console.log(
-          `    ✅ ${deletedTransactions.count} transactions deleted for account ${account.accountId}`
-        );
-      }
+    console.log(
+      `    ✅ ${deletedUserAccountAccesses.count} account access links deleted`
+    );
+
+    // 2.7 Deletar contas órfãs (sem nenhum usuário vinculado)
+    console.log("  🏦 Deleting orphan global accounts...");
+    const orphanAccountIds = (
+      await prisma.account.findMany({
+        where: {
+          accountId: { in: userAccountIds },
+          userAccesses: { none: {} },
+        },
+        select: { accountId: true },
+      })
+    ).map(account => account.accountId);
+
+    if (orphanAccountIds.length > 0) {
+      await prisma.transaction.deleteMany({
+        where: { accountId: { in: orphanAccountIds } },
+      });
     }
 
-    // 2.7 Deletar contas
-    console.log("  🏦 Deleting accounts...");
     const deletedAccounts = await prisma.account.deleteMany({
-      where: { userId: user.id },
+      where: { accountId: { in: orphanAccountIds } },
     });
-    console.log(`    ✅ ${deletedAccounts.count} accounts deleted`);
+    console.log(`    ✅ ${deletedAccounts.count} orphan accounts deleted`);
 
     // 2.8 Deletar resources
     console.log("  📋 Deleting resources...");

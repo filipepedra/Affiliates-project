@@ -17,9 +17,13 @@ export async function GET(request: NextRequest) {
     return targetResult.error;
   }
 
-  const accounts = await prisma.account.findMany({
-    where: { userId: targetResult.user.id },
+  const accesses = await prisma.userAccountAccess.findMany({
+    where: {
+      userId: targetResult.user.id,
+      consent: { status: "AUTHORISED" },
+    },
     include: {
+      account: true,
       consent: {
         select: {
           organizationLogo: true,
@@ -29,6 +33,15 @@ export async function GET(request: NextRequest) {
     },
     orderBy: { createdAt: "desc" },
   });
+
+  const accounts = accesses.map(access => ({
+    ...access.account,
+    consentId: access.consentId,
+    consent: {
+      organizationName: access.consent.organizationName,
+      organizationLogo: access.consent.organizationLogo,
+    },
+  }));
 
   return NextResponse.json({
     success: true,

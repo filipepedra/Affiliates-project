@@ -99,7 +99,7 @@ Yes. On each Open Finance API call in our code, the method calls `getToken()`, w
 
 - Cards (listing/initial sync): uses the `consentId` passed in the `/api/credit-card/accounts` request.
 - Card data (bills/limits/transactions): uses `creditCard.consentId` stored in the database.
-- Account transactions: uses `account.consentId` stored in the database.
+- Account data (balances/transactions): uses `UserAccountAccess.consentId` for the authenticated user/account pair.
 
 ### `consentId`, functions, and endpoints
 
@@ -123,7 +123,7 @@ All functions below do: `openFinanceTokenManager.getInstance(consentId).getToken
   - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
   - Endpoint: `GET {BASE}/api/open-keys/credit-cards-accounts/v2/accounts`
 
-#### `consentId` from the `Account` table
+#### `consentId` from `UserAccountAccess` (user-scoped account link)
 
 - `accountsApi.getAccountById(consentId, accountId)`
   - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
@@ -140,6 +140,8 @@ All functions below do: `openFinanceTokenManager.getInstance(consentId).getToken
 - `accountsApi.getTransactionsCurrent(consentId, accountId)`
   - Internal flow: `openFinanceTokenManager.getInstance(consentId).getToken()`
   - Endpoint: `GET {BASE}/api/open-keys/accounts/v2/accounts/{accountId}/transactions-current`
+
+Note: `Account` itself is global by `accountId` (single source-of-truth row). The consent used to call Open Finance is resolved from the authenticated user’s `UserAccountAccess` link.
 
 #### `consentId` from the `CreditCard` table
 

@@ -5,6 +5,7 @@ import { auth } from "@clerk/nextjs/server";
 import { serializeTransaction } from "@/lib/serializers";
 import { updateTransactions } from "@/lib/transactions";
 import { z } from "zod";
+import { resolveUserAccountAccessByClerkId } from "@/lib/user-account-access";
 
 // Force dynamic route generation
 export const dynamic = "force-dynamic";
@@ -23,13 +24,15 @@ export async function GET(
     const { accountId } = context.params;
 
     // Get user from database and verify account belongs to user
-    const dbUser = await prisma.user.findUnique({
-      where: { clerkId: session.userId, accounts: { some: { accountId } } },
-      include: { accounts: true },
-    });
+    const { user: dbUser, accountAccess } =
+      await resolveUserAccountAccessByClerkId(session.userId, accountId);
 
     if (!dbUser) {
       return new NextResponse("Usuário não encontrado", { status: 404 });
+    }
+
+    if (!accountAccess) {
+      return new NextResponse("Conta não encontrada", { status: 404 });
     }
 
     // Get transactions from database
@@ -46,19 +49,55 @@ export async function GET(
     });
   } catch (error) {
     console.error("Error fetching transactions:", error);
-    return new NextResponse("Internal Server Error", { status: 500 });
+    return new NextResponse("Erro interno do servidor", { status: 500 });
   }
 }
 
 const syncTransactionsSchema = z.object({
-  next: z.string().optional(),
+  next: z.string().url().optional(),
 });
+
+function isValidOpenFinancePaginationUrl(next: string) {
+  const baseUrl = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
+
+  if (!baseUrl) {
+    return false;
+  }
+
+  const nextUrl = new URL(next);
+  const expectedBaseUrl = new URL(baseUrl);
+  const expectedPathPrefix = expectedBaseUrl.pathname.replace(/\/$/, "");
+
+  return (
+    nextUrl.origin === expectedBaseUrl.origin &&
+    (expectedPathPrefix === "" ||
+      nextUrl.pathname === expectedPathPrefix ||
+      nextUrl.pathname.startsWith(`${expectedPathPrefix}/`))
+  );
+}
 
 // Update transactions from Open Finance API
 export async function POST(
   request: Request,
   context: { params: { accountId: string } }
 ) {
+  const session = await auth();
+  if (!session?.userId) {
+    return new NextResponse("Não autorizado", { status: 401 });
+  }
+
+  const { accountId } = context.params;
+  const { user: dbUser, accountAccess } =
+    await resolveUserAccountAccessByClerkId(session.userId, accountId);
+
+  if (!dbUser) {
+    return new NextResponse("Usuário não encontrado", { status: 404 });
+  }
+
+  if (!accountAccess) {
+    return new NextResponse("Conta não encontrada", { status: 404 });
+  }
+
   const { searchParams } = new URL(request.url);
 
   // Validate request body
@@ -80,13 +119,17 @@ export async function POST(
     validatedData = result.data;
   } catch (error) {
     console.error("Error validating request body:", error);
-    return new NextResponse("Invalid request body", { status: 400 });
+    return new NextResponse("Corpo da requisição inválido", { status: 400 });
   }
 
   const { next } = validatedData;
 
+  if (next && !isValidOpenFinancePaginationUrl(next)) {
+    return new NextResponse("URL de paginação inválida", { status: 400 });
+  }
+
   return updateTransactions({
-    accountId: context.params.accountId,
+    accountId,
     getTransactionsFn: accountsApi.getAllTransactions,
     errorMessage: "Error fetching transactions",
     successMessage: "Transactions updated successfully",

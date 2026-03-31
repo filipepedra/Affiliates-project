@@ -32,6 +32,7 @@ async function backfillSameHolder() {
       },
       select: {
         id: true,
+        userId: true,
         transactionId: true,
         sameHolder: true,
         category: true,
@@ -47,16 +48,33 @@ async function backfillSameHolder() {
 
     // Bulk fetch: Buscar todas as transações originais de uma vez
     console.log("📥 Fetching original transactions in batches...");
+    const userIds = Array.from(
+      new Set(unifiedTransactions.map(tx => tx.userId))
+    );
     const transactionIds = unifiedTransactions.map(tx => tx.transactionId);
     const originalTransactions = await prisma.transaction.findMany({
       where: {
         transactionId: { in: transactionIds },
       },
       include: {
-        user: {
-          select: {
-            cpf: true,
-            name: true,
+        account: {
+          include: {
+            userAccesses: {
+              where: {
+                userId: { in: userIds },
+              },
+              orderBy: {
+                createdAt: "asc",
+              },
+              include: {
+                user: {
+                  select: {
+                    cpf: true,
+                    name: true,
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -101,11 +119,22 @@ async function backfillSameHolder() {
         }
 
         // Recalcular sameHolder usando a nova lógica
+        const linkedAccess = originalTx.account.userAccesses.find(
+          access => access.userId === unifiedTx.userId
+        );
+        const linkedUser = linkedAccess?.user;
+        if (!linkedUser) {
+          console.warn(
+            `⚠️  No UserAccountAccess found for unified userId=${unifiedTx.userId} tx=${unifiedTx.transactionId}`
+          );
+          skipped++;
+          continue;
+        }
         const newSameHolder = isSameHolder(
-          originalTx.user?.cpf,
+          linkedUser?.cpf,
           originalTx.partieCnpjCpf,
           originalTx.partiePersonType,
-          originalTx.user?.name,
+          linkedUser?.name,
           originalTx.transactionName
         );
 

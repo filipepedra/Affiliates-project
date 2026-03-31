@@ -175,7 +175,7 @@ type AccountTransactionLike = {
   partieCnpjCpf?: string | null;
   partiePersonType?: string | null;
   user?: { cpf?: string | null; name?: string | null } | null;
-  account?: { consent?: { organizationName?: string | null } | null } | null;
+  account?: { organizationName?: string | null } | null;
 };
 
 type CreditCardTransactionLike = {
@@ -244,7 +244,7 @@ export function transformAccountTransaction(
     isInstallment: false,
     userId: tx.userId,
     accountId: tx.accountId,
-    bankName: tx.account?.consent?.organizationName || null,
+    bankName: tx.account?.organizationName || null,
     sameHolder,
     partiePersonType,
     partieCnpjCpf: tx.partieCnpjCpf || null,
