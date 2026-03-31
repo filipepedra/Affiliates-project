@@ -1163,6 +1163,59 @@ describeIfDb("split settlements route", () => {
     });
   });
 
+  it("rejects settlement creation for credit card transactions", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+
+    const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(
+      12000
+    );
+    const creditCardTx = await prisma.unifiedTransactions.create({
+      data: {
+        ...baseTxData({
+          transactionName: "Pagamento cartão não elegível",
+          transactionType: "OUTROS",
+          partieCnpjCpf: seed.memberCpf,
+        }),
+        sourceType: "credit_card",
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/split-settlements",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId: seed.groupId,
+            unifiedTransactionId: creditCardTx.id,
+            recipientUserId: seed.memberUserId,
+          }),
+        }
+      );
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(payload.success).toBe(false);
+      expect(payload.code).toBe("INVALID_SETTLEMENT");
+    } finally {
+      await prisma.splitSettlement.deleteMany({
+        where: { unifiedTransactionId: creditCardTx.id },
+      });
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: { transactionSplitId: debtSplitId },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { id: debtSplitId },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: { in: [creditCardTx.id, debtTransactionId] } },
+      });
+    }
+  });
+
   it("persists the full settlement amount and keeps the active window open when payment exceeds debt", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
     const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(

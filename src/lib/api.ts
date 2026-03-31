@@ -1099,6 +1099,7 @@ export const getEligibleUnifiedTransactions = async (
   options?: {
     groupId?: string;
     excludeRegisteredSettlements?: boolean;
+    excludeInternalGroupTransfers?: boolean;
   }
 ): Promise<SerializedTransaction[]> => {
   const query = buildQueryString({
@@ -1109,6 +1110,9 @@ export const getEligibleUnifiedTransactions = async (
     limit: 500,
     groupId: options?.groupId,
     excludeRegisteredSettlements: options?.excludeRegisteredSettlements
+      ? 1
+      : undefined,
+    excludeInternalGroupTransfers: options?.excludeInternalGroupTransfers
       ? 1
       : undefined,
   });
@@ -1128,6 +1132,7 @@ export const getGroupEligibleAddItemExpenseTransactions = async (
   return getEligibleUnifiedTransactions(days, "DEBITO", {
     groupId,
     excludeRegisteredSettlements: true,
+    excludeInternalGroupTransfers: true,
   });
 };
 

@@ -61,6 +61,7 @@ export async function GET(request: NextRequest) {
       eligibleOnly,
       groupId,
       excludeRegisteredSettlements,
+      excludeInternalGroupTransfers,
     } = parsedQuery.params;
     filteringContext = {
       view,
@@ -80,6 +81,7 @@ export async function GET(request: NextRequest) {
       eligibleOnly,
       groupId,
       excludeRegisteredSettlements,
+      excludeInternalGroupTransfers,
     });
 
     return NextResponse.json({

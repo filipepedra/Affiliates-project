@@ -5,6 +5,7 @@ import {
   parseUnifiedTransactionsQuery,
 } from "@/lib/unified-transactions";
 import { prisma } from "@/lib/prisma";
+import * as internalGroupTransfer from "@/lib/expense-splitting/internal-group-transfer";
 
 jest.mock("@/lib/prisma", () => {
   const findMany = jest.fn();
@@ -18,6 +19,11 @@ jest.mock("@/lib/prisma", () => {
     },
   };
 });
+
+jest.mock("@/lib/expense-splitting/internal-group-transfer", () => ({
+  buildActiveGroupMembersByCpf: jest.fn(),
+  findInternalGroupTransferMatches: jest.fn(),
+}));
 
 const mockPrisma = prisma as unknown as {
   user: { findUnique: jest.Mock };
@@ -68,6 +74,21 @@ describe("parseUnifiedTransactionsQuery", () => {
       expect(result.params.limit).toBe(500);
     }
   });
+
+  it("parses excludeInternalGroupTransfers boolean flag", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      type: "DEBITO",
+      excludeInternalGroupTransfers: "1",
+    });
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.params.excludeInternalGroupTransfers).toBe(true);
+    }
+  });
 });
 
 describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
@@ -76,6 +97,12 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2025-12-21T12:00:00.000Z"));
     mockPrisma.splitBalanceCheckpoint.findFirst.mockResolvedValue(null);
+    (
+      internalGroupTransfer.buildActiveGroupMembersByCpf as jest.Mock
+    ).mockResolvedValue(new Map());
+    (
+      internalGroupTransfer.findInternalGroupTransferMatches as jest.Mock
+    ).mockReturnValue(new Map());
   });
 
   afterEach(() => {
@@ -184,6 +211,72 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
       new Date("2025-09-22T12:00:00.000Z")
     );
     expect(where.transactionDate).toBeUndefined();
+  });
+
+  it("filters internal transfers for group eligible DEBITO when explicitly requested", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
+      {
+        id: "tx-internal",
+        userId: "user-1",
+        transactionName: "PIX para membro",
+        amount: 10,
+        brazilianAmount: 10,
+        transactionDate: new Date("2025-12-10T00:00:00.000Z"),
+        transactionDateTime: new Date("2025-12-10T12:00:00.000Z"),
+        category: "Outros",
+        creditDebitType: "DEBITO",
+        transactionType: "PIX",
+        sourceType: "account",
+        paymentType: "PIX",
+        currency: "BRL",
+        accountId: null,
+        partieCnpjCpf: "12345678901",
+      },
+      {
+        id: "tx-external",
+        userId: "user-1",
+        transactionName: "PIX para externo",
+        amount: 20,
+        brazilianAmount: 20,
+        transactionDate: new Date("2025-12-11T00:00:00.000Z"),
+        transactionDateTime: new Date("2025-12-11T12:00:00.000Z"),
+        category: "Outros",
+        creditDebitType: "DEBITO",
+        transactionType: "PIX",
+        sourceType: "account",
+        paymentType: "PIX",
+        currency: "BRL",
+        accountId: null,
+        partieCnpjCpf: "10987654321",
+      },
+    ]);
+    (
+      internalGroupTransfer.buildActiveGroupMembersByCpf as jest.Mock
+    ).mockResolvedValue(new Map([["12345678901", [{ userId: "member-1" }]]]));
+    (
+      internalGroupTransfer.findInternalGroupTransferMatches as jest.Mock
+    ).mockReturnValue(new Map([["tx-internal", { userId: "member-1" }]]));
+
+    const result = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "DEBITO",
+      eligibleOnly: true,
+      groupId: "group-1",
+      excludeInternalGroupTransfers: true,
+      limit: 10,
+    });
+
+    expect(internalGroupTransfer.buildActiveGroupMembersByCpf).toHaveBeenCalledWith(
+      "group-1"
+    );
+    expect(internalGroupTransfer.findInternalGroupTransferMatches).toHaveBeenCalled();
+    expect(result.view).toBe("transactions");
+    if (result.view === "transactions") {
+      expect(result.data.transactions).toHaveLength(1);
+      expect(result.data.transactions[0].id).toBe("tx-external");
+      expect(result.data.totalTransactions).toBe(1);
+    }
   });
 
   it("expands canonical category filters to include legacy aliases and nulls", async () => {

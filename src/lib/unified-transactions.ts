@@ -10,6 +10,10 @@ import {
   getCategoryFilterLabels,
   normalizeCategoryForDisplay,
 } from "@/lib/categories/category-display";
+import {
+  buildActiveGroupMembersByCpf,
+  findInternalGroupTransferMatches,
+} from "@/lib/expense-splitting/internal-group-transfer";
 import { getCustomMonthPeriods } from "./transactions/date-utils";
 
 type PrismaTransactionSelection = Pick<
@@ -87,6 +91,7 @@ export interface UnifiedTransactionsQueryParams {
   eligibleOnly?: boolean;
   groupId?: string;
   excludeRegisteredSettlements?: boolean;
+  excludeInternalGroupTransfers?: boolean;
 }
 
 export type ParseUnifiedTransactionsResult =
@@ -109,6 +114,9 @@ export function parseUnifiedTransactionsQuery(
   const groupId = searchParams.get("groupId") ?? undefined;
   const excludeRegisteredSettlementsParam = searchParams.get(
     "excludeRegisteredSettlements"
+  );
+  const excludeInternalGroupTransfersParam = searchParams.get(
+    "excludeInternalGroupTransfers"
   );
 
   const parsedLimit =
@@ -199,6 +207,23 @@ export function parseUnifiedTransactionsQuery(
       ? excludeRegisteredSettlements
       : undefined;
 
+  const excludeInternalGroupTransfers = parseBooleanFlag(
+    excludeInternalGroupTransfersParam,
+    "excludeInternalGroupTransfers"
+  );
+  if (
+    typeof excludeInternalGroupTransfers === "object" &&
+    "ok" in excludeInternalGroupTransfers &&
+    !excludeInternalGroupTransfers.ok
+  ) {
+    return excludeInternalGroupTransfers;
+  }
+
+  const excludeInternalGroupTransfersFlag =
+    typeof excludeInternalGroupTransfers === "boolean"
+      ? excludeInternalGroupTransfers
+      : undefined;
+
   const hasTypeParam = creditDebitTypeParam !== null;
   const isTypeValid = isValidUnifiedTransactionType(creditDebitTypeParam);
 
@@ -235,6 +260,7 @@ export function parseUnifiedTransactionsQuery(
         eligibleOnly,
         groupId,
         excludeRegisteredSettlements: excludeRegisteredSettlementsFlag,
+        excludeInternalGroupTransfers: excludeInternalGroupTransfersFlag,
       },
     };
   }
@@ -274,6 +300,7 @@ export function parseUnifiedTransactionsQuery(
       eligibleOnly,
       groupId,
       excludeRegisteredSettlements: excludeRegisteredSettlementsFlag,
+      excludeInternalGroupTransfers: excludeInternalGroupTransfersFlag,
     },
   };
 }
@@ -322,6 +349,7 @@ interface FetchUnifiedTransactionsParams {
   eligibleOnly?: boolean;
   groupId?: string;
   excludeRegisteredSettlements?: boolean;
+  excludeInternalGroupTransfers?: boolean;
 }
 
 export async function fetchUnifiedTransactions({
@@ -334,6 +362,7 @@ export async function fetchUnifiedTransactions({
   eligibleOnly,
   groupId,
   excludeRegisteredSettlements,
+  excludeInternalGroupTransfers,
 }: FetchUnifiedTransactionsParams): Promise<UnifiedTransactionsResult> {
   const categoryFilterLabels = category
     ? getCategoryFilterLabels(category)
@@ -436,6 +465,7 @@ export async function fetchUnifiedTransactions({
       take: safeLimit,
       select: {
         id: true,
+        userId: true,
         transactionName: true,
         amount: true,
         brazilianAmount: true,
@@ -448,14 +478,34 @@ export async function fetchUnifiedTransactions({
         paymentType: true,
         currency: true,
         accountId: true,
+        partieCnpjCpf: true,
       },
     });
+
+    let eligibleTransactions = transactions;
+    if (
+      eligibleOnly &&
+      groupId &&
+      excludeInternalGroupTransfers &&
+      creditDebitType === "DEBITO"
+    ) {
+      const activeMembersByCpf = await buildActiveGroupMembersByCpf(groupId);
+      const internalTransferMatches = findInternalGroupTransferMatches({
+        transactions,
+        currentUserId: userId,
+        activeMembersByCpf,
+      });
+
+      eligibleTransactions = transactions.filter(
+        transaction => !internalTransferMatches.has(transaction.id)
+      );
+    }
 
     return {
       view: "transactions",
       data: {
-        transactions: transactions.map(mapUnifiedTransactionToSerialized),
-        totalTransactions: transactions.length,
+        transactions: eligibleTransactions.map(mapUnifiedTransactionToSerialized),
+        totalTransactions: eligibleTransactions.length,
       },
     };
   }

@@ -462,6 +462,7 @@ export async function POST(request: NextRequest) {
             amount: true,
             brazilianAmount: true,
             transactionDateTime: true,
+            sourceType: true,
             creditDebitType: true,
             splitSettlement: {
               select: { id: true },
@@ -562,6 +563,23 @@ export async function POST(request: NextRequest) {
           throw new SettlementResponseError(400, {
             success: false,
             error: "Somente transações de saída são válidas para registrar pagamento",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
+        }
+
+        if (transaction.sourceType === "credit_card") {
+          console.warn(
+            "[split-settlements] invalid credit-card settlement attempt",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+            }
+          );
+          throw new SettlementResponseError(400, {
+            success: false,
+            error:
+              "Transações de cartão de crédito não são válidas para registrar pagamento",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
           });
         }
