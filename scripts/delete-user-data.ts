@@ -58,6 +58,15 @@ config();
 
 const prisma = new PrismaClient();
 
+function maskCpf(cpf: string | null | undefined) {
+  const digits = cpf?.replace(/\D/g, "") ?? "";
+  if (digits.length !== 11) {
+    return "[CPF_INVALIDO]";
+  }
+
+  return `${digits.slice(0, 3)}.***.***-${digits.slice(-2)}`;
+}
+
 // Interfaces removidas - não são mais necessárias após simplificação
 
 // Funções de verificação removidas - não são mais necessárias
@@ -128,7 +137,9 @@ async function deleteAllUserData(
       },
     });
 
-    console.log(`👤 User found: ${user.name || user.email} (CPF: ${user.cpf})`);
+    console.log(
+      `👤 User found: ${user.name || user.email} (CPF: ${maskCpf(user.cpf)})`
+    );
     console.log("📊 User data stats:");
     console.log(`  - Consents: ${user.consents.length}`);
     console.log(`  - Account accesses: ${user.userAccountAccesses.length}`);
@@ -165,7 +176,7 @@ async function deleteAllUserData(
     console.log("=====================================");
     console.log("You are about to PERMANENTLY delete:");
     console.log(`- User: ${user.name || user.email}`);
-    console.log(`- CPF: ${user.cpf} (will be kept)`);
+    console.log(`- CPF: ${maskCpf(user.cpf)} (will be kept)`);
     console.log(`- ID: ${user.id}`);
     console.log(`- Clerk ID: ${user.clerkId}`);
     console.log("=====================================");
@@ -311,11 +322,10 @@ async function deleteAllUserData(
 
     // 2.6 Deletar acessos do usuário às contas
     console.log("  🔗 Deleting user account access links...");
-    const deletedUserAccountAccesses = await prisma.userAccountAccess.deleteMany(
-      {
+    const deletedUserAccountAccesses =
+      await prisma.userAccountAccess.deleteMany({
         where: { userId: user.id },
-      }
-    );
+      });
     console.log(
       `    ✅ ${deletedUserAccountAccesses.count} account access links deleted`
     );

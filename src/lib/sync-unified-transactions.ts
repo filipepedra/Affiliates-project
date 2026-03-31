@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "./prisma";
 import {
   processBillPayments,
   type UnifiedTransaction as BillPaymentTransaction,
@@ -10,8 +10,6 @@ import {
   transformAccountTransaction,
   transformCreditCardTransaction,
 } from "./transactions/unified-transactions/unified-transactions";
-
-const prisma = new PrismaClient();
 
 /**
  * Função principal para sincronizar transações unificadas
@@ -27,6 +25,11 @@ export async function syncUnifiedTransactions() {
         account: {
           include: {
             userAccesses: {
+              where: {
+                consent: {
+                  status: "AUTHORISED",
+                },
+              },
               include: {
                 user: {
                   select: {
@@ -228,8 +231,6 @@ export async function syncUnifiedTransactions() {
   } catch (error) {
     console.error("❌ Error during sync:", error);
     throw error;
-  } finally {
-    await prisma.$disconnect();
   }
 }
 

@@ -66,4 +66,42 @@ describe("GET /api/accounts/[accountId]/transactions", () => {
       orderBy: { transactionDateTime: "desc" },
     });
   });
+
+  it("returns 401 when there is no auth session", async () => {
+    auth.mockResolvedValue({ userId: null });
+
+    const response = await GET(new Request("http://localhost"), {
+      params: { accountId: "acc-shared" },
+    });
+
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 404 when the authenticated user is missing from the database", async () => {
+    auth.mockResolvedValue({ userId: "clerk-a" });
+    resolveUserAccountAccessByClerkId.mockResolvedValue({
+      user: null,
+      accountAccess: null,
+    });
+
+    const response = await GET(new Request("http://localhost"), {
+      params: { accountId: "acc-shared" },
+    });
+
+    expect(response.status).toBe(404);
+  });
+
+  it("returns 404 when the user has no authorised access to the account", async () => {
+    auth.mockResolvedValue({ userId: "clerk-a" });
+    resolveUserAccountAccessByClerkId.mockResolvedValue({
+      user: { id: "user-a" },
+      accountAccess: null,
+    });
+
+    const response = await GET(new Request("http://localhost"), {
+      params: { accountId: "acc-shared" },
+    });
+
+    expect(response.status).toBe(404);
+  });
 });

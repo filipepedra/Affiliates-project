@@ -166,7 +166,7 @@ docs/
 │   │   ├── dcr-dcm-notes.md                   # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
 │   │   ├── open-finance-tokens.md             # Token model (system vs consent), flows, and where it lives in code
 │   │   └── open-finance-transactions.md       # Transaction endpoints, date windows, quotas, and internal usage
-│   ├── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes)
+│   ├── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes, consent-triggered immediate replay, and global-account + UserAccountAccess model)
 │   └── sync-job-state-and-progress.md          # SyncJob state semantics and mode transitions
 ├── frontend/
 │   ├── components.md                          # Frontend component docs (EmptyState, etc.)

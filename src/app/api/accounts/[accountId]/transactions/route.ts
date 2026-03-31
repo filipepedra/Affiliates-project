@@ -54,14 +54,50 @@ export async function GET(
 }
 
 const syncTransactionsSchema = z.object({
-  next: z.string().optional(),
+  next: z.string().url().optional(),
 });
+
+function isValidOpenFinancePaginationUrl(next: string) {
+  const baseUrl = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
+
+  if (!baseUrl) {
+    return false;
+  }
+
+  const nextUrl = new URL(next);
+  const expectedBaseUrl = new URL(baseUrl);
+  const expectedPathPrefix = expectedBaseUrl.pathname.replace(/\/$/, "");
+
+  return (
+    nextUrl.origin === expectedBaseUrl.origin &&
+    (expectedPathPrefix === "" ||
+      nextUrl.pathname === expectedPathPrefix ||
+      nextUrl.pathname.startsWith(`${expectedPathPrefix}/`))
+  );
+}
 
 // Update transactions from Open Finance API
 export async function POST(
   request: Request,
   context: { params: { accountId: string } }
 ) {
+  const session = await auth();
+  if (!session?.userId) {
+    return new NextResponse("Não autorizado", { status: 401 });
+  }
+
+  const { accountId } = context.params;
+  const { user: dbUser, accountAccess } =
+    await resolveUserAccountAccessByClerkId(session.userId, accountId);
+
+  if (!dbUser) {
+    return new NextResponse("Usuário não encontrado", { status: 404 });
+  }
+
+  if (!accountAccess) {
+    return new NextResponse("Conta não encontrada", { status: 404 });
+  }
+
   const { searchParams } = new URL(request.url);
 
   // Validate request body
@@ -88,8 +124,12 @@ export async function POST(
 
   const { next } = validatedData;
 
+  if (next && !isValidOpenFinancePaginationUrl(next)) {
+    return new NextResponse("URL de paginação inválida", { status: 400 });
+  }
+
   return updateTransactions({
-    accountId: context.params.accountId,
+    accountId,
     getTransactionsFn: accountsApi.getAllTransactions,
     errorMessage: "Error fetching transactions",
     successMessage: "Transactions updated successfully",

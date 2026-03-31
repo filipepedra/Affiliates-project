@@ -41,7 +41,10 @@ export async function resolveUserAccountAccessByClerkId(
   });
 
   if (!user) {
-    return { user: null, accountAccess: null as AccountAccessWithRelations | null };
+    return {
+      user: null,
+      accountAccess: null as AccountAccessWithRelations | null,
+    };
   }
 
   const accountAccess = await prisma.userAccountAccess.findUnique({
@@ -65,7 +68,10 @@ export async function resolveUserAccountAccessByClerkId(
     },
   });
 
-  if (!accountAccess || accountAccess.consent.status !== ConsentStatus.AUTHORISED) {
+  if (
+    !accountAccess ||
+    accountAccess.consent.status !== ConsentStatus.AUTHORISED
+  ) {
     return { user, accountAccess: null };
   }
 
@@ -76,6 +82,8 @@ type UpsertUserAccountAccessInput = {
   userId: string;
   accountId: string;
   consentId: string;
+  // Must come from a fresh source-of-truth read for this consent (DB/API) in the
+  // current sync step; stale caller-provided status can select the wrong winner.
   consentStatus?: ConsentStatus | null;
   consentStatusUpdatedAt?: Date | null;
   stage: string;
@@ -139,8 +147,10 @@ export async function upsertUserAccountAccessByRecency({
   }
 
   const incomingIsAuthorised = consentStatus === ConsentStatus.AUTHORISED;
-  const existingIsAuthorised = existing.consent.status === ConsentStatus.AUTHORISED;
-  const shouldPreferIncomingByStatus = !existingIsAuthorised && incomingIsAuthorised;
+  const existingIsAuthorised =
+    existing.consent.status === ConsentStatus.AUTHORISED;
+  const shouldPreferIncomingByStatus =
+    !existingIsAuthorised && incomingIsAuthorised;
 
   // Prefer AUTHORISED consents over non-authorised ones, even if they're older.
   // This prevents the access link from getting stuck on a rejected/revoked consent and
@@ -153,7 +163,8 @@ export async function upsertUserAccountAccessByRecency({
     const incomingUpdatedAt =
       consentStatusUpdatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
     const existingUpdatedAt =
-      existing.consent.statusUpdateDateTime?.getTime() ?? Number.NEGATIVE_INFINITY;
+      existing.consent.statusUpdateDateTime?.getTime() ??
+      Number.NEGATIVE_INFINITY;
 
     // Keep existing on tie so two "equal recency" consents don't cause flip-flopping.
     if (incomingUpdatedAt <= existingUpdatedAt) {

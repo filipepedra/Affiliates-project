@@ -1,8 +1,14 @@
 import { ConsentStatus } from "@prisma/client";
-import { upsertUserAccountAccessByRecency } from "../user-account-access";
+import {
+  resolveUserAccountAccessByClerkId,
+  upsertUserAccountAccessByRecency,
+} from "../user-account-access";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
+    user: {
+      findUnique: jest.fn(),
+    },
     userAccountAccess: {
       findUnique: jest.fn(),
       create: jest.fn(),
@@ -217,3 +223,49 @@ describe("upsertUserAccountAccessByRecency", () => {
   });
 });
 
+describe("resolveUserAccountAccessByClerkId", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("returns null user and access when the clerk user does not exist", async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    const result = await resolveUserAccountAccessByClerkId(
+      "clerk-missing",
+      "a1"
+    );
+
+    expect(result).toEqual({ user: null, accountAccess: null });
+    expect(prisma.userAccountAccess.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("returns the user and null access when no account link exists", async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: "user-1" });
+    prisma.userAccountAccess.findUnique.mockResolvedValue(null);
+
+    const result = await resolveUserAccountAccessByClerkId("clerk-1", "a1");
+
+    expect(result).toEqual({
+      user: { id: "user-1" },
+      accountAccess: null,
+    });
+  });
+
+  it("returns the user and null access when the linked consent is not authorised", async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: "user-1" });
+    prisma.userAccountAccess.findUnique.mockResolvedValue(
+      buildAccess({
+        consentId: "c-rejected",
+        consentStatus: ConsentStatus.REJECTED,
+      })
+    );
+
+    const result = await resolveUserAccountAccessByClerkId("clerk-1", "a1");
+
+    expect(result).toEqual({
+      user: { id: "user-1" },
+      accountAccess: null,
+    });
+  });
+});

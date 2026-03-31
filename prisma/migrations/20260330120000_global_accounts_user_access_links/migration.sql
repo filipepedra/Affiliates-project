@@ -50,6 +50,23 @@ ALTER TABLE "Account" DROP CONSTRAINT IF EXISTS "Account_consentId_fkey";
 ALTER TABLE "Account" DROP COLUMN IF EXISTS "userId";
 ALTER TABLE "Account" DROP COLUMN IF EXISTS "consentId";
 
+-- Remove any pre-existing duplicates before adding the unique index.
+WITH ranked_duplicates AS (
+    SELECT
+        ctid,
+        ROW_NUMBER() OVER (
+            PARTITION BY "userId", "sourceType", "transactionId"
+            ORDER BY "transactionDateTime" DESC, ctid DESC
+        ) AS row_num
+    FROM "UnifiedTransactions"
+)
+DELETE FROM "UnifiedTransactions"
+WHERE ctid IN (
+    SELECT ctid
+    FROM ranked_duplicates
+    WHERE row_num > 1
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "UnifiedTransactions_userId_sourceType_transactionId_key" ON "UnifiedTransactions"("userId", "sourceType", "transactionId");
 

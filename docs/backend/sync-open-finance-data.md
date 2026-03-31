@@ -102,7 +102,8 @@ Important:
 - `Account` is now a global Open Finance resource keyed by `accountId` (single row per Open Finance account).
 - User-level ownership moved to `UserAccountAccess` (`userId`, `accountId`, `consentId`), with one primary link per `(userId, accountId)`.
 - `Transaction` is also global by `transactionId`; downstream user visibility is projected in `UnifiedTransactions`.
-- When the same account appears through multiple authorized consents for the same user, the primary link in `UserAccountAccess` is replaced only when the incoming consent is newer (`Consent.statusUpdateDateTime`).
+- When the same account appears through multiple consents for the same user, `UserAccountAccess` applies a status-first replacement rule:
+  authorized consents always beat non-authorized ones; when both sides have the same authorization class, the newer `Consent.statusUpdateDateTime` wins; ties keep the existing link.
 
 ## Inngest event and orchestration
 
