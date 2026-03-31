@@ -2,7 +2,7 @@
 name: worktree-create
 description: Create a new git worktree from a chosen base branch and prepare its environment. Trigger when the user asks to create a new worktree.
 metadata:
-  short-description: (NAME, BASE_BRANCH) Create a new worktree and open a cmux workspace
+  short-description: (NAME, [BASE_BRANCH], ISSUE) Create a new worktree, open cmux workspace, and open issue in browser
 ---
 
 # Create Worktree
@@ -10,14 +10,51 @@ metadata:
 ## Expected input
 
 - <NAME>: worktree name
+- <BASE_BRANCH>: optional base branch (default: `main`)
+- <ISSUE>: required issue reference (`123` or `#123`)
+
+Preferred activation order:
+
+```bash
+worktree-create <NAME> [BASE_BRANCH] <ISSUE>
+```
 
 ## Objective
 
-Create a new worktree from a chosen base branch, prepare the environment (push the branch, npm ci, and copy `.env`), and open a dedicated `cmux` workspace already pointed at the new worktree.
+Create a new worktree from a chosen base branch, prepare the environment (push the branch, npm ci, and copy `.env`), open a dedicated `cmux` workspace already pointed at the new worktree, and open the issue URL in a browser surface in that same workspace.
 
 ## Instructions
 
-### 1) Validate the context
+### 1) Resolve required issue input
+
+- `issue` is mandatory for this skill.
+- Accept only these formats: `<number>` or `#<number>`.
+- Normalize to `ISSUE_NUMBER` by stripping the optional leading `#`.
+- Validate `ISSUE_NUMBER` is numeric.
+- Parse activation args with this priority:
+  - 3 args: `<NAME> <BASE_BRANCH> <ISSUE>`
+  - 2 args: `<NAME> <VALUE>`
+    - if `<VALUE>` matches `^#?[0-9]+$`, treat as `<ISSUE>` and use default `BASE_BRANCH=main`
+    - otherwise treat as `<BASE_BRANCH>` and trigger the missing-issue question flow
+- Backward compatibility: if activation arrives in legacy order (`<NAME> <ISSUE> [BASE_BRANCH]`), accept it and normalize to the same internal values.
+- Resolve `ISSUE_URL` with:
+
+```bash
+  gh issue view <ISSUE_NUMBER> --json url --jq .url
+```
+
+- If `issue` is missing when the skill is activated, ask the user if they already have an issue or want to create a new one.
+- Use `request_user_input` for this first question (recommended option first):
+  - `Use existing issue (Recommended)`
+  - `Create new issue`
+- If the user chooses existing issue, do not use `request_user_input` again for issue number capture.
+- Ask for the issue reference as a normal free-form text question:
+  - `Me passa o número da issue (ex.: 123 ou #123).`
+- Accept only `<number>` or `#<number>` and re-ask with the same free-form text prompt if invalid.
+- If the user chooses create new issue, create it with the user using `$issue`.
+- Treat the flow as blocked until `ISSUE_NUMBER` and `ISSUE_URL` are resolved.
+
+### 2) Validate the context
 
 - Run inside the correct repository (e.g., teller).
 - Ensure a worktree for the base branch exists (the script auto-detects it and derives the real worktree root from there).
@@ -25,7 +62,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 - Ensure the resolved worktree path for `<NAME>` does not exist.
 - Ensure the local branch `<NAME>` does not already exist.
 
-### 2) Create and prepare the worktree
+### 3) Create and prepare the worktree
 
 - Run the script. The script creates the worktree, pushes the branch, installs dependencies, and copies `.env`.
 
@@ -35,7 +72,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 
 - Treat the run as successful only after the script prints `Worktree created at ...`.
 
-### 3) Open a dedicated `cmux` workspace for the new worktree
+### 4) Open a dedicated `cmux` workspace for the new worktree
 
 - Use the `cmux` skill workflow after the script succeeds.
 - Capture the current workspace ref before creating anything so you can recover from unintended focus changes (for example via `cmux identify --json`).
@@ -77,8 +114,26 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 - During validation, avoid changing workspace focus by using explicit `--workspace` / `--surface` targeting. Do not force a final workspace selection.
 - If any `cmux` step fails after the worktree is created, report the failure clearly and include `<WORKTREE_PATH>` so the programmer can open/manage the workspace manually.
 
+### 5) Open the issue URL in a browser surface in the new workspace
+
+- Use the `cmux-browser` skill after the workspace is created/renamed.
+- Open `ISSUE_URL` in a browser surface explicitly scoped to `<workspace-ref>`:
+
+```bash
+  cmux --json browser open "<ISSUE_URL>" --workspace <workspace-ref>
+```
+
+- Capture the returned browser surface ref (for example `surface:27`) and verify navigation:
+
+```bash
+  cmux browser <browser-surface-ref> get url
+```
+
+- If browser open/navigation fails, report the failure clearly and include both `<workspace-ref>` and `<ISSUE_URL>`.
+
 ## Output Rules
 
-- Return only these two lines (no extra text, no logs):
+- Return only these three lines (no extra text, no logs):
 - `Worktree created at <WORKTREE_PATH>`
 - `Cmux workspace created/renamed: <workspace-ref> (<WORKTREE_NAME>)`
+- `Issue opened in browser: <ISSUE_URL> (<browser-surface-ref>)`
