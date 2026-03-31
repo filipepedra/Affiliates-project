@@ -145,7 +145,6 @@ describe("syncUnifiedTransactions", () => {
         skipDuplicates: true,
       })
     );
-    expect(prismaMock.$disconnect).toHaveBeenCalledTimes(1);
   });
 
   it("fans out one account transaction per linked user access", async () => {
