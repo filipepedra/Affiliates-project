@@ -11,10 +11,6 @@ import {
   normalizeCategoryForDisplay,
 } from "@/lib/categories/category-display";
 import { getCustomMonthPeriods } from "./transactions/date-utils";
-import {
-  buildActiveGroupMembersByCpf,
-  findInternalGroupTransferMatches,
-} from "@/lib/expense-splitting/internal-group-transfer";
 
 type PrismaTransactionSelection = Pick<
   Prisma.UnifiedTransactionsSelect,
@@ -90,7 +86,6 @@ export interface UnifiedTransactionsQueryParams {
   days?: number;
   eligibleOnly?: boolean;
   groupId?: string;
-  excludeInternalGroupTransfers?: boolean;
   excludeRegisteredSettlements?: boolean;
 }
 
@@ -112,9 +107,6 @@ export function parseUnifiedTransactionsQuery(
   const daysParam = searchParams.get("days");
   const eligibleOnlyParam = searchParams.get("eligibleOnly");
   const groupId = searchParams.get("groupId") ?? undefined;
-  const excludeInternalGroupTransfersParam = searchParams.get(
-    "excludeInternalGroupTransfers"
-  );
   const excludeRegisteredSettlementsParam = searchParams.get(
     "excludeRegisteredSettlements"
   );
@@ -190,18 +182,6 @@ export function parseUnifiedTransactionsQuery(
     };
   }
 
-  const excludeInternalGroupTransfers = parseBooleanFlag(
-    excludeInternalGroupTransfersParam,
-    "excludeInternalGroupTransfers"
-  );
-  if (
-    typeof excludeInternalGroupTransfers === "object" &&
-    "ok" in excludeInternalGroupTransfers &&
-    !excludeInternalGroupTransfers.ok
-  ) {
-    return excludeInternalGroupTransfers;
-  }
-
   const excludeRegisteredSettlements = parseBooleanFlag(
     excludeRegisteredSettlementsParam,
     "excludeRegisteredSettlements"
@@ -214,10 +194,6 @@ export function parseUnifiedTransactionsQuery(
     return excludeRegisteredSettlements;
   }
 
-  const excludeInternalGroupTransfersFlag =
-    typeof excludeInternalGroupTransfers === "boolean"
-      ? excludeInternalGroupTransfers
-      : undefined;
   const excludeRegisteredSettlementsFlag =
     typeof excludeRegisteredSettlements === "boolean"
       ? excludeRegisteredSettlements
@@ -258,7 +234,6 @@ export function parseUnifiedTransactionsQuery(
         days,
         eligibleOnly,
         groupId,
-        excludeInternalGroupTransfers: excludeInternalGroupTransfersFlag,
         excludeRegisteredSettlements: excludeRegisteredSettlementsFlag,
       },
     };
@@ -298,7 +273,6 @@ export function parseUnifiedTransactionsQuery(
       days,
       eligibleOnly,
       groupId,
-      excludeInternalGroupTransfers: excludeInternalGroupTransfersFlag,
       excludeRegisteredSettlements: excludeRegisteredSettlementsFlag,
     },
   };
@@ -347,7 +321,6 @@ interface FetchUnifiedTransactionsParams {
   days?: number;
   eligibleOnly?: boolean;
   groupId?: string;
-  excludeInternalGroupTransfers?: boolean;
   excludeRegisteredSettlements?: boolean;
 }
 
@@ -360,7 +333,6 @@ export async function fetchUnifiedTransactions({
   days,
   eligibleOnly,
   groupId,
-  excludeInternalGroupTransfers,
   excludeRegisteredSettlements,
 }: FetchUnifiedTransactionsParams): Promise<UnifiedTransactionsResult> {
   const categoryFilterLabels = category
@@ -458,21 +430,10 @@ export async function fetchUnifiedTransactions({
     }
 
     const safeLimit = Math.min(Math.max(limit, 1), 500);
-    // When we exclude internal group transfers, we may filter out a large chunk
-    // of the most recent items. Fetching a larger window helps preserve a
-    // reasonably full response without changing the returned limit.
-    const fetchLimit =
-      excludeInternalGroupTransfers && groupId
-        ? Math.min(500, safeLimit * 3)
-        : safeLimit;
-    const includeTransferMatchFields = Boolean(
-      excludeInternalGroupTransfers && groupId
-    );
-
     const transactions = await prisma.unifiedTransactions.findMany({
       where: baseWhere,
       orderBy: { transactionDate: "desc" },
-      take: fetchLimit,
+      take: safeLimit,
       select: {
         id: true,
         transactionName: true,
@@ -487,46 +448,14 @@ export async function fetchUnifiedTransactions({
         paymentType: true,
         currency: true,
         accountId: true,
-        ...(includeTransferMatchFields
-          ? {
-              userId: true,
-              partieCnpjCpf: true,
-            }
-          : {}),
       },
     });
-
-    let filteredTransactions = transactions;
-    if (excludeInternalGroupTransfers && groupId) {
-      const membersByCpf = await buildActiveGroupMembersByCpf(groupId);
-      const matches = findInternalGroupTransferMatches({
-        transactions: transactions.map(transaction => ({
-          id: transaction.id,
-          userId:
-            "userId" in transaction && typeof transaction.userId === "string"
-              ? transaction.userId
-              : "",
-          partieCnpjCpf:
-            "partieCnpjCpf" in transaction ? transaction.partieCnpjCpf : null,
-        })),
-        currentUserId: userId,
-        activeMembersByCpf: membersByCpf,
-      });
-
-      filteredTransactions = transactions.filter(
-        transaction => !matches.has(transaction.id)
-      );
-    }
-
-    filteredTransactions = filteredTransactions.slice(0, safeLimit);
 
     return {
       view: "transactions",
       data: {
-        transactions: filteredTransactions.map(
-          mapUnifiedTransactionToSerialized
-        ),
-        totalTransactions: filteredTransactions.length,
+        transactions: transactions.map(mapUnifiedTransactionToSerialized),
+        totalTransactions: transactions.length,
       },
     };
   }

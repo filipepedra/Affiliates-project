@@ -883,7 +883,6 @@ export type SettlementEligibleTransaction = {
   name: string;
   amount: number;
   dateTime: string;
-  recipientName: string;
 };
 
 export const getGroups = async (): Promise<Group[]> => {
@@ -1099,7 +1098,6 @@ export const getEligibleUnifiedTransactions = async (
   creditDebitType: UnifiedTransactionCreditDebitType = "DEBITO",
   options?: {
     groupId?: string;
-    excludeInternalGroupTransfers?: boolean;
     excludeRegisteredSettlements?: boolean;
   }
 ): Promise<SerializedTransaction[]> => {
@@ -1110,9 +1108,6 @@ export const getEligibleUnifiedTransactions = async (
     eligibleOnly: 1,
     limit: 500,
     groupId: options?.groupId,
-    excludeInternalGroupTransfers: options?.excludeInternalGroupTransfers
-      ? 1
-      : undefined,
     excludeRegisteredSettlements: options?.excludeRegisteredSettlements
       ? 1
       : undefined,
@@ -1132,7 +1127,6 @@ export const getGroupEligibleAddItemExpenseTransactions = async (
 ): Promise<SerializedTransaction[]> => {
   return getEligibleUnifiedTransactions(days, "DEBITO", {
     groupId,
-    excludeInternalGroupTransfers: true,
     excludeRegisteredSettlements: true,
   });
 };
@@ -1148,7 +1142,9 @@ export const getEligibleSplitSettlementPix = async (
     `/split-settlements?${query}`
   );
   if (!response.data.success) {
-    throw new Error(response.data.error || "Erro ao buscar PIX elegíveis");
+    throw new Error(
+      response.data.error || "Erro ao buscar pagamentos elegíveis"
+    );
   }
   return response.data.data;
 };
@@ -1181,6 +1177,7 @@ export const getGroupSplitSettlements = async (
 export const createSplitSettlement = async (payload: {
   groupId: string;
   unifiedTransactionId: string;
+  recipientUserId: string;
 }): Promise<SerializedSplitSettlement> => {
   try {
     const response = await api.post<SplitSettlementMutationResponse>(

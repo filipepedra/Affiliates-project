@@ -8,7 +8,6 @@ export function useEligibleUnifiedTransactions(
   enabled: boolean = true,
   options?: {
     groupId?: string;
-    excludeInternalGroupTransfers?: boolean;
     excludeRegisteredSettlements?: boolean;
   }
 ) {
@@ -18,7 +17,6 @@ export function useEligibleUnifiedTransactions(
       days,
       creditDebitType,
       options?.groupId ?? null,
-      options?.excludeInternalGroupTransfers ?? false,
       options?.excludeRegisteredSettlements ?? false,
     ],
     queryFn: () =>

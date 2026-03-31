@@ -24,7 +24,6 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { formatBrazilDate } from "@/lib/date-utils";
-import type { SerializedSplitSettlement } from "@/lib/expense-splitting/types";
 import { formatCurrency } from "@/lib/utils";
 
 export type SettleStep =
@@ -33,6 +32,7 @@ export type SettleStep =
   | "pay.pix"
   | "register.syncing"
   | "register.list"
+  | "register.selectMember"
   | "register.confirmHistorical"
   | "register.success";
 
@@ -51,7 +51,6 @@ type SettleMemberOption = {
 type EligibleSettlementTransaction = {
   id: string;
   name: string;
-  recipientName: string;
   dateTime: string;
   amount: number;
 };
@@ -88,7 +87,8 @@ type SettleDrawerProps = {
   setSettleStep: (step: SettleStep) => void;
   onBack: () => void;
   onOpenRegisterSettlementFlow: () => void;
-  onRegisterSettlement: () => void;
+  onProceedToRegisterMemberSelection: () => void;
+  onConfirmRegisterMemberSelection: () => void;
   onConfirmHistoricalSettlement: () => void;
   onCopyPixCode: () => void;
   settleMemberOptions: SettleMemberOption[];
@@ -105,15 +105,15 @@ type SettleDrawerProps = {
   eligibleSettlementLoading: boolean;
   eligibleSettlementTransactions: EligibleSettlementTransaction[];
   checkpoints: CheckpointTimelineEntry[];
-  selectedSettlementTxId: string | null;
-  setSelectedSettlementTxId: Dispatch<SetStateAction<string | null>>;
+  selectedSettlementTxIds: Set<string>;
+  setSelectedSettlementTxIds: Dispatch<SetStateAction<Set<string>>>;
+  selectedRegisterMemberId: string | null;
+  setSelectedRegisterMemberId: Dispatch<SetStateAction<string | null>>;
   isCreatingSettlement: boolean;
-  latestRegisteredSettlement: SerializedSplitSettlement | null;
+  registerBatchSummary: { successCount: number; failureCount: number } | null;
   successIcon: ReactNode;
   IdentityValueRowComponent: ComponentType<IdentityRowRenderProps>;
-  SelectableTransactionRowComponent: ComponentType<
-    SelectableRowRenderProps & { controlType: "radio" }
-  >;
+  SelectableTransactionRowComponent: ComponentType<SelectableRowRenderProps>;
   getDisplayName: (user: SettleMemberUser | null | undefined) => string;
 };
 
@@ -124,7 +124,8 @@ export function SettleDrawer({
   setSettleStep,
   onBack,
   onOpenRegisterSettlementFlow,
-  onRegisterSettlement,
+  onProceedToRegisterMemberSelection,
+  onConfirmRegisterMemberSelection,
   onConfirmHistoricalSettlement,
   onCopyPixCode,
   settleMemberOptions,
@@ -141,9 +142,12 @@ export function SettleDrawer({
   eligibleSettlementLoading,
   eligibleSettlementTransactions,
   checkpoints,
-  selectedSettlementTxId,
-  setSelectedSettlementTxId,
+  selectedSettlementTxIds,
+  setSelectedSettlementTxIds,
+  selectedRegisterMemberId,
+  setSelectedRegisterMemberId,
   isCreatingSettlement,
+  registerBatchSummary,
   successIcon,
   IdentityValueRowComponent,
   SelectableTransactionRowComponent,
@@ -366,17 +370,21 @@ export function SettleDrawer({
           <Button
             type="button"
             className="w-full"
-            onClick={onRegisterSettlement}
-            disabled={!selectedSettlementTxId || isCreatingSettlement}
+            onClick={onProceedToRegisterMemberSelection}
+            disabled={selectedSettlementTxIds.size === 0 || isCreatingSettlement}
           >
-            {isCreatingSettlement ? (
-              <>
-                <Spinner size="sm" className="text-white" />
-                <span className="sr-only">Registrando pagamento...</span>
-              </>
-            ) : (
-              "Confirmar"
-            )}
+            Continuar
+          </Button>
+        )}
+
+        {settleStep === "register.selectMember" && (
+          <Button
+            type="button"
+            className="w-full"
+            onClick={onConfirmRegisterMemberSelection}
+            disabled={!selectedRegisterMemberId || isCreatingSettlement}
+          >
+            Confirmar
           </Button>
         )}
 
@@ -452,7 +460,7 @@ export function SettleDrawer({
                         />
                       }
                       titleText="Registrar pagamento"
-                      secondaryText="Registre PIX já feito"
+                      secondaryText="Registre pagamento já feito"
                     />
                   </button>
                 </div>
@@ -571,17 +579,22 @@ export function SettleDrawer({
                       <SelectableTransactionRowComponent
                         key={transaction.id}
                         title={transaction.name}
-                        subtitle={`${transaction.recipientName} | ${formatBrazilDate(
+                        subtitle={formatBrazilDate(
                           new Date(transaction.dateTime),
                           "dd 'de' MMM, HH:mm"
-                        )}`}
+                        )}
                         amountLabel={formatCurrency(transaction.amount)}
-                        isSelected={selectedSettlementTxId === transaction.id}
-                        controlType="radio"
+                        isSelected={selectedSettlementTxIds.has(transaction.id)}
                         onToggle={() =>
-                          setSelectedSettlementTxId(current =>
-                            current === transaction.id ? null : transaction.id
-                          )
+                          setSelectedSettlementTxIds(current => {
+                            const next = new Set(current);
+                            if (next.has(transaction.id)) {
+                              next.delete(transaction.id);
+                            } else {
+                              next.add(transaction.id);
+                            }
+                            return next;
+                          })
                         }
                       />
                     ))}
@@ -641,24 +654,26 @@ export function SettleDrawer({
                                     <SelectableTransactionRowComponent
                                       key={transaction.id}
                                       title={transaction.name}
-                                      subtitle={`${transaction.recipientName} | ${formatBrazilDate(
+                                      subtitle={formatBrazilDate(
                                         new Date(transaction.dateTime),
                                         "dd 'de' MMM, HH:mm"
-                                      )}`}
+                                      )}
                                       amountLabel={formatCurrency(
                                         transaction.amount
                                       )}
-                                      isSelected={
-                                        selectedSettlementTxId ===
+                                      isSelected={selectedSettlementTxIds.has(
                                         transaction.id
-                                      }
-                                      controlType="radio"
+                                      )}
                                       onToggle={() =>
-                                        setSelectedSettlementTxId(current =>
-                                          current === transaction.id
-                                            ? null
-                                            : transaction.id
-                                        )
+                                        setSelectedSettlementTxIds(current => {
+                                          const next = new Set(current);
+                                          if (next.has(transaction.id)) {
+                                            next.delete(transaction.id);
+                                          } else {
+                                            next.add(transaction.id);
+                                          }
+                                          return next;
+                                        })
                                       }
                                     />
                                   ))}
@@ -674,6 +689,37 @@ export function SettleDrawer({
                         </div>
                       );
                     })}
+                </div>
+              </>
+            ) : null}
+
+            {settleStep === "register.selectMember" ? (
+              <>
+                <DrawerHeader className="px-0 pb-6 pt-10 text-center">
+                  <DrawerTitle>Selecionar quem recebeu</DrawerTitle>
+                </DrawerHeader>
+                <div className="space-y-3 pb-6">
+                  {settleMemberOptions.map(member => {
+                    const isSelected =
+                      selectedRegisterMemberId === member.userId;
+                    const amountCents =
+                      youOweAmountByUserId.get(member.userId) ?? 0;
+                    const displayName = getDisplayName(member.user);
+                    return (
+                      <IdentityValueRowComponent
+                        key={member.id}
+                        name={displayName}
+                        imageUrl={member.user?.imageUrl}
+                        value={formatCurrency(amountCents / 100)}
+                        isSelected={isSelected}
+                        onClick={() =>
+                          setSelectedRegisterMemberId(current =>
+                            current === member.userId ? null : member.userId
+                          )
+                        }
+                      />
+                    );
+                  })}
                 </div>
               </>
             ) : null}
@@ -698,7 +744,13 @@ export function SettleDrawer({
                 <EmptyState
                   icon={successIcon}
                   titleText="Pagamento registrado"
-                  bodyText="Os saldos do grupo foram atualizados."
+                  bodyText={
+                    registerBatchSummary
+                      ? registerBatchSummary.failureCount > 0
+                        ? `${registerBatchSummary.successCount} pagamento(s) registrado(s). ${registerBatchSummary.failureCount} falhou(aram).`
+                        : `${registerBatchSummary.successCount} pagamento(s) registrado(s) com sucesso.`
+                      : "Os saldos do grupo foram atualizados."
+                  }
                 />
               </div>
             ) : null}

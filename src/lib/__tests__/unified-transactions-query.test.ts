@@ -9,13 +9,11 @@ import { prisma } from "@/lib/prisma";
 jest.mock("@/lib/prisma", () => {
   const findMany = jest.fn();
   const findUnique = jest.fn();
-  const findManySplitGroupMember = jest.fn();
   const findFirstSplitBalanceCheckpoint = jest.fn();
   return {
     prisma: {
       user: { findUnique },
       unifiedTransactions: { findMany },
-      splitGroupMember: { findMany: findManySplitGroupMember },
       splitBalanceCheckpoint: { findFirst: findFirstSplitBalanceCheckpoint },
     },
   };
@@ -24,7 +22,6 @@ jest.mock("@/lib/prisma", () => {
 const mockPrisma = prisma as unknown as {
   user: { findUnique: jest.Mock };
   unifiedTransactions: { findMany: jest.Mock };
-  splitGroupMember: { findMany: jest.Mock };
   splitBalanceCheckpoint: { findFirst: jest.Mock };
 };
 
@@ -127,64 +124,6 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     expect(where.isInstallment).toBe(false);
     expect(where.isBillPayment).toBe(false);
     expect(where.isInvestment).toBe(false);
-  });
-
-  it("excludes internal group transfers when requested", async () => {
-    mockPrisma.splitGroupMember.findMany.mockResolvedValue([
-      {
-        userId: "user-2",
-        user: { cpf: "22222222222", name: "Ana" },
-      },
-    ]);
-    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
-      {
-        id: "tx-internal",
-        transactionName: "PIX Ana",
-        amount: 100,
-        brazilianAmount: 100,
-        transactionDate: new Date("2025-12-20T00:00:00.000Z"),
-        transactionDateTime: new Date("2025-12-20T00:00:00.000Z"),
-        creditDebitType: "DEBITO",
-        transactionType: "PIX",
-        sourceType: "TEST",
-        paymentType: "PIX",
-        currency: "BRL",
-        accountId: "acc-1",
-        userId: "user-1",
-        partieCnpjCpf: "22222222222",
-      },
-      {
-        id: "tx-normal",
-        transactionName: "Mercado",
-        amount: 50,
-        brazilianAmount: 50,
-        transactionDate: new Date("2025-12-20T00:00:00.000Z"),
-        transactionDateTime: new Date("2025-12-20T00:00:00.000Z"),
-        creditDebitType: "DEBITO",
-        transactionType: "COMPRA",
-        sourceType: "TEST",
-        paymentType: null,
-        currency: "BRL",
-        accountId: "acc-1",
-        userId: "user-1",
-        partieCnpjCpf: null,
-      },
-    ]);
-
-    const result = await fetchUnifiedTransactions({
-      userId: "user-1",
-      view: "transactions",
-      creditDebitType: "DEBITO",
-      eligibleOnly: true,
-      groupId: "group-1",
-      excludeInternalGroupTransfers: true,
-    });
-
-    expect(result.view).toBe("transactions");
-    if (result.view === "transactions") {
-      expect(result.data.transactions).toHaveLength(1);
-      expect(result.data.transactions[0].id).toBe("tx-normal");
-    }
   });
 
   it("excludes registered settlements from expense queries", async () => {
