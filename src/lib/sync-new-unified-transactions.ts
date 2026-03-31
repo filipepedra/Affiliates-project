@@ -56,9 +56,6 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
           userAccesses: {
             some: {
               userId,
-              consent: {
-                status: "AUTHORISED",
-              },
             },
           },
         },
@@ -72,9 +69,6 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
             userAccesses: {
               where: {
                 userId,
-                consent: {
-                  status: "AUTHORISED",
-                },
               },
               take: 1,
               include: {
@@ -240,9 +234,6 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
           userAccesses: {
             some: {
               userId,
-              consent: {
-                status: "AUTHORISED",
-              },
             },
           },
         },
@@ -256,9 +247,6 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
             userAccesses: {
               where: {
                 userId,
-                consent: {
-                  status: "AUTHORISED",
-                },
               },
               take: 1,
               include: {

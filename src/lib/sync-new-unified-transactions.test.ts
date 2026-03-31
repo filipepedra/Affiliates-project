@@ -95,7 +95,6 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
             userAccesses: {
               some: {
                 userId: "user-1",
-                consent: { status: "AUTHORISED" },
               },
             },
           },
@@ -108,6 +107,41 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
           expect.objectContaining({
             sourceType: "account",
             transactionId: "tx-1",
+            userId: "user-1",
+          }),
+        ]),
+      })
+    );
+  });
+
+  it("keeps projecting persisted account history even without authorised consent", async () => {
+    prisma.transaction.findMany.mockResolvedValue([
+      {
+        transactionId: "tx-revoked",
+        transactionName: "TED",
+        transactionDateTime: new Date("2026-01-02T00:00:00Z"),
+        amount: 80,
+        accountId: "acc-1",
+        account: {
+          userAccesses: [
+            {
+              userId: "user-1",
+              user: { cpf: "12345678900", name: "User" },
+              consent: { organizationName: "Banco A", status: "REJECTED" },
+            },
+          ],
+        },
+      },
+    ]);
+
+    await syncNewUnifiedTransactionsWithoutCategories("user-1");
+
+    expect(prisma.unifiedTransactions.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            sourceType: "account",
+            transactionId: "tx-revoked",
             userId: "user-1",
           }),
         ]),

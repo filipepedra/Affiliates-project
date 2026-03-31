@@ -25,11 +25,6 @@ export async function syncUnifiedTransactions() {
         account: {
           include: {
             userAccesses: {
-              where: {
-                consent: {
-                  status: "AUTHORISED",
-                },
-              },
               include: {
                 user: {
                   select: {

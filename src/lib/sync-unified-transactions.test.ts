@@ -135,6 +135,19 @@ describe("syncUnifiedTransactions", () => {
 
     await syncUnifiedTransactions();
 
+    expect(prismaMock.transaction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: {
+          account: {
+            include: {
+              userAccesses: expect.objectContaining({
+                include: expect.any(Object),
+              }),
+            },
+          },
+        },
+      })
+    );
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(txClient.unifiedTransactions.deleteMany).toHaveBeenCalledWith({});
     expect(txClient.unifiedTransactions.createMany).toHaveBeenCalledWith(
@@ -144,6 +157,35 @@ describe("syncUnifiedTransactions", () => {
         ]),
         skipDuplicates: true,
       })
+    );
+  });
+
+  it("keeps account history in rebuild when linked consent is revoked", async () => {
+    prismaMock.transaction.findMany.mockResolvedValue([
+      {
+        transactionId: "tx-revoked",
+        account: {
+          userAccesses: [
+            {
+              userId: "user-1",
+              user: {},
+              consent: { status: "REJECTED", organizationName: "Banco A" },
+            },
+          ],
+        },
+      },
+    ]);
+
+    await syncUnifiedTransactions();
+
+    const createCall = txClient.unifiedTransactions.createMany.mock.calls[0][0];
+    expect(createCall.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          transactionId: "tx-revoked",
+          userId: "user-1",
+        }),
+      ])
     );
   });
 
