@@ -126,7 +126,13 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
   cmux send --workspace <workspace-ref> --surface <lazygit-surface-ref> "lazygit\n"
 ```
 
-- If `lazygit` tab creation or startup fails, report the failure clearly and include `<workspace-ref>`, `<lazygit-surface-ref>` (when available), and `<WORKTREE_PATH>`.
+- After starting `lazygit`, switch focus back to the original terminal tab (`<surface-ref>`) so it remains active:
+
+```bash
+  cmux focus-panel --workspace <workspace-ref> --panel <surface-ref>
+```
+
+- If `lazygit` tab creation/startup or focus restore fails, report the failure clearly and include `<workspace-ref>`, `<lazygit-surface-ref>` (when available), `<surface-ref>`, and `<WORKTREE_PATH>`.
 
 ### 5) Open the issue URL in a browser surface in the new workspace
 
