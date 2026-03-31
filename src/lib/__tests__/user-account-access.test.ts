@@ -78,6 +78,40 @@ describe("upsertUserAccountAccessByRecency", () => {
     expect(result).toBe(created);
   });
 
+  it("re-reads and continues when create hits unique race (P2002)", async () => {
+    const existing = buildAccess({
+      userId: "u1",
+      accountId: "a1",
+      consentId: "c1",
+      consentStatus: ConsentStatus.AUTHORISED,
+      statusUpdateDateTime: new Date("2026-01-01T00:00:00.000Z"),
+    });
+
+    prisma.userAccountAccess.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(existing);
+
+    const uniqueError = new Error("Unique constraint failed") as Error & {
+      code: string;
+    };
+    uniqueError.code = "P2002";
+
+    prisma.userAccountAccess.create.mockRejectedValue(uniqueError);
+
+    const result = await upsertUserAccountAccessByRecency({
+      userId: "u1",
+      accountId: "a1",
+      consentId: "c1",
+      consentStatus: ConsentStatus.AUTHORISED,
+      consentStatusUpdatedAt: new Date("2026-01-01T00:00:00.000Z"),
+      stage: "test",
+    });
+
+    expect(prisma.userAccountAccess.findUnique).toHaveBeenCalledTimes(2);
+    expect(prisma.userAccountAccess.update).not.toHaveBeenCalled();
+    expect(result).toBe(existing);
+  });
+
   it("returns existing when consentId is unchanged", async () => {
     const existing = buildAccess({ consentId: "c1" });
     prisma.userAccountAccess.findUnique.mockResolvedValue(existing);

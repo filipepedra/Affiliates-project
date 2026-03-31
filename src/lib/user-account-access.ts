@@ -89,6 +89,18 @@ type UpsertUserAccountAccessInput = {
   stage: string;
 };
 
+function isPrismaUniqueConstraintError(
+  error: unknown
+): error is { code: string } {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof (error as { code?: unknown }).code === "string" &&
+    (error as { code: string }).code === "P2002"
+  );
+}
+
 export async function upsertUserAccountAccessByRecency({
   userId,
   accountId,
@@ -97,49 +109,61 @@ export async function upsertUserAccountAccessByRecency({
   consentStatusUpdatedAt,
   stage,
 }: UpsertUserAccountAccessInput) {
-  const existing = await prisma.userAccountAccess.findUnique({
+  const includeConsent = {
+    consent: {
+      select: {
+        consentId: true,
+        status: true,
+        statusUpdateDateTime: true,
+        organizationName: true,
+        organizationLogo: true,
+      },
+    },
+  } as const;
+
+  let existing = await prisma.userAccountAccess.findUnique({
     where: {
       userId_accountId: {
         userId,
         accountId,
       },
     },
-    include: {
-      consent: {
-        select: {
-          consentId: true,
-          status: true,
-          statusUpdateDateTime: true,
-          organizationName: true,
-          organizationLogo: true,
-        },
-      },
-    },
+    include: includeConsent,
   });
 
   if (!existing) {
-    const created = await prisma.userAccountAccess.create({
-      data: { userId, accountId, consentId },
-      include: {
-        consent: {
-          select: {
-            consentId: true,
-            status: true,
-            statusUpdateDateTime: true,
-            organizationName: true,
-            organizationLogo: true,
+    try {
+      const created = await prisma.userAccountAccess.create({
+        data: { userId, accountId, consentId },
+        include: includeConsent,
+      });
+
+      console.info(`[${stage}] Created user account access`, {
+        userId,
+        accountId,
+        consentId,
+      });
+
+      return created;
+    } catch (error) {
+      if (isPrismaUniqueConstraintError(error)) {
+        existing = await prisma.userAccountAccess.findUnique({
+          where: {
+            userId_accountId: {
+              userId,
+              accountId,
+            },
           },
-        },
-      },
-    });
+          include: includeConsent,
+        });
 
-    console.info(`[${stage}] Created user account access`, {
-      userId,
-      accountId,
-      consentId,
-    });
-
-    return created;
+        if (!existing) {
+          throw error;
+        }
+      } else {
+        throw error;
+      }
+    }
   }
 
   if (existing.consentId === consentId) {
@@ -180,17 +204,7 @@ export async function upsertUserAccountAccessByRecency({
       },
     },
     data: { consentId },
-    include: {
-      consent: {
-        select: {
-          consentId: true,
-          status: true,
-          statusUpdateDateTime: true,
-          organizationName: true,
-          organizationLogo: true,
-        },
-      },
-    },
+    include: includeConsent,
   });
 
   console.info(`[${stage}] Replaced account access consent`, {
