@@ -191,5 +191,5 @@ Blocker:
 
 ## Script
 
-- `scripts/build-mermaid-live-url.js`: Convert Mermaid source from stdin or file into a `mermaid.live` editor URL using raw deflate and URL-safe base64. File-path input is restricted to `.mmd` files under the project root, and oversized diagrams are rejected.
+- `scripts/build-mermaid-live-url.js`: Convert Mermaid source from stdin or file into a `mermaid.live` editor URL using zlib deflate and URL-safe base64. File-path input is restricted to `.mmd` files under the project root, and oversized diagrams are rejected.
 - `scripts/check-mermaid-live-render.py`: Validate `mermaid.live` title, URL, and body text; exits non-zero when syntax or parse errors are detected.

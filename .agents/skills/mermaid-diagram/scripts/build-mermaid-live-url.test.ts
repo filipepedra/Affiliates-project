@@ -17,11 +17,11 @@ function decodeState(url: string) {
   const padded =
     normalized + "=".repeat((4 - (normalized.length % 4 || 4)) % 4);
   const compressed = Buffer.from(padded, "base64");
-  return JSON.parse(zlib.inflateRawSync(compressed).toString("utf8"));
+  return JSON.parse(zlib.inflateSync(compressed).toString("utf8"));
 }
 
 describe("build-mermaid-live-url", () => {
-  it("builds a Mermaid Live URL with raw-deflate encoded editor state", () => {
+  it("builds a Mermaid Live URL with zlib-deflate encoded editor state", () => {
     const url = buildUrl("flowchart TD\nA-->B");
 
     expect(url.startsWith("https://mermaid.live/edit#pako:")).toBe(true);
