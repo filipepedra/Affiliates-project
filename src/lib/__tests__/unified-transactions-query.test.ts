@@ -285,10 +285,12 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
       limit: 10,
     });
 
-    expect(internalGroupTransfer.buildActiveGroupMembersByCpf).toHaveBeenCalledWith(
-      "group-1"
-    );
-    expect(internalGroupTransfer.findInternalGroupTransferMatches).toHaveBeenCalled();
+    expect(
+      internalGroupTransfer.buildActiveGroupMembersByCpf
+    ).toHaveBeenCalledWith("group-1");
+    expect(
+      internalGroupTransfer.findInternalGroupTransferMatches
+    ).toHaveBeenCalled();
     expect(result.view).toBe("transactions");
     if (result.view === "transactions") {
       expect(result.data.transactions).toHaveLength(1);
@@ -330,12 +332,16 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     ).mockResolvedValue(new Map([["12345678901", [{ userId: "member-1" }]]]));
     (
       internalGroupTransfer.findInternalGroupTransferMatches as jest.Mock
-    ).mockImplementation(({ transactions }: { transactions: Array<{ id: string }> }) => {
-      const internalIds = transactions
-        .filter(transaction => transaction.id.startsWith("tx-internal-"))
-        .map(transaction => [transaction.id, { userId: "member-1" }] as const);
-      return new Map(internalIds);
-    });
+    ).mockImplementation(
+      ({ transactions }: { transactions: Array<{ id: string }> }) => {
+        const internalIds = transactions
+          .filter(transaction => transaction.id.startsWith("tx-internal-"))
+          .map(
+            transaction => [transaction.id, { userId: "member-1" }] as const
+          );
+        return new Map(internalIds);
+      }
+    );
 
     const result = await fetchUnifiedTransactions({
       userId: "user-1",
@@ -348,12 +354,14 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     });
 
     expect(mockPrisma.unifiedTransactions.findMany).toHaveBeenCalledTimes(2);
-    expect(mockPrisma.unifiedTransactions.findMany.mock.calls[0][0]).toMatchObject(
-      {
-        orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
-      }
-    );
-    expect(mockPrisma.unifiedTransactions.findMany.mock.calls[1][0]).toMatchObject({
+    expect(
+      mockPrisma.unifiedTransactions.findMany.mock.calls[0][0]
+    ).toMatchObject({
+      orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
+    });
+    expect(
+      mockPrisma.unifiedTransactions.findMany.mock.calls[1][0]
+    ).toMatchObject({
       orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
       skip: 500,
     });

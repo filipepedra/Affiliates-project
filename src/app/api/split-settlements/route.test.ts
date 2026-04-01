@@ -791,9 +791,8 @@ describeIfDb("split settlements route", () => {
 
   it("accepts outbound debit transfers even without PIX-specific structured fields", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
-    const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(
-      25000
-    );
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(25000);
     const outboundTransferTx = await prisma.unifiedTransactions.create({
       data: {
         ...baseTxData({
@@ -807,15 +806,18 @@ describeIfDb("split settlements route", () => {
     });
 
     try {
-      const request = new NextRequest("http://localhost/api/split-settlements", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          groupId: seed.groupId,
-          unifiedTransactionId: outboundTransferTx.id,
-          recipientUserId: seed.memberUserId,
-        }),
-      });
+      const request = new NextRequest(
+        "http://localhost/api/split-settlements",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId: seed.groupId,
+            unifiedTransactionId: outboundTransferTx.id,
+            recipientUserId: seed.memberUserId,
+          }),
+        }
+      );
       const response = await POST(request);
       if (!response) throw new Error("No response from POST");
       const payload = await response.json();
@@ -880,9 +882,8 @@ describeIfDb("split settlements route", () => {
   it("checks active membership before settlement create", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
     const findFirstSpy = jest.spyOn(prisma.splitGroupMember, "findFirst");
-    const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(
-      25000
-    );
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(25000);
     const outboundTransferTx = await prisma.unifiedTransactions.create({
       data: {
         ...baseTxData({
@@ -896,15 +897,18 @@ describeIfDb("split settlements route", () => {
     });
 
     try {
-      const request = new NextRequest("http://localhost/api/split-settlements", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          groupId: seed.groupId,
-          unifiedTransactionId: outboundTransferTx.id,
-          recipientUserId: seed.memberUserId,
-        }),
-      });
+      const request = new NextRequest(
+        "http://localhost/api/split-settlements",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId: seed.groupId,
+            unifiedTransactionId: outboundTransferTx.id,
+            recipientUserId: seed.memberUserId,
+          }),
+        }
+      );
       const response = await POST(request);
       if (!response) throw new Error("No response from POST");
 
@@ -971,9 +975,8 @@ describeIfDb("split settlements route", () => {
   it("creates settlement using manual recipient selection even when CPF does not match a member", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
 
-    const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(
-      22000
-    );
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(22000);
     const manualRecipientTx = await prisma.unifiedTransactions.create({
       data: baseTxData({
         transactionName: "PIX manual sem match de CPF",
@@ -983,15 +986,18 @@ describeIfDb("split settlements route", () => {
     });
 
     try {
-      const request = new NextRequest("http://localhost/api/split-settlements", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          groupId: seed.groupId,
-          unifiedTransactionId: manualRecipientTx.id,
-          recipientUserId: seed.memberUserId,
-        }),
-      });
+      const request = new NextRequest(
+        "http://localhost/api/split-settlements",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId: seed.groupId,
+            unifiedTransactionId: manualRecipientTx.id,
+            recipientUserId: seed.memberUserId,
+          }),
+        }
+      );
       const response = await POST(request);
       if (!response) throw new Error("No response from POST");
       const payload = await response.json();
@@ -1018,9 +1024,8 @@ describeIfDb("split settlements route", () => {
 
   it("accepts PIX via paymentType when transactionType is null", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
-    const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(
-      25000
-    );
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(25000);
 
     const paymentTypePixTx = await prisma.unifiedTransactions.create({
       data: {
@@ -1166,9 +1171,8 @@ describeIfDb("split settlements route", () => {
   it("rejects settlement creation for credit card transactions", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
 
-    const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(
-      12000
-    );
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(12000);
     const creditCardTx = await prisma.unifiedTransactions.create({
       data: {
         ...baseTxData({
@@ -1219,9 +1223,8 @@ describeIfDb("split settlements route", () => {
   it("rejects settlement creation for installment transactions", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
 
-    const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(
-      12000
-    );
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(12000);
     const installmentTx = await prisma.unifiedTransactions.create({
       data: {
         ...baseTxData({
@@ -1272,9 +1275,8 @@ describeIfDb("split settlements route", () => {
   it("rejects settlement creation for bill payment transactions", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
 
-    const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(
-      12000
-    );
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(12000);
     const billPaymentTx = await prisma.unifiedTransactions.create({
       data: {
         ...baseTxData({
@@ -1325,9 +1327,8 @@ describeIfDb("split settlements route", () => {
   it("rejects settlement creation for investment transactions", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
 
-    const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(
-      12000
-    );
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(12000);
     const investmentTx = await prisma.unifiedTransactions.create({
       data: {
         ...baseTxData({
@@ -1377,9 +1378,8 @@ describeIfDb("split settlements route", () => {
 
   it("persists the full settlement amount and keeps the active window open when payment exceeds debt", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
-    const { debtSplitId, debtTransactionId } = await createOwnerDebtToMember(
-      30000
-    );
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(30000);
     const settlementTx = await prisma.unifiedTransactions.create({
       data: baseTxData({
         transactionName: "PIX para persistência de valor cheio",
@@ -1641,7 +1641,9 @@ describeIfDb("split settlements route", () => {
       expect(payload.success).toBe(false);
       expect(payload.code).toBe("INVALID_SETTLEMENT");
     } finally {
-      await prisma.unifiedTransactions.deleteMany({ where: { id: noDebtTx.id } });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: noDebtTx.id },
+      });
       await prisma.splitGroupMember.deleteMany({
         where: { id: noDebtMembership.id },
       });

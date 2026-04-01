@@ -1,7 +1,4 @@
-import {
-  api,
-  getGroupEligibleAddItemExpenseTransactions,
-} from "@/lib/api";
+import { api, getGroupEligibleAddItemExpenseTransactions } from "@/lib/api";
 
 describe("getGroupEligibleAddItemExpenseTransactions", () => {
   afterEach(() => {

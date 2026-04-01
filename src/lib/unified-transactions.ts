@@ -548,7 +548,9 @@ export async function fetchUnifiedTransactions({
     return {
       view: "transactions",
       data: {
-        transactions: eligibleTransactions.map(mapUnifiedTransactionToSerialized),
+        transactions: eligibleTransactions.map(
+          mapUnifiedTransactionToSerialized
+        ),
         totalTransactions: eligibleTransactions.length,
       },
     };

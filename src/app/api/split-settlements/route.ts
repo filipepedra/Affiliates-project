@@ -580,7 +580,8 @@ export async function POST(request: NextRequest) {
           );
           throw new SettlementResponseError(400, {
             success: false,
-            error: "Somente transações de saída são válidas para registrar pagamento",
+            error:
+              "Somente transações de saída são válidas para registrar pagamento",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
           });
         }

@@ -351,7 +351,9 @@ export function SettleDrawer({
             type="button"
             className="w-full"
             onClick={onProceedToRegisterMemberSelection}
-            disabled={selectedSettlementTxIds.size === 0 || isCreatingSettlement}
+            disabled={
+              selectedSettlementTxIds.size === 0 || isCreatingSettlement
+            }
           >
             Continuar
           </Button>
