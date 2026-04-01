@@ -32,10 +32,10 @@ import {
 } from "@/open-finance/sync-steps";
 import type { SerializedConsent } from "@/lib/serializers";
 import type { SyncStep } from "@/types/sync";
-import type { SyncJobMeta } from "@/open-finance/sync-job-meta";
-
-const SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES =
-  "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES" as const;
+import {
+  SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+  type SyncJobMeta,
+} from "@/open-finance/sync-job-meta";
 const DEGRADED_CONSENT_SAMPLE_SIZE = 5;
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
@@ -518,7 +518,6 @@ export async function syncUserPipeline({
           resourcesAvailableCards,
           accountsTotalForWork: accountsForWork.length,
           creditCardsTotalForWork: creditCardsForWork.length,
-          consentIdsSample,
         },
       }
     );

@@ -8,7 +8,11 @@ export type ConsentReplayMeta = {
   consentReplayRequestedSample?: string[];
 };
 
-export type SyncFailureReason = "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES";
+export const SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES =
+  "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES" as const;
+
+export type SyncFailureReason =
+  typeof SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES;
 
 /**
  * Sync job metadata stored on the SyncJob record (JSON).

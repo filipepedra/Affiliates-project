@@ -261,7 +261,9 @@ This process is idempotent and only updates bill-identification fields, without 
   - `SUCCESS` when pending eligible uncategorized transactions reaches `0` and there is no degraded zero-resource marker in `meta`;
   - `ERROR` with `meta.syncFailureReason=AUTHORISED_CONSENT_WITH_ZERO_RESOURCES` when the run had authorized consents but no usable account/card resources (`resourcesAvailableAccounts=0`, `resourcesAvailableCards=0`, `accountsTotalForWork=0`, `creditCardsTotalForWork=0`);
   - `ERROR` when categorization exhausts retries or fanout pagination cap is reached.
-- The degraded zero-resource signal is detected in the pipeline and persisted in internal `meta` diagnostics (`degradedAuthorisedZeroResources*` counters + bounded consent sample) before finalization.
+- The degraded zero-resource signal is detected in the pipeline and persisted in internal `meta` diagnostics (`degradedAuthorisedZeroResourcesDetected`, `degradedAuthorisedZeroResources*` counters + bounded consent sample) before finalization.
+- Finalization checks both fallback signals: `degradedAuthorisedZeroResourcesDetected === true` or `syncFailureReason === "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES"`.
+- Public sync status responses keep `degradedAuthorisedZeroResourcesDetected` and consent ID samples internal-only, while exposing safe counters/timestamps and `syncFailureReason`.
 - On terminalization (`SUCCESS` or `ERROR`), if `meta.consentReplayRequested === true`, the system attempts exactly one follow-up enqueue via `enqueueSyncJob`.
   - The existing `dedupeKey=userId:sync` still bounds concurrent runs.
   - When a new run is created/reset, `enqueueSyncJob` clears job `meta` to `{}`, consuming the replay flag.
