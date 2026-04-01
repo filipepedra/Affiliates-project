@@ -146,6 +146,7 @@ At the end, it marks the SyncJob as `SUCCESS`.
 - Stage 2 currently persists inventory for `ACCOUNT`, `CREDIT_CARD_ACCOUNT`, `FINANCING`, `INVOICE_FINANCING`, `LOAN`, `TREASURE_TITLE`, `FUND`, `CREDIT_FIXED_INCOME`, `BANK_FIXED_INCOME`, and `VARIABLE_INCOME`.
 - Downstream stages currently consume only `ACCOUNT` and `CREDIT_CARD_ACCOUNT` worksets; the other resource families are stored for inventory completeness and future flows.
 - Resource inventory is considered usable only when linked to `Consent.status=AUTHORISED`; non-authorized consents are excluded from resource worksets and per-consent inventory reads.
+- When Stage 2 detects `AUTHORISED` consents but no account/card workset (`resourcesAvailableAccounts=0` and `resourcesAvailableCards=0`), it emits diagnostic signal `AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET` (`console.warn` + Sentry warning) and continues without failing the stage.
 - If `/resources` fails for one or more consents, the pipeline still reuses persisted inventory for those consents, but the stage is marked as failed (non-fatal) via `stepStatus.resources=failed`.
 - Direct per-consent API sync routes now surface this degraded state as an error when refresh fails and there are no usable resources in the persisted snapshot (instead of silently returning success with empty worksets).
 - If the whole stage fails unexpectedly (throw), the pipeline keeps going with persisted baseline inventory loaded from DB (non-fatal).

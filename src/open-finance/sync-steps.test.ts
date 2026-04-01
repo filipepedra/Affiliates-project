@@ -264,6 +264,148 @@ describe("sync-steps consent updates", () => {
     expect(result.consents[0]?.consentId).toBe("consent-old-authorised");
   });
 
+  it("skips consents without statusUpdateDateTime and emits observability warning", async () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    getConsentList.mockResolvedValue([
+      {
+        id: "consent-missing-status-1",
+        consentId: "urn:consent-missing-status-1",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-1",
+        clientId: "client-1",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+      {
+        id: "consent-missing-status-2",
+        consentId: "urn:consent-missing-status-2",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "REJECTED",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-2",
+        clientId: "client-2",
+        organizationName: "Org 2",
+        organizationLogo: "logo-2",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+    ]);
+
+    const result = await syncConsentsForUser("12345678900", "user-1");
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(0);
+    expect(result.consents).toEqual([]);
+    expect(prisma.consent.upsert).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(
+      "CONSENTS_SKIPPED_WITHOUT_STATUS_UPDATE_DATETIME",
+      expect.objectContaining({
+        userId: "user-1",
+        totalConsentsFromApi: 2,
+        skippedCount: 2,
+      })
+    );
+    warnSpy.mockRestore();
+  });
+
+  it("continues syncing other consents when one consent processing fails", async () => {
+    getConsentList.mockResolvedValue([
+      {
+        id: "consent-ok",
+        consentId: "urn:consent-ok",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        statusUpdateDateTime: "2025-04-10T00:00:00Z",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-ok",
+        clientId: "client-ok",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+      {
+        id: "consent-fails",
+        consentId: "urn:consent-fails",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        statusUpdateDateTime: "2025-04-10T00:00:00Z",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-fails",
+        clientId: "client-fails",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+    ]);
+
+    prisma.consent.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    prisma.consent.upsert
+      .mockResolvedValueOnce({
+        id: "db-ok",
+        userId: "user-1",
+        consentId: "consent-ok",
+        consentIdUrn: "urn:consent-ok",
+        status: "AUTHORISED",
+        statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: new Date("2024-03-20T00:00:00Z"),
+        expirationDateTime: null,
+        loggedUserDocumentId: "12345678900",
+        loggedUserRel: "CPF",
+        kind: "CONSENT",
+        brandId: "brand-ok",
+        clientId: "client-ok",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      })
+      .mockRejectedValueOnce(new Error("db transient failure"));
+
+    const result = await syncConsentsForUser("12345678900", "user-1");
+
+    expect(prisma.consent.upsert).toHaveBeenCalledTimes(2);
+    expect(result.synced).toBe(1);
+    expect(result.failed).toBe(1);
+    expect(result.consents).toHaveLength(1);
+    expect(result.consents[0]?.consentId).toBe("consent-ok");
+    expect(Sentry.captureException).toHaveBeenCalled();
+  });
+
   it("invalidates resources when consent sync marks consent as non-authorised", async () => {
     getConsentList.mockResolvedValue([
       {

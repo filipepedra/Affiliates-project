@@ -326,10 +326,6 @@ export async function syncUserPipeline({
         jobId,
         userId,
         approvedConsentsCount: approvedConsents.length,
-        approvedConsentIdsSample: approvedConsents
-          .map(consent => consent.consentId)
-          .filter(Boolean)
-          .slice(0, 5),
         resourcesAvailableAccounts: resourcesSummary.resourcesAvailableAccounts,
         resourcesAvailableCards: resourcesSummary.resourcesAvailableCards,
       };

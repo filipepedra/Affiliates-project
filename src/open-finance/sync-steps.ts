@@ -526,15 +526,22 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
   const processableConsents = apiConsents.filter(consent =>
     Boolean(consent.statusUpdateDateTime)
   );
+  const skippedWithoutStatusUpdateDateTimeCount =
+    apiConsents.length - processableConsents.length;
+
+  if (skippedWithoutStatusUpdateDateTimeCount > 0) {
+    console.warn("CONSENTS_SKIPPED_WITHOUT_STATUS_UPDATE_DATETIME", {
+      userId,
+      totalConsentsFromApi: apiConsents.length,
+      skippedCount: skippedWithoutStatusUpdateDateTimeCount,
+    });
+  }
 
   const results = await Promise.all(
     processableConsents.map(async apiConsent => {
+      try {
         const existingConsent = await prisma.consent.findUnique({
           where: { consentId: apiConsent.id },
-          select: {
-            status: true,
-            statusUpdateDateTime: true,
-          },
         });
 
         const baseData = {
@@ -565,17 +572,12 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
             new Date(apiConsent.statusUpdateDateTime)
           )
         ) {
-          const fullConsent = await prisma.consent.findUnique({
-            where: { consentId: apiConsent.id },
-          });
-          if (fullConsent) {
-            await invalidateConsentResourcesForNonAuthorisedStatus(
-              fullConsent.consentId,
-              fullConsent.status,
-              "existing-newer-status"
-            );
-          }
-          return fullConsent ? serializeConsent(fullConsent) : null;
+          await invalidateConsentResourcesForNonAuthorisedStatus(
+            existingConsent.consentId,
+            existingConsent.status,
+            "existing-newer-status"
+          );
+          return serializeConsent(existingConsent);
         }
 
         const result = await prisma.consent.upsert({
@@ -603,7 +605,19 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
         );
 
         return serializeConsent(result);
-      })
+      } catch (error) {
+        captureSyncStepError(
+          error,
+          "syncConsentsForUser.consent",
+          {
+            userId,
+            consentId: apiConsent.id,
+          },
+          "warning"
+        );
+        return null;
+      }
+    })
   );
 
   const consents = results.filter((consent): consent is SerializedConsent =>
