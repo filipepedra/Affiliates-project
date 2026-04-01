@@ -316,6 +316,12 @@ export async function syncUserPipeline({
       },
     });
 
+    if (resourcesSummary.hadRefreshFailures) {
+      throw new Error(
+        `Resource refresh failed for ${resourcesSummary.refreshFailedConsentIds.length} consent(s): ${resourcesSummary.refreshFailedConsentIds.join(", ")}`
+      );
+    }
+
     const hasAuthorisedConsentsButNoResourceWorkset =
       approvedConsents.length > 0 &&
       resourcesSummary.resourcesAvailableAccounts === 0 &&
@@ -338,12 +344,6 @@ export async function syncUserPipeline({
         level: "warning",
         extra: warningContext,
       });
-    }
-
-    if (resourcesSummary.hadRefreshFailures) {
-      throw new Error(
-        `Resource refresh failed for ${resourcesSummary.refreshFailedConsentIds.length} consent(s): ${resourcesSummary.refreshFailedConsentIds.join(", ")}`
-      );
     }
   });
 

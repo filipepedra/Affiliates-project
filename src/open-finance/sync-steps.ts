@@ -522,6 +522,8 @@ async function invalidateConsentResourcesForNonAuthorisedStatus(
 export async function syncConsentsForUser(cpf: string, userId: string) {
   let apiConsents: ApiConsent[] = [];
   apiConsents = await getConsentList(cpf);
+  let failedProcessingCount = 0;
+  let lastProcessingError: unknown = null;
 
   const processableConsents = apiConsents.filter(consent =>
     Boolean(consent.statusUpdateDateTime)
@@ -606,6 +608,8 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
 
         return serializeConsent(result);
       } catch (error) {
+        failedProcessingCount += 1;
+        lastProcessingError = error;
         captureSyncStepError(
           error,
           "syncConsentsForUser.consent",
@@ -624,9 +628,20 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
     Boolean(consent)
   );
   const synced = consents.length;
+
+  if (
+    processableConsents.length > 0 &&
+    failedProcessingCount === processableConsents.length
+  ) {
+    throw (
+      lastProcessingError ??
+      new Error("All processable consents failed during sync")
+    );
+  }
+
   return {
     synced,
-    failed: processableConsents.length - synced,
+    failed: apiConsents.length - synced,
     consents,
   };
 }

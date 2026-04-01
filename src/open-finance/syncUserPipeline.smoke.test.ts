@@ -283,6 +283,7 @@ describe("syncUserPipeline (smoke)", () => {
   });
 
   it("records resources failure as non-fatal and continues to account details", async () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     syncResourcesInventoryForConsents.mockResolvedValueOnce({
       byConsent: new Map(),
       resourcesSynced: 0,
@@ -329,12 +330,21 @@ describe("syncUserPipeline (smoke)", () => {
     );
     expect(syncAccountDetailsForUser).toHaveBeenCalled();
     expect(syncCreditCardBills).toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      "AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET",
+      expect.anything()
+    );
+    expect(Sentry.captureMessage).not.toHaveBeenCalledWith(
+      "AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET",
+      expect.anything()
+    );
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-5b" },
         data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );
+    warnSpy.mockRestore();
   });
 
   it("persists non-zero resource metadata when authorised consent has available resources", async () => {
