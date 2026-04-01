@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import * as Sentry from "@sentry/nextjs";
 import { inngest } from "@/inngest/client";
 import {
   ConsentStatus,
@@ -31,7 +32,11 @@ import {
 } from "@/open-finance/sync-steps";
 import type { SerializedConsent } from "@/lib/serializers";
 import type { SyncStep } from "@/types/sync";
-import type { SyncJobMeta } from "@/open-finance/sync-job-meta";
+import {
+  SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+  type SyncJobMeta,
+} from "@/open-finance/sync-job-meta";
+const DEGRADED_CONSENT_SAMPLE_SIZE = 5;
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
   consents: 10,
@@ -196,6 +201,8 @@ export async function syncUserPipeline({
   let accounts: SyncedAccount[] = [];
   let creditCards: SyncedCreditCard[] = [];
   let observedMode: SyncMode | null = null;
+  let resourcesAvailableAccounts = 0;
+  let resourcesAvailableCards = 0;
 
   await withStep(
     jobId,
@@ -314,6 +321,8 @@ export async function syncUserPipeline({
           resourcesSummary.refreshFailedConsentIds.slice(0, 5),
       },
     });
+    resourcesAvailableAccounts = resourcesSummary.resourcesAvailableAccounts;
+    resourcesAvailableCards = resourcesSummary.resourcesAvailableCards;
 
     if (resourcesSummary.hadRefreshFailures) {
       throw new Error(
@@ -458,6 +467,76 @@ export async function syncUserPipeline({
       failed: cardsResult.failed ?? 0,
     });
   });
+
+  const hasAuthorisedConsentsWithZeroResources =
+    approvedConsents.length > 0 &&
+    resourcesAvailableAccounts === 0 &&
+    resourcesAvailableCards === 0 &&
+    accountsForWork.length === 0 &&
+    creditCardsForWork.length === 0;
+
+  if (hasAuthorisedConsentsWithZeroResources) {
+    const consentIdsSample = approvedConsents
+      .map(consent => consent.consentId)
+      .filter(
+        consentId => typeof consentId === "string" && consentId.length > 0
+      )
+      .slice(0, DEGRADED_CONSENT_SAMPLE_SIZE);
+
+    await updateJob(jobId, {
+      meta: {
+        syncFailureReason:
+          SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+        degradedAuthorisedZeroResourcesDetected: true,
+        degradedAuthorisedZeroResourcesDetectedAt: new Date().toISOString(),
+        degradedAuthorisedZeroResourcesConsentsCount: approvedConsents.length,
+        degradedAuthorisedZeroResourcesResourcesAvailableAccounts:
+          resourcesAvailableAccounts,
+        degradedAuthorisedZeroResourcesResourcesAvailableCards:
+          resourcesAvailableCards,
+        degradedAuthorisedZeroResourcesAccountsTotalForWork:
+          accountsForWork.length,
+        degradedAuthorisedZeroResourcesCreditCardsTotalForWork:
+          creditCardsForWork.length,
+        degradedAuthorisedZeroResourcesConsentIdsSample: consentIdsSample,
+      },
+    });
+
+    Sentry.captureMessage(
+      "sync degraded: authorised consent with zero resources",
+      {
+        level: "warning",
+        tags: {
+          domain: "sync",
+          stage: "pipeline.detect-degraded-zero-resources",
+          reason: SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+        },
+        extra: {
+          jobId,
+          userId,
+          authorisedConsentsCount: approvedConsents.length,
+          resourcesAvailableAccounts,
+          resourcesAvailableCards,
+          accountsTotalForWork: accountsForWork.length,
+          creditCardsTotalForWork: creditCardsForWork.length,
+        },
+      }
+    );
+    console.warn(
+      "Detected degraded sync condition: zero resources for authorised consents",
+      {
+        jobId,
+        userId,
+        reason: SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+        authorisedConsentsCount: approvedConsents.length,
+        resourcesAvailableAccounts,
+        resourcesAvailableCards,
+        accountsTotalForWork: accountsForWork.length,
+        creditCardsTotalForWork: creditCardsForWork.length,
+        consentIdsSample,
+      }
+    );
+  }
 
   await withStep(jobId, "bills", async () => {
     const billsResult = await syncCreditCardBills(creditCardsForWork);
