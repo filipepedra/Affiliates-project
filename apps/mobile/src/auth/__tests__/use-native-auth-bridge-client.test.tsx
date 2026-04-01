@@ -14,7 +14,7 @@ jest.mock("@clerk/clerk-expo", () => ({
 }));
 
 jest.mock("react", () => ({
-  useCallback: <T extends (...args: any[]) => any>(fn: T) => fn,
+  useCallback: <T extends (...args: unknown[]) => unknown>(fn: T) => fn,
 }));
 
 describe("useNativeAuthBridgeClient", () => {

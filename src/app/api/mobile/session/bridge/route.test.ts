@@ -23,7 +23,7 @@ describe("POST /api/mobile/session/bridge", () => {
     delete process.env.APP_BASE_URL;
     delete process.env.NEXT_PUBLIC_APP_URL;
     jest.clearAllMocks();
-    (clerkClient as jest.Mock).mockResolvedValue(mockClerkApi);
+    (clerkClient as unknown as jest.Mock).mockResolvedValue(mockClerkApi);
   });
 
   it("returns 401 when authorization header is missing", async () => {
