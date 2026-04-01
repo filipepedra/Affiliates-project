@@ -49,6 +49,11 @@ function hashGroupId(groupId: string) {
   return createHash("sha256").update(groupId).digest("hex").slice(0, 16);
 }
 
+function getAdvisoryLockKeyParts(groupId: string): [number, number] {
+  const digest = createHash("sha256").update(groupId).digest();
+  return [digest.readInt32BE(0), digest.readInt32BE(4)];
+}
+
 async function assertActiveMembership(groupId: string, userId: string) {
   const membership = await prisma.splitGroupMember.findFirst({
     where: {
@@ -340,10 +345,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { hasActiveMembership } = await getActiveMembershipAndMemberUserIds({
-        groupId,
-        currentUserId: user.id,
-      });
+    const hasActiveMembership = await assertActiveMembership(groupId, user.id);
     if (!hasActiveMembership) {
       return NextResponse.json(
         { success: false, error: "Sem permissão" },
@@ -429,11 +431,24 @@ export async function POST(request: NextRequest) {
   }
 
   const { groupId, unifiedTransactionId, recipientUserId } = parsed.data;
+  const [lockKeyPart1, lockKeyPart2] = getAdvisoryLockKeyParts(groupId);
 
   try {
+    const hasMembership = await assertActiveMembership(groupId, user.id);
+    if (!hasMembership) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Sem permissão",
+          code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
+        },
+        { status: 403 }
+      );
+    }
+
     const created = await prisma.$transaction(
       async tx => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(CAST(${lockKeyPart1} AS integer), CAST(${lockKeyPart2} AS integer))`;
 
         const rateLimitWindowStart = new Date(
           Date.now() - SETTLEMENT_RATE_LIMIT_WINDOW_MS
@@ -464,6 +479,7 @@ export async function POST(request: NextRequest) {
             transactionDateTime: true,
             sourceType: true,
             creditDebitType: true,
+            isInstallment: true,
             splitSettlement: {
               select: { id: true },
             },
@@ -580,6 +596,23 @@ export async function POST(request: NextRequest) {
             success: false,
             error:
               "Transações de cartão de crédito não são válidas para registrar pagamento",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
+        }
+
+        if (transaction.isInstallment) {
+          console.warn(
+            "[split-settlements] invalid installment settlement attempt",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+            }
+          );
+          throw new SettlementResponseError(400, {
+            success: false,
+            error:
+              "Transações parceladas não são válidas para registrar pagamento",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
           });
         }

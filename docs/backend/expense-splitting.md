@@ -218,22 +218,26 @@ Additional group-aware rules:
   - `historyStartAfter` is the previous checkpoint lower bound (exclusive); omitted for the oldest historical window.
 
 - `GET /api/split-settlements?groupId=...&view=eligible`
-  - Returns only current-user outbound PIX that match ACTIVE member CPF.
-  - PIX detection relies on structured fields only (`transactionType`/`paymentType`), not `transactionName`.
+  - Returns current-user eligible outbound transactions for manual settlement registration.
+  - Current eligibility filters:
+    - `creditDebitType = DEBITO`
+    - `sourceType != credit_card`
+    - `isInstallment = false`
+    - `isBillPayment = false`
+    - `isInvestment = false`
   - Candidate window: last 90 days (capped, regardless of checkpoint existence).
-  - Still capped at 500 most recent DEBITO transactions (pre-filter).
-  - `partieCnpjCpf` matching is performed on normalized CPFs (formatting stripped). Non-11-digit values are dropped and ambiguous matches are dropped.
+  - Still capped at 500 most recent eligible transactions.
   - Excludes already-registered settlements and transactions already used by non-voided split items.
-  - Excludes PIX whose matched recipient no longer has an outstanding balance in the active checkpoint window.
+  - Does not derive or pre-filter recipient by CPF/PIX metadata in this endpoint.
 
 - `POST /api/split-settlements`
-  - Body: `{ "groupId": "...", "unifiedTransactionId": "..." }`
-  - Server derives payer/recipient, validates eligibility, and persists `SplitSettlement`.
+  - Body: `{ "groupId": "...", "unifiedTransactionId": "...", "recipientUserId": "..." }`
+  - Client supplies `recipientUserId`; server validates membership/eligibility and persists `SplitSettlement`.
   - Response now includes privacy-safe identity helpers:
     - `direction`: `OUTGOING | INCOMING | UNKNOWN` from the authenticated user's perspective.
     - `counterpartyName`: the other party display name from the same perspective.
   - `payerUserId` / `recipientUserId` are no longer returned by this endpoint.
-  - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(hashtext(groupId))`) so eligibility reads, duplicate checks, rollback, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
+  - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(int, int)` derived from `groupId`) so eligibility reads, duplicate checks, rollback, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
   - If the selected transaction is historical (at or before latest checkpoint), backend deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp before recalculating active-window balances.
   - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
   - The recipient must still have an outstanding balance in the active checkpoint window at registration time.

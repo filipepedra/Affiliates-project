@@ -1728,7 +1728,7 @@ function GroupExpensesPage() {
       if (failedIds.length > 0) {
         toast({
           title: "Registro parcial concluído",
-          description: `${successfulIds.length} pagamento(s) registrado(s) e ${failedIds.length} falha(s).`,
+          description: `${successfulIds.length} ${successfulIds.length === 1 ? "pagamento registrado" : "pagamentos registrados"} e ${failedIds.length} ${failedIds.length === 1 ? "falha" : "falhas"}.`,
           variant: "destructive",
         });
       }
@@ -1738,7 +1738,7 @@ function GroupExpensesPage() {
     if (failedIds.length > 0) {
       toast({
         title: "Não foi possível registrar",
-        description: `${failedIds.length} pagamento(s) não puderam ser registrados. ${getSettlementRegisterErrorMessage(
+        description: `${failedIds.length} ${failedIds.length === 1 ? "pagamento não pôde ser registrado" : "pagamentos não puderam ser registrados"}. ${getSettlementRegisterErrorMessage(
           firstFailureReason
         )}`,
         variant: "destructive",

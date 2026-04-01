@@ -163,16 +163,6 @@ export function SettleDrawer({
   const revealTimeoutsRef = useRef<
     Record<string, ReturnType<typeof setTimeout>>
   >({});
-  const checkpointTimelineSignature = useMemo(
-    () =>
-      checkpoints
-        .map(
-          checkpoint =>
-            `${checkpoint.checkpointAt}:${checkpoint.previousCheckpointAt ?? "null"}`
-        )
-        .join("|"),
-    [checkpoints]
-  );
   const { currentWindowTransactions, checkpointSegments } = useMemo(() => {
     if (checkpoints.length === 0) {
       return {
@@ -244,16 +234,6 @@ export function SettleDrawer({
       revealTimeoutsRef.current = {};
     }
   }, [open, settleStep]);
-
-  useEffect(() => {
-    setVisibleCheckpointCount(1);
-    setExpandedCheckpointIds(new Set());
-    setRevealingCheckpointIds(new Set());
-    Object.values(revealTimeoutsRef.current).forEach(timeoutId =>
-      clearTimeout(timeoutId)
-    );
-    revealTimeoutsRef.current = {};
-  }, [checkpointTimelineSignature]);
 
   useEffect(() => {
     return () => {
@@ -747,8 +727,8 @@ export function SettleDrawer({
                   bodyText={
                     registerBatchSummary
                       ? registerBatchSummary.failureCount > 0
-                        ? `${registerBatchSummary.successCount} pagamento(s) registrado(s). ${registerBatchSummary.failureCount} falhou(aram).`
-                        : `${registerBatchSummary.successCount} pagamento(s) registrado(s) com sucesso.`
+                        ? `${registerBatchSummary.successCount} ${registerBatchSummary.successCount === 1 ? "pagamento registrado" : "pagamentos registrados"}. ${registerBatchSummary.failureCount} ${registerBatchSummary.failureCount === 1 ? "falhou" : "falharam"}.`
+                        : `${registerBatchSummary.successCount} ${registerBatchSummary.successCount === 1 ? "pagamento registrado com sucesso" : "pagamentos registrados com sucesso"}.`
                       : "Os saldos do grupo foram atualizados."
                   }
                 />
