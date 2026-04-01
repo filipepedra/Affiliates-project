@@ -22,6 +22,7 @@ import { useState } from "react";
 import Image from "next/image";
 import filteredServers from "@/data/filtered-authorization-server-id.json";
 import { Loader2 } from "lucide-react";
+import { hasAuthorizedConsentForBrand } from "@/lib/consents/reconnect-gate";
 
 // Função para normalizar texto removendo acentos
 const normalizeText = (text: string): string => {
@@ -84,9 +85,9 @@ function EscolherBancoPage() {
       // Sincronizar consentimentos antes do check
       const syncResult = await syncConsentsAsync();
 
-      // Verificar se já existe consentimento AUTORIZADO para este banco
-      const hasExistingConsent = syncResult.consents.some(
-        consent => consent.brandId === selectedBank.value
+      const hasExistingConsent = hasAuthorizedConsentForBrand(
+        syncResult.consents,
+        selectedBank.value
       );
 
       if (hasExistingConsent) {
