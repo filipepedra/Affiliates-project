@@ -52,7 +52,6 @@ export async function requestBridgeTicket({
       headers: {
         Authorization: `Bearer ${bearerToken}`,
         "x-handshake-id": handshakeId,
-        "x-mobile-webapp-origin": origin,
       },
     });
 

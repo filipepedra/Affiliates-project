@@ -5,7 +5,6 @@ export const dynamic = "force-dynamic";
 
 const BRIDGE_CLAIM = "teller_bridge";
 const TOKEN_TTL_SECONDS = 300;
-const MOBILE_WEBAPP_ORIGIN_HEADER = "x-mobile-webapp-origin";
 
 type BridgeErrorCode =
   | "missing_token"
@@ -17,91 +16,35 @@ type BridgeErrorCode =
 
 type AuthMode = "bearer_token";
 
-function parseOriginCandidate(value: string | null | undefined): string | null {
-  const candidate = value?.trim() ?? "";
-  if (!candidate) {
-    return null;
-  }
-
-  try {
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return null;
-    }
-    if (parsed.hostname === "0.0.0.0") {
-      return null;
-    }
-    return parsed.origin;
-  } catch {
-    return null;
-  }
-}
-
 function resolveTrustedOriginFromEnv(): string | null {
   const configuredBaseUrl =
     process.env.APP_BASE_URL?.trim() ||
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     "";
-  const parsedOrigin = parseOriginCandidate(configuredBaseUrl);
 
-  if (configuredBaseUrl && !parsedOrigin) {
+  if (!configuredBaseUrl) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(configuredBaseUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
     console.error("[MOBILE_BRIDGE] Invalid APP_BASE_URL/NEXT_PUBLIC_APP_URL");
+    return null;
   }
-
-  return parsedOrigin;
 }
 
-function resolveOriginFromHostHeaders(request: Request): string | null {
-  const forwardedProtoRaw = request.headers
-    .get("x-forwarded-proto")
-    ?.split(",")[0]
-    ?.trim();
-  const forwardedProto =
-    forwardedProtoRaw === "https" || forwardedProtoRaw === "http"
-      ? forwardedProtoRaw
-      : "http";
-
-  const forwardedHost = request.headers
-    .get("x-forwarded-host")
-    ?.split(",")[0]
-    ?.trim();
-  const host = request.headers.get("host")?.split(",")[0]?.trim();
-
-  if (forwardedHost) {
-    return parseOriginCandidate(`${forwardedProto}://${forwardedHost}`);
-  }
-
-  if (host) {
-    return parseOriginCandidate(`${forwardedProto}://${host}`);
-  }
-
-  return null;
-}
-
-function buildOrigin(request: Request): string {
+function buildOrigin(request: Request) {
   const trustedOrigin = resolveTrustedOriginFromEnv();
   if (trustedOrigin) {
     return trustedOrigin;
   }
 
-  const mobileWebAppOrigin = parseOriginCandidate(
-    request.headers.get(MOBILE_WEBAPP_ORIGIN_HEADER)
-  );
-  if (mobileWebAppOrigin) {
-    return mobileWebAppOrigin;
-  }
-
-  const requestOrigin = parseOriginCandidate(new URL(request.url).origin);
-  if (requestOrigin) {
-    return requestOrigin;
-  }
-
-  const hostHeaderOrigin = resolveOriginFromHostHeaders(request);
-  if (hostHeaderOrigin) {
-    return hostHeaderOrigin;
-  }
-
-  return "http://localhost";
+  return new URL(request.url).origin;
 }
 
 function errorResponse(code: BridgeErrorCode, status: number) {
