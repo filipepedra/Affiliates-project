@@ -11,6 +11,7 @@ import { UserNav } from "@/components/user-nav";
 import { TellerButton } from "@/components/teller-button";
 import { SyncProgressBar } from "@/components/sync-progress-bar";
 import { useSyncJobContext } from "@/contexts/sync-job-context";
+import { MobileBridgeAuthEmitter } from "@/components/mobile-bridge-auth-emitter";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -23,6 +24,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <MobileBridgeAuthEmitter />
       <SplashScreen />
       <SyncProgressBar
         status={syncJob.status}

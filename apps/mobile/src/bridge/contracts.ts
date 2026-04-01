@@ -1,6 +1,16 @@
 export const BRIDGE_PROTOCOL_VERSION = "1.0" as const;
 
 export type BridgeProtocolVersion = typeof BRIDGE_PROTOCOL_VERSION;
+export type BridgeResultStatus = "success" | "failed";
+export type BridgeResultReasonCode =
+  | "ticket_missing"
+  | "ticket_invalid"
+  | "ticket_expired"
+  | "ticket_incomplete"
+  | "clerk_unavailable"
+  | "retry_requested"
+  | "reauth_requested"
+  | "unknown";
 
 export type BridgeEventFromWeb =
   | {
@@ -8,6 +18,15 @@ export type BridgeEventFromWeb =
       type: "web.ready";
       payload: {
         page?: string;
+      };
+    }
+  | {
+      version: BridgeProtocolVersion;
+      type: "web.bridge_result";
+      payload: {
+        status: BridgeResultStatus;
+        reasonCode?: BridgeResultReasonCode;
+        handshakeId?: string;
       };
     }
   | {
@@ -39,5 +58,12 @@ export type BridgeEventFromNative =
       type: "native.session_hint";
       payload: {
         hasNativeSession: boolean;
+      };
+    }
+  | {
+      version: BridgeProtocolVersion;
+      type: "native.auth_sync_stage";
+      payload: {
+        stage: "requesting_ticket" | "bridging" | "synced" | "failed";
       };
     };

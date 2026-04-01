@@ -1,5 +1,6 @@
 import {
   BRIDGE_PROTOCOL_VERSION,
+  type BridgeResultReasonCode,
   type BridgeEventFromNative,
   type BridgeEventFromWeb,
 } from "./contracts";
@@ -14,6 +15,21 @@ function isBridgeVersion(
   value: unknown
 ): value is typeof BRIDGE_PROTOCOL_VERSION {
   return value === BRIDGE_PROTOCOL_VERSION;
+}
+
+function isBridgeResultReasonCode(
+  value: unknown
+): value is BridgeResultReasonCode {
+  return (
+    value === "ticket_missing" ||
+    value === "ticket_invalid" ||
+    value === "ticket_expired" ||
+    value === "ticket_incomplete" ||
+    value === "clerk_unavailable" ||
+    value === "retry_requested" ||
+    value === "reauth_requested" ||
+    value === "unknown"
+  );
 }
 
 function parseJson(raw: unknown): unknown | null {
@@ -60,6 +76,28 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
       type: "web.auth_state",
       payload: {
         isAuthenticated: record.payload.isAuthenticated,
+      },
+    };
+  }
+
+  if (record.type === "web.bridge_result") {
+    const status = record.payload.status;
+    if (status !== "success" && status !== "failed") {
+      return null;
+    }
+
+    return {
+      version: BRIDGE_PROTOCOL_VERSION,
+      type: "web.bridge_result",
+      payload: {
+        status,
+        reasonCode: isBridgeResultReasonCode(record.payload.reasonCode)
+          ? record.payload.reasonCode
+          : undefined,
+        handshakeId:
+          typeof record.payload.handshakeId === "string"
+            ? record.payload.handshakeId
+            : undefined,
       },
     };
   }
@@ -120,6 +158,27 @@ function parseNativeEvent(record: UnknownRecord): BridgeEventFromNative | null {
       payload: {
         state,
         at,
+      },
+    };
+  }
+
+  if (record.type === "native.auth_sync_stage") {
+    const stage = record.payload.stage;
+
+    if (
+      stage !== "requesting_ticket" &&
+      stage !== "bridging" &&
+      stage !== "synced" &&
+      stage !== "failed"
+    ) {
+      return null;
+    }
+
+    return {
+      version: BRIDGE_PROTOCOL_VERSION,
+      type: "native.auth_sync_stage",
+      payload: {
+        stage,
       },
     };
   }

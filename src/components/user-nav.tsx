@@ -30,6 +30,7 @@ import {
 import { useRouter } from "next/navigation";
 import { MonthStartSettings } from "@/components/month-start-settings";
 import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification-settings";
+import { emitWebLogoutIntent } from "@/lib/mobile-bridge-events";
 
 export function UserNav() {
   const { user } = useUser();
@@ -41,8 +42,9 @@ export function UserNav() {
 
   if (!user) return null;
 
-  const handleSignOut = () => {
-    signOut();
+  const handleSignOut = async () => {
+    emitWebLogoutIntent("user");
+    await signOut();
   };
 
   const handleManageAccount = () => {
