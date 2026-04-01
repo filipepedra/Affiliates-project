@@ -167,6 +167,7 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
       progressPct: 30,
       meta: {
         resourcesRefreshFailedCount: 2,
+        resourcesReauthorizationRequiredCount: 1,
         resourcesRefreshFailedConsentIdsSample: ["consent-a", "consent-b"],
       },
       error: null,
@@ -186,6 +187,7 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
 
     expect(response.status).toBe(200);
     expect(data.meta.resourcesRefreshFailedCount).toBe(2);
+    expect(data.meta.resourcesReauthorizationRequiredCount).toBe(1);
     expect(data.meta.resourcesRefreshFailedConsentIdsSample).toBeUndefined();
   });
 

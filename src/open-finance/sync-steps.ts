@@ -43,6 +43,7 @@ import {
   syncPaymentMethodsForCard,
 } from "@/open-finance/resource-sync-helpers";
 import { upsertUserAccountAccessByRecency } from "@/lib/user-account-access";
+import axios from "axios";
 
 export type SyncedAccount = {
   accountId: string;
@@ -173,6 +174,7 @@ export type ResourcesInventorySummary = {
   resourcesUnavailable: number;
   hadRefreshFailures: boolean;
   refreshFailedConsentIds: string[];
+  reauthorizationRequiredConsentIds: string[];
 };
 
 type SyncAccountDetailsResult = {
@@ -258,6 +260,136 @@ function getAvailableResourcesByType(
   );
 }
 
+const REFRESH_TOKEN_REAUTHORIZATION_CODE = "FALHA_FLUXO_REFRESH_TOKEN";
+
+type RefreshFailureErrorSource =
+  | "provider_code"
+  | "provider_errors"
+  | "http_status"
+  | "error_message"
+  | "unknown";
+
+type RefreshFailureClassification = {
+  kind: "refresh_failed" | "reauthorization_required";
+  providerCode: string | null;
+  errorSource: RefreshFailureErrorSource;
+};
+
+function parseProviderCodeFromError(
+  error: unknown
+): { providerCode: string | null; errorSource: RefreshFailureErrorSource } {
+  const responseData = axios.isAxiosError(error) ? error.response?.data : null;
+
+  if (responseData && typeof responseData === "object") {
+    const directCode = (responseData as { code?: unknown }).code;
+    if (typeof directCode === "string" && directCode.length > 0) {
+      return { providerCode: directCode, errorSource: "provider_code" };
+    }
+
+    const nestedErrors = (responseData as { errors?: unknown }).errors;
+    if (Array.isArray(nestedErrors)) {
+      for (const nestedError of nestedErrors) {
+        if (!nestedError || typeof nestedError !== "object") continue;
+        const nestedCode = (nestedError as { code?: unknown }).code;
+        if (typeof nestedCode === "string" && nestedCode.length > 0) {
+          return { providerCode: nestedCode, errorSource: "provider_errors" };
+        }
+      }
+    }
+  }
+
+  if (axios.isAxiosError(error) && typeof error.response?.status === "number") {
+    return {
+      providerCode: null,
+      errorSource: "http_status",
+    };
+  }
+
+  if (error instanceof Error && error.message.length > 0) {
+    return { providerCode: null, errorSource: "error_message" };
+  }
+
+  return { providerCode: null, errorSource: "unknown" };
+}
+
+function classifyResourcesRefreshFailure(
+  error: unknown
+): RefreshFailureClassification {
+  const { providerCode, errorSource } = parseProviderCodeFromError(error);
+  if (providerCode === REFRESH_TOKEN_REAUTHORIZATION_CODE) {
+    return {
+      kind: "reauthorization_required",
+      providerCode,
+      errorSource,
+    };
+  }
+
+  return {
+    kind: "refresh_failed",
+    providerCode,
+    errorSource,
+  };
+}
+
+function shouldForceRejectConsentFromError(error: unknown) {
+  const { providerCode } = parseProviderCodeFromError(error);
+  if (providerCode === REFRESH_TOKEN_REAUTHORIZATION_CODE) {
+    return true;
+  }
+
+  if (axios.isAxiosError(error) && error.response?.status === 401) {
+    return true;
+  }
+
+  const errMsg = error instanceof Error ? error.message.toLowerCase() : "";
+  return (
+    errMsg.includes("401") ||
+    errMsg.includes("expired") ||
+    errMsg.includes("unauthorized")
+  );
+}
+
+async function rejectConsentAndInvalidateResources(
+  consentId: string,
+  stage: string
+) {
+  try {
+    const invalidatedCount = await prisma.$transaction(async tx => {
+      await tx.consent.update({
+        where: { consentId },
+        data: {
+          status: ConsentStatus.REJECTED,
+          statusUpdateDateTime: new Date(),
+        },
+      });
+
+      return markConsentResourcesUnavailable(consentId, tx);
+    });
+
+    console.info(
+      `Consent ${consentId} was set to REJECTED at ${stage}; invalidated ${invalidatedCount} resources`
+    );
+    if (invalidatedCount === 0) {
+      console.warn(
+        `Consent ${consentId} was rejected at ${stage} with no active resources to invalidate`
+      );
+    }
+
+    return { ok: true as const, invalidatedCount };
+  } catch (error) {
+    captureSyncStepError(
+      error,
+      "rejectConsentAndInvalidateResources.transaction",
+      { consentId, stage },
+      "warning"
+    );
+    console.warn(
+      `Failed to atomically reject consent ${consentId} and invalidate resources at ${stage}`
+    );
+    return { ok: false as const, invalidatedCount: 0 };
+  }
+}
+
 export function buildResourceWorksetKey(consentId: string, resourceId: string) {
   return `${consentId}:${resourceId}`;
 }
@@ -276,7 +408,8 @@ export function buildAvailableResourceKeySet(
 }
 
 export async function syncResourcesInventoryForConsents(
-  consentIds: string[]
+  consentIds: string[],
+  options: { jobId?: string } = {}
 ): Promise<ResourcesInventorySummary> {
   const CONSENT_BATCH_SIZE = 3;
   const uniqueConsentIds = Array.from(new Set(consentIds));
@@ -286,6 +419,7 @@ export async function syncResourcesInventoryForConsents(
   let resourcesAvailableCards = 0;
   let resourcesUnavailable = 0;
   const refreshFailedConsentIds: string[] = [];
+  const reauthorizationRequiredConsentIds: string[] = [];
 
   for (let i = 0; i < uniqueConsentIds.length; i += CONSENT_BATCH_SIZE) {
     const consentBatch = uniqueConsentIds.slice(i, i + CONSENT_BATCH_SIZE);
@@ -373,8 +507,42 @@ export async function syncResourcesInventoryForConsents(
             resourcesUnavailable:
               unavailableFromSnapshot + (updateManyResult?.count ?? 0),
             refreshFailed: false,
+            reauthorizationRequired: false,
           };
         } catch (error) {
+          const classification = classifyResourcesRefreshFailure(error);
+          if (classification.kind === "reauthorization_required") {
+            const rejectResult = await rejectConsentAndInvalidateResources(
+              consentId,
+              "resources refresh"
+            );
+            captureSyncStepError(
+              error,
+              "syncResourcesInventoryForConsents.reauthorizationRequired",
+              {
+                consentId,
+                jobId: options.jobId,
+                providerCode:
+                  classification.providerCode ??
+                  REFRESH_TOKEN_REAUTHORIZATION_CODE,
+                errorSource: classification.errorSource,
+                invalidationSucceeded: rejectResult.ok,
+              },
+              "warning"
+            );
+
+            return {
+              consentId,
+              resources: [],
+              resourcesSynced: 0,
+              resourcesAvailableAccounts: 0,
+              resourcesAvailableCards: 0,
+              resourcesUnavailable: rejectResult.invalidatedCount,
+              refreshFailed: true,
+              reauthorizationRequired: true,
+            };
+          }
+
           captureSyncStepError(
             error,
             "syncResourcesInventoryForConsents.getAvailableResources",
@@ -414,6 +582,7 @@ export async function syncResourcesInventoryForConsents(
               resource => resource.status === ResourceStatus.UNAVAILABLE
             ).length,
             refreshFailed: true,
+            reauthorizationRequired: false,
           };
         }
       })
@@ -428,6 +597,9 @@ export async function syncResourcesInventoryForConsents(
       if (result.refreshFailed) {
         refreshFailedConsentIds.push(result.consentId);
       }
+      if (result.reauthorizationRequired) {
+        reauthorizationRequiredConsentIds.push(result.consentId);
+      }
     }
   }
 
@@ -439,6 +611,7 @@ export async function syncResourcesInventoryForConsents(
     resourcesUnavailable,
     hadRefreshFailures: refreshFailedConsentIds.length > 0,
     refreshFailedConsentIds,
+    reauthorizationRequiredConsentIds,
   };
 }
 
@@ -447,44 +620,8 @@ async function handlePotentiallyUnhealthyConsent(
   error: unknown,
   stage: string
 ) {
-  const errMsg = error instanceof Error ? error.message : String(error);
-  if (errMsg.includes("401") || errMsg.includes("expired")) {
-    try {
-      const invalidatedCount = await prisma.$transaction(async tx => {
-        await tx.consent.update({
-          where: { consentId: consent.consentId },
-          data: {
-            status: ConsentStatus.REJECTED,
-            statusUpdateDateTime: new Date(),
-          },
-        });
-
-        return markConsentResourcesUnavailable(consent.consentId, tx);
-      });
-
-      console.info(
-        `Consent ${consent.consentId} was set to REJECTED due to unhealthy signal at ${stage}`
-      );
-      if (invalidatedCount === 0) {
-        console.warn(
-          `Consent ${consent.consentId} was rejected at ${stage} with no active resources to invalidate`
-        );
-      } else {
-        console.info(
-          `Consent ${consent.consentId} was rejected at ${stage}; invalidated ${invalidatedCount} resources`
-        );
-      }
-    } catch (invalidateError) {
-      captureSyncStepError(
-        invalidateError,
-        "handlePotentiallyUnhealthyConsent.invalidateConsentResources",
-        { consentId: consent.consentId, stage },
-        "warning"
-      );
-      console.warn(
-        `Failed to atomically reject consent ${consent.consentId} and invalidate resources at ${stage}`
-      );
-    }
+  if (shouldForceRejectConsentFromError(error)) {
+    await rejectConsentAndInvalidateResources(consent.consentId, stage);
   }
 }
 

@@ -28,6 +28,7 @@ export type SyncJobMeta = Prisma.JsonObject &
     resourcesAvailableCards?: number;
     resourcesUnavailable?: number;
     resourcesRefreshFailedCount?: number;
+    resourcesReauthorizationRequiredCount?: number;
     resourcesRefreshFailedConsentIdsSample?: string[];
     accountsSynced?: number;
     accountsDetailsRefreshed?: number;

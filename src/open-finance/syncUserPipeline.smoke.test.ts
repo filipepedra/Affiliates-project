@@ -60,6 +60,7 @@ jest.mock("@/open-finance/sync-steps", () => ({
     resourcesUnavailable: 0,
     hadRefreshFailures: false,
     refreshFailedConsentIds: [],
+    reauthorizationRequiredConsentIds: [],
   }),
   buildAvailableResourceKeySet: jest.fn().mockReturnValue(new Set()),
 }));
@@ -389,6 +390,7 @@ describe("syncUserPipeline (smoke)", () => {
       resourcesUnavailable: 0,
       hadRefreshFailures: true,
       refreshFailedConsentIds: ["consent-1"],
+      reauthorizationRequiredConsentIds: ["consent-1"],
     });
 
     await expect(
@@ -420,6 +422,7 @@ describe("syncUserPipeline (smoke)", () => {
         data: expect.objectContaining({
           meta: expect.objectContaining({
             resourcesRefreshFailedCount: 1,
+            resourcesReauthorizationRequiredCount: 1,
             resourcesRefreshFailedConsentIdsSample: ["consent-1"],
           }),
         }),

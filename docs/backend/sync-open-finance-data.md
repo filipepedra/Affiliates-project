@@ -148,6 +148,11 @@ At the end, it marks the SyncJob as `SUCCESS`.
 - Resource inventory is considered usable only when linked to `Consent.status=AUTHORISED`; non-authorized consents are excluded from resource worksets and per-consent inventory reads.
 - When Stage 2 detects `AUTHORISED` consents but no account/card workset (`resourcesAvailableAccounts=0` and `resourcesAvailableCards=0`), it emits diagnostic signal `AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET` (`console.warn` + Sentry warning) and continues without failing the stage.
 - If `/resources` fails for one or more consents, the pipeline still reuses persisted inventory for those consents, but the stage is marked as failed (non-fatal) via `stepStatus.resources=failed`.
+- Stage 2 now classifies refresh failures:
+  - Generic refresh failure: keeps the previous behavior (fallback to persisted inventory for that consent).
+  - Provider code `FALHA_FLUXO_REFRESH_TOKEN` (direct payload `code` or nested `errors[].code`): force-rejects that consent to `REJECTED` and atomically marks all active resources as `UNAVAILABLE`.
+- For `FALHA_FLUXO_REFRESH_TOKEN`, Stage 2 returns an empty in-memory resource set for the affected consent in that run (it does not reuse persisted `AVAILABLE` resources), so downstream worksets exclude the broken consent immediately while other consents continue normally.
+- SyncJob metadata keeps `resourcesRefreshFailedCount` (all refresh failures) and now also exposes `resourcesReauthorizationRequiredCount` (subset requiring reconnection).
 - Direct per-consent API sync routes now surface this degraded state as an error when refresh fails and there are no usable resources in the persisted snapshot (instead of silently returning success with empty worksets).
 - If the whole stage fails unexpectedly (throw), the pipeline keeps going with persisted baseline inventory loaded from DB (non-fatal).
 

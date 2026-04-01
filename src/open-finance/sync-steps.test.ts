@@ -602,29 +602,91 @@ describe("sync-steps consent updates", () => {
     expect(result.resourcesUnavailable).toBe(1);
     expect(result.hadRefreshFailures).toBe(false);
     expect(result.refreshFailedConsentIds).toEqual([]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual([]);
     expect(prisma.resource.findMany).not.toHaveBeenCalled();
   });
 
-  it("reports refresh failure and keeps persisted snapshot for the consent", async () => {
-    getAvailableResources.mockRejectedValueOnce(new Error("resources down"));
-    prisma.resource.findMany.mockResolvedValueOnce([]);
+  it("forces consent rejection for refresh-token reauthorization failures in resources stage", async () => {
+    getAvailableResources.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        data: { code: "FALHA_FLUXO_REFRESH_TOKEN" },
+      },
+    });
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 2 });
 
-    const result = await syncResourcesInventoryForConsents(["consent-failed"]);
+    const result = await syncResourcesInventoryForConsents([
+      "consent-reauth-required",
+    ]);
 
     expect(result.hadRefreshFailures).toBe(true);
-    expect(result.refreshFailedConsentIds).toEqual(["consent-failed"]);
+    expect(result.refreshFailedConsentIds).toEqual(["consent-reauth-required"]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual([
+      "consent-reauth-required",
+    ]);
     expect(result.resourcesSynced).toBe(0);
-    expect(result.byConsent.get("consent-failed")).toEqual([]);
-    expect(prisma.resource.findMany).toHaveBeenCalledTimes(1);
+    expect(result.byConsent.get("consent-reauth-required")).toEqual([]);
+    expect(prisma.consent.update).toHaveBeenCalledWith({
+      where: { consentId: "consent-reauth-required" },
+      data: expect.objectContaining({
+        status: ConsentStatus.REJECTED,
+      }),
+    });
+    expect(prisma.resource.updateMany).toHaveBeenCalledWith({
+      where: {
+        consentId: "consent-reauth-required",
+        status: { not: ResourceStatus.UNAVAILABLE },
+      },
+      data: { status: ResourceStatus.UNAVAILABLE },
+    });
+    expect(prisma.resource.findMany).not.toHaveBeenCalled();
   });
 
-  it("falls back to persisted snapshot only for failed consents in batch", async () => {
+  it("rejects only the failed consent when batch has one reauthorization-required and one healthy", async () => {
     getAvailableResources
       .mockResolvedValueOnce({
         data: [{ resourceId: "acc-ok", type: "ACCOUNT", status: "AVAILABLE" }],
       })
-      .mockRejectedValueOnce(new Error("resources down"));
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          data: { errors: [{ code: "FALHA_FLUXO_REFRESH_TOKEN" }] },
+        },
+      });
     prisma.resource.updateMany.mockResolvedValueOnce({ count: 0 });
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const result = await syncResourcesInventoryForConsents([
+      "consent-ok",
+      "consent-broken",
+    ]);
+
+    expect(result.hadRefreshFailures).toBe(true);
+    expect(result.refreshFailedConsentIds).toEqual(["consent-broken"]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual(["consent-broken"]);
+    expect(result.byConsent.get("consent-ok")).toEqual([
+      {
+        consentId: "consent-ok",
+        resourceId: "acc-ok",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    expect(result.byConsent.get("consent-broken")).toEqual([]);
+    expect(prisma.consent.update).toHaveBeenCalledWith({
+      where: { consentId: "consent-broken" },
+      data: expect.objectContaining({ status: ConsentStatus.REJECTED }),
+    });
+    expect(prisma.resource.findMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps fallback-to-persisted snapshot for non-refresh-token resource failures", async () => {
+    getAvailableResources.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        data: { code: "GENERIC_PROVIDER_FAILURE" },
+      },
+    });
     prisma.resource.findMany.mockResolvedValueOnce([
       {
         consentId: "consent-failed",
@@ -634,21 +696,11 @@ describe("sync-steps consent updates", () => {
       },
     ]);
 
-    const result = await syncResourcesInventoryForConsents([
-      "consent-ok",
-      "consent-failed",
-    ]);
+    const result = await syncResourcesInventoryForConsents(["consent-failed"]);
 
     expect(result.hadRefreshFailures).toBe(true);
     expect(result.refreshFailedConsentIds).toEqual(["consent-failed"]);
-    expect(result.byConsent.get("consent-ok")).toEqual([
-      {
-        consentId: "consent-ok",
-        resourceId: "acc-ok",
-        type: "ACCOUNT",
-        status: "AVAILABLE",
-      },
-    ]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual([]);
     expect(result.byConsent.get("consent-failed")).toEqual([
       {
         consentId: "consent-failed",

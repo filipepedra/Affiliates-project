@@ -14,6 +14,7 @@ const SAFE_META_FIELDS = new Set([
   "resourcesAvailableCards",
   "resourcesUnavailable",
   "resourcesRefreshFailedCount",
+  "resourcesReauthorizationRequiredCount",
   "accountsSynced",
   "accountsDetailsRefreshed",
   "accountsDetailsSkippedFresh",
