@@ -1,8 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { getConsentList, Consent } from "@/open-finance/api";
-import { serializeConsent } from "@/lib/serializers";
-import { isAfter } from "date-fns";
 import { logOpenFinanceError } from "@/open-finance/helper";
+import { syncConsentsForUser } from "@/open-finance/sync-steps";
 import * as dotenv from "dotenv";
 import { fileURLToPath } from "url";
 
@@ -19,75 +17,17 @@ export async function syncConsents(
   cpf: string,
   userId: string
 ): Promise<SyncConsentsResponse> {
-  // Fetch consents from Open Finance API
-  let apiConsents: Consent[] = [];
   try {
-    apiConsents = await getConsentList(cpf);
+    const response = await syncConsentsForUser(cpf, userId);
+    return {
+      message: "Consents synced successfully",
+      updatedCount: response.synced,
+      failedToUpdateCount: response.failed,
+    };
   } catch (error) {
     logOpenFinanceError("Error fetching consents from API", error);
     throw new Error("Error fetching consents from Open Finance API");
   }
-
-  // Process each consent
-  const results = await Promise.all(
-    apiConsents
-      // Due to a bug in the Open Finance API, filter out consents created before 2025-07-15
-      .filter(consent => {
-        if (!consent.statusUpdateDateTime) return false;
-        return isAfter(
-          new Date(consent.statusUpdateDateTime),
-          new Date("2025-07-15")
-        );
-      })
-      .map(async apiConsent => {
-        try {
-          const data = {
-            status: apiConsent.status,
-            statusUpdateDateTime: new Date(apiConsent.statusUpdateDateTime),
-            permissions: apiConsent.permissions,
-            creationDateTime: new Date(apiConsent.creationDateTime),
-            expirationDateTime: apiConsent.expirationDateTime
-              ? new Date(apiConsent.expirationDateTime)
-              : null,
-            loggedUserDocumentId: apiConsent.loggedUser.document.identification,
-            loggedUserRel: apiConsent.loggedUser.document.rel,
-            kind: apiConsent.kind,
-            brandId: apiConsent.brandId,
-            clientId: apiConsent.clientId,
-            organizationName: apiConsent.organizationName,
-            organizationLogo: apiConsent.organizationLogo,
-            consentTerm: apiConsent.consentTerm,
-            consentTermUnit: apiConsent.consentTermUnit,
-          };
-
-          const result = await prisma.consent.upsert({
-            where: { consentId: apiConsent.id },
-            create: {
-              userId: userId,
-              consentId: apiConsent.id,
-              consentIdUrn: apiConsent.consentId,
-              createdAt: new Date(apiConsent.creationDateTime),
-              ...data,
-            },
-            update: data,
-          });
-
-          return serializeConsent(result);
-        } catch (error) {
-          console.error(`Error processing consent ${apiConsent.id}:`, error);
-          return null;
-        }
-      })
-  );
-
-  const successfulResults = results.filter(result => result !== null);
-  const failedResults = results.filter(result => result === null);
-
-  return {
-    message: "Consents synced successfully",
-    updatedCount: successfulResults.length,
-    failedToUpdateCount: failedResults.length,
-  };
 }
 
 async function main() {
