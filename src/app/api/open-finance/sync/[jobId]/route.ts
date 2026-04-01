@@ -1,63 +1,11 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { sanitizeSyncJobClientState } from "@/lib/serializers/sync-job";
 import {
   getUncategorizedTransactionsWhere,
   projectSyncJobForClient,
 } from "@/lib/sync-job-progress";
-
-const SAFE_META_FIELDS = new Set([
-  "stepStatus",
-  "consentsSynced",
-  "resourcesSynced",
-  "resourcesAvailableAccounts",
-  "resourcesAvailableCards",
-  "resourcesUnavailable",
-  "resourcesRefreshFailedCount",
-  "resourcesReauthorizationRequiredCount",
-  "accountsSynced",
-  "accountsDetailsRefreshed",
-  "accountsDetailsSkippedFresh",
-  "accountsSource",
-  "accountsTotalForWork",
-  "accountBalancesSynced",
-  "accountBalancesFailed",
-  "accountTransactionsSynced",
-  "creditCardsSynced",
-  "creditCardsDetailsRefreshed",
-  "creditCardsDetailsSkippedFresh",
-  "creditCardsSource",
-  "creditCardsTotalForWork",
-  "billsSynced",
-  "creditCardLimitsSynced",
-  "creditCardLimitsFailed",
-  "creditCardTransactionsSynced",
-  "categorizationTotal",
-  "categorizationRetriesExhausted",
-  "categorizationFailureReason",
-  "categorizationFailedAt",
-  "categorizationRemainingAfterRetries",
-  "syncFailureReason",
-  "degradedAuthorisedZeroResourcesDetectedAt",
-  "degradedAuthorisedZeroResourcesConsentsCount",
-  "degradedAuthorisedZeroResourcesResourcesAvailableAccounts",
-  "degradedAuthorisedZeroResourcesResourcesAvailableCards",
-  "degradedAuthorisedZeroResourcesAccountsTotalForWork",
-  "degradedAuthorisedZeroResourcesCreditCardsTotalForWork",
-]);
-
-function sanitizeMeta(meta: unknown) {
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
-    return null;
-  }
-  const safeMeta: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(meta)) {
-    if (SAFE_META_FIELDS.has(key)) {
-      safeMeta[key] = value;
-    }
-  }
-  return Object.keys(safeMeta).length > 0 ? safeMeta : null;
-}
 
 export async function GET(
   _request: Request,
@@ -89,15 +37,20 @@ export async function GET(
     job,
     remainingCategorizationCount,
   });
+  const clientState = sanitizeSyncJobClientState({
+    status: projectedJob.status,
+    message: projectedJob.message,
+    meta: job.meta,
+  });
 
   return NextResponse.json({
     jobId: job.id,
     status: projectedJob.status,
     step: projectedJob.step,
     progressPct: projectedJob.progressPct,
-    meta: sanitizeMeta(job.meta),
-    error: job.error,
-    message: projectedJob.message,
+    meta: clientState.meta,
+    error: clientState.error,
+    message: clientState.message,
     categorizationPhase: projectedJob.categorizationPhase,
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,

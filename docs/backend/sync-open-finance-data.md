@@ -154,6 +154,10 @@ At the end, it marks the SyncJob as `SUCCESS`.
 - For `FALHA_FLUXO_REFRESH_TOKEN`, Stage 2 returns an empty in-memory resource set for the affected consent in that run (it does not reuse persisted `AVAILABLE` resources), so downstream worksets exclude the broken consent immediately while other consents continue normally.
 - SyncJob metadata keeps `resourcesRefreshFailedCount` (all refresh failures) and now also exposes `resourcesReauthorizationRequiredCount` (subset requiring reconnection).
 - Direct per-consent API sync routes now surface this degraded state as an error when refresh fails and there are no usable resources in the persisted snapshot (instead of silently returning success with empty worksets).
+- Browser sync-status endpoints now serialize terminal sync errors into a small safe contract:
+  - reconnection-required failures return `Sua conexão expirou. Reconecte a instituição para continuar a sincronização.`
+  - other terminal failures return `Não foi possível concluir a sincronização.`
+  - raw provider/runtime error strings stay in persistence/observability only; they are not returned to browser clients.
 - If the whole stage fails unexpectedly (throw), the pipeline keeps going with persisted baseline inventory loaded from DB (non-fatal).
 
 ## Other resource invalidation entry points

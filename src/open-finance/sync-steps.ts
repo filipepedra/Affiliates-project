@@ -288,12 +288,24 @@ function parseProviderCodeFromError(
 
     const nestedErrors = (responseData as { errors?: unknown }).errors;
     if (Array.isArray(nestedErrors)) {
+      let firstNestedCode: string | null = null;
       for (const nestedError of nestedErrors) {
         if (!nestedError || typeof nestedError !== "object") continue;
         const nestedCode = (nestedError as { code?: unknown }).code;
         if (typeof nestedCode === "string" && nestedCode.length > 0) {
-          return { providerCode: nestedCode, errorSource: "provider_errors" };
+          if (nestedCode === REFRESH_TOKEN_REAUTHORIZATION_CODE) {
+            return { providerCode: nestedCode, errorSource: "provider_errors" };
+          }
+          if (!firstNestedCode) {
+            firstNestedCode = nestedCode;
+          }
         }
+      }
+      if (firstNestedCode) {
+        return {
+          providerCode: firstNestedCode,
+          errorSource: "provider_errors",
+        };
       }
     }
   }
@@ -341,11 +353,25 @@ function shouldForceRejectConsentFromError(error: unknown) {
     return true;
   }
 
-  const errMsg = error instanceof Error ? error.message.toLowerCase() : "";
+  const errMsg =
+    error instanceof Error
+      ? error.message.toLowerCase()
+      : String(error).toLowerCase();
+
+  const hasAuthTokenSignal =
+    errMsg.includes("unauthorized") ||
+    errMsg.includes("unauthorised") ||
+    errMsg.includes("invalid token") ||
+    errMsg.includes("invalid_token") ||
+    errMsg.includes("invalid grant") ||
+    errMsg.includes("invalid_grant") ||
+    errMsg.includes("token expired") ||
+    errMsg.includes("expired token") ||
+    (errMsg.includes("token") && errMsg.includes("expired"));
+
   return (
     errMsg.includes("401") ||
-    errMsg.includes("expired") ||
-    errMsg.includes("unauthorized")
+    hasAuthTokenSignal
   );
 }
 
@@ -511,36 +537,39 @@ export async function syncResourcesInventoryForConsents(
           };
         } catch (error) {
           const classification = classifyResourcesRefreshFailure(error);
-          if (classification.kind === "reauthorization_required") {
+          if (shouldForceRejectConsentFromError(error)) {
             const rejectResult = await rejectConsentAndInvalidateResources(
               consentId,
               "resources refresh"
             );
             captureSyncStepError(
               error,
-              "syncResourcesInventoryForConsents.reauthorizationRequired",
+              classification.kind === "reauthorization_required"
+                ? "syncResourcesInventoryForConsents.reauthorizationRequired"
+                : "syncResourcesInventoryForConsents.terminalAuthFailure",
               {
                 consentId,
                 jobId: options.jobId,
-                providerCode:
-                  classification.providerCode ??
-                  REFRESH_TOKEN_REAUTHORIZATION_CODE,
+                providerCode: classification.providerCode,
                 errorSource: classification.errorSource,
                 invalidationSucceeded: rejectResult.ok,
               },
               "warning"
             );
 
-            return {
-              consentId,
-              resources: [],
-              resourcesSynced: 0,
-              resourcesAvailableAccounts: 0,
-              resourcesAvailableCards: 0,
-              resourcesUnavailable: rejectResult.invalidatedCount,
-              refreshFailed: true,
-              reauthorizationRequired: true,
-            };
+            if (rejectResult.ok) {
+              return {
+                consentId,
+                resources: [],
+                resourcesSynced: 0,
+                resourcesAvailableAccounts: 0,
+                resourcesAvailableCards: 0,
+                resourcesUnavailable: rejectResult.invalidatedCount,
+                refreshFailed: true,
+                reauthorizationRequired:
+                  classification.kind === "reauthorization_required",
+              };
+            }
           }
 
           captureSyncStepError(
@@ -618,10 +647,24 @@ export async function syncResourcesInventoryForConsents(
 async function handlePotentiallyUnhealthyConsent(
   consent: { consentId: string },
   error: unknown,
-  stage: string
+  stage: string,
+  rejectedConsentIds?: Set<string>
 ) {
-  if (shouldForceRejectConsentFromError(error)) {
-    await rejectConsentAndInvalidateResources(consent.consentId, stage);
+  if (!shouldForceRejectConsentFromError(error)) {
+    return;
+  }
+
+  if (rejectedConsentIds?.has(consent.consentId)) {
+    return;
+  }
+
+  rejectedConsentIds?.add(consent.consentId);
+  const rejectResult = await rejectConsentAndInvalidateResources(
+    consent.consentId,
+    stage
+  );
+  if (!rejectResult.ok) {
+    rejectedConsentIds?.delete(consent.consentId);
   }
 }
 
@@ -794,6 +837,7 @@ export async function syncAccountDetailsForUser(
   const allAccounts: SyncedAccount[] = [];
   const now = new Date();
   const nowUtcDay = startOfUtcDay(now);
+  const rejectedConsentIds = new Set<string>();
   const existingAccounts = await prisma.account.findMany({
     where: {
       // Avoid scanning the entire global accounts table on every user sync.
@@ -916,7 +960,8 @@ export async function syncAccountDetailsForUser(
             await handlePotentiallyUnhealthyConsent(
               consent,
               error,
-              "account fetch"
+              "account fetch",
+              rejectedConsentIds
             );
             console.debug(
               `Error syncing account ${resource.resourceId}:`,
@@ -1245,6 +1290,7 @@ export async function syncCreditCardDetailsForUser(
   const creditCards: SyncedCreditCard[] = [];
   const now = new Date();
   const nowUtcDay = startOfUtcDay(now);
+  const rejectedConsentIds = new Set<string>();
   const existingCreditCards = await prisma.creditCard.findMany({
     where: { userId },
     select: {
@@ -1360,7 +1406,8 @@ export async function syncCreditCardDetailsForUser(
             await handlePotentiallyUnhealthyConsent(
               consent,
               error,
-              "credit card fetch"
+              "credit card fetch",
+              rejectedConsentIds
             );
             console.debug(
               `Error syncing credit card ${resource.resourceId}:`,

@@ -569,6 +569,108 @@ describe("sync-steps consent updates", () => {
     });
   });
 
+  it("invalidates a repeated unhealthy consent only once per account-details run", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-unhealthy",
+        resourceId: "acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+      {
+        consentId: "consent-unhealthy",
+        resourceId: "acc-2",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockRejectedValue(new Error("401 expired"));
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-unhealthy",
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(2);
+    expect(prisma.consent.update).toHaveBeenCalledTimes(1);
+    expect(prisma.resource.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("still detects unhealthy plain-string errors when deciding consent rejection", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-string-error",
+        resourceId: "acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockRejectedValueOnce("unauthorized token expired");
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-string-error",
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(1);
+    expect(prisma.consent.update).toHaveBeenCalledWith({
+      where: { consentId: "consent-string-error" },
+      data: expect.objectContaining({
+        status: ConsentStatus.REJECTED,
+      }),
+    });
+  });
+
+  it("does not reject a consent for generic non-auth expired messages", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-non-auth-expired",
+        resourceId: "acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockRejectedValueOnce("request expired after timeout");
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-non-auth-expired",
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(1);
+    expect(prisma.consent.update).not.toHaveBeenCalled();
+  });
+
   it("syncs resource inventory and marks missing resources as unavailable", async () => {
     getAvailableResources.mockResolvedValueOnce({
       data: [{ resourceId: "acc-1", type: "ACCOUNT", status: "AVAILABLE" }],
@@ -650,7 +752,12 @@ describe("sync-steps consent updates", () => {
       .mockRejectedValueOnce({
         isAxiosError: true,
         response: {
-          data: { errors: [{ code: "FALHA_FLUXO_REFRESH_TOKEN" }] },
+          data: {
+            errors: [
+              { code: "GENERIC_PROVIDER_FAILURE" },
+              { code: "FALHA_FLUXO_REFRESH_TOKEN" },
+            ],
+          },
         },
       });
     prisma.resource.updateMany.mockResolvedValueOnce({ count: 0 });
@@ -680,6 +787,29 @@ describe("sync-steps consent updates", () => {
     expect(prisma.resource.findMany).not.toHaveBeenCalled();
   });
 
+  it("rejects 401 resource refresh failures even without provider reauthorization code", async () => {
+    getAvailableResources.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 401,
+        data: { code: "GENERIC_PROVIDER_FAILURE" },
+      },
+    });
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const result = await syncResourcesInventoryForConsents(["consent-401"]);
+
+    expect(result.hadRefreshFailures).toBe(true);
+    expect(result.refreshFailedConsentIds).toEqual(["consent-401"]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual([]);
+    expect(result.byConsent.get("consent-401")).toEqual([]);
+    expect(prisma.consent.update).toHaveBeenCalledWith({
+      where: { consentId: "consent-401" },
+      data: expect.objectContaining({ status: ConsentStatus.REJECTED }),
+    });
+    expect(prisma.resource.findMany).not.toHaveBeenCalled();
+  });
+
   it("keeps fallback-to-persisted snapshot for non-refresh-token resource failures", async () => {
     getAvailableResources.mockRejectedValueOnce({
       isAxiosError: true,
@@ -704,6 +834,41 @@ describe("sync-steps consent updates", () => {
     expect(result.byConsent.get("consent-failed")).toEqual([
       {
         consentId: "consent-failed",
+        resourceId: "acc-fallback",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    expect(prisma.resource.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to persisted snapshot when terminal resource rejection cannot be persisted atomically", async () => {
+    getAvailableResources.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        data: { code: "FALHA_FLUXO_REFRESH_TOKEN" },
+      },
+    });
+    prisma.consent.update.mockRejectedValueOnce(new Error("transaction failed"));
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-reauth-fallback",
+        resourceId: "acc-fallback",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+
+    const result = await syncResourcesInventoryForConsents([
+      "consent-reauth-fallback",
+    ]);
+
+    expect(result.hadRefreshFailures).toBe(true);
+    expect(result.refreshFailedConsentIds).toEqual(["consent-reauth-fallback"]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual([]);
+    expect(result.byConsent.get("consent-reauth-fallback")).toEqual([
+      {
+        consentId: "consent-reauth-fallback",
         resourceId: "acc-fallback",
         type: "ACCOUNT",
         status: "AVAILABLE",

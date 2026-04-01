@@ -160,4 +160,52 @@ describe("GET /api/open-finance/sync/latest", () => {
     expect(data.job.message).toBe("Sync completed");
     expect(data.job.categorizationPhase).toBeNull();
   });
+
+  it("returns a safe reconnect error for the latest job payload", async () => {
+    prisma.syncJob.findFirst.mockResolvedValue({
+      id: "job-5",
+      status: "ERROR",
+      step: "resources",
+      progressPct: 30,
+      meta: { resourcesReauthorizationRequiredCount: 1 },
+      createdAt: new Date("2026-01-15T14:30:00.000Z"),
+      updatedAt: new Date("2026-01-15T14:35:00.000Z"),
+      finishedAt: new Date("2026-01-15T14:35:00.000Z"),
+      error: "raw resource failure detail",
+      message: "Step resources failed: raw resource failure detail",
+    });
+
+    const response = await GET();
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.job.error).toBe(
+      "Sua conexão expirou. Reconecte a instituição para continuar a sincronização."
+    );
+    expect(data.job.message).toBe(
+      "Sua conexão expirou. Reconecte a instituição para continuar a sincronização."
+    );
+  });
+
+  it("returns a generic safe error for non-reauthorization latest failures", async () => {
+    prisma.syncJob.findFirst.mockResolvedValue({
+      id: "job-6",
+      status: "ERROR",
+      step: "unified",
+      progressPct: 60,
+      meta: { stepStatus: { unified: "failed" } },
+      createdAt: new Date("2026-01-15T14:30:00.000Z"),
+      updatedAt: new Date("2026-01-15T14:35:00.000Z"),
+      finishedAt: new Date("2026-01-15T14:35:00.000Z"),
+      error: "raw provider detail",
+      message: "Step unified failed: raw provider detail",
+    });
+
+    const response = await GET();
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.job.error).toBe("Não foi possível concluir a sincronização.");
+    expect(data.job.message).toBe("Não foi possível concluir a sincronização.");
+  });
 });

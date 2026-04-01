@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { sanitizeSyncJobClientState } from "@/lib/serializers/sync-job";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 import {
   getUncategorizedTransactionsWhere,
@@ -41,6 +42,11 @@ export async function GET() {
       job,
       remainingCategorizationCount,
     });
+    const clientState = sanitizeSyncJobClientState({
+      status: projectedJob.status,
+      message: projectedJob.message,
+      meta: job.meta,
+    });
 
     return NextResponse.json({
       job: {
@@ -51,8 +57,8 @@ export async function GET() {
         createdAt: job.createdAt,
         updatedAt: job.updatedAt,
         finishedAt: job.finishedAt,
-        error: job.error,
-        message: projectedJob.message,
+        error: clientState.error,
+        message: clientState.message,
         categorizationPhase: projectedJob.categorizationPhase,
       },
     });
