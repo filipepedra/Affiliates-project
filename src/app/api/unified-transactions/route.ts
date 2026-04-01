@@ -17,7 +17,6 @@ export async function GET(request: NextRequest) {
     hasCategoryParam?: boolean;
     creditDebitType?: string;
     groupId?: string;
-    excludeInternalGroupTransfers?: boolean;
     excludeRegisteredSettlements?: boolean;
   } = {};
 
@@ -61,15 +60,14 @@ export async function GET(request: NextRequest) {
       days,
       eligibleOnly,
       groupId,
-      excludeInternalGroupTransfers,
       excludeRegisteredSettlements,
+      excludeInternalGroupTransfers,
     } = parsedQuery.params;
     filteringContext = {
       view,
       hasCategoryParam: Boolean(category),
       creditDebitType,
       groupId,
-      excludeInternalGroupTransfers,
       excludeRegisteredSettlements,
     };
 
@@ -82,8 +80,8 @@ export async function GET(request: NextRequest) {
       days,
       eligibleOnly,
       groupId,
-      excludeInternalGroupTransfers,
       excludeRegisteredSettlements,
+      excludeInternalGroupTransfers,
     });
 
     return NextResponse.json({
