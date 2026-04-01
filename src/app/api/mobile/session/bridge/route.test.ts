@@ -336,6 +336,61 @@ describe("POST /api/mobile/session/bridge", () => {
     );
   });
 
+  it("uses x-mobile-webapp-origin when request origin is not client-routable", async () => {
+    (verifyToken as jest.Mock).mockResolvedValue({
+      data: { sub: "user_123", teller_bridge: true },
+    });
+    (
+      mockClerkApi.signInTokens.createSignInToken as jest.Mock
+    ).mockResolvedValue({
+      token: "bridge_token",
+    });
+
+    const request = new Request("http://0.0.0.0:3000/api/mobile/session/bridge", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token",
+        "x-mobile-webapp-origin": "http://192.168.10.55:3000",
+      },
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.bridgeUrl).toBe(
+      "http://192.168.10.55:3000/mobile-bridge?ticket=bridge_token"
+    );
+  });
+
+  it("keeps APP_BASE_URL precedence over x-mobile-webapp-origin", async () => {
+    process.env.APP_BASE_URL = "https://app.useteller.com.br";
+    (verifyToken as jest.Mock).mockResolvedValue({
+      data: { sub: "user_123", teller_bridge: true },
+    });
+    (
+      mockClerkApi.signInTokens.createSignInToken as jest.Mock
+    ).mockResolvedValue({
+      token: "bridge_token",
+    });
+
+    const request = new Request("http://0.0.0.0:3000/api/mobile/session/bridge", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token",
+        "x-mobile-webapp-origin": "http://192.168.10.55:3000",
+      },
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.bridgeUrl).toBe(
+      "https://app.useteller.com.br/mobile-bridge?ticket=bridge_token"
+    );
+  });
+
   it("returns 403 when signInToken creation fails with invalid user", async () => {
     (verifyToken as jest.Mock).mockResolvedValue({
       data: { sub: "user_123", teller_bridge: true },
