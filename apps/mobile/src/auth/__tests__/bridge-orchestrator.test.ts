@@ -1,5 +1,6 @@
 import {
   BRIDGE_RECOVERY_BASE_BACKOFF_MS,
+  BRIDGE_RECOVERY_MAX_BACKOFF_MS,
   bridgeAuthSyncReducer,
   canStartBridgeSync,
   computeRecoveryBackoffMs,
@@ -80,6 +81,18 @@ describe("bridge auth orchestrator", () => {
     expect(synced.terminalFailure).toBe(false);
   });
 
+  it("keeps failed stage while waiting for recovery retry timer", () => {
+    const retryScheduled = bridgeAuthSyncReducer(initialBridgeAuthSyncState, {
+      type: "RECOVERY_RETRY_SCHEDULED",
+      attempt: 1,
+    });
+
+    expect(retryScheduled.stage).toBe("failed");
+    expect(retryScheduled.inFlight).toBe(false);
+    expect(retryScheduled.recoveryAttempt).toBe(1);
+    expect(retryScheduled.terminalFailure).toBe(false);
+  });
+
   it("marks terminal failure when recovery budget is exhausted", () => {
     const exhausted = bridgeAuthSyncReducer(initialBridgeAuthSyncState, {
       type: "RECOVERY_EXHAUSTED",
@@ -131,10 +144,15 @@ describe("bridge auth orchestrator", () => {
   });
 
   it("calculates exponential backoff for recovery", () => {
+    expect(computeRecoveryBackoffMs(0)).toBe(BRIDGE_RECOVERY_BASE_BACKOFF_MS);
     expect(computeRecoveryBackoffMs(1)).toBe(BRIDGE_RECOVERY_BASE_BACKOFF_MS);
     expect(computeRecoveryBackoffMs(2)).toBe(
       BRIDGE_RECOVERY_BASE_BACKOFF_MS * 2
     );
+  });
+
+  it("caps recovery backoff at the configured max delay", () => {
+    expect(computeRecoveryBackoffMs(10)).toBe(BRIDGE_RECOVERY_MAX_BACKOFF_MS);
   });
 
   it("returns retry decision for retryable recovery errors", () => {
@@ -175,6 +193,28 @@ describe("bridge auth orchestrator", () => {
       shouldRetry: false,
       reason: "non_retryable_failure",
     });
+
+    expect(
+      getRecoveryRetryDecision({
+        currentAttempt: 0,
+        failureKind: "auth_denied",
+        maxRetries: 2,
+      })
+    ).toEqual({
+      shouldRetry: false,
+      reason: "non_retryable_failure",
+    });
+
+    expect(
+      getRecoveryRetryDecision({
+        currentAttempt: 0,
+        failureKind: "invalid_token",
+        maxRetries: 2,
+      })
+    ).toEqual({
+      shouldRetry: false,
+      reason: "non_retryable_failure",
+    });
   });
 
   it("dedupes repeated web auth state events in the same sync window", () => {
@@ -193,6 +233,16 @@ describe("bridge auth orchestrator", () => {
         incomingAuthenticated: false,
         previousAuthenticated: true,
         previousAt: 1000,
+        nowMs: 2000,
+        dedupeWindowMs: 4000,
+      })
+    ).toBe(false);
+
+    expect(
+      shouldIgnoreWebAuthStateEvent({
+        incomingAuthenticated: true,
+        previousAuthenticated: true,
+        previousAt: null,
         nowMs: 2000,
         dedupeWindowMs: 4000,
       })

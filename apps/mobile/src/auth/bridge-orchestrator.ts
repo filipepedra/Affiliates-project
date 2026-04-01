@@ -117,7 +117,7 @@ export function bridgeAuthSyncReducer(
       return {
         ...state,
         inFlight: false,
-        stage: "bridging",
+        stage: "failed",
         recoveryAttempt: action.attempt,
         terminalFailure: false,
       };
@@ -173,12 +173,7 @@ export type RecoveryRetryDecision =
     };
 
 function isRetryableRecoveryFailure(failureKind: AuthFailureKind): boolean {
-  return (
-    failureKind === "network_error" ||
-    failureKind === "internal_error" ||
-    failureKind === "auth_denied" ||
-    failureKind === "invalid_token"
-  );
+  return failureKind === "network_error" || failureKind === "internal_error";
 }
 
 export function getRecoveryRetryDecision(params: {
