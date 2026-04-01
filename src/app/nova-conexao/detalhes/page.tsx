@@ -35,6 +35,7 @@ import { useConsents } from "@/hooks/use-consents";
 import { OPEN_FINANCE_CONSENT_PERMISSIONS } from "@/lib/open-finance/consent-permissions";
 import { getConsentExpirationDateTime } from "@/lib/open-finance/consent-expiration";
 import { hasAuthorizedConsentForBrand } from "@/lib/consents/reconnect-gate";
+import { DUPLICATE_BANK_CONNECTION_MESSAGE } from "@/lib/consents/reconnect-messages";
 
 function DadosPage() {
   const { user } = useCurrentUser();
@@ -74,7 +75,7 @@ function DadosPage() {
       if (hasExistingConsent) {
         toast({
           variant: "destructive",
-          description: "Você já tem conexão com o banco escolhido",
+          description: DUPLICATE_BANK_CONNECTION_MESSAGE,
         });
         return;
       }

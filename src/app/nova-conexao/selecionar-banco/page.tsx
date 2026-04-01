@@ -23,6 +23,7 @@ import Image from "next/image";
 import filteredServers from "@/data/filtered-authorization-server-id.json";
 import { Loader2 } from "lucide-react";
 import { hasAuthorizedConsentForBrand } from "@/lib/consents/reconnect-gate";
+import { DUPLICATE_BANK_CONNECTION_MESSAGE } from "@/lib/consents/reconnect-messages";
 
 // Função para normalizar texto removendo acentos
 const normalizeText = (text: string): string => {
@@ -93,7 +94,7 @@ function EscolherBancoPage() {
       if (hasExistingConsent) {
         toast({
           variant: "destructive",
-          description: "Você já tem conexão com o banco escolhido",
+          description: DUPLICATE_BANK_CONNECTION_MESSAGE,
         });
         return;
       }

@@ -22,4 +22,14 @@ describe("hasAuthorizedConsentForBrand", () => {
     expect(hasAuthorizedConsentForBrand(consents, "bank-2")).toBe(true);
     expect(hasAuthorizedConsentForBrand(consents, "bank-3")).toBe(false);
   });
+
+  it("ignores entries with null brandId", () => {
+    const consents = [
+      { brandId: null, status: ConsentStatus.AUTHORISED },
+      { brandId: "bank-2", status: ConsentStatus.AUTHORISED },
+    ];
+
+    expect(hasAuthorizedConsentForBrand(consents, "bank-1")).toBe(false);
+    expect(hasAuthorizedConsentForBrand(consents, "bank-2")).toBe(true);
+  });
 });
