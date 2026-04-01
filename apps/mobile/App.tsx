@@ -451,9 +451,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           handshakeId,
         });
         logInternal("auth_bridge.ticket_request_mode", {
-          mode: bridgeToken.startsWith("session:")
-            ? "session_header"
-            : "bearer_token",
+          mode: "bearer_token",
           handshakeId,
         });
 
@@ -674,7 +672,9 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           failBridgeSync(
             bridgeState.lastTrigger ?? "web_ready",
             mapWebBridgeReasonToFailureKind(event.payload.reasonCode),
-            new Error(`web_bridge_result_${event.payload.reasonCode ?? "unknown"}`),
+            new Error(
+              `web_bridge_result_${event.payload.reasonCode ?? "unknown"}`
+            ),
             {
               handshakeId: event.payload.handshakeId,
               reasonCode: event.payload.reasonCode,

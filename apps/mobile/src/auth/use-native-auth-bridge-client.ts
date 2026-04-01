@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
 import { useAuth, useClerk, useSSO } from "@clerk/clerk-expo";
 import {
   resolveNativeSignInResult,
@@ -14,40 +14,13 @@ export type NativeAuthBridgeClient = {
 };
 
 export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
-  const { isLoaded, isSignedIn, getToken, sessionId } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
   const { signOut } = useClerk();
   const { startSSOFlow } = useSSO();
-  const sessionIdRef = useRef<string | null>(sessionId ?? null);
-
-  useEffect(() => {
-    sessionIdRef.current = sessionId ?? null;
-  }, [sessionId]);
-
-  const waitForSessionId = useCallback(async () => {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const currentSessionId = sessionIdRef.current?.trim();
-      if (currentSessionId) {
-        return currentSessionId;
-      }
-
-      if (attempt < 2) {
-        await new Promise(resolve => {
-          setTimeout(resolve, 150);
-        });
-      }
-    }
-
-    return null;
-  }, []);
 
   const requestBridgeToken = useCallback(async () => {
     if (!isLoaded || !isSignedIn) {
       return null;
-    }
-
-    const resolvedSessionId = await waitForSessionId();
-    if (resolvedSessionId) {
-      return `session:${resolvedSessionId}`;
     }
 
     try {
@@ -71,7 +44,7 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
     }
 
     return null;
-  }, [getToken, isLoaded, isSignedIn, waitForSessionId]);
+  }, [getToken, isLoaded, isSignedIn]);
 
   const signOutNative = useCallback(async () => {
     await signOut();

@@ -47,22 +47,13 @@ export async function requestBridgeTicket({
 }: RequestBridgeTicketParams): Promise<BridgeTicketResponse> {
   try {
     const origin = new URL(webAppUrl).origin;
-    const isSessionFallback = bearerToken.startsWith("session:");
-    const fallbackSessionId = isSessionFallback
-      ? bearerToken.replace(/^session:/, "").trim()
-      : "";
 
     const response = await fetch(`${origin}/api/mobile/session/bridge`, {
       method: "POST",
-      headers: isSessionFallback
-        ? {
-            "x-mobile-session-id": fallbackSessionId,
-            "x-handshake-id": handshakeId,
-          }
-        : {
-            Authorization: `Bearer ${bearerToken}`,
-            "x-handshake-id": handshakeId,
-          },
+      headers: {
+        Authorization: `Bearer ${bearerToken}`,
+        "x-handshake-id": handshakeId,
+      },
     });
 
     const payload = (await response.json()) as Record<string, unknown>;

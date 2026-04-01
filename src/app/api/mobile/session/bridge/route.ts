@@ -14,7 +14,7 @@ type BridgeErrorCode =
   | "missing_bridge_claim"
   | "internal_error";
 
-type AuthMode = "session_header" | "bearer_token";
+type AuthMode = "bearer_token";
 
 function buildOrigin(request: Request) {
   const forwardedProto = request.headers.get("x-forwarded-proto");
@@ -110,17 +110,12 @@ export async function POST(request: Request) {
   try {
     const authHeader = request.headers.get("authorization") || "";
     const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-    const sessionIdHeader = request.headers.get("x-mobile-session-id")?.trim();
-    const sessionIdFromHeader =
-      sessionIdHeader && sessionIdHeader.length > 0 ? sessionIdHeader : null;
     const handshakeId = sanitizeHandshakeId(
       request.headers.get("x-handshake-id")
     );
-    const authMode: AuthMode = sessionIdFromHeader
-      ? "session_header"
-      : "bearer_token";
+    const authMode: AuthMode = "bearer_token";
 
-    if (!token && !sessionIdFromHeader) {
+    if (!token) {
       return errorResponse("missing_token", 401);
     }
 
@@ -132,29 +127,7 @@ export async function POST(request: Request) {
 
     let userId: string | null = null;
 
-    if (sessionIdFromHeader) {
-      try {
-        const session =
-          await clerkClient.sessions.getSession(sessionIdFromHeader);
-        const status =
-          typeof session.status === "string" ? session.status : "unknown";
-        if (status !== "active") {
-          return errorResponse("auth_denied", 403);
-        }
-        userId =
-          typeof session.userId === "string" ? String(session.userId) : null;
-      } catch (error) {
-        console.error("[MOBILE_BRIDGE] Session header validation failed", {
-          reason: error instanceof Error ? error.message : "unknown_error",
-          authMode,
-          handshakeId: handshakeId ?? "none",
-        });
-        if (isResourceNotFoundError(error)) {
-          return errorResponse("auth_denied", 403);
-        }
-        return errorResponse("internal_error", 500);
-      }
-    } else if (token) {
+    if (token) {
       let verification: unknown;
       try {
         verification = await verifyToken(token, { secretKey });
@@ -169,10 +142,13 @@ export async function POST(request: Request) {
 
       const payloadRecord = extractPayloadFromVerification(verification);
       if (!payloadRecord) {
-        console.error("[MOBILE_BRIDGE] Token verification returned no payload", {
-          authMode,
-          handshakeId: handshakeId ?? "none",
-        });
+        console.error(
+          "[MOBILE_BRIDGE] Token verification returned no payload",
+          {
+            authMode,
+            handshakeId: handshakeId ?? "none",
+          }
+        );
         return errorResponse("invalid_token", 401);
       }
 

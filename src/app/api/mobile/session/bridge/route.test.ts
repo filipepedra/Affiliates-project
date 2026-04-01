@@ -255,19 +255,7 @@ describe("POST /api/mobile/session/bridge", () => {
     expect(clerkClient.sessions.getSession).toHaveBeenCalledWith("sess_123");
   });
 
-  it("accepts x-mobile-session-id fallback and returns bridge token", async () => {
-    (clerkClient.sessions.getSession as jest.Mock).mockResolvedValue({
-      id: "sess_fallback_1",
-      userId: "user_123",
-      status: "active",
-    });
-
-    (clerkClient.signInTokens.createSignInToken as jest.Mock).mockResolvedValue(
-      {
-        token: "bridge_token",
-      }
-    );
-
+  it("returns 401 when only x-mobile-session-id is provided", async () => {
     const request = new Request("http://localhost/api/mobile/session/bridge", {
       method: "POST",
       headers: {
@@ -278,47 +266,14 @@ describe("POST /api/mobile/session/bridge", () => {
     const response = await POST(request);
     const payload = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(payload.ticket).toBe("bridge_token");
-  });
-
-  it("prefers x-mobile-session-id when both headers are present", async () => {
-    (clerkClient.sessions.getSession as jest.Mock).mockResolvedValue({
-      id: "sess_priority_1",
-      userId: "user_123",
-      status: "active",
-    });
-
-    (clerkClient.signInTokens.createSignInToken as jest.Mock).mockResolvedValue(
-      {
-        token: "bridge_token",
-      }
-    );
-
-    const request = new Request("http://localhost/api/mobile/session/bridge", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer invalid_token",
-        "x-mobile-session-id": "sess_priority_1",
-      },
-    });
-
-    const response = await POST(request);
-    const payload = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(payload.ticket).toBe("bridge_token");
-    expect(clerkClient.sessions.getSession).toHaveBeenCalledWith(
-      "sess_priority_1"
-    );
-    expect(verifyToken).not.toHaveBeenCalled();
+    expect(response.status).toBe(401);
+    expect(payload.error).toBe("missing_token");
+    expect(clerkClient.sessions.getSession).not.toHaveBeenCalled();
   });
 
   it("propagates x-handshake-id into bridge url", async () => {
-    (clerkClient.sessions.getSession as jest.Mock).mockResolvedValue({
-      id: "sess_fallback_3",
-      userId: "user_123",
-      status: "active",
+    (verifyToken as jest.Mock).mockResolvedValue({
+      data: { sub: "user_123", teller_bridge: true },
     });
 
     (clerkClient.signInTokens.createSignInToken as jest.Mock).mockResolvedValue(
@@ -330,7 +285,7 @@ describe("POST /api/mobile/session/bridge", () => {
     const request = new Request("http://localhost/api/mobile/session/bridge", {
       method: "POST",
       headers: {
-        "x-mobile-session-id": "sess_fallback_3",
+        Authorization: "Bearer token",
         "x-handshake-id": "initial-123-abc",
       },
     });
@@ -342,27 +297,6 @@ describe("POST /api/mobile/session/bridge", () => {
     expect(payload.bridgeUrl).toBe(
       "http://localhost/mobile-bridge?ticket=bridge_token&handshakeId=initial-123-abc"
     );
-  });
-
-  it("returns 403 when x-mobile-session-id is not active", async () => {
-    (clerkClient.sessions.getSession as jest.Mock).mockResolvedValue({
-      id: "sess_fallback_2",
-      userId: "user_123",
-      status: "ended",
-    });
-
-    const request = new Request("http://localhost/api/mobile/session/bridge", {
-      method: "POST",
-      headers: {
-        "x-mobile-session-id": "sess_fallback_2",
-      },
-    });
-
-    const response = await POST(request);
-    const payload = await response.json();
-
-    expect(response.status).toBe(403);
-    expect(payload.error).toBe("auth_denied");
   });
 
   it("returns 403 when signInToken creation fails with invalid user", async () => {
