@@ -5,7 +5,17 @@ export type AuthSyncStage =
   | "synced"
   | "failed";
 
-export type AuthSyncTrigger = "initial" | "web_ready";
+export const BRIDGE_RECOVERY_MAX_RETRIES = 2;
+export const BRIDGE_RECOVERY_BASE_BACKOFF_MS = 1200;
+export const BRIDGE_RECOVERY_MAX_BACKOFF_MS = 8000;
+export const BRIDGE_FOREGROUND_REFRESH_MIN_INTERVAL_MS = 60_000;
+export const BRIDGE_AUTH_EVENT_DEDUPE_WINDOW_MS = 4000;
+
+export type AuthSyncTrigger =
+  | "initial"
+  | "web_ready"
+  | "foreground_refresh"
+  | "desync_recovery";
 
 export type AuthFailureKind =
   | "missing_token"
@@ -24,6 +34,8 @@ export type BridgeAuthSyncState = {
   lastTrigger: AuthSyncTrigger | null;
   failureKind: AuthFailureKind | null;
   lastSyncedAt: number | null;
+  recoveryAttempt: number;
+  terminalFailure: boolean;
 };
 
 export const initialBridgeAuthSyncState: BridgeAuthSyncState = {
@@ -33,6 +45,8 @@ export const initialBridgeAuthSyncState: BridgeAuthSyncState = {
   lastTrigger: null,
   failureKind: null,
   lastSyncedAt: null,
+  recoveryAttempt: 0,
+  terminalFailure: false,
 };
 
 export type BridgeAuthSyncAction =
@@ -40,6 +54,8 @@ export type BridgeAuthSyncAction =
   | { type: "SYNC_STARTED"; trigger: AuthSyncTrigger }
   | { type: "SYNC_BRIDGING"; trigger: AuthSyncTrigger }
   | { type: "SYNC_COMPLETED"; trigger: AuthSyncTrigger; at: number }
+  | { type: "RECOVERY_RETRY_SCHEDULED"; attempt: number }
+  | { type: "RECOVERY_EXHAUSTED"; failureKind: AuthFailureKind }
   | {
       type: "SYNC_FAILED";
       trigger: AuthSyncTrigger;
@@ -61,6 +77,8 @@ export function bridgeAuthSyncReducer(
           lastTrigger: null,
           failureKind: null,
           lastSyncedAt: null,
+          recoveryAttempt: 0,
+          terminalFailure: false,
         };
       }
 
@@ -75,6 +93,7 @@ export function bridgeAuthSyncReducer(
         inFlight: true,
         lastTrigger: action.trigger,
         failureKind: null,
+        terminalFailure: false,
       };
     case "SYNC_BRIDGING":
       return {
@@ -91,6 +110,24 @@ export function bridgeAuthSyncReducer(
         lastTrigger: action.trigger,
         failureKind: null,
         lastSyncedAt: action.at,
+        recoveryAttempt: 0,
+        terminalFailure: false,
+      };
+    case "RECOVERY_RETRY_SCHEDULED":
+      return {
+        ...state,
+        inFlight: false,
+        stage: "failed",
+        recoveryAttempt: action.attempt,
+        terminalFailure: false,
+      };
+    case "RECOVERY_EXHAUSTED":
+      return {
+        ...state,
+        stage: "failed",
+        inFlight: false,
+        failureKind: action.failureKind,
+        terminalFailure: true,
       };
     case "SYNC_FAILED":
       return {
@@ -109,6 +146,147 @@ export function canStartBridgeSync(state: BridgeAuthSyncState): boolean {
   return (
     !state.inFlight && (state.stage === "idle" || state.stage === "failed")
   );
+}
+
+export function isRecoveryTrigger(trigger: AuthSyncTrigger): boolean {
+  return trigger === "foreground_refresh" || trigger === "desync_recovery";
+}
+
+export function computeRecoveryBackoffMs(
+  attempt: number,
+  baseMs = BRIDGE_RECOVERY_BASE_BACKOFF_MS
+): number {
+  const normalizedAttempt = Math.max(1, attempt);
+  return Math.min(
+    BRIDGE_RECOVERY_MAX_BACKOFF_MS,
+    baseMs * Math.pow(2, normalizedAttempt - 1)
+  );
+}
+
+export type RecoveryRetryDecision =
+  | {
+      shouldRetry: true;
+      nextAttempt: number;
+      delayMs: number;
+    }
+  | {
+      shouldRetry: false;
+      reason: "retry_budget_exhausted" | "non_retryable_failure";
+    };
+
+function isRetryableRecoveryFailure(failureKind: AuthFailureKind): boolean {
+  return failureKind === "network_error" || failureKind === "internal_error";
+}
+
+export function getRecoveryRetryDecision(params: {
+  currentAttempt: number;
+  failureKind: AuthFailureKind;
+  maxRetries?: number;
+}): RecoveryRetryDecision {
+  const maxRetries = params.maxRetries ?? BRIDGE_RECOVERY_MAX_RETRIES;
+  if (!isRetryableRecoveryFailure(params.failureKind)) {
+    return {
+      shouldRetry: false,
+      reason: "non_retryable_failure",
+    };
+  }
+
+  if (params.currentAttempt >= maxRetries) {
+    return {
+      shouldRetry: false,
+      reason: "retry_budget_exhausted",
+    };
+  }
+
+  const nextAttempt = params.currentAttempt + 1;
+  return {
+    shouldRetry: true,
+    nextAttempt,
+    delayMs: computeRecoveryBackoffMs(nextAttempt),
+  };
+}
+
+export function shouldIgnoreWebAuthStateEvent(params: {
+  incomingAuthenticated: boolean;
+  previousAuthenticated: boolean | null;
+  previousAt: number | null;
+  nowMs: number;
+  dedupeWindowMs?: number;
+}): boolean {
+  if (params.previousAuthenticated === null || params.previousAt === null) {
+    return false;
+  }
+
+  if (params.previousAuthenticated !== params.incomingAuthenticated) {
+    return false;
+  }
+
+  const dedupeWindowMs =
+    params.dedupeWindowMs ?? BRIDGE_AUTH_EVENT_DEDUPE_WINDOW_MS;
+  return params.nowMs - params.previousAt <= dedupeWindowMs;
+}
+
+export type ForegroundRefreshCheck =
+  | { shouldRun: true; reason: "stale_session" | "no_previous_sync" }
+  | {
+      shouldRun: false;
+      reason:
+        | "no_native_session"
+        | "in_flight"
+        | "recently_synced"
+        | "web_already_authenticated";
+    };
+
+export function shouldRunForegroundRefresh(params: {
+  hasNativeSession: boolean;
+  inFlight: boolean;
+  lastKnownWebAuthenticated: boolean | null;
+  lastSyncedAt: number | null;
+  nowMs: number;
+  minIntervalMs?: number;
+}): ForegroundRefreshCheck {
+  if (!params.hasNativeSession) {
+    return {
+      shouldRun: false,
+      reason: "no_native_session",
+    };
+  }
+
+  if (params.inFlight) {
+    return {
+      shouldRun: false,
+      reason: "in_flight",
+    };
+  }
+
+  if (params.lastSyncedAt === null) {
+    return {
+      shouldRun: true,
+      reason: "no_previous_sync",
+    };
+  }
+
+  if (params.lastKnownWebAuthenticated === true) {
+    return {
+      shouldRun: false,
+      reason: "web_already_authenticated",
+    };
+  }
+
+  const minIntervalMs =
+    params.minIntervalMs ?? BRIDGE_FOREGROUND_REFRESH_MIN_INTERVAL_MS;
+  const isStale = params.nowMs - params.lastSyncedAt >= minIntervalMs;
+  if (isStale) {
+    return {
+      shouldRun: true,
+      reason: "stale_session",
+    };
+  }
+
+  return {
+    shouldRun: false,
+    reason: "recently_synced",
+  };
 }
 
 export function mapBridgeRouteErrorToFailureKind(

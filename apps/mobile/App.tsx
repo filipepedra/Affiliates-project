@@ -29,10 +29,16 @@ import {
   type BridgeEventFromWeb,
 } from "./src/bridge/contracts";
 import {
+  BRIDGE_AUTH_EVENT_DEDUPE_WINDOW_MS,
+  BRIDGE_FOREGROUND_REFRESH_MIN_INTERVAL_MS,
   bridgeAuthSyncReducer,
   canStartBridgeSync,
+  getRecoveryRetryDecision,
   initialBridgeAuthSyncState,
+  isRecoveryTrigger,
   mapBridgeRouteErrorToFailureKind,
+  shouldIgnoreWebAuthStateEvent,
+  shouldRunForegroundRefresh,
   type AuthFailureKind,
   type AuthSyncTrigger,
 } from "./src/auth/bridge-orchestrator";
@@ -51,6 +57,11 @@ import { logInternal } from "./src/observability/internal-logger";
 import { colors, spacing, typography } from "./src/theme";
 
 const HANDSHAKE_STEP_TIMEOUT_MS = 15000;
+const AUTH_BRIDGE_FAILURE_KINDS = {
+  sessionDesyncDetected: "session_desync_detected",
+  refreshRebridgeFailed: "refresh_rebridge_failed",
+  refreshRebridgeExhausted: "refresh_rebridge_exhausted",
+} as const;
 
 function createHandshakeId(trigger: AuthSyncTrigger): string {
   return `${trigger}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -251,11 +262,28 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   );
   const webAppRef = useRef<WebAppContainerHandle | null>(null);
   const bridgeInFlightRef = useRef(false);
+  const recoveryRetryAttemptRef = useRef(0);
+  const recoveryRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const runBridgeHandshakeRef = useRef<
+    ((trigger: AuthSyncTrigger) => Promise<void>) | null
+  >(null);
+  const lastWebAuthStateRef = useRef<{
+    isAuthenticated: boolean | null;
+    at: number | null;
+  }>({
+    isAuthenticated: null,
+    at: null,
+  });
+  const lastAppStateRef = useRef<AppStateStatus>(AppState.currentState);
   const initialHandshakeRequestedRef = useRef(false);
   const [bridgeState, dispatchBridge] = useReducer(
     bridgeAuthSyncReducer,
     initialBridgeAuthSyncState
   );
+  const bridgeStateRef = useRef(initialBridgeAuthSyncState);
+  const hasNativeSessionRef = useRef(nativeAuth.hasNativeSession);
   const [webAppUrl, setWebAppUrl] = useState<string>("");
   const [isNativeSignInSubmitting, setIsNativeSignInSubmitting] =
     useState(false);
@@ -277,6 +305,21 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       version: event.version,
     });
   }, []);
+
+  const clearRecoveryRetryTimer = useCallback(() => {
+    if (recoveryRetryTimerRef.current) {
+      clearTimeout(recoveryRetryTimerRef.current);
+      recoveryRetryTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    bridgeStateRef.current = bridgeState;
+  }, [bridgeState]);
+
+  useEffect(() => {
+    hasNativeSessionRef.current = nativeAuth.hasNativeSession;
+  }, [nativeAuth.hasNativeSession]);
 
   useEffect(() => {
     if (!runtimeConfig.ok) {
@@ -305,10 +348,16 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
 
     if (!nativeAuth.hasNativeSession) {
       initialHandshakeRequestedRef.current = false;
+      recoveryRetryAttemptRef.current = 0;
+      clearRecoveryRetryTimer();
+      lastWebAuthStateRef.current = {
+        isAuthenticated: null,
+        at: null,
+      };
     } else {
       setNativeSignInError(null);
     }
-  }, [nativeAuth.hasNativeSession]);
+  }, [clearRecoveryRetryTimer, nativeAuth.hasNativeSession]);
 
   const handleNativeGoogleSignIn = useCallback(async () => {
     if (isNativeSignInSubmitting) {
@@ -365,6 +414,65 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     [sendNativeEvent]
   );
 
+  const scheduleRecoveryRetry = useCallback(
+    (params: {
+      trigger: AuthSyncTrigger;
+      failureKind: AuthFailureKind;
+      handshakeId?: string;
+    }) => {
+      if (!isRecoveryTrigger(params.trigger) || !nativeAuth.hasNativeSession) {
+        return;
+      }
+
+      const decision = getRecoveryRetryDecision({
+        currentAttempt: recoveryRetryAttemptRef.current,
+        failureKind: params.failureKind,
+      });
+
+      if (!decision.shouldRetry) {
+        dispatchBridge({
+          type: "RECOVERY_EXHAUSTED",
+          failureKind: params.failureKind,
+        });
+        logInternal("recovery_terminal_failure", {
+          trigger: params.trigger,
+          failureKind: params.failureKind,
+          reason: decision.reason,
+          attempts: recoveryRetryAttemptRef.current,
+        });
+        const terminalFailureKind =
+          decision.reason === "retry_budget_exhausted"
+            ? AUTH_BRIDGE_FAILURE_KINDS.refreshRebridgeExhausted
+            : AUTH_BRIDGE_FAILURE_KINDS.refreshRebridgeFailed;
+        captureAuthBridgeError(new Error(terminalFailureKind), {
+          authStage: "failed",
+          failureKind: terminalFailureKind,
+          platform: Platform.OS,
+          handshakeId: params.handshakeId,
+        });
+        return;
+      }
+
+      recoveryRetryAttemptRef.current = decision.nextAttempt;
+      dispatchBridge({
+        type: "RECOVERY_RETRY_SCHEDULED",
+        attempt: decision.nextAttempt,
+      });
+      logInternal("recovery_retry_scheduled", {
+        attempt: decision.nextAttempt,
+        delayMs: decision.delayMs,
+        trigger: params.trigger,
+        failureKind: params.failureKind,
+      });
+
+      clearRecoveryRetryTimer();
+      recoveryRetryTimerRef.current = setTimeout(() => {
+        void runBridgeHandshakeRef.current?.("desync_recovery");
+      }, decision.delayMs);
+    },
+    [clearRecoveryRetryTimer, nativeAuth.hasNativeSession]
+  );
+
   const failBridgeSync = useCallback(
     (
       trigger: AuthSyncTrigger,
@@ -397,12 +505,20 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           handshakeId: metadata?.handshakeId,
         }
       );
+
+      scheduleRecoveryRetry({
+        trigger,
+        failureKind,
+        handshakeId: metadata?.handshakeId,
+      });
     },
-    [sendAuthSyncStage]
+    [scheduleRecoveryRetry, sendAuthSyncStage]
   );
 
   const forceReauthenticate = useCallback(
     async (failureKind: string) => {
+      clearRecoveryRetryTimer();
+      recoveryRetryAttemptRef.current = 0;
       logInternal("auth_bridge.reauth_requested", {
         failureKind,
       });
@@ -419,7 +535,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         setNativeSignInError(null);
       }
     },
-    [nativeAuth]
+    [clearRecoveryRetryTimer, nativeAuth]
   );
 
   const runBridgeHandshake = useCallback(
@@ -432,6 +548,14 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         return;
       }
 
+      if (recoveryRetryTimerRef.current && trigger === "web_ready") {
+        logInternal("auth_bridge.handshake_skipped_recovery_scheduled", {
+          trigger,
+          attempt: recoveryRetryAttemptRef.current,
+        });
+        return;
+      }
+
       if (!canStartBridgeSync(bridgeState) || bridgeInFlightRef.current) {
         logInternal("auth_bridge.handshake_skipped_in_flight", {
           trigger,
@@ -439,6 +563,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         return;
       }
 
+      clearRecoveryRetryTimer();
       bridgeInFlightRef.current = true;
       const handshakeId = createHandshakeId(trigger);
       dispatchBridge({
@@ -529,8 +654,26 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         });
       }
     },
-    [bridgeState, failBridgeSync, nativeAuth, runtimeConfig, sendAuthSyncStage]
+    [
+      bridgeState,
+      clearRecoveryRetryTimer,
+      failBridgeSync,
+      nativeAuth,
+      runtimeConfig,
+      sendAuthSyncStage,
+      withTimeout,
+    ]
   );
+
+  useEffect(() => {
+    runBridgeHandshakeRef.current = runBridgeHandshake;
+  }, [runBridgeHandshake]);
+
+  useEffect(() => {
+    return () => {
+      clearRecoveryRetryTimer();
+    };
+  }, [clearRecoveryRetryTimer]);
 
   useEffect(() => {
     if (runtimeConfig.ok) {
@@ -589,6 +732,41 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           at: new Date().toISOString(),
         },
       });
+
+      const previousState = lastAppStateRef.current;
+      lastAppStateRef.current = state;
+
+      const movedToForeground =
+        lifecycleState === "active" && previousState !== "active";
+      if (!movedToForeground) {
+        return;
+      }
+
+      const currentBridgeState = bridgeStateRef.current;
+      const nowMs = Date.now();
+      const refreshCheck = shouldRunForegroundRefresh({
+        hasNativeSession: hasNativeSessionRef.current,
+        inFlight: currentBridgeState.inFlight || bridgeInFlightRef.current,
+        lastKnownWebAuthenticated: lastWebAuthStateRef.current.isAuthenticated,
+        lastSyncedAt: currentBridgeState.lastSyncedAt,
+        nowMs,
+        minIntervalMs: BRIDGE_FOREGROUND_REFRESH_MIN_INTERVAL_MS,
+      });
+
+      if (!refreshCheck.shouldRun) {
+        logInternal("refresh_check_skipped", {
+          reason: refreshCheck.reason,
+          stage: currentBridgeState.stage,
+        });
+        return;
+      }
+
+      logInternal("refresh_check_started", {
+        reason: refreshCheck.reason,
+        stage: currentBridgeState.stage,
+        lastSyncedAt: currentBridgeState.lastSyncedAt ?? 0,
+      });
+      void runBridgeHandshakeRef.current?.("foreground_refresh");
     };
 
     const subscription = AppState.addEventListener("change", onAppStateChange);
@@ -661,7 +839,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           }
 
           if (event.payload.reasonCode === "retry_requested") {
-            void runBridgeHandshake("web_ready");
+            void runBridgeHandshake("desync_recovery");
             break;
           }
 
@@ -687,6 +865,8 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             reason: event.payload.reason ?? "unspecified",
           });
           try {
+            clearRecoveryRetryTimer();
+            recoveryRetryAttemptRef.current = 0;
             await nativeAuth.signOutNative();
             dispatchBridge({
               type: "NATIVE_SESSION_UPDATED",
@@ -716,27 +896,84 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             logInternal("logout_sync_failed");
           }
           break;
-        case "web.auth_state":
+        case "web.auth_state": {
+          const nowMs = Date.now();
+          const shouldIgnoreEvent = shouldIgnoreWebAuthStateEvent({
+            incomingAuthenticated: event.payload.isAuthenticated,
+            previousAuthenticated: lastWebAuthStateRef.current.isAuthenticated,
+            previousAt: lastWebAuthStateRef.current.at,
+            nowMs,
+            dedupeWindowMs: BRIDGE_AUTH_EVENT_DEDUPE_WINDOW_MS,
+          });
+
+          if (shouldIgnoreEvent) {
+            logInternal("auth_bridge.web_auth_state_deduped", {
+              authenticated: event.payload.isAuthenticated,
+            });
+            break;
+          }
+
+          lastWebAuthStateRef.current = {
+            isAuthenticated: event.payload.isAuthenticated,
+            at: nowMs,
+          };
+
           logInternal("bridge.web_auth_state", {
             authenticated: event.payload.isAuthenticated,
           });
           if (event.payload.isAuthenticated) {
             bridgeInFlightRef.current = false;
+            recoveryRetryAttemptRef.current = 0;
+            clearRecoveryRetryTimer();
             dispatchBridge({
               type: "SYNC_COMPLETED",
               trigger: bridgeState.lastTrigger ?? "initial",
-              at: Date.now(),
+              at: nowMs,
             });
             sendAuthSyncStage("synced");
             logInternal("web_authenticated");
+            if (isRecoveryTrigger(bridgeState.lastTrigger ?? "initial")) {
+              logInternal("recovery_success", {
+                trigger: bridgeState.lastTrigger ?? "initial",
+              });
+            }
+            break;
           }
+
+          if (nativeAuth.hasNativeSession) {
+            logInternal("session_desync_detected", {
+              stage: bridgeState.stage,
+              lastTrigger: bridgeState.lastTrigger ?? "none",
+            });
+            captureAuthBridgeError(
+              new Error(AUTH_BRIDGE_FAILURE_KINDS.sessionDesyncDetected),
+              {
+                authStage: "failed",
+                failureKind: AUTH_BRIDGE_FAILURE_KINDS.sessionDesyncDetected,
+                platform: Platform.OS,
+              }
+            );
+            void runBridgeHandshake("desync_recovery");
+            break;
+          }
+
+          dispatchBridge({
+            type: "NATIVE_SESSION_UPDATED",
+            hasNativeSession: false,
+          });
+          setWebAppUrl("");
+          setNativeSignInError(null);
+          logInternal("auth_bridge.web_logged_out_no_native_session");
           break;
+        }
       }
     },
     [
+      clearRecoveryRetryTimer,
       bridgeState.inFlight,
       bridgeState.lastTrigger,
       bridgeState.stage,
+      failBridgeSync,
       forceReauthenticate,
       nativeAuth,
       runBridgeHandshake,
@@ -773,12 +1010,19 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   }, []);
 
   const handleRetryBridgeSync = useCallback(() => {
+    clearRecoveryRetryTimer();
+    recoveryRetryAttemptRef.current = 0;
     logInternal("auth_bridge.retry_requested", {
       stage: bridgeState.stage,
       failureKind: bridgeState.failureKind ?? "none",
     });
     void runBridgeHandshake("initial");
-  }, [bridgeState.failureKind, bridgeState.stage, runBridgeHandshake]);
+  }, [
+    bridgeState.failureKind,
+    bridgeState.stage,
+    clearRecoveryRetryTimer,
+    runBridgeHandshake,
+  ]);
 
   const handleReauthenticate = useCallback(async () => {
     await forceReauthenticate(bridgeState.failureKind ?? "none");
@@ -812,7 +1056,8 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     nativeAuth.supportsNativeSignIn &&
     nativeAuth.isLoaded &&
     nativeAuth.hasNativeSession &&
-    bridgeState.stage === "failed";
+    bridgeState.stage === "failed" &&
+    !webAppUrl;
   const canReauthenticate = bridgeState.stage === "failed";
   const bridgeFailureMessage = canReauthenticate
     ? MOBILE_COPY.errors.bridgeSyncAuthFailed
