@@ -171,15 +171,15 @@ export function parseUnifiedTransactionsQuery(
   function parseBooleanFlag(
     value: string | null,
     paramName: string
-  ): ParseUnifiedTransactionsError | boolean | undefined {
+  ): { ok: true; value: boolean | undefined } | ParseUnifiedTransactionsError {
     if (value === null) {
-      return undefined;
+      return { ok: true, value: undefined };
     }
     if (["1", "true"].includes(value)) {
-      return true;
+      return { ok: true, value: true };
     }
     if (["0", "false"].includes(value)) {
-      return false;
+      return { ok: true, value: false };
     }
     return {
       ok: false,
@@ -194,35 +194,21 @@ export function parseUnifiedTransactionsQuery(
     excludeRegisteredSettlementsParam,
     "excludeRegisteredSettlements"
   );
-  if (
-    typeof excludeRegisteredSettlements === "object" &&
-    "ok" in excludeRegisteredSettlements &&
-    !excludeRegisteredSettlements.ok
-  ) {
+  if (!excludeRegisteredSettlements.ok) {
     return excludeRegisteredSettlements;
   }
 
-  const excludeRegisteredSettlementsFlag =
-    typeof excludeRegisteredSettlements === "boolean"
-      ? excludeRegisteredSettlements
-      : undefined;
+  const excludeRegisteredSettlementsFlag = excludeRegisteredSettlements.value;
 
   const excludeInternalGroupTransfers = parseBooleanFlag(
     excludeInternalGroupTransfersParam,
     "excludeInternalGroupTransfers"
   );
-  if (
-    typeof excludeInternalGroupTransfers === "object" &&
-    "ok" in excludeInternalGroupTransfers &&
-    !excludeInternalGroupTransfers.ok
-  ) {
+  if (!excludeInternalGroupTransfers.ok) {
     return excludeInternalGroupTransfers;
   }
 
-  const excludeInternalGroupTransfersFlag =
-    typeof excludeInternalGroupTransfers === "boolean"
-      ? excludeInternalGroupTransfers
-      : undefined;
+  const excludeInternalGroupTransfersFlag = excludeInternalGroupTransfers.value;
 
   const hasTypeParam = creditDebitTypeParam !== null;
   const isTypeValid = isValidUnifiedTransactionType(creditDebitTypeParam);

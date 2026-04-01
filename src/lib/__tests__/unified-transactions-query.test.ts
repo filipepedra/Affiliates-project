@@ -89,6 +89,24 @@ describe("parseUnifiedTransactionsQuery", () => {
       expect(result.params.excludeInternalGroupTransfers).toBe(true);
     }
   });
+
+  it("returns error for invalid excludeRegisteredSettlements flag", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      type: "DEBITO",
+      excludeRegisteredSettlements: "maybe",
+    });
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(400);
+      expect(result.error.message).toBe(
+        "Parâmetro 'excludeRegisteredSettlements' inválido"
+      );
+    }
+  });
 });
 
 describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
