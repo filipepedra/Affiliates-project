@@ -1,6 +1,16 @@
 export const BRIDGE_PROTOCOL_VERSION = "1.0" as const;
 
 export type BridgeProtocolVersion = typeof BRIDGE_PROTOCOL_VERSION;
+export type BridgeResultStatus = "success" | "failed";
+export type BridgeResultReasonCode =
+  | "ticket_missing"
+  | "ticket_invalid"
+  | "ticket_expired"
+  | "ticket_incomplete"
+  | "clerk_unavailable"
+  | "retry_requested"
+  | "reauth_requested"
+  | "unknown";
 
 export type BridgeEventFromWeb =
   | {
@@ -14,8 +24,8 @@ export type BridgeEventFromWeb =
       version: BridgeProtocolVersion;
       type: "web.bridge_result";
       payload: {
-        status: "success" | "failed";
-        reasonCode?: string;
+        status: BridgeResultStatus;
+        reasonCode?: BridgeResultReasonCode;
         handshakeId?: string;
       };
     }

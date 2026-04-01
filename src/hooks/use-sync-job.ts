@@ -3,7 +3,6 @@ import axios from "axios";
 import type { CategorizationPhase, SyncStatus, SyncStep } from "@/types/sync";
 
 const RECENT_SUCCESS_THRESHOLD_MS = 60 * 60 * 1000;
-
 export function useSyncJob() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<SyncStatus | null>(null);

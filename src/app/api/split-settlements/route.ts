@@ -11,8 +11,6 @@ import {
   rollbackSplitBalanceCheckpointsAfter,
 } from "@/lib/expense-splitting/split-balance-checkpoints";
 import { EXPENSE_SPLIT_ERROR_CODES } from "@/lib/expense-splitting/error-codes";
-import { normalizeGroupMemberCpf } from "@/lib/expense-splitting/group-member-cpf";
-import { findInternalGroupTransferMatches } from "@/lib/expense-splitting/internal-group-transfer";
 import { serializeSplitSettlement } from "@/lib/serializers/split-settlement";
 import { toCents } from "@/lib/transaction-splits";
 import { createSplitSettlementSchema } from "@/lib/validations/split-settlements";
@@ -51,18 +49,9 @@ function hashGroupId(groupId: string) {
   return createHash("sha256").update(groupId).digest("hex").slice(0, 16);
 }
 
-function isPixTransaction(transaction: {
-  transactionType?: string | null;
-  paymentType?: string | null;
-}) {
-  // Only rely on structured fields. `transactionName` is free-text and can
-  // cause false positives (e.g. a merchant name containing "PIX").
-  const joined = [transaction.transactionType, transaction.paymentType]
-    .filter(Boolean)
-    .join(" ")
-    .toUpperCase();
-
-  return joined.includes("PIX");
+function getAdvisoryLockKeyParts(groupId: string): [number, number] {
+  const digest = createHash("sha256").update(groupId).digest();
+  return [digest.readInt32BE(0), digest.readInt32BE(4)];
 }
 
 async function assertActiveMembership(groupId: string, userId: string) {
@@ -81,15 +70,7 @@ async function assertActiveMembership(groupId: string, userId: string) {
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
-type ActiveGroupMembersByCpf = Map<
-  string,
-  Array<{
-    userId: string;
-    name: string | null;
-  }>
->;
-
-async function getActiveMembershipAndMembersByCpf({
+async function getActiveMembershipAndMemberUserIds({
   db = prisma,
   groupId,
   currentUserId,
@@ -99,7 +80,7 @@ async function getActiveMembershipAndMembersByCpf({
   currentUserId: string;
 }): Promise<{
   hasActiveMembership: boolean;
-  activeMembersByCpf: ActiveGroupMembersByCpf;
+  activeMemberUserIds: Set<string>;
 }> {
   const members = await db.splitGroupMember.findMany({
     where: {
@@ -109,35 +90,14 @@ async function getActiveMembershipAndMembersByCpf({
     },
     select: {
       userId: true,
-      user: {
-        select: {
-          cpf: true,
-          name: true,
-        },
-      },
     },
-  });
-
-  const activeMembersByCpf: ActiveGroupMembersByCpf = new Map();
-  members.forEach(member => {
-    const cpf = normalizeGroupMemberCpf(member.user.cpf);
-    if (!cpf) {
-      return;
-    }
-
-    const existing = activeMembersByCpf.get(cpf) ?? [];
-    existing.push({
-      userId: member.userId,
-      name: member.user.name,
-    });
-    activeMembersByCpf.set(cpf, existing);
   });
 
   return {
     hasActiveMembership: members.some(
       member => member.userId === currentUserId
     ),
-    activeMembersByCpf,
+    activeMemberUserIds: new Set(members.map(member => member.userId)),
   };
 }
 
@@ -206,71 +166,6 @@ async function getAmountOwedToRecipientInActiveWindow({
   return (
     balances.youOwe.find(entry => entry.userId === recipientUserId)
       ?.amountCents ?? 0
-  );
-}
-
-async function getAmountsOwedByRecipientInActiveWindow({
-  db = prisma,
-  groupId,
-  currentUserId,
-  activeWindowCreatedAfter,
-}: {
-  db?: DbClient;
-  groupId: string;
-  currentUserId: string;
-  activeWindowCreatedAfter?: Date | null;
-}) {
-  const resolvedActiveWindowCreatedAfter =
-    activeWindowCreatedAfter === undefined
-      ? (await getSplitBalanceWindow(db, groupId)).activeWindowCreatedAfter
-      : activeWindowCreatedAfter;
-
-  const splits = await db.transactionSplit.findMany({
-    where: {
-      groupId,
-      voidedAt: null,
-      ...(resolvedActiveWindowCreatedAfter
-        ? { createdAt: { gt: resolvedActiveWindowCreatedAfter } }
-        : {}),
-    },
-    select: {
-      unifiedTransaction: {
-        select: {
-          userId: true,
-          creditDebitType: true,
-        },
-      },
-      participants: {
-        select: {
-          userId: true,
-          shareAmountCents: true,
-        },
-      },
-    },
-  });
-  const settlements = await db.splitSettlement.findMany({
-    where: {
-      groupId,
-      ...(resolvedActiveWindowCreatedAfter
-        ? { createdAt: { gt: resolvedActiveWindowCreatedAfter } }
-        : {}),
-    },
-    select: {
-      payerUserId: true,
-      recipientUserId: true,
-      amountCents: true,
-    },
-  });
-
-  const balances = buildSplitBalances({
-    splits,
-    settlements,
-    currentUserId,
-    membersById: {},
-  });
-
-  return new Map(
-    balances.youOwe.map(entry => [entry.userId, entry.amountCents] as const)
   );
 }
 
@@ -450,11 +345,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { hasActiveMembership, activeMembersByCpf } =
-      await getActiveMembershipAndMembersByCpf({
-        groupId,
-        currentUserId: user.id,
-      });
+    const hasActiveMembership = await assertActiveMembership(groupId, user.id);
     if (!hasActiveMembership) {
       return NextResponse.json(
         { success: false, error: "Sem permissão" },
@@ -467,6 +358,9 @@ export async function GET(request: NextRequest) {
     const candidateTransactions = await prisma.unifiedTransactions.findMany({
       where: {
         userId: user.id,
+        sourceType: {
+          not: "credit_card",
+        },
         creditDebitType: "DEBITO",
         isInstallment: false,
         isBillPayment: false,
@@ -486,49 +380,17 @@ export async function GET(request: NextRequest) {
         amount: true,
         brazilianAmount: true,
         transactionDateTime: true,
-        transactionType: true,
-        paymentType: true,
-        partieCnpjCpf: true,
       },
       orderBy: { transactionDateTime: "desc" },
       take: ELIGIBLE_SETTLEMENT_CANDIDATE_LIMIT,
     });
 
-    const pixTransactions = candidateTransactions.filter(transaction =>
-      isPixTransaction(transaction)
-    );
-    const matches = findInternalGroupTransferMatches({
-      transactions: pixTransactions.map(transaction => ({
-        id: transaction.id,
-        userId: transaction.userId,
-        partieCnpjCpf: transaction.partieCnpjCpf,
-      })),
-      currentUserId: user.id,
-      activeMembersByCpf,
-    });
-    const amountOwedByRecipient = await getAmountsOwedByRecipientInActiveWindow(
-      {
-        groupId,
-        currentUserId: user.id,
-      }
-    );
-
-    const eligible = pixTransactions
-      .filter(transaction => {
-        const recipientUserId = matches.get(transaction.id)?.userId;
-        if (!recipientUserId) {
-          return false;
-        }
-
-        return (amountOwedByRecipient.get(recipientUserId) ?? 0) > 0;
-      })
-      .map(transaction => ({
-        id: transaction.id,
-        name: transaction.transactionName,
-        amount: transaction.brazilianAmount ?? transaction.amount,
-        dateTime: transaction.transactionDateTime.toISOString(),
-        recipientName: matches.get(transaction.id)?.name || "Membro",
-      }));
+    const eligible = candidateTransactions.map(transaction => ({
+      id: transaction.id,
+      name: transaction.transactionName,
+      amount: transaction.brazilianAmount ?? transaction.amount,
+      dateTime: transaction.transactionDateTime.toISOString(),
+    }));
 
     return NextResponse.json({
       success: true,
@@ -546,7 +408,7 @@ export async function GET(request: NextRequest) {
     });
 
     return NextResponse.json(
-      { success: false, error: "Erro ao buscar PIX elegíveis" },
+      { success: false, error: "Erro ao buscar pagamentos elegíveis" },
       { status: 500 }
     );
   }
@@ -568,17 +430,30 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { groupId, unifiedTransactionId } = parsed.data;
+  const { groupId, unifiedTransactionId, recipientUserId } = parsed.data;
+  const [lockKeyPart1, lockKeyPart2] = getAdvisoryLockKeyParts(groupId);
 
   try {
+    const hasMembership = await assertActiveMembership(groupId, user.id);
+    if (!hasMembership) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Sem permissão",
+          code: EXPENSE_SPLIT_ERROR_CODES.forbidden,
+        },
+        { status: 403 }
+      );
+    }
+
     const created = await prisma.$transaction(
       async tx => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(CAST(${lockKeyPart1} AS integer), CAST(${lockKeyPart2} AS integer))`;
 
         const rateLimitWindowStart = new Date(
           Date.now() - SETTLEMENT_RATE_LIMIT_WINDOW_MS
         );
-        const membershipState = await getActiveMembershipAndMembersByCpf({
+        const membershipState = await getActiveMembershipAndMemberUserIds({
           db: tx,
           groupId,
           currentUserId: user.id,
@@ -602,10 +477,11 @@ export async function POST(request: NextRequest) {
             amount: true,
             brazilianAmount: true,
             transactionDateTime: true,
-            transactionType: true,
-            paymentType: true,
+            sourceType: true,
             creditDebitType: true,
-            partieCnpjCpf: true,
+            isInstallment: true,
+            isBillPayment: true,
+            isInvestment: true,
             splitSettlement: {
               select: { id: true },
             },
@@ -693,12 +569,9 @@ export async function POST(request: NextRequest) {
           });
         }
 
-        if (
-          transaction.creditDebitType !== "DEBITO" ||
-          !isPixTransaction(transaction)
-        ) {
+        if (transaction.creditDebitType !== "DEBITO") {
           console.warn(
-            "[split-settlements] invalid non-pix settlement attempt",
+            "[split-settlements] invalid non-debit settlement attempt",
             {
               groupId,
               unifiedTransactionId,
@@ -707,27 +580,15 @@ export async function POST(request: NextRequest) {
           );
           throw new SettlementResponseError(400, {
             success: false,
-            error: "Somente PIX de saída são válidos para registrar pagamento",
+            error:
+              "Somente transações de saída são válidas para registrar pagamento",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
           });
         }
 
-        const matches = findInternalGroupTransferMatches({
-          transactions: [
-            {
-              id: transaction.id,
-              userId: transaction.userId,
-              partieCnpjCpf: transaction.partieCnpjCpf,
-            },
-          ],
-          currentUserId: user.id,
-          activeMembersByCpf: membershipState.activeMembersByCpf,
-        });
-
-        const recipient = matches.get(transaction.id);
-        if (!recipient) {
+        if (transaction.sourceType === "credit_card") {
           console.warn(
-            "[split-settlements] invalid member match for settlement",
+            "[split-settlements] invalid credit-card settlement attempt",
             {
               groupId,
               unifiedTransactionId,
@@ -736,7 +597,64 @@ export async function POST(request: NextRequest) {
           );
           throw new SettlementResponseError(400, {
             success: false,
-            error: "A transação não é elegível para pagamento registrado",
+            error:
+              "Transações de cartão de crédito não são válidas para registrar pagamento",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
+        }
+
+        if (transaction.isInstallment) {
+          console.warn(
+            "[split-settlements] invalid installment settlement attempt",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+            }
+          );
+          throw new SettlementResponseError(400, {
+            success: false,
+            error:
+              "Transações parceladas não são válidas para registrar pagamento",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
+        }
+
+        if (transaction.isBillPayment || transaction.isInvestment) {
+          console.warn(
+            "[split-settlements] invalid bill-payment/investment settlement attempt",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+              isBillPayment: transaction.isBillPayment,
+              isInvestment: transaction.isInvestment,
+            }
+          );
+          throw new SettlementResponseError(400, {
+            success: false,
+            error:
+              "Transações de pagamento de conta ou investimento não são válidas para registrar pagamento",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
+        }
+
+        if (
+          recipientUserId === user.id ||
+          !membershipState.activeMemberUserIds.has(recipientUserId)
+        ) {
+          console.warn(
+            "[split-settlements] invalid recipient user id for settlement",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+              recipientUserId,
+            }
+          );
+          throw new SettlementResponseError(400, {
+            success: false,
+            error: "Selecione um membro ativo para receber o pagamento",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
           });
         }
@@ -769,7 +687,7 @@ export async function POST(request: NextRequest) {
             db: tx,
             groupId,
             currentUserId: user.id,
-            recipientUserId: recipient.userId,
+            recipientUserId,
             activeWindowCreatedAfter: activeWindowCreatedAfterForCheckpoint,
           });
 
@@ -780,10 +698,10 @@ export async function POST(request: NextRequest) {
               groupId,
               unifiedTransactionId,
               createdByUserId: user.id,
-              recipientUserId: recipient.userId,
+              recipientUserId,
             }
           );
-          throw new SettlementResponseError(400, {
+          throw new SettlementResponseError(422, {
             success: false,
             error: "Não há saldo pendente nesta janela para esse pagamento",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
@@ -796,7 +714,7 @@ export async function POST(request: NextRequest) {
             unifiedTransactionId,
             createdByUserId: user.id,
             payerUserId: user.id,
-            recipientUserId: recipient.userId,
+            recipientUserId,
             amountCents: transactionAmountCents,
           },
           include: {

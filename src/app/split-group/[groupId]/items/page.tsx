@@ -642,8 +642,6 @@ function GroupExpensesPage() {
   } = useGenerateSplitGroupPixCode();
   const syncJob = useSyncJobContext();
   const [settleDrawerOpen, setSettleDrawerOpen] = useState(false);
-  const [latestRegisteredSettlement, setLatestRegisteredSettlement] =
-    useState<SerializedSplitSettlement | null>(null);
   const [settleStep, setSettleStep] = useState<SettleStep>("hub");
   const [registerSyncAttempt, setRegisterSyncAttempt] = useState(0);
   const [selectedPayMemberId, setSelectedPayMemberId] = useState<string | null>(
@@ -652,9 +650,16 @@ function GroupExpensesPage() {
   const [pixKeyType, setPixKeyType] = useState<"cpf" | "email">("cpf");
   const [pixCopyField, setPixCopyField] = useState("");
   const [pixCopyJustConfirmed, setPixCopyJustConfirmed] = useState(false);
-  const [selectedSettlementTxId, setSelectedSettlementTxId] = useState<
+  const [selectedSettlementTxIds, setSelectedSettlementTxIds] = useState<
+    Set<string>
+  >(new Set());
+  const [selectedRegisterMemberId, setSelectedRegisterMemberId] = useState<
     string | null
   >(null);
+  const [registerBatchSummary, setRegisterBatchSummary] = useState<{
+    successCount: number;
+    failureCount: number;
+  } | null>(null);
   const [visibleEligibleCheckpointCount, setVisibleEligibleCheckpointCount] =
     useState(1);
   const [expandedEligibleCheckpointIds, setExpandedEligibleCheckpointIds] =
@@ -983,16 +988,18 @@ function GroupExpensesPage() {
       registerSyncStartedAttemptRef.current = 0;
       registerListReleasedRef.current = false;
       setSelectedPayMemberId(null);
+      setSelectedRegisterMemberId(null);
       setPixKeyType("cpf");
       setPixCopyField("");
-      setSelectedSettlementTxId(null);
-      setLatestRegisteredSettlement(null);
+      setSelectedSettlementTxIds(new Set());
+      setRegisterBatchSummary(null);
     }
   }, [settleDrawerOpen]);
 
   const openRegisterSettlementFlow = useCallback(() => {
-    setSelectedSettlementTxId(null);
-    setLatestRegisteredSettlement(null);
+    setSelectedSettlementTxIds(new Set());
+    setSelectedRegisterMemberId(null);
+    setRegisterBatchSummary(null);
     registerTerminalHandledRef.current = false;
     registerListReleasedRef.current = false;
     setRegisterSyncAttempt(current => current + 1);
@@ -1629,8 +1636,11 @@ function GroupExpensesPage() {
       ) {
         return "hub";
       }
-      if (prev === "register.confirmHistorical") {
+      if (prev === "register.selectMember") {
         return "register.list";
+      }
+      if (prev === "register.confirmHistorical") {
+        return "register.selectMember";
       }
       if (prev === "register.success") {
         return "register.list";
@@ -1640,35 +1650,135 @@ function GroupExpensesPage() {
   }, []);
 
   const commitRegisterSettlement = useCallback(async () => {
-    if (!groupId || !selectedSettlementTxId) {
+    if (
+      !groupId ||
+      !selectedRegisterMemberId ||
+      selectedSettlementTxIds.size === 0
+    ) {
       return;
     }
 
-    try {
-      const createdSettlement = await createSettlement({
-        groupId,
-        unifiedTransactionId: selectedSettlementTxId,
+    const selectedTransactionIds = Array.from(selectedSettlementTxIds);
+    const results = await Promise.allSettled(
+      selectedTransactionIds.map(unifiedTransactionId =>
+        createSettlement({
+          groupId,
+          unifiedTransactionId,
+          recipientUserId: selectedRegisterMemberId,
+        })
+      )
+    );
+
+    const successfulIds: string[] = [];
+    const failedIds: string[] = [];
+    const failedUnknownErrors: unknown[] = [];
+    let firstFailureReason: unknown = null;
+
+    results.forEach((result, index) => {
+      const transactionId = selectedTransactionIds[index];
+      if (result.status === "fulfilled") {
+        successfulIds.push(transactionId);
+        return;
+      }
+
+      failedIds.push(transactionId);
+      if (!firstFailureReason) {
+        firstFailureReason = result.reason;
+      }
+      const message =
+        result.reason instanceof Error
+          ? result.reason.message
+          : "Erro ao registrar pagamento";
+      const errorKind = classifyErrorKind({
+        code: (result.reason as { code?: string } | null)?.code,
+        message,
       });
-      setLatestRegisteredSettlement(createdSettlement);
-      setSelectedSettlementTxId(null);
+      if (errorKind === "unknown") {
+        failedUnknownErrors.push(result.reason);
+      }
+    });
+
+    console.info("[split-settlements] register batch completed", {
+      groupId,
+      selectedCount: selectedTransactionIds.length,
+      successCount: successfulIds.length,
+      failureCount: failedIds.length,
+    });
+
+    if (failedUnknownErrors.length > 0) {
+      Sentry.captureException(failedUnknownErrors[0], {
+        tags: { action: "register_settlement_batch" },
+        extra: {
+          groupId,
+          selectedCount: selectedTransactionIds.length,
+          successCount: successfulIds.length,
+          failureCount: failedIds.length,
+        },
+      });
+    }
+
+    setSelectedSettlementTxIds(new Set(failedIds));
+    setRegisterBatchSummary({
+      successCount: successfulIds.length,
+      failureCount: failedIds.length,
+    });
+
+    if (successfulIds.length > 0) {
       setSettleStep("register.success");
-    } catch (error) {
+      if (failedIds.length > 0) {
+        toast({
+          title: "Registro parcial concluído",
+          description: `${successfulIds.length} ${successfulIds.length === 1 ? "pagamento registrado" : "pagamentos registrados"} e ${failedIds.length} ${failedIds.length === 1 ? "falha" : "falhas"}.`,
+          variant: "destructive",
+        });
+      }
+      return;
+    }
+
+    if (failedIds.length > 0) {
       toast({
         title: "Não foi possível registrar",
-        description: getSettlementRegisterErrorMessage(error),
+        description: `${failedIds.length} ${failedIds.length === 1 ? "pagamento não pôde ser registrado" : "pagamentos não puderam ser registrados"}. ${getSettlementRegisterErrorMessage(
+          firstFailureReason
+        )}`,
         variant: "destructive",
       });
-    }
-  }, [createSettlement, groupId, selectedSettlementTxId, toast]);
-
-  const handleRegisterSettlement = useCallback(async () => {
-    if (!selectedSettlementTxId) {
       return;
     }
 
-    if (
-      historicalSettlementEligibleTransactionIdSet.has(selectedSettlementTxId)
-    ) {
+    toast({
+      title: "Não foi possível registrar",
+      description: "Nenhum pagamento foi registrado",
+      variant: "destructive",
+    });
+  }, [
+    createSettlement,
+    groupId,
+    selectedRegisterMemberId,
+    selectedSettlementTxIds,
+    toast,
+  ]);
+
+  const handleProceedToRegisterMemberSelection = useCallback(() => {
+    if (selectedSettlementTxIds.size === 0) {
+      return;
+    }
+
+    setSelectedRegisterMemberId(null);
+    setSettleStep("register.selectMember");
+  }, [selectedSettlementTxIds.size]);
+
+  const handleConfirmRegisterMemberSelection = useCallback(async () => {
+    if (selectedSettlementTxIds.size === 0 || !selectedRegisterMemberId) {
+      return;
+    }
+
+    const hasHistoricalSelection = Array.from(selectedSettlementTxIds).some(
+      transactionId =>
+        historicalSettlementEligibleTransactionIdSet.has(transactionId)
+    );
+
+    if (hasHistoricalSelection) {
       setSettleStep("register.confirmHistorical");
       return;
     }
@@ -1677,8 +1787,8 @@ function GroupExpensesPage() {
   }, [
     commitRegisterSettlement,
     historicalSettlementEligibleTransactionIdSet,
-    selectedSettlementTxId,
-    setSettleStep,
+    selectedRegisterMemberId,
+    selectedSettlementTxIds,
   ]);
 
   const handleCopyPixCode = useCallback(() => {
@@ -2053,6 +2163,26 @@ function GroupExpensesPage() {
       setSelectedPayMemberId(null);
     }
   }, [selectedPayMemberId, settleMemberOptions, settleStep]);
+
+  useEffect(() => {
+    if (settleStep !== "register.selectMember") {
+      return;
+    }
+
+    if (settleMemberOptions.length === 1) {
+      setSelectedRegisterMemberId(settleMemberOptions[0].userId);
+      return;
+    }
+
+    if (
+      selectedRegisterMemberId &&
+      !settleMemberOptions.some(
+        member => member.userId === selectedRegisterMemberId
+      )
+    ) {
+      setSelectedRegisterMemberId(null);
+    }
+  }, [selectedRegisterMemberId, settleMemberOptions, settleStep]);
 
   useEffect(() => {
     if (settleStep !== "pay.pix" || !groupId || !selectedPayMember) {
@@ -3020,7 +3150,10 @@ function GroupExpensesPage() {
         setSettleStep={setSettleStep}
         onBack={handleSettleBack}
         onOpenRegisterSettlementFlow={openRegisterSettlementFlow}
-        onRegisterSettlement={handleRegisterSettlement}
+        onProceedToRegisterMemberSelection={
+          handleProceedToRegisterMemberSelection
+        }
+        onConfirmRegisterMemberSelection={handleConfirmRegisterMemberSelection}
         onConfirmHistoricalSettlement={commitRegisterSettlement}
         onCopyPixCode={handleCopyPixCode}
         settleMemberOptions={settleMemberOptions}
@@ -3037,10 +3170,12 @@ function GroupExpensesPage() {
         eligibleSettlementLoading={eligibleSettlementQuery.isLoading}
         eligibleSettlementTransactions={eligibleSettlementQuery.transactions}
         checkpoints={checkpoint.checkpoints ?? []}
-        selectedSettlementTxId={selectedSettlementTxId}
-        setSelectedSettlementTxId={setSelectedSettlementTxId}
+        selectedSettlementTxIds={selectedSettlementTxIds}
+        setSelectedSettlementTxIds={setSelectedSettlementTxIds}
+        selectedRegisterMemberId={selectedRegisterMemberId}
+        setSelectedRegisterMemberId={setSelectedRegisterMemberId}
         isCreatingSettlement={isCreatingSettlement}
-        latestRegisteredSettlement={latestRegisteredSettlement}
+        registerBatchSummary={registerBatchSummary}
         successIcon={successIcon}
         IdentityValueRowComponent={IdentityValueRow}
         SelectableTransactionRowComponent={SelectableTransactionRow}
@@ -3377,7 +3512,7 @@ type SelectableTransactionRowProps = {
   subtitle: string;
   amountLabel: string;
   isSelected: boolean;
-  controlType: "checkbox" | "radio";
+  controlType?: "checkbox" | "radio";
   onToggle: () => void;
 };
 
@@ -3386,17 +3521,24 @@ function SelectableTransactionRow({
   subtitle,
   amountLabel,
   isSelected,
-  controlType,
+  controlType = "checkbox",
   onToggle,
 }: SelectableTransactionRowProps) {
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       className={cn(
         "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40",
         isSelected ? "border-primary bg-primary/5" : "bg-white"
       )}
       onClick={onToggle}
+      onKeyDown={event => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onToggle();
+        }
+      }}
     >
       {controlType === "checkbox" ? (
         <Checkbox
@@ -3422,7 +3564,7 @@ function SelectableTransactionRow({
         <p className="text-xs text-muted-foreground">{subtitle}</p>
       </div>
       <span className="text-sm font-semibold">{amountLabel}</span>
-    </button>
+    </div>
   );
 }
 

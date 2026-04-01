@@ -92,6 +92,28 @@ function mapWebBridgeReasonToFailureKind(reasonCode?: string): AuthFailureKind {
   }
 }
 
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string
+) {
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timeoutHandle = setTimeout(() => {
+          reject(new Error(`${label}_timeout`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle);
+    }
+  }
+}
+
 function BootFailureScreen({
   failure,
   onRetry,
@@ -493,25 +515,27 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     [scheduleRecoveryRetry, sendAuthSyncStage]
   );
 
-  const withTimeout = useCallback(
-    async <T,>(promise: Promise<T>, timeoutMs: number, label: string) => {
-      let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  const forceReauthenticate = useCallback(
+    async (failureKind: string) => {
+      clearRecoveryRetryTimer();
+      recoveryRetryAttemptRef.current = 0;
+      logInternal("auth_bridge.reauth_requested", {
+        failureKind,
+      });
       try {
-        return await Promise.race([
-          promise,
-          new Promise<T>((_, reject) => {
-            timeoutHandle = setTimeout(() => {
-              reject(new Error(`${label}_timeout`));
-            }, timeoutMs);
-          }),
-        ]);
+        await nativeAuth.signOutNative();
+      } catch {
+        // Ignore sign-out failures and continue forcing the login gate.
       } finally {
-        if (timeoutHandle) {
-          clearTimeout(timeoutHandle);
-        }
+        dispatchBridge({
+          type: "NATIVE_SESSION_UPDATED",
+          hasNativeSession: false,
+        });
+        setWebAppUrl("");
+        setNativeSignInError(null);
       }
     },
-    []
+    [clearRecoveryRetryTimer, nativeAuth]
   );
 
   const runBridgeHandshake = useCallback(
@@ -820,21 +844,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           }
 
           if (event.payload.reasonCode === "reauth_requested") {
-            logInternal("auth_bridge.reauth_requested", {
-              failureKind: "bridge_reauth_requested",
-            });
-            try {
-              await nativeAuth.signOutNative();
-            } catch {
-              // Ignore sign-out failures and continue forcing the login gate.
-            } finally {
-              dispatchBridge({
-                type: "NATIVE_SESSION_UPDATED",
-                hasNativeSession: false,
-              });
-              setWebAppUrl("");
-              setNativeSignInError(null);
-            }
+            await forceReauthenticate("bridge_reauth_requested");
             break;
           }
 
@@ -964,6 +974,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       bridgeState.lastTrigger,
       bridgeState.stage,
       failBridgeSync,
+      forceReauthenticate,
       nativeAuth,
       runBridgeHandshake,
       runtimeConfig,
@@ -1014,24 +1025,8 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   ]);
 
   const handleReauthenticate = useCallback(async () => {
-    clearRecoveryRetryTimer();
-    recoveryRetryAttemptRef.current = 0;
-    logInternal("auth_bridge.reauth_requested", {
-      failureKind: bridgeState.failureKind ?? "none",
-    });
-    try {
-      await nativeAuth.signOutNative();
-    } catch {
-      // Ignore sign-out failures and continue forcing the login gate.
-    } finally {
-      dispatchBridge({
-        type: "NATIVE_SESSION_UPDATED",
-        hasNativeSession: false,
-      });
-      setWebAppUrl("");
-      setNativeSignInError(null);
-    }
-  }, [bridgeState.failureKind, clearRecoveryRetryTimer, nativeAuth]);
+    await forceReauthenticate(bridgeState.failureKind ?? "none");
+  }, [bridgeState.failureKind, forceReauthenticate]);
 
   if (!runtimeConfig.ok) {
     return (

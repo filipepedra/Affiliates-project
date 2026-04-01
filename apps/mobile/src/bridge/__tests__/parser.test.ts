@@ -82,4 +82,27 @@ describe("bridge parser", () => {
 
     expect(event).toBeNull();
   });
+
+  it("drops unknown reasonCode from web.bridge_result payload", () => {
+    const event = parseBridgeEventFromWeb(
+      JSON.stringify({
+        version: "1.0",
+        type: "web.bridge_result",
+        payload: {
+          status: "failed",
+          reasonCode: "unexpected_reason",
+        },
+      })
+    );
+
+    expect(event).toEqual({
+      version: "1.0",
+      type: "web.bridge_result",
+      payload: {
+        status: "failed",
+        reasonCode: undefined,
+        handshakeId: undefined,
+      },
+    });
+  });
 });

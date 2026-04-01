@@ -1828,17 +1828,21 @@ describe("GroupExpensesPage drawer flow", () => {
     );
 
     fireEvent.click(screen.getByText("PIX para Ana"));
+    fireEvent.click(screen.getByText("Continuar"));
+    fireEvent.click(screen.getByRole("button", { name: /(Ana|Member)/ }));
     fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() =>
       expect(createSettlementMock).toHaveBeenCalledWith({
         groupId: "group-1",
         unifiedTransactionId: "settlement-tx-1",
+        recipientUserId: "user-2",
       })
     );
 
-    expect(screen.getByText("Pagamento registrado")).toBeInTheDocument();
-    expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText("Continuar")).not.toBeInTheDocument()
+    );
     expect(screen.queryByText("Fechar")).not.toBeInTheDocument();
   });
 
@@ -1896,13 +1900,224 @@ describe("GroupExpensesPage drawer flow", () => {
     );
 
     fireEvent.click(screen.getByText("PIX para Ana"));
+    fireEvent.click(screen.getByText("Continuar"));
+    fireEvent.click(screen.getByRole("button", { name: /(Ana|Member)/ }));
     fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() =>
       expect(
-        screen.getByText("Os saldos do grupo foram atualizados.")
+        screen.getByText("1 pagamento registrado com sucesso.")
       ).toBeInTheDocument()
     );
+  });
+
+  it("supports register batch selection and shows partial-success feedback", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-ok",
+        name: "PIX 1",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+      {
+        id: "settlement-fail",
+        name: "PIX 2",
+        amount: 50,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+    createSettlementMock
+      .mockResolvedValueOnce({
+        id: "settlement-created",
+        groupId: "group-1",
+        unifiedTransactionId: "settlement-ok",
+      })
+      .mockRejectedValueOnce(new Error("Falha teste"));
+
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() => expect(screen.getByText("PIX 1")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("PIX 1"));
+    fireEvent.click(screen.getByText("PIX 2"));
+    fireEvent.click(screen.getByText("Continuar"));
+    fireEvent.click(screen.getByRole("button", { name: /(Ana|Member)/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() => expect(createSettlementMock).toHaveBeenCalledTimes(2));
+    expect(createSettlementMock).toHaveBeenNthCalledWith(1, {
+      groupId: "group-1",
+      unifiedTransactionId: "settlement-ok",
+      recipientUserId: "user-2",
+    });
+    expect(createSettlementMock).toHaveBeenNthCalledWith(2, {
+      groupId: "group-1",
+      unifiedTransactionId: "settlement-fail",
+      recipientUserId: "user-2",
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByText("1 pagamento registrado. 1 falhou.")
+      ).toBeInTheDocument()
+    );
+    expect(toastMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Registro parcial concluído",
+        variant: "destructive",
+      })
+    );
+  });
+
+  it("requires member selection in register.selectMember and allows returning to the previous step", async () => {
+    mockGroupMembers = [
+      ...mockGroupMembers,
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "Carla", email: "carla@test.com" },
+      },
+    ];
+    mockBalances = {
+      youOweTotalCents: 10000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+        {
+          userId: "user-3",
+          name: "Carla",
+          imageUrl: null,
+          amountCents: 2000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-1",
+        name: "PIX 1",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() => expect(screen.getByText("PIX 1")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("PIX 1"));
+    fireEvent.click(screen.getByText("Continuar"));
+
+    const confirmButton = screen.getByRole("button", { name: "Confirmar" });
+    expect(confirmButton).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /(Ana|Member)/ }));
+    expect(confirmButton).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(screen.getByText("Registrar pagamento")).toBeInTheDocument();
+    expect(screen.getByText("PIX 1")).toBeInTheDocument();
+  });
+
+  it("shows failure feedback when all selected settlements fail to register", async () => {
+    mockBalances = {
+      youOweTotalCents: 8000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Ana",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    };
+    mockEligibleSettlementPix = [
+      {
+        id: "settlement-fail-1",
+        name: "PIX 1",
+        amount: 80,
+        dateTime: new Date().toISOString(),
+      },
+      {
+        id: "settlement-fail-2",
+        name: "PIX 2",
+        amount: 50,
+        dateTime: new Date().toISOString(),
+      },
+    ];
+    createSettlementMock
+      .mockRejectedValueOnce(new Error("Falha 1"))
+      .mockRejectedValueOnce(new Error("Falha 2"));
+
+    mockSyncJobId = "sync-job-1";
+    mockSyncJobStatus = "RUNNING";
+    const { rerender } = render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("Acertar contas"));
+    fireEvent.click(screen.getByText("Registrar pagamento"));
+
+    mockSyncJobStatus = "SUCCESS";
+    rerender(<GroupExpensesPage />);
+
+    await waitFor(() => expect(screen.getByText("PIX 1")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("PIX 1"));
+    fireEvent.click(screen.getByText("PIX 2"));
+    fireEvent.click(screen.getByText("Continuar"));
+    fireEvent.click(screen.getByRole("button", { name: /(Ana|Member)/ }));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() => expect(createSettlementMock).toHaveBeenCalledTimes(2));
+    expect(toastMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Não foi possível registrar",
+        description: expect.stringContaining(
+          "2 pagamentos não puderam ser registrados."
+        ),
+        variant: "destructive",
+      })
+    );
+    expect(
+      screen.queryByText("2 pagamentos registrados. 0 falharam.")
+    ).not.toBeInTheDocument();
   });
 
   it("enters register.syncing and attaches to an existing running sync", async () => {
@@ -2163,6 +2378,8 @@ describe("GroupExpensesPage drawer flow", () => {
     );
 
     fireEvent.click(screen.getByText("PIX histórico"));
+    fireEvent.click(screen.getByText("Continuar"));
+    fireEvent.click(screen.getByRole("button", { name: /(Ana|Member)/ }));
     fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() =>
@@ -2177,6 +2394,7 @@ describe("GroupExpensesPage drawer flow", () => {
       expect(createSettlementMock).toHaveBeenCalledWith({
         groupId: "group-1",
         unifiedTransactionId: "settlement-historical",
+        recipientUserId: "user-2",
       })
     );
   });

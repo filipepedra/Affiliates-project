@@ -1,11 +1,18 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import EscolherBancoPage from "./page";
 import { toast } from "@/hooks/use-toast";
+import { ConsentStatus } from "@prisma/client";
 
 const mockSetSelectedBank = jest.fn();
 const mockSyncConsentsAsync = jest.fn();
 const mockPush = jest.fn();
+const defaultSelectedBank = {
+  value: "banco-1",
+  label: "Banco 1",
+  logo: "",
+};
+let mockSelectedBank: typeof defaultSelectedBank | null = null;
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -88,7 +95,7 @@ jest.mock("@/hooks/use-bank-connection", () => ({
 
 jest.mock("@/contexts/BankSelectionContext", () => ({
   useBankSelection: () => ({
-    selectedBank: null,
+    selectedBank: mockSelectedBank,
     setSelectedBank: mockSetSelectedBank,
   }),
 }));
@@ -106,6 +113,8 @@ jest.mock("@/hooks/use-toast", () => ({
 describe("nova-conexao/selecionar-banco page", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSelectedBank = null;
+    mockSyncConsentsAsync.mockResolvedValue({ consents: [] });
   });
 
   it("shows destructive toast when continuing without selecting bank", () => {
@@ -119,5 +128,74 @@ describe("nova-conexao/selecionar-banco page", () => {
     });
     expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("blocks when selected bank has AUTHORISED consent", async () => {
+    mockSelectedBank = defaultSelectedBank;
+    mockSyncConsentsAsync.mockResolvedValue({
+      consents: [
+        {
+          brandId: defaultSelectedBank.value,
+          status: ConsentStatus.AUTHORISED,
+        },
+      ],
+    });
+
+    render(<EscolherBancoPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith({
+        variant: "destructive",
+        description: "Você já tem conexão com o banco escolhido",
+      })
+    );
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("allows continue when selected bank has only REJECTED consent", async () => {
+    mockSelectedBank = defaultSelectedBank;
+    mockSyncConsentsAsync.mockResolvedValue({
+      consents: [
+        {
+          brandId: defaultSelectedBank.value,
+          status: ConsentStatus.REJECTED,
+        },
+      ],
+    });
+
+    render(<EscolherBancoPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith("/nova-conexao/detalhes")
+    );
+    expect(toast).not.toHaveBeenCalledWith({
+      variant: "destructive",
+      description: "Você já tem conexão com o banco escolhido",
+    });
+  });
+
+  it("allows continue when selected bank has AWAITING_AUTHORIZATION consent", async () => {
+    mockSelectedBank = defaultSelectedBank;
+    mockSyncConsentsAsync.mockResolvedValue({
+      consents: [
+        {
+          brandId: defaultSelectedBank.value,
+          status: ConsentStatus.AWAITING_AUTHORIZATION,
+        },
+      ],
+    });
+
+    render(<EscolherBancoPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith("/nova-conexao/detalhes")
+    );
+    expect(toast).not.toHaveBeenCalledWith({
+      variant: "destructive",
+      description: "Você já tem conexão com o banco escolhido",
+    });
   });
 });

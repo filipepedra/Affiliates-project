@@ -36,7 +36,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 1. Se nao existir sessao nativa, o app exibe login nativo com Google via `useSSO` (browser seguro do sistema, sem OAuth dentro do WebView).
 2. Com sessao nativa valida, o app solicita JWT assinado do Clerk (`teller_bridge`, com fallback para token padrao de sessao).
 3. Nativo chama `POST /api/mobile/session/bridge` com `Authorization: Bearer <jwt>` e `x-handshake-id`.
-4. API retorna `bridgeUrl` para `/mobile-bridge?ticket=...&handshakeId=...`.
+4. API retorna apenas `bridgeUrl` para `/mobile-bridge?ticket=...&handshakeId=...` (sem devolver `ticket` separado no body).
 5. WebView navega para `bridgeUrl` e a web cria sessao first-party.
 6. Web publica `web.bridge_result` (sucesso/falha) e `web.auth_state` quando autenticada.
 7. Quando web dispara logout, publica `web.logout_intent` e o nativo limpa a sessao Clerk.
@@ -51,6 +51,11 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - Eventos `web.auth_state` equivalentes dentro da mesma janela (4s) sao deduplicados para evitar storm de reprocessamento.
 - Se o budget de retry esgotar (ou falha nao-retryable), o estado vira falha terminal deterministica (`RECOVERY_EXHAUSTED`).
 - Quando a web sinaliza logout/expiracao e nao existe sessao nativa, o app entra direto em estado logged-out estavel sem restart.
+
+## URL base confiavel da ponte
+
+- Para gerar `bridgeUrl` com origem confiavel em producao, configure `APP_BASE_URL` no servidor (ou `NEXT_PUBLIC_APP_URL` como fallback).
+- A rota nao usa cabecalhos encaminhados (`x-forwarded-host`/`x-forwarded-proto`) para montar URL com token.
 
 ## Regras de parsing e resiliencia
 

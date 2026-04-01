@@ -11,7 +11,6 @@ export type BridgeTicketResponse =
   | {
       ok: true;
       bridgeUrl: string;
-      ticket: string;
     }
   | {
       ok: false;
@@ -68,9 +67,8 @@ export async function requestBridgeTicket({
 
     const bridgeUrl =
       typeof payload.bridgeUrl === "string" ? payload.bridgeUrl : "";
-    const ticket = typeof payload.ticket === "string" ? payload.ticket : "";
 
-    if (!bridgeUrl || !ticket) {
+    if (!bridgeUrl) {
       return {
         ok: false,
         errorCode: "internal_error",
@@ -81,7 +79,6 @@ export async function requestBridgeTicket({
     return {
       ok: true,
       bridgeUrl,
-      ticket,
     };
   } catch {
     return {
