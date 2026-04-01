@@ -372,7 +372,9 @@ describe("sync-steps consent updates", () => {
       },
     ]);
 
-    prisma.consent.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    prisma.consent.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
     prisma.consent.upsert
       .mockResolvedValueOnce({
         id: "db-ok",
@@ -452,7 +454,9 @@ describe("sync-steps consent updates", () => {
       },
     ]);
 
-    prisma.consent.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    prisma.consent.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
     prisma.consent.upsert
       .mockRejectedValueOnce(new Error("db transient failure 1"))
       .mockRejectedValueOnce(new Error("db transient failure 2"));
