@@ -348,7 +348,13 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     });
 
     expect(mockPrisma.unifiedTransactions.findMany).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.unifiedTransactions.findMany.mock.calls[0][0]).toMatchObject(
+      {
+        orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
+      }
+    );
     expect(mockPrisma.unifiedTransactions.findMany.mock.calls[1][0]).toMatchObject({
+      orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
       skip: 500,
     });
     if (result.view === "transactions") {

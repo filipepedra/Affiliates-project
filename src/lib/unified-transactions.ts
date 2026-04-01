@@ -474,7 +474,7 @@ export async function fetchUnifiedTransactions({
     if (!shouldFilterInternalTransfers) {
       const transactions = await prisma.unifiedTransactions.findMany({
         where: baseWhere,
-        orderBy: { transactionDate: "desc" },
+        orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
         take: safeLimit,
         select: transactionSelect,
       });
@@ -516,7 +516,7 @@ export async function fetchUnifiedTransactions({
 
       const batch = await prisma.unifiedTransactions.findMany({
         where: baseWhere,
-        orderBy: { transactionDate: "desc" },
+        orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
         skip,
         take: batchTake,
         select: transactionSelect,

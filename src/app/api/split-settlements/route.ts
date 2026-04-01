@@ -480,6 +480,8 @@ export async function POST(request: NextRequest) {
             sourceType: true,
             creditDebitType: true,
             isInstallment: true,
+            isBillPayment: true,
+            isInvestment: true,
             splitSettlement: {
               select: { id: true },
             },
@@ -613,6 +615,25 @@ export async function POST(request: NextRequest) {
             success: false,
             error:
               "Transações parceladas não são válidas para registrar pagamento",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
+        }
+
+        if (transaction.isBillPayment || transaction.isInvestment) {
+          console.warn(
+            "[split-settlements] invalid bill-payment/investment settlement attempt",
+            {
+              groupId,
+              unifiedTransactionId,
+              createdByUserId: user.id,
+              isBillPayment: transaction.isBillPayment,
+              isInvestment: transaction.isInvestment,
+            }
+          );
+          throw new SettlementResponseError(400, {
+            success: false,
+            error:
+              "Transações de pagamento de conta ou investimento não são válidas para registrar pagamento",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
           });
         }
