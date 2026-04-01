@@ -8,6 +8,8 @@ export type ConsentReplayMeta = {
   consentReplayRequestedSample?: string[];
 };
 
+export type SyncFailureReason = "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES";
+
 /**
  * Sync job metadata stored on the SyncJob record (JSON).
  * Values are written incrementally as steps progress.
@@ -52,6 +54,15 @@ export type SyncJobMeta = Prisma.JsonObject &
     categorizationRetriesExhausted?: boolean;
     categorizationRetriesExhaustedAt?: string;
     syncRunId?: string;
+    syncFailureReason?: SyncFailureReason;
+    degradedAuthorisedZeroResourcesDetected?: boolean;
+    degradedAuthorisedZeroResourcesDetectedAt?: string;
+    degradedAuthorisedZeroResourcesConsentsCount?: number;
+    degradedAuthorisedZeroResourcesResourcesAvailableAccounts?: number;
+    degradedAuthorisedZeroResourcesResourcesAvailableCards?: number;
+    degradedAuthorisedZeroResourcesAccountsTotalForWork?: number;
+    degradedAuthorisedZeroResourcesCreditCardsTotalForWork?: number;
+    degradedAuthorisedZeroResourcesConsentIdsSample?: string[];
   };
 
 export function normalizeSyncJobMeta(meta: unknown): Prisma.JsonObject {

@@ -37,6 +37,14 @@ SyncJob is the entity that controls the sync execution. Key fields:
 - `startedAt` / `finishedAt`: start/end timestamps.
 - `createdAt` / `updatedAt`: Prisma audit fields.
 
+### `meta.syncFailureReason` contract
+
+- `meta.syncFailureReason` is the machine-readable terminal failure reason for non-categorization terminal errors that still use `status=ERROR`.
+- Current value:
+  - `AUTHORISED_CONSENT_WITH_ZERO_RESOURCES`: run had at least one authorized consent, but no usable account/card resources and empty account/card worksets.
+- For this reason, finalization keeps `progressPct=100`, sets terminal `status=ERROR`, and stores a Portuguese reconnect guidance message in both `message` and `error`.
+- Public `/api/open-finance/sync/[jobId]` exposes safe reason fields (`syncFailureReason` and non-sensitive degraded counters/timestamps), while consent ID samples remain internal-only metadata.
+
 ## Job mode (AUTO/INCREMENTAL/FULL)
 
 - The SyncJob starts in `AUTO`.

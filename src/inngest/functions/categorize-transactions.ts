@@ -52,6 +52,10 @@ export const MAX_CHUNK_RETRIES = 2;
 const MAX_SYNC_JOB_FINALIZATION_ATTEMPTS = 3;
 const CATEGORIZATION_ERROR_MESSAGE =
   "A categorização das transações falhou. Tente sincronizar novamente.";
+const SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES =
+  "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES" as const;
+const SYNC_ERROR_MESSAGE_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES =
+  "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.";
 const FAILURE_REASON_PRIORITY = [
   "quota_exceeded",
   "rate_limited",
@@ -228,6 +232,14 @@ type CategorizationFailureReason =
 
 type SyncJobMetaLike = Record<string, unknown> & {
   syncRunId?: string;
+  syncFailureReason?: string;
+  degradedAuthorisedZeroResourcesDetected?: boolean;
+  degradedAuthorisedZeroResourcesConsentsCount?: number;
+  degradedAuthorisedZeroResourcesResourcesAvailableAccounts?: number;
+  degradedAuthorisedZeroResourcesResourcesAvailableCards?: number;
+  degradedAuthorisedZeroResourcesAccountsTotalForWork?: number;
+  degradedAuthorisedZeroResourcesCreditCardsTotalForWork?: number;
+  degradedAuthorisedZeroResourcesConsentIdsSample?: string[];
   categorizationFailureReason?: CategorizationFailureReason;
   categorizationFailedAt?: string;
   categorizationRemainingAfterRetries?: number;
@@ -319,6 +331,65 @@ export async function finalizeSyncJobIfCategorizationCompleted({
         return false;
       }
 
+      const currentMeta = normalizeSyncJobMetaRecord(
+        syncJob.meta
+      ) as SyncJobMetaLike;
+      const isAuthorisedConsentZeroResourcesFailure =
+        currentMeta.degradedAuthorisedZeroResourcesDetected === true ||
+        currentMeta.syncFailureReason ===
+          SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES;
+
+      if (isAuthorisedConsentZeroResourcesFailure) {
+        Sentry.captureMessage("sync finalization degraded to ERROR", {
+          level: SENTRY_LEVEL_BY_SEVERITY.warning,
+          tags: {
+            domain: "sync",
+            stage: "categorization.finalize-degraded-error",
+            reason: SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+          },
+          extra: {
+            userId,
+            jobId: syncJob.id,
+            authorisedConsentsCount:
+              currentMeta.degradedAuthorisedZeroResourcesConsentsCount ?? null,
+            resourcesAvailableAccounts:
+              currentMeta.degradedAuthorisedZeroResourcesResourcesAvailableAccounts ??
+              null,
+            resourcesAvailableCards:
+              currentMeta.degradedAuthorisedZeroResourcesResourcesAvailableCards ??
+              null,
+            accountsTotalForWork:
+              currentMeta.degradedAuthorisedZeroResourcesAccountsTotalForWork ??
+              null,
+            creditCardsTotalForWork:
+              currentMeta.degradedAuthorisedZeroResourcesCreditCardsTotalForWork ??
+              null,
+            consentIdsSample:
+              currentMeta.degradedAuthorisedZeroResourcesConsentIdsSample ??
+              [],
+          },
+        });
+        console.warn("Finalizing sync job as ERROR due to degraded zero-resources condition", {
+          userId,
+          jobId: syncJob.id,
+          reason: SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+          authorisedConsentsCount:
+            currentMeta.degradedAuthorisedZeroResourcesConsentsCount ?? null,
+          resourcesAvailableAccounts:
+            currentMeta.degradedAuthorisedZeroResourcesResourcesAvailableAccounts ??
+            null,
+          resourcesAvailableCards:
+            currentMeta.degradedAuthorisedZeroResourcesResourcesAvailableCards ??
+            null,
+          accountsTotalForWork:
+            currentMeta.degradedAuthorisedZeroResourcesAccountsTotalForWork ??
+            null,
+          creditCardsTotalForWork:
+            currentMeta.degradedAuthorisedZeroResourcesCreditCardsTotalForWork ??
+            null,
+        });
+      }
+
       const updateResult = await prisma.syncJob.updateMany({
         where: {
           id: syncJob.id,
@@ -326,30 +397,53 @@ export async function finalizeSyncJobIfCategorizationCompleted({
           step: "categorization-enqueued",
           status: { in: ["RUNNING", "PENDING"] },
         },
-        data: {
-          status: "SUCCESS",
-          progressPct: 100,
-          message: "Sync completed",
-          error: null,
-          finishedAt: new Date(),
-        },
+        data: isAuthorisedConsentZeroResourcesFailure
+          ? {
+              status: "ERROR",
+              progressPct: 100,
+              message:
+                SYNC_ERROR_MESSAGE_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+              error: SYNC_ERROR_MESSAGE_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+              finishedAt: new Date(),
+              meta: {
+                ...currentMeta,
+                syncFailureReason:
+                  SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+              },
+            }
+          : {
+              status: "SUCCESS",
+              progressPct: 100,
+              message: "Sync completed",
+              error: null,
+              finishedAt: new Date(),
+            },
       });
 
       if (updateResult.count === 1) {
         await runConsentReplayAfterSyncFinalization({
           jobId: syncJob.id,
           userId,
-          successLabel: "Consent replay enqueued after sync SUCCESS.",
-          notEnqueuedLabel:
-            "Consent replay requested after sync SUCCESS but enqueue was not performed.",
-          errorLabel: "Failed replay enqueue after sync SUCCESS finalization.",
-          stage: "categorization.finalize-success.replay",
+          successLabel: isAuthorisedConsentZeroResourcesFailure
+            ? "Consent replay enqueued after degraded sync ERROR."
+            : "Consent replay enqueued after sync SUCCESS.",
+          notEnqueuedLabel: isAuthorisedConsentZeroResourcesFailure
+            ? "Consent replay requested after degraded sync ERROR but enqueue was not performed."
+            : "Consent replay requested after sync SUCCESS but enqueue was not performed.",
+          errorLabel: isAuthorisedConsentZeroResourcesFailure
+            ? "Failed replay enqueue after degraded sync ERROR finalization."
+            : "Failed replay enqueue after sync SUCCESS finalization.",
+          stage: isAuthorisedConsentZeroResourcesFailure
+            ? "categorization.finalize-degraded-error.replay"
+            : "categorization.finalize-success.replay",
           captureWarning: error => {
             Sentry.captureException(error, {
               level: SENTRY_LEVEL_BY_SEVERITY.warning,
               tags: {
                 domain: "sync",
-                stage: "categorization.finalize-success.replay",
+                stage: isAuthorisedConsentZeroResourcesFailure
+                  ? "categorization.finalize-degraded-error.replay"
+                  : "categorization.finalize-success.replay",
                 reason: "consent_authorized_transition",
               },
               extra: { userId, jobId: syncJob.id },

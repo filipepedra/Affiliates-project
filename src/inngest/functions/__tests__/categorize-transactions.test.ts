@@ -603,6 +603,55 @@ describe("categorize transactions helpers", () => {
     );
   });
 
+  test("finalizeSyncJobIfCategorizationCompleted marks sync job as ERROR for authorised consent with zero resources", async () => {
+    (prisma.unifiedTransactions.count as jest.Mock).mockResolvedValue(0);
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-zero-resources",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: {
+        syncRunId: "run-zero-resources",
+        degradedAuthorisedZeroResourcesDetected: true,
+      },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+    (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
+
+    const finalized = await finalizeSyncJobIfCategorizationCompleted({
+      userId: "user-zero-resources",
+      jobId: "job-zero-resources",
+      syncRunId: "run-zero-resources",
+    });
+
+    expect(finalized).toBe(true);
+    expect(prisma.syncJob.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: { in: ["RUNNING", "PENDING"] },
+          step: "categorization-enqueued",
+        }),
+        data: expect.objectContaining({
+          status: "ERROR",
+          progressPct: 100,
+          message:
+            "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.",
+          error:
+            "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.",
+          meta: expect.objectContaining({
+            syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+          }),
+        }),
+      })
+    );
+    expect(runConsentReplayAfterSyncFinalization).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: "job-zero-resources",
+        userId: "user-zero-resources",
+      })
+    );
+  });
+
   test("finalizeSyncJobAsCategorizationError marks sync job as ERROR", async () => {
     (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
       id: "job-2",

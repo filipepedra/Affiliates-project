@@ -258,8 +258,10 @@ This process is idempotent and only updates bill-identification fields, without 
 - Enqueues the `transaction/categorize.requested` event.
 - Keeps `SyncJob.status = RUNNING` while categorization runs asynchronously.
 - `SyncJob` only transitions to:
-  - `SUCCESS` when pending eligible uncategorized transactions reaches `0`;
+  - `SUCCESS` when pending eligible uncategorized transactions reaches `0` and there is no degraded zero-resource marker in `meta`;
+  - `ERROR` with `meta.syncFailureReason=AUTHORISED_CONSENT_WITH_ZERO_RESOURCES` when the run had authorized consents but no usable account/card resources (`resourcesAvailableAccounts=0`, `resourcesAvailableCards=0`, `accountsTotalForWork=0`, `creditCardsTotalForWork=0`);
   - `ERROR` when categorization exhausts retries or fanout pagination cap is reached.
+- The degraded zero-resource signal is detected in the pipeline and persisted in internal `meta` diagnostics (`degradedAuthorisedZeroResources*` counters + bounded consent sample) before finalization.
 - On terminalization (`SUCCESS` or `ERROR`), if `meta.consentReplayRequested === true`, the system attempts exactly one follow-up enqueue via `enqueueSyncJob`.
   - The existing `dedupeKey=userId:sync` still bounds concurrent runs.
   - When a new run is created/reset, `enqueueSyncJob` clears job `meta` to `{}`, consuming the replay flag.

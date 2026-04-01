@@ -188,4 +188,43 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     expect(data.meta.resourcesRefreshFailedCount).toBe(2);
     expect(data.meta.resourcesRefreshFailedConsentIdsSample).toBeUndefined();
   });
+
+  it("exposes safe syncFailureReason while hiding degraded consent sample IDs", async () => {
+    prisma.syncJob.findUnique.mockResolvedValue({
+      id: "job-6",
+      userId: "user-1",
+      status: "ERROR",
+      step: "categorization-enqueued",
+      progressPct: 100,
+      meta: {
+        syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+        degradedAuthorisedZeroResourcesDetectedAt: "2026-01-20T10:00:00.000Z",
+        degradedAuthorisedZeroResourcesConsentIdsSample: ["consent-a"],
+      },
+      error:
+        "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.",
+      message:
+        "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.",
+      startedAt: new Date("2026-01-20T09:50:00.000Z"),
+      finishedAt: new Date("2026-01-20T10:00:00.000Z"),
+    });
+    prisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      clerkId: "clerk-1",
+    });
+
+    const response = await GET(new Request("http://localhost"), {
+      params: { jobId: "job-6" },
+    });
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.meta.syncFailureReason).toBe(
+      "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES"
+    );
+    expect(data.meta.degradedAuthorisedZeroResourcesDetectedAt).toBe(
+      "2026-01-20T10:00:00.000Z"
+    );
+    expect(data.meta.degradedAuthorisedZeroResourcesConsentIdsSample).toBeUndefined();
+  });
 });

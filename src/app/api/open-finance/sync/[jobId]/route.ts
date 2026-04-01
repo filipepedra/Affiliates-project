@@ -36,6 +36,13 @@ const SAFE_META_FIELDS = new Set([
   "categorizationFailureReason",
   "categorizationFailedAt",
   "categorizationRemainingAfterRetries",
+  "syncFailureReason",
+  "degradedAuthorisedZeroResourcesDetectedAt",
+  "degradedAuthorisedZeroResourcesConsentsCount",
+  "degradedAuthorisedZeroResourcesResourcesAvailableAccounts",
+  "degradedAuthorisedZeroResourcesResourcesAvailableCards",
+  "degradedAuthorisedZeroResourcesAccountsTotalForWork",
+  "degradedAuthorisedZeroResourcesCreditCardsTotalForWork",
 ]);
 
 function sanitizeMeta(meta: unknown) {

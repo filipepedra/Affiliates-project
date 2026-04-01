@@ -151,6 +151,39 @@ describe("syncUserPipeline (smoke)", () => {
     );
   });
 
+  it("writes degraded zero-resources marker when authorised consent has no usable resources", async () => {
+    syncConsentsForUser.mockResolvedValueOnce({
+      consents: [{ consentId: "consent-1", status: "AUTHORISED" }],
+      synced: 1,
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-zero-resources",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-zero-resources" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+            degradedAuthorisedZeroResourcesDetected: true,
+            degradedAuthorisedZeroResourcesConsentsCount: 1,
+            degradedAuthorisedZeroResourcesResourcesAvailableAccounts: 0,
+            degradedAuthorisedZeroResourcesResourcesAvailableCards: 0,
+            degradedAuthorisedZeroResourcesAccountsTotalForWork: 0,
+            degradedAuthorisedZeroResourcesCreditCardsTotalForWork: 0,
+            degradedAuthorisedZeroResourcesConsentIdsSample: ["consent-1"],
+          }),
+        }),
+      })
+    );
+  });
+
   it("marks job as ERROR and stops when consents step fails", async () => {
     syncConsentsForUser.mockRejectedValueOnce(new Error("consents down"));
 
