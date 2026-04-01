@@ -1,4 +1,4 @@
 interface:
   display_name: "Worktree Create"
-  short_description: "Create a new git worktree with a required issue, prepare the environment, and open cmux workspace/browser."
-  default_prompt: "Use this skill to create a new worktree with required issue context, prepare the branch, install dependencies, copy local environment, open a dedicated cmux workspace, start lazygit in a second terminal tab, and open the issue in cmux browser."
+  short_description: "Create a new git worktree with required issue context, bootstrap web/mobile environment, and open a dedicated cmux workspace."
+  default_prompt: "Use this skill to create a new worktree with required issue context, prepare the branch, install root and apps/mobile dependencies with robust fallback (ci -> ci --legacy-peer-deps -> install --legacy-peer-deps), copy local environment, bootstrap local Prisma schema when DATABASE_URL is local (migrate deploy -> db push fallback), provision apps/mobile/.env for Expo device testing using LAN IP, open a dedicated cmux workspace, start lazygit in a second terminal tab, and run local web/expo/inngest readiness checks. Only open the issue URL in cmux browser when explicitly requested."

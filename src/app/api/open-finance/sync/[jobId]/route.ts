@@ -5,6 +5,7 @@ import {
   getUncategorizedTransactionsWhere,
   projectSyncJobForClient,
 } from "@/lib/sync-job-progress";
+import { resolveSyncJobWatchdog } from "@/lib/sync-job-watchdog";
 
 const SAFE_META_FIELDS = new Set([
   "stepStatus",
@@ -70,28 +71,30 @@ export async function GET(
     return new NextResponse("Forbidden", { status: 403 });
   }
 
+  const resolvedJob = await resolveSyncJobWatchdog(job);
+
   const remainingCategorizationCount =
-    job.step === "categorization-enqueued"
+    resolvedJob.step === "categorization-enqueued"
       ? await prisma.unifiedTransactions.count({
           where: getUncategorizedTransactionsWhere(user.id),
         })
       : 0;
 
   const projectedJob = projectSyncJobForClient({
-    job,
+    job: resolvedJob,
     remainingCategorizationCount,
   });
 
   return NextResponse.json({
-    jobId: job.id,
+    jobId: resolvedJob.id,
     status: projectedJob.status,
     step: projectedJob.step,
     progressPct: projectedJob.progressPct,
-    meta: sanitizeMeta(job.meta),
-    error: job.error,
+    meta: sanitizeMeta(resolvedJob.meta),
+    error: resolvedJob.error,
     message: projectedJob.message,
     categorizationPhase: projectedJob.categorizationPhase,
-    startedAt: job.startedAt,
-    finishedAt: job.finishedAt,
+    startedAt: resolvedJob.startedAt,
+    finishedAt: resolvedJob.finishedAt,
   });
 }

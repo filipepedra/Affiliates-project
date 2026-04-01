@@ -7,6 +7,7 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     syncJob: {
       findUnique: jest.fn(),
+      updateMany: jest.fn(),
     },
     user: {
       findUnique: jest.fn(),
@@ -21,10 +22,20 @@ const { prisma } = jest.requireMock("@/lib/prisma");
 import { GET } from "./route";
 
 describe("GET /api/open-finance/sync/[jobId]", () => {
+  let dateNowSpy: jest.SpyInstance<number, []>;
+
   beforeEach(() => {
     jest.clearAllMocks();
     auth.mockResolvedValue({ userId: "clerk-1" });
     prisma.unifiedTransactions.count.mockResolvedValue(0);
+    prisma.syncJob.updateMany.mockResolvedValue({ count: 0 });
+    dateNowSpy = jest
+      .spyOn(Date, "now")
+      .mockReturnValue(new Date("2026-01-15T14:35:30.000Z").getTime());
+  });
+
+  afterEach(() => {
+    dateNowSpy.mockRestore();
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -187,5 +198,52 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     expect(response.status).toBe(200);
     expect(data.meta.resourcesRefreshFailedCount).toBe(2);
     expect(data.meta.resourcesRefreshFailedConsentIdsSample).toBeUndefined();
+  });
+
+  it("marks stale pending job as error to stop infinite polling", async () => {
+    dateNowSpy.mockReturnValue(new Date("2026-01-15T15:10:00.000Z").getTime());
+    const staleUpdatedAt = new Date("2026-01-15T14:40:00.000Z");
+    prisma.syncJob.findUnique.mockResolvedValue({
+      id: "job-stale",
+      userId: "user-1",
+      status: "PENDING",
+      step: null,
+      progressPct: 0,
+      meta: {},
+      error: null,
+      message: "Queued",
+      createdAt: new Date("2026-01-15T14:39:00.000Z"),
+      updatedAt: staleUpdatedAt,
+      startedAt: null,
+      finishedAt: null,
+    });
+    prisma.syncJob.updateMany.mockResolvedValue({ count: 1 });
+    prisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      clerkId: "clerk-1",
+    });
+
+    const response = await GET(new Request("http://localhost"), {
+      params: { jobId: "job-stale" },
+    });
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.status).toBe("ERROR");
+    expect(data.error).toBe("Sincronização não iniciou no tempo esperado.");
+    expect(data.message).toBe("Sincronização parada sem iniciar. Tente novamente.");
+    expect(prisma.syncJob.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: "job-stale",
+        status: "PENDING",
+        updatedAt: staleUpdatedAt,
+        finishedAt: null,
+      },
+      data: expect.objectContaining({
+        status: "ERROR",
+        error: "Sincronização não iniciou no tempo esperado.",
+        message: "Sincronização parada sem iniciar. Tente novamente.",
+      }),
+    });
   });
 });

@@ -41,6 +41,20 @@ type WebAppContainerProps = {
   onUnrecoverableError?: (error: Error) => void;
 };
 
+function sanitizeWebViewUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    const searchKeys = Array.from(new Set(parsed.searchParams.keys()))
+      .filter(Boolean)
+      .sort();
+    const serializedKeys =
+      searchKeys.length > 0 ? `?keys=${searchKeys.join(",")}` : "";
+    return `${parsed.origin}${parsed.pathname}${serializedKeys}`;
+  } catch {
+    return "invalid-url";
+  }
+}
+
 export const WebAppContainer = forwardRef<
   WebAppContainerHandle,
   WebAppContainerProps
@@ -123,19 +137,34 @@ export const WebAppContainer = forwardRef<
         key={reloadCount}
         ref={webViewRef}
         source={source}
-        onLoadStart={() => {
-          logInternal("webview.load_start", { reloadCount });
+        onLoadStart={event => {
+          logInternal("webview.load_start", {
+            reloadCount,
+            url: sanitizeWebViewUrl(event.nativeEvent.url),
+          });
         }}
-        onLoadEnd={() => {
+        onLoadEnd={event => {
           setIsLoading(false);
-          logInternal("webview.load_end", { reloadCount });
+          logInternal("webview.load_end", {
+            reloadCount,
+            url: sanitizeWebViewUrl(event.nativeEvent.url),
+          });
         }}
         onError={event => {
           const description =
             event.nativeEvent.description || "Unknown WebView load error";
+          logInternalError("webview.load_error", {
+            url: sanitizeWebViewUrl(event.nativeEvent.url),
+            reloadCount,
+          });
           setErrorState(new Error(description));
         }}
         onHttpError={(event: WebViewHttpErrorEvent) => {
+          logInternalError("webview.http_error", {
+            url: sanitizeWebViewUrl(event.nativeEvent.url),
+            statusCode: event.nativeEvent.statusCode,
+            reloadCount,
+          });
           setErrorState(
             new Error(
               `HTTP error while loading WebView: ${event.nativeEvent.statusCode}`
@@ -143,9 +172,14 @@ export const WebAppContainer = forwardRef<
           );
         }}
         onMessage={handleBridgeMessage}
-        onShouldStartLoadWithRequest={(_request: ShouldStartLoadRequest) =>
-          true
-        }
+        onShouldStartLoadWithRequest={(request: ShouldStartLoadRequest) => {
+          logInternal("webview.navigation_request", {
+            url: sanitizeWebViewUrl(request.url),
+            navigationType: request.navigationType ?? "unknown",
+            isTopFrame: request.isTopFrame,
+          });
+          return true;
+        }}
         startInLoadingState
       />
     </View>

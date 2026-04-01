@@ -21,7 +21,7 @@ worktree-create <NAME> [BASE_BRANCH] <ISSUE>
 
 ## Objective
 
-Create a new worktree from a chosen base branch, prepare the environment (push the branch, npm ci, and copy `.env`), open a dedicated `cmux` workspace already pointed at the new worktree, open a new terminal tab in that same workspace with `lazygit` running from the worktree directory, and open the issue URL in a browser surface.
+Create a new worktree from a chosen base branch, prepare the environment (push the branch, run root and mobile dependency installs, copy `.env`, bootstrap local Prisma schema when applicable, and provision `apps/mobile/.env` for device testing), and open a dedicated `cmux` workspace already pointed at the new worktree with a second terminal tab running `lazygit`.
 
 ## Instructions
 
@@ -51,12 +51,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 
 - Validate `ISSUE_URL` starts with `https://github.com/` before opening it in `cmux` browser.
 
-- If `issue` is missing when the skill is activated, ask the user if they already have an issue or want to create a new one.
-- Use `request_user_input` for this first question (recommended option first):
-  - `Use existing issue (Recommended)`
-  - `Create new issue`
-- Reason for this split: the first decision is a bounded branch choice (structured options), while issue capture is unbounded text input and should stay free-form.
-- If the user chooses existing issue, do not use `request_user_input` again for issue number capture.
+- If `issue` is missing when the skill is activated, ask in plain text if they already have an issue or want to create a new one.
 - Ask for the issue reference as a normal free-form text question:
   - `Me passa o número da issue (ex.: 123 ou #123).`
 - Accept only `<number>` or `#<number>` and re-ask with the same free-form text prompt if invalid.
@@ -73,7 +68,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 
 ### 3) Create and prepare the worktree
 
-- Run the script. The script creates the worktree, pushes the branch, installs dependencies, and copies `.env`.
+- Run the script. The script creates the worktree, pushes the branch, installs dependencies, copies `.env`, and bootstraps mobile setup.
 
 ```bash
   .agents/skills/worktree-create/scripts/worktree-create.sh <NAME> <BASE_BRANCH>
@@ -81,6 +76,24 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 
 - Treat the run as successful only after the script prints `Worktree created at ...`.
 - Parse and store `WORKTREE_PATH` from the exact `Worktree created at <absolute-path>` line before continuing.
+- Mobile bootstrap is mandatory inside the script and must happen after root install + root `.env` copy:
+  - Run `npm ci`; if it fails, retry with `npm install --legacy-peer-deps`.
+  - Run `npm --prefix apps/mobile ci`.
+  - If `npm ci` fails, retry with `npm --prefix apps/mobile ci --legacy-peer-deps`.
+  - If `npm ci` still fails (for example lockfile out of sync), retry with `npm --prefix apps/mobile install --legacy-peer-deps`.
+  - Run local database bootstrap when `DATABASE_URL` points to local infrastructure (`localhost`, `127.0.0.1`, `postgres`, or `db`):
+    - `npx prisma migrate deploy`
+    - if it fails, retry with `npx prisma db push`
+    - if both fail, mark setup as failed and report clear error.
+  - Write `apps/mobile/.env` with this exact contract:
+    - `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` from root `.env` key `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`.
+    - `EXPO_PUBLIC_APP_PROFILE=development`.
+    - `EXPO_PUBLIC_WEBAPP_URL_DEVELOPMENT=http://<LAN_IP>:3000` (fall back to `http://localhost:3000` only when LAN IP cannot be detected).
+- Non-blocking warning policy for mobile bootstrap:
+  - If `apps/mobile` is missing, emit a warning and continue.
+  - If root `.env` is missing or `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` is missing/empty, emit a warning and continue (do not fail worktree creation).
+  - If `DATABASE_URL` is missing/empty, emit a warning and continue.
+  - If root `.env` contains `APP_BASE_URL` or `NEXT_PUBLIC_APP_URL` pointing to a host different from localhost/LAN IP, emit a warning (can break local mobile bridge by redirecting to another origin).
 
 ### 4) Open a dedicated `cmux` workspace for the new worktree
 
@@ -145,10 +158,32 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 
 - If `lazygit` tab creation/startup or focus restore fails, report the failure clearly and include `<workspace-ref>`, `<lazygit-surface-ref>` (when available), `<surface-ref>`, and `<WORKTREE_PATH>`.
 
-### 5) Open the issue URL in a browser surface in the new workspace
+### 5) Local mobile run readiness check (mandatory)
 
-- Use the `cmux-browser` skill after the workspace is created/renamed.
-- Open `ISSUE_URL` in a browser surface explicitly scoped to `<workspace-ref>`:
+- Required prerequisites before starting:
+  - `cmux` installed and available in `PATH`.
+  - `lazygit` installed and available in `PATH`.
+- From `<WORKTREE_PATH>`, run these checks in dedicated surfaces (do not block one command behind another):
+  - Web surface: `npm run dev -- --hostname 0.0.0.0 --port 3000`
+  - Expo surface: `npm --prefix apps/mobile run start -- --lan --clear`
+  - Inngest surface: `npx inngest-cli@latest dev -u http://localhost:3000/api/inngest`
+- If Expo asks for tunnel package install (`@expo/ngrok`) and the user did not request tunnel mode, keep LAN mode and do not block setup on tunnel prompts.
+- Validate readiness evidence:
+  - Next.js shows `Ready` on port 3000.
+  - Expo prints `Metro waiting on exp://<LAN_IP>:8081`.
+  - Inngest dev shows server online on port 8288 and successful `PUT /api/inngest` handshakes.
+  - On login attempt, Next.js logs should include `POST /api/mobile/session/bridge 200`.
+- If app opens but login stays on white screen, report these diagnostics:
+  - `apps/mobile/.env` uses LAN URL (not localhost).
+  - phone and workstation are on same network and `http://<LAN_IP>:3000` opens on phone browser.
+  - no conflicting `APP_BASE_URL`/`NEXT_PUBLIC_APP_URL` forcing another origin.
+  - whether Next.js receives `GET /mobile-bridge` after bridge POSTs (absence suggests wrong origin/webview target).
+
+### 6) Open the issue URL in browser only when requested
+
+- Do not open the issue by default.
+- Open `ISSUE_URL` only when the user explicitly asks for browser surface navigation.
+- When requested, use the `cmux-browser` skill and open `ISSUE_URL` in `<workspace-ref>`:
 
 ```bash
   cmux --json browser open "<ISSUE_URL>" --workspace <workspace-ref>
@@ -164,7 +199,8 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 
 ## Output Rules
 
-- Return only these three lines (no extra text, no logs):
+- Return only these lines (no extra text, no logs):
 - `Worktree created at <WORKTREE_PATH>`
 - `Cmux workspace created/renamed: <workspace-ref> (<WORKTREE_NAME>)`
-- `Issue opened in browser: <ISSUE_URL> (<browser-surface-ref>)`
+- `Mobile bootstrap: ok (web: http://<LAN_IP>:3000, expo: exp://<LAN_IP>:8081, inngest: http://127.0.0.1:8288)` or `Mobile bootstrap: warning (<short-reason>)`
+- Include `Issue opened in browser: <ISSUE_URL> (<browser-surface-ref>)` only when step 6 was explicitly requested.
