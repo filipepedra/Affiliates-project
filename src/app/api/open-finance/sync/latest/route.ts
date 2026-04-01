@@ -6,7 +6,6 @@ import {
   getUncategorizedTransactionsWhere,
   projectSyncJobForClient,
 } from "@/lib/sync-job-progress";
-import { resolveSyncJobWatchdog } from "@/lib/sync-job-watchdog";
 
 export async function GET() {
   const session = await auth();
@@ -31,30 +30,28 @@ export async function GET() {
       return NextResponse.json({ job: null });
     }
 
-    const resolvedJob = await resolveSyncJobWatchdog(job);
-
     const remainingCategorizationCount =
-      resolvedJob.step === "categorization-enqueued"
+      job.step === "categorization-enqueued"
         ? await prisma.unifiedTransactions.count({
             where: getUncategorizedTransactionsWhere(dbUser.id),
           })
         : 0;
 
     const projectedJob = projectSyncJobForClient({
-      job: resolvedJob,
+      job,
       remainingCategorizationCount,
     });
 
     return NextResponse.json({
       job: {
-        jobId: resolvedJob.id,
+        jobId: job.id,
         status: projectedJob.status,
         step: projectedJob.step,
         progressPct: projectedJob.progressPct,
-        createdAt: resolvedJob.createdAt,
-        updatedAt: resolvedJob.updatedAt,
-        finishedAt: resolvedJob.finishedAt,
-        error: resolvedJob.error,
+        createdAt: job.createdAt,
+        updatedAt: job.updatedAt,
+        finishedAt: job.finishedAt,
+        error: job.error,
         message: projectedJob.message,
         categorizationPhase: projectedJob.categorizationPhase,
       },

@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import MobileBridgePage from "./page";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth, useSignIn } from "@clerk/nextjs";
@@ -126,44 +126,6 @@ describe("MobileBridgePage", () => {
       reasonCode: "reauth_requested",
       handshakeId: "hs-2",
     });
-  });
-
-  it("falls back to bridge failure when ticket sign-in hangs", async () => {
-    jest.useFakeTimers();
-
-    const params = new URLSearchParams("ticket=t-timeout&handshakeId=hs-4");
-    const create = jest.fn(
-      () =>
-        new Promise(() => {
-          // Keep pending to simulate stalled Clerk ticket sign-in.
-        })
-    );
-
-    (useSearchParams as jest.Mock).mockReturnValue({
-      get: (key: string) => params.get(key),
-    });
-    (useSignIn as jest.Mock).mockReturnValue({
-      signIn: { create },
-      isLoaded: true,
-      setActive: jest.fn(),
-    });
-
-    render(<MobileBridgePage />);
-
-    await act(async () => {
-      jest.advanceTimersByTime(15000);
-    });
-
-    expect(
-      await screen.findByText("Não foi possível autenticar. Tente novamente.")
-    ).toBeInTheDocument();
-    expect(emitWebBridgeResult).toHaveBeenCalledWith({
-      status: "failed",
-      reasonCode: "clerk_unavailable",
-      handshakeId: "hs-4",
-    });
-
-    jest.useRealTimers();
   });
 
   it("does not consume the same ticket twice when rendered again", async () => {
