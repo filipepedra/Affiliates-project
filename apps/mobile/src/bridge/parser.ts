@@ -64,6 +64,29 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
     };
   }
 
+  if (record.type === "web.bridge_result") {
+    const status = record.payload.status;
+    if (status !== "success" && status !== "failed") {
+      return null;
+    }
+
+    return {
+      version: BRIDGE_PROTOCOL_VERSION,
+      type: "web.bridge_result",
+      payload: {
+        status,
+        reasonCode:
+          typeof record.payload.reasonCode === "string"
+            ? record.payload.reasonCode
+            : undefined,
+        handshakeId:
+          typeof record.payload.handshakeId === "string"
+            ? record.payload.handshakeId
+            : undefined,
+      },
+    };
+  }
+
   if (record.type === "web.logout_intent") {
     return {
       version: BRIDGE_PROTOCOL_VERSION,
@@ -120,6 +143,27 @@ function parseNativeEvent(record: UnknownRecord): BridgeEventFromNative | null {
       payload: {
         state,
         at,
+      },
+    };
+  }
+
+  if (record.type === "native.auth_sync_stage") {
+    const stage = record.payload.stage;
+
+    if (
+      stage !== "requesting_ticket" &&
+      stage !== "bridging" &&
+      stage !== "synced" &&
+      stage !== "failed"
+    ) {
+      return null;
+    }
+
+    return {
+      version: BRIDGE_PROTOCOL_VERSION,
+      type: "native.auth_sync_stage",
+      payload: {
+        stage,
       },
     };
   }

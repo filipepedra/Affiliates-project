@@ -12,6 +12,15 @@ export type BridgeEventFromWeb =
     }
   | {
       version: BridgeProtocolVersion;
+      type: "web.bridge_result";
+      payload: {
+        status: "success" | "failed";
+        reasonCode?: string;
+        handshakeId?: string;
+      };
+    }
+  | {
+      version: BridgeProtocolVersion;
       type: "web.auth_state";
       payload: {
         isAuthenticated: boolean;
@@ -39,5 +48,12 @@ export type BridgeEventFromNative =
       type: "native.session_hint";
       payload: {
         hasNativeSession: boolean;
+      };
+    }
+  | {
+      version: BridgeProtocolVersion;
+      type: "native.auth_sync_stage";
+      payload: {
+        stage: "requesting_ticket" | "bridging" | "synced" | "failed";
       };
     };
