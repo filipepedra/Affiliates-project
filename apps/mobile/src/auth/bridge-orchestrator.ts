@@ -106,7 +106,9 @@ export function bridgeAuthSyncReducer(
 }
 
 export function canStartBridgeSync(state: BridgeAuthSyncState): boolean {
-  return !state.inFlight;
+  return (
+    !state.inFlight && (state.stage === "idle" || state.stage === "failed")
+  );
 }
 
 export function mapBridgeRouteErrorToFailureKind(

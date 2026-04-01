@@ -49,7 +49,7 @@ describe("MobileBridgePage", () => {
     render(<MobileBridgePage />);
 
     expect(
-      await screen.findByText("Token invalido. Tente novamente.")
+      await screen.findByText("Token inválido. Tente novamente.")
     ).toBeInTheDocument();
     expect(emitWebBridgeResult).toHaveBeenCalledWith({
       status: "failed",
@@ -109,10 +109,10 @@ describe("MobileBridgePage", () => {
     render(<MobileBridgePage />);
 
     expect(
-      await screen.findByText("Nao foi possivel autenticar. Tente novamente.")
+      await screen.findByText("Não foi possível autenticar. Tente novamente.")
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Sincronizar sessao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sincronizar sessão" }));
     expect(emitWebBridgeResult).toHaveBeenCalledWith({
       status: "failed",
       reasonCode: "retry_requested",

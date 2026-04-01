@@ -1,5 +1,6 @@
 import {
   BRIDGE_PROTOCOL_VERSION,
+  type BridgeResultReasonCode,
   type BridgeEventFromNative,
   type BridgeEventFromWeb,
 } from "./contracts";
@@ -14,6 +15,21 @@ function isBridgeVersion(
   value: unknown
 ): value is typeof BRIDGE_PROTOCOL_VERSION {
   return value === BRIDGE_PROTOCOL_VERSION;
+}
+
+function isBridgeResultReasonCode(
+  value: unknown
+): value is BridgeResultReasonCode {
+  return (
+    value === "ticket_missing" ||
+    value === "ticket_invalid" ||
+    value === "ticket_expired" ||
+    value === "ticket_incomplete" ||
+    value === "clerk_unavailable" ||
+    value === "retry_requested" ||
+    value === "reauth_requested" ||
+    value === "unknown"
+  );
 }
 
 function parseJson(raw: unknown): unknown | null {
@@ -75,10 +91,9 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
       type: "web.bridge_result",
       payload: {
         status,
-        reasonCode:
-          typeof record.payload.reasonCode === "string"
-            ? record.payload.reasonCode
-            : undefined,
+        reasonCode: isBridgeResultReasonCode(record.payload.reasonCode)
+          ? record.payload.reasonCode
+          : undefined,
         handshakeId:
           typeof record.payload.handshakeId === "string"
             ? record.payload.handshakeId

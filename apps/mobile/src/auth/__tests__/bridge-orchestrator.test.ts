@@ -39,6 +39,7 @@ describe("bridge auth orchestrator", () => {
     expect(synced.stage).toBe("synced");
     expect(synced.inFlight).toBe(false);
     expect(synced.lastSyncedAt).toBe(123);
+    expect(canStartBridgeSync(synced)).toBe(false);
   });
 
   it("stores terminal failure details", () => {
@@ -56,6 +57,7 @@ describe("bridge auth orchestrator", () => {
     expect(failed.stage).toBe("failed");
     expect(failed.failureKind).toBe("missing_bridge_claim");
     expect(failed.inFlight).toBe(false);
+    expect(canStartBridgeSync(failed)).toBe(true);
   });
 
   it("resets sync state when native session is cleared", () => {

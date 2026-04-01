@@ -40,7 +40,7 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
         return sessionToken;
       }
     } catch {
-      // Fall through to session-id fallback.
+      // Fall through and return null when token retrieval fails.
     }
 
     return null;

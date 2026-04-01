@@ -16,14 +16,32 @@ type BridgeErrorCode =
 
 type AuthMode = "bearer_token";
 
-function buildOrigin(request: Request) {
-  const forwardedProto = request.headers.get("x-forwarded-proto");
-  const forwardedHost =
-    request.headers.get("x-forwarded-host") || request.headers.get("host");
-  const requestProtocol = new URL(request.url).protocol.replace(":", "");
+function resolveTrustedOriginFromEnv(): string | null {
+  const configuredBaseUrl =
+    process.env.APP_BASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    "";
 
-  if (forwardedHost) {
-    return `${forwardedProto ?? requestProtocol}://${forwardedHost}`;
+  if (!configuredBaseUrl) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(configuredBaseUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    console.error("[MOBILE_BRIDGE] Invalid APP_BASE_URL/NEXT_PUBLIC_APP_URL");
+    return null;
+  }
+}
+
+function buildOrigin(request: Request) {
+  const trustedOrigin = resolveTrustedOriginFromEnv();
+  if (trustedOrigin) {
+    return trustedOrigin;
   }
 
   return new URL(request.url).origin;
@@ -108,6 +126,7 @@ function isResourceNotFoundError(error: unknown): boolean {
 
 export async function POST(request: Request) {
   try {
+    const clerk = await clerkClient();
     const authHeader = request.headers.get("authorization") || "";
     const token = authHeader.replace(/^Bearer\s+/i, "").trim();
     const handshakeId = sanitizeHandshakeId(
@@ -173,7 +192,7 @@ export async function POST(request: Request) {
 
       if ((!userId || !userId.startsWith("user_")) && sessionId) {
         try {
-          const session = await clerkClient.sessions.getSession(sessionId);
+          const session = await clerk.sessions.getSession(sessionId);
           userId =
             typeof session.userId === "string" ? String(session.userId) : null;
         } catch (error) {
@@ -192,7 +211,7 @@ export async function POST(request: Request) {
 
     let signInToken: { token: string };
     try {
-      signInToken = await clerkClient.signInTokens.createSignInToken({
+      signInToken = await clerk.signInTokens.createSignInToken({
         userId,
         expiresInSeconds: TOKEN_TTL_SECONDS,
       });
@@ -227,7 +246,6 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({
-      ticket: signInToken.token,
       bridgeUrl: bridgeUrl.toString(),
       handshakeId,
     });

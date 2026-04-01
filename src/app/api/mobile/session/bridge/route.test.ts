@@ -3,22 +3,27 @@
 import { POST } from "./route";
 import { clerkClient, verifyToken } from "@clerk/nextjs/server";
 
+const mockClerkApi = {
+  sessions: {
+    getSession: jest.fn(),
+  },
+  signInTokens: {
+    createSignInToken: jest.fn(),
+  },
+};
+
 jest.mock("@clerk/nextjs/server", () => ({
   verifyToken: jest.fn(),
-  clerkClient: {
-    sessions: {
-      getSession: jest.fn(),
-    },
-    signInTokens: {
-      createSignInToken: jest.fn(),
-    },
-  },
+  clerkClient: jest.fn(() => Promise.resolve(mockClerkApi)),
 }));
 
 describe("POST /api/mobile/session/bridge", () => {
   beforeEach(() => {
     process.env.CLERK_SECRET_KEY = "sk_test_fake";
+    delete process.env.APP_BASE_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
     jest.clearAllMocks();
+    (clerkClient as jest.Mock).mockResolvedValue(mockClerkApi);
   });
 
   it("returns 401 when authorization header is missing", async () => {
@@ -143,16 +148,16 @@ describe("POST /api/mobile/session/bridge", () => {
     expect(payload.error).toBe("missing_server_config");
   });
 
-  it("returns ticket and bridgeUrl when token is valid", async () => {
+  it("returns bridgeUrl when token is valid", async () => {
     (verifyToken as jest.Mock).mockResolvedValue({
       data: { sub: "user_123", teller_bridge: true },
     });
 
-    (clerkClient.signInTokens.createSignInToken as jest.Mock).mockResolvedValue(
-      {
-        token: "bridge_token",
-      }
-    );
+    (
+      mockClerkApi.signInTokens.createSignInToken as jest.Mock
+    ).mockResolvedValue({
+      token: "bridge_token",
+    });
 
     const request = new Request("http://localhost/api/mobile/session/bridge", {
       method: "POST",
@@ -165,7 +170,6 @@ describe("POST /api/mobile/session/bridge", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload.ticket).toBe("bridge_token");
     expect(payload.bridgeUrl).toBe(
       "http://localhost/mobile-bridge?ticket=bridge_token"
     );
@@ -178,11 +182,11 @@ describe("POST /api/mobile/session/bridge", () => {
       teller_bridge: true,
     });
 
-    (clerkClient.signInTokens.createSignInToken as jest.Mock).mockResolvedValue(
-      {
-        token: "bridge_token",
-      }
-    );
+    (
+      mockClerkApi.signInTokens.createSignInToken as jest.Mock
+    ).mockResolvedValue({
+      token: "bridge_token",
+    });
 
     const request = new Request("http://localhost/api/mobile/session/bridge", {
       method: "POST",
@@ -195,7 +199,9 @@ describe("POST /api/mobile/session/bridge", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload.ticket).toBe("bridge_token");
+    expect(payload.bridgeUrl).toBe(
+      "http://localhost/mobile-bridge?ticket=bridge_token"
+    );
   });
 
   it("accepts a valid native session token without custom bridge claim", async () => {
@@ -203,11 +209,11 @@ describe("POST /api/mobile/session/bridge", () => {
       data: { sub: "user_123", sid: "sess_123" },
     });
 
-    (clerkClient.signInTokens.createSignInToken as jest.Mock).mockResolvedValue(
-      {
-        token: "bridge_token",
-      }
-    );
+    (
+      mockClerkApi.signInTokens.createSignInToken as jest.Mock
+    ).mockResolvedValue({
+      token: "bridge_token",
+    });
 
     const request = new Request("http://localhost/api/mobile/session/bridge", {
       method: "POST",
@@ -220,7 +226,9 @@ describe("POST /api/mobile/session/bridge", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload.ticket).toBe("bridge_token");
+    expect(payload.bridgeUrl).toBe(
+      "http://localhost/mobile-bridge?ticket=bridge_token"
+    );
   });
 
   it("resolves user from sid when sub is not user id", async () => {
@@ -228,17 +236,17 @@ describe("POST /api/mobile/session/bridge", () => {
       data: { sub: "sess_123", sid: "sess_123", teller_bridge: true },
     });
 
-    (clerkClient.sessions.getSession as jest.Mock).mockResolvedValue({
+    (mockClerkApi.sessions.getSession as jest.Mock).mockResolvedValue({
       id: "sess_123",
       userId: "user_123",
       status: "active",
     });
 
-    (clerkClient.signInTokens.createSignInToken as jest.Mock).mockResolvedValue(
-      {
-        token: "bridge_token",
-      }
-    );
+    (
+      mockClerkApi.signInTokens.createSignInToken as jest.Mock
+    ).mockResolvedValue({
+      token: "bridge_token",
+    });
 
     const request = new Request("http://localhost/api/mobile/session/bridge", {
       method: "POST",
@@ -251,8 +259,10 @@ describe("POST /api/mobile/session/bridge", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload.ticket).toBe("bridge_token");
-    expect(clerkClient.sessions.getSession).toHaveBeenCalledWith("sess_123");
+    expect(payload.bridgeUrl).toBe(
+      "http://localhost/mobile-bridge?ticket=bridge_token"
+    );
+    expect(mockClerkApi.sessions.getSession).toHaveBeenCalledWith("sess_123");
   });
 
   it("returns 401 when only x-mobile-session-id is provided", async () => {
@@ -268,7 +278,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(401);
     expect(payload.error).toBe("missing_token");
-    expect(clerkClient.sessions.getSession).not.toHaveBeenCalled();
+    expect(mockClerkApi.sessions.getSession).not.toHaveBeenCalled();
   });
 
   it("propagates x-handshake-id into bridge url", async () => {
@@ -276,11 +286,11 @@ describe("POST /api/mobile/session/bridge", () => {
       data: { sub: "user_123", teller_bridge: true },
     });
 
-    (clerkClient.signInTokens.createSignInToken as jest.Mock).mockResolvedValue(
-      {
-        token: "bridge_token",
-      }
-    );
+    (
+      mockClerkApi.signInTokens.createSignInToken as jest.Mock
+    ).mockResolvedValue({
+      token: "bridge_token",
+    });
 
     const request = new Request("http://localhost/api/mobile/session/bridge", {
       method: "POST",
@@ -299,14 +309,41 @@ describe("POST /api/mobile/session/bridge", () => {
     );
   });
 
+  it("uses APP_BASE_URL for bridge URL origin when configured", async () => {
+    process.env.APP_BASE_URL = "https://app.useteller.com.br";
+    (verifyToken as jest.Mock).mockResolvedValue({
+      data: { sub: "user_123", teller_bridge: true },
+    });
+    (
+      mockClerkApi.signInTokens.createSignInToken as jest.Mock
+    ).mockResolvedValue({
+      token: "bridge_token",
+    });
+
+    const request = new Request("http://localhost/api/mobile/session/bridge", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token",
+      },
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.bridgeUrl).toBe(
+      "https://app.useteller.com.br/mobile-bridge?ticket=bridge_token"
+    );
+  });
+
   it("returns 403 when signInToken creation fails with invalid user", async () => {
     (verifyToken as jest.Mock).mockResolvedValue({
       data: { sub: "user_123", teller_bridge: true },
     });
 
-    (clerkClient.signInTokens.createSignInToken as jest.Mock).mockRejectedValue(
-      new Error("User not found")
-    );
+    (
+      mockClerkApi.signInTokens.createSignInToken as jest.Mock
+    ).mockRejectedValue(new Error("User not found"));
 
     const request = new Request("http://localhost/api/mobile/session/bridge", {
       method: "POST",

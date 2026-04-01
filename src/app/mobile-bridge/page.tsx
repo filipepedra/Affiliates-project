@@ -92,7 +92,7 @@ export default function MobileBridgePage() {
 
     if (!ticket) {
       setError({
-        message: "Token invalido. Tente novamente.",
+        message: "Token inválido. Tente novamente.",
         reasonCode: "ticket_missing",
       });
       emitBridgeFailure("ticket_missing");
@@ -139,7 +139,7 @@ export default function MobileBridgePage() {
         }
 
         setError({
-          message: "Nao foi possivel autenticar. Tente novamente.",
+          message: "Não foi possível autenticar. Tente novamente.",
           reasonCode: "ticket_incomplete",
         });
         emitBridgeFailure("ticket_incomplete");
@@ -147,7 +147,7 @@ export default function MobileBridgePage() {
         console.error("[MOBILE_BRIDGE_PAGE] Ticket sign-in failed", err);
         const reasonCode = resolveBridgeReasonCode(err);
         setError({
-          message: "Nao foi possivel autenticar. Tente novamente.",
+          message: "Não foi possível autenticar. Tente novamente.",
           reasonCode,
         });
         emitBridgeFailure(reasonCode);
@@ -197,7 +197,7 @@ export default function MobileBridgePage() {
               onClick={handleRetry}
               className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
             >
-              Sincronizar sessao
+              Sincronizar sessão
             </button>
             <button
               type="button"
@@ -211,7 +211,7 @@ export default function MobileBridgePage() {
             <p className="text-xs text-muted-foreground">{actionHint}</p>
           ) : null}
           <p className="text-[11px] text-muted-foreground">
-            Codigo: {error.reasonCode}
+            Código: {error.reasonCode}
           </p>
         </div>
       </div>
