@@ -1,8 +1,14 @@
 import {
+  BRIDGE_RECOVERY_BASE_BACKOFF_MS,
   bridgeAuthSyncReducer,
   canStartBridgeSync,
+  computeRecoveryBackoffMs,
+  getRecoveryRetryDecision,
   initialBridgeAuthSyncState,
+  isRecoveryTrigger,
   mapBridgeRouteErrorToFailureKind,
+  shouldIgnoreWebAuthStateEvent,
+  shouldRunForegroundRefresh,
 } from "../bridge-orchestrator";
 
 describe("bridge auth orchestrator", () => {
@@ -58,6 +64,33 @@ describe("bridge auth orchestrator", () => {
     expect(failed.inFlight).toBe(false);
   });
 
+  it("resets recovery metadata after successful sync", () => {
+    const retryScheduled = bridgeAuthSyncReducer(initialBridgeAuthSyncState, {
+      type: "RECOVERY_RETRY_SCHEDULED",
+      attempt: 2,
+    });
+
+    const synced = bridgeAuthSyncReducer(retryScheduled, {
+      type: "SYNC_COMPLETED",
+      trigger: "desync_recovery",
+      at: 123,
+    });
+
+    expect(synced.recoveryAttempt).toBe(0);
+    expect(synced.terminalFailure).toBe(false);
+  });
+
+  it("marks terminal failure when recovery budget is exhausted", () => {
+    const exhausted = bridgeAuthSyncReducer(initialBridgeAuthSyncState, {
+      type: "RECOVERY_EXHAUSTED",
+      failureKind: "network_error",
+    });
+
+    expect(exhausted.stage).toBe("failed");
+    expect(exhausted.terminalFailure).toBe(true);
+    expect(exhausted.failureKind).toBe("network_error");
+  });
+
   it("resets sync state when native session is cleared", () => {
     const synced = bridgeAuthSyncReducer(initialBridgeAuthSyncState, {
       type: "SYNC_COMPLETED",
@@ -89,5 +122,139 @@ describe("bridge auth orchestrator", () => {
     expect(mapBridgeRouteErrorToFailureKind("unknown_code")).toBe(
       "internal_error"
     );
+  });
+
+  it("identifies recovery triggers", () => {
+    expect(isRecoveryTrigger("foreground_refresh")).toBe(true);
+    expect(isRecoveryTrigger("desync_recovery")).toBe(true);
+    expect(isRecoveryTrigger("web_ready")).toBe(false);
+  });
+
+  it("calculates exponential backoff for recovery", () => {
+    expect(computeRecoveryBackoffMs(1)).toBe(BRIDGE_RECOVERY_BASE_BACKOFF_MS);
+    expect(computeRecoveryBackoffMs(2)).toBe(
+      BRIDGE_RECOVERY_BASE_BACKOFF_MS * 2
+    );
+  });
+
+  it("returns retry decision for retryable recovery errors", () => {
+    const decision = getRecoveryRetryDecision({
+      currentAttempt: 0,
+      failureKind: "network_error",
+      maxRetries: 2,
+    });
+
+    expect(decision).toEqual({
+      shouldRetry: true,
+      nextAttempt: 1,
+      delayMs: BRIDGE_RECOVERY_BASE_BACKOFF_MS,
+    });
+  });
+
+  it("stops retrying after recovery budget is exhausted", () => {
+    const decision = getRecoveryRetryDecision({
+      currentAttempt: 2,
+      failureKind: "network_error",
+      maxRetries: 2,
+    });
+
+    expect(decision).toEqual({
+      shouldRetry: false,
+      reason: "retry_budget_exhausted",
+    });
+  });
+
+  it("does not retry non-retryable recovery failures", () => {
+    const decision = getRecoveryRetryDecision({
+      currentAttempt: 0,
+      failureKind: "missing_server_config",
+      maxRetries: 2,
+    });
+
+    expect(decision).toEqual({
+      shouldRetry: false,
+      reason: "non_retryable_failure",
+    });
+  });
+
+  it("dedupes repeated web auth state events in the same sync window", () => {
+    expect(
+      shouldIgnoreWebAuthStateEvent({
+        incomingAuthenticated: true,
+        previousAuthenticated: true,
+        previousAt: 1000,
+        nowMs: 4500,
+        dedupeWindowMs: 4000,
+      })
+    ).toBe(true);
+
+    expect(
+      shouldIgnoreWebAuthStateEvent({
+        incomingAuthenticated: false,
+        previousAuthenticated: true,
+        previousAt: 1000,
+        nowMs: 2000,
+        dedupeWindowMs: 4000,
+      })
+    ).toBe(false);
+  });
+
+  it("runs foreground refresh only when session is stale or has never synced", () => {
+    expect(
+      shouldRunForegroundRefresh({
+        hasNativeSession: true,
+        inFlight: false,
+        lastKnownWebAuthenticated: null,
+        lastSyncedAt: null,
+        nowMs: 10_000,
+      })
+    ).toEqual({
+      shouldRun: true,
+      reason: "no_previous_sync",
+    });
+
+    expect(
+      shouldRunForegroundRefresh({
+        hasNativeSession: true,
+        inFlight: false,
+        lastKnownWebAuthenticated: null,
+        lastSyncedAt: 1000,
+        nowMs: 40_000,
+        minIntervalMs: 60_000,
+      })
+    ).toEqual({
+      shouldRun: false,
+      reason: "recently_synced",
+    });
+
+    expect(
+      shouldRunForegroundRefresh({
+        hasNativeSession: true,
+        inFlight: false,
+        lastKnownWebAuthenticated: null,
+        lastSyncedAt: 1000,
+        nowMs: 80_000,
+        minIntervalMs: 60_000,
+      })
+    ).toEqual({
+      shouldRun: true,
+      reason: "stale_session",
+    });
+  });
+
+  it("skips foreground refresh when web is already authenticated", () => {
+    expect(
+      shouldRunForegroundRefresh({
+        hasNativeSession: true,
+        inFlight: false,
+        lastKnownWebAuthenticated: true,
+        lastSyncedAt: 1_000,
+        nowMs: 80_000,
+        minIntervalMs: 60_000,
+      })
+    ).toEqual({
+      shouldRun: false,
+      reason: "web_already_authenticated",
+    });
   });
 });

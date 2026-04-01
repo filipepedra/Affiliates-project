@@ -1,8 +1,8 @@
-# Mobile Auth Bridge (#517 PR1)
+# Mobile Auth Bridge (#517 PR1 + PR2)
 
 ## Objetivo
 
-Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handshake deterministico e logout bidirecional.
+Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handshake deterministico, logout bidirecional e recuperacao automatica de expiracao/desync.
 
 ## Contrato de mensagens
 
@@ -31,7 +31,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - `native.auth_sync_stage`
   - `stage: "requesting_ticket" | "bridging" | "synced" | "failed"`
 
-## Fluxo PR1
+## Fluxo principal (PR1)
 
 1. Se nao existir sessao nativa, o app exibe login nativo com Google via `useSSO` (browser seguro do sistema, sem OAuth dentro do WebView).
 2. Com sessao nativa valida, o app solicita JWT assinado do Clerk (`teller_bridge`, com fallback para token padrao de sessao).
@@ -41,6 +41,17 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 6. Web publica `web.bridge_result` (sucesso/falha) e `web.auth_state` quando autenticada.
 7. Quando web dispara logout, publica `web.logout_intent` e o nativo limpa a sessao Clerk.
 
+## Politica de refresh e recuperacao (PR2)
+
+- Ao voltar para foreground (`AppState -> active`), o app executa `refresh_check_started` e decide se precisa re-bridge com base em `lastSyncedAt` (janela minima de 60s), mas ignora refresh quando a web ja reportou estado autenticado estavel.
+- Se a web publica `web.auth_state=false` enquanto a sessao nativa ainda existe, o app marca `session_desync_detected` e dispara rebridge automatico.
+- Rebridge de recuperacao usa retry limitado com backoff exponencial:
+  - tentativas maximas: 2 retries apos a primeira falha;
+  - backoff: 1200ms, 2400ms (cap 8000ms).
+- Eventos `web.auth_state` equivalentes dentro da mesma janela (4s) sao deduplicados para evitar storm de reprocessamento.
+- Se o budget de retry esgotar (ou falha nao-retryable), o estado vira falha terminal deterministica (`RECOVERY_EXHAUSTED`).
+- Quando a web sinaliza logout/expiracao e nao existe sessao nativa, o app entra direto em estado logged-out estavel sem restart.
+
 ## Regras de parsing e resiliencia
 
 - Toda mensagem recebida da web passa por `parseBridgeEventFromWeb`.
@@ -49,16 +60,13 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - Handshake concorrente e bloqueado por lock de orquestracao (`inFlight`).
 - Enquanto a ponte nao gera `bridgeUrl`, o app nativo nao abre a tela web antiga de login; ele mostra estado de sincronizacao e retry explicito em caso de falha.
 - Cada etapa do handshake possui timeout defensivo; se token/bridge ticket travar, o estado vai para falha recuperavel (sem spinner infinito).
+- Durante recovery, retries sao agendados com budget finito e timeout limpo ao concluir/logout.
 
 ## Observabilidade
 
-- Logs internos (mobile): `init`, `native_login_started`, `native_login_success`, `native_login_cancelled`, `native_login_failed`, `ticket_requested`, `bridge_navigation`, `web_authenticated`, `logout_sync_started`, `logout_sync_done`, `logout_sync_failed`.
-- Sentry (mobile): falhas do handshake/logout com tags `platform`, `auth_stage`, `failure_kind`.
+- Logs internos (mobile): `init`, `native_login_started`, `native_login_success`, `native_login_cancelled`, `native_login_failed`, `ticket_requested`, `bridge_navigation`, `web_authenticated`, `logout_sync_started`, `logout_sync_done`, `logout_sync_failed`, `refresh_check_started`, `refresh_check_skipped`, `session_desync_detected`, `recovery_retry_scheduled`, `recovery_success`, `recovery_terminal_failure`.
+- Sentry (mobile): falhas do handshake/logout e recovery com tags `platform`, `auth_stage`, `failure_kind`.
+  - `session_desync_detected`
+  - `refresh_rebridge_failed`
+  - `refresh_rebridge_exhausted`
 - Sem logs de token/ticket/sessao em texto claro.
-
-## Fora de escopo (fica para PR2)
-
-- Refresh/rebridge em foreground.
-- Politica de retry/backoff.
-- Recuperacao automatica de expiracao de sessao.
-- Dedupe de eventos equivalentes.

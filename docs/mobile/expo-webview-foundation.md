@@ -2,7 +2,7 @@
 
 ## Scope
 
-This document covers the baseline Expo shell in `apps/mobile/` for issue `#511` plus PR1 of `#517` (auth handshake/login/logout sync).
+This document covers the baseline Expo shell in `apps/mobile/` for issue `#511` plus PR1/PR2 of `#517` (auth handshake/login/logout sync + refresh/recovery guardrails).
 
 ## Runtime profile and URL policy
 
@@ -37,12 +37,12 @@ Typed contracts live in `apps/mobile/src/bridge/contracts.ts`:
 
 - Web -> native: `web.auth_state`, `web.logout_intent`
 - Native -> web: `native.app_lifecycle`, `native.session_hint`
-- Native -> web (PR1): `native.auth_sync_stage`
+- Native -> web: `native.auth_sync_stage`
 - All events include protocol version `"1.0"`
 
 `parseBridgeEventFromWeb` validates incoming payloads and drops unknown/invalid messages safely.
 
-## Auth handshake behavior (PR1)
+## Auth handshake behavior (PR1 + PR2)
 
 - `apps/mobile/index.ts` wraps the app with Clerk Expo provider when `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` is configured.
 - When there is no native session, `apps/mobile/App.tsx` shows a native Google login (`useSSO` + secure system browser), avoiding OAuth inside WebView.
@@ -51,6 +51,9 @@ Typed contracts live in `apps/mobile/src/bridge/contracts.ts`:
   - `idle -> requesting_ticket -> bridging -> synced`
   - terminal failure: `failed`
 - Handshake lock prevents concurrent sync runs while one is in flight.
+- Foreground refresh checks run on `AppState -> active` and trigger re-bridge only when the session is stale.
+- `web.auth_state=false` with native session present is treated as desync and triggers bounded recovery retry/backoff.
+- Equivalent `web.auth_state` messages are deduped within a short window to avoid duplicate recovery loops.
 - `src/components/mobile-bridge-auth-emitter.tsx` emits `web.ready` and `web.auth_state` from the authenticated shell.
 - `src/components/user-nav.tsx` emits `web.logout_intent` before web sign-out, enabling native logout synchronization.
 
