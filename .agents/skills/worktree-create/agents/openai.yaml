@@ -1,4 +1,4 @@
 interface:
   display_name: "Worktree Create"
   short_description: "Create a new git worktree with a required issue, prepare the environment, and open cmux workspace/browser."
-  default_prompt: "Use this skill to create a new worktree with required issue context, prepare the branch, install dependencies, copy local environment, and open the issue in cmux browser."
+  default_prompt: "Use this skill to create a new worktree with required issue context, prepare the branch, install dependencies, copy local environment, open a dedicated cmux workspace, start lazygit in a second terminal tab, and open the issue in cmux browser."

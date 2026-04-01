@@ -1,6 +1,6 @@
 ---
 name: worktree-create
-description: Create a new git worktree from a chosen base branch and prepare its environment. Trigger when the user asks to create a new worktree.
+description: Create a new git worktree with required issue context, prepare its environment, open a dedicated cmux workspace, start lazygit in a second terminal tab, and open the issue in a browser surface.
 metadata:
   short-description: (NAME, [BASE_BRANCH], ISSUE) Create a new worktree, open cmux workspace, start lazygit in a new tab, and open issue in browser
 ---
@@ -36,22 +36,31 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
   - 2 args: `<NAME> <VALUE>`
     - if `<VALUE>` matches `^#?[0-9]+$`, treat as `<ISSUE>` and use default `BASE_BRANCH=main`
     - otherwise treat as `<BASE_BRANCH>` and trigger the missing-issue question flow
-- Backward compatibility: if activation arrives in legacy order (`<NAME> <ISSUE> [BASE_BRANCH]`), accept it and normalize to the same internal values.
+- Backward compatibility applies only to the 2-arg legacy shape (`<NAME> <ISSUE>`), which maps to `<NAME> main <ISSUE>`.
+- Do not auto-interpret 3 args as legacy order. For 3 args, enforce `<NAME> <BASE_BRANCH> <ISSUE>` to avoid ambiguity.
+- Keep a shell-level numeric guard before resolving the issue URL:
+
+```bash
+  [[ "$ISSUE_NUMBER" =~ ^[0-9]+$ ]] || { echo "Error: invalid issue number"; exit 1; }
+```
 - Resolve `ISSUE_URL` with:
 
 ```bash
-  gh issue view <ISSUE_NUMBER> --json url --jq .url
+  gh issue view "$ISSUE_NUMBER" --json url --jq .url
 ```
+
+- Validate `ISSUE_URL` starts with `https://github.com/` before opening it in `cmux` browser.
 
 - If `issue` is missing when the skill is activated, ask the user if they already have an issue or want to create a new one.
 - Use `request_user_input` for this first question (recommended option first):
   - `Use existing issue (Recommended)`
   - `Create new issue`
+- Reason for this split: the first decision is a bounded branch choice (structured options), while issue capture is unbounded text input and should stay free-form.
 - If the user chooses existing issue, do not use `request_user_input` again for issue number capture.
 - Ask for the issue reference as a normal free-form text question:
   - `Me passa o número da issue (ex.: 123 ou #123).`
 - Accept only `<number>` or `#<number>` and re-ask with the same free-form text prompt if invalid.
-- If the user chooses create new issue, create it with the user using `$issue`.
+- If the user chooses create new issue, activate the `$issue` skill and create the issue with the user before continuing this flow.
 - Treat the flow as blocked until `ISSUE_NUMBER` and `ISSUE_URL` are resolved.
 
 ### 2) Validate the context
@@ -71,6 +80,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 ```
 
 - Treat the run as successful only after the script prints `Worktree created at ...`.
+- Parse and store `WORKTREE_PATH` from the exact `Worktree created at <absolute-path>` line before continuing.
 
 ### 4) Open a dedicated `cmux` workspace for the new worktree
 
@@ -104,6 +114,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 ```
 
 - If `pwd` is not the resolved absolute worktree path for `<NAME>`, `cd` into the worktree from that terminal and verify again.
+- Retry this correction once; if `pwd` still differs from `<WORKTREE_PATH>`, fail with a clear message including `<WORKTREE_PATH>`.
 - After confirming `pwd`, clean the terminal screen in the new workspace surface so it starts ready for use (Cmd+K-like effect):
 
 ```bash
@@ -146,7 +157,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 - Capture the returned browser surface ref (for example `surface:27`) and verify navigation:
 
 ```bash
-  cmux browser <browser-surface-ref> get url
+  cmux browser <browser-surface-ref> wait --load-state complete
 ```
 
 - If browser open/navigation fails, report the failure clearly and include both `<workspace-ref>` and `<ISSUE_URL>`.
