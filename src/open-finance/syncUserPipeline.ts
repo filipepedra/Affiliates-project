@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import * as Sentry from "@sentry/nextjs";
 import { inngest } from "@/inngest/client";
-import * as Sentry from "@sentry/nextjs";
 import {
   ConsentStatus,
   ResourceStatus,
