@@ -132,6 +132,7 @@ At the end, it marks the SyncJob as `SUCCESS`.
 ### Stage 1: consents
 
 - Runs `syncConsentsForUser` and filters approved consents (`AUTHORISED`).
+- Stage 1 does **not** apply any fixed historical date cutoff to consent eligibility.
 - Any consent that ends in a non-authorized state (`status != AUTHORISED`) immediately has all linked `Resource` rows soft-deactivated to `UNAVAILABLE` (no hard delete).
 - If the user has no CPF, the sync aborts (fatal error) and the job becomes `ERROR`.
 

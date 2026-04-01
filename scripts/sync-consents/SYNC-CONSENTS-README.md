@@ -5,6 +5,7 @@
 ## Overview
 
 The `scripts/sync-consents/sync-user-consents.ts` script synchronizes consent statuses from the Open Finance HOLDER (bank) to your local database for a specific user. This ensures your database always has the latest consent information.
+It reuses the same consent synchronization logic used by the runtime Open Finance pipeline (`syncConsentsForUser`), so manual and background sync behavior stay aligned.
 
 ## Purpose
 
@@ -112,7 +113,7 @@ npm run consents:revoke-unhealthy user@example.com
 The script updates:
 
 - `status`: Updated to reflect HOLDER status (AUTHORISED, AWAITING_AUTHORIZATION, REJECTED)
-- `statusUpdateDateTime`: Updated to current timestamp
+- `statusUpdateDateTime`: Updated using the timestamp provided by the HOLDER API
 
 ## Requirements
 

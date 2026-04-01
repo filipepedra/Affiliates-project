@@ -523,16 +523,12 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
   let apiConsents: ApiConsent[] = [];
   apiConsents = await getConsentList(cpf);
 
+  const processableConsents = apiConsents.filter(consent =>
+    Boolean(consent.statusUpdateDateTime)
+  );
+
   const results = await Promise.all(
-    apiConsents
-      .filter(consent => {
-        if (!consent.statusUpdateDateTime) return false;
-        return isAfter(
-          new Date(consent.statusUpdateDateTime),
-          new Date("2025-07-15")
-        );
-      })
-      .map(async apiConsent => {
+    processableConsents.map(async apiConsent => {
         const existingConsent = await prisma.consent.findUnique({
           where: { consentId: apiConsent.id },
           select: {
@@ -616,7 +612,7 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
   const synced = consents.length;
   return {
     synced,
-    failed: apiConsents.length - synced,
+    failed: processableConsents.length - synced,
     consents,
   };
 }

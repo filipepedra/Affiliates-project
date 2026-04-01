@@ -171,6 +171,41 @@ describe("syncUserPipeline (smoke)", () => {
     expect(syncAccountDetailsForUser).not.toHaveBeenCalled();
   });
 
+  it("sends only AUTHORISED consents to resources step when consents are mixed", async () => {
+    syncConsentsForUser.mockResolvedValueOnce({
+      synced: 3,
+      consents: [
+        {
+          consentId: "consent-authorised-old",
+          status: "AUTHORISED",
+          statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+        },
+        {
+          consentId: "consent-rejected-old",
+          status: "REJECTED",
+          statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+        },
+        {
+          consentId: "consent-awaiting",
+          status: "AWAITING_AUTHORIZATION",
+          statusUpdateDateTime: new Date("2026-03-30T00:00:00Z"),
+        },
+      ],
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-mixed-consents",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(syncResourcesInventoryForConsents).toHaveBeenCalledWith([
+      "consent-authorised-old",
+    ]);
+  });
+
   it("records step failure and continues when credit card details fail", async () => {
     syncCreditCardDetailsForUser.mockRejectedValueOnce(
       new Error("credit cards down")
@@ -300,6 +335,116 @@ describe("syncUserPipeline (smoke)", () => {
         data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );
+  });
+
+  it("persists non-zero resource metadata when authorised consent has available resources", async () => {
+    syncConsentsForUser.mockResolvedValueOnce({
+      synced: 1,
+      consents: [
+        {
+          consentId: "consent-authorised-old",
+          status: "AUTHORISED",
+          statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+        },
+      ],
+    });
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map([
+        [
+          "consent-authorised-old",
+          [
+            {
+              consentId: "consent-authorised-old",
+              resourceId: "acc-1",
+              type: "ACCOUNT",
+              status: "AVAILABLE",
+            },
+            {
+              consentId: "consent-authorised-old",
+              resourceId: "card-1",
+              type: "CREDIT_CARD_ACCOUNT",
+              status: "AVAILABLE",
+            },
+          ],
+        ],
+      ]),
+      resourcesSynced: 2,
+      resourcesAvailableAccounts: 1,
+      resourcesAvailableCards: 1,
+      resourcesUnavailable: 0,
+      hadRefreshFailures: false,
+      refreshFailedConsentIds: [],
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-resource-meta",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-resource-meta" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            resourcesSynced: 2,
+            resourcesAvailableAccounts: 1,
+            resourcesAvailableCards: 1,
+          }),
+        }),
+      })
+    );
+  });
+
+  it("emits warning signal when authorised consents exist but resources workset is empty", async () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    syncConsentsForUser.mockResolvedValueOnce({
+      synced: 1,
+      consents: [
+        {
+          consentId: "consent-authorised-old",
+          status: "AUTHORISED",
+          statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+        },
+      ],
+    });
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map(),
+      resourcesSynced: 0,
+      resourcesAvailableAccounts: 0,
+      resourcesAvailableCards: 0,
+      resourcesUnavailable: 0,
+      hadRefreshFailures: false,
+      refreshFailedConsentIds: [],
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-zero-workset-warning",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      "AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET",
+      expect.objectContaining({
+        jobId: "job-zero-workset-warning",
+        userId: "user-1",
+        approvedConsentsCount: 1,
+        resourcesAvailableAccounts: 0,
+        resourcesAvailableCards: 0,
+      })
+    );
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      "AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET",
+      expect.objectContaining({
+        level: "warning",
+      })
+    );
+    warnSpy.mockRestore();
   });
 
   it("persists details refreshed/skipped meta fields for account and credit-card steps", async () => {

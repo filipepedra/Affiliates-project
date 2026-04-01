@@ -208,6 +208,62 @@ describe("sync-steps consent updates", () => {
     );
   });
 
+  it("includes authorised consent older than 2025-07-15", async () => {
+    getConsentList.mockResolvedValue([
+      {
+        id: "consent-old-authorised",
+        consentId: "urn:consent-old-authorised",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        statusUpdateDateTime: "2025-04-10T00:00:00Z",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-1",
+        clientId: "client-1",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+    ]);
+
+    prisma.consent.findUnique.mockResolvedValueOnce(null);
+    prisma.consent.upsert.mockResolvedValueOnce({
+      id: "db-old-authorised",
+      userId: "user-1",
+      consentId: "consent-old-authorised",
+      consentIdUrn: "urn:consent-old-authorised",
+      status: "AUTHORISED",
+      statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+      permissions: ["ACCOUNTS_READ"],
+      creationDateTime: new Date("2024-03-20T00:00:00Z"),
+      expirationDateTime: null,
+      loggedUserDocumentId: "12345678900",
+      loggedUserRel: "CPF",
+      kind: "CONSENT",
+      brandId: "brand-1",
+      clientId: "client-1",
+      organizationName: "Org",
+      organizationLogo: "logo",
+      consentTerm: 1,
+      consentTermUnit: "YEAR",
+    });
+
+    const result = await syncConsentsForUser("12345678900", "user-1");
+
+    expect(prisma.consent.upsert).toHaveBeenCalledTimes(1);
+    expect(result.synced).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(result.consents).toHaveLength(1);
+    expect(result.consents[0]?.consentId).toBe("consent-old-authorised");
+  });
+
   it("invalidates resources when consent sync marks consent as non-authorised", async () => {
     getConsentList.mockResolvedValue([
       {

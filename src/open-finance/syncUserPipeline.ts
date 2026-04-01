@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
+import * as Sentry from "@sentry/nextjs";
 import {
   ConsentStatus,
   ResourceStatus,
@@ -314,6 +315,34 @@ export async function syncUserPipeline({
           resourcesSummary.refreshFailedConsentIds.slice(0, 5),
       },
     });
+
+    const hasAuthorisedConsentsButNoResourceWorkset =
+      approvedConsents.length > 0 &&
+      resourcesSummary.resourcesAvailableAccounts === 0 &&
+      resourcesSummary.resourcesAvailableCards === 0;
+
+    if (hasAuthorisedConsentsButNoResourceWorkset) {
+      const warningContext = {
+        jobId,
+        userId,
+        approvedConsentsCount: approvedConsents.length,
+        approvedConsentIdsSample: approvedConsents
+          .map(consent => consent.consentId)
+          .filter(Boolean)
+          .slice(0, 5),
+        resourcesAvailableAccounts: resourcesSummary.resourcesAvailableAccounts,
+        resourcesAvailableCards: resourcesSummary.resourcesAvailableCards,
+      };
+
+      console.warn(
+        "AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET",
+        warningContext
+      );
+      Sentry.captureMessage("AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET", {
+        level: "warning",
+        extra: warningContext,
+      });
+    }
 
     if (resourcesSummary.hadRefreshFailures) {
       throw new Error(
