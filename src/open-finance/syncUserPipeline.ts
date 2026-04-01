@@ -478,7 +478,9 @@ export async function syncUserPipeline({
   if (hasAuthorisedConsentsWithZeroResources) {
     const consentIdsSample = approvedConsents
       .map(consent => consent.consentId)
-      .filter(consentId => typeof consentId === "string" && consentId.length > 0)
+      .filter(
+        consentId => typeof consentId === "string" && consentId.length > 0
+      )
       .slice(0, DEGRADED_CONSENT_SAMPLE_SIZE);
 
     await updateJob(jobId, {
@@ -507,8 +509,7 @@ export async function syncUserPipeline({
         tags: {
           domain: "sync",
           stage: "pipeline.detect-degraded-zero-resources",
-          reason:
-            SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+          reason: SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
         },
         extra: {
           jobId,
@@ -521,17 +522,20 @@ export async function syncUserPipeline({
         },
       }
     );
-    console.warn("Detected degraded sync condition: zero resources for authorised consents", {
-      jobId,
-      userId,
-      reason: SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
-      authorisedConsentsCount: approvedConsents.length,
-      resourcesAvailableAccounts,
-      resourcesAvailableCards,
-      accountsTotalForWork: accountsForWork.length,
-      creditCardsTotalForWork: creditCardsForWork.length,
-      consentIdsSample,
-    });
+    console.warn(
+      "Detected degraded sync condition: zero resources for authorised consents",
+      {
+        jobId,
+        userId,
+        reason: SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
+        authorisedConsentsCount: approvedConsents.length,
+        resourcesAvailableAccounts,
+        resourcesAvailableCards,
+        accountsTotalForWork: accountsForWork.length,
+        creditCardsTotalForWork: creditCardsForWork.length,
+        consentIdsSample,
+      }
+    );
   }
 
   await withStep(jobId, "bills", async () => {

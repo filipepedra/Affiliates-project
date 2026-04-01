@@ -344,7 +344,8 @@ export async function finalizeSyncJobIfCategorizationCompleted({
             successLabel: "Consent replay enqueued after sync SUCCESS.",
             notEnqueuedLabel:
               "Consent replay requested after sync SUCCESS but enqueue was not performed.",
-            errorLabel: "Failed replay enqueue after sync SUCCESS finalization.",
+            errorLabel:
+              "Failed replay enqueue after sync SUCCESS finalization.",
             stage: "categorization.finalize-success.replay" as const,
           };
 

@@ -225,6 +225,8 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     expect(data.meta.degradedAuthorisedZeroResourcesDetectedAt).toBe(
       "2026-01-20T10:00:00.000Z"
     );
-    expect(data.meta.degradedAuthorisedZeroResourcesConsentIdsSample).toBeUndefined();
+    expect(
+      data.meta.degradedAuthorisedZeroResourcesConsentIdsSample
+    ).toBeUndefined();
   });
 });
