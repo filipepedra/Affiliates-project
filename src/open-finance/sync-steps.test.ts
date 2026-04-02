@@ -606,6 +606,59 @@ describe("sync-steps consent updates", () => {
     expect(prisma.resource.updateMany).toHaveBeenCalledTimes(1);
   });
 
+  it("skips in-flight account upserts in the same batch once consent gets rejected", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-unhealthy",
+        resourceId: "acc-fails",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+      {
+        consentId: "consent-unhealthy",
+        resourceId: "acc-late",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockImplementation(
+      async (_consentId: string, resourceId: string) => {
+        if (resourceId === "acc-fails") {
+          throw new Error("401 expired");
+        }
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return {
+          type: "CONTA",
+          compeCode: "001",
+          number: "123",
+          checkDigit: "0",
+          branchCode: "0001",
+          subtype: "CONTA_DEPOSITO_A_VISTA",
+          currency: "BRL",
+        };
+      }
+    );
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-unhealthy",
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.failed).toBe(1);
+    expect(result.rejectedConsentIds).toEqual(["consent-unhealthy"]);
+    expect(prisma.account.upsert).not.toHaveBeenCalled();
+    expect(prisma.consent.update).toHaveBeenCalledTimes(1);
+  });
+
   it("still detects unhealthy plain-string errors when deciding consent rejection", async () => {
     prisma.resource.findMany.mockResolvedValueOnce([
       {
@@ -801,7 +854,7 @@ describe("sync-steps consent updates", () => {
 
     expect(result.hadRefreshFailures).toBe(true);
     expect(result.refreshFailedConsentIds).toEqual(["consent-401"]);
-    expect(result.reauthorizationRequiredConsentIds).toEqual([]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual(["consent-401"]);
     expect(result.byConsent.get("consent-401")).toEqual([]);
     expect(prisma.consent.update).toHaveBeenCalledWith({
       where: { consentId: "consent-401" },
@@ -1994,6 +2047,59 @@ describe("sync-steps consent updates", () => {
     expect(result.failed).toBe(1);
     expect(result.creditCards).toEqual([]);
     expect(prisma.creditCard.upsert).not.toHaveBeenCalled();
+  });
+
+  it("skips in-flight credit-card upserts in the same batch once consent gets rejected", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-card-unhealthy",
+        resourceId: "card-fails",
+        type: "CREDIT_CARD_ACCOUNT",
+        status: "AVAILABLE",
+      },
+      {
+        consentId: "consent-card-unhealthy",
+        resourceId: "card-late",
+        type: "CREDIT_CARD_ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    creditCardsApi.getCreditCardById.mockImplementation(
+      async (_consentId: string, resourceId: string) => {
+        if (resourceId === "card-fails") {
+          throw new Error("401 expired");
+        }
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return {
+          name: "Card Late",
+          productType: "CREDITO",
+          productAdditionalInfo: "Gold",
+          creditCardNetwork: "VISA",
+          networkAdditionalInfo: "Info",
+          paymentMethod: [],
+        };
+      }
+    );
+
+    const result = await syncCreditCardDetailsForUser(
+      [
+        {
+          consentId: "consent-card-unhealthy",
+          permissions: [
+            "CREDIT_CARDS_ACCOUNTS_READ",
+            "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.failed).toBe(1);
+    expect(result.rejectedConsentIds).toEqual(["consent-card-unhealthy"]);
+    expect(prisma.creditCard.upsert).not.toHaveBeenCalled();
+    expect(prisma.consent.update).toHaveBeenCalledTimes(1);
   });
 });
 

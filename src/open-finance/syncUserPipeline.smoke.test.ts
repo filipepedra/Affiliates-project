@@ -31,17 +31,30 @@ const Sentry = jest.requireMock("@sentry/nextjs");
 jest.mock("@/open-finance/sync-steps", () => ({
   syncConsentsForUser: jest
     .fn()
-    .mockResolvedValue({ consents: [{ status: "AUTHORISED" }], synced: 1 }),
+    .mockResolvedValue({
+      consents: [{ consentId: "consent-1", status: "AUTHORISED" }],
+      synced: 1,
+    }),
   syncAccountDetailsForUser: jest
     .fn()
-    .mockResolvedValue({ accounts: [], synced: 0, skippedFresh: 0 }),
+    .mockResolvedValue({
+      accounts: [],
+      synced: 0,
+      skippedFresh: 0,
+      rejectedConsentIds: [],
+    }),
   syncAccountBalances: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
   syncAccountTransactions: jest
     .fn()
     .mockResolvedValue({ synced: 0, modes: {}, observedMode: null }),
   syncCreditCardDetailsForUser: jest
     .fn()
-    .mockResolvedValue({ creditCards: [], synced: 0, skippedFresh: 0 }),
+    .mockResolvedValue({
+      creditCards: [],
+      synced: 0,
+      skippedFresh: 0,
+      rejectedConsentIds: [],
+    }),
   syncCreditCardBills: jest
     .fn()
     .mockResolvedValue({ synced: 0, newBillIdsByCard: new Map() }),
@@ -563,12 +576,14 @@ describe("syncUserPipeline (smoke)", () => {
       synced: 2,
       failed: 0,
       skippedFresh: 3,
+      rejectedConsentIds: [],
     });
     syncCreditCardDetailsForUser.mockResolvedValueOnce({
       creditCards: [],
       synced: 1,
       failed: 0,
       skippedFresh: 4,
+      rejectedConsentIds: [],
     });
 
     await expect(
@@ -603,6 +618,49 @@ describe("syncUserPipeline (smoke)", () => {
           }),
         }),
       })
+    );
+  });
+
+  it("filters consents rejected during account details before credit-card details step", async () => {
+    syncConsentsForUser.mockResolvedValueOnce({
+      consents: [
+        { consentId: "consent-1", status: "AUTHORISED" },
+        { consentId: "consent-2", status: "AUTHORISED" },
+      ],
+      synced: 2,
+    });
+    syncAccountDetailsForUser.mockResolvedValueOnce({
+      accounts: [],
+      synced: 0,
+      failed: 1,
+      skippedFresh: 0,
+      rejectedConsentIds: ["consent-1"],
+    });
+    syncCreditCardDetailsForUser.mockResolvedValueOnce({
+      creditCards: [],
+      synced: 0,
+      failed: 0,
+      skippedFresh: 0,
+      rejectedConsentIds: [],
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-filter-consent",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(syncCreditCardDetailsForUser).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          consentId: "consent-2",
+          status: "AUTHORISED",
+        }),
+      ],
+      "user-1",
+      expect.any(Map)
     );
   });
 

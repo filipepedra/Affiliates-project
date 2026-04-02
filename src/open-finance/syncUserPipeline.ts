@@ -369,6 +369,25 @@ export async function syncUserPipeline({
       userId,
       resourceInventoryByConsent
     );
+
+    if (accountsResult.rejectedConsentIds.length > 0) {
+      const rejectedConsentIds = new Set(accountsResult.rejectedConsentIds);
+      approvedConsents = approvedConsents.filter(
+        consent => !rejectedConsentIds.has(consent.consentId)
+      );
+      rejectedConsentIds.forEach(consentId => {
+        resourceInventoryByConsent.delete(consentId);
+      });
+      availableAccountResourceKeys = buildAvailableResourceKeySet(
+        resourceInventoryByConsent,
+        ResourceType.ACCOUNT
+      );
+      availableCardResourceKeys = buildAvailableResourceKeySet(
+        resourceInventoryByConsent,
+        ResourceType.CREDIT_CARD_ACCOUNT
+      );
+    }
+
     accounts = accountsResult.accounts;
 
     const merged = new Map<string, SyncedAccount>();
