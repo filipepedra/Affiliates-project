@@ -226,6 +226,61 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     );
   });
 
+  it("returns degraded zero-resource safe meta and hides internal fields", async () => {
+    prisma.syncJob.findUnique.mockResolvedValue({
+      id: "job-6b",
+      userId: "user-1",
+      status: "ERROR",
+      step: "resources",
+      progressPct: 30,
+      meta: {
+        syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+        degradedAuthorisedZeroResourcesDetected: true,
+        degradedAuthorisedZeroResourcesDetectedAt: "2026-04-03T10:00:00.000Z",
+        degradedAuthorisedZeroResourcesConsentsCount: 1,
+        degradedAuthorisedZeroResourcesResourcesAvailableAccounts: 0,
+        degradedAuthorisedZeroResourcesResourcesAvailableCards: 0,
+        degradedAuthorisedZeroResourcesAccountsTotalForWork: 0,
+        degradedAuthorisedZeroResourcesCreditCardsTotalForWork: 0,
+        degradedAuthorisedZeroResourcesConsentIdsSample: ["consent-123"],
+      },
+      error: "raw provider detail",
+      message: "Step resources failed: raw provider detail",
+      startedAt: new Date("2026-01-15T14:20:00.000Z"),
+      finishedAt: new Date("2026-01-15T14:25:00.000Z"),
+    });
+    prisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      clerkId: "clerk-1",
+    });
+
+    const response = await GET(new Request("http://localhost"), {
+      params: { jobId: "job-6b" },
+    });
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.message).toBe(
+      "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente."
+    );
+    expect(data.error).toBe(
+      "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente."
+    );
+    expect(data.meta).toEqual(
+      expect.objectContaining({
+        syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+        degradedAuthorisedZeroResourcesDetectedAt: "2026-04-03T10:00:00.000Z",
+        degradedAuthorisedZeroResourcesConsentsCount: 1,
+        degradedAuthorisedZeroResourcesResourcesAvailableAccounts: 0,
+        degradedAuthorisedZeroResourcesResourcesAvailableCards: 0,
+        degradedAuthorisedZeroResourcesAccountsTotalForWork: 0,
+        degradedAuthorisedZeroResourcesCreditCardsTotalForWork: 0,
+      })
+    );
+    expect(data.meta.degradedAuthorisedZeroResourcesDetected).toBeUndefined();
+    expect(data.meta.degradedAuthorisedZeroResourcesConsentIdsSample).toBeUndefined();
+  });
+
   it("returns a generic safe error for non-reauthorization failures", async () => {
     prisma.syncJob.findUnique.mockResolvedValue({
       id: "job-7",

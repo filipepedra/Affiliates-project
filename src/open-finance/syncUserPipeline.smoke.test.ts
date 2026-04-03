@@ -172,6 +172,7 @@ describe("syncUserPipeline (smoke)", () => {
       resourcesUnavailable: 0,
       hadRefreshFailures: false,
       refreshFailedConsentIds: [],
+      reauthorizationRequiredConsentIds: [],
     });
     syncAccountDetailsForUser.mockResolvedValueOnce({
       accounts: [],
@@ -211,9 +212,9 @@ describe("syncUserPipeline (smoke)", () => {
     );
   });
 
-  it("does not write degraded zero-resources marker when any sub-condition is not met", async () => {
+  it("does not write degraded zero-resources marker when there are no AUTHORISED consents", async () => {
     syncConsentsForUser.mockResolvedValueOnce({
-      consents: [{ consentId: "consent-1", status: "AUTHORISED" }],
+      consents: [{ consentId: "consent-1", status: "REJECTED" }],
       synced: 1,
     });
     syncResourcesInventoryForConsents.mockResolvedValueOnce({
@@ -224,6 +225,7 @@ describe("syncUserPipeline (smoke)", () => {
       resourcesUnavailable: 0,
       hadRefreshFailures: false,
       refreshFailedConsentIds: [],
+      reauthorizationRequiredConsentIds: [],
     });
     syncAccountDetailsForUser.mockResolvedValueOnce({
       accounts: [],
@@ -306,9 +308,10 @@ describe("syncUserPipeline (smoke)", () => {
       })
     ).resolves.not.toThrow();
 
-    expect(syncResourcesInventoryForConsents).toHaveBeenCalledWith([
-      "consent-authorised-old",
-    ]);
+    expect(syncResourcesInventoryForConsents).toHaveBeenCalledWith(
+      ["consent-authorised-old"],
+      { jobId: "job-mixed-consents" }
+    );
   });
 
   it("records step failure and continues when credit card details fail", async () => {
@@ -491,6 +494,7 @@ describe("syncUserPipeline (smoke)", () => {
       resourcesUnavailable: 0,
       hadRefreshFailures: false,
       refreshFailedConsentIds: [],
+      reauthorizationRequiredConsentIds: [],
     });
 
     await expect(
@@ -535,6 +539,7 @@ describe("syncUserPipeline (smoke)", () => {
       resourcesUnavailable: 0,
       hadRefreshFailures: false,
       refreshFailedConsentIds: [],
+      reauthorizationRequiredConsentIds: [],
     });
 
     await expect(

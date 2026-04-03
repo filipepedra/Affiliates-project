@@ -5,11 +5,27 @@ describe("sync-job serializer", () => {
   it("keeps only allowlisted sync meta fields", () => {
     expect(
       sanitizeSyncJobMeta({
+        syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+        degradedAuthorisedZeroResourcesDetected: true,
+        degradedAuthorisedZeroResourcesDetectedAt: "2026-04-03T10:00:00.000Z",
+        degradedAuthorisedZeroResourcesConsentsCount: 1,
+        degradedAuthorisedZeroResourcesResourcesAvailableAccounts: 0,
+        degradedAuthorisedZeroResourcesResourcesAvailableCards: 0,
+        degradedAuthorisedZeroResourcesAccountsTotalForWork: 0,
+        degradedAuthorisedZeroResourcesCreditCardsTotalForWork: 0,
+        degradedAuthorisedZeroResourcesConsentIdsSample: ["consent-a"],
         resourcesRefreshFailedCount: 1,
         resourcesReauthorizationRequiredCount: 1,
         resourcesRefreshFailedConsentIdsSample: ["consent-a"],
       })
     ).toEqual({
+      syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+      degradedAuthorisedZeroResourcesDetectedAt: "2026-04-03T10:00:00.000Z",
+      degradedAuthorisedZeroResourcesConsentsCount: 1,
+      degradedAuthorisedZeroResourcesResourcesAvailableAccounts: 0,
+      degradedAuthorisedZeroResourcesResourcesAvailableCards: 0,
+      degradedAuthorisedZeroResourcesAccountsTotalForWork: 0,
+      degradedAuthorisedZeroResourcesCreditCardsTotalForWork: 0,
       resourcesRefreshFailedCount: 1,
       resourcesReauthorizationRequiredCount: 1,
     });
@@ -42,6 +58,26 @@ describe("sync-job serializer", () => {
       message: "Não foi possível concluir a sincronização.",
       error: "Não foi possível concluir a sincronização.",
       meta: { stepStatus: { unified: "failed" } },
+    });
+  });
+
+  it("returns a reconnect-safe degraded error for authorised consent with zero resources", () => {
+    expect(
+      sanitizeSyncJobClientState({
+        status: SyncJobStatus.ERROR,
+        message: "Step resources failed: raw provider payload",
+        meta: {
+          syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+        },
+      })
+    ).toEqual({
+      message:
+        "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.",
+      error:
+        "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.",
+      meta: {
+        syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+      },
     });
   });
 
