@@ -212,8 +212,20 @@ export type CategorizableTransaction = {
   transactionType?: string | null;
   currency?: string;
   partieCnpjCpf?: string | null;
-  partiePersonType?: TransactionPersonType | null;
+  partiePersonType?: string | null;
 };
+
+function normalizeTransactionPersonType(
+  value?: string | null
+): TransactionPersonType | null | undefined {
+  if (value === "PESSOA_NATURAL" || value === "PESSOA_JURIDICA") {
+    return value;
+  }
+  if (value === null) {
+    return null;
+  }
+  return undefined;
+}
 
 type CategorizationStatsState = {
   total: number;
@@ -394,7 +406,7 @@ export async function categorizeTransaction(
       tx.transactionType || "",
       tx.currency,
       tx.partieCnpjCpf || "",
-      tx.partiePersonType
+      normalizeTransactionPersonType(tx.partiePersonType)
     );
   }
 

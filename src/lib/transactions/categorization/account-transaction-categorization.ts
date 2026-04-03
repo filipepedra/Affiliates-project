@@ -668,9 +668,7 @@ async function accountCreditIdentifier(
     );
 
     if (lookupDecision.shouldUseBrasilApi) {
-      console.log(
-        "🏢 Fetching company data via Brasil API for credit flow..."
-      );
+      console.log("🏢 Fetching company data via Brasil API for credit flow...");
 
       try {
         const empresaData = await consultarCNPJ(lookupDecision.cleanCnpj);

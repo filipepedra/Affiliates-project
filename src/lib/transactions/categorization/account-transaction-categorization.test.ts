@@ -36,10 +36,7 @@ describe("getBrasilApiLookupDecision", () => {
   });
 
   it("returns unknown-person-type path when person type is null", () => {
-    const decision = getBrasilApiLookupDecision(
-      null,
-      "11.222.333/0001-81"
-    );
+    const decision = getBrasilApiLookupDecision(null, "11.222.333/0001-81");
 
     expect(decision.shouldUseBrasilApi).toBe(false);
     expect(decision.decision).toBe("skip_unknown_person_type");
