@@ -21,7 +21,7 @@ worktree-create <NAME> [BASE_BRANCH] <ISSUE>
 
 ## Objective
 
-Create a new worktree from a chosen base branch, prepare the environment (push the branch, npm ci, and copy `.env`), open a dedicated `cmux` workspace already pointed at the new worktree, open a new terminal tab in that same workspace with `lazygit` running from the worktree directory, and open the issue URL in a browser surface.
+Create a new worktree from a chosen base branch, prepare the environment (push the branch, npm ci, and copy `.env`), open a dedicated `cmux` workspace named `#<ISSUE_NUMBER> <NAME>` already pointed at the new worktree, open a new terminal tab in that same workspace with `lazygit` running from the worktree directory, and open the issue URL in a browser surface.
 
 ## Instructions
 
@@ -95,13 +95,14 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 ```
 
 - Capture the new workspace ref from `cmux new-workspace` output (for example `OK workspace:14`).
-- Rename the new workspace to `<NAME>` using the explicit workspace flag:
+- Build `WORKSPACE_NAME` as `#<ISSUE_NUMBER> <NAME>`.
+- Rename the new workspace to `<WORKSPACE_NAME>` using the explicit workspace flag:
 
 ```bash
-  cmux rename-workspace --workspace <workspace-ref> <NAME>
+  cmux rename-workspace --workspace <workspace-ref> "<WORKSPACE_NAME>"
 ```
 
-- Do not call `cmux rename-workspace <workspace-ref> <NAME>` without `--workspace`; that renames the current workspace instead of the new one.
+- Do not call `cmux rename-workspace <workspace-ref> "<WORKSPACE_NAME>"` without `--workspace`; that renames the current workspace instead of the new one.
 - If `cmux new-workspace` auto-focuses the new workspace, immediately restore focus to the original workspace you captured before continuing.
 - Do not force any final focus change at the end of the flow. Only correct focus when `cmux new-workspace` unexpectedly steals it.
 - Prefer finishing rename, validation, and flash by targeting the new workspace and its terminal surface explicitly with `--workspace` / `--surface`, instead of selecting it again.
@@ -166,5 +167,5 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 
 - Return only these three lines (no extra text, no logs):
 - `Worktree created at <WORKTREE_PATH>`
-- `Cmux workspace created/renamed: <workspace-ref> (<WORKTREE_NAME>)`
+- `Cmux workspace created/renamed: <workspace-ref> (<WORKSPACE_NAME>)`
 - `Issue opened in browser: <ISSUE_URL> (<browser-surface-ref>)`
