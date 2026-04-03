@@ -675,7 +675,7 @@ export const creditCardsApi = {
       .getToken();
     let attempt = 1;
 
-    while (true) {
+    for (;;) {
       try {
         const { data } = await axios.get<{ data: CreditCardBill[] }>(
           `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/bills`,
