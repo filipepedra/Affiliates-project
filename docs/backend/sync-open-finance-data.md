@@ -200,11 +200,13 @@ Flow:
   - If empty, stay incremental (do not fall back to full).
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
+- Full pagination is fail-fast per account when `links.next` repeats (cyclic pagination): the affected account fails immediately with telemetry context (`pageCount`, repeated URL), while other accounts in the same stage run continue.
 
 Cursor updates:
 
 - `lastTransactionSync` always updates on success.
 - `lastTransactionUpdate` only advances if newer transactions arrived and `shouldAdvanceCursor` approves.
+- On account-level pagination failure, that account does not update cursors (`lastTransactionSync`/`lastTransactionUpdate`).
 
 ### Stages 6-8: credit-cards-details, bills, limits
 

@@ -2182,9 +2182,13 @@ describe("sync-steps transactions pagination", () => {
   });
 
   it("stops when account pagination exceeds max pages", async () => {
-    accountsApi.getAllTransactions.mockResolvedValue({
-      data: [],
-      links: { next: "next" },
+    let page = 0;
+    accountsApi.getAllTransactions.mockImplementation(async () => {
+      page += 1;
+      return {
+        data: [],
+        links: { next: `next-${page}` },
+      };
     });
 
     const result = await syncAccountTransactions([
@@ -2241,6 +2245,106 @@ describe("sync-steps transactions pagination", () => {
     expect(result.failed).toBe(0);
     expect(accountsApi.getAllTransactions).toHaveBeenCalledTimes(1);
     expect(prisma.account.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails fast when account pagination repeats links.next", async () => {
+    const repeatedNextLink =
+      "https://api.of.test/accounts/acc-1/transactions?page=2";
+
+    accountsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: repeatedNextLink },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: repeatedNextLink },
+      });
+
+    const result = await syncAccountTransactions([
+      {
+        accountId: "acc-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+      },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(accountsApi.getAllTransactions).toHaveBeenCalledTimes(2);
+    expect(prisma.account.update).not.toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          domain: "sync",
+          stage: "syncAccountTransactions.account",
+          severity: "non-fatal",
+        }),
+        extra: expect.objectContaining({
+          accountId: "acc-1",
+          consentId: "consent-1",
+          userId: "user-1",
+          pageCount: 2,
+          repeatedNextLink,
+          errorType: "Error",
+          errorMessage: expect.stringContaining(
+            "Cyclic account transactions pagination detected"
+          ),
+        }),
+      })
+    );
+  });
+
+  it("isolates cyclic pagination failures to one account and keeps others syncing", async () => {
+    const repeatedNextLink =
+      "https://api.of.test/accounts/acc-1/transactions?page=2";
+
+    accountsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: repeatedNextLink },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: repeatedNextLink },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        links: {},
+      });
+
+    const result = await syncAccountTransactions([
+      {
+        accountId: "acc-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+      },
+      {
+        accountId: "acc-2",
+        consentId: "consent-2",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-2",
+      },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(accountsApi.getAllTransactions).toHaveBeenCalledTimes(3);
+    expect(prisma.account.update).toHaveBeenCalledTimes(1);
+    expect(prisma.account.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { accountId: "acc-2" },
+        data: expect.objectContaining({
+          lastTransactionSync: expect.any(Date),
+        }),
+      })
+    );
+    expect(result.modes["acc-2"]).toBe("full");
+    expect(result.modes["acc-1"]).toBeUndefined();
   });
 });
 
