@@ -252,6 +252,8 @@ Reconciliation happens through two complementary paths:
 
 1. Bill-transactions reconciliation (after new bills sync, stages 6-8):
    - When new bills are created during `/bills` sync, we fetch `/bills/{billId}/transactions` for those new bills.
+   - Before calling the provider, we apply an internal due-date guard: only bills with `dueDate` within the last 40 UTC days (inclusive cutoff) are eligible for reconciliation fetch.
+   - Out-of-window bills are skipped in best-effort mode with an internal `console.info` event (reason + card + bill + dueDate + cutoff) and without Sentry capture, to avoid expected `422 outside the transaction query limit` noise.
    - Using that response, we reconcile by `transactionId` and fill `billId` even when `billIdPlaceholder` was null (common in some institutions).
 
 2. Placeholder-based reconciliation (after transaction sync, stage 9):

@@ -2409,7 +2409,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
 
   it("reconciles billId from bill transactions even when placeholder is null", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-10" },
+      { billId: "bill-10", dueDate: new Date("2026-03-20T00:00:00Z") },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-10", billId: "bill-10" },
@@ -2448,7 +2448,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
 
   it("ignores queued bill IDs that are not persisted", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-10" },
+      { billId: "bill-10", dueDate: new Date("2026-03-20T00:00:00Z") },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-10", billId: "bill-10" },
@@ -2481,7 +2481,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
 
   it("keeps existing placeholder when bill-transactions returns a different billId", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-B" },
+      { billId: "bill-B", dueDate: new Date("2026-03-20T00:00:00Z") },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-20", billId: "bill-B" },
@@ -2525,5 +2525,85 @@ describe("sync-steps bill-transactions reconciliation", () => {
       })
     );
     expect(result.reconciledBillPlaceholders).toBe(0);
+  });
+
+  it("skips out-of-window bills during reconciliation", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
+    const infoSpy = jest.spyOn(console, "info").mockImplementation(() => {});
+
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      { billId: "bill-old", dueDate: new Date("2026-02-15T00:00:00Z") },
+    ]);
+
+    const result = await reconcileCreditCardBillTransactions(
+      [
+        {
+          creditCardAccountId: "card-old",
+          consentId: "consent-old",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+          userId: "user-old",
+          billIds: [],
+        },
+      ],
+      new Map([["card-old", ["bill-old"]]])
+    );
+
+    expect(result).toEqual({
+      reconciledBillIds: 0,
+      reconciledBillPlaceholders: 0,
+    });
+    expect(creditCardsApi.getBillTransactions).not.toHaveBeenCalled();
+    expect(infoSpy).toHaveBeenCalledWith(
+      "Skipping bill-transactions reconciliation for out-of-window bill",
+      expect.objectContaining({
+        reason: "due_date_outside_reconciliation_window",
+        creditCardAccountId: "card-old",
+        billId: "bill-old",
+        dueDate: "2026-02-15",
+        cutoffDate: "2026-02-22",
+        windowDays: 40,
+      })
+    );
+
+    infoSpy.mockRestore();
+    jest.useRealTimers();
+  });
+
+  it("keeps bills eligible on the 40-day cutoff boundary", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
+
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      { billId: "bill-boundary", dueDate: new Date("2026-02-22T00:00:00Z") },
+    ]);
+    creditCardsApi.getBillTransactions.mockResolvedValueOnce([
+      { transactionId: "tx-boundary", billId: "bill-boundary" },
+    ]);
+    prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
+      count: 1,
+    });
+
+    await reconcileCreditCardBillTransactions(
+      [
+        {
+          creditCardAccountId: "card-boundary",
+          consentId: "consent-boundary",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+          userId: "user-boundary",
+          billIds: [],
+        },
+      ],
+      new Map([["card-boundary", ["bill-boundary"]]])
+    );
+
+    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledTimes(1);
+    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
+      "consent-boundary",
+      "card-boundary",
+      "bill-boundary"
+    );
+
+    jest.useRealTimers();
   });
 });
