@@ -5,7 +5,15 @@ import queryString from "query-string";
 import { logOpenFinanceError } from "./helper";
 
 // Use getters to allow env vars to be loaded at runtime (important for scripts)
-const getBaseURL = () => process.env.NEXT_PUBLIC_CELCOIN_API_URL;
+const getBaseURL = () => {
+  const baseUrl = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
+  if (!baseUrl) {
+    throw new Error(
+      "Open Finance base URL is not configured. Ensure NEXT_PUBLIC_CELCOIN_API_URL is set."
+    );
+  }
+  return baseUrl;
+};
 const getConsentBaseURL = () => process.env.NEXT_PUBLIC_CELCOIN_API_URL_CONSENT;
 
 function maskCpfForLog(cpf: string): string {
@@ -535,6 +543,15 @@ type CreditCardBillsRetryOptions = {
 const GET_BILLS_MAX_ATTEMPTS = 3;
 const GET_BILLS_BASE_DELAY_MS = 300;
 const GET_BILLS_MAX_DELAY_MS = 1_500;
+const TRANSIENT_NETWORK_CODES = new Set([
+  "ECONNABORTED",
+  "ETIMEDOUT",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ERR_NETWORK",
+]);
 
 type GetBillsErrorClassification = {
   retryable: boolean;
@@ -544,18 +561,11 @@ type GetBillsErrorClassification = {
 };
 
 function isLikelyNetworkOrTimeoutError(error: unknown) {
-  const networkCodes = new Set([
-    "ECONNABORTED",
-    "ETIMEDOUT",
-    "ECONNRESET",
-    "ENOTFOUND",
-    "EAI_AGAIN",
-    "ECONNREFUSED",
-    "ERR_NETWORK",
-  ]);
-
   if (axios.isAxiosError(error)) {
-    if (typeof error.code === "string" && networkCodes.has(error.code)) {
+    if (
+      typeof error.code === "string" &&
+      TRANSIENT_NETWORK_CODES.has(error.code)
+    ) {
       return true;
     }
 
@@ -660,12 +670,13 @@ export const creditCardsApi = {
   ) => {
     const shouldRetry = options?.retryTransientFailures === true;
     const maxAttempts = shouldRetry ? GET_BILLS_MAX_ATTEMPTS : 1;
+    const token = await openFinanceTokenManager
+      .getInstance(consentId)
+      .getToken();
+    let attempt = 1;
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    while (true) {
       try {
-        const token = await openFinanceTokenManager
-          .getInstance(consentId)
-          .getToken();
         const { data } = await axios.get<{ data: CreditCardBill[] }>(
           `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/bills`,
           {
@@ -693,6 +704,7 @@ export const creditCardsApi = {
             retryDelayMs,
           });
           await sleep(retryDelayMs);
+          attempt += 1;
           continue;
         }
 
@@ -701,33 +713,20 @@ export const creditCardsApi = {
             ? "retry_exhausted"
             : "terminal_non_retryable";
 
-        console.error(
-          `[Open Finance] creditCardsApi.getBills terminal failure`,
-          {
-            consentId,
-            creditCardAccountId,
-            attempt,
-            maxAttempts,
-            status: classification.status,
-            code: classification.code,
-            reason: classification.reason,
-            finalClassification,
-          }
-        );
-
         logOpenFinanceError("creditCardsApi.getBills", error, {
           consentId,
           creditCardAccountId,
           attempt,
           maxAttempts,
+          status: classification.status,
+          code: classification.code,
+          reason: classification.reason,
           finalClassification,
           errorClassification: classification.reason,
         });
         throw error;
       }
     }
-
-    throw new Error("Unexpected getBills retry flow termination");
   },
   getBillTransactions: async (
     consentId: string,

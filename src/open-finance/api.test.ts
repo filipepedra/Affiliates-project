@@ -22,13 +22,24 @@ describe("Open Finance API", () => {
   const mockConsentId = "mock-consent-id";
   const mockAccountId = "mock-account-id";
   const mockCpf = "12345678900";
+  const originalCelcoinApiUrl = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
+  const mockGetToken = jest.fn().mockResolvedValue(mockToken);
 
   beforeEach(() => {
     jest.clearAllMocks();
+    process.env.NEXT_PUBLIC_CELCOIN_API_URL = "https://api.example.com";
     (tokenManager.getToken as jest.Mock).mockResolvedValue(mockToken);
     (openFinanceTokenManager.getInstance as jest.Mock).mockReturnValue({
-      getToken: jest.fn().mockResolvedValue(mockToken),
+      getToken: mockGetToken,
     });
+  });
+
+  afterAll(() => {
+    if (originalCelcoinApiUrl === undefined) {
+      delete process.env.NEXT_PUBLIC_CELCOIN_API_URL;
+      return;
+    }
+    process.env.NEXT_PUBLIC_CELCOIN_API_URL = originalCelcoinApiUrl;
   });
 
   describe("getConsentList", () => {
@@ -243,6 +254,7 @@ describe("Open Finance API", () => {
     let errorSpy: jest.SpyInstance;
 
     beforeEach(() => {
+      jest.useFakeTimers();
       mockedAxios.get.mockReset();
       mockedAxios.isAxiosError.mockImplementation(
         (value: unknown): value is Error =>
@@ -255,6 +267,7 @@ describe("Open Finance API", () => {
     afterEach(() => {
       warnSpy.mockRestore();
       errorSpy.mockRestore();
+      jest.useRealTimers();
     });
 
     it("retries transient failures and succeeds", async () => {
@@ -281,6 +294,7 @@ describe("Open Finance API", () => {
       const resultPromise = creditCardsApi.getBills(mockConsentId, "card-1", {
         retryTransientFailures: true,
       });
+      await jest.runAllTimersAsync();
       const result = await resultPromise;
 
       expect(result).toEqual([
@@ -294,6 +308,8 @@ describe("Open Finance API", () => {
       ]);
       expect(mockedAxios.get).toHaveBeenCalledTimes(2);
       expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(openFinanceTokenManager.getInstance).toHaveBeenCalledTimes(1);
+      expect(mockGetToken).toHaveBeenCalledTimes(1);
     });
 
     it("stops after max attempts for retryable errors", async () => {
@@ -306,10 +322,12 @@ describe("Open Finance API", () => {
       const resultPromise = creditCardsApi.getBills(mockConsentId, "card-1", {
         retryTransientFailures: true,
       });
-
-      await expect(resultPromise).rejects.toMatchObject({
+      const rejectionExpectation = expect(resultPromise).rejects.toMatchObject({
         response: { status: 500 },
       });
+      await jest.runAllTimersAsync();
+
+      await rejectionExpectation;
       expect(mockedAxios.get).toHaveBeenCalledTimes(3);
       expect(warnSpy).toHaveBeenCalledTimes(2);
       expect(errorSpy).toHaveBeenCalled();
@@ -333,6 +351,132 @@ describe("Open Finance API", () => {
       expect(mockedAxios.get).toHaveBeenCalledTimes(1);
       expect(warnSpy).not.toHaveBeenCalled();
       expect(errorSpy).toHaveBeenCalled();
+    });
+
+    it("does not retry when retryTransientFailures is false", async () => {
+      mockedAxios.get.mockRejectedValueOnce({
+        isAxiosError: true,
+        response: { status: 500, data: { code: "ERRO_INTERNO" } },
+        message: "Internal server error",
+      });
+
+      await expect(
+        creditCardsApi.getBills(mockConsentId, "card-1", {
+          retryTransientFailures: false,
+        })
+      ).rejects.toMatchObject({
+        response: { status: 500 },
+      });
+
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not retry when options are omitted", async () => {
+      mockedAxios.get.mockRejectedValueOnce({
+        isAxiosError: true,
+        response: { status: 500, data: { code: "ERRO_INTERNO" } },
+        message: "Internal server error",
+      });
+
+      await expect(
+        creditCardsApi.getBills(mockConsentId, "card-1")
+      ).rejects.toMatchObject({
+        response: { status: 500 },
+      });
+
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("retries HTTP 429 errors", async () => {
+      mockedAxios.get
+        .mockRejectedValueOnce({
+          isAxiosError: true,
+          response: { status: 429, data: { code: "RATE_LIMIT" } },
+          message: "Too many requests",
+        })
+        .mockResolvedValueOnce({
+          data: {
+            data: [
+              {
+                billId: "bill-429",
+                dueDate: "2025-01-10",
+                billTotalAmount: { amount: "100.00", currency: "BRL" },
+                billMinimumAmount: { amount: "10.00", currency: "BRL" },
+                isInstalment: false,
+              },
+            ],
+          },
+        });
+
+      const resultPromise = creditCardsApi.getBills(mockConsentId, "card-1", {
+        retryTransientFailures: true,
+      });
+      await jest.runAllTimersAsync();
+      const result = await resultPromise;
+
+      expect(result).toHaveLength(1);
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("retries for known network error codes", async () => {
+      mockedAxios.get
+        .mockRejectedValueOnce({
+          isAxiosError: true,
+          code: "ECONNRESET",
+          message: "connection reset",
+        })
+        .mockResolvedValueOnce({
+          data: { data: [] },
+        });
+
+      const resultPromise = creditCardsApi.getBills(mockConsentId, "card-1", {
+        retryTransientFailures: true,
+      });
+      await jest.runAllTimersAsync();
+      await resultPromise;
+
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("retries for network errors matched by message", async () => {
+      mockedAxios.get
+        .mockRejectedValueOnce({
+          isAxiosError: true,
+          message: "socket hang up",
+        })
+        .mockResolvedValueOnce({
+          data: { data: [] },
+        });
+
+      const resultPromise = creditCardsApi.getBills(mockConsentId, "card-1", {
+        retryTransientFailures: true,
+      });
+      await jest.runAllTimersAsync();
+      await resultPromise;
+
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails fast when Open Finance base URL is missing", async () => {
+      delete process.env.NEXT_PUBLIC_CELCOIN_API_URL;
+
+      await expect(
+        creditCardsApi.getBills(mockConsentId, "card-1", {
+          retryTransientFailures: true,
+        })
+      ).rejects.toThrow(
+        "Open Finance base URL is not configured. Ensure NEXT_PUBLIC_CELCOIN_API_URL is set."
+      );
+
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+      expect(mockGetToken).toHaveBeenCalledTimes(1);
     });
   });
 

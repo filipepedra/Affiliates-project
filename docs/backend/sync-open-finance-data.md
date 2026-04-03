@@ -217,7 +217,7 @@ Cursor updates:
   1. Opt-in retry is enabled per call in stage 7 (not globally in `creditCardsApi` consumers).
   2. Retryable failures: HTTP `429`, HTTP `5xx`, and timeout/network transport errors.
   3. Non-retryable failures: other `4xx`/validation-like failures.
-  4. Retry profile: up to 3 total attempts (initial + 2 retries) with short exponential backoff + jitter.
+  4. Retry profile: up to 3 total attempts (initial + 2 retries) with exponential backoff + jitter (base 300 ms, cap 1,500 ms per inter-attempt delay).
   5. Exhausted retries remain non-fatal at pipeline level: the card increments stage failure and sync continues with the next card.
 - Bill ID reconciliation also starts here when new bills are created. See `Bill ID reconciliation (cross-stage)`.
 
