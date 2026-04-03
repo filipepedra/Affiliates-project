@@ -18,6 +18,7 @@ import {
   CATEGORIZATION_EVENT_PROPERTIES,
 } from "@/lib/analytics/categorization-events";
 import { LLMCategorizationError } from "@/lib/errors/llm-categorization-error";
+import type { TransactionPersonType } from "@prisma/client";
 
 const isProduction = process.env.NODE_ENV === "production";
 const posthog = isProduction ? PostHogClient() : null;
@@ -211,7 +212,7 @@ export type CategorizableTransaction = {
   transactionType?: string | null;
   currency?: string;
   partieCnpjCpf?: string | null;
-  partiePersonType?: string | null;
+  partiePersonType?: TransactionPersonType | null;
 };
 
 type CategorizationStatsState = {

@@ -148,7 +148,7 @@ src/
    - `accountCreditIdentifierPJ()` - With company data (CNPJ lookup)
 4. Brasil API routing guard (shared by debit/credit wrappers):
    - Use Brasil API lookup only when `partiePersonType === "PESSOA_JURIDICA"` and `validarCNPJ(partieCnpjCpf) === true`
-   - Skip lookup for `PESSOA_NATURAL` (`skip_natural_person`) and for invalid PJ CNPJ (`skip_invalid_cnpj`)
+   - Skip lookup for `PESSOA_NATURAL` (`skip_natural_person`), any unknown/missing person type (`skip_unknown_person_type`), and invalid PJ CNPJ (`skip_invalid_cnpj`)
    - If lookup fails unexpectedly, keep fallback to generic identifier flow
 5. `accountClassifier()` - Route to appropriate classifier
 6. `accountDebitClassifier()` / `accountCreditClassifier()` - Final categorization

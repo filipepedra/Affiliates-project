@@ -2,6 +2,7 @@ import { callLLM } from "./llm-caller";
 import { formatCreditCategoriesForPrompt } from "./utils";
 import { parseJsonResponse } from "./llm-json";
 import * as Sentry from "@sentry/nextjs";
+import type { TransactionPersonType } from "@prisma/client";
 import type {
   AccountDebitIdentifierGeneric,
   AccountDebitIdentifierPJ,
@@ -50,10 +51,11 @@ function captureAccountCategorizationError(
 type BrasilApiLookupDecision =
   | "pj_valid_cnpj_lookup"
   | "skip_natural_person"
+  | "skip_unknown_person_type"
   | "skip_invalid_cnpj";
 
 export function getBrasilApiLookupDecision(
-  partiePersonType?: string | null,
+  partiePersonType?: TransactionPersonType | null,
   partieCnpjCpf: string = ""
 ): {
   shouldUseBrasilApi: boolean;
@@ -62,10 +64,18 @@ export function getBrasilApiLookupDecision(
 } {
   const cleanCnpj = partieCnpjCpf.replace(/\D/g, "");
 
-  if (partiePersonType !== "PESSOA_JURIDICA") {
+  if (partiePersonType === "PESSOA_NATURAL") {
     return {
       shouldUseBrasilApi: false,
       decision: "skip_natural_person",
+      cleanCnpj,
+    };
+  }
+
+  if (partiePersonType !== "PESSOA_JURIDICA") {
+    return {
+      shouldUseBrasilApi: false,
+      decision: "skip_unknown_person_type",
       cleanCnpj,
     };
   }
@@ -83,6 +93,17 @@ export function getBrasilApiLookupDecision(
     decision: "pj_valid_cnpj_lookup",
     cleanCnpj,
   };
+}
+
+function logBrasilApiLookupRouting(
+  creditDebitType: string,
+  partiePersonType: TransactionPersonType | null | undefined,
+  decision: BrasilApiLookupDecision
+) {
+  console.log(`[account-categorization-routing] ${decision}`, {
+    creditDebitType,
+    partiePersonType: partiePersonType ?? null,
+  });
 }
 
 /**
@@ -547,7 +568,7 @@ async function accountDebitIdentifier(
   typeInfo: string = "",
   currency: string = "",
   partieCnpjCpf: string = "",
-  partiePersonType?: string | null
+  partiePersonType?: TransactionPersonType | null
 ): Promise<
   AccountDebitIdentifierGeneric | AccountDebitIdentifierPJ | undefined
 > {
@@ -557,13 +578,10 @@ async function accountDebitIdentifier(
       partieCnpjCpf
     );
 
-    console.log(
-      `[account-categorization-routing] ${lookupDecision.decision}`,
-      {
-        creditDebitType,
-        partiePersonType: partiePersonType ?? null,
-        documentLength: lookupDecision.cleanCnpj.length,
-      }
+    logBrasilApiLookupRouting(
+      creditDebitType,
+      partiePersonType,
+      lookupDecision.decision
     );
 
     if (lookupDecision.shouldUseBrasilApi) {
@@ -590,7 +608,6 @@ async function accountDebitIdentifier(
           "accountDebitIdentifier.cnpj_lookup"
         );
         // Fallback to generic identifier when lookup fails unexpectedly.
-        console.log("🔄 Fallback to accountDebitIdentifierGeneric...");
         return await accountDebitIdentifierGeneric(
           description,
           amount,
@@ -634,7 +651,7 @@ async function accountCreditIdentifier(
   typeInfo: string = "",
   currency: string = "",
   partieCnpjCpf: string = "",
-  partiePersonType?: string | null
+  partiePersonType?: TransactionPersonType | null
 ): Promise<
   AccountCreditIdentifierGeneric | AccountCreditIdentifierPJ | undefined
 > {
@@ -644,13 +661,10 @@ async function accountCreditIdentifier(
       partieCnpjCpf
     );
 
-    console.log(
-      `[account-categorization-routing] ${lookupDecision.decision}`,
-      {
-        creditDebitType,
-        partiePersonType: partiePersonType ?? null,
-        documentLength: lookupDecision.cleanCnpj.length,
-      }
+    logBrasilApiLookupRouting(
+      creditDebitType,
+      partiePersonType,
+      lookupDecision.decision
     );
 
     if (lookupDecision.shouldUseBrasilApi) {
@@ -681,7 +695,6 @@ async function accountCreditIdentifier(
           "accountCreditIdentifier.cnpj_lookup"
         );
         // Fallback to generic identifier when lookup fails unexpectedly.
-        console.log("🔄 Fallback to accountCreditIdentifierGeneric...");
         return await accountCreditIdentifierGeneric(
           description,
           amount,
@@ -927,7 +940,7 @@ export async function accountIdentifier(
   typeInfo: string = "",
   currency: string = "",
   partieCnpjCpf: string = "",
-  partiePersonType?: string | null
+  partiePersonType?: TransactionPersonType | null
 ): Promise<{
   result:
     | AccountDebitIdentifierGeneric
@@ -1080,7 +1093,7 @@ export async function accountTransactionCategorization(
   typeInfo: string = "",
   currency: string = "",
   partieCnpjCpf: string = "",
-  partiePersonType?: string | null
+  partiePersonType?: TransactionPersonType | null
 ): Promise<CategorizationOutcome> {
   try {
     console.log(
