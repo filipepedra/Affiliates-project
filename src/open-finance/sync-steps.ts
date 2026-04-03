@@ -1578,7 +1578,8 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
 
       const billsResp = await creditCardsApi.getBills(
         card.consentId,
-        card.creditCardAccountId
+        card.creditCardAccountId,
+        { retryTransientFailures: true }
       );
 
       for (const bill of billsResp) {

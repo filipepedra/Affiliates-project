@@ -2563,6 +2563,56 @@ describe("sync-steps credit card bills", () => {
     expect(result.failed).toBe(1);
     expect(result.newBillIdsByCard.get("card-1")).toEqual(["bill-1"]);
   });
+
+  it("keeps getBills exhaustion non-fatal and continues with next card", async () => {
+    creditCardsApi.getBills
+      .mockRejectedValueOnce(new Error("transient provider failure exhausted"))
+      .mockResolvedValueOnce([
+        {
+          billId: "bill-2",
+          dueDate: "2024-01-11",
+          billTotalAmount: { amount: "200.00", currency: "BRL" },
+          billMinimumAmount: { amount: "40.00", currency: "BRL" },
+          isInstalment: false,
+        },
+      ]);
+    prisma.creditCardBill.upsert.mockResolvedValueOnce({ billId: "bill-2" });
+
+    const result = await syncCreditCardBills([
+      {
+        creditCardAccountId: "card-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+        billIds: [],
+      },
+      {
+        creditCardAccountId: "card-2",
+        consentId: "consent-2",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+        billIds: [],
+      },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(result.synced).toBe(1);
+    expect(result.newBillIdsByCard.get("card-2")).toEqual(["bill-2"]);
+    expect(creditCardsApi.getBills).toHaveBeenNthCalledWith(
+      1,
+      "consent-1",
+      "card-1",
+      { retryTransientFailures: true }
+    );
+    expect(creditCardsApi.getBills).toHaveBeenNthCalledWith(
+      2,
+      "consent-2",
+      "card-2",
+      { retryTransientFailures: true }
+    );
+  });
 });
 
 describe("sync-steps credit card bill reconciliation", () => {

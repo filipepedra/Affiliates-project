@@ -215,6 +215,12 @@ Cursor updates:
   1. Workset comes from `Resource.type=CREDIT_CARD_ACCOUNT` and `status=AVAILABLE`.
   2. Each card is hydrated through `/credit-cards-accounts/{id}` only when refresh is required by the same 7-day global details policy used for accounts.
   3. Payment methods are upserted/deleted from the per-ID response.
+- Bills sync (`/credit-cards-accounts/{id}/bills`) uses bounded transient retry only in the sync path (`syncCreditCardBills`):
+  1. Opt-in retry is enabled per call in stage 7 (not globally in `creditCardsApi` consumers).
+  2. Retryable failures: HTTP `429`, HTTP `5xx`, and timeout/network transport errors.
+  3. Non-retryable failures: other `4xx`/validation-like failures.
+  4. Retry profile: up to 3 total attempts (initial + 2 retries) with exponential backoff + jitter (base 300 ms, cap 1,500 ms per inter-attempt delay).
+  5. Exhausted retries remain non-fatal at pipeline level: the card increments stage failure and sync continues with the next card.
 - Bill ID reconciliation also starts here when new bills are created. See `Bill ID reconciliation (cross-stage)`.
 
 ### Stage 9: card-transactions (incremental vs full)
