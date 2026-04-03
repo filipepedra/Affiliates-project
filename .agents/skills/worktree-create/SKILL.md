@@ -36,6 +36,8 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
   - 2 args: `<NAME> <VALUE>`
     - if `<VALUE>` matches `^#?[0-9]+$`, treat as `<ISSUE>` and use default `BASE_BRANCH=main`
     - otherwise treat as `<BASE_BRANCH>` and trigger the missing-issue question flow
+- Issue-only invocation support: when activated with only `<ISSUE>` (for example `$worktree-create #561`), infer `<NAME>` from the issue title using a lowercase hyphenated slug.
+- For inferred names, do not append `ISSUE_NUMBER` to `<NAME>` (use `teste`, not `teste-561`).
 - Backward compatibility applies only to the 2-arg legacy shape (`<NAME> <ISSUE>`), which maps to `<NAME> main <ISSUE>`.
 - Do not auto-interpret 3 args as legacy order. For 3 args, enforce `<NAME> <BASE_BRANCH> <ISSUE>` to avoid ambiguity.
 - Keep a shell-level numeric guard before resolving the issue URL:
@@ -155,12 +157,20 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
   cmux --json browser open "<ISSUE_URL>" --workspace <workspace-ref>
 ```
 
-- Capture the returned browser surface ref (for example `surface:27`) and verify navigation:
+- Capture the returned browser surface ref (for example `surface:27`) and also capture `source_pane_ref` from the same JSON response as `<browser-source-pane-ref>`.
+- Verify navigation:
 
 ```bash
   cmux browser <browser-surface-ref> wait --load-state complete
 ```
 
+- After browser open succeeds, resize using the source pane so the right issue pane is narrower by default:
+
+```bash
+  cmux resize-pane --workspace <workspace-ref> --pane <browser-source-pane-ref> -R --amount 120
+```
+
+- The resize is required for this skill default layout. If resize fails, report the failure clearly and include `<workspace-ref>`, `<browser-source-pane-ref>`, and `<ISSUE_URL>`.
 - If browser open/navigation fails, report the failure clearly and include both `<workspace-ref>` and `<ISSUE_URL>`.
 
 ## Output Rules
