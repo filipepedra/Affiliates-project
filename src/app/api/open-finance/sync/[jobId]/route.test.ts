@@ -167,6 +167,7 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
       progressPct: 30,
       meta: {
         resourcesRefreshFailedCount: 2,
+        resourcesReauthorizationRequiredCount: 1,
         resourcesRefreshFailedConsentIdsSample: ["consent-a", "consent-b"],
       },
       error: null,
@@ -186,27 +187,25 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
 
     expect(response.status).toBe(200);
     expect(data.meta.resourcesRefreshFailedCount).toBe(2);
+    expect(data.meta.resourcesReauthorizationRequiredCount).toBe(1);
     expect(data.meta.resourcesRefreshFailedConsentIdsSample).toBeUndefined();
   });
 
-  it("exposes safe syncFailureReason while hiding degraded consent sample IDs", async () => {
+  it("returns a safe reconnect error for browser clients", async () => {
     prisma.syncJob.findUnique.mockResolvedValue({
       id: "job-6",
       userId: "user-1",
       status: "ERROR",
-      step: "categorization-enqueued",
-      progressPct: 100,
+      step: "resources",
+      progressPct: 30,
       meta: {
-        syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
-        degradedAuthorisedZeroResourcesDetectedAt: "2026-01-20T10:00:00.000Z",
-        degradedAuthorisedZeroResourcesConsentIdsSample: ["consent-a"],
+        resourcesReauthorizationRequiredCount: 1,
       },
-      error:
-        "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.",
+      error: "Resource refresh failed for consent(s): consent-123",
       message:
-        "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.",
-      startedAt: new Date("2026-01-20T09:50:00.000Z"),
-      finishedAt: new Date("2026-01-20T10:00:00.000Z"),
+        "Step resources failed: Resource refresh failed for consent(s): consent-123",
+      startedAt: new Date("2026-01-15T14:20:00.000Z"),
+      finishedAt: new Date("2026-01-15T14:25:00.000Z"),
     });
     prisma.user.findUnique.mockResolvedValue({
       id: "user-1",
@@ -219,14 +218,43 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     const data = await response.json();
 
     expect(response.status).toBe(200);
-    expect(data.meta.syncFailureReason).toBe(
-      "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES"
+    expect(data.message).toBe(
+      "Sua conexão expirou. Reconecte a instituição para continuar a sincronização."
     );
-    expect(data.meta.degradedAuthorisedZeroResourcesDetectedAt).toBe(
-      "2026-01-20T10:00:00.000Z"
+    expect(data.error).toBe(
+      "Sua conexão expirou. Reconecte a instituição para continuar a sincronização."
     );
-    expect(
-      data.meta.degradedAuthorisedZeroResourcesConsentIdsSample
-    ).toBeUndefined();
+  });
+
+  it("returns a generic safe error for non-reauthorization failures", async () => {
+    prisma.syncJob.findUnique.mockResolvedValue({
+      id: "job-7",
+      userId: "user-1",
+      status: "ERROR",
+      step: "unified",
+      progressPct: 60,
+      meta: {
+        stepStatus: {
+          unified: "failed",
+        },
+      },
+      error: "provider payload leaked",
+      message: "Step unified failed: provider payload leaked",
+      startedAt: new Date("2026-01-15T14:20:00.000Z"),
+      finishedAt: new Date("2026-01-15T14:25:00.000Z"),
+    });
+    prisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      clerkId: "clerk-1",
+    });
+
+    const response = await GET(new Request("http://localhost"), {
+      params: { jobId: "job-7" },
+    });
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.message).toBe("Não foi possível concluir a sincronização.");
+    expect(data.error).toBe("Não foi possível concluir a sincronização.");
   });
 });

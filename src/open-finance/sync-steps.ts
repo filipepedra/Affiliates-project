@@ -43,6 +43,7 @@ import {
   syncPaymentMethodsForCard,
 } from "@/open-finance/resource-sync-helpers";
 import { upsertUserAccountAccessByRecency } from "@/lib/user-account-access";
+import axios from "axios";
 
 export type SyncedAccount = {
   accountId: string;
@@ -173,6 +174,7 @@ export type ResourcesInventorySummary = {
   resourcesUnavailable: number;
   hadRefreshFailures: boolean;
   refreshFailedConsentIds: string[];
+  reauthorizationRequiredConsentIds: string[];
 };
 
 type SyncAccountDetailsResult = {
@@ -180,6 +182,7 @@ type SyncAccountDetailsResult = {
   failed: number;
   skippedFresh: number;
   accounts: SyncedAccount[];
+  rejectedConsentIds: string[];
 };
 
 type SyncCreditCardDetailsResult = {
@@ -187,6 +190,7 @@ type SyncCreditCardDetailsResult = {
   failed: number;
   skippedFresh: number;
   creditCards: SyncedCreditCard[];
+  rejectedConsentIds: string[];
 };
 
 const VALID_RESOURCE_TYPES = new Set<string>(Object.values(ResourceType));
@@ -258,6 +262,164 @@ function getAvailableResourcesByType(
   );
 }
 
+const REFRESH_TOKEN_REAUTHORIZATION_CODE = "FALHA_FLUXO_REFRESH_TOKEN";
+
+type RefreshFailureErrorSource =
+  | "provider_code"
+  | "provider_errors"
+  | "http_status"
+  | "error_message"
+  | "unknown";
+
+type RefreshFailureClassification = {
+  kind: "refresh_failed" | "reauthorization_required";
+  providerCode: string | null;
+  errorSource: RefreshFailureErrorSource;
+};
+
+function parseProviderCodeFromError(error: unknown): {
+  providerCode: string | null;
+  errorSource: RefreshFailureErrorSource;
+} {
+  const responseData = axios.isAxiosError(error) ? error.response?.data : null;
+
+  if (responseData && typeof responseData === "object") {
+    const directCode = (responseData as { code?: unknown }).code;
+    if (typeof directCode === "string" && directCode.length > 0) {
+      return { providerCode: directCode, errorSource: "provider_code" };
+    }
+
+    const nestedErrors = (responseData as { errors?: unknown }).errors;
+    if (Array.isArray(nestedErrors)) {
+      let firstNestedCode: string | null = null;
+      for (const nestedError of nestedErrors) {
+        if (!nestedError || typeof nestedError !== "object") continue;
+        const nestedCode = (nestedError as { code?: unknown }).code;
+        if (typeof nestedCode === "string" && nestedCode.length > 0) {
+          if (nestedCode === REFRESH_TOKEN_REAUTHORIZATION_CODE) {
+            return { providerCode: nestedCode, errorSource: "provider_errors" };
+          }
+          if (!firstNestedCode) {
+            firstNestedCode = nestedCode;
+          }
+        }
+      }
+      if (firstNestedCode) {
+        return {
+          providerCode: firstNestedCode,
+          errorSource: "provider_errors",
+        };
+      }
+    }
+  }
+
+  if (axios.isAxiosError(error) && typeof error.response?.status === "number") {
+    return {
+      providerCode: null,
+      errorSource: "http_status",
+    };
+  }
+
+  if (error instanceof Error && error.message.length > 0) {
+    return { providerCode: null, errorSource: "error_message" };
+  }
+
+  return { providerCode: null, errorSource: "unknown" };
+}
+
+function classifyResourcesRefreshFailure(
+  error: unknown
+): RefreshFailureClassification {
+  const { providerCode, errorSource } = parseProviderCodeFromError(error);
+  if (isLikelyReauthorizationRequiredError(error)) {
+    return {
+      kind: "reauthorization_required",
+      providerCode,
+      errorSource,
+    };
+  }
+
+  return {
+    kind: "refresh_failed",
+    providerCode,
+    errorSource,
+  };
+}
+
+function isLikelyReauthorizationRequiredError(error: unknown) {
+  const { providerCode } = parseProviderCodeFromError(error);
+  if (providerCode === REFRESH_TOKEN_REAUTHORIZATION_CODE) {
+    return true;
+  }
+
+  if (axios.isAxiosError(error) && error.response?.status === 401) {
+    return true;
+  }
+
+  const errMsg =
+    error instanceof Error
+      ? error.message.toLowerCase()
+      : String(error).toLowerCase();
+
+  const hasAuthTokenSignal =
+    errMsg.includes("unauthorized") ||
+    errMsg.includes("unauthorised") ||
+    errMsg.includes("invalid token") ||
+    errMsg.includes("invalid_token") ||
+    errMsg.includes("invalid grant") ||
+    errMsg.includes("invalid_grant") ||
+    errMsg.includes("token expired") ||
+    errMsg.includes("expired token") ||
+    (errMsg.includes("token") && errMsg.includes("expired"));
+
+  return errMsg.includes("401") || hasAuthTokenSignal;
+}
+
+function shouldForceRejectConsentFromError(error: unknown) {
+  return isLikelyReauthorizationRequiredError(error);
+}
+
+async function rejectConsentAndInvalidateResources(
+  consentId: string,
+  stage: string
+) {
+  try {
+    const invalidatedCount = await prisma.$transaction(async tx => {
+      await tx.consent.update({
+        where: { consentId },
+        data: {
+          status: ConsentStatus.REJECTED,
+          statusUpdateDateTime: new Date(),
+        },
+      });
+
+      return markConsentResourcesUnavailable(consentId, tx);
+    });
+
+    console.info(
+      `Consent ${consentId} was set to REJECTED at ${stage}; invalidated ${invalidatedCount} resources`
+    );
+    if (invalidatedCount === 0) {
+      console.warn(
+        `Consent ${consentId} was rejected at ${stage} with no active resources to invalidate`
+      );
+    }
+
+    return { ok: true as const, invalidatedCount };
+  } catch (error) {
+    captureSyncStepError(
+      error,
+      "rejectConsentAndInvalidateResources.transaction",
+      { consentId, stage },
+      "warning"
+    );
+    console.warn(
+      `Failed to atomically reject consent ${consentId} and invalidate resources at ${stage}`
+    );
+    return { ok: false as const, invalidatedCount: 0 };
+  }
+}
+
 export function buildResourceWorksetKey(consentId: string, resourceId: string) {
   return `${consentId}:${resourceId}`;
 }
@@ -276,7 +438,8 @@ export function buildAvailableResourceKeySet(
 }
 
 export async function syncResourcesInventoryForConsents(
-  consentIds: string[]
+  consentIds: string[],
+  options: { jobId?: string } = {}
 ): Promise<ResourcesInventorySummary> {
   const CONSENT_BATCH_SIZE = 3;
   const uniqueConsentIds = Array.from(new Set(consentIds));
@@ -286,6 +449,7 @@ export async function syncResourcesInventoryForConsents(
   let resourcesAvailableCards = 0;
   let resourcesUnavailable = 0;
   const refreshFailedConsentIds: string[] = [];
+  const reauthorizationRequiredConsentIds: string[] = [];
 
   for (let i = 0; i < uniqueConsentIds.length; i += CONSENT_BATCH_SIZE) {
     const consentBatch = uniqueConsentIds.slice(i, i + CONSENT_BATCH_SIZE);
@@ -373,8 +537,45 @@ export async function syncResourcesInventoryForConsents(
             resourcesUnavailable:
               unavailableFromSnapshot + (updateManyResult?.count ?? 0),
             refreshFailed: false,
+            reauthorizationRequired: false,
           };
         } catch (error) {
+          const classification = classifyResourcesRefreshFailure(error);
+          if (shouldForceRejectConsentFromError(error)) {
+            const rejectResult = await rejectConsentAndInvalidateResources(
+              consentId,
+              "resources refresh"
+            );
+            captureSyncStepError(
+              error,
+              classification.kind === "reauthorization_required"
+                ? "syncResourcesInventoryForConsents.reauthorizationRequired"
+                : "syncResourcesInventoryForConsents.terminalAuthFailure",
+              {
+                consentId,
+                jobId: options.jobId,
+                providerCode: classification.providerCode,
+                errorSource: classification.errorSource,
+                invalidationSucceeded: rejectResult.ok,
+              },
+              "warning"
+            );
+
+            if (rejectResult.ok) {
+              return {
+                consentId,
+                resources: [],
+                resourcesSynced: 0,
+                resourcesAvailableAccounts: 0,
+                resourcesAvailableCards: 0,
+                resourcesUnavailable: rejectResult.invalidatedCount,
+                refreshFailed: true,
+                reauthorizationRequired:
+                  classification.kind === "reauthorization_required",
+              };
+            }
+          }
+
           captureSyncStepError(
             error,
             "syncResourcesInventoryForConsents.getAvailableResources",
@@ -414,6 +615,7 @@ export async function syncResourcesInventoryForConsents(
               resource => resource.status === ResourceStatus.UNAVAILABLE
             ).length,
             refreshFailed: true,
+            reauthorizationRequired: false,
           };
         }
       })
@@ -428,6 +630,9 @@ export async function syncResourcesInventoryForConsents(
       if (result.refreshFailed) {
         refreshFailedConsentIds.push(result.consentId);
       }
+      if (result.reauthorizationRequired) {
+        reauthorizationRequiredConsentIds.push(result.consentId);
+      }
     }
   }
 
@@ -439,52 +644,31 @@ export async function syncResourcesInventoryForConsents(
     resourcesUnavailable,
     hadRefreshFailures: refreshFailedConsentIds.length > 0,
     refreshFailedConsentIds,
+    reauthorizationRequiredConsentIds,
   };
 }
 
 async function handlePotentiallyUnhealthyConsent(
   consent: { consentId: string },
   error: unknown,
-  stage: string
+  stage: string,
+  rejectedConsentIds?: Set<string>
 ) {
-  const errMsg = error instanceof Error ? error.message : String(error);
-  if (errMsg.includes("401") || errMsg.includes("expired")) {
-    try {
-      const invalidatedCount = await prisma.$transaction(async tx => {
-        await tx.consent.update({
-          where: { consentId: consent.consentId },
-          data: {
-            status: ConsentStatus.REJECTED,
-            statusUpdateDateTime: new Date(),
-          },
-        });
+  if (!shouldForceRejectConsentFromError(error)) {
+    return;
+  }
 
-        return markConsentResourcesUnavailable(consent.consentId, tx);
-      });
+  if (rejectedConsentIds?.has(consent.consentId)) {
+    return;
+  }
 
-      console.info(
-        `Consent ${consent.consentId} was set to REJECTED due to unhealthy signal at ${stage}`
-      );
-      if (invalidatedCount === 0) {
-        console.warn(
-          `Consent ${consent.consentId} was rejected at ${stage} with no active resources to invalidate`
-        );
-      } else {
-        console.info(
-          `Consent ${consent.consentId} was rejected at ${stage}; invalidated ${invalidatedCount} resources`
-        );
-      }
-    } catch (invalidateError) {
-      captureSyncStepError(
-        invalidateError,
-        "handlePotentiallyUnhealthyConsent.invalidateConsentResources",
-        { consentId: consent.consentId, stage },
-        "warning"
-      );
-      console.warn(
-        `Failed to atomically reject consent ${consent.consentId} and invalidate resources at ${stage}`
-      );
-    }
+  rejectedConsentIds?.add(consent.consentId);
+  const rejectResult = await rejectConsentAndInvalidateResources(
+    consent.consentId,
+    stage
+  );
+  if (!rejectResult.ok) {
+    rejectedConsentIds?.delete(consent.consentId);
   }
 }
 
@@ -657,6 +841,7 @@ export async function syncAccountDetailsForUser(
   const allAccounts: SyncedAccount[] = [];
   const now = new Date();
   const nowUtcDay = startOfUtcDay(now);
+  const rejectedConsentIds = new Set<string>();
   const existingAccounts = await prisma.account.findMany({
     where: {
       // Avoid scanning the entire global accounts table on every user sync.
@@ -703,9 +888,16 @@ export async function syncAccountDetailsForUser(
     );
 
     for (let i = 0; i < accountResources.length; i += DETAIL_FETCH_BATCH_SIZE) {
+      if (rejectedConsentIds.has(consent.consentId)) {
+        break;
+      }
       const batch = accountResources.slice(i, i + DETAIL_FETCH_BATCH_SIZE);
       const results = await Promise.all(
         batch.map(async resource => {
+          if (rejectedConsentIds.has(consent.consentId)) {
+            return { ok: false as const, skippedDueToRejected: true as const };
+          }
+
           const existingAccount = existingAccountById.get(resource.resourceId);
           const shouldRefreshDetails = shouldRefreshResourceDetails(
             existingAccount,
@@ -717,13 +909,31 @@ export async function syncAccountDetailsForUser(
 
           try {
             if (shouldRefreshDetails) {
+              if (rejectedConsentIds.has(consent.consentId)) {
+                return {
+                  ok: false as const,
+                  skippedDueToRejected: true as const,
+                };
+              }
               const accountDetails = await accountsApi.getAccountById(
                 consent.consentId,
                 resource.resourceId
               );
+              if (rejectedConsentIds.has(consent.consentId)) {
+                return {
+                  ok: false as const,
+                  skippedDueToRejected: true as const,
+                };
+              }
               assertCompleteAccountDetails(accountDetails, resource.resourceId);
               const accountData = buildAccountDetailsSyncData(accountDetails);
 
+              if (rejectedConsentIds.has(consent.consentId)) {
+                return {
+                  ok: false as const,
+                  skippedDueToRejected: true as const,
+                };
+              }
               accountRecord = await prisma.account.upsert({
                 where: { accountId: resource.resourceId },
                 create: {
@@ -747,6 +957,12 @@ export async function syncAccountDetailsForUser(
               });
             }
 
+            if (rejectedConsentIds.has(consent.consentId)) {
+              return {
+                ok: false as const,
+                skippedDueToRejected: true as const,
+              };
+            }
             const access = await upsertUserAccountAccessByRecency({
               userId,
               accountId: resource.resourceId,
@@ -779,7 +995,8 @@ export async function syncAccountDetailsForUser(
             await handlePotentiallyUnhealthyConsent(
               consent,
               error,
-              "account fetch"
+              "account fetch",
+              rejectedConsentIds
             );
             console.debug(
               `Error syncing account ${resource.resourceId}:`,
@@ -792,6 +1009,9 @@ export async function syncAccountDetailsForUser(
 
       for (const result of results) {
         if (!result.ok) {
+          if (result.skippedDueToRejected) {
+            continue;
+          }
           totalFailed++;
           continue;
         }
@@ -829,6 +1049,7 @@ export async function syncAccountDetailsForUser(
     failed: totalFailed,
     skippedFresh: totalSkippedFresh,
     accounts: allAccounts,
+    rejectedConsentIds: Array.from(rejectedConsentIds),
   };
 }
 
@@ -1108,6 +1329,7 @@ export async function syncCreditCardDetailsForUser(
   const creditCards: SyncedCreditCard[] = [];
   const now = new Date();
   const nowUtcDay = startOfUtcDay(now);
+  const rejectedConsentIds = new Set<string>();
   const existingCreditCards = await prisma.creditCard.findMany({
     where: { userId },
     select: {
@@ -1145,9 +1367,16 @@ export async function syncCreditCardDetailsForUser(
     );
 
     for (let i = 0; i < cardResources.length; i += DETAIL_FETCH_BATCH_SIZE) {
+      if (rejectedConsentIds.has(consent.consentId)) {
+        break;
+      }
       const batch = cardResources.slice(i, i + DETAIL_FETCH_BATCH_SIZE);
       const results = await Promise.all(
         batch.map(async resource => {
+          if (rejectedConsentIds.has(consent.consentId)) {
+            return { ok: false as const, skippedDueToRejected: true as const };
+          }
+
           const existingCreditCard = existingCreditCardById.get(
             resource.resourceId
           );
@@ -1167,13 +1396,31 @@ export async function syncCreditCardDetailsForUser(
           }
 
           try {
+            if (rejectedConsentIds.has(consent.consentId)) {
+              return {
+                ok: false as const,
+                skippedDueToRejected: true as const,
+              };
+            }
             const cardDetails = await creditCardsApi.getCreditCardById(
               consent.consentId,
               resource.resourceId
             );
+            if (rejectedConsentIds.has(consent.consentId)) {
+              return {
+                ok: false as const,
+                skippedDueToRejected: true as const,
+              };
+            }
             assertCompleteCreditCardDetails(cardDetails, resource.resourceId);
             const cardData = buildCreditCardDetailsSyncData(cardDetails);
 
+            if (rejectedConsentIds.has(consent.consentId)) {
+              return {
+                ok: false as const,
+                skippedDueToRejected: true as const,
+              };
+            }
             const card = await prisma.creditCard.upsert({
               where: {
                 userId_creditCardAccountId: {
@@ -1199,6 +1446,12 @@ export async function syncCreditCardDetailsForUser(
               },
             });
 
+            if (rejectedConsentIds.has(consent.consentId)) {
+              return {
+                ok: false as const,
+                skippedDueToRejected: true as const,
+              };
+            }
             const paymentMethods = cardDetails.paymentMethod ?? [];
             await syncPaymentMethodsForCard(
               card.creditCardAccountId,
@@ -1223,7 +1476,8 @@ export async function syncCreditCardDetailsForUser(
             await handlePotentiallyUnhealthyConsent(
               consent,
               error,
-              "credit card fetch"
+              "credit card fetch",
+              rejectedConsentIds
             );
             console.debug(
               `Error syncing credit card ${resource.resourceId}:`,
@@ -1236,6 +1490,9 @@ export async function syncCreditCardDetailsForUser(
 
       for (const result of results) {
         if (!result.ok) {
+          if (result.skippedDueToRejected) {
+            continue;
+          }
           totalFailed++;
           continue;
         }
@@ -1269,6 +1526,7 @@ export async function syncCreditCardDetailsForUser(
     failed: totalFailed,
     skippedFresh: totalSkippedFresh,
     creditCards,
+    rejectedConsentIds: Array.from(rejectedConsentIds),
   };
 }
 

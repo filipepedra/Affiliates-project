@@ -296,7 +296,8 @@ export async function syncUserPipeline({
 
   await withStep(jobId, "resources", async () => {
     const resourcesSummary = await syncResourcesInventoryForConsents(
-      approvedConsents.map(consent => consent.consentId)
+      approvedConsents.map(consent => consent.consentId),
+      { jobId }
     );
     resourceInventoryByConsent = resourcesSummary.byConsent;
     availableAccountResourceKeys = buildAvailableResourceKeySet(
@@ -317,6 +318,8 @@ export async function syncUserPipeline({
         resourcesUnavailable: resourcesSummary.resourcesUnavailable,
         resourcesRefreshFailedCount:
           resourcesSummary.refreshFailedConsentIds.length,
+        resourcesReauthorizationRequiredCount:
+          resourcesSummary.reauthorizationRequiredConsentIds.length,
         resourcesRefreshFailedConsentIdsSample:
           resourcesSummary.refreshFailedConsentIds.slice(0, 5),
       },
@@ -325,6 +328,11 @@ export async function syncUserPipeline({
     resourcesAvailableCards = resourcesSummary.resourcesAvailableCards;
 
     if (resourcesSummary.hadRefreshFailures) {
+      if (resourcesSummary.reauthorizationRequiredConsentIds.length > 0) {
+        throw new Error(
+          `Resource refresh failed for ${resourcesSummary.refreshFailedConsentIds.length} consent(s); ${resourcesSummary.reauthorizationRequiredConsentIds.length} consent(s) now require reconnection`
+        );
+      }
       throw new Error(
         `Resource refresh failed for ${resourcesSummary.refreshFailedConsentIds.length} consent(s): ${resourcesSummary.refreshFailedConsentIds.join(", ")}`
       );
@@ -361,6 +369,25 @@ export async function syncUserPipeline({
       userId,
       resourceInventoryByConsent
     );
+
+    if (accountsResult.rejectedConsentIds.length > 0) {
+      const rejectedConsentIds = new Set(accountsResult.rejectedConsentIds);
+      approvedConsents = approvedConsents.filter(
+        consent => !rejectedConsentIds.has(consent.consentId)
+      );
+      rejectedConsentIds.forEach(consentId => {
+        resourceInventoryByConsent.delete(consentId);
+      });
+      availableAccountResourceKeys = buildAvailableResourceKeySet(
+        resourceInventoryByConsent,
+        ResourceType.ACCOUNT
+      );
+      availableCardResourceKeys = buildAvailableResourceKeySet(
+        resourceInventoryByConsent,
+        ResourceType.CREDIT_CARD_ACCOUNT
+      );
+    }
+
     accounts = accountsResult.accounts;
 
     const merged = new Map<string, SyncedAccount>();
