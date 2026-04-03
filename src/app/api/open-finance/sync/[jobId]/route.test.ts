@@ -279,7 +279,9 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
       })
     );
     expect(data.meta.degradedAuthorisedZeroResourcesDetected).toBeUndefined();
-    expect(data.meta.degradedAuthorisedZeroResourcesConsentIdsSample).toBeUndefined();
+    expect(
+      data.meta.degradedAuthorisedZeroResourcesConsentIdsSample
+    ).toBeUndefined();
   });
 
   it("returns a generic safe error for non-reauthorization failures", async () => {

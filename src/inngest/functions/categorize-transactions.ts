@@ -325,13 +325,19 @@ export async function finalizeSyncJobIfCategorizationCompleted({
         currentMeta.degradedAuthorisedZeroResourcesDetected === true ||
         currentMeta.syncFailureReason ===
           SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES;
-      if (syncJob.status === "SUCCESS" && !isAuthorisedConsentZeroResourcesFailure) {
+      if (
+        syncJob.status === "SUCCESS" &&
+        !isAuthorisedConsentZeroResourcesFailure
+      ) {
         return true;
       }
       if (
         syncJob.status !== "RUNNING" &&
         syncJob.status !== "PENDING" &&
-        !(isAuthorisedConsentZeroResourcesFailure && syncJob.status === "SUCCESS")
+        !(
+          isAuthorisedConsentZeroResourcesFailure &&
+          syncJob.status === "SUCCESS"
+        )
       ) {
         return false;
       }

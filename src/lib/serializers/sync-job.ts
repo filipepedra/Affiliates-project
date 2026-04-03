@@ -110,7 +110,7 @@ export function sanitizeSyncJobClientState({
         ? REAUTHORIZATION_REQUIRED_ERROR_MESSAGE
         : hasAuthorisedConsentWithZeroResourcesReason(meta)
           ? AUTHORISED_CONSENT_WITH_ZERO_RESOURCES_ERROR_MESSAGE
-        : GENERIC_SYNC_ERROR_MESSAGE;
+          : GENERIC_SYNC_ERROR_MESSAGE;
 
     return {
       message: error,
