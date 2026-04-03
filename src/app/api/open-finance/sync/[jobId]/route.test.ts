@@ -202,7 +202,8 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
         resourcesReauthorizationRequiredCount: 1,
       },
       error: "Resource refresh failed for consent(s): consent-123",
-      message: "Step resources failed: Resource refresh failed for consent(s): consent-123",
+      message:
+        "Step resources failed: Resource refresh failed for consent(s): consent-123",
       startedAt: new Date("2026-01-15T14:20:00.000Z"),
       finishedAt: new Date("2026-01-15T14:25:00.000Z"),
     });

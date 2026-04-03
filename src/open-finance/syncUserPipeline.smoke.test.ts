@@ -29,32 +29,26 @@ jest.mock("@sentry/nextjs", () => ({
 const Sentry = jest.requireMock("@sentry/nextjs");
 
 jest.mock("@/open-finance/sync-steps", () => ({
-  syncConsentsForUser: jest
-    .fn()
-    .mockResolvedValue({
-      consents: [{ consentId: "consent-1", status: "AUTHORISED" }],
-      synced: 1,
-    }),
-  syncAccountDetailsForUser: jest
-    .fn()
-    .mockResolvedValue({
-      accounts: [],
-      synced: 0,
-      skippedFresh: 0,
-      rejectedConsentIds: [],
-    }),
+  syncConsentsForUser: jest.fn().mockResolvedValue({
+    consents: [{ consentId: "consent-1", status: "AUTHORISED" }],
+    synced: 1,
+  }),
+  syncAccountDetailsForUser: jest.fn().mockResolvedValue({
+    accounts: [],
+    synced: 0,
+    skippedFresh: 0,
+    rejectedConsentIds: [],
+  }),
   syncAccountBalances: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
   syncAccountTransactions: jest
     .fn()
     .mockResolvedValue({ synced: 0, modes: {}, observedMode: null }),
-  syncCreditCardDetailsForUser: jest
-    .fn()
-    .mockResolvedValue({
-      creditCards: [],
-      synced: 0,
-      skippedFresh: 0,
-      rejectedConsentIds: [],
-    }),
+  syncCreditCardDetailsForUser: jest.fn().mockResolvedValue({
+    creditCards: [],
+    synced: 0,
+    skippedFresh: 0,
+    rejectedConsentIds: [],
+  }),
   syncCreditCardBills: jest
     .fn()
     .mockResolvedValue({ synced: 0, newBillIdsByCard: new Map() }),

@@ -1,8 +1,5 @@
 import { SyncJobStatus } from "@prisma/client";
-import {
-  sanitizeSyncJobClientState,
-  sanitizeSyncJobMeta,
-} from "./sync-job";
+import { sanitizeSyncJobClientState, sanitizeSyncJobMeta } from "./sync-job";
 
 describe("sync-job serializer", () => {
   it("keeps only allowlisted sync meta fields", () => {

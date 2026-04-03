@@ -277,9 +277,10 @@ type RefreshFailureClassification = {
   errorSource: RefreshFailureErrorSource;
 };
 
-function parseProviderCodeFromError(
-  error: unknown
-): { providerCode: string | null; errorSource: RefreshFailureErrorSource } {
+function parseProviderCodeFromError(error: unknown): {
+  providerCode: string | null;
+  errorSource: RefreshFailureErrorSource;
+} {
   const responseData = axios.isAxiosError(error) ? error.response?.data : null;
 
   if (responseData && typeof responseData === "object") {

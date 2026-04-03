@@ -34,8 +34,7 @@ const SAFE_META_FIELDS = new Set([
   "categorizationRemainingAfterRetries",
 ]);
 
-const GENERIC_SYNC_ERROR_MESSAGE =
-  "Não foi possível concluir a sincronização.";
+const GENERIC_SYNC_ERROR_MESSAGE = "Não foi possível concluir a sincronização.";
 const REAUTHORIZATION_REQUIRED_ERROR_MESSAGE =
   "Sua conexão expirou. Reconecte a instituição para continuar a sincronização.";
 const CANCELED_SYNC_ERROR_MESSAGE = "A sincronização foi cancelada.";

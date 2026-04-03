@@ -668,7 +668,9 @@ describe("sync-steps consent updates", () => {
         status: "AVAILABLE",
       },
     ]);
-    accountsApi.getAccountById.mockRejectedValueOnce("unauthorized token expired");
+    accountsApi.getAccountById.mockRejectedValueOnce(
+      "unauthorized token expired"
+    );
 
     const result = await syncAccountDetailsForUser(
       [
@@ -703,7 +705,9 @@ describe("sync-steps consent updates", () => {
         status: "AVAILABLE",
       },
     ]);
-    accountsApi.getAccountById.mockRejectedValueOnce("request expired after timeout");
+    accountsApi.getAccountById.mockRejectedValueOnce(
+      "request expired after timeout"
+    );
 
     const result = await syncAccountDetailsForUser(
       [
@@ -823,7 +827,9 @@ describe("sync-steps consent updates", () => {
 
     expect(result.hadRefreshFailures).toBe(true);
     expect(result.refreshFailedConsentIds).toEqual(["consent-broken"]);
-    expect(result.reauthorizationRequiredConsentIds).toEqual(["consent-broken"]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual([
+      "consent-broken",
+    ]);
     expect(result.byConsent.get("consent-ok")).toEqual([
       {
         consentId: "consent-ok",
@@ -902,7 +908,9 @@ describe("sync-steps consent updates", () => {
         data: { code: "FALHA_FLUXO_REFRESH_TOKEN" },
       },
     });
-    prisma.consent.update.mockRejectedValueOnce(new Error("transaction failed"));
+    prisma.consent.update.mockRejectedValueOnce(
+      new Error("transaction failed")
+    );
     prisma.resource.findMany.mockResolvedValueOnce([
       {
         consentId: "consent-reauth-fallback",
