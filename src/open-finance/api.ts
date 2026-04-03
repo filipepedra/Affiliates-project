@@ -528,6 +528,89 @@ export type CreditCardLimits = {
   };
 };
 
+type CreditCardBillsRetryOptions = {
+  retryTransientFailures?: boolean;
+};
+
+const GET_BILLS_MAX_ATTEMPTS = 3;
+const GET_BILLS_BASE_DELAY_MS = 300;
+const GET_BILLS_MAX_DELAY_MS = 1_500;
+
+type GetBillsErrorClassification = {
+  retryable: boolean;
+  status: number | null;
+  code: string | null;
+  reason: "http_429_or_5xx" | "network_or_timeout" | "non_retryable";
+};
+
+function isLikelyNetworkOrTimeoutError(error: unknown) {
+  const networkCodes = new Set([
+    "ECONNABORTED",
+    "ETIMEDOUT",
+    "ECONNRESET",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+    "ECONNREFUSED",
+    "ERR_NETWORK",
+  ]);
+
+  if (axios.isAxiosError(error)) {
+    if (typeof error.code === "string" && networkCodes.has(error.code)) {
+      return true;
+    }
+
+    const message = (error.message ?? "").toLowerCase();
+    if (
+      message.includes("timeout") ||
+      message.includes("network") ||
+      message.includes("socket")
+    ) {
+      return true;
+    }
+  }
+
+  if (error instanceof Error) {
+    const message = error.message.toLowerCase();
+    return message.includes("timeout") || message.includes("network");
+  }
+
+  return false;
+}
+
+function classifyGetBillsError(error: unknown): GetBillsErrorClassification {
+  const status =
+    axios.isAxiosError(error) && typeof error.response?.status === "number"
+      ? error.response.status
+      : null;
+  const code =
+    axios.isAxiosError(error) && typeof error.code === "string"
+      ? error.code
+      : null;
+
+  if (status === 429 || (status !== null && status >= 500 && status <= 599)) {
+    return { retryable: true, status, code, reason: "http_429_or_5xx" };
+  }
+
+  if (isLikelyNetworkOrTimeoutError(error)) {
+    return { retryable: true, status, code, reason: "network_or_timeout" };
+  }
+
+  return { retryable: false, status, code, reason: "non_retryable" };
+}
+
+function getRetryDelayMs(attempt: number) {
+  const exponentialDelay = GET_BILLS_BASE_DELAY_MS * 2 ** (attempt - 1);
+  const jitter = 0.5 + Math.random();
+  return Math.min(
+    GET_BILLS_MAX_DELAY_MS,
+    Math.floor(exponentialDelay * jitter)
+  );
+}
+
+function sleep(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 export const creditCardsApi = {
   getAllCreditCards: async (consentId: string) => {
     try {
@@ -570,24 +653,81 @@ export const creditCardsApi = {
       throw error;
     }
   },
-  getBills: async (consentId: string, creditCardAccountId: string) => {
-    try {
-      const token = await openFinanceTokenManager
-        .getInstance(consentId)
-        .getToken();
-      const { data } = await axios.get<{ data: CreditCardBill[] }>(
-        `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/bills`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+  getBills: async (
+    consentId: string,
+    creditCardAccountId: string,
+    options?: CreditCardBillsRetryOptions
+  ) => {
+    const shouldRetry = options?.retryTransientFailures === true;
+    const maxAttempts = shouldRetry ? GET_BILLS_MAX_ATTEMPTS : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const token = await openFinanceTokenManager
+          .getInstance(consentId)
+          .getToken();
+        const { data } = await axios.get<{ data: CreditCardBill[] }>(
+          `${getBaseURL()}/api/open-keys/credit-cards-accounts/v2/accounts/${creditCardAccountId}/bills`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+        return data.data;
+      } catch (error) {
+        const classification = classifyGetBillsError(error);
+        const exhaustedAttempts = attempt >= maxAttempts;
+        const canRetry =
+          shouldRetry && classification.retryable && !exhaustedAttempts;
+
+        if (canRetry) {
+          const retryDelayMs = getRetryDelayMs(attempt);
+          console.warn(`[Open Finance] creditCardsApi.getBills retry attempt`, {
+            consentId,
+            creditCardAccountId,
+            attempt,
+            maxAttempts,
+            status: classification.status,
+            code: classification.code,
+            retryDelayMs,
+          });
+          await sleep(retryDelayMs);
+          continue;
         }
-      );
-      return data.data;
-    } catch (error) {
-      logOpenFinanceError("creditCardsApi.getBills", error);
-      throw error;
+
+        const finalClassification =
+          classification.retryable && shouldRetry
+            ? "retry_exhausted"
+            : "terminal_non_retryable";
+
+        console.error(
+          `[Open Finance] creditCardsApi.getBills terminal failure`,
+          {
+            consentId,
+            creditCardAccountId,
+            attempt,
+            maxAttempts,
+            status: classification.status,
+            code: classification.code,
+            reason: classification.reason,
+            finalClassification,
+          }
+        );
+
+        logOpenFinanceError("creditCardsApi.getBills", error, {
+          consentId,
+          creditCardAccountId,
+          attempt,
+          maxAttempts,
+          finalClassification,
+          errorClassification: classification.reason,
+        });
+        throw error;
+      }
     }
+
+    throw new Error("Unexpected getBills retry flow termination");
   },
   getBillTransactions: async (
     consentId: string,

@@ -3,6 +3,7 @@ import {
   getConsentList,
   getAvailableResources,
   accountsApi,
+  creditCardsApi,
   OpenFinanceApiClient,
 } from "./api";
 import { tokenManager } from "./tokenManager";
@@ -234,6 +235,104 @@ describe("Open Finance API", () => {
           expect.any(Object)
         );
       });
+    });
+  });
+
+  describe("creditCardsApi.getBills retry", () => {
+    let warnSpy: jest.SpyInstance;
+    let errorSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      mockedAxios.get.mockReset();
+      mockedAxios.isAxiosError.mockImplementation(
+        (value: unknown): value is Error =>
+          Boolean((value as { isAxiosError?: boolean } | null)?.isAxiosError)
+      );
+      warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
+    });
+
+    it("retries transient failures and succeeds", async () => {
+      mockedAxios.get
+        .mockRejectedValueOnce({
+          isAxiosError: true,
+          response: { status: 500, data: { code: "ERRO_INTERNO" } },
+          message: "Internal server error",
+        })
+        .mockResolvedValueOnce({
+          data: {
+            data: [
+              {
+                billId: "bill-1",
+                dueDate: "2025-01-10",
+                billTotalAmount: { amount: "100.00", currency: "BRL" },
+                billMinimumAmount: { amount: "10.00", currency: "BRL" },
+                isInstalment: false,
+              },
+            ],
+          },
+        });
+
+      const resultPromise = creditCardsApi.getBills(mockConsentId, "card-1", {
+        retryTransientFailures: true,
+      });
+      const result = await resultPromise;
+
+      expect(result).toEqual([
+        {
+          billId: "bill-1",
+          dueDate: "2025-01-10",
+          billTotalAmount: { amount: "100.00", currency: "BRL" },
+          billMinimumAmount: { amount: "10.00", currency: "BRL" },
+          isInstalment: false,
+        },
+      ]);
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops after max attempts for retryable errors", async () => {
+      mockedAxios.get.mockRejectedValue({
+        isAxiosError: true,
+        response: { status: 500, data: { code: "ERRO_INTERNO" } },
+        message: "Internal server error",
+      });
+
+      const resultPromise = creditCardsApi.getBills(mockConsentId, "card-1", {
+        retryTransientFailures: true,
+      });
+
+      await expect(resultPromise).rejects.toMatchObject({
+        response: { status: 500 },
+      });
+      expect(mockedAxios.get).toHaveBeenCalledTimes(3);
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+      expect(errorSpy).toHaveBeenCalled();
+    });
+
+    it("does not retry non-retryable errors", async () => {
+      mockedAxios.get.mockRejectedValueOnce({
+        isAxiosError: true,
+        response: { status: 422, data: { code: "VALIDATION_ERROR" } },
+        message: "Validation error",
+      });
+
+      await expect(
+        creditCardsApi.getBills(mockConsentId, "card-1", {
+          retryTransientFailures: true,
+        })
+      ).rejects.toMatchObject({
+        response: { status: 422 },
+      });
+
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalled();
     });
   });
 
