@@ -2,6 +2,7 @@ import { callLLM } from "./llm-caller";
 import { formatCreditCategoriesForPrompt } from "./utils";
 import { parseJsonResponse } from "./llm-json";
 import * as Sentry from "@sentry/nextjs";
+import type { TransactionPersonType } from "@prisma/client";
 import type {
   AccountDebitIdentifierGeneric,
   AccountDebitIdentifierPJ,
@@ -11,7 +12,7 @@ import type {
   CategorizationOutcome,
   EmpresaData,
 } from "../types";
-import { consultarCNPJ } from "@/lib/brasil-api";
+import { consultarCNPJ, validarCNPJ } from "@/lib/brasil-api";
 import accountDebitCategoriesExamples from "@/data/account_debit_categories_examples.json";
 
 /**
@@ -45,6 +46,64 @@ function captureAccountCategorizationError(
     },
   });
   return capturedError;
+}
+
+type BrasilApiLookupDecision =
+  | "pj_valid_cnpj_lookup"
+  | "skip_natural_person"
+  | "skip_unknown_person_type"
+  | "skip_invalid_cnpj";
+
+export function getBrasilApiLookupDecision(
+  partiePersonType?: TransactionPersonType | null,
+  partieCnpjCpf: string = ""
+): {
+  shouldUseBrasilApi: boolean;
+  decision: BrasilApiLookupDecision;
+  cleanCnpj: string;
+} {
+  const cleanCnpj = partieCnpjCpf.replace(/\D/g, "");
+
+  if (partiePersonType === "PESSOA_NATURAL") {
+    return {
+      shouldUseBrasilApi: false,
+      decision: "skip_natural_person",
+      cleanCnpj,
+    };
+  }
+
+  if (partiePersonType !== "PESSOA_JURIDICA") {
+    return {
+      shouldUseBrasilApi: false,
+      decision: "skip_unknown_person_type",
+      cleanCnpj,
+    };
+  }
+
+  if (!validarCNPJ(cleanCnpj)) {
+    return {
+      shouldUseBrasilApi: false,
+      decision: "skip_invalid_cnpj",
+      cleanCnpj,
+    };
+  }
+
+  return {
+    shouldUseBrasilApi: true,
+    decision: "pj_valid_cnpj_lookup",
+    cleanCnpj,
+  };
+}
+
+function logBrasilApiLookupRouting(
+  creditDebitType: string,
+  partiePersonType: TransactionPersonType | null | undefined,
+  decision: BrasilApiLookupDecision
+) {
+  console.log(`[account-categorization-routing] ${decision}`, {
+    creditDebitType,
+    partiePersonType: partiePersonType ?? null,
+  });
 }
 
 /**
@@ -508,21 +567,29 @@ async function accountDebitIdentifier(
   creditDebitType: string = "",
   typeInfo: string = "",
   currency: string = "",
-  partieCnpjCpf: string = ""
+  partieCnpjCpf: string = "",
+  partiePersonType?: TransactionPersonType | null
 ): Promise<
   AccountDebitIdentifierGeneric | AccountDebitIdentifierPJ | undefined
 > {
   try {
-    // Verificar se é CNPJ (14 dígitos) ou CPF (11 dígitos)
-    const cleanCnpjCpf = partieCnpjCpf.replace(/\D/g, ""); // Remove caracteres não numéricos
+    const lookupDecision = getBrasilApiLookupDecision(
+      partiePersonType,
+      partieCnpjCpf
+    );
 
-    if (cleanCnpjCpf.length === 14) {
-      // É CNPJ - usar accountDebitIdentifierPJ com dados da API Brasil
-      console.log("🏢 CNPJ detected, fetching company data via Brasil API...");
+    logBrasilApiLookupRouting(
+      creditDebitType,
+      partiePersonType,
+      lookupDecision.decision
+    );
+
+    if (lookupDecision.shouldUseBrasilApi) {
+      // Use accountDebitIdentifierPJ with Brasil API company data
+      console.log("🏢 Fetching company data via Brasil API for debit flow...");
 
       try {
-        // Buscar dados reais da empresa via API Brasil
-        const empresaData = await consultarCNPJ(cleanCnpjCpf);
+        const empresaData = await consultarCNPJ(lookupDecision.cleanCnpj);
 
         return await accountDebitIdentifierPJ(
           description,
@@ -540,8 +607,7 @@ async function accountDebitIdentifier(
           apiError,
           "accountDebitIdentifier.cnpj_lookup"
         );
-        // Fallback para função genérica se API falhar
-        console.log("🔄 Fallback to accountDebitIdentifierGeneric...");
+        // Fallback to generic identifier when lookup fails unexpectedly.
         return await accountDebitIdentifierGeneric(
           description,
           amount,
@@ -552,21 +618,17 @@ async function accountDebitIdentifier(
           partieCnpjCpf
         );
       }
-    } else {
-      // É CPF ou não tem CNPJ/CPF - usar accountDebitIdentifierGeneric
-      console.log(
-        "👤 CPF or missing ID, using accountDebitIdentifierGeneric..."
-      );
-      return await accountDebitIdentifierGeneric(
-        description,
-        amount,
-        date,
-        creditDebitType,
-        typeInfo,
-        currency,
-        partieCnpjCpf
-      );
     }
+
+    return await accountDebitIdentifierGeneric(
+      description,
+      amount,
+      date,
+      creditDebitType,
+      typeInfo,
+      currency,
+      partieCnpjCpf
+    );
   } catch (error) {
     console.error("❌ Error in accountDebitIdentifier:", error);
     const captured = captureAccountCategorizationError(
@@ -588,23 +650,28 @@ async function accountCreditIdentifier(
   creditDebitType: string = "",
   typeInfo: string = "",
   currency: string = "",
-  partieCnpjCpf: string = ""
+  partieCnpjCpf: string = "",
+  partiePersonType?: TransactionPersonType | null
 ): Promise<
   AccountCreditIdentifierGeneric | AccountCreditIdentifierPJ | undefined
 > {
   try {
-    // Verificar se é CNPJ (14 dígitos) ou CPF (11 dígitos)
-    const cleanCnpjCpf = partieCnpjCpf.replace(/\D/g, ""); // Remove caracteres não numéricos
+    const lookupDecision = getBrasilApiLookupDecision(
+      partiePersonType,
+      partieCnpjCpf
+    );
 
-    if (cleanCnpjCpf.length === 14) {
-      // É CNPJ - usar accountCreditIdentifierPJ com dados da API Brasil
-      console.log(
-        "🏢 CNPJ detected for credit transaction, fetching company data via Brasil API..."
-      );
+    logBrasilApiLookupRouting(
+      creditDebitType,
+      partiePersonType,
+      lookupDecision.decision
+    );
+
+    if (lookupDecision.shouldUseBrasilApi) {
+      console.log("🏢 Fetching company data via Brasil API for credit flow...");
 
       try {
-        // Buscar dados reais da empresa via API Brasil
-        const empresaData = await consultarCNPJ(cleanCnpjCpf);
+        const empresaData = await consultarCNPJ(lookupDecision.cleanCnpj);
 
         return await accountCreditIdentifierPJ(
           description,
@@ -625,8 +692,7 @@ async function accountCreditIdentifier(
           apiError,
           "accountCreditIdentifier.cnpj_lookup"
         );
-        // Fallback para função genérica se API falhar
-        console.log("🔄 Fallback to accountCreditIdentifierGeneric...");
+        // Fallback to generic identifier when lookup fails unexpectedly.
         return await accountCreditIdentifierGeneric(
           description,
           amount,
@@ -637,21 +703,17 @@ async function accountCreditIdentifier(
           partieCnpjCpf
         );
       }
-    } else {
-      // É CPF ou não tem CNPJ/CPF - usar accountCreditIdentifierGeneric
-      console.log(
-        "👤 CPF or missing ID for credit transaction, using accountCreditIdentifierGeneric..."
-      );
-      return await accountCreditIdentifierGeneric(
-        description,
-        amount,
-        date,
-        creditDebitType,
-        typeInfo,
-        currency,
-        partieCnpjCpf
-      );
     }
+
+    return await accountCreditIdentifierGeneric(
+      description,
+      amount,
+      date,
+      creditDebitType,
+      typeInfo,
+      currency,
+      partieCnpjCpf
+    );
   } catch (error) {
     console.error("❌ Error in accountCreditIdentifier:", error);
     const captured = captureAccountCategorizationError(
@@ -875,7 +937,8 @@ export async function accountIdentifier(
   creditDebitType: string = "",
   typeInfo: string = "",
   currency: string = "",
-  partieCnpjCpf: string = ""
+  partieCnpjCpf: string = "",
+  partiePersonType?: TransactionPersonType | null
 ): Promise<{
   result:
     | AccountDebitIdentifierGeneric
@@ -907,7 +970,8 @@ export async function accountIdentifier(
         creditDebitType,
         typeInfo,
         currency,
-        partieCnpjCpf
+        partieCnpjCpf,
+        partiePersonType
       );
 
       if (!creditResult) {
@@ -934,7 +998,8 @@ export async function accountIdentifier(
         creditDebitType,
         typeInfo,
         currency,
-        partieCnpjCpf
+        partieCnpjCpf,
+        partiePersonType
       );
 
       if (!debitResult) {
@@ -1015,6 +1080,7 @@ export async function accountClassifier(
  * @param typeInfo - Additional type information
  * @param currency - Currency code
  * @param partieCnpjCpf - CPF/CNPJ of the counterparty
+ * @param partiePersonType - Counterparty person type from Open Finance
  * @returns Classification result with category, confidence, and reasons
  */
 export async function accountTransactionCategorization(
@@ -1024,7 +1090,8 @@ export async function accountTransactionCategorization(
   creditDebitType: string = "",
   typeInfo: string = "",
   currency: string = "",
-  partieCnpjCpf: string = ""
+  partieCnpjCpf: string = "",
+  partiePersonType?: TransactionPersonType | null
 ): Promise<CategorizationOutcome> {
   try {
     console.log(
@@ -1046,7 +1113,8 @@ export async function accountTransactionCategorization(
       creditDebitType,
       typeInfo,
       currency,
-      partieCnpjCpf
+      partieCnpjCpf,
+      partiePersonType
     );
 
     if (!identifierResult.result?.summary) {
