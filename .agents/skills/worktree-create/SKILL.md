@@ -36,7 +36,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
   - 2 args: `<NAME> <VALUE>`
     - if `<VALUE>` matches `^#?[0-9]+$`, treat as `<ISSUE>` and use default `BASE_BRANCH=main`
     - otherwise treat as `<BASE_BRANCH>` and trigger the missing-issue question flow
-- Issue-only invocation support: when activated with only `<ISSUE>` (for example `$worktree-create #561`), infer `<NAME>` from the issue title using a lowercase hyphenated slug.
+- Issue-only invocation support: when activated with only `<ISSUE>` (for example `$worktree-create #561`), infer `<NAME>` from the issue title using a lowercase hyphenated slug with a maximum of 5 words.
 - For inferred names, do not append `ISSUE_NUMBER` to `<NAME>` (use `teste`, not `teste-561`).
 - Backward compatibility applies only to the 2-arg legacy shape (`<NAME> <ISSUE>`), which maps to `<NAME> main <ISSUE>`.
 - Do not auto-interpret 3 args as legacy order. For 3 args, enforce `<NAME> <BASE_BRANCH> <ISSUE>` to avoid ambiguity.
