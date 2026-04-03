@@ -90,6 +90,7 @@ const CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED = [
 const MAX_TRANSACTION_PAGES = 100;
 const DETAIL_FETCH_BATCH_SIZE = 5;
 const DETAILS_FRESHNESS_DAYS = 7;
+const BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS = 40;
 
 type BillIdReconciliationLogSource = "new_bills" | "card_transactions";
 
@@ -146,6 +147,13 @@ function isStaleByUtcDay(
   nowUtcDay: Date
 ): boolean {
   return !isFresh(lastSyncedAt, freshnessDays, nowUtcDay);
+}
+
+function isBillDueDateWithinReconciliationWindow(
+  dueDate: Date,
+  cutoffUtcDay: Date
+) {
+  return startOfUtcDay(dueDate) >= cutoffUtcDay;
 }
 
 type ExistingResourceDetails = {
@@ -1640,6 +1648,11 @@ export async function reconcileCreditCardBillTransactions(
 ) {
   let reconciledBillIds = 0;
   let reconciledBillPlaceholders = 0;
+  const todayUtcDay = startOfUtcDay(new Date());
+  const dueDateCutoffUtcDay = subDays(
+    todayUtcDay,
+    BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS
+  );
 
   for (const card of creditCards) {
     const queuedBillIds = newBillIdsByCard.get(card.creditCardAccountId) ?? [];
@@ -1652,11 +1665,36 @@ export async function reconcileCreditCardBillTransactions(
         creditCardAccountId: card.creditCardAccountId,
         billId: { in: queuedBillIds },
       },
-      select: { billId: true },
+      select: { billId: true, dueDate: true },
     });
-    const billIds = Array.from(
-      new Set(persistedBills.map(bill => bill.billId))
-    );
+    const billIdsWithinWindow: string[] = [];
+    let skippedOutOfWindowBills = 0;
+
+    for (const bill of persistedBills) {
+      const isWithinWindow = isBillDueDateWithinReconciliationWindow(
+        bill.dueDate,
+        dueDateCutoffUtcDay
+      );
+      if (!isWithinWindow) {
+        skippedOutOfWindowBills++;
+        continue;
+      }
+      billIdsWithinWindow.push(bill.billId);
+    }
+
+    if (skippedOutOfWindowBills > 0) {
+      console.info(
+        "Skipping bill-transactions reconciliation for out-of-window bills",
+        {
+          reason: "due_date_outside_reconciliation_window",
+          skippedBillsCount: skippedOutOfWindowBills,
+          cutoffDate: dueDateCutoffUtcDay.toISOString().slice(0, 10),
+          windowDays: BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS,
+        }
+      );
+    }
+
+    const billIds = Array.from(new Set(billIdsWithinWindow));
     if (billIds.length === 0) {
       continue;
     }
