@@ -200,7 +200,7 @@ Flow:
   - If empty, stay incremental (do not fall back to full).
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
-- Full pagination is fail-fast per account when `links.next` repeats (cyclic pagination): the affected account fails immediately with telemetry context (`pageCount`, repeated URL), while other accounts in the same stage run continue.
+- Full and fallback-full pagination is fail-fast per account when `links.next` repeats (cyclic pagination): the affected account fails immediately with telemetry context (`pageCount`, repeated URL), while other accounts in the same stage run continue.
 
 Cursor updates:
 
@@ -230,6 +230,7 @@ Flow:
   - If current errors, try bills; if still empty/error, fall back to full (`fallback_full`).
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
+- Full and fallback-full pagination is fail-fast per card when `links.next` repeats (cyclic pagination): the affected card fails immediately with telemetry context (`pageCount`, repeated URL), while other cards in the same stage run continue.
 
 Cursor updates:
 

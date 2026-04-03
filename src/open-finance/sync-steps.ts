@@ -114,6 +114,16 @@ function captureSyncStepError(
   SyncTelemetry.captureStepError(stage, error, extra, severity);
 }
 
+function sanitizeNextLinkForTelemetry(nextLink: string) {
+  try {
+    const parsed = new URL(nextLink);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    const withoutHash = nextLink.split("#")[0] ?? nextLink;
+    return withoutHash.split("?")[0] ?? withoutHash;
+  }
+}
+
 function startOfUtcDay(date: Date) {
   return new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
@@ -1260,13 +1270,11 @@ export async function syncAccountTransactions(
           );
 
           await processTransactions(response.data ?? []);
-          pageCountUsed = pageCount;
           const responseNextLink = response.links?.next;
           if (responseNextLink && visitedNextLinks.has(responseNextLink)) {
-            repeatedNextLinkUsed = responseNextLink;
-            console.error(
-              `Cyclic account transactions pagination detected for account ${account.accountId} consent ${account.consentId} after ${pageCount} pages; repeated next link: ${responseNextLink}`
-            );
+            pageCountUsed = pageCount;
+            repeatedNextLinkUsed =
+              sanitizeNextLinkForTelemetry(responseNextLink);
             throw new Error(
               `Cyclic account transactions pagination detected for account ${account.accountId}`
             );
@@ -1887,6 +1895,8 @@ export async function syncCreditCardTransactions(
   }
 
   for (const card of creditCards) {
+    let pageCountUsed = 0;
+    let repeatedNextLinkUsed: string | null = null;
     try {
       const fresh = isFresh(card.lastTransactionSync, freshnessDays, nowUtcDay);
       let modeUsed: string = fresh ? "incremental" : "full";
@@ -2052,6 +2062,7 @@ export async function syncCreditCardTransactions(
           let nextLink: string | undefined = undefined;
           let hasMore = true;
           let pageCount = 0;
+          const visitedNextLinks = new Set<string>();
 
           while (hasMore) {
             if (pageCount >= MAX_TRANSACTION_PAGES) {
@@ -2072,9 +2083,22 @@ export async function syncCreditCardTransactions(
             );
 
             await processTransactions(response.data ?? []);
-            nextLink = response.links?.next;
+            const responseNextLink = response.links?.next;
+            if (responseNextLink && visitedNextLinks.has(responseNextLink)) {
+              pageCountUsed = pageCount;
+              repeatedNextLinkUsed =
+                sanitizeNextLinkForTelemetry(responseNextLink);
+              throw new Error(
+                `Cyclic credit card transactions pagination detected for card ${card.creditCardAccountId}`
+              );
+            }
+            if (responseNextLink) {
+              visitedNextLinks.add(responseNextLink);
+            }
+            nextLink = responseNextLink;
             hasMore = !!nextLink;
           }
+          pageCountUsed = pageCount;
         }
       }
 
@@ -2141,6 +2165,8 @@ export async function syncCreditCardTransactions(
         creditCardAccountId: card.creditCardAccountId,
         userId: card.userId,
         consentId: card.consentId,
+        pageCount: pageCountUsed,
+        repeatedNextLink: repeatedNextLinkUsed,
       });
       console.debug(
         `Error syncing credit card transactions for account ${card.creditCardAccountId}:`,
