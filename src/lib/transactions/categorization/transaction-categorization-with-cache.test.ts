@@ -300,4 +300,33 @@ describe("transaction-categorization-with-cache", () => {
       __store.some(entry => entry.category === UNCATEGORIZED_INTERNAL)
     ).toBe(true);
   });
+
+  it("forwards partiePersonType to account transaction categorization", async () => {
+    const now = new Date();
+    const tx = {
+      transactionId: "tx-forward-person-type",
+      transactionName: "PIX RECEBIDO",
+      amount: 45,
+      transactionDateTime: now,
+      creditDebitType: "CREDITO",
+      sourceType: "account",
+      transactionType: "PIX",
+      currency: "BRL",
+      partieCnpjCpf: "11.222.333/0001-81",
+      partiePersonType: "PESSOA_JURIDICA",
+    };
+
+    await categorizeTransactionsBatch([tx]);
+
+    expect(accountTransactionCategorization).toHaveBeenCalledWith(
+      tx.transactionName,
+      tx.amount,
+      tx.transactionDateTime.toISOString(),
+      tx.creditDebitType,
+      tx.transactionType,
+      tx.currency,
+      tx.partieCnpjCpf,
+      tx.partiePersonType
+    );
+  });
 });

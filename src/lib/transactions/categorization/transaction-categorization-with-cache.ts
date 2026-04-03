@@ -211,6 +211,7 @@ export type CategorizableTransaction = {
   transactionType?: string | null;
   currency?: string;
   partieCnpjCpf?: string | null;
+  partiePersonType?: string | null;
 };
 
 type CategorizationStatsState = {
@@ -391,7 +392,8 @@ export async function categorizeTransaction(
       tx.creditDebitType,
       tx.transactionType || "",
       tx.currency,
-      tx.partieCnpjCpf || ""
+      tx.partieCnpjCpf || "",
+      tx.partiePersonType
     );
   }
 
