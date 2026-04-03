@@ -2531,79 +2531,173 @@ describe("sync-steps bill-transactions reconciliation", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
     const infoSpy = jest.spyOn(console, "info").mockImplementation(() => {});
 
-    prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-old", dueDate: new Date("2026-02-15T00:00:00Z") },
-    ]);
+    try {
+      prisma.creditCardBill.findMany.mockResolvedValueOnce([
+        { billId: "bill-old", dueDate: new Date("2026-02-15T00:00:00Z") },
+      ]);
 
-    const result = await reconcileCreditCardBillTransactions(
-      [
-        {
-          creditCardAccountId: "card-old",
-          consentId: "consent-old",
-          lastTransactionUpdate: null,
-          lastTransactionSync: null,
-          userId: "user-old",
-          billIds: [],
-        },
-      ],
-      new Map([["card-old", ["bill-old"]]])
-    );
+      const result = await reconcileCreditCardBillTransactions(
+        [
+          {
+            creditCardAccountId: "card-old",
+            consentId: "consent-old",
+            lastTransactionUpdate: null,
+            lastTransactionSync: null,
+            userId: "user-old",
+            billIds: [],
+          },
+        ],
+        new Map([["card-old", ["bill-old"]]])
+      );
 
-    expect(result).toEqual({
-      reconciledBillIds: 0,
-      reconciledBillPlaceholders: 0,
-    });
-    expect(creditCardsApi.getBillTransactions).not.toHaveBeenCalled();
-    expect(infoSpy).toHaveBeenCalledWith(
-      "Skipping bill-transactions reconciliation for out-of-window bill",
-      expect.objectContaining({
-        reason: "due_date_outside_reconciliation_window",
-        creditCardAccountId: "card-old",
-        billId: "bill-old",
-        dueDate: "2026-02-15",
-        cutoffDate: "2026-02-22",
-        windowDays: 40,
-      })
-    );
-
-    infoSpy.mockRestore();
-    jest.useRealTimers();
+      expect(result).toEqual({
+        reconciledBillIds: 0,
+        reconciledBillPlaceholders: 0,
+      });
+      expect(creditCardsApi.getBillTransactions).not.toHaveBeenCalled();
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Skipping bill-transactions reconciliation for out-of-window bills",
+        expect.objectContaining({
+          reason: "due_date_outside_reconciliation_window",
+          skippedBillsCount: 1,
+          cutoffDate: "2026-02-22",
+          windowDays: 40,
+        })
+      );
+    } finally {
+      infoSpy.mockRestore();
+      jest.useRealTimers();
+    }
   });
 
   it("keeps bills eligible on the 40-day cutoff boundary", async () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
+    try {
+      prisma.creditCardBill.findMany.mockResolvedValueOnce([
+        { billId: "bill-boundary", dueDate: new Date("2026-02-22T00:00:00Z") },
+      ]);
+      creditCardsApi.getBillTransactions.mockResolvedValueOnce([
+        { transactionId: "tx-boundary", billId: "bill-boundary" },
+      ]);
+      prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
+        count: 1,
+      });
 
-    prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-boundary", dueDate: new Date("2026-02-22T00:00:00Z") },
-    ]);
-    creditCardsApi.getBillTransactions.mockResolvedValueOnce([
-      { transactionId: "tx-boundary", billId: "bill-boundary" },
-    ]);
-    prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
-      count: 1,
-    });
+      await reconcileCreditCardBillTransactions(
+        [
+          {
+            creditCardAccountId: "card-boundary",
+            consentId: "consent-boundary",
+            lastTransactionUpdate: null,
+            lastTransactionSync: null,
+            userId: "user-boundary",
+            billIds: [],
+          },
+        ],
+        new Map([["card-boundary", ["bill-boundary"]]])
+      );
 
-    await reconcileCreditCardBillTransactions(
-      [
+      expect(creditCardsApi.getBillTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
+        "consent-boundary",
+        "card-boundary",
+        "bill-boundary"
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("reconciles only in-window bills when persisted set mixes eligible and ineligible due dates", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
+    const infoSpy = jest.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      prisma.creditCardBill.findMany.mockResolvedValueOnce([
+        { billId: "bill-eligible", dueDate: new Date("2026-03-10T00:00:00Z") },
+        { billId: "bill-old", dueDate: new Date("2026-02-20T00:00:00Z") },
+      ]);
+      creditCardsApi.getBillTransactions.mockResolvedValueOnce([
+        { transactionId: "tx-eligible", billId: "bill-eligible" },
+      ]);
+      prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
+        count: 1,
+      });
+
+      await reconcileCreditCardBillTransactions(
+        [
+          {
+            creditCardAccountId: "card-mixed",
+            consentId: "consent-mixed",
+            lastTransactionUpdate: null,
+            lastTransactionSync: null,
+            userId: "user-mixed",
+            billIds: [],
+          },
+        ],
+        new Map([["card-mixed", ["bill-eligible", "bill-old"]]])
+      );
+
+      expect(creditCardsApi.getBillTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
+        "consent-mixed",
+        "card-mixed",
+        "bill-eligible"
+      );
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Skipping bill-transactions reconciliation for out-of-window bills",
+        expect.objectContaining({
+          skippedBillsCount: 1,
+          cutoffDate: "2026-02-22",
+        })
+      );
+    } finally {
+      infoSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  it("skips bills due one day before the 40-day cutoff boundary", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
+    const infoSpy = jest.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      prisma.creditCardBill.findMany.mockResolvedValueOnce([
         {
-          creditCardAccountId: "card-boundary",
-          consentId: "consent-boundary",
-          lastTransactionUpdate: null,
-          lastTransactionSync: null,
-          userId: "user-boundary",
-          billIds: [],
+          billId: "bill-before-boundary",
+          dueDate: new Date("2026-02-21T00:00:00Z"),
         },
-      ],
-      new Map([["card-boundary", ["bill-boundary"]]])
-    );
+      ]);
 
-    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledTimes(1);
-    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
-      "consent-boundary",
-      "card-boundary",
-      "bill-boundary"
-    );
+      const result = await reconcileCreditCardBillTransactions(
+        [
+          {
+            creditCardAccountId: "card-before-boundary",
+            consentId: "consent-before-boundary",
+            lastTransactionUpdate: null,
+            lastTransactionSync: null,
+            userId: "user-before-boundary",
+            billIds: [],
+          },
+        ],
+        new Map([["card-before-boundary", ["bill-before-boundary"]]])
+      );
 
-    jest.useRealTimers();
+      expect(result).toEqual({
+        reconciledBillIds: 0,
+        reconciledBillPlaceholders: 0,
+      });
+      expect(creditCardsApi.getBillTransactions).not.toHaveBeenCalled();
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Skipping bill-transactions reconciliation for out-of-window bills",
+        expect.objectContaining({
+          skippedBillsCount: 1,
+          cutoffDate: "2026-02-22",
+        })
+      );
+    } finally {
+      infoSpy.mockRestore();
+      jest.useRealTimers();
+    }
   });
 });
