@@ -314,13 +314,7 @@ export async function finalizeSyncJobIfCategorizationCompleted({
       if (currentRunId !== syncRunId) {
         return false;
       }
-      if (syncJob.status === "SUCCESS") {
-        return true;
-      }
       if (syncJob.status === "ERROR" || syncJob.status === "CANCELED") {
-        return false;
-      }
-      if (syncJob.status !== "RUNNING" && syncJob.status !== "PENDING") {
         return false;
       }
 
@@ -331,6 +325,16 @@ export async function finalizeSyncJobIfCategorizationCompleted({
         currentMeta.degradedAuthorisedZeroResourcesDetected === true ||
         currentMeta.syncFailureReason ===
           SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES;
+      if (syncJob.status === "SUCCESS" && !isAuthorisedConsentZeroResourcesFailure) {
+        return true;
+      }
+      if (
+        syncJob.status !== "RUNNING" &&
+        syncJob.status !== "PENDING" &&
+        !(isAuthorisedConsentZeroResourcesFailure && syncJob.status === "SUCCESS")
+      ) {
+        return false;
+      }
       const replayLabels = isAuthorisedConsentZeroResourcesFailure
         ? {
             successLabel: "Consent replay enqueued after degraded sync ERROR.",
@@ -354,7 +358,9 @@ export async function finalizeSyncJobIfCategorizationCompleted({
           id: syncJob.id,
           updatedAt: syncJob.updatedAt,
           step: "categorization-enqueued",
-          status: { in: ["RUNNING", "PENDING"] },
+          status: isAuthorisedConsentZeroResourcesFailure
+            ? { in: ["RUNNING", "PENDING", "SUCCESS"] }
+            : { in: ["RUNNING", "PENDING"] },
         },
         data: isAuthorisedConsentZeroResourcesFailure
           ? {

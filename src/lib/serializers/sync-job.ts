@@ -4,6 +4,7 @@ import {
   SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
 } from "@/open-finance/sync-job-meta";
 
+// Keep this allowlist aligned with SyncJobMeta in src/open-finance/sync-job-meta.ts.
 const SAFE_META_FIELDS = new Set([
   "stepStatus",
   "consentsSynced",
@@ -50,6 +51,8 @@ const REAUTHORIZATION_REQUIRED_ERROR_MESSAGE =
 const AUTHORISED_CONSENT_WITH_ZERO_RESOURCES_ERROR_MESSAGE =
   "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.";
 const CANCELED_SYNC_ERROR_MESSAGE = "A sincronização foi cancelada.";
+const PUBLIC_FAILURE_CODE_AUTHORIZED_CONSENT_ZERO_RESOURCES =
+  "AUTHORIZED_CONSENT_ZERO_RESOURCES";
 
 type SanitizeSyncJobClientStateInput = {
   status: SyncJobStatus;
@@ -71,6 +74,13 @@ function hasAuthorisedConsentWithZeroResourcesReason(meta: unknown) {
   );
 }
 
+function mapPublicFailureCode(meta: unknown): string | null {
+  if (hasAuthorisedConsentWithZeroResourcesReason(meta)) {
+    return PUBLIC_FAILURE_CODE_AUTHORIZED_CONSENT_ZERO_RESOURCES;
+  }
+  return null;
+}
+
 export function sanitizeSyncJobMeta(meta: unknown) {
   const normalizedMeta = normalizeSyncJobMeta(meta);
   const safeMeta: Record<string, unknown> = {};
@@ -79,6 +89,11 @@ export function sanitizeSyncJobMeta(meta: unknown) {
     if (SAFE_META_FIELDS.has(key)) {
       safeMeta[key] = value;
     }
+  }
+
+  const publicFailureCode = mapPublicFailureCode(normalizedMeta);
+  if (publicFailureCode) {
+    safeMeta.failureCode = publicFailureCode;
   }
 
   return Object.keys(safeMeta).length > 0 ? safeMeta : null;

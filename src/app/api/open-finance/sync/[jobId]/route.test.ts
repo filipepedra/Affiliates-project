@@ -268,6 +268,7 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     );
     expect(data.meta).toEqual(
       expect.objectContaining({
+        failureCode: "AUTHORIZED_CONSENT_ZERO_RESOURCES",
         syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
         degradedAuthorisedZeroResourcesDetectedAt: "2026-04-03T10:00:00.000Z",
         degradedAuthorisedZeroResourcesConsentsCount: 1,

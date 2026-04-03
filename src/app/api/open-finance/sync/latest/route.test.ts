@@ -215,6 +215,7 @@ describe("GET /api/open-finance/sync/latest", () => {
     expect(data.job.message).toBe(
       "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente."
     );
+    expect(data.job.meta).toBeUndefined();
   });
 
   it("returns a generic safe error for non-reauthorization latest failures", async () => {

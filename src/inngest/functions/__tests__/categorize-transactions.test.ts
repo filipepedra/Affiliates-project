@@ -628,7 +628,7 @@ describe("categorize transactions helpers", () => {
     expect(prisma.syncJob.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          status: { in: ["RUNNING", "PENDING"] },
+          status: { in: ["RUNNING", "PENDING", "SUCCESS"] },
           step: "categorization-enqueued",
         }),
         data: expect.objectContaining({
@@ -676,6 +676,48 @@ describe("categorize transactions helpers", () => {
     expect(finalized).toBe(true);
     expect(prisma.syncJob.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: expect.objectContaining({
+          status: { in: ["RUNNING", "PENDING", "SUCCESS"] },
+        }),
+        data: expect.objectContaining({
+          status: "ERROR",
+          message:
+            "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente.",
+          meta: expect.objectContaining({
+            syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+          }),
+        }),
+      })
+    );
+  });
+
+  test("finalizeSyncJobIfCategorizationCompleted overrides SUCCESS to ERROR for degraded zero-resources marker", async () => {
+    (prisma.unifiedTransactions.count as jest.Mock).mockResolvedValue(0);
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-success-but-degraded",
+      status: "SUCCESS",
+      step: "categorization-enqueued",
+      meta: {
+        syncRunId: "run-success-but-degraded",
+        syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+      },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+    (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
+
+    const finalized = await finalizeSyncJobIfCategorizationCompleted({
+      userId: "user-success-but-degraded",
+      jobId: "job-success-but-degraded",
+      syncRunId: "run-success-but-degraded",
+    });
+
+    expect(finalized).toBe(true);
+    expect(prisma.syncJob.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: { in: ["RUNNING", "PENDING", "SUCCESS"] },
+        }),
         data: expect.objectContaining({
           status: "ERROR",
           message:
