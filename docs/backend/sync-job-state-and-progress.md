@@ -40,11 +40,16 @@ SyncJob is the entity that controls the sync execution. Key fields:
 ### `meta.syncFailureReason` contract
 
 - `meta.syncFailureReason` is the machine-readable terminal failure reason for non-categorization terminal errors that still use `status=ERROR`.
+- Public API compatibility note:
+  - `meta.syncFailureReason` remains exposed for backward compatibility.
+  - `meta.failureCode` is the preferred public-safe code for client handling.
 - Current value:
   - `AUTHORISED_CONSENT_WITH_ZERO_RESOURCES`: run had at least one authorized consent, but no usable account/card resources and empty account/card worksets.
+- Current public-safe code:
+  - `AUTHORIZED_CONSENT_ZERO_RESOURCES`: maps from `AUTHORISED_CONSENT_WITH_ZERO_RESOURCES`.
 - Finalization treats either `meta.degradedAuthorisedZeroResourcesDetected === true` or `meta.syncFailureReason === "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES"` as sufficient to terminalize the job as `ERROR`.
 - For this reason, finalization keeps `progressPct=100`, sets terminal `status=ERROR`, and stores a Portuguese reconnect guidance message in both `message` and `error`.
-- Public `/api/open-finance/sync/[jobId]` exposes safe reason fields (`syncFailureReason` and non-sensitive degraded counters/timestamps), but keeps internal-only fields such as `degradedAuthorisedZeroResourcesDetected` and consent ID samples out of the API payload.
+- Public `/api/open-finance/sync/[jobId]` exposes safe reason fields (`failureCode`, `syncFailureReason`, and non-sensitive degraded counters/timestamps), but keeps internal-only fields such as `degradedAuthorisedZeroResourcesDetected` and consent ID samples out of the API payload.
 
 ## Job mode (AUTO/INCREMENTAL/FULL)
 

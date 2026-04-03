@@ -187,6 +187,37 @@ describe("GET /api/open-finance/sync/latest", () => {
     );
   });
 
+  it("returns degraded zero-resource reconnect guidance for latest job payload", async () => {
+    prisma.syncJob.findFirst.mockResolvedValue({
+      id: "job-5b",
+      status: "ERROR",
+      step: "resources",
+      progressPct: 30,
+      meta: {
+        syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+        degradedAuthorisedZeroResourcesDetected: true,
+        degradedAuthorisedZeroResourcesConsentIdsSample: ["consent-123"],
+      },
+      createdAt: new Date("2026-01-15T14:30:00.000Z"),
+      updatedAt: new Date("2026-01-15T14:35:00.000Z"),
+      finishedAt: new Date("2026-01-15T14:35:00.000Z"),
+      error: "raw resource failure detail",
+      message: "Step resources failed: raw resource failure detail",
+    });
+
+    const response = await GET();
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.job.error).toBe(
+      "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente."
+    );
+    expect(data.job.message).toBe(
+      "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente."
+    );
+    expect(data.job.meta).toBeUndefined();
+  });
+
   it("returns a generic safe error for non-reauthorization latest failures", async () => {
     prisma.syncJob.findFirst.mockResolvedValue({
       id: "job-6",
