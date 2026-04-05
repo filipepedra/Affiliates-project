@@ -285,6 +285,68 @@ describeIfDb("POST /api/transaction-splits", () => {
     });
   });
 
+  it("creates a split for installment transactions", async () => {
+    const installmentTransaction = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-installment-${Date.now()}-${Math.random()}`,
+        transactionName: "Compra parcelada elegível",
+        amount: 95.5,
+        brazilianAmount: 95.5,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-05T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-05T12:00:00Z"),
+        creditDebitType: "DEBITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 1,
+        amountAbs: 95.5,
+        isInstallment: true,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: installmentTransaction.id,
+            groupId: seedContext.groupId,
+            useDefaultWeights: true,
+            participants: [
+              { userId: seedContext.userId },
+              { userId: seedContext.participantUserId },
+            ],
+          }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+      expect(payload.data.unifiedTransactionId).toBe(installmentTransaction.id);
+    } finally {
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: { unifiedTransactionId: installmentTransaction.id },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { unifiedTransactionId: installmentTransaction.id },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: installmentTransaction.id },
+      });
+    }
+  });
+
   it("creates a checkpoint after POST when the open window reaches zero", async () => {
     const txA = await prisma.unifiedTransactions.create({
       data: {

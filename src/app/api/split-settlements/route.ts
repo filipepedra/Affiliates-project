@@ -362,7 +362,6 @@ export async function GET(request: NextRequest) {
           not: "credit_card",
         },
         creditDebitType: "DEBITO",
-        isInstallment: false,
         isBillPayment: false,
         isInvestment: false,
         splitSettlement: null,
@@ -599,23 +598,6 @@ export async function POST(request: NextRequest) {
             success: false,
             error:
               "Transações de cartão de crédito não são válidas para registrar pagamento",
-            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-          });
-        }
-
-        if (transaction.isInstallment) {
-          console.warn(
-            "[split-settlements] invalid installment settlement attempt",
-            {
-              groupId,
-              unifiedTransactionId,
-              createdByUserId: user.id,
-            }
-          );
-          throw new SettlementResponseError(400, {
-            success: false,
-            error:
-              "Transações parceladas não são válidas para registrar pagamento",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
           });
         }

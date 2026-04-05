@@ -5,7 +5,7 @@ describe("getGroupEligibleAddItemExpenseTransactions", () => {
     jest.restoreAllMocks();
   });
 
-  it("keeps registered-settlement exclusion and excludes internal transfers", async () => {
+  it("keeps registered-settlement exclusion, includes installments, and does not exclude internal transfers by default", async () => {
     const getSpy = jest.spyOn(api, "get").mockResolvedValue({
       data: {
         success: true,
@@ -20,6 +20,7 @@ describe("getGroupEligibleAddItemExpenseTransactions", () => {
 
     const calledUrl = getSpy.mock.calls[0]?.[0] as string;
     expect(calledUrl).toContain("excludeRegisteredSettlements=1");
-    expect(calledUrl).toContain("excludeInternalGroupTransfers=1");
+    expect(calledUrl).toContain("includeInstallments=1");
+    expect(calledUrl).not.toContain("excludeInternalGroupTransfers=1");
   });
 });

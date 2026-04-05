@@ -46,7 +46,6 @@ This document describes the expense splitting flow that lets users split a unifi
 A unified transaction is eligible to be split only when:
 
 - `creditDebitType` is `DEBITO` or `CREDITO`.
-- `isInstallment` is `false`.
 - `isBillPayment` is `false`.
 - `isInvestment` is `false`.
 
@@ -60,12 +59,13 @@ Additional group-aware rules:
   - excludes transactions already registered in `SplitSettlement`
   - excludes transactions linked to non-voided split items (`TransactionSplit.voidedAt = null`); voided split items can become eligible again
 - **Add-item DEBITO eligibility** (`+ Adicionar item`)
-  - reuses the same internal group transfer matcher
   - candidate window: last 90 days (capped, regardless of checkpoint existence)
-  - excludes internal transfers to ACTIVE members from the DEBITO list
+  - includes installment transactions
+  - does **not** exclude internal transfers by default
 - **Add-item CREDITO eligibility** (`+ Adicionar item`)
   - uses the same group-aware candidate window as DEBITO
   - candidate window: last 90 days (capped, regardless of checkpoint existence)
+  - includes installment transactions
 
 ## Balance Direction
 
@@ -222,7 +222,6 @@ Additional group-aware rules:
   - Current eligibility filters:
     - `creditDebitType = DEBITO`
     - `sourceType != credit_card`
-    - `isInstallment = false`
     - `isBillPayment = false`
     - `isInvestment = false`
   - Candidate window: last 90 days (capped, regardless of checkpoint existence).
@@ -240,6 +239,7 @@ Additional group-aware rules:
   - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(int, int)` derived from `groupId`) so eligibility reads, duplicate checks, rollback, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
   - If the selected transaction is historical (at or before latest checkpoint), backend deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp before recalculating active-window balances.
   - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
+  - Installment transactions are accepted for both eligibility and creation.
   - The recipient must still have an outstanding balance in the active checkpoint window at registration time.
   - When the PIX amount exceeds the current-window debt, the full transaction amount is persisted and the excess flips the active-window balance direction instead of being discarded.
   - This behavior applies only to new settlements created after the rule change; previously persisted settlements remain as recorded.

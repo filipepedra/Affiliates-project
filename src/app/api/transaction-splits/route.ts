@@ -696,7 +696,6 @@ export async function POST(request: Request) {
   try {
     assertEligibleUnifiedTransaction({
       creditDebitType: transaction.creditDebitType,
-      isInstallment: transaction.isInstallment,
       isBillPayment: transaction.isBillPayment,
       isInvestment: transaction.isInvestment,
     });

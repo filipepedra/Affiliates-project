@@ -107,6 +107,21 @@ describe("parseUnifiedTransactionsQuery", () => {
       );
     }
   });
+
+  it("parses includeInstallments boolean flag", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      type: "DEBITO",
+      includeInstallments: "1",
+    });
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.params.includeInstallments).toBe(true);
+    }
+  });
 });
 
 describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
@@ -296,6 +311,88 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
       expect(result.data.transactions).toHaveLength(1);
       expect(result.data.transactions[0].id).toBe("tx-external");
       expect(result.data.totalTransactions).toBe(1);
+    }
+  });
+
+  it("does not invoke internal-transfer matcher when exclusion flag is not requested", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
+      {
+        id: "tx-debito",
+        userId: "user-1",
+        transactionName: "PIX para membro",
+        amount: 10,
+        brazilianAmount: 10,
+        transactionDate: new Date("2025-12-10T00:00:00.000Z"),
+        transactionDateTime: new Date("2025-12-10T12:00:00.000Z"),
+        category: "Outros",
+        creditDebitType: "DEBITO",
+        transactionType: "PIX",
+        sourceType: "account",
+        paymentType: "PIX",
+        currency: "BRL",
+        accountId: null,
+        partieCnpjCpf: "12345678901",
+      },
+    ]);
+
+    const result = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "DEBITO",
+      eligibleOnly: true,
+      groupId: "group-1",
+      limit: 10,
+    });
+
+    expect(
+      internalGroupTransfer.buildActiveGroupMembersByCpf
+    ).not.toHaveBeenCalled();
+    expect(
+      internalGroupTransfer.findInternalGroupTransferMatches
+    ).not.toHaveBeenCalled();
+    expect(result.view).toBe("transactions");
+    if (result.view === "transactions") {
+      expect(result.data.transactions).toHaveLength(1);
+      expect(result.data.transactions[0].id).toBe("tx-debito");
+    }
+  });
+
+  it("can include installment transactions when explicitly requested", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
+      {
+        id: "tx-installment",
+        userId: "user-1",
+        transactionName: "Compra parcelada",
+        amount: 100,
+        brazilianAmount: 100,
+        transactionDate: new Date("2025-12-12T00:00:00.000Z"),
+        transactionDateTime: new Date("2025-12-12T12:00:00.000Z"),
+        category: "Outros",
+        creditDebitType: "CREDITO",
+        transactionType: "OUTROS",
+        sourceType: "credit_card",
+        paymentType: null,
+        currency: "BRL",
+        accountId: null,
+        partieCnpjCpf: null,
+      },
+    ]);
+
+    const result = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "CREDITO",
+      eligibleOnly: true,
+      includeInstallments: true,
+      limit: 10,
+    });
+
+    const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
+    expect(call.where.isInstallment).toBeUndefined();
+    expect(result.view).toBe("transactions");
+    if (result.view === "transactions") {
+      expect(result.data.transactions).toHaveLength(1);
+      expect(result.data.transactions[0].id).toBe("tx-installment");
     }
   });
 
