@@ -60,12 +60,12 @@ Additional group-aware rules:
   - excludes transactions linked to non-voided split items (`TransactionSplit.voidedAt = null`); voided split items can become eligible again
 - **Add-item DEBITO eligibility** (`+ Adicionar item`)
   - candidate window: last 90 days (capped, regardless of checkpoint existence)
-  - includes installment transactions
-  - does **not** exclude internal transfers by default
+  - includes installment transactions (`includeInstallments=1` in this flow; when omitted, backend applies `isInstallment = false`)
+  - does **not** exclude internal transfers by default (configurable via `excludeInternalGroupTransfers`; disabled for this flow)
 - **Add-item CREDITO eligibility** (`+ Adicionar item`)
   - uses the same group-aware candidate window as DEBITO
   - candidate window: last 90 days (capped, regardless of checkpoint existence)
-  - includes installment transactions
+  - includes installment transactions (`includeInstallments=1` in this flow; when omitted, backend applies `isInstallment = false`)
 
 ## Balance Direction
 

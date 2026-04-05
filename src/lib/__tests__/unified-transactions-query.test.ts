@@ -186,6 +186,21 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     expect(where.isInvestment).toBe(false);
   });
 
+  it("excludes installments by default when eligibleOnly is set and includeInstallments is not passed", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "DEBITO",
+      eligibleOnly: true,
+      limit: 10,
+    });
+
+    const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
+    expect(call.where.isInstallment).toBe(false);
+  });
+
   it("excludes registered settlements from expense queries", async () => {
     mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
 

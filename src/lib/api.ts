@@ -1110,7 +1110,12 @@ export const getEligibleUnifiedTransactions = async (
     eligibleOnly: 1,
     limit: 500,
     groupId: options?.groupId,
-    includeInstallments: options?.includeInstallments ? 1 : undefined,
+    includeInstallments:
+      options?.includeInstallments !== undefined
+        ? options.includeInstallments
+          ? 1
+          : 0
+        : undefined,
     excludeRegisteredSettlements: options?.excludeRegisteredSettlements
       ? 1
       : undefined,

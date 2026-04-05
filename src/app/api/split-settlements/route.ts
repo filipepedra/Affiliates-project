@@ -478,7 +478,6 @@ export async function POST(request: NextRequest) {
             transactionDateTime: true,
             sourceType: true,
             creditDebitType: true,
-            isInstallment: true,
             isBillPayment: true,
             isInvestment: true,
             splitSettlement: {
