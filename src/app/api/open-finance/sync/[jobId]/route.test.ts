@@ -97,6 +97,7 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
   });
 
   it("keeps SUCCESS at 100% when pending categorization is zero", async () => {
+    const updatedAt = new Date("2026-01-15T14:34:00.000Z");
     prisma.syncJob.findUnique.mockResolvedValue({
       id: "job-3",
       userId: "user-1",
@@ -107,6 +108,7 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
       error: null,
       message: "Sync completed",
       startedAt: new Date("2026-01-15T14:20:00.000Z"),
+      updatedAt,
       finishedAt: new Date("2026-01-15T14:35:00.000Z"),
     });
     prisma.user.findUnique.mockResolvedValue({
@@ -124,6 +126,7 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     expect(data.status).toBe("SUCCESS");
     expect(data.progressPct).toBe(100);
     expect(data.message).toBe("Sync completed");
+    expect(new Date(data.updatedAt).toISOString()).toBe(updatedAt.toISOString());
     expect(data.categorizationPhase).toBeNull();
   });
 

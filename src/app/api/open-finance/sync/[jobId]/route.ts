@@ -53,6 +53,7 @@ export async function GET(
     message: clientState.message,
     categorizationPhase: projectedJob.categorizationPhase,
     startedAt: job.startedAt,
+    updatedAt: job.updatedAt,
     finishedAt: job.finishedAt,
   });
 }

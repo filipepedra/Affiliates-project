@@ -6,6 +6,7 @@ const RECENT_SUCCESS_THRESHOLD_MS = 60 * 60 * 1000;
 export function useSyncJob() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<SyncStatus | null>(null);
+  const [completionMarker, setCompletionMarker] = useState<string | null>(null);
   const [progressPct, setProgressPct] = useState<number>(0);
   const [step, setStep] = useState<SyncStep | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -74,6 +75,13 @@ export function useSyncJob() {
           setError(data.error ?? null);
           setMessage(data.message ?? null);
           setCategorizationPhase(data.categorizationPhase ?? null);
+          const nextCompletionMarker =
+            data.finishedAt ?? data.updatedAt ?? null;
+          setCompletionMarker(
+            typeof nextCompletionMarker === "string"
+              ? nextCompletionMarker
+              : null
+          );
           updateVisibility(data.status ?? null);
 
           if (
@@ -100,6 +108,7 @@ export function useSyncJob() {
       const { jobId: id, status: initialStatus } = res.data;
       setJobId(id);
       setStatus(initialStatus);
+      setCompletionMarker(null);
       setProgressPct(0);
       setStep(null);
       setMessage(null);
@@ -147,6 +156,13 @@ export function useSyncJob() {
 
         setJobId(latestJob.jobId ?? null);
         setStatus(latestStatus);
+        const nextCompletionMarker =
+          latestJob.finishedAt ?? latestJob.updatedAt ?? null;
+        setCompletionMarker(
+          typeof nextCompletionMarker === "string"
+            ? nextCompletionMarker
+            : null
+        );
         setProgressPct(latestJob.progressPct ?? 0);
         setStep((latestJob.step as SyncStep) ?? null);
         setError(latestJob.error ?? null);
@@ -191,6 +207,7 @@ export function useSyncJob() {
   return {
     jobId,
     status,
+    completionMarker,
     progressPct,
     step,
     message,

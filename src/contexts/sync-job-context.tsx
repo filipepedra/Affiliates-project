@@ -22,13 +22,13 @@ const SYNC_INVALIDATION_ROOT_KEYS = new Set([
 
 export function SyncJobProvider({ children }: { children: React.ReactNode }) {
   const syncJob = useSyncJob();
-  const { jobId, status } = syncJob;
+  const { jobId, status, completionMarker } = syncJob;
   const { user, isFetched } = useCurrentUser();
   const queryClient = useQueryClient();
   const didBootstrapRef = useRef(false);
-  // Tracks the last successful job invalidated to prevent duplicate invalidations
-  // without introducing re-renders.
-  const didInvalidateForJobRef = useRef<string | null>(null);
+  // Tracks the last successful execution invalidated to prevent duplicate
+  // invalidations when status stays stable.
+  const didInvalidateForExecutionRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (didBootstrapRef.current) return;
@@ -49,11 +49,12 @@ export function SyncJobProvider({ children }: { children: React.ReactNode }) {
     if (status !== "SUCCESS" || !jobId) {
       return;
     }
-    if (didInvalidateForJobRef.current === jobId) {
+    const executionKey = `${jobId}:${completionMarker ?? "unknown"}`;
+    if (didInvalidateForExecutionRef.current === executionKey) {
       return;
     }
 
-    didInvalidateForJobRef.current = jobId;
+    didInvalidateForExecutionRef.current = executionKey;
     void queryClient.invalidateQueries({
       predicate: query => {
         const rootKey = query.queryKey[0];
@@ -63,7 +64,7 @@ export function SyncJobProvider({ children }: { children: React.ReactNode }) {
         );
       },
     });
-  }, [jobId, queryClient, status]);
+  }, [completionMarker, jobId, queryClient, status]);
 
   const value = useMemo(() => syncJob, [syncJob]);
 
