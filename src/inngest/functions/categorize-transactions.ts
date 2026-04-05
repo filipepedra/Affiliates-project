@@ -230,7 +230,8 @@ function getUncategorizedCategorizationWhere(userId: string) {
 
 type CategorizationFailureReason =
   | "retries_exhausted"
-  | "fanout_pagination_cap_reached";
+  | "fanout_pagination_cap_reached"
+  | "chunk_worker_failed";
 
 type SyncJobMetaLike = SyncJobMeta & {
   categorizationFailureReason?: CategorizationFailureReason;
@@ -920,6 +921,7 @@ export async function categorizeChunkBody(
       });
     }
 
+    let retryableRemainingIds: string[] = [];
     if (failedTransactionIds.size > 0) {
       const resolvedFailedReasonCounts: RetryableFailureReasonCounts =
         failedReasonCounts && Object.keys(failedReasonCounts).length > 0
@@ -991,27 +993,52 @@ export async function categorizeChunkBody(
         `reasonBreakdown=${reasonSummary || "unknown"}`,
         sampleSummary ? `sample=${sampleSummary}` : null,
       ].filter(Boolean);
-      throw new LLMCategorizationError(messageParts.join("; "), {
-        reason: failureReason,
-        retryable: true,
-        details: {
-          failedTransactionCount: failedTransactionIds.size,
+      retryableRemainingIds = Array.from(failedTransactionIds);
+      console.warn(
+        `[INNGEST_CHUNK_RETRYABLE] Preserving partial chunk success and scheduling retries`,
+        {
+          userId,
           chunkTransactionCount: uncategorized.length,
+          failedTransactionCount: failedTransactionIds.size,
+          dominantReason: failureReason,
+          reasonBreakdown: resolvedFailedReasonCounts,
+        }
+      );
+      Sentry.captureMessage("categorization chunk retryable failures", {
+        level: SENTRY_LEVEL_BY_SEVERITY.warning,
+        tags: {
+          domain: "categorization",
+          stage: "categorizeChunkBody",
+          severity: "warning",
+          dedupe_key: "chunk-retryable",
+          llm_error_reason: failureReason,
+          velocity_failure_reason: getVelocityFailureReasonTag(failureReason),
+        },
+        extra: {
+          userId,
+          chunkTransactionCount: uncategorized.length,
+          failedTransactionCount: failedTransactionIds.size,
           dominantReason: failureReason,
           reasonBreakdown: resolvedFailedReasonCounts,
           retryableFailureSamples,
+          message: messageParts.join("; "),
+          ...CATEGORIZATION_RUNTIME_CONFIG,
         },
       });
     }
     // ==============================================================================
 
+    const remainingIds = Array.from(
+      new Set([...uncategorizedInChunk, ...retryableRemainingIds])
+    );
+
     // Verificar se ainda há mais transações para processar (sem usar count)
     return {
       categorized: updated,
       hasMore: false,
-      remainingCount: 0,
+      remainingCount: remainingIds.length,
       totalInChunk: uncategorized.length,
-      remainingIds: uncategorizedInChunk,
+      remainingIds,
     };
   } catch (error) {
     const captured = error instanceof Error ? error : new Error(String(error));
@@ -1198,16 +1225,71 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
       hasLoggedRuntimeConfig = true;
     }
 
-    const result = await step.run("categorize-chunk", () =>
-      categorizeChunkBody(
-        { userId, transactionIds },
-        {
-          prisma,
-          categorizeTransactionsBatch,
-          timeBudgetMs: TIME_BUDGET_MS,
-        }
-      )
+    return executeCategorizationChunkWorker(
+      {
+        userId,
+        jobId,
+        syncRunId,
+        transactionIds,
+        retryCount,
+      },
+      {
+        runStep: (label, fn) => step.run(label, fn),
+        sleepStep: (label, duration) => step.sleep(label, duration),
+        sendChunkEvent: payload =>
+          inngest.send({
+            name: "transaction/categorize.chunk",
+            data: payload,
+          }),
+        categorizeChunk: args =>
+          categorizeChunkBody(args, {
+            prisma,
+            categorizeTransactionsBatch,
+            timeBudgetMs: TIME_BUDGET_MS,
+          }),
+        finalizeSuccess: finalizeSyncJobIfCategorizationCompleted,
+        finalizeError: finalizeSyncJobAsCategorizationError,
+        countRemaining: userId =>
+          prisma.unifiedTransactions.count({
+            where: getUncategorizedCategorizationWhere(userId),
+          }),
+      }
     );
+  }
+);
+
+type CategorizationChunkWorkerDeps = {
+  runStep: (label: string, fn: () => Promise<unknown>) => Promise<unknown>;
+  sleepStep: (label: string, duration: string) => Promise<void>;
+  sendChunkEvent: (payload: CategorizeChunkPayload) => Promise<unknown>;
+  categorizeChunk: (params: {
+    userId: string;
+    transactionIds?: string[];
+  }) => Promise<CategorizeChunkResult>;
+  finalizeSuccess: (params: {
+    userId: string;
+    jobId?: string;
+    syncRunId?: string;
+  }) => Promise<boolean>;
+  finalizeError: (params: {
+    userId: string;
+    jobId?: string;
+    syncRunId?: string;
+    reason: CategorizationFailureReason;
+    remainingCount: number;
+  }) => Promise<boolean>;
+  countRemaining: (userId: string) => Promise<number>;
+};
+
+export async function executeCategorizationChunkWorker(
+  payload: CategorizeChunkPayload,
+  deps: CategorizationChunkWorkerDeps
+) {
+  const { userId, jobId, syncRunId, transactionIds, retryCount } = payload;
+  try {
+    const result = (await deps.runStep("categorize-chunk", () =>
+      deps.categorizeChunk({ userId, transactionIds })
+    )) as CategorizeChunkResult;
 
     if (result.remainingIds?.length) {
       await handleChunkRetries(
@@ -1219,13 +1301,10 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
           remainingIds: result.remainingIds,
         },
         {
-          sleep: (label, duration) => step.sleep(label, duration),
+          sleep: deps.sleepStep,
           enqueueRemaining: payload =>
-            step.run("reenqueue-remaining", async () => {
-              await inngest.send({
-                name: "transaction/categorize.chunk",
-                data: payload,
-              });
+            deps.runStep("reenqueue-remaining", async () => {
+              await deps.sendChunkEvent(payload);
             }),
           finalizeAsError: async ({
             userId,
@@ -1234,8 +1313,8 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
             reason,
             remainingCount,
           }) => {
-            await step.run("finalize-sync-error-retries", async () => {
-              await finalizeSyncJobAsCategorizationError({
+            await deps.runStep("finalize-sync-error-retries", async () => {
+              await deps.finalizeError({
                 userId,
                 jobId,
                 syncRunId,
@@ -1248,8 +1327,8 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
       );
     }
 
-    await step.run("finalize-sync-success-after-chunk", async () => {
-      await finalizeSyncJobIfCategorizationCompleted({
+    await deps.runStep("finalize-sync-success-after-chunk", async () => {
+      await deps.finalizeSuccess({
         userId,
         jobId,
         syncRunId,
@@ -1257,5 +1336,64 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
     });
 
     return result;
+  } catch (error) {
+    const captured = error instanceof Error ? error : new Error(String(error));
+    const remainingCount = await deps.countRemaining(userId);
+    console.error(
+      "[INNGEST_CHUNK_WORKER_ERROR] Finalizing sync job as ERROR after escaped worker failure",
+      {
+        userId,
+        jobId: jobId ?? null,
+        syncRunId: syncRunId ?? null,
+        remainingCount,
+        errorName: captured.name,
+        errorMessage: truncateForLogs(captured.message),
+      }
+    );
+    try {
+      await deps.runStep("finalize-sync-error-worker-failure", async () => {
+        await deps.finalizeError({
+          userId,
+          jobId,
+          syncRunId,
+          reason: "chunk_worker_failed",
+          remainingCount,
+        });
+      });
+    } catch (finalizeError) {
+      Sentry.captureException(finalizeError, {
+        level: SENTRY_LEVEL_BY_SEVERITY.warning,
+        tags: {
+          domain: "categorization",
+          stage: "categorization.chunk-worker.finalize-error",
+          severity: "warning",
+        },
+        extra: {
+          userId,
+          jobId: jobId ?? null,
+          syncRunId: syncRunId ?? null,
+          remainingCount,
+          originalErrorName: captured.name,
+          originalErrorMessage: truncateForLogs(captured.message) ?? null,
+          ...CATEGORIZATION_RUNTIME_CONFIG,
+        },
+      });
+    }
+    Sentry.captureException(captured, {
+      level: SENTRY_LEVEL_BY_SEVERITY.fatal,
+      tags: {
+        domain: "categorization",
+        stage: "categorization.chunk-worker",
+        severity: "fatal",
+      },
+      extra: {
+        userId,
+        jobId: jobId ?? null,
+        syncRunId: syncRunId ?? null,
+        remainingCount,
+        ...CATEGORIZATION_RUNTIME_CONFIG,
+      },
+    });
+    throw captured;
   }
-);
+}
