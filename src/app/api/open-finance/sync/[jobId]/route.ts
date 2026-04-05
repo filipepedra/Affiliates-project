@@ -21,8 +21,10 @@ export async function GET(
     return new NextResponse("Not found", { status: 404 });
   }
 
-  const user = await prisma.user.findUnique({ where: { id: job.userId } });
-  if (!user || user.clerkId !== session.userId) {
+  const user = await prisma.user.findFirst({
+    where: { id: job.userId, clerkId: session.userId },
+  });
+  if (!user) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
@@ -53,6 +55,7 @@ export async function GET(
     message: clientState.message,
     categorizationPhase: projectedJob.categorizationPhase,
     startedAt: job.startedAt,
+    updatedAt: job.updatedAt,
     finishedAt: job.finishedAt,
   });
 }
