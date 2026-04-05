@@ -29,7 +29,6 @@ describe("transaction splits helpers", () => {
     expect(() =>
       assertEligibleUnifiedTransaction({
         creditDebitType: "CREDITO",
-        isInstallment: false,
         isBillPayment: false,
         isInvestment: false,
       })
@@ -38,7 +37,6 @@ describe("transaction splits helpers", () => {
     expect(() =>
       assertEligibleUnifiedTransaction({
         creditDebitType: "DEBITO",
-        isInstallment: false,
         isBillPayment: false,
         isInvestment: false,
       })
@@ -49,7 +47,6 @@ describe("transaction splits helpers", () => {
     expect(() =>
       assertEligibleUnifiedTransaction({
         creditDebitType: "PIX",
-        isInstallment: false,
         isBillPayment: false,
         isInvestment: false,
       })
@@ -58,7 +55,6 @@ describe("transaction splits helpers", () => {
     expect(() =>
       assertEligibleUnifiedTransaction({
         creditDebitType: "TED",
-        isInstallment: false,
         isBillPayment: false,
         isInvestment: false,
       })
@@ -67,11 +63,18 @@ describe("transaction splits helpers", () => {
     expect(() =>
       assertEligibleUnifiedTransaction({
         creditDebitType: "DEBITO",
-        isInstallment: true,
-        isBillPayment: false,
+        isBillPayment: true,
         isInvestment: false,
       })
-    ).toThrow();
+    ).toThrow("Pagamentos de fatura não podem ser divididos");
+
+    expect(() =>
+      assertEligibleUnifiedTransaction({
+        creditDebitType: "DEBITO",
+        isBillPayment: false,
+        isInvestment: true,
+      })
+    ).toThrow("Investimentos não podem ser divididos");
   });
 });
 

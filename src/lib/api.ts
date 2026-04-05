@@ -1098,6 +1098,7 @@ export const getEligibleUnifiedTransactions = async (
   creditDebitType: UnifiedTransactionCreditDebitType = "DEBITO",
   options?: {
     groupId?: string;
+    includeInstallments?: boolean;
     excludeRegisteredSettlements?: boolean;
     excludeInternalGroupTransfers?: boolean;
   }
@@ -1109,6 +1110,12 @@ export const getEligibleUnifiedTransactions = async (
     eligibleOnly: 1,
     limit: 500,
     groupId: options?.groupId,
+    includeInstallments:
+      options?.includeInstallments !== undefined
+        ? options.includeInstallments
+          ? 1
+          : 0
+        : undefined,
     excludeRegisteredSettlements: options?.excludeRegisteredSettlements
       ? 1
       : undefined,
@@ -1127,12 +1134,18 @@ export const getEligibleUnifiedTransactions = async (
 
 export const getGroupEligibleAddItemExpenseTransactions = async (
   groupId: string,
-  days: number = 90
+  days: number = 90,
+  options?: {
+    includeInstallments?: boolean;
+    excludeInternalGroupTransfers?: boolean;
+  }
 ): Promise<SerializedTransaction[]> => {
   return getEligibleUnifiedTransactions(days, "DEBITO", {
     groupId,
+    includeInstallments: options?.includeInstallments ?? true,
     excludeRegisteredSettlements: true,
-    excludeInternalGroupTransfers: true,
+    excludeInternalGroupTransfers:
+      options?.excludeInternalGroupTransfers ?? false,
   });
 };
 

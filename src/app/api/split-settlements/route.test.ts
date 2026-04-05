@@ -420,6 +420,39 @@ describeIfDb("split settlements route", () => {
     }
   });
 
+  it("includes installment transactions in settlement eligibility", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+
+    const installmentTx = await prisma.unifiedTransactions.create({
+      data: {
+        ...baseTxData({
+          transactionName: "PIX parcelado elegível",
+          transactionType: "PIX",
+          partieCnpjCpf: seed.memberCpf,
+        }),
+        isInstallment: true,
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        `http://localhost/api/split-settlements?groupId=${seed.groupId}&view=eligible`
+      );
+      const response = await GET(request);
+      if (!response) throw new Error("No response from GET");
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(payload.success).toBe(true);
+      const ids = payload.data.map((item: { id: string }) => item.id);
+      expect(ids).toContain(installmentTx.id);
+    } finally {
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: installmentTx.id },
+      });
+    }
+  });
+
   it("uses a direct membership lookup for eligible view", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
     const findFirstSpy = jest.spyOn(prisma.splitGroupMember, "findFirst");
@@ -1220,7 +1253,7 @@ describeIfDb("split settlements route", () => {
     }
   });
 
-  it("rejects settlement creation for installment transactions", async () => {
+  it("creates settlement for installment transactions", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
 
     const { debtSplitId, debtTransactionId } =
@@ -1253,9 +1286,9 @@ describeIfDb("split settlements route", () => {
       if (!response) throw new Error("No response from POST");
       const payload = await response.json();
 
-      expect(response.status).toBe(400);
-      expect(payload.success).toBe(false);
-      expect(payload.code).toBe("INVALID_SETTLEMENT");
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+      expect(payload.data.unifiedTransactionId).toBe(installmentTx.id);
     } finally {
       await prisma.splitSettlement.deleteMany({
         where: { unifiedTransactionId: installmentTx.id },

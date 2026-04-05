@@ -29,8 +29,15 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { creditDebitType, category, view, limit, days, eligibleOnly } =
-      parsedQuery.params;
+    const {
+      creditDebitType,
+      category,
+      view,
+      limit,
+      days,
+      eligibleOnly,
+      includeInstallments,
+    } = parsedQuery.params;
 
     const result = await fetchUnifiedTransactions({
       userId: targetResult.user.id,
@@ -40,6 +47,7 @@ export async function GET(request: NextRequest) {
       limit,
       days,
       eligibleOnly,
+      includeInstallments,
     });
 
     return NextResponse.json({
