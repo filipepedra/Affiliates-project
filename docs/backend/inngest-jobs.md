@@ -96,7 +96,16 @@ Flow:
 1. Fetches only transactions for that chunk (avoids duplicate work).
 2. Calls `categorizeTransactionsBatch(...)` with `timeBudgetMs`.
 3. Updates categories in batch with `updateMany`.
-4. Logs IDs and chunk summary.
+4. Returns `remainingIds` for controlled retries (time budget leftovers and retryable LLM failures).
+5. Logs chunk summary and retry metadata.
+
+Retry contract for retryable LLM failures:
+
+- Retryable failures no longer escape as uncaught chunk-level exceptions.
+- The worker preserves successful categorizations from the same chunk.
+- Only failed transaction IDs go through `remainingIds` + `handleChunkRetries`.
+- If retries are exhausted, app logic finalizes the corresponding `SyncJob` as `ERROR` (`categorizationFailureReason=retries_exhausted`).
+- If an unexpected chunk-worker exception escapes orchestration, the worker defensively finalizes `SyncJob` as `ERROR` with `categorizationFailureReason=chunk_worker_failed` before rethrowing.
 
 ### Current Parameters (Worker)
 
@@ -355,19 +364,24 @@ When `callLLM` is used with `schemaName`, successful responses now return canoni
 
 ### Reading Detailed Chunk Failures
 
-When `transaction/categorize.chunk` fails with retryable LLM errors, the worker now emits a richer payload in:
+When a chunk produces retryable LLM failures, the worker emits structured diagnostics in:
 
-- Inngest error message (`LLMCategorizationError.message`)
-- `console.error` under `[INNGEST_CHUNK_ERROR]`
-- Sentry exception `extra` fields
+- `console.warn` under `[INNGEST_CHUNK_RETRYABLE]`
+- Sentry warning message (`categorization chunk retryable failures`)
 
 Look for:
 
 - `dominantReason` and `reasonBreakdown` (for example `rate_limited=2, quota_exceeded=1`)
 - `retryableFailureSamples` with `transactionId`, normalized reason, `llmReason`, `errorName`, and truncated `errorMessage`
-- `chunkTransactionSample` and `llmErrorReason` tags to correlate a failed chunk quickly
+- `llm_error_reason` and `velocity_failure_reason` tags to correlate retries quickly
 
 This helps differentiate transient provider pressure (`rate_limited`, `provider_unavailable`, `timeout`) from quota/config problems (`quota_exceeded`) without opening the full stack trace.
+
+If an unexpected worker exception escapes orchestration, check:
+
+- `console.error` under `[INNGEST_CHUNK_WORKER_ERROR]`
+- Sentry exception with `stage=categorization.chunk-worker` and fatal severity (`level=error` via the fatal severity map)
+- Terminal `SyncJob` metadata with `categorizationFailureReason=chunk_worker_failed`
 
 ### Recommended Metrics and Dashboards
 

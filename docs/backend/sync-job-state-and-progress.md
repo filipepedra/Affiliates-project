@@ -51,6 +51,15 @@ SyncJob is the entity that controls the sync execution. Key fields:
 - For this reason, finalization keeps `progressPct=100`, sets terminal `status=ERROR`, and stores a Portuguese reconnect guidance message in both `message` and `error`.
 - Public `/api/open-finance/sync/[jobId]` exposes safe reason fields (`failureCode`, `syncFailureReason`, and non-sensitive degraded counters/timestamps), but keeps internal-only fields such as `degradedAuthorisedZeroResourcesDetected` and consent ID samples out of the API payload.
 
+### Categorization terminal failure metadata
+
+- Categorization terminal failures are represented by `meta.categorizationFailureReason`.
+- Current categorization reasons:
+  - `retries_exhausted`: controlled chunk retry budget ended with pending uncategorized transactions.
+  - `fanout_pagination_cap_reached`: fanout pagination limit was reached before queueing all pending work.
+  - `chunk_worker_failed`: an unexpected chunk-worker exception escaped orchestration; the worker finalizes `SyncJob` as `ERROR` defensively before rethrowing.
+- The categorization flow contract is that retryable LLM failures should move through controlled retries (`remainingIds`) and must not leave the job indefinitely in `RUNNING`.
+
 ## Job mode (AUTO/INCREMENTAL/FULL)
 
 - The SyncJob starts in `AUTO`.

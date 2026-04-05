@@ -1,6 +1,7 @@
 import {
   planFanoutPage,
   categorizeChunkBody,
+  executeCategorizationChunkWorker,
   handleChunkRetries,
   finalizeSyncJobAsCategorizationError,
   finalizeSyncJobIfCategorizationCompleted,
@@ -139,7 +140,7 @@ describe("categorize transactions helpers", () => {
     expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledTimes(2);
   });
 
-  test("categorizeChunkBody throws when retryable LLM errors are reported", async () => {
+  test("categorizeChunkBody returns retryable failures as remainingIds", async () => {
     const mockPrisma = {
       unifiedTransactions: {
         findMany: jest
@@ -169,7 +170,7 @@ describe("categorize transactions helpers", () => {
       },
     });
 
-    const chunkPromise = categorizeChunkBody(
+    const result = await categorizeChunkBody(
       { userId: "user-1", transactionIds: ["tx-1"] },
       {
         prisma: mockPrisma as unknown as typeof prisma,
@@ -178,18 +179,14 @@ describe("categorize transactions helpers", () => {
       }
     );
 
-    await expect(chunkPromise).rejects.toMatchObject({
-      name: "LLMCategorizationError",
-      reason: "llm_retryable_error",
-      retryable: true,
-    });
-    await expect(chunkPromise).rejects.toThrow(
-      "dominantReason=llm_retryable_error"
-    );
+    expect(result.remainingIds).toEqual(["tx-1"]);
+    expect(result.remainingCount).toBe(1);
+    expect(result.totalInChunk).toBe(1);
+    expect(result.categorized).toBe(0);
     expect(mockPrisma.unifiedTransactions.updateMany).not.toHaveBeenCalled();
   });
 
-  test("categorizeChunkBody logs LLM failures with INNGEST prefix and metadata", async () => {
+  test("categorizeChunkBody logs retryable LLM failures and keeps flow alive", async () => {
     const mockPrisma = {
       unifiedTransactions: {
         findMany: jest
@@ -229,62 +226,46 @@ describe("categorize transactions helpers", () => {
       },
     });
 
-    const errorSpy = jest.spyOn(console, "error").mockImplementation();
     const warnSpy = jest.spyOn(console, "warn").mockImplementation();
 
-    await expect(
-      categorizeChunkBody(
-        { userId: "user-1", transactionIds: ["tx-1"] },
-        {
-          prisma: mockPrisma as unknown as typeof prisma,
-          categorizeTransactionsBatch,
-          timeBudgetMs: 12345,
-        }
-      )
-    ).rejects.toMatchObject({
-      name: "LLMCategorizationError",
-      reason: "rate_limited",
-      retryable: true,
-    });
+    const result = await categorizeChunkBody(
+      { userId: "user-1", transactionIds: ["tx-1"] },
+      {
+        prisma: mockPrisma as unknown as typeof prisma,
+        categorizeTransactionsBatch,
+        timeBudgetMs: 12345,
+      }
+    );
 
-    expect(errorSpy).toHaveBeenCalledWith(
-      "[INNGEST_CHUNK_ERROR] LLM failure while processing chunk",
+    expect(result.remainingIds).toEqual(["tx-1"]);
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[INNGEST_CHUNK_RETRYABLE] Preserving partial chunk success and scheduling retries",
       expect.objectContaining({
         userId: "user-1",
-        transactionCount: 1,
-        errorName: "LLMCategorizationError",
-        llmErrorReason: "rate_limited",
-        llmErrorDetails: expect.objectContaining({
-          failedTransactionCount: 1,
-          dominantReason: "rate_limited",
+        chunkTransactionCount: 1,
+        failedTransactionCount: 1,
+        dominantReason: "rate_limited",
+        reasonBreakdown: expect.objectContaining({
+          rate_limited: 1,
         }),
       })
     );
-    expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      "categorization chunk retryable failures",
       expect.objectContaining({
-        category: "categorization",
-        message: "categorizeChunkBody failed",
-        level: "error",
-        data: expect.objectContaining({
-          userId: "user-1",
-          transactionCount: 1,
-          llmErrorReason: "rate_limited",
+        level: "warning",
+        tags: expect.objectContaining({
+          velocity_failure_reason: "rate_limited",
+          llm_error_reason: "rate_limited",
         }),
       })
     );
-    expect(Sentry.captureException).toHaveBeenCalledWith(
+    expect(Sentry.captureException).not.toHaveBeenCalledWith(
       expect.objectContaining({
         name: "LLMCategorizationError",
       }),
-      expect.objectContaining({
-        tags: expect.objectContaining({
-          velocity_failure_reason: "rate_limited",
-        }),
-      })
+      expect.anything()
     );
-    expect(warnSpy).not.toHaveBeenCalled();
-
-    errorSpy.mockRestore();
     warnSpy.mockRestore();
   });
 
@@ -374,20 +355,23 @@ describe("categorize transactions helpers", () => {
       },
     });
 
-    await expect(
-      categorizeChunkBody(
-        { userId: "user-1", transactionIds: ["tx-1"] },
-        {
-          prisma: mockPrisma as unknown as typeof prisma,
-          categorizeTransactionsBatch,
-          timeBudgetMs: 12345,
-        }
-      )
-    ).rejects.toMatchObject({
-      name: "LLMCategorizationError",
-      reason: "quota_exceeded",
-      retryable: true,
-    });
+    await categorizeChunkBody(
+      { userId: "user-1", transactionIds: ["tx-1"] },
+      {
+        prisma: mockPrisma as unknown as typeof prisma,
+        categorizeTransactionsBatch,
+        timeBudgetMs: 12345,
+      }
+    );
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      "categorization chunk retryable failures",
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          llm_error_reason: "quota_exceeded",
+          velocity_failure_reason: "quota_exceeded",
+        }),
+      })
+    );
   });
 
   test("categorizeChunkBody uses dominant reason when multiple retryable reasons exist", async () => {
@@ -421,20 +405,22 @@ describe("categorize transactions helpers", () => {
       },
     });
 
-    await expect(
-      categorizeChunkBody(
-        { userId: "user-1", transactionIds: ["tx-1"] },
-        {
-          prisma: mockPrisma as unknown as typeof prisma,
-          categorizeTransactionsBatch,
-          timeBudgetMs: 12345,
-        }
-      )
-    ).rejects.toMatchObject({
-      name: "LLMCategorizationError",
-      reason: "rate_limited",
-      retryable: true,
-    });
+    await categorizeChunkBody(
+      { userId: "user-1", transactionIds: ["tx-1"] },
+      {
+        prisma: mockPrisma as unknown as typeof prisma,
+        categorizeTransactionsBatch,
+        timeBudgetMs: 12345,
+      }
+    );
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      "categorization chunk retryable failures",
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          llm_error_reason: "rate_limited",
+        }),
+      })
+    );
   });
 
   test("categorizeChunkBody aggregates normalized reason counts before choosing dominant reason", async () => {
@@ -472,26 +458,264 @@ describe("categorize transactions helpers", () => {
       },
     });
 
+    await categorizeChunkBody(
+      { userId: "user-1", transactionIds: ["tx-1"] },
+      {
+        prisma: mockPrisma as unknown as typeof prisma,
+        categorizeTransactionsBatch,
+        timeBudgetMs: 12345,
+      }
+    );
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      "categorization chunk retryable failures",
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          reasonBreakdown: expect.objectContaining({
+            llm_retryable_error: 6,
+            rate_limited: 4,
+          }),
+        }),
+      })
+    );
+  });
+
+  test("categorizeChunkBody merges retryable failures and time-budget leftovers in remainingIds", async () => {
+    const mockPrisma = {
+      unifiedTransactions: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: "db-1", transactionId: "tx-1" },
+          { id: "db-2", transactionId: "tx-2" },
+          { id: "db-3", transactionId: "tx-3" },
+        ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
+      typeof categorizeTransactionsBatchType
+    >;
+    categorizeTransactionsBatch.mockResolvedValue({
+      categoryMap: new Map([["tx-1", "food"]]),
+      stats: {
+        total: 3,
+        processed: 2,
+        skipped: 0,
+        cacheHits: 0,
+        llmCalls: 2,
+        duration: 123,
+      },
+      meta: {
+        processedTransactionIds: ["tx-1", "tx-3"],
+        timeBudgetExceeded: true,
+        failedTransactionIds: ["tx-3"],
+      },
+    });
+
+    const result = await categorizeChunkBody(
+      { userId: "user-1", transactionIds: ["tx-1", "tx-2", "tx-3"] },
+      {
+        prisma: mockPrisma as unknown as typeof prisma,
+        categorizeTransactionsBatch,
+        timeBudgetMs: 12345,
+      }
+    );
+
+    expect(result.categorized).toBe(1);
+    expect(result.remainingIds).toEqual(
+      expect.arrayContaining(["tx-2", "tx-3"])
+    );
+    expect(result.remainingIds).toHaveLength(2);
+    expect(result.remainingCount).toBe(2);
+  });
+
+  test("executeCategorizationChunkWorker finalizes success on happy path with no remaining IDs", async () => {
+    const runStep = jest.fn(async (_label, fn) => fn());
+    const sleepStep = jest.fn();
+    const sendChunkEvent = jest.fn();
+    const categorizeChunk = jest.fn().mockResolvedValue({
+      categorized: 1,
+      hasMore: false,
+      remainingCount: 0,
+      totalInChunk: 1,
+      remainingIds: [],
+    });
+    const finalizeSuccess = jest.fn().mockResolvedValue(true);
+    const finalizeError = jest.fn().mockResolvedValue(false);
+    const countRemaining = jest.fn().mockResolvedValue(0);
+
+    const result = await executeCategorizationChunkWorker(
+      {
+        userId: "user-1",
+        jobId: "job-1",
+        syncRunId: "run-1",
+        transactionIds: ["tx-1"],
+      },
+      {
+        runStep,
+        sleepStep,
+        sendChunkEvent,
+        categorizeChunk,
+        finalizeSuccess,
+        finalizeError,
+        countRemaining,
+      }
+    );
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        categorized: 1,
+        remainingCount: 0,
+      })
+    );
+    expect(finalizeSuccess).toHaveBeenCalledWith({
+      userId: "user-1",
+      jobId: "job-1",
+      syncRunId: "run-1",
+    });
+    expect(finalizeError).not.toHaveBeenCalled();
+    expect(countRemaining).not.toHaveBeenCalled();
+  });
+
+  test("executeCategorizationChunkWorker finalizes sync job as error when chunk throws", async () => {
+    const runStep = jest.fn(async (_label, fn) => fn());
+    const sleepStep = jest.fn();
+    const sendChunkEvent = jest.fn();
+    const categorizeChunk = jest.fn().mockRejectedValue(new Error("boom"));
+    const finalizeSuccess = jest.fn().mockResolvedValue(false);
+    const finalizeError = jest.fn().mockResolvedValue(true);
+    const countRemaining = jest.fn().mockResolvedValue(7);
+
     await expect(
-      categorizeChunkBody(
-        { userId: "user-1", transactionIds: ["tx-1"] },
+      executeCategorizationChunkWorker(
         {
-          prisma: mockPrisma as unknown as typeof prisma,
-          categorizeTransactionsBatch,
-          timeBudgetMs: 12345,
+          userId: "user-1",
+          jobId: "job-1",
+          syncRunId: "run-1",
+          transactionIds: ["tx-1"],
+        },
+        {
+          runStep,
+          sleepStep,
+          sendChunkEvent,
+          categorizeChunk,
+          finalizeSuccess,
+          finalizeError,
+          countRemaining,
         }
       )
-    ).rejects.toMatchObject({
-      name: "LLMCategorizationError",
-      reason: "rate_limited",
-      retryable: true,
-      details: expect.objectContaining({
-        reasonBreakdown: expect.objectContaining({
-          llm_retryable_error: 6,
-          rate_limited: 4,
-        }),
-      }),
+    ).rejects.toThrow("boom");
+
+    expect(finalizeError).toHaveBeenCalledWith({
+      userId: "user-1",
+      jobId: "job-1",
+      syncRunId: "run-1",
+      reason: "chunk_worker_failed",
+      remainingCount: 7,
     });
+    expect(finalizeSuccess).not.toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Error",
+      }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "categorization.chunk-worker",
+        }),
+        extra: expect.objectContaining({
+          remainingCount: 7,
+          jobId: "job-1",
+          syncRunId: "run-1",
+        }),
+      })
+    );
+  });
+
+  test("executeCategorizationChunkWorker preserves original error when countRemaining fails", async () => {
+    const runStep = jest.fn(async (_label, fn) => fn());
+    const sleepStep = jest.fn();
+    const sendChunkEvent = jest.fn();
+    const categorizeChunk = jest.fn().mockRejectedValue(new Error("boom"));
+    const finalizeSuccess = jest.fn().mockResolvedValue(false);
+    const finalizeError = jest.fn().mockResolvedValue(true);
+    const countRemaining = jest
+      .fn()
+      .mockRejectedValue(new Error("count failed"));
+
+    await expect(
+      executeCategorizationChunkWorker(
+        {
+          userId: "user-1",
+          jobId: "job-1",
+          syncRunId: "run-1",
+          transactionIds: ["tx-1"],
+        },
+        {
+          runStep,
+          sleepStep,
+          sendChunkEvent,
+          categorizeChunk,
+          finalizeSuccess,
+          finalizeError,
+          countRemaining,
+        }
+      )
+    ).rejects.toThrow("boom");
+
+    expect(finalizeError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: "chunk_worker_failed",
+        remainingCount: -1,
+      })
+    );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "count failed" }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "categorization.chunk-worker.count-remaining",
+        }),
+      })
+    );
+  });
+
+  test("executeCategorizationChunkWorker rethrows original error when finalizeError fails", async () => {
+    const runStep = jest.fn(async (_label, fn) => fn());
+    const sleepStep = jest.fn();
+    const sendChunkEvent = jest.fn();
+    const categorizeChunk = jest.fn().mockRejectedValue(new Error("boom"));
+    const finalizeSuccess = jest.fn().mockResolvedValue(false);
+    const finalizeError = jest
+      .fn()
+      .mockRejectedValue(new Error("finalize failed"));
+    const countRemaining = jest.fn().mockResolvedValue(2);
+
+    await expect(
+      executeCategorizationChunkWorker(
+        {
+          userId: "user-1",
+          jobId: "job-1",
+          syncRunId: "run-1",
+          transactionIds: ["tx-1"],
+        },
+        {
+          runStep,
+          sleepStep,
+          sendChunkEvent,
+          categorizeChunk,
+          finalizeSuccess,
+          finalizeError,
+          countRemaining,
+        }
+      )
+    ).rejects.toThrow("boom");
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "finalize failed" }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "categorization.chunk-worker.finalize-error",
+        }),
+      })
+    );
   });
 
   test("handleChunkRetries enqueues another chunk when retries remain", async () => {
@@ -499,11 +723,12 @@ describe("categorize transactions helpers", () => {
     const enqueueRemaining = jest.fn().mockResolvedValue(undefined);
     const finalizeAsError = jest.fn().mockResolvedValue(undefined);
 
-    await handleChunkRetries(
+    const outcome = await handleChunkRetries(
       { userId: "user-1", remainingIds: ["tx-a", "tx-b"] },
       { sleep, enqueueRemaining, finalizeAsError }
     );
 
+    expect(outcome).toBe("reenqueued");
     expect(sleep).toHaveBeenCalledWith("reenqueue-backoff-1", "5s");
     expect(enqueueRemaining).toHaveBeenCalledWith({
       userId: "user-1",
@@ -519,7 +744,7 @@ describe("categorize transactions helpers", () => {
     const errorSpy = jest.spyOn(console, "error").mockImplementation();
     const finalizeAsError = jest.fn().mockResolvedValue(undefined);
 
-    await handleChunkRetries(
+    const outcome = await handleChunkRetries(
       {
         userId: "user-1",
         remainingIds: ["tx-a"],
@@ -528,6 +753,7 @@ describe("categorize transactions helpers", () => {
       { sleep, enqueueRemaining, finalizeAsError }
     );
 
+    expect(outcome).toBe("finalized_error");
     expect(sleep).not.toHaveBeenCalled();
     expect(enqueueRemaining).not.toHaveBeenCalled();
     expect(finalizeAsError).toHaveBeenCalledWith({
