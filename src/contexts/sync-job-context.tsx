@@ -26,6 +26,7 @@ export function SyncJobProvider({ children }: { children: React.ReactNode }) {
   const { user, isFetched } = useCurrentUser();
   const queryClient = useQueryClient();
   const didBootstrapRef = useRef(false);
+  const fallbackExecutionKeyRef = useRef<string | null>(null);
   // Tracks the last successful execution invalidated to prevent duplicate
   // invalidations when status stays stable.
   const didInvalidateForExecutionRef = useRef<string | null>(null);
@@ -47,9 +48,17 @@ export function SyncJobProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (status !== "SUCCESS" || !jobId) {
+      fallbackExecutionKeyRef.current = null;
       return;
     }
-    const executionKey = `${jobId}:${completionMarker ?? "unknown"}`;
+    const executionKey =
+      fallbackExecutionKeyRef.current ??
+      (completionMarker
+        ? `${jobId}:${completionMarker}`
+        : (fallbackExecutionKeyRef.current = `${jobId}:missing:${
+            globalThis.crypto?.randomUUID?.() ??
+            `${Date.now()}-${Math.random()}`
+          }`));
     if (didInvalidateForExecutionRef.current === executionKey) {
       return;
     }

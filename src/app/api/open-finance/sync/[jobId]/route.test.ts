@@ -10,6 +10,7 @@ jest.mock("@/lib/prisma", () => ({
     },
     user: {
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
     },
     unifiedTransactions: {
       count: jest.fn(),
@@ -24,6 +25,10 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     auth.mockResolvedValue({ userId: "clerk-1" });
+    prisma.user.findFirst.mockResolvedValue({
+      id: "user-1",
+      clerkId: "clerk-1",
+    });
     prisma.unifiedTransactions.count.mockResolvedValue(0);
   });
 
@@ -52,10 +57,7 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
       id: "job-1",
       userId: "user-2",
     });
-    prisma.user.findUnique.mockResolvedValue({
-      id: "user-2",
-      clerkId: "another-clerk",
-    });
+    prisma.user.findFirst.mockResolvedValue(null);
 
     const response = await GET(new Request("http://localhost"), {
       params: { jobId: "job-1" },
@@ -126,7 +128,9 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     expect(data.status).toBe("SUCCESS");
     expect(data.progressPct).toBe(100);
     expect(data.message).toBe("Sync completed");
-    expect(new Date(data.updatedAt).toISOString()).toBe(updatedAt.toISOString());
+    expect(new Date(data.updatedAt).toISOString()).toBe(
+      updatedAt.toISOString()
+    );
     expect(data.categorizationPhase).toBeNull();
   });
 

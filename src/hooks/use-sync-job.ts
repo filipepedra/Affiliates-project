@@ -3,9 +3,19 @@ import axios from "axios";
 import type { CategorizationPhase, SyncStatus, SyncStep } from "@/types/sync";
 
 const RECENT_SUCCESS_THRESHOLD_MS = 60 * 60 * 1000;
+
+function deriveCompletionMarker(
+  finishedAt: unknown,
+  updatedAt: unknown
+): string | null {
+  const candidate = finishedAt ?? updatedAt ?? null;
+  return typeof candidate === "string" ? candidate : null;
+}
+
 export function useSyncJob() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<SyncStatus | null>(null);
+  /** Internal: used by SyncJobProvider to detect new completions when jobId is reused. */
   const [completionMarker, setCompletionMarker] = useState<string | null>(null);
   const [progressPct, setProgressPct] = useState<number>(0);
   const [step, setStep] = useState<SyncStep | null>(null);
@@ -75,12 +85,8 @@ export function useSyncJob() {
           setError(data.error ?? null);
           setMessage(data.message ?? null);
           setCategorizationPhase(data.categorizationPhase ?? null);
-          const nextCompletionMarker =
-            data.finishedAt ?? data.updatedAt ?? null;
           setCompletionMarker(
-            typeof nextCompletionMarker === "string"
-              ? nextCompletionMarker
-              : null
+            deriveCompletionMarker(data.finishedAt, data.updatedAt)
           );
           updateVisibility(data.status ?? null);
 
@@ -156,12 +162,8 @@ export function useSyncJob() {
 
         setJobId(latestJob.jobId ?? null);
         setStatus(latestStatus);
-        const nextCompletionMarker =
-          latestJob.finishedAt ?? latestJob.updatedAt ?? null;
         setCompletionMarker(
-          typeof nextCompletionMarker === "string"
-            ? nextCompletionMarker
-            : null
+          deriveCompletionMarker(latestJob.finishedAt, latestJob.updatedAt)
         );
         setProgressPct(latestJob.progressPct ?? 0);
         setStep((latestJob.step as SyncStep) ?? null);
