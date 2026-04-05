@@ -198,6 +198,8 @@ export interface ChunkRetryDeps {
   }) => Promise<void>;
 }
 
+type ChunkRetryOutcome = "no_remaining" | "reenqueued" | "finalized_error";
+
 interface CategorizeRequestedPayload {
   userId: string;
   jobId?: string;
@@ -1021,6 +1023,7 @@ export async function categorizeChunkBody(
           dominantReason: failureReason,
           reasonBreakdown: resolvedFailedReasonCounts,
           retryableFailureSamples,
+          // Keep sample summaries in extra only; avoid promoting them to indexed event fields.
           message: messageParts.join("; "),
           ...CATEGORIZATION_RUNTIME_CONFIG,
         },
@@ -1028,9 +1031,9 @@ export async function categorizeChunkBody(
     }
     // ==============================================================================
 
-    const remainingIds = Array.from(
-      new Set([...uncategorizedInChunk, ...retryableRemainingIds])
-    );
+    // retryableRemainingIds is expected to be a subset of uncategorizedInChunk.
+    // Keep a single source of truth for retry payload to avoid redundant set allocations.
+    const remainingIds = uncategorizedInChunk;
 
     // Verificar se ainda há mais transações para processar (sem usar count)
     return {
@@ -1147,9 +1150,9 @@ export async function handleChunkRetries(
     retryCount?: number;
   },
   deps: ChunkRetryDeps
-) {
+): Promise<ChunkRetryOutcome> {
   if (!remainingIds?.length) {
-    return;
+    return "no_remaining";
   }
 
   const effectiveRetryCount = retryCount ?? 0;
@@ -1167,6 +1170,7 @@ export async function handleChunkRetries(
     console.log(
       `🔁 Reenqueued ${remainingIds.length} remaining transactions for user ${userId} (retry ${nextRetry}/${MAX_CHUNK_RETRIES}, backoff ${backoffSeconds}s)`
     );
+    return "reenqueued";
   } else {
     Sentry.captureMessage("categorization chunk retries exhausted", {
       level: SENTRY_LEVEL_BY_SEVERITY.warning,
@@ -1200,6 +1204,7 @@ export async function handleChunkRetries(
       reason: "retries_exhausted",
       remainingCount: remainingIds.length,
     });
+    return "finalized_error";
   }
 }
 
@@ -1286,59 +1291,50 @@ export async function executeCategorizationChunkWorker(
   deps: CategorizationChunkWorkerDeps
 ) {
   const { userId, jobId, syncRunId, transactionIds, retryCount } = payload;
+  let result: CategorizeChunkResult;
   try {
-    const result = (await deps.runStep("categorize-chunk", () =>
+    result = (await deps.runStep("categorize-chunk", () =>
       deps.categorizeChunk({ userId, transactionIds })
     )) as CategorizeChunkResult;
-
-    if (result.remainingIds?.length) {
-      await handleChunkRetries(
-        {
-          userId,
-          jobId,
-          syncRunId,
-          retryCount,
-          remainingIds: result.remainingIds,
-        },
-        {
-          sleep: deps.sleepStep,
-          enqueueRemaining: payload =>
-            deps.runStep("reenqueue-remaining", async () => {
-              await deps.sendChunkEvent(payload);
-            }),
-          finalizeAsError: async ({
-            userId,
-            jobId,
-            syncRunId,
-            reason,
-            remainingCount,
-          }) => {
-            await deps.runStep("finalize-sync-error-retries", async () => {
-              await deps.finalizeError({
-                userId,
-                jobId,
-                syncRunId,
-                reason,
-                remainingCount,
-              });
-            });
-          },
-        }
-      );
-    }
-
-    await deps.runStep("finalize-sync-success-after-chunk", async () => {
-      await deps.finalizeSuccess({
-        userId,
-        jobId,
-        syncRunId,
-      });
-    });
-
-    return result;
   } catch (error) {
     const captured = error instanceof Error ? error : new Error(String(error));
-    const remainingCount = await deps.countRemaining(userId);
+    const remainingCount = await deps
+      .runStep("count-remaining-after-worker-failure", async () =>
+        deps.countRemaining(userId)
+      )
+      .catch(async countError => {
+        console.error(
+          "[INNGEST_CHUNK_WORKER_ERROR] Failed to count remaining transactions during error recovery",
+          {
+            userId,
+            jobId: jobId ?? null,
+            syncRunId: syncRunId ?? null,
+            errorName:
+              countError instanceof Error ? countError.name : "UnknownError",
+            errorMessage:
+              countError instanceof Error
+                ? truncateForLogs(countError.message)
+                : String(countError),
+          }
+        );
+        Sentry.captureException(countError, {
+          level: SENTRY_LEVEL_BY_SEVERITY.warning,
+          tags: {
+            domain: "categorization",
+            stage: "categorization.chunk-worker.count-remaining",
+            severity: "warning",
+          },
+          extra: {
+            userId,
+            jobId: jobId ?? null,
+            syncRunId: syncRunId ?? null,
+            originalErrorName: captured.name,
+            originalErrorMessage: truncateForLogs(captured.message) ?? null,
+            ...CATEGORIZATION_RUNTIME_CONFIG,
+          },
+        });
+        return -1;
+      });
     console.error(
       "[INNGEST_CHUNK_WORKER_ERROR] Finalizing sync job as ERROR after escaped worker failure",
       {
@@ -1396,4 +1392,54 @@ export async function executeCategorizationChunkWorker(
     });
     throw captured;
   }
+
+  if (result.remainingIds?.length) {
+    const retryOutcome = await handleChunkRetries(
+      {
+        userId,
+        jobId,
+        syncRunId,
+        retryCount,
+        remainingIds: result.remainingIds,
+      },
+      {
+        sleep: deps.sleepStep,
+        enqueueRemaining: payload =>
+          deps.runStep("reenqueue-remaining", async () => {
+            await deps.sendChunkEvent(payload);
+          }),
+        finalizeAsError: async ({
+          userId,
+          jobId,
+          syncRunId,
+          reason,
+          remainingCount,
+        }) => {
+          await deps.runStep("finalize-sync-error-retries", async () => {
+            await deps.finalizeError({
+              userId,
+              jobId,
+              syncRunId,
+              reason,
+              remainingCount,
+            });
+          });
+        },
+      }
+    );
+
+    if (retryOutcome !== "no_remaining") {
+      return result;
+    }
+  }
+
+  await deps.runStep("finalize-sync-success-after-chunk", async () => {
+    await deps.finalizeSuccess({
+      userId,
+      jobId,
+      syncRunId,
+    });
+  });
+
+  return result;
 }

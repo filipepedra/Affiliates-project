@@ -526,6 +526,54 @@ describe("categorize transactions helpers", () => {
     expect(result.remainingCount).toBe(2);
   });
 
+  test("executeCategorizationChunkWorker finalizes success on happy path with no remaining IDs", async () => {
+    const runStep = jest.fn(async (_label, fn) => fn());
+    const sleepStep = jest.fn();
+    const sendChunkEvent = jest.fn();
+    const categorizeChunk = jest.fn().mockResolvedValue({
+      categorized: 1,
+      hasMore: false,
+      remainingCount: 0,
+      totalInChunk: 1,
+      remainingIds: [],
+    });
+    const finalizeSuccess = jest.fn().mockResolvedValue(true);
+    const finalizeError = jest.fn().mockResolvedValue(false);
+    const countRemaining = jest.fn().mockResolvedValue(0);
+
+    const result = await executeCategorizationChunkWorker(
+      {
+        userId: "user-1",
+        jobId: "job-1",
+        syncRunId: "run-1",
+        transactionIds: ["tx-1"],
+      },
+      {
+        runStep,
+        sleepStep,
+        sendChunkEvent,
+        categorizeChunk,
+        finalizeSuccess,
+        finalizeError,
+        countRemaining,
+      }
+    );
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        categorized: 1,
+        remainingCount: 0,
+      })
+    );
+    expect(finalizeSuccess).toHaveBeenCalledWith({
+      userId: "user-1",
+      jobId: "job-1",
+      syncRunId: "run-1",
+    });
+    expect(finalizeError).not.toHaveBeenCalled();
+    expect(countRemaining).not.toHaveBeenCalled();
+  });
+
   test("executeCategorizationChunkWorker finalizes sync job as error when chunk throws", async () => {
     const runStep = jest.fn(async (_label, fn) => fn());
     const sleepStep = jest.fn();
@@ -580,16 +628,101 @@ describe("categorize transactions helpers", () => {
     );
   });
 
+  test("executeCategorizationChunkWorker preserves original error when countRemaining fails", async () => {
+    const runStep = jest.fn(async (_label, fn) => fn());
+    const sleepStep = jest.fn();
+    const sendChunkEvent = jest.fn();
+    const categorizeChunk = jest.fn().mockRejectedValue(new Error("boom"));
+    const finalizeSuccess = jest.fn().mockResolvedValue(false);
+    const finalizeError = jest.fn().mockResolvedValue(true);
+    const countRemaining = jest.fn().mockRejectedValue(new Error("count failed"));
+
+    await expect(
+      executeCategorizationChunkWorker(
+        {
+          userId: "user-1",
+          jobId: "job-1",
+          syncRunId: "run-1",
+          transactionIds: ["tx-1"],
+        },
+        {
+          runStep,
+          sleepStep,
+          sendChunkEvent,
+          categorizeChunk,
+          finalizeSuccess,
+          finalizeError,
+          countRemaining,
+        }
+      )
+    ).rejects.toThrow("boom");
+
+    expect(finalizeError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: "chunk_worker_failed",
+        remainingCount: -1,
+      })
+    );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "count failed" }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "categorization.chunk-worker.count-remaining",
+        }),
+      })
+    );
+  });
+
+  test("executeCategorizationChunkWorker rethrows original error when finalizeError fails", async () => {
+    const runStep = jest.fn(async (_label, fn) => fn());
+    const sleepStep = jest.fn();
+    const sendChunkEvent = jest.fn();
+    const categorizeChunk = jest.fn().mockRejectedValue(new Error("boom"));
+    const finalizeSuccess = jest.fn().mockResolvedValue(false);
+    const finalizeError = jest.fn().mockRejectedValue(new Error("finalize failed"));
+    const countRemaining = jest.fn().mockResolvedValue(2);
+
+    await expect(
+      executeCategorizationChunkWorker(
+        {
+          userId: "user-1",
+          jobId: "job-1",
+          syncRunId: "run-1",
+          transactionIds: ["tx-1"],
+        },
+        {
+          runStep,
+          sleepStep,
+          sendChunkEvent,
+          categorizeChunk,
+          finalizeSuccess,
+          finalizeError,
+          countRemaining,
+        }
+      )
+    ).rejects.toThrow("boom");
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "finalize failed" }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "categorization.chunk-worker.finalize-error",
+        }),
+      })
+    );
+  });
+
   test("handleChunkRetries enqueues another chunk when retries remain", async () => {
     const sleep = jest.fn().mockResolvedValue(undefined);
     const enqueueRemaining = jest.fn().mockResolvedValue(undefined);
     const finalizeAsError = jest.fn().mockResolvedValue(undefined);
 
-    await handleChunkRetries(
+    const outcome = await handleChunkRetries(
       { userId: "user-1", remainingIds: ["tx-a", "tx-b"] },
       { sleep, enqueueRemaining, finalizeAsError }
     );
 
+    expect(outcome).toBe("reenqueued");
     expect(sleep).toHaveBeenCalledWith("reenqueue-backoff-1", "5s");
     expect(enqueueRemaining).toHaveBeenCalledWith({
       userId: "user-1",
@@ -605,7 +738,7 @@ describe("categorize transactions helpers", () => {
     const errorSpy = jest.spyOn(console, "error").mockImplementation();
     const finalizeAsError = jest.fn().mockResolvedValue(undefined);
 
-    await handleChunkRetries(
+    const outcome = await handleChunkRetries(
       {
         userId: "user-1",
         remainingIds: ["tx-a"],
@@ -614,6 +747,7 @@ describe("categorize transactions helpers", () => {
       { sleep, enqueueRemaining, finalizeAsError }
     );
 
+    expect(outcome).toBe("finalized_error");
     expect(sleep).not.toHaveBeenCalled();
     expect(enqueueRemaining).not.toHaveBeenCalled();
     expect(finalizeAsError).toHaveBeenCalledWith({

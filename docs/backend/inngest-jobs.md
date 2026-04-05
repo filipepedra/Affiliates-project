@@ -380,7 +380,7 @@ This helps differentiate transient provider pressure (`rate_limited`, `provider_
 If an unexpected worker exception escapes orchestration, check:
 
 - `console.error` under `[INNGEST_CHUNK_WORKER_ERROR]`
-- Sentry exception with `stage=categorization.chunk-worker`
+- Sentry exception with `stage=categorization.chunk-worker` and fatal severity (`level=error` via the fatal severity map)
 - Terminal `SyncJob` metadata with `categorizationFailureReason=chunk_worker_failed`
 
 ### Recommended Metrics and Dashboards
