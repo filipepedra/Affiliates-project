@@ -19,7 +19,11 @@ export function useGroupEligibleAddItemExpenseTransactions(
       options?.excludeInternalGroupTransfers ?? false,
     ],
     queryFn: () =>
-      getGroupEligibleAddItemExpenseTransactions(groupId as string, days, options),
+      getGroupEligibleAddItemExpenseTransactions(
+        groupId as string,
+        days,
+        options
+      ),
     enabled: Boolean(groupId) && enabled,
     staleTime: 5 * 60 * 1000,
   });

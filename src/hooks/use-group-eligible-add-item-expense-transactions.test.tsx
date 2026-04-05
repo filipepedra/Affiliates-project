@@ -70,7 +70,12 @@ describe("useGroupEligibleAddItemExpenseTransactions", () => {
 
     renderHook(
       () =>
-        useGroupEligibleAddItemExpenseTransactions("group-1", 90, true, options),
+        useGroupEligibleAddItemExpenseTransactions(
+          "group-1",
+          90,
+          true,
+          options
+        ),
       { wrapper }
     );
 
