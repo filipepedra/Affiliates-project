@@ -521,7 +521,9 @@ describe("categorize transactions helpers", () => {
     );
 
     expect(result.categorized).toBe(1);
-    expect(result.remainingIds).toEqual(expect.arrayContaining(["tx-2", "tx-3"]));
+    expect(result.remainingIds).toEqual(
+      expect.arrayContaining(["tx-2", "tx-3"])
+    );
     expect(result.remainingIds).toHaveLength(2);
     expect(result.remainingCount).toBe(2);
   });
@@ -635,7 +637,9 @@ describe("categorize transactions helpers", () => {
     const categorizeChunk = jest.fn().mockRejectedValue(new Error("boom"));
     const finalizeSuccess = jest.fn().mockResolvedValue(false);
     const finalizeError = jest.fn().mockResolvedValue(true);
-    const countRemaining = jest.fn().mockRejectedValue(new Error("count failed"));
+    const countRemaining = jest
+      .fn()
+      .mockRejectedValue(new Error("count failed"));
 
     await expect(
       executeCategorizationChunkWorker(
@@ -679,7 +683,9 @@ describe("categorize transactions helpers", () => {
     const sendChunkEvent = jest.fn();
     const categorizeChunk = jest.fn().mockRejectedValue(new Error("boom"));
     const finalizeSuccess = jest.fn().mockResolvedValue(false);
-    const finalizeError = jest.fn().mockRejectedValue(new Error("finalize failed"));
+    const finalizeError = jest
+      .fn()
+      .mockRejectedValue(new Error("finalize failed"));
     const countRemaining = jest.fn().mockResolvedValue(2);
 
     await expect(

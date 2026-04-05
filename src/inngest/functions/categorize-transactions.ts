@@ -923,7 +923,6 @@ export async function categorizeChunkBody(
       });
     }
 
-    let retryableRemainingIds: string[] = [];
     if (failedTransactionIds.size > 0) {
       const resolvedFailedReasonCounts: RetryableFailureReasonCounts =
         failedReasonCounts && Object.keys(failedReasonCounts).length > 0
@@ -995,7 +994,6 @@ export async function categorizeChunkBody(
         `reasonBreakdown=${reasonSummary || "unknown"}`,
         sampleSummary ? `sample=${sampleSummary}` : null,
       ].filter(Boolean);
-      retryableRemainingIds = Array.from(failedTransactionIds);
       console.warn(
         `[INNGEST_CHUNK_RETRYABLE] Preserving partial chunk success and scheduling retries`,
         {
@@ -1031,8 +1029,8 @@ export async function categorizeChunkBody(
     }
     // ==============================================================================
 
-    // retryableRemainingIds is expected to be a subset of uncategorizedInChunk.
-    // Keep a single source of truth for retry payload to avoid redundant set allocations.
+    // Retryable LLM failures are already represented in uncategorizedInChunk.
+    // Keep a single source of truth for retry payload.
     const remainingIds = uncategorizedInChunk;
 
     // Verificar se ainda há mais transações para processar (sem usar count)
@@ -1298,7 +1296,7 @@ export async function executeCategorizationChunkWorker(
     )) as CategorizeChunkResult;
   } catch (error) {
     const captured = error instanceof Error ? error : new Error(String(error));
-    const remainingCount = await deps
+    const remainingCountRaw = await deps
       .runStep("count-remaining-after-worker-failure", async () =>
         deps.countRemaining(userId)
       )
@@ -1335,6 +1333,8 @@ export async function executeCategorizationChunkWorker(
         });
         return -1;
       });
+    const remainingCount =
+      typeof remainingCountRaw === "number" ? remainingCountRaw : -1;
     console.error(
       "[INNGEST_CHUNK_WORKER_ERROR] Finalizing sync job as ERROR after escaped worker failure",
       {
