@@ -2,7 +2,7 @@
 name: worktree-create
 description: Create a new git worktree with required issue context, prepare its environment, open a dedicated cmux workspace, start lazygit in a second terminal tab, and open the issue in a browser surface.
 metadata:
-  short-description: (NAME, [BASE_BRANCH], ISSUE, [--mobile-local-run]) Create a new worktree, open cmux workspace, start lazygit in a new tab, and open issue in browser
+  short-description: (NAME, [BASE_BRANCH], ISSUE) Create a new worktree, open cmux workspace, start lazygit in a new tab, and open issue in browser
 ---
 
 # Create Worktree
@@ -12,12 +12,11 @@ metadata:
 - <NAME>: worktree name
 - <BASE_BRANCH>: optional base branch (default: `main`)
 - <ISSUE>: required issue reference (`123` or `#123`)
-- `--mobile-local-run`: optional tail flag to chain `$mobile-local-run <WORKTREE_PATH>` after successful setup.
 
 Preferred activation order:
 
 ```bash
-worktree-create <NAME> [BASE_BRANCH] <ISSUE> [--mobile-local-run]
+worktree-create <NAME> [BASE_BRANCH] <ISSUE>
 ```
 
 ## Objective
@@ -33,7 +32,6 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 - Normalize to `ISSUE_NUMBER` by stripping the optional leading `#`.
 - Validate `ISSUE_NUMBER` is numeric.
 - Parse activation args with this priority:
-  - Optional tail flag: if the last arg is `--mobile-local-run`, set `RUN_MOBILE_LOCAL=true` and remove that token before parsing the positional arguments below.
   - 3 args: `<NAME> <BASE_BRANCH> <ISSUE>`
   - 2 args: `<NAME> <VALUE>`
     - if `<VALUE>` matches `^#?[0-9]+$`, treat as `<ISSUE>` and use default `BASE_BRANCH=main`
@@ -175,23 +173,9 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 - The resize is required for this skill default layout. If resize fails, report the failure clearly and include `<workspace-ref>`, `<browser-source-pane-ref>`, and `<ISSUE_URL>`.
 - If browser open/navigation fails, report the failure clearly and include both `<workspace-ref>` and `<ISSUE_URL>`.
 
-### 6) Optional chain: run mobile local stack
-
-- If `RUN_MOBILE_LOCAL=true`:
-  - Keep the current worktree-create flow unchanged.
-  - After the three default success lines are emitted, chain:
-
-```bash
-$mobile-local-run <WORKTREE_PATH>
-```
-
-  - Reuse the exact `<WORKTREE_PATH>` parsed from `Worktree created at <absolute-path>`.
-  - If the chained step fails, report the failure and include `<WORKTREE_PATH>` so manual retry is straightforward.
-
 ## Output Rules
 
-- Default (flag absent): return only these three lines (no extra text, no logs):
+- Return only these three lines (no extra text, no logs):
 - `Worktree created at <WORKTREE_PATH>`
 - `Cmux workspace created/renamed: <workspace-ref> (<WORKSPACE_NAME>)`
 - `Issue opened in browser: <ISSUE_URL> (<browser-surface-ref>)`
-- With `--mobile-local-run`: print the same three lines first, then append the `$mobile-local-run` output block.
