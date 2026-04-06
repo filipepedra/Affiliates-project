@@ -321,7 +321,8 @@ export default function MobileBridgePage() {
                 O Primeiro app de finanças inteligente
               </h1>
               <p className="text-sm text-muted-foreground">
-                Organize suas finanças em apenas um aplicativo, sem planilha e sem estresse.
+                Organize suas finanças em apenas um aplicativo, sem planilha e
+                sem estresse.
               </p>
             </div>
             <p className="text-sm text-destructive">{error.message}</p>

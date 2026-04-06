@@ -57,11 +57,11 @@ import {
 } from "./src/observability/sentry";
 import { logInternal } from "./src/observability/internal-logger";
 import { colors, spacing, typography } from "./src/theme";
+import GOOGLE_AUTH_ICON from "./assets/auth/google.png";
+import APPLE_AUTH_ICON from "./assets/auth/apple.png";
 
 const HANDSHAKE_STEP_TIMEOUT_MS = 15000;
 const BRIDGE_WEB_EVENT_TIMEOUT_MS = 15000;
-const GOOGLE_AUTH_ICON = require("./assets/auth/google.png");
-const APPLE_AUTH_ICON = require("./assets/auth/apple.png");
 const AUTH_BRIDGE_FAILURE_KINDS = {
   sessionDesyncDetected: "session_desync_detected",
   refreshRebridgeFailed: "refresh_rebridge_failed",
