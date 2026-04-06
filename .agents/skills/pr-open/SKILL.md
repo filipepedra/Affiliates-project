@@ -102,6 +102,16 @@ EOF
 6. If a Pull Request already exists for this branch:
    - Update the existing PR body instead of creating a new one
 
+7. Open the created/updated PR URL in the current cmux workspace:
+   - Resolve the PR URL from the current branch:
+     - `gh pr view --json url --jq '.url'`
+   - Resolve the caller workspace:
+     - `cmux identify --json`
+     - Parse `caller.workspace_ref` from the JSON output.
+   - Open the PR URL in that workspace:
+     - `cmux --json browser open "<pr-url>" --workspace <workspace-ref>`
+   - If cmux open fails, do not fail PR creation/update; include the failure reason in the final output.
+
 ## Output Rules
 
 The agent must return:
@@ -113,3 +123,4 @@ The agent must return:
   - Linked issue numbers
   - The detected base branch
   - The list of commits included in the analysis
+  - Cmux open status (`Opened in workspace <workspace-ref>` or `Not opened: <error-reason>`)
