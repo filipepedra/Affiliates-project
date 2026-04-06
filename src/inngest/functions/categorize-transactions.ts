@@ -1287,8 +1287,8 @@ type CategorizationChunkWorkerDeps = {
 const CHUNK_WORKER_RECOVERY_CONTRACT_VERSION = "v1";
 
 export const CHUNK_WORKER_RECOVERY_STEP_IDS = {
-  countRemaining: "chunk-worker-recovery/count-remaining/v1",
-  finalizeError: "chunk-worker-recovery/finalize-error/v1",
+  countRemaining: `chunk-worker-recovery/count-remaining/${CHUNK_WORKER_RECOVERY_CONTRACT_VERSION}`,
+  finalizeError: `chunk-worker-recovery/finalize-error/${CHUNK_WORKER_RECOVERY_CONTRACT_VERSION}`,
 } as const;
 
 type ChunkWorkerRecoveryCountSource = "counted" | "fallback";
@@ -1324,9 +1324,10 @@ async function runChunkWorkerFailureRecovery({
       CHUNK_WORKER_RECOVERY_STEP_IDS.countRemaining,
       async () => deps.countRemaining(userId)
     );
-    remainingCount =
-      typeof countResultRaw === "number" ? countResultRaw : remainingCount;
-    remainingCountSource = "counted";
+    if (typeof countResultRaw === "number") {
+      remainingCount = countResultRaw;
+      remainingCountSource = "counted";
+    }
   } catch (countError) {
     console.error(
       "[INNGEST_CHUNK_WORKER_ERROR] Failed to count remaining transactions during error recovery",
@@ -1363,24 +1364,23 @@ async function runChunkWorkerFailureRecovery({
     });
   }
 
-  console.error(
-    "[INNGEST_CHUNK_WORKER_ERROR] Finalizing sync job as ERROR after escaped worker failure",
-    {
-      userId,
-      jobId: jobId ?? null,
-      syncRunId: syncRunId ?? null,
-      remainingCount,
-      remainingCountSource,
-      errorName: capturedError.name,
-      errorMessage: truncateForLogs(capturedError.message),
-      recoveryContractVersion: CHUNK_WORKER_RECOVERY_CONTRACT_VERSION,
-      recoveryStepId: CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
-    }
-  );
-
   let finalizeStatus: ChunkWorkerRecoveryFinalizeStatus = "succeeded";
   try {
     await deps.runStep(CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError, async () => {
+      console.error(
+        "[INNGEST_CHUNK_WORKER_ERROR] Finalizing sync job as ERROR after escaped worker failure",
+        {
+          userId,
+          jobId: jobId ?? null,
+          syncRunId: syncRunId ?? null,
+          remainingCount,
+          remainingCountSource,
+          errorName: capturedError.name,
+          errorMessage: truncateForLogs(capturedError.message),
+          recoveryContractVersion: CHUNK_WORKER_RECOVERY_CONTRACT_VERSION,
+          recoveryStepId: CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
+        }
+      );
       await deps.finalizeError({
         userId,
         jobId,

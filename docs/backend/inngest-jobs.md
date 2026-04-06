@@ -114,7 +114,7 @@ Replay-safe recovery contract for escaped chunk-worker exceptions:
   - `chunk-worker-recovery/finalize-error/v1`
 - Idempotency boundary:
   - `count-remaining` is read-only and can replay safely.
-  - `finalize-error` is expected to be idempotent for the same terminal failure reason.
+  - `finalize-error` is idempotent for the same terminal failure reason via `finalizeSyncJobAsCategorizationError` guards (`step`, `syncRunId`, terminal status checks, and conditional `updateMany`).
 - Error provenance:
   - The original chunk-worker error is always rethrown.
   - Recovery sub-step failures are captured as warning telemetry and must not replace the original error.

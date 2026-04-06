@@ -743,6 +743,72 @@ describe("categorize transactions helpers", () => {
         }),
       })
     );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "boom" }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "categorization.chunk-worker",
+        }),
+        extra: expect.objectContaining({
+          finalizeStatus: "failed",
+          remainingCount: 2,
+        }),
+      })
+    );
+  });
+
+  test("executeCategorizationChunkWorker keeps fallback source when count step resolves with non-number", async () => {
+    const runStep = jest.fn(async (label, fn) => {
+      if (label === CHUNK_WORKER_RECOVERY_STEP_IDS.countRemaining) {
+        return undefined;
+      }
+      return fn();
+    });
+    const sleepStep = jest.fn();
+    const sendChunkEvent = jest.fn();
+    const categorizeChunk = jest.fn().mockRejectedValue(new Error("boom"));
+    const finalizeSuccess = jest.fn().mockResolvedValue(false);
+    const finalizeError = jest.fn().mockResolvedValue(true);
+    const countRemaining = jest.fn();
+
+    await expect(
+      executeCategorizationChunkWorker(
+        {
+          userId: "user-1",
+          jobId: "job-1",
+          syncRunId: "run-1",
+          transactionIds: ["tx-1"],
+        },
+        {
+          runStep,
+          sleepStep,
+          sendChunkEvent,
+          categorizeChunk,
+          finalizeSuccess,
+          finalizeError,
+          countRemaining,
+        }
+      )
+    ).rejects.toThrow("boom");
+
+    expect(countRemaining).not.toHaveBeenCalled();
+    expect(finalizeError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        remainingCount: -1,
+      })
+    );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "boom" }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "categorization.chunk-worker",
+        }),
+        extra: expect.objectContaining({
+          remainingCount: -1,
+          remainingCountSource: "fallback",
+        }),
+      })
+    );
   });
 
   test("executeCategorizationChunkWorker keeps recovery side effects replay-safe with memoized steps", async () => {

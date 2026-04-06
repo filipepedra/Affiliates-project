@@ -61,7 +61,7 @@ SyncJob is the entity that controls the sync execution. Key fields:
 - The categorization flow contract is that retryable LLM failures should move through controlled retries (`remainingIds`) and must not leave the job indefinitely in `RUNNING`.
 - Replay-safe recovery policy for `chunk_worker_failed`:
   - Recovery `step.run(...)` IDs are stable and versioned (`chunk-worker-recovery/count-remaining/v1`, `chunk-worker-recovery/finalize-error/v1`).
-  - Count failures fall back to `remainingCount=-1` and emit warning telemetry.
+  - Count recovery falls back to `remainingCount=-1` when counting fails or returns a non-numeric value, and emits warning telemetry on failures.
   - Finalization failures emit warning telemetry, but the original chunk-worker error remains the rethrown fatal signal.
 
 ## Job mode (AUTO/INCREMENTAL/FULL)
