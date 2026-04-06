@@ -16,6 +16,8 @@ describe("useSyncJob", () => {
   });
 
   it("attaches to an existing RUNNING job and polls", async () => {
+    const finishedAt = new Date().toISOString();
+
     mockedAxios.get
       .mockResolvedValueOnce({
         data: {
@@ -37,6 +39,7 @@ describe("useSyncJob", () => {
           status: "SUCCESS",
           step: "unified",
           progressPct: 100,
+          finishedAt,
           error: null,
           message: null,
         },
@@ -65,6 +68,7 @@ describe("useSyncJob", () => {
       expect(mockedAxios.get).toHaveBeenLastCalledWith(
         "/api/open-finance/sync/job-1"
       );
+      expect(result.current.completionMarker).toBe(finishedAt);
     });
   });
 
@@ -124,6 +128,7 @@ describe("useSyncJob", () => {
 
     expect(mockedAxios.post).not.toHaveBeenCalled();
     expect(result.current.isVisible).toBe(false);
+    expect(result.current.completionMarker).toBe(recentDate);
   });
 
   it("triggers a new job when last SUCCESS is older than 1 hour", async () => {
@@ -161,6 +166,7 @@ describe("useSyncJob", () => {
     await waitFor(() => {
       expect(result.current.jobId).toBe("job-4");
     });
+    expect(result.current.completionMarker).toBeNull();
   });
 
   it("triggers a new job when last status is ERROR", async () => {
@@ -242,6 +248,8 @@ describe("useSyncJob", () => {
   });
 
   it("keeps polling during projected categorization and stops on final SUCCESS", async () => {
+    const finishedAt = new Date().toISOString();
+
     mockedAxios.get
       .mockResolvedValueOnce({
         data: {
@@ -272,6 +280,7 @@ describe("useSyncJob", () => {
           status: "SUCCESS",
           step: "categorization-enqueued",
           progressPct: 100,
+          updatedAt: finishedAt,
           error: null,
           message: "Sync completed",
         },
@@ -303,6 +312,7 @@ describe("useSyncJob", () => {
     await waitFor(() => {
       expect(result.current.status).toBe("SUCCESS");
       expect(result.current.progressPct).toBe(100);
+      expect(result.current.completionMarker).toBe(finishedAt);
     });
   });
 });

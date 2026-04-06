@@ -73,6 +73,8 @@ Terminal behavior:
 
 - The frontend uses the `useSyncJob` hook, which starts the sync via `POST /api/open-finance/sync`.
 - The hook polls every 2s at `GET /api/open-finance/sync/:jobId` to read `status`, `step`, and `progressPct`.
+- On `SUCCESS`, `SyncJobProvider` invalidates financial React Query roots once per sync execution using an execution marker (`completionMarker`, derived from `finishedAt ?? updatedAt` in `useSyncJob`) combined with `jobId`.
+- This execution marker strategy ensures repeated successful runs still refresh cached balances/summaries even when backend job row reuse keeps the same `jobId`.
 - The `progressPct` field is set by the backend at each stage. Values come from the `STEP_PROGRESS` map in `syncUserPipeline`.
 - At `categorization-enqueued`, the API projects progress based on remaining uncategorized transactions for the user:
   - while pending categorization exists and job is `RUNNING`, progress is projected in the final range `61..99`;

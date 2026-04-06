@@ -59,6 +59,7 @@ describe("SyncJobProvider cache invalidation", () => {
     mockSyncJobValue = {
       jobId: null,
       status: null,
+      completionMarker: null,
       progressPct: 0,
       step: null,
       message: null,
@@ -85,6 +86,7 @@ describe("SyncJobProvider cache invalidation", () => {
       ...mockSyncJobValue,
       jobId: "job-1",
       status: "SUCCESS",
+      completionMarker: "2026-04-04T10:00:00.000Z",
       progressPct: 100,
     };
 
@@ -113,6 +115,7 @@ describe("SyncJobProvider cache invalidation", () => {
       ...mockSyncJobValue,
       jobId: "job-1",
       status: "SUCCESS",
+      completionMarker: "2026-04-04T10:00:00.000Z",
       progressPct: 100,
     };
 
@@ -129,6 +132,63 @@ describe("SyncJobProvider cache invalidation", () => {
 
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("invalidates again for a new successful execution with the same jobId", async () => {
+    const queryClient = new QueryClient();
+    const invalidateSpy = jest.spyOn(queryClient, "invalidateQueries");
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-1",
+      status: "SUCCESS",
+      completionMarker: "2026-04-04T10:00:00.000Z",
+      progressPct: 100,
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-1",
+      status: "RUNNING",
+      completionMarker: null,
+      progressPct: 80,
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-1",
+      status: "SUCCESS",
+      completionMarker: "2026-04-04T10:05:00.000Z",
+      progressPct: 100,
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTree />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -170,6 +230,7 @@ describe("SyncJobProvider cache invalidation", () => {
       ...mockSyncJobValue,
       jobId: "job-success",
       status: "SUCCESS",
+      completionMarker: "2026-04-04T10:00:00.000Z",
     };
 
     rerender(
@@ -210,6 +271,7 @@ describe("SyncJobProvider cache invalidation", () => {
       ...mockSyncJobValue,
       jobId: "job-1",
       status: "SUCCESS",
+      completionMarker: "2026-04-04T10:00:00.000Z",
       progressPct: 100,
     };
 
@@ -238,6 +300,7 @@ describe("SyncJobProvider cache invalidation", () => {
       ...mockSyncJobValue,
       jobId: "job-keys",
       status: "SUCCESS",
+      completionMarker: "2026-04-04T10:00:00.000Z",
     };
 
     rerender(
@@ -301,6 +364,7 @@ describe("SyncJobProvider cache invalidation", () => {
       ...mockSyncJobValue,
       jobId: "job-refetch",
       status: "SUCCESS",
+      completionMarker: "2026-04-04T10:00:00.000Z",
       progressPct: 100,
     };
 

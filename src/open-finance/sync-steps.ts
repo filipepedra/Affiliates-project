@@ -43,6 +43,7 @@ import {
   syncPaymentMethodsForCard,
 } from "@/open-finance/resource-sync-helpers";
 import { upsertUserAccountAccessByRecency } from "@/lib/user-account-access";
+import axios from "axios";
 
 export type SyncedAccount = {
   accountId: string;
@@ -89,6 +90,7 @@ const CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED = [
 const MAX_TRANSACTION_PAGES = 100;
 const DETAIL_FETCH_BATCH_SIZE = 5;
 const DETAILS_FRESHNESS_DAYS = 7;
+const BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS = 40;
 
 type BillIdReconciliationLogSource = "new_bills" | "card_transactions";
 
@@ -113,6 +115,16 @@ function captureSyncStepError(
   SyncTelemetry.captureStepError(stage, error, extra, severity);
 }
 
+function sanitizeNextLinkForTelemetry(nextLink: string) {
+  try {
+    const parsed = new URL(nextLink);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    const withoutHash = nextLink.split("#")[0] ?? nextLink;
+    return withoutHash.split("?")[0] ?? withoutHash;
+  }
+}
+
 function startOfUtcDay(date: Date) {
   return new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
@@ -135,6 +147,13 @@ function isStaleByUtcDay(
   nowUtcDay: Date
 ): boolean {
   return !isFresh(lastSyncedAt, freshnessDays, nowUtcDay);
+}
+
+function isBillDueDateWithinReconciliationWindow(
+  dueDate: Date,
+  cutoffUtcDay: Date
+) {
+  return startOfUtcDay(dueDate) >= cutoffUtcDay;
 }
 
 type ExistingResourceDetails = {
@@ -173,6 +192,7 @@ export type ResourcesInventorySummary = {
   resourcesUnavailable: number;
   hadRefreshFailures: boolean;
   refreshFailedConsentIds: string[];
+  reauthorizationRequiredConsentIds: string[];
 };
 
 type SyncAccountDetailsResult = {
@@ -180,6 +200,7 @@ type SyncAccountDetailsResult = {
   failed: number;
   skippedFresh: number;
   accounts: SyncedAccount[];
+  rejectedConsentIds: string[];
 };
 
 type SyncCreditCardDetailsResult = {
@@ -187,6 +208,7 @@ type SyncCreditCardDetailsResult = {
   failed: number;
   skippedFresh: number;
   creditCards: SyncedCreditCard[];
+  rejectedConsentIds: string[];
 };
 
 const VALID_RESOURCE_TYPES = new Set<string>(Object.values(ResourceType));
@@ -258,6 +280,164 @@ function getAvailableResourcesByType(
   );
 }
 
+const REFRESH_TOKEN_REAUTHORIZATION_CODE = "FALHA_FLUXO_REFRESH_TOKEN";
+
+type RefreshFailureErrorSource =
+  | "provider_code"
+  | "provider_errors"
+  | "http_status"
+  | "error_message"
+  | "unknown";
+
+type RefreshFailureClassification = {
+  kind: "refresh_failed" | "reauthorization_required";
+  providerCode: string | null;
+  errorSource: RefreshFailureErrorSource;
+};
+
+function parseProviderCodeFromError(error: unknown): {
+  providerCode: string | null;
+  errorSource: RefreshFailureErrorSource;
+} {
+  const responseData = axios.isAxiosError(error) ? error.response?.data : null;
+
+  if (responseData && typeof responseData === "object") {
+    const directCode = (responseData as { code?: unknown }).code;
+    if (typeof directCode === "string" && directCode.length > 0) {
+      return { providerCode: directCode, errorSource: "provider_code" };
+    }
+
+    const nestedErrors = (responseData as { errors?: unknown }).errors;
+    if (Array.isArray(nestedErrors)) {
+      let firstNestedCode: string | null = null;
+      for (const nestedError of nestedErrors) {
+        if (!nestedError || typeof nestedError !== "object") continue;
+        const nestedCode = (nestedError as { code?: unknown }).code;
+        if (typeof nestedCode === "string" && nestedCode.length > 0) {
+          if (nestedCode === REFRESH_TOKEN_REAUTHORIZATION_CODE) {
+            return { providerCode: nestedCode, errorSource: "provider_errors" };
+          }
+          if (!firstNestedCode) {
+            firstNestedCode = nestedCode;
+          }
+        }
+      }
+      if (firstNestedCode) {
+        return {
+          providerCode: firstNestedCode,
+          errorSource: "provider_errors",
+        };
+      }
+    }
+  }
+
+  if (axios.isAxiosError(error) && typeof error.response?.status === "number") {
+    return {
+      providerCode: null,
+      errorSource: "http_status",
+    };
+  }
+
+  if (error instanceof Error && error.message.length > 0) {
+    return { providerCode: null, errorSource: "error_message" };
+  }
+
+  return { providerCode: null, errorSource: "unknown" };
+}
+
+function classifyResourcesRefreshFailure(
+  error: unknown
+): RefreshFailureClassification {
+  const { providerCode, errorSource } = parseProviderCodeFromError(error);
+  if (isLikelyReauthorizationRequiredError(error)) {
+    return {
+      kind: "reauthorization_required",
+      providerCode,
+      errorSource,
+    };
+  }
+
+  return {
+    kind: "refresh_failed",
+    providerCode,
+    errorSource,
+  };
+}
+
+function isLikelyReauthorizationRequiredError(error: unknown) {
+  const { providerCode } = parseProviderCodeFromError(error);
+  if (providerCode === REFRESH_TOKEN_REAUTHORIZATION_CODE) {
+    return true;
+  }
+
+  if (axios.isAxiosError(error) && error.response?.status === 401) {
+    return true;
+  }
+
+  const errMsg =
+    error instanceof Error
+      ? error.message.toLowerCase()
+      : String(error).toLowerCase();
+
+  const hasAuthTokenSignal =
+    errMsg.includes("unauthorized") ||
+    errMsg.includes("unauthorised") ||
+    errMsg.includes("invalid token") ||
+    errMsg.includes("invalid_token") ||
+    errMsg.includes("invalid grant") ||
+    errMsg.includes("invalid_grant") ||
+    errMsg.includes("token expired") ||
+    errMsg.includes("expired token") ||
+    (errMsg.includes("token") && errMsg.includes("expired"));
+
+  return errMsg.includes("401") || hasAuthTokenSignal;
+}
+
+function shouldForceRejectConsentFromError(error: unknown) {
+  return isLikelyReauthorizationRequiredError(error);
+}
+
+async function rejectConsentAndInvalidateResources(
+  consentId: string,
+  stage: string
+) {
+  try {
+    const invalidatedCount = await prisma.$transaction(async tx => {
+      await tx.consent.update({
+        where: { consentId },
+        data: {
+          status: ConsentStatus.REJECTED,
+          statusUpdateDateTime: new Date(),
+        },
+      });
+
+      return markConsentResourcesUnavailable(consentId, tx);
+    });
+
+    console.info(
+      `Consent ${consentId} was set to REJECTED at ${stage}; invalidated ${invalidatedCount} resources`
+    );
+    if (invalidatedCount === 0) {
+      console.warn(
+        `Consent ${consentId} was rejected at ${stage} with no active resources to invalidate`
+      );
+    }
+
+    return { ok: true as const, invalidatedCount };
+  } catch (error) {
+    captureSyncStepError(
+      error,
+      "rejectConsentAndInvalidateResources.transaction",
+      { consentId, stage },
+      "warning"
+    );
+    console.warn(
+      `Failed to atomically reject consent ${consentId} and invalidate resources at ${stage}`
+    );
+    return { ok: false as const, invalidatedCount: 0 };
+  }
+}
+
 export function buildResourceWorksetKey(consentId: string, resourceId: string) {
   return `${consentId}:${resourceId}`;
 }
@@ -276,7 +456,8 @@ export function buildAvailableResourceKeySet(
 }
 
 export async function syncResourcesInventoryForConsents(
-  consentIds: string[]
+  consentIds: string[],
+  options: { jobId?: string } = {}
 ): Promise<ResourcesInventorySummary> {
   const CONSENT_BATCH_SIZE = 3;
   const uniqueConsentIds = Array.from(new Set(consentIds));
@@ -286,6 +467,7 @@ export async function syncResourcesInventoryForConsents(
   let resourcesAvailableCards = 0;
   let resourcesUnavailable = 0;
   const refreshFailedConsentIds: string[] = [];
+  const reauthorizationRequiredConsentIds: string[] = [];
 
   for (let i = 0; i < uniqueConsentIds.length; i += CONSENT_BATCH_SIZE) {
     const consentBatch = uniqueConsentIds.slice(i, i + CONSENT_BATCH_SIZE);
@@ -373,8 +555,45 @@ export async function syncResourcesInventoryForConsents(
             resourcesUnavailable:
               unavailableFromSnapshot + (updateManyResult?.count ?? 0),
             refreshFailed: false,
+            reauthorizationRequired: false,
           };
         } catch (error) {
+          const classification = classifyResourcesRefreshFailure(error);
+          if (shouldForceRejectConsentFromError(error)) {
+            const rejectResult = await rejectConsentAndInvalidateResources(
+              consentId,
+              "resources refresh"
+            );
+            captureSyncStepError(
+              error,
+              classification.kind === "reauthorization_required"
+                ? "syncResourcesInventoryForConsents.reauthorizationRequired"
+                : "syncResourcesInventoryForConsents.terminalAuthFailure",
+              {
+                consentId,
+                jobId: options.jobId,
+                providerCode: classification.providerCode,
+                errorSource: classification.errorSource,
+                invalidationSucceeded: rejectResult.ok,
+              },
+              "warning"
+            );
+
+            if (rejectResult.ok) {
+              return {
+                consentId,
+                resources: [],
+                resourcesSynced: 0,
+                resourcesAvailableAccounts: 0,
+                resourcesAvailableCards: 0,
+                resourcesUnavailable: rejectResult.invalidatedCount,
+                refreshFailed: true,
+                reauthorizationRequired:
+                  classification.kind === "reauthorization_required",
+              };
+            }
+          }
+
           captureSyncStepError(
             error,
             "syncResourcesInventoryForConsents.getAvailableResources",
@@ -414,6 +633,7 @@ export async function syncResourcesInventoryForConsents(
               resource => resource.status === ResourceStatus.UNAVAILABLE
             ).length,
             refreshFailed: true,
+            reauthorizationRequired: false,
           };
         }
       })
@@ -428,6 +648,9 @@ export async function syncResourcesInventoryForConsents(
       if (result.refreshFailed) {
         refreshFailedConsentIds.push(result.consentId);
       }
+      if (result.reauthorizationRequired) {
+        reauthorizationRequiredConsentIds.push(result.consentId);
+      }
     }
   }
 
@@ -439,52 +662,31 @@ export async function syncResourcesInventoryForConsents(
     resourcesUnavailable,
     hadRefreshFailures: refreshFailedConsentIds.length > 0,
     refreshFailedConsentIds,
+    reauthorizationRequiredConsentIds,
   };
 }
 
 async function handlePotentiallyUnhealthyConsent(
   consent: { consentId: string },
   error: unknown,
-  stage: string
+  stage: string,
+  rejectedConsentIds?: Set<string>
 ) {
-  const errMsg = error instanceof Error ? error.message : String(error);
-  if (errMsg.includes("401") || errMsg.includes("expired")) {
-    try {
-      const invalidatedCount = await prisma.$transaction(async tx => {
-        await tx.consent.update({
-          where: { consentId: consent.consentId },
-          data: {
-            status: ConsentStatus.REJECTED,
-            statusUpdateDateTime: new Date(),
-          },
-        });
+  if (!shouldForceRejectConsentFromError(error)) {
+    return;
+  }
 
-        return markConsentResourcesUnavailable(consent.consentId, tx);
-      });
+  if (rejectedConsentIds?.has(consent.consentId)) {
+    return;
+  }
 
-      console.info(
-        `Consent ${consent.consentId} was set to REJECTED due to unhealthy signal at ${stage}`
-      );
-      if (invalidatedCount === 0) {
-        console.warn(
-          `Consent ${consent.consentId} was rejected at ${stage} with no active resources to invalidate`
-        );
-      } else {
-        console.info(
-          `Consent ${consent.consentId} was rejected at ${stage}; invalidated ${invalidatedCount} resources`
-        );
-      }
-    } catch (invalidateError) {
-      captureSyncStepError(
-        invalidateError,
-        "handlePotentiallyUnhealthyConsent.invalidateConsentResources",
-        { consentId: consent.consentId, stage },
-        "warning"
-      );
-      console.warn(
-        `Failed to atomically reject consent ${consent.consentId} and invalidate resources at ${stage}`
-      );
-    }
+  rejectedConsentIds?.add(consent.consentId);
+  const rejectResult = await rejectConsentAndInvalidateResources(
+    consent.consentId,
+    stage
+  );
+  if (!rejectResult.ok) {
+    rejectedConsentIds?.delete(consent.consentId);
   }
 }
 
@@ -522,23 +724,28 @@ async function invalidateConsentResourcesForNonAuthorisedStatus(
 export async function syncConsentsForUser(cpf: string, userId: string) {
   let apiConsents: ApiConsent[] = [];
   apiConsents = await getConsentList(cpf);
+  let failedProcessingCount = 0;
+  let lastProcessingError: unknown = null;
+
+  const processableConsents = apiConsents.filter(consent =>
+    Boolean(consent.statusUpdateDateTime)
+  );
+  const skippedWithoutStatusUpdateDateTimeCount =
+    apiConsents.length - processableConsents.length;
+
+  if (skippedWithoutStatusUpdateDateTimeCount > 0) {
+    console.warn("CONSENTS_SKIPPED_WITHOUT_STATUS_UPDATE_DATETIME", {
+      userId,
+      totalConsentsFromApi: apiConsents.length,
+      skippedCount: skippedWithoutStatusUpdateDateTimeCount,
+    });
+  }
 
   const results = await Promise.all(
-    apiConsents
-      .filter(consent => {
-        if (!consent.statusUpdateDateTime) return false;
-        return isAfter(
-          new Date(consent.statusUpdateDateTime),
-          new Date("2025-07-15")
-        );
-      })
-      .map(async apiConsent => {
+    processableConsents.map(async apiConsent => {
+      try {
         const existingConsent = await prisma.consent.findUnique({
           where: { consentId: apiConsent.id },
-          select: {
-            status: true,
-            statusUpdateDateTime: true,
-          },
         });
 
         const baseData = {
@@ -569,17 +776,12 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
             new Date(apiConsent.statusUpdateDateTime)
           )
         ) {
-          const fullConsent = await prisma.consent.findUnique({
-            where: { consentId: apiConsent.id },
-          });
-          if (fullConsent) {
-            await invalidateConsentResourcesForNonAuthorisedStatus(
-              fullConsent.consentId,
-              fullConsent.status,
-              "existing-newer-status"
-            );
-          }
-          return fullConsent ? serializeConsent(fullConsent) : null;
+          await invalidateConsentResourcesForNonAuthorisedStatus(
+            existingConsent.consentId,
+            existingConsent.status,
+            "existing-newer-status"
+          );
+          return serializeConsent(existingConsent);
         }
 
         const result = await prisma.consent.upsert({
@@ -607,13 +809,38 @@ export async function syncConsentsForUser(cpf: string, userId: string) {
         );
 
         return serializeConsent(result);
-      })
+      } catch (error) {
+        failedProcessingCount += 1;
+        lastProcessingError = error;
+        captureSyncStepError(
+          error,
+          "syncConsentsForUser.consent",
+          {
+            userId,
+            consentId: apiConsent.id,
+          },
+          "warning"
+        );
+        return null;
+      }
+    })
   );
 
   const consents = results.filter((consent): consent is SerializedConsent =>
     Boolean(consent)
   );
   const synced = consents.length;
+
+  if (
+    processableConsents.length > 0 &&
+    failedProcessingCount === processableConsents.length
+  ) {
+    throw (
+      lastProcessingError ??
+      new Error("All processable consents failed during sync")
+    );
+  }
+
   return {
     synced,
     failed: apiConsents.length - synced,
@@ -632,6 +859,7 @@ export async function syncAccountDetailsForUser(
   const allAccounts: SyncedAccount[] = [];
   const now = new Date();
   const nowUtcDay = startOfUtcDay(now);
+  const rejectedConsentIds = new Set<string>();
   const existingAccounts = await prisma.account.findMany({
     where: {
       // Avoid scanning the entire global accounts table on every user sync.
@@ -678,9 +906,16 @@ export async function syncAccountDetailsForUser(
     );
 
     for (let i = 0; i < accountResources.length; i += DETAIL_FETCH_BATCH_SIZE) {
+      if (rejectedConsentIds.has(consent.consentId)) {
+        break;
+      }
       const batch = accountResources.slice(i, i + DETAIL_FETCH_BATCH_SIZE);
       const results = await Promise.all(
         batch.map(async resource => {
+          if (rejectedConsentIds.has(consent.consentId)) {
+            return { ok: false as const, skippedDueToRejected: true as const };
+          }
+
           const existingAccount = existingAccountById.get(resource.resourceId);
           const shouldRefreshDetails = shouldRefreshResourceDetails(
             existingAccount,
@@ -692,13 +927,31 @@ export async function syncAccountDetailsForUser(
 
           try {
             if (shouldRefreshDetails) {
+              if (rejectedConsentIds.has(consent.consentId)) {
+                return {
+                  ok: false as const,
+                  skippedDueToRejected: true as const,
+                };
+              }
               const accountDetails = await accountsApi.getAccountById(
                 consent.consentId,
                 resource.resourceId
               );
+              if (rejectedConsentIds.has(consent.consentId)) {
+                return {
+                  ok: false as const,
+                  skippedDueToRejected: true as const,
+                };
+              }
               assertCompleteAccountDetails(accountDetails, resource.resourceId);
               const accountData = buildAccountDetailsSyncData(accountDetails);
 
+              if (rejectedConsentIds.has(consent.consentId)) {
+                return {
+                  ok: false as const,
+                  skippedDueToRejected: true as const,
+                };
+              }
               accountRecord = await prisma.account.upsert({
                 where: { accountId: resource.resourceId },
                 create: {
@@ -722,6 +975,12 @@ export async function syncAccountDetailsForUser(
               });
             }
 
+            if (rejectedConsentIds.has(consent.consentId)) {
+              return {
+                ok: false as const,
+                skippedDueToRejected: true as const,
+              };
+            }
             const access = await upsertUserAccountAccessByRecency({
               userId,
               accountId: resource.resourceId,
@@ -754,7 +1013,8 @@ export async function syncAccountDetailsForUser(
             await handlePotentiallyUnhealthyConsent(
               consent,
               error,
-              "account fetch"
+              "account fetch",
+              rejectedConsentIds
             );
             console.debug(
               `Error syncing account ${resource.resourceId}:`,
@@ -767,6 +1027,9 @@ export async function syncAccountDetailsForUser(
 
       for (const result of results) {
         if (!result.ok) {
+          if (result.skippedDueToRejected) {
+            continue;
+          }
           totalFailed++;
           continue;
         }
@@ -804,6 +1067,7 @@ export async function syncAccountDetailsForUser(
     failed: totalFailed,
     skippedFresh: totalSkippedFresh,
     accounts: allAccounts,
+    rejectedConsentIds: Array.from(rejectedConsentIds),
   };
 }
 
@@ -900,6 +1164,7 @@ export async function syncAccountTransactions(
     let fromBookingDateUsed: string | null = null;
     let toBookingDateUsed: string | null = null;
     let pageCountUsed = 0;
+    let repeatedNextLinkUsed: string | null = null;
     try {
       const processTransactions = async (
         transactions: ApiAccountTransaction[]
@@ -992,6 +1257,7 @@ export async function syncAccountTransactions(
         let nextLink: string | undefined = undefined;
         let hasMore = true;
         let pageCount = 0;
+        const visitedNextLinks = new Set<string>();
 
         while (hasMore) {
           if (pageCount >= MAX_TRANSACTION_PAGES) {
@@ -1012,7 +1278,19 @@ export async function syncAccountTransactions(
           );
 
           await processTransactions(response.data ?? []);
-          nextLink = response.links?.next;
+          const responseNextLink = response.links?.next;
+          if (responseNextLink && visitedNextLinks.has(responseNextLink)) {
+            pageCountUsed = pageCount;
+            repeatedNextLinkUsed =
+              sanitizeNextLinkForTelemetry(responseNextLink);
+            throw new Error(
+              `Cyclic account transactions pagination detected for account ${account.accountId}`
+            );
+          }
+          if (responseNextLink) {
+            visitedNextLinks.add(responseNextLink);
+          }
+          nextLink = responseNextLink;
           hasMore = !!nextLink;
         }
         pageCountUsed = pageCount;
@@ -1053,6 +1331,7 @@ export async function syncAccountTransactions(
         fromBookingDate: fromBookingDateUsed,
         toBookingDate: toBookingDateUsed,
         pageCount: pageCountUsed,
+        repeatedNextLink: repeatedNextLinkUsed,
         newTransactionsCount,
         latestTransactionTimestampMs: latestTransactionDateTimeMs,
       });
@@ -1083,6 +1362,7 @@ export async function syncCreditCardDetailsForUser(
   const creditCards: SyncedCreditCard[] = [];
   const now = new Date();
   const nowUtcDay = startOfUtcDay(now);
+  const rejectedConsentIds = new Set<string>();
   const existingCreditCards = await prisma.creditCard.findMany({
     where: { userId },
     select: {
@@ -1120,9 +1400,16 @@ export async function syncCreditCardDetailsForUser(
     );
 
     for (let i = 0; i < cardResources.length; i += DETAIL_FETCH_BATCH_SIZE) {
+      if (rejectedConsentIds.has(consent.consentId)) {
+        break;
+      }
       const batch = cardResources.slice(i, i + DETAIL_FETCH_BATCH_SIZE);
       const results = await Promise.all(
         batch.map(async resource => {
+          if (rejectedConsentIds.has(consent.consentId)) {
+            return { ok: false as const, skippedDueToRejected: true as const };
+          }
+
           const existingCreditCard = existingCreditCardById.get(
             resource.resourceId
           );
@@ -1142,13 +1429,31 @@ export async function syncCreditCardDetailsForUser(
           }
 
           try {
+            if (rejectedConsentIds.has(consent.consentId)) {
+              return {
+                ok: false as const,
+                skippedDueToRejected: true as const,
+              };
+            }
             const cardDetails = await creditCardsApi.getCreditCardById(
               consent.consentId,
               resource.resourceId
             );
+            if (rejectedConsentIds.has(consent.consentId)) {
+              return {
+                ok: false as const,
+                skippedDueToRejected: true as const,
+              };
+            }
             assertCompleteCreditCardDetails(cardDetails, resource.resourceId);
             const cardData = buildCreditCardDetailsSyncData(cardDetails);
 
+            if (rejectedConsentIds.has(consent.consentId)) {
+              return {
+                ok: false as const,
+                skippedDueToRejected: true as const,
+              };
+            }
             const card = await prisma.creditCard.upsert({
               where: {
                 userId_creditCardAccountId: {
@@ -1174,6 +1479,12 @@ export async function syncCreditCardDetailsForUser(
               },
             });
 
+            if (rejectedConsentIds.has(consent.consentId)) {
+              return {
+                ok: false as const,
+                skippedDueToRejected: true as const,
+              };
+            }
             const paymentMethods = cardDetails.paymentMethod ?? [];
             await syncPaymentMethodsForCard(
               card.creditCardAccountId,
@@ -1198,7 +1509,8 @@ export async function syncCreditCardDetailsForUser(
             await handlePotentiallyUnhealthyConsent(
               consent,
               error,
-              "credit card fetch"
+              "credit card fetch",
+              rejectedConsentIds
             );
             console.debug(
               `Error syncing credit card ${resource.resourceId}:`,
@@ -1211,6 +1523,9 @@ export async function syncCreditCardDetailsForUser(
 
       for (const result of results) {
         if (!result.ok) {
+          if (result.skippedDueToRejected) {
+            continue;
+          }
           totalFailed++;
           continue;
         }
@@ -1244,6 +1559,7 @@ export async function syncCreditCardDetailsForUser(
     failed: totalFailed,
     skippedFresh: totalSkippedFresh,
     creditCards,
+    rejectedConsentIds: Array.from(rejectedConsentIds),
   };
 }
 
@@ -1262,7 +1578,8 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
 
       const billsResp = await creditCardsApi.getBills(
         card.consentId,
-        card.creditCardAccountId
+        card.creditCardAccountId,
+        { retryTransientFailures: true }
       );
 
       for (const bill of billsResp) {
@@ -1332,6 +1649,11 @@ export async function reconcileCreditCardBillTransactions(
 ) {
   let reconciledBillIds = 0;
   let reconciledBillPlaceholders = 0;
+  const todayUtcDay = startOfUtcDay(new Date());
+  const dueDateCutoffUtcDay = subDays(
+    todayUtcDay,
+    BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS
+  );
 
   for (const card of creditCards) {
     const queuedBillIds = newBillIdsByCard.get(card.creditCardAccountId) ?? [];
@@ -1344,11 +1666,36 @@ export async function reconcileCreditCardBillTransactions(
         creditCardAccountId: card.creditCardAccountId,
         billId: { in: queuedBillIds },
       },
-      select: { billId: true },
+      select: { billId: true, dueDate: true },
     });
-    const billIds = Array.from(
-      new Set(persistedBills.map(bill => bill.billId))
-    );
+    const billIdsWithinWindow: string[] = [];
+    let skippedOutOfWindowBills = 0;
+
+    for (const bill of persistedBills) {
+      const isWithinWindow = isBillDueDateWithinReconciliationWindow(
+        bill.dueDate,
+        dueDateCutoffUtcDay
+      );
+      if (!isWithinWindow) {
+        skippedOutOfWindowBills++;
+        continue;
+      }
+      billIdsWithinWindow.push(bill.billId);
+    }
+
+    if (skippedOutOfWindowBills > 0) {
+      console.info(
+        "Skipping bill-transactions reconciliation for out-of-window bills",
+        {
+          reason: "due_date_outside_reconciliation_window",
+          skippedBillsCount: skippedOutOfWindowBills,
+          cutoffDate: dueDateCutoffUtcDay.toISOString().slice(0, 10),
+          windowDays: BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS,
+        }
+      );
+    }
+
+    const billIds = Array.from(new Set(billIdsWithinWindow));
     if (billIds.length === 0) {
       continue;
     }
@@ -1587,6 +1934,8 @@ export async function syncCreditCardTransactions(
   }
 
   for (const card of creditCards) {
+    let pageCountUsed = 0;
+    let repeatedNextLinkUsed: string | null = null;
     try {
       const fresh = isFresh(card.lastTransactionSync, freshnessDays, nowUtcDay);
       let modeUsed: string = fresh ? "incremental" : "full";
@@ -1752,6 +2101,7 @@ export async function syncCreditCardTransactions(
           let nextLink: string | undefined = undefined;
           let hasMore = true;
           let pageCount = 0;
+          const visitedNextLinks = new Set<string>();
 
           while (hasMore) {
             if (pageCount >= MAX_TRANSACTION_PAGES) {
@@ -1772,9 +2122,22 @@ export async function syncCreditCardTransactions(
             );
 
             await processTransactions(response.data ?? []);
-            nextLink = response.links?.next;
+            const responseNextLink = response.links?.next;
+            if (responseNextLink && visitedNextLinks.has(responseNextLink)) {
+              pageCountUsed = pageCount;
+              repeatedNextLinkUsed =
+                sanitizeNextLinkForTelemetry(responseNextLink);
+              throw new Error(
+                `Cyclic credit card transactions pagination detected for card ${card.creditCardAccountId}`
+              );
+            }
+            if (responseNextLink) {
+              visitedNextLinks.add(responseNextLink);
+            }
+            nextLink = responseNextLink;
             hasMore = !!nextLink;
           }
+          pageCountUsed = pageCount;
         }
       }
 
@@ -1841,6 +2204,8 @@ export async function syncCreditCardTransactions(
         creditCardAccountId: card.creditCardAccountId,
         userId: card.userId,
         consentId: card.consentId,
+        pageCount: pageCountUsed,
+        repeatedNextLink: repeatedNextLinkUsed,
       });
       console.debug(
         `Error syncing credit card transactions for account ${card.creditCardAccountId}:`,

@@ -29,19 +29,26 @@ jest.mock("@sentry/nextjs", () => ({
 const Sentry = jest.requireMock("@sentry/nextjs");
 
 jest.mock("@/open-finance/sync-steps", () => ({
-  syncConsentsForUser: jest
-    .fn()
-    .mockResolvedValue({ consents: [{ status: "AUTHORISED" }], synced: 1 }),
-  syncAccountDetailsForUser: jest
-    .fn()
-    .mockResolvedValue({ accounts: [], synced: 0, skippedFresh: 0 }),
+  syncConsentsForUser: jest.fn().mockResolvedValue({
+    consents: [{ consentId: "consent-1", status: "AUTHORISED" }],
+    synced: 1,
+  }),
+  syncAccountDetailsForUser: jest.fn().mockResolvedValue({
+    accounts: [],
+    synced: 0,
+    skippedFresh: 0,
+    rejectedConsentIds: [],
+  }),
   syncAccountBalances: jest.fn().mockResolvedValue({ synced: 0, failed: 0 }),
   syncAccountTransactions: jest
     .fn()
     .mockResolvedValue({ synced: 0, modes: {}, observedMode: null }),
-  syncCreditCardDetailsForUser: jest
-    .fn()
-    .mockResolvedValue({ creditCards: [], synced: 0, skippedFresh: 0 }),
+  syncCreditCardDetailsForUser: jest.fn().mockResolvedValue({
+    creditCards: [],
+    synced: 0,
+    skippedFresh: 0,
+    rejectedConsentIds: [],
+  }),
   syncCreditCardBills: jest
     .fn()
     .mockResolvedValue({ synced: 0, newBillIdsByCard: new Map() }),
@@ -60,6 +67,7 @@ jest.mock("@/open-finance/sync-steps", () => ({
     resourcesUnavailable: 0,
     hadRefreshFailures: false,
     refreshFailedConsentIds: [],
+    reauthorizationRequiredConsentIds: [],
   }),
   buildAvailableResourceKeySet: jest.fn().mockReturnValue(new Set()),
 }));
@@ -151,6 +159,105 @@ describe("syncUserPipeline (smoke)", () => {
     );
   });
 
+  it("writes degraded zero-resources marker when authorised consent has no usable resources", async () => {
+    syncConsentsForUser.mockResolvedValueOnce({
+      consents: [{ consentId: "consent-1", status: "AUTHORISED" }],
+      synced: 1,
+    });
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map(),
+      resourcesSynced: 0,
+      resourcesAvailableAccounts: 0,
+      resourcesAvailableCards: 0,
+      resourcesUnavailable: 0,
+      hadRefreshFailures: false,
+      refreshFailedConsentIds: [],
+      reauthorizationRequiredConsentIds: [],
+    });
+    syncAccountDetailsForUser.mockResolvedValueOnce({
+      accounts: [],
+      synced: 0,
+      skippedFresh: 0,
+    });
+    syncCreditCardDetailsForUser.mockResolvedValueOnce({
+      creditCards: [],
+      synced: 0,
+      skippedFresh: 0,
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-zero-resources",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-zero-resources" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+            degradedAuthorisedZeroResourcesDetected: true,
+            degradedAuthorisedZeroResourcesConsentsCount: 1,
+            degradedAuthorisedZeroResourcesResourcesAvailableAccounts: 0,
+            degradedAuthorisedZeroResourcesResourcesAvailableCards: 0,
+            degradedAuthorisedZeroResourcesAccountsTotalForWork: 0,
+            degradedAuthorisedZeroResourcesCreditCardsTotalForWork: 0,
+            degradedAuthorisedZeroResourcesConsentIdsSample: ["consent-1"],
+          }),
+        }),
+      })
+    );
+  });
+
+  it("does not write degraded zero-resources marker when there are no AUTHORISED consents", async () => {
+    syncConsentsForUser.mockResolvedValueOnce({
+      consents: [{ consentId: "consent-1", status: "REJECTED" }],
+      synced: 1,
+    });
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map(),
+      resourcesSynced: 1,
+      resourcesAvailableAccounts: 0,
+      resourcesAvailableCards: 1,
+      resourcesUnavailable: 0,
+      hadRefreshFailures: false,
+      refreshFailedConsentIds: [],
+      reauthorizationRequiredConsentIds: [],
+    });
+    syncAccountDetailsForUser.mockResolvedValueOnce({
+      accounts: [],
+      synced: 0,
+      skippedFresh: 0,
+    });
+    syncCreditCardDetailsForUser.mockResolvedValueOnce({
+      creditCards: [],
+      synced: 0,
+      skippedFresh: 0,
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-not-degraded",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-not-degraded" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
+          }),
+        }),
+      })
+    );
+  });
+
   it("marks job as ERROR and stops when consents step fails", async () => {
     syncConsentsForUser.mockRejectedValueOnce(new Error("consents down"));
 
@@ -169,6 +276,42 @@ describe("syncUserPipeline (smoke)", () => {
       })
     );
     expect(syncAccountDetailsForUser).not.toHaveBeenCalled();
+  });
+
+  it("sends only AUTHORISED consents to resources step when consents are mixed", async () => {
+    syncConsentsForUser.mockResolvedValueOnce({
+      synced: 3,
+      consents: [
+        {
+          consentId: "consent-authorised-old",
+          status: "AUTHORISED",
+          statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+        },
+        {
+          consentId: "consent-rejected-old",
+          status: "REJECTED",
+          statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+        },
+        {
+          consentId: "consent-awaiting",
+          status: "AWAITING_AUTHORIZATION",
+          statusUpdateDateTime: new Date("2026-03-30T00:00:00Z"),
+        },
+      ],
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-mixed-consents",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(syncResourcesInventoryForConsents).toHaveBeenCalledWith(
+      ["consent-authorised-old"],
+      { jobId: "job-mixed-consents" }
+    );
   });
 
   it("records step failure and continues when credit card details fail", async () => {
@@ -248,6 +391,7 @@ describe("syncUserPipeline (smoke)", () => {
   });
 
   it("records resources failure as non-fatal and continues to account details", async () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     syncResourcesInventoryForConsents.mockResolvedValueOnce({
       byConsent: new Map(),
       resourcesSynced: 0,
@@ -256,6 +400,7 @@ describe("syncUserPipeline (smoke)", () => {
       resourcesUnavailable: 0,
       hadRefreshFailures: true,
       refreshFailedConsentIds: ["consent-1"],
+      reauthorizationRequiredConsentIds: ["consent-1"],
     });
 
     await expect(
@@ -287,6 +432,7 @@ describe("syncUserPipeline (smoke)", () => {
         data: expect.objectContaining({
           meta: expect.objectContaining({
             resourcesRefreshFailedCount: 1,
+            resourcesReauthorizationRequiredCount: 1,
             resourcesRefreshFailedConsentIdsSample: ["consent-1"],
           }),
         }),
@@ -294,12 +440,133 @@ describe("syncUserPipeline (smoke)", () => {
     );
     expect(syncAccountDetailsForUser).toHaveBeenCalled();
     expect(syncCreditCardBills).toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      "AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET",
+      expect.anything()
+    );
+    expect(Sentry.captureMessage).not.toHaveBeenCalledWith(
+      "AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET",
+      expect.anything()
+    );
     expect(prisma.syncJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "job-5b" },
         data: expect.objectContaining({ status: SyncJobStatus.RUNNING }),
       })
     );
+    warnSpy.mockRestore();
+  });
+
+  it("persists non-zero resource metadata when authorised consent has available resources", async () => {
+    syncConsentsForUser.mockResolvedValueOnce({
+      synced: 1,
+      consents: [
+        {
+          consentId: "consent-authorised-old",
+          status: "AUTHORISED",
+          statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+        },
+      ],
+    });
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map([
+        [
+          "consent-authorised-old",
+          [
+            {
+              consentId: "consent-authorised-old",
+              resourceId: "acc-1",
+              type: "ACCOUNT",
+              status: "AVAILABLE",
+            },
+            {
+              consentId: "consent-authorised-old",
+              resourceId: "card-1",
+              type: "CREDIT_CARD_ACCOUNT",
+              status: "AVAILABLE",
+            },
+          ],
+        ],
+      ]),
+      resourcesSynced: 2,
+      resourcesAvailableAccounts: 1,
+      resourcesAvailableCards: 1,
+      resourcesUnavailable: 0,
+      hadRefreshFailures: false,
+      refreshFailedConsentIds: [],
+      reauthorizationRequiredConsentIds: [],
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-resource-meta",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(prisma.syncJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job-resource-meta" },
+        data: expect.objectContaining({
+          meta: expect.objectContaining({
+            resourcesSynced: 2,
+            resourcesAvailableAccounts: 1,
+            resourcesAvailableCards: 1,
+          }),
+        }),
+      })
+    );
+  });
+
+  it("emits warning signal when authorised consents exist but resources workset is empty", async () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    syncConsentsForUser.mockResolvedValueOnce({
+      synced: 1,
+      consents: [
+        {
+          consentId: "consent-authorised-old",
+          status: "AUTHORISED",
+          statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+        },
+      ],
+    });
+    syncResourcesInventoryForConsents.mockResolvedValueOnce({
+      byConsent: new Map(),
+      resourcesSynced: 0,
+      resourcesAvailableAccounts: 0,
+      resourcesAvailableCards: 0,
+      resourcesUnavailable: 0,
+      hadRefreshFailures: false,
+      refreshFailedConsentIds: [],
+      reauthorizationRequiredConsentIds: [],
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-zero-workset-warning",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      "AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET",
+      expect.objectContaining({
+        jobId: "job-zero-workset-warning",
+        userId: "user-1",
+        approvedConsentsCount: 1,
+        resourcesAvailableAccounts: 0,
+        resourcesAvailableCards: 0,
+      })
+    );
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      "AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET",
+      expect.objectContaining({
+        level: "warning",
+      })
+    );
+    warnSpy.mockRestore();
   });
 
   it("persists details refreshed/skipped meta fields for account and credit-card steps", async () => {
@@ -308,12 +575,14 @@ describe("syncUserPipeline (smoke)", () => {
       synced: 2,
       failed: 0,
       skippedFresh: 3,
+      rejectedConsentIds: [],
     });
     syncCreditCardDetailsForUser.mockResolvedValueOnce({
       creditCards: [],
       synced: 1,
       failed: 0,
       skippedFresh: 4,
+      rejectedConsentIds: [],
     });
 
     await expect(
@@ -348,6 +617,49 @@ describe("syncUserPipeline (smoke)", () => {
           }),
         }),
       })
+    );
+  });
+
+  it("filters consents rejected during account details before credit-card details step", async () => {
+    syncConsentsForUser.mockResolvedValueOnce({
+      consents: [
+        { consentId: "consent-1", status: "AUTHORISED" },
+        { consentId: "consent-2", status: "AUTHORISED" },
+      ],
+      synced: 2,
+    });
+    syncAccountDetailsForUser.mockResolvedValueOnce({
+      accounts: [],
+      synced: 0,
+      failed: 1,
+      skippedFresh: 0,
+      rejectedConsentIds: ["consent-1"],
+    });
+    syncCreditCardDetailsForUser.mockResolvedValueOnce({
+      creditCards: [],
+      synced: 0,
+      failed: 0,
+      skippedFresh: 0,
+      rejectedConsentIds: [],
+    });
+
+    await expect(
+      syncUserPipeline({
+        jobId: "job-filter-consent",
+        userId: "user-1",
+        trigger: SyncTrigger.CLIENT,
+      })
+    ).resolves.not.toThrow();
+
+    expect(syncCreditCardDetailsForUser).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          consentId: "consent-2",
+          status: "AUTHORISED",
+        }),
+      ],
+      "user-1",
+      expect.any(Map)
     );
   });
 

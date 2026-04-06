@@ -74,19 +74,12 @@ export function calculateShareAmounts(
 
 export function assertEligibleUnifiedTransaction(tx: {
   creditDebitType: string;
-  isInstallment: boolean;
   isBillPayment: boolean;
   isInvestment: boolean;
 }): void {
   if (tx.creditDebitType !== "DEBITO" && tx.creditDebitType !== "CREDITO") {
     throw new TransactionSplitEligibilityError(
       "Somente transações de débito ou crédito podem ser divididas"
-    );
-  }
-
-  if (tx.isInstallment) {
-    throw new TransactionSplitEligibilityError(
-      "Parcelados não podem ser divididos"
     );
   }
 

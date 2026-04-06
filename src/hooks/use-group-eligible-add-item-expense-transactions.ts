@@ -4,12 +4,26 @@ import { getGroupEligibleAddItemExpenseTransactions } from "@/lib/api";
 export function useGroupEligibleAddItemExpenseTransactions(
   groupId: string | undefined,
   days: number = 90,
-  enabled: boolean = true
+  enabled: boolean = true,
+  options?: {
+    includeInstallments?: boolean;
+    excludeInternalGroupTransfers?: boolean;
+  }
 ) {
   const query = useQuery({
-    queryKey: ["group-eligible-add-item-expense-transactions", groupId, days],
+    queryKey: [
+      "group-eligible-add-item-expense-transactions",
+      groupId,
+      days,
+      options?.includeInstallments ?? true,
+      options?.excludeInternalGroupTransfers ?? false,
+    ],
     queryFn: () =>
-      getGroupEligibleAddItemExpenseTransactions(groupId as string, days),
+      getGroupEligibleAddItemExpenseTransactions(
+        groupId as string,
+        days,
+        options
+      ),
     enabled: Boolean(groupId) && enabled,
     staleTime: 5 * 60 * 1000,
   });

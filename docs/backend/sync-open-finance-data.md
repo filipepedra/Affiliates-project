@@ -132,6 +132,7 @@ At the end, it marks the SyncJob as `SUCCESS`.
 ### Stage 1: consents
 
 - Runs `syncConsentsForUser` and filters approved consents (`AUTHORISED`).
+- Stage 1 does **not** apply any fixed historical date cutoff to consent eligibility.
 - Any consent that ends in a non-authorized state (`status != AUTHORISED`) immediately has all linked `Resource` rows soft-deactivated to `UNAVAILABLE` (no hard delete).
 - If the user has no CPF, the sync aborts (fatal error) and the job becomes `ERROR`.
 
@@ -145,8 +146,18 @@ At the end, it marks the SyncJob as `SUCCESS`.
 - Stage 2 currently persists inventory for `ACCOUNT`, `CREDIT_CARD_ACCOUNT`, `FINANCING`, `INVOICE_FINANCING`, `LOAN`, `TREASURE_TITLE`, `FUND`, `CREDIT_FIXED_INCOME`, `BANK_FIXED_INCOME`, and `VARIABLE_INCOME`.
 - Downstream stages currently consume only `ACCOUNT` and `CREDIT_CARD_ACCOUNT` worksets; the other resource families are stored for inventory completeness and future flows.
 - Resource inventory is considered usable only when linked to `Consent.status=AUTHORISED`; non-authorized consents are excluded from resource worksets and per-consent inventory reads.
+- When Stage 2 detects `AUTHORISED` consents but no account/card workset (`resourcesAvailableAccounts=0` and `resourcesAvailableCards=0`), it emits diagnostic signal `AUTHORISED_CONSENTS_WITHOUT_RESOURCE_WORKSET` (`console.warn` + Sentry warning) and continues without failing the stage.
 - If `/resources` fails for one or more consents, the pipeline still reuses persisted inventory for those consents, but the stage is marked as failed (non-fatal) via `stepStatus.resources=failed`.
+- Stage 2 now classifies refresh failures:
+  - Generic refresh failure: keeps the previous behavior (fallback to persisted inventory for that consent).
+  - Provider code `FALHA_FLUXO_REFRESH_TOKEN` (direct payload `code` or nested `errors[].code`): force-rejects that consent to `REJECTED` and atomically marks all active resources as `UNAVAILABLE`.
+- For `FALHA_FLUXO_REFRESH_TOKEN`, Stage 2 returns an empty in-memory resource set for the affected consent in that run (it does not reuse persisted `AVAILABLE` resources), so downstream worksets exclude the broken consent immediately while other consents continue normally.
+- SyncJob metadata keeps `resourcesRefreshFailedCount` (all refresh failures) and now also exposes `resourcesReauthorizationRequiredCount` (subset requiring reconnection).
 - Direct per-consent API sync routes now surface this degraded state as an error when refresh fails and there are no usable resources in the persisted snapshot (instead of silently returning success with empty worksets).
+- Browser sync-status endpoints now serialize terminal sync errors into a small safe contract:
+  - reconnection-required failures return `Sua conexão expirou. Reconecte a instituição para continuar a sincronização.`
+  - other terminal failures return `Não foi possível concluir a sincronização.`
+  - raw provider/runtime error strings stay in persistence/observability only; they are not returned to browser clients.
 - If the whole stage fails unexpectedly (throw), the pipeline keeps going with persisted baseline inventory loaded from DB (non-fatal).
 
 ## Other resource invalidation entry points
@@ -189,11 +200,13 @@ Flow:
   - If empty, stay incremental (do not fall back to full).
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
+- Full and fallback-full pagination is fail-fast per account when `links.next` repeats (cyclic pagination): the affected account fails immediately with telemetry context (`pageCount`, repeated URL), while other accounts in the same stage run continue.
 
 Cursor updates:
 
 - `lastTransactionSync` always updates on success.
 - `lastTransactionUpdate` only advances if newer transactions arrived and `shouldAdvanceCursor` approves.
+- On account-level pagination failure, that account does not update cursors (`lastTransactionSync`/`lastTransactionUpdate`).
 
 ### Stages 6-8: credit-cards-details, bills, limits
 
@@ -202,6 +215,12 @@ Cursor updates:
   1. Workset comes from `Resource.type=CREDIT_CARD_ACCOUNT` and `status=AVAILABLE`.
   2. Each card is hydrated through `/credit-cards-accounts/{id}` only when refresh is required by the same 7-day global details policy used for accounts.
   3. Payment methods are upserted/deleted from the per-ID response.
+- Bills sync (`/credit-cards-accounts/{id}/bills`) uses bounded transient retry only in the sync path (`syncCreditCardBills`):
+  1. Opt-in retry is enabled per call in stage 7 (not globally in `creditCardsApi` consumers).
+  2. Retryable failures: HTTP `429`, HTTP `5xx`, and timeout/network transport errors.
+  3. Non-retryable failures: other `4xx`/validation-like failures.
+  4. Retry profile: up to 3 total attempts (initial + 2 retries) with exponential backoff + jitter (base 300 ms, cap 1,500 ms per inter-attempt delay).
+  5. Exhausted retries remain non-fatal at pipeline level: the card increments stage failure and sync continues with the next card.
 - Bill ID reconciliation also starts here when new bills are created. See `Bill ID reconciliation (cross-stage)`.
 
 ### Stage 9: card-transactions (incremental vs full)
@@ -217,6 +236,7 @@ Flow:
   - If current errors, try bills; if still empty/error, fall back to full (`fallback_full`).
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
+- Full and fallback-full pagination is fail-fast per card when `links.next` repeats (cyclic pagination): the affected card fails immediately with telemetry context (`pageCount`, repeated URL), while other cards in the same stage run continue.
 
 Cursor updates:
 
@@ -241,6 +261,8 @@ Reconciliation happens through two complementary paths:
 
 1. Bill-transactions reconciliation (after new bills sync, stages 6-8):
    - When new bills are created during `/bills` sync, we fetch `/bills/{billId}/transactions` for those new bills.
+   - Before calling the provider, we apply an internal due-date guard: only bills with `dueDate` within the last 40 UTC days (inclusive cutoff) are eligible for reconciliation fetch.
+   - Out-of-window bills are skipped in best-effort mode with an internal `console.info` event (reason + card + bill + dueDate + cutoff) and without Sentry capture, to avoid expected `422 outside the transaction query limit` noise.
    - Using that response, we reconcile by `transactionId` and fill `billId` even when `billIdPlaceholder` was null (common in some institutions).
 
 2. Placeholder-based reconciliation (after transaction sync, stage 9):
@@ -258,8 +280,14 @@ This process is idempotent and only updates bill-identification fields, without 
 - Enqueues the `transaction/categorize.requested` event.
 - Keeps `SyncJob.status = RUNNING` while categorization runs asynchronously.
 - `SyncJob` only transitions to:
-  - `SUCCESS` when pending eligible uncategorized transactions reaches `0`;
+  - `SUCCESS` when pending eligible uncategorized transactions reaches `0` and there is no degraded zero-resource marker in `meta`;
+  - `ERROR` with `meta.syncFailureReason=AUTHORISED_CONSENT_WITH_ZERO_RESOURCES` when the run had authorized consents but no usable account/card resources (`resourcesAvailableAccounts=0`, `resourcesAvailableCards=0`, `accountsTotalForWork=0`, `creditCardsTotalForWork=0`);
   - `ERROR` when categorization exhausts retries or fanout pagination cap is reached.
+- The degraded zero-resource signal is detected in the pipeline and persisted in internal `meta` diagnostics (`degradedAuthorisedZeroResourcesDetected`, `degradedAuthorisedZeroResources*` counters + bounded consent sample) before finalization.
+- Finalization checks both fallback signals: `degradedAuthorisedZeroResourcesDetected === true` or `syncFailureReason === "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES"`.
+- Public sync status responses keep `degradedAuthorisedZeroResourcesDetected` and consent ID samples internal-only, while exposing safe counters/timestamps plus:
+  - `failureCode=AUTHORIZED_CONSENT_ZERO_RESOURCES` (preferred public-safe code)
+  - `syncFailureReason=AUTHORISED_CONSENT_WITH_ZERO_RESOURCES` (legacy compatibility)
 - On terminalization (`SUCCESS` or `ERROR`), if `meta.consentReplayRequested === true`, the system attempts exactly one follow-up enqueue via `enqueueSyncJob`.
   - The existing `dedupeKey=userId:sync` still bounds concurrent runs.
   - When a new run is created/reset, `enqueueSyncJob` clears job `meta` to `{}`, consuming the replay flag.

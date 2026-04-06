@@ -24,4 +24,12 @@ describe("readCategorizationRetriesExhausted", () => {
       })
     ).toBe(false);
   });
+
+  it("returns false for chunk_worker_failed", () => {
+    expect(
+      readCategorizationRetriesExhausted({
+        categorizationFailureReason: "chunk_worker_failed",
+      })
+    ).toBe(false);
+  });
 });

@@ -89,6 +89,7 @@ export interface UnifiedTransactionsQueryParams {
   limit?: number;
   days?: number;
   eligibleOnly?: boolean;
+  includeInstallments?: boolean;
   groupId?: string;
   excludeRegisteredSettlements?: boolean;
   excludeInternalGroupTransfers?: boolean;
@@ -111,6 +112,7 @@ export function parseUnifiedTransactionsQuery(
   const limitParam = searchParams.get("limit");
   const daysParam = searchParams.get("days");
   const eligibleOnlyParam = searchParams.get("eligibleOnly");
+  const includeInstallmentsParam = searchParams.get("includeInstallments");
   const groupId = searchParams.get("groupId") ?? undefined;
   const excludeRegisteredSettlementsParam = searchParams.get(
     "excludeRegisteredSettlements"
@@ -199,6 +201,15 @@ export function parseUnifiedTransactionsQuery(
   }
 
   const excludeRegisteredSettlementsFlag = excludeRegisteredSettlements.value;
+  const includeInstallments = parseBooleanFlag(
+    includeInstallmentsParam,
+    "includeInstallments"
+  );
+  if (!includeInstallments.ok) {
+    return includeInstallments;
+  }
+
+  const includeInstallmentsFlag = includeInstallments.value;
 
   const excludeInternalGroupTransfers = parseBooleanFlag(
     excludeInternalGroupTransfersParam,
@@ -244,6 +255,7 @@ export function parseUnifiedTransactionsQuery(
         limit,
         days,
         eligibleOnly,
+        includeInstallments: includeInstallmentsFlag,
         groupId,
         excludeRegisteredSettlements: excludeRegisteredSettlementsFlag,
         excludeInternalGroupTransfers: excludeInternalGroupTransfersFlag,
@@ -284,6 +296,7 @@ export function parseUnifiedTransactionsQuery(
       limit,
       days,
       eligibleOnly,
+      includeInstallments: includeInstallmentsFlag,
       groupId,
       excludeRegisteredSettlements: excludeRegisteredSettlementsFlag,
       excludeInternalGroupTransfers: excludeInternalGroupTransfersFlag,
@@ -333,6 +346,7 @@ interface FetchUnifiedTransactionsParams {
   limit?: number;
   days?: number;
   eligibleOnly?: boolean;
+  includeInstallments?: boolean;
   groupId?: string;
   excludeRegisteredSettlements?: boolean;
   excludeInternalGroupTransfers?: boolean;
@@ -349,6 +363,7 @@ export async function fetchUnifiedTransactions({
   limit = 100,
   days,
   eligibleOnly,
+  includeInstallments,
   groupId,
   excludeRegisteredSettlements,
   excludeInternalGroupTransfers,
@@ -428,7 +443,9 @@ export async function fetchUnifiedTransactions({
     }
 
     if (eligibleOnly) {
-      baseWhere.isInstallment = false;
+      if (!includeInstallments) {
+        baseWhere.isInstallment = false;
+      }
       baseWhere.isBillPayment = false;
       baseWhere.isInvestment = false;
       baseWhere.creditDebitType = creditDebitType;

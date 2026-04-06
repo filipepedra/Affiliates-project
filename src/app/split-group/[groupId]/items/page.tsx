@@ -620,13 +620,17 @@ function GroupExpensesPage() {
   const groupDebitEligibleQuery = useGroupEligibleAddItemExpenseTransactions(
     groupId,
     TRANSACTION_HISTORY_DAYS,
-    drawerOpen && drawerTransactionType === "DEBITO"
+    drawerOpen && drawerTransactionType === "DEBITO",
+    {
+      includeInstallments: true,
+      excludeInternalGroupTransfers: false,
+    }
   );
   const creditEligibleQuery = useEligibleUnifiedTransactions(
     TRANSACTION_HISTORY_DAYS,
     "CREDITO",
     drawerOpen && creditTabActivated,
-    { groupId }
+    { groupId, includeInstallments: true }
   );
   const { createSplit, isLoading: isCreating } = useCreateTransactionSplit();
   const { deleteSplit, isLoading: isDeletingSplit } =

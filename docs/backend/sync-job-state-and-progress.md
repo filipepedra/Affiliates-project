@@ -37,6 +37,29 @@ SyncJob is the entity that controls the sync execution. Key fields:
 - `startedAt` / `finishedAt`: start/end timestamps.
 - `createdAt` / `updatedAt`: Prisma audit fields.
 
+### `meta.syncFailureReason` contract
+
+- `meta.syncFailureReason` is the machine-readable terminal failure reason for non-categorization terminal errors that still use `status=ERROR`.
+- Public API compatibility note:
+  - `meta.syncFailureReason` remains exposed for backward compatibility.
+  - `meta.failureCode` is the preferred public-safe code for client handling.
+- Current value:
+  - `AUTHORISED_CONSENT_WITH_ZERO_RESOURCES`: run had at least one authorized consent, but no usable account/card resources and empty account/card worksets.
+- Current public-safe code:
+  - `AUTHORIZED_CONSENT_ZERO_RESOURCES`: maps from `AUTHORISED_CONSENT_WITH_ZERO_RESOURCES`.
+- Finalization treats either `meta.degradedAuthorisedZeroResourcesDetected === true` or `meta.syncFailureReason === "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES"` as sufficient to terminalize the job as `ERROR`.
+- For this reason, finalization keeps `progressPct=100`, sets terminal `status=ERROR`, and stores a Portuguese reconnect guidance message in both `message` and `error`.
+- Public `/api/open-finance/sync/[jobId]` exposes safe reason fields (`failureCode`, `syncFailureReason`, and non-sensitive degraded counters/timestamps), but keeps internal-only fields such as `degradedAuthorisedZeroResourcesDetected` and consent ID samples out of the API payload.
+
+### Categorization terminal failure metadata
+
+- Categorization terminal failures are represented by `meta.categorizationFailureReason`.
+- Current categorization reasons:
+  - `retries_exhausted`: controlled chunk retry budget ended with pending uncategorized transactions.
+  - `fanout_pagination_cap_reached`: fanout pagination limit was reached before queueing all pending work.
+  - `chunk_worker_failed`: an unexpected chunk-worker exception escaped orchestration; the worker finalizes `SyncJob` as `ERROR` defensively before rethrowing.
+- The categorization flow contract is that retryable LLM failures should move through controlled retries (`remainingIds`) and must not leave the job indefinitely in `RUNNING`.
+
 ## Job mode (AUTO/INCREMENTAL/FULL)
 
 - The SyncJob starts in `AUTO`.

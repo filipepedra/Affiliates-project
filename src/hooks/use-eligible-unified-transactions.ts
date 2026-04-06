@@ -8,7 +8,9 @@ export function useEligibleUnifiedTransactions(
   enabled: boolean = true,
   options?: {
     groupId?: string;
+    includeInstallments?: boolean;
     excludeRegisteredSettlements?: boolean;
+    excludeInternalGroupTransfers?: boolean;
   }
 ) {
   const query = useQuery({
@@ -17,7 +19,9 @@ export function useEligibleUnifiedTransactions(
       days,
       creditDebitType,
       options?.groupId ?? null,
+      options?.includeInstallments ?? false,
       options?.excludeRegisteredSettlements ?? false,
+      options?.excludeInternalGroupTransfers ?? false,
     ],
     queryFn: () =>
       getEligibleUnifiedTransactions(days, creditDebitType, options),

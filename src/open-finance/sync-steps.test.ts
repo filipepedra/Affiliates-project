@@ -208,6 +208,267 @@ describe("sync-steps consent updates", () => {
     );
   });
 
+  it("includes authorised consent older than 2025-07-15", async () => {
+    getConsentList.mockResolvedValue([
+      {
+        id: "consent-old-authorised",
+        consentId: "urn:consent-old-authorised",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        statusUpdateDateTime: "2025-04-10T00:00:00Z",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-1",
+        clientId: "client-1",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+    ]);
+
+    prisma.consent.findUnique.mockResolvedValueOnce(null);
+    prisma.consent.upsert.mockResolvedValueOnce({
+      id: "db-old-authorised",
+      userId: "user-1",
+      consentId: "consent-old-authorised",
+      consentIdUrn: "urn:consent-old-authorised",
+      status: "AUTHORISED",
+      statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+      permissions: ["ACCOUNTS_READ"],
+      creationDateTime: new Date("2024-03-20T00:00:00Z"),
+      expirationDateTime: null,
+      loggedUserDocumentId: "12345678900",
+      loggedUserRel: "CPF",
+      kind: "CONSENT",
+      brandId: "brand-1",
+      clientId: "client-1",
+      organizationName: "Org",
+      organizationLogo: "logo",
+      consentTerm: 1,
+      consentTermUnit: "YEAR",
+    });
+
+    const result = await syncConsentsForUser("12345678900", "user-1");
+
+    expect(prisma.consent.upsert).toHaveBeenCalledTimes(1);
+    expect(result.synced).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(result.consents).toHaveLength(1);
+    expect(result.consents[0]?.consentId).toBe("consent-old-authorised");
+  });
+
+  it("skips consents without statusUpdateDateTime and emits observability warning", async () => {
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    getConsentList.mockResolvedValue([
+      {
+        id: "consent-missing-status-1",
+        consentId: "urn:consent-missing-status-1",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-1",
+        clientId: "client-1",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+      {
+        id: "consent-missing-status-2",
+        consentId: "urn:consent-missing-status-2",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "REJECTED",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-2",
+        clientId: "client-2",
+        organizationName: "Org 2",
+        organizationLogo: "logo-2",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+    ]);
+
+    const result = await syncConsentsForUser("12345678900", "user-1");
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(2);
+    expect(result.consents).toEqual([]);
+    expect(prisma.consent.upsert).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(
+      "CONSENTS_SKIPPED_WITHOUT_STATUS_UPDATE_DATETIME",
+      expect.objectContaining({
+        userId: "user-1",
+        totalConsentsFromApi: 2,
+        skippedCount: 2,
+      })
+    );
+    warnSpy.mockRestore();
+  });
+
+  it("continues syncing other consents when one consent processing fails", async () => {
+    getConsentList.mockResolvedValue([
+      {
+        id: "consent-ok",
+        consentId: "urn:consent-ok",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        statusUpdateDateTime: "2025-04-10T00:00:00Z",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-ok",
+        clientId: "client-ok",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+      {
+        id: "consent-fails",
+        consentId: "urn:consent-fails",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        statusUpdateDateTime: "2025-04-10T00:00:00Z",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-fails",
+        clientId: "client-fails",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+    ]);
+
+    prisma.consent.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+    prisma.consent.upsert
+      .mockResolvedValueOnce({
+        id: "db-ok",
+        userId: "user-1",
+        consentId: "consent-ok",
+        consentIdUrn: "urn:consent-ok",
+        status: "AUTHORISED",
+        statusUpdateDateTime: new Date("2025-04-10T00:00:00Z"),
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: new Date("2024-03-20T00:00:00Z"),
+        expirationDateTime: null,
+        loggedUserDocumentId: "12345678900",
+        loggedUserRel: "CPF",
+        kind: "CONSENT",
+        brandId: "brand-ok",
+        clientId: "client-ok",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      })
+      .mockRejectedValueOnce(new Error("db transient failure"));
+
+    const result = await syncConsentsForUser("12345678900", "user-1");
+
+    expect(prisma.consent.upsert).toHaveBeenCalledTimes(2);
+    expect(result.synced).toBe(1);
+    expect(result.failed).toBe(1);
+    expect(result.consents).toHaveLength(1);
+    expect(result.consents[0]?.consentId).toBe("consent-ok");
+    expect(Sentry.captureException).toHaveBeenCalled();
+  });
+
+  it("fails the consent sync when every processable consent processing fails", async () => {
+    getConsentList.mockResolvedValue([
+      {
+        id: "consent-fails-1",
+        consentId: "urn:consent-fails-1",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        statusUpdateDateTime: "2025-04-10T00:00:00Z",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-fails-1",
+        clientId: "client-fails-1",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+      {
+        id: "consent-fails-2",
+        consentId: "urn:consent-fails-2",
+        permissions: ["ACCOUNTS_READ"],
+        creationDateTime: "2024-03-20T00:00:00Z",
+        status: "AUTHORISED",
+        statusUpdateDateTime: "2025-04-10T00:00:00Z",
+        loggedUser: {
+          document: {
+            identification: "12345678900",
+            rel: "CPF",
+          },
+        },
+        kind: "CONSENT",
+        brandId: "brand-fails-2",
+        clientId: "client-fails-2",
+        organizationName: "Org",
+        organizationLogo: "logo",
+        consentTerm: 1,
+        consentTermUnit: "YEAR",
+      },
+    ]);
+
+    prisma.consent.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+    prisma.consent.upsert
+      .mockRejectedValueOnce(new Error("db transient failure 1"))
+      .mockRejectedValueOnce(new Error("db transient failure 2"));
+
+    await expect(syncConsentsForUser("12345678900", "user-1")).rejects.toThrow(
+      "db transient failure 2"
+    );
+
+    expect(prisma.consent.upsert).toHaveBeenCalledTimes(2);
+    expect(Sentry.captureException).toHaveBeenCalledTimes(2);
+  });
+
   it("invalidates resources when consent sync marks consent as non-authorised", async () => {
     getConsentList.mockResolvedValue([
       {
@@ -308,6 +569,165 @@ describe("sync-steps consent updates", () => {
     });
   });
 
+  it("invalidates a repeated unhealthy consent only once per account-details run", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-unhealthy",
+        resourceId: "acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+      {
+        consentId: "consent-unhealthy",
+        resourceId: "acc-2",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockRejectedValue(new Error("401 expired"));
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-unhealthy",
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(2);
+    expect(prisma.consent.update).toHaveBeenCalledTimes(1);
+    expect(prisma.resource.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips in-flight account upserts in the same batch once consent gets rejected", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-unhealthy",
+        resourceId: "acc-fails",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+      {
+        consentId: "consent-unhealthy",
+        resourceId: "acc-late",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockImplementation(
+      async (_consentId: string, resourceId: string) => {
+        if (resourceId === "acc-fails") {
+          throw new Error("401 expired");
+        }
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return {
+          type: "CONTA",
+          compeCode: "001",
+          number: "123",
+          checkDigit: "0",
+          branchCode: "0001",
+          subtype: "CONTA_DEPOSITO_A_VISTA",
+          currency: "BRL",
+        };
+      }
+    );
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-unhealthy",
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.failed).toBe(1);
+    expect(result.rejectedConsentIds).toEqual(["consent-unhealthy"]);
+    expect(prisma.account.upsert).not.toHaveBeenCalled();
+    expect(prisma.consent.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("still detects unhealthy plain-string errors when deciding consent rejection", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-string-error",
+        resourceId: "acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockRejectedValueOnce(
+      "unauthorized token expired"
+    );
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-string-error",
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(1);
+    expect(prisma.consent.update).toHaveBeenCalledWith({
+      where: { consentId: "consent-string-error" },
+      data: expect.objectContaining({
+        status: ConsentStatus.REJECTED,
+      }),
+    });
+  });
+
+  it("does not reject a consent for generic non-auth expired messages", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-non-auth-expired",
+        resourceId: "acc-1",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    accountsApi.getAccountById.mockRejectedValueOnce(
+      "request expired after timeout"
+    );
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-non-auth-expired",
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.synced).toBe(0);
+    expect(result.failed).toBe(1);
+    expect(prisma.consent.update).not.toHaveBeenCalled();
+  });
+
   it("syncs resource inventory and marks missing resources as unavailable", async () => {
     getAvailableResources.mockResolvedValueOnce({
       data: [{ resourceId: "acc-1", type: "ACCOUNT", status: "AVAILABLE" }],
@@ -341,29 +761,121 @@ describe("sync-steps consent updates", () => {
     expect(result.resourcesUnavailable).toBe(1);
     expect(result.hadRefreshFailures).toBe(false);
     expect(result.refreshFailedConsentIds).toEqual([]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual([]);
     expect(prisma.resource.findMany).not.toHaveBeenCalled();
   });
 
-  it("reports refresh failure and keeps persisted snapshot for the consent", async () => {
-    getAvailableResources.mockRejectedValueOnce(new Error("resources down"));
-    prisma.resource.findMany.mockResolvedValueOnce([]);
+  it("forces consent rejection for refresh-token reauthorization failures in resources stage", async () => {
+    getAvailableResources.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        data: { code: "FALHA_FLUXO_REFRESH_TOKEN" },
+      },
+    });
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 2 });
 
-    const result = await syncResourcesInventoryForConsents(["consent-failed"]);
+    const result = await syncResourcesInventoryForConsents([
+      "consent-reauth-required",
+    ]);
 
     expect(result.hadRefreshFailures).toBe(true);
-    expect(result.refreshFailedConsentIds).toEqual(["consent-failed"]);
+    expect(result.refreshFailedConsentIds).toEqual(["consent-reauth-required"]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual([
+      "consent-reauth-required",
+    ]);
     expect(result.resourcesSynced).toBe(0);
-    expect(result.byConsent.get("consent-failed")).toEqual([]);
-    expect(prisma.resource.findMany).toHaveBeenCalledTimes(1);
+    expect(result.byConsent.get("consent-reauth-required")).toEqual([]);
+    expect(prisma.consent.update).toHaveBeenCalledWith({
+      where: { consentId: "consent-reauth-required" },
+      data: expect.objectContaining({
+        status: ConsentStatus.REJECTED,
+      }),
+    });
+    expect(prisma.resource.updateMany).toHaveBeenCalledWith({
+      where: {
+        consentId: "consent-reauth-required",
+        status: { not: ResourceStatus.UNAVAILABLE },
+      },
+      data: { status: ResourceStatus.UNAVAILABLE },
+    });
+    expect(prisma.resource.findMany).not.toHaveBeenCalled();
   });
 
-  it("falls back to persisted snapshot only for failed consents in batch", async () => {
+  it("rejects only the failed consent when batch has one reauthorization-required and one healthy", async () => {
     getAvailableResources
       .mockResolvedValueOnce({
         data: [{ resourceId: "acc-ok", type: "ACCOUNT", status: "AVAILABLE" }],
       })
-      .mockRejectedValueOnce(new Error("resources down"));
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          data: {
+            errors: [
+              { code: "GENERIC_PROVIDER_FAILURE" },
+              { code: "FALHA_FLUXO_REFRESH_TOKEN" },
+            ],
+          },
+        },
+      });
     prisma.resource.updateMany.mockResolvedValueOnce({ count: 0 });
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const result = await syncResourcesInventoryForConsents([
+      "consent-ok",
+      "consent-broken",
+    ]);
+
+    expect(result.hadRefreshFailures).toBe(true);
+    expect(result.refreshFailedConsentIds).toEqual(["consent-broken"]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual([
+      "consent-broken",
+    ]);
+    expect(result.byConsent.get("consent-ok")).toEqual([
+      {
+        consentId: "consent-ok",
+        resourceId: "acc-ok",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    expect(result.byConsent.get("consent-broken")).toEqual([]);
+    expect(prisma.consent.update).toHaveBeenCalledWith({
+      where: { consentId: "consent-broken" },
+      data: expect.objectContaining({ status: ConsentStatus.REJECTED }),
+    });
+    expect(prisma.resource.findMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects 401 resource refresh failures even without provider reauthorization code", async () => {
+    getAvailableResources.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 401,
+        data: { code: "GENERIC_PROVIDER_FAILURE" },
+      },
+    });
+    prisma.resource.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const result = await syncResourcesInventoryForConsents(["consent-401"]);
+
+    expect(result.hadRefreshFailures).toBe(true);
+    expect(result.refreshFailedConsentIds).toEqual(["consent-401"]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual(["consent-401"]);
+    expect(result.byConsent.get("consent-401")).toEqual([]);
+    expect(prisma.consent.update).toHaveBeenCalledWith({
+      where: { consentId: "consent-401" },
+      data: expect.objectContaining({ status: ConsentStatus.REJECTED }),
+    });
+    expect(prisma.resource.findMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps fallback-to-persisted snapshot for non-refresh-token resource failures", async () => {
+    getAvailableResources.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        data: { code: "GENERIC_PROVIDER_FAILURE" },
+      },
+    });
     prisma.resource.findMany.mockResolvedValueOnce([
       {
         consentId: "consent-failed",
@@ -373,24 +885,51 @@ describe("sync-steps consent updates", () => {
       },
     ]);
 
-    const result = await syncResourcesInventoryForConsents([
-      "consent-ok",
-      "consent-failed",
-    ]);
+    const result = await syncResourcesInventoryForConsents(["consent-failed"]);
 
     expect(result.hadRefreshFailures).toBe(true);
     expect(result.refreshFailedConsentIds).toEqual(["consent-failed"]);
-    expect(result.byConsent.get("consent-ok")).toEqual([
+    expect(result.reauthorizationRequiredConsentIds).toEqual([]);
+    expect(result.byConsent.get("consent-failed")).toEqual([
       {
-        consentId: "consent-ok",
-        resourceId: "acc-ok",
+        consentId: "consent-failed",
+        resourceId: "acc-fallback",
         type: "ACCOUNT",
         status: "AVAILABLE",
       },
     ]);
-    expect(result.byConsent.get("consent-failed")).toEqual([
+    expect(prisma.resource.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to persisted snapshot when terminal resource rejection cannot be persisted atomically", async () => {
+    getAvailableResources.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        data: { code: "FALHA_FLUXO_REFRESH_TOKEN" },
+      },
+    });
+    prisma.consent.update.mockRejectedValueOnce(
+      new Error("transaction failed")
+    );
+    prisma.resource.findMany.mockResolvedValueOnce([
       {
-        consentId: "consent-failed",
+        consentId: "consent-reauth-fallback",
+        resourceId: "acc-fallback",
+        type: "ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+
+    const result = await syncResourcesInventoryForConsents([
+      "consent-reauth-fallback",
+    ]);
+
+    expect(result.hadRefreshFailures).toBe(true);
+    expect(result.refreshFailedConsentIds).toEqual(["consent-reauth-fallback"]);
+    expect(result.reauthorizationRequiredConsentIds).toEqual([]);
+    expect(result.byConsent.get("consent-reauth-fallback")).toEqual([
+      {
+        consentId: "consent-reauth-fallback",
         resourceId: "acc-fallback",
         type: "ACCOUNT",
         status: "AVAILABLE",
@@ -1517,6 +2056,59 @@ describe("sync-steps consent updates", () => {
     expect(result.creditCards).toEqual([]);
     expect(prisma.creditCard.upsert).not.toHaveBeenCalled();
   });
+
+  it("skips in-flight credit-card upserts in the same batch once consent gets rejected", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-card-unhealthy",
+        resourceId: "card-fails",
+        type: "CREDIT_CARD_ACCOUNT",
+        status: "AVAILABLE",
+      },
+      {
+        consentId: "consent-card-unhealthy",
+        resourceId: "card-late",
+        type: "CREDIT_CARD_ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    creditCardsApi.getCreditCardById.mockImplementation(
+      async (_consentId: string, resourceId: string) => {
+        if (resourceId === "card-fails") {
+          throw new Error("401 expired");
+        }
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return {
+          name: "Card Late",
+          productType: "CREDITO",
+          productAdditionalInfo: "Gold",
+          creditCardNetwork: "VISA",
+          networkAdditionalInfo: "Info",
+          paymentMethod: [],
+        };
+      }
+    );
+
+    const result = await syncCreditCardDetailsForUser(
+      [
+        {
+          consentId: "consent-card-unhealthy",
+          permissions: [
+            "CREDIT_CARDS_ACCOUNTS_READ",
+            "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(result.failed).toBe(1);
+    expect(result.rejectedConsentIds).toEqual(["consent-card-unhealthy"]);
+    expect(prisma.creditCard.upsert).not.toHaveBeenCalled();
+    expect(prisma.consent.update).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("buildAvailableResourceKeySet", () => {
@@ -1590,9 +2182,13 @@ describe("sync-steps transactions pagination", () => {
   });
 
   it("stops when account pagination exceeds max pages", async () => {
-    accountsApi.getAllTransactions.mockResolvedValue({
-      data: [],
-      links: { next: "next" },
+    let page = 0;
+    accountsApi.getAllTransactions.mockImplementation(async () => {
+      page += 1;
+      return {
+        data: [],
+        links: { next: `next-${page}` },
+      };
     });
 
     const result = await syncAccountTransactions([
@@ -1650,6 +2246,155 @@ describe("sync-steps transactions pagination", () => {
     expect(accountsApi.getAllTransactions).toHaveBeenCalledTimes(1);
     expect(prisma.account.update).toHaveBeenCalledTimes(1);
   });
+
+  it("fails fast when account pagination repeats links.next", async () => {
+    const repeatedNextLinkWithQuery =
+      "https://api.of.test/accounts/acc-1/transactions?page=2";
+    const sanitizedRepeatedNextLink =
+      "https://api.of.test/accounts/acc-1/transactions";
+
+    accountsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: repeatedNextLinkWithQuery },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: repeatedNextLinkWithQuery },
+      });
+
+    const result = await syncAccountTransactions([
+      {
+        accountId: "acc-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+      },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(accountsApi.getAllTransactions).toHaveBeenCalledTimes(2);
+    expect(prisma.account.update).not.toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          domain: "sync",
+          stage: "syncAccountTransactions.account",
+          severity: "non-fatal",
+        }),
+        extra: expect.objectContaining({
+          accountId: "acc-1",
+          consentId: "consent-1",
+          userId: "user-1",
+          pageCount: 2,
+          repeatedNextLink: sanitizedRepeatedNextLink,
+          errorType: "Error",
+          errorMessage: expect.stringContaining(
+            "Cyclic account transactions pagination detected"
+          ),
+        }),
+      })
+    );
+  });
+
+  it("fails fast when account pagination forms a multi-hop A->B->A cycle", async () => {
+    const linkA = "https://api.of.test/accounts/acc-3/transactions?page=A";
+    const linkB = "https://api.of.test/accounts/acc-3/transactions?page=B";
+    const sanitizedRepeatedNextLink =
+      "https://api.of.test/accounts/acc-3/transactions";
+
+    accountsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: linkA },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: linkB },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: linkA },
+      });
+
+    const result = await syncAccountTransactions([
+      {
+        accountId: "acc-3",
+        consentId: "consent-3",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-3",
+      },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(accountsApi.getAllTransactions).toHaveBeenCalledTimes(3);
+    expect(prisma.account.update).not.toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          pageCount: 3,
+          repeatedNextLink: sanitizedRepeatedNextLink,
+          errorMessage: expect.stringContaining(
+            "Cyclic account transactions pagination detected"
+          ),
+        }),
+      })
+    );
+  });
+
+  it("isolates cyclic pagination failures to one account and keeps others syncing", async () => {
+    const repeatedNextLink =
+      "https://api.of.test/accounts/acc-1/transactions?page=2";
+
+    accountsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: repeatedNextLink },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: repeatedNextLink },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        links: {},
+      });
+
+    const result = await syncAccountTransactions([
+      {
+        accountId: "acc-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+      },
+      {
+        accountId: "acc-2",
+        consentId: "consent-2",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-2",
+      },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(accountsApi.getAllTransactions).toHaveBeenCalledTimes(3);
+    expect(prisma.account.update).toHaveBeenCalledTimes(1);
+    expect(prisma.account.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { accountId: "acc-2" },
+        data: expect.objectContaining({
+          lastTransactionSync: expect.any(Date),
+        }),
+      })
+    );
+    expect(result.modes["acc-2"]).toBe("full");
+    expect(result.modes["acc-1"]).toBeUndefined();
+  });
 });
 
 describe("sync-steps credit card transactions pagination", () => {
@@ -1684,10 +2429,23 @@ describe("sync-steps credit card transactions pagination", () => {
   });
 
   it("stops when credit card pagination exceeds max pages", async () => {
-    creditCardsApi.getAllTransactions.mockResolvedValue({
-      data: [],
-      links: { next: "next" },
-    });
+    creditCardsApi.getAllTransactions.mockImplementation(
+      async (
+        _consentId: string,
+        _cardId: string,
+        _searchParams: unknown,
+        nextLink: string | undefined
+      ) => {
+        const currentPage =
+          typeof nextLink === "string" && nextLink.startsWith("page-")
+            ? Number(nextLink.replace("page-", ""))
+            : 1;
+        return {
+          data: [],
+          links: { next: `page-${currentPage + 1}` },
+        };
+      }
+    );
 
     const result = await syncCreditCardTransactions([
       {
@@ -1703,6 +2461,59 @@ describe("sync-steps credit card transactions pagination", () => {
     expect(result.failed).toBe(1);
     expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(100);
     expect(prisma.creditCard.update).not.toHaveBeenCalled();
+  });
+
+  it("fails fast when credit card pagination repeats links.next", async () => {
+    const repeatedNextLinkWithQuery =
+      "https://api.of.test/credit-cards-accounts/card-3/transactions?cursor=opaque";
+    const sanitizedRepeatedNextLink =
+      "https://api.of.test/credit-cards-accounts/card-3/transactions";
+
+    creditCardsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: repeatedNextLinkWithQuery },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        links: { next: repeatedNextLinkWithQuery },
+      });
+
+    const result = await syncCreditCardTransactions([
+      {
+        creditCardAccountId: "card-3",
+        consentId: "consent-3",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-3",
+        billIds: [],
+      },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(2);
+    expect(prisma.creditCard.update).not.toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          domain: "sync",
+          stage: "syncCreditCardTransactions.card",
+          severity: "non-fatal",
+        }),
+        extra: expect.objectContaining({
+          creditCardAccountId: "card-3",
+          consentId: "consent-3",
+          userId: "user-3",
+          pageCount: 2,
+          repeatedNextLink: sanitizedRepeatedNextLink,
+          errorType: "Error",
+          errorMessage: expect.stringContaining(
+            "Cyclic credit card transactions pagination detected"
+          ),
+        }),
+      })
+    );
   });
 });
 
@@ -1751,6 +2562,56 @@ describe("sync-steps credit card bills", () => {
     expect(result.synced).toBe(1);
     expect(result.failed).toBe(1);
     expect(result.newBillIdsByCard.get("card-1")).toEqual(["bill-1"]);
+  });
+
+  it("keeps getBills exhaustion non-fatal and continues with next card", async () => {
+    creditCardsApi.getBills
+      .mockRejectedValueOnce(new Error("transient provider failure exhausted"))
+      .mockResolvedValueOnce([
+        {
+          billId: "bill-2",
+          dueDate: "2024-01-11",
+          billTotalAmount: { amount: "200.00", currency: "BRL" },
+          billMinimumAmount: { amount: "40.00", currency: "BRL" },
+          isInstalment: false,
+        },
+      ]);
+    prisma.creditCardBill.upsert.mockResolvedValueOnce({ billId: "bill-2" });
+
+    const result = await syncCreditCardBills([
+      {
+        creditCardAccountId: "card-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+        billIds: [],
+      },
+      {
+        creditCardAccountId: "card-2",
+        consentId: "consent-2",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+        billIds: [],
+      },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(result.synced).toBe(1);
+    expect(result.newBillIdsByCard.get("card-2")).toEqual(["bill-2"]);
+    expect(creditCardsApi.getBills).toHaveBeenNthCalledWith(
+      1,
+      "consent-1",
+      "card-1",
+      { retryTransientFailures: true }
+    );
+    expect(creditCardsApi.getBills).toHaveBeenNthCalledWith(
+      2,
+      "consent-2",
+      "card-2",
+      { retryTransientFailures: true }
+    );
   });
 });
 
@@ -1817,7 +2678,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
 
   it("reconciles billId from bill transactions even when placeholder is null", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-10" },
+      { billId: "bill-10", dueDate: new Date("2026-03-20T00:00:00Z") },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-10", billId: "bill-10" },
@@ -1856,7 +2717,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
 
   it("ignores queued bill IDs that are not persisted", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-10" },
+      { billId: "bill-10", dueDate: new Date("2026-03-20T00:00:00Z") },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-10", billId: "bill-10" },
@@ -1889,7 +2750,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
 
   it("keeps existing placeholder when bill-transactions returns a different billId", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-B" },
+      { billId: "bill-B", dueDate: new Date("2026-03-20T00:00:00Z") },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-20", billId: "bill-B" },
@@ -1933,5 +2794,179 @@ describe("sync-steps bill-transactions reconciliation", () => {
       })
     );
     expect(result.reconciledBillPlaceholders).toBe(0);
+  });
+
+  it("skips out-of-window bills during reconciliation", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
+    const infoSpy = jest.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      prisma.creditCardBill.findMany.mockResolvedValueOnce([
+        { billId: "bill-old", dueDate: new Date("2026-02-15T00:00:00Z") },
+      ]);
+
+      const result = await reconcileCreditCardBillTransactions(
+        [
+          {
+            creditCardAccountId: "card-old",
+            consentId: "consent-old",
+            lastTransactionUpdate: null,
+            lastTransactionSync: null,
+            userId: "user-old",
+            billIds: [],
+          },
+        ],
+        new Map([["card-old", ["bill-old"]]])
+      );
+
+      expect(result).toEqual({
+        reconciledBillIds: 0,
+        reconciledBillPlaceholders: 0,
+      });
+      expect(creditCardsApi.getBillTransactions).not.toHaveBeenCalled();
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Skipping bill-transactions reconciliation for out-of-window bills",
+        expect.objectContaining({
+          reason: "due_date_outside_reconciliation_window",
+          skippedBillsCount: 1,
+          cutoffDate: "2026-02-22",
+          windowDays: 40,
+        })
+      );
+    } finally {
+      infoSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  it("keeps bills eligible on the 40-day cutoff boundary", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
+    try {
+      prisma.creditCardBill.findMany.mockResolvedValueOnce([
+        { billId: "bill-boundary", dueDate: new Date("2026-02-22T00:00:00Z") },
+      ]);
+      creditCardsApi.getBillTransactions.mockResolvedValueOnce([
+        { transactionId: "tx-boundary", billId: "bill-boundary" },
+      ]);
+      prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
+        count: 1,
+      });
+
+      await reconcileCreditCardBillTransactions(
+        [
+          {
+            creditCardAccountId: "card-boundary",
+            consentId: "consent-boundary",
+            lastTransactionUpdate: null,
+            lastTransactionSync: null,
+            userId: "user-boundary",
+            billIds: [],
+          },
+        ],
+        new Map([["card-boundary", ["bill-boundary"]]])
+      );
+
+      expect(creditCardsApi.getBillTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
+        "consent-boundary",
+        "card-boundary",
+        "bill-boundary"
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("reconciles only in-window bills when persisted set mixes eligible and ineligible due dates", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
+    const infoSpy = jest.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      prisma.creditCardBill.findMany.mockResolvedValueOnce([
+        { billId: "bill-eligible", dueDate: new Date("2026-03-10T00:00:00Z") },
+        { billId: "bill-old", dueDate: new Date("2026-02-20T00:00:00Z") },
+      ]);
+      creditCardsApi.getBillTransactions.mockResolvedValueOnce([
+        { transactionId: "tx-eligible", billId: "bill-eligible" },
+      ]);
+      prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
+        count: 1,
+      });
+
+      await reconcileCreditCardBillTransactions(
+        [
+          {
+            creditCardAccountId: "card-mixed",
+            consentId: "consent-mixed",
+            lastTransactionUpdate: null,
+            lastTransactionSync: null,
+            userId: "user-mixed",
+            billIds: [],
+          },
+        ],
+        new Map([["card-mixed", ["bill-eligible", "bill-old"]]])
+      );
+
+      expect(creditCardsApi.getBillTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
+        "consent-mixed",
+        "card-mixed",
+        "bill-eligible"
+      );
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Skipping bill-transactions reconciliation for out-of-window bills",
+        expect.objectContaining({
+          skippedBillsCount: 1,
+          cutoffDate: "2026-02-22",
+        })
+      );
+    } finally {
+      infoSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  it("skips bills due one day before the 40-day cutoff boundary", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
+    const infoSpy = jest.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      prisma.creditCardBill.findMany.mockResolvedValueOnce([
+        {
+          billId: "bill-before-boundary",
+          dueDate: new Date("2026-02-21T00:00:00Z"),
+        },
+      ]);
+
+      const result = await reconcileCreditCardBillTransactions(
+        [
+          {
+            creditCardAccountId: "card-before-boundary",
+            consentId: "consent-before-boundary",
+            lastTransactionUpdate: null,
+            lastTransactionSync: null,
+            userId: "user-before-boundary",
+            billIds: [],
+          },
+        ],
+        new Map([["card-before-boundary", ["bill-before-boundary"]]])
+      );
+
+      expect(result).toEqual({
+        reconciledBillIds: 0,
+        reconciledBillPlaceholders: 0,
+      });
+      expect(creditCardsApi.getBillTransactions).not.toHaveBeenCalled();
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Skipping bill-transactions reconciliation for out-of-window bills",
+        expect.objectContaining({
+          skippedBillsCount: 1,
+          cutoffDate: "2026-02-22",
+        })
+      );
+    } finally {
+      infoSpy.mockRestore();
+      jest.useRealTimers();
+    }
   });
 });
