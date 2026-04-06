@@ -21,7 +21,7 @@ worktree-create <NAME> [BASE_BRANCH] <ISSUE>
 
 ## Objective
 
-Create a new worktree from a chosen base branch, prepare the environment (push the branch, npm ci, and copy `.env`), open a dedicated `cmux` workspace named `#<ISSUE_NUMBER> <NAME>` already pointed at the new worktree, open a new terminal tab in that same workspace with `lazygit` running from the worktree directory, and open the issue URL in a browser surface.
+Create a new worktree from a chosen base branch, prepare the environment (push the branch, npm ci, and copy `.env`), open a dedicated `cmux` workspace named `#<ISSUE_NUMBER> <NAME>` already pointed at the new worktree, open a new terminal tab in that same workspace with `lazygit` running from the worktree directory, open the issue URL in a browser surface, and set the issue project status to `In Progress`.
 
 ## Instructions
 
@@ -172,6 +172,18 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 
 - The resize is required for this skill default layout. If resize fails, report the failure clearly and include `<workspace-ref>`, `<browser-source-pane-ref>`, and `<ISSUE_URL>`.
 - If browser open/navigation fails, report the failure clearly and include both `<workspace-ref>` and `<ISSUE_URL>`.
+
+### 6) Set issue status to `In Progress`
+
+- Treat this as a required step for issue-driven invocation.
+- After the issue URL is resolved and `ISSUE_NUMBER` is known, set the Teller project `Status` field to `In Progress`.
+- Use the issue skill script directly:
+
+```bash
+  .agents/skills/issue/scripts/edit_issue_project_fields.sh --issue <ISSUE_NUMBER> --status "In Progress"
+```
+
+- If the status update fails, report the failure clearly and include `<ISSUE_NUMBER>`.
 
 ## Output Rules
 
