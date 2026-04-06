@@ -10,10 +10,7 @@ import {
 import MobileBridgePage from "./page";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth, useSignIn } from "@clerk/nextjs";
-import {
-  emitWebBridgeResult,
-  emitWebLogoutIntent,
-} from "@/lib/mobile-bridge-events";
+import { emitWebBridgeResult } from "@/lib/mobile-bridge-events";
 
 jest.mock("next/navigation", () => ({
   useSearchParams: jest.fn(),
@@ -27,7 +24,6 @@ jest.mock("@clerk/nextjs", () => ({
 
 jest.mock("@/lib/mobile-bridge-events", () => ({
   emitWebBridgeResult: jest.fn(),
-  emitWebLogoutIntent: jest.fn(),
 }));
 
 describe("MobileBridgePage", () => {
@@ -98,39 +94,50 @@ describe("MobileBridgePage", () => {
     expect(replace).toHaveBeenCalledWith("/");
   });
 
-  it("shows recovery actions and emits retry/reauth requests after bridge failure", async () => {
+  it("shows OAuth recovery UI and starts Google/Apple redirect flows after bridge failure", async () => {
     const params = new URLSearchParams("ticket=t1&handshakeId=hs-2");
     const create = jest.fn().mockRejectedValue(new Error("ticket expired"));
+    const authenticateWithRedirect = jest.fn().mockResolvedValue(undefined);
 
     (useSearchParams as jest.Mock).mockReturnValue({
       get: (key: string) => params.get(key),
     });
     (useSignIn as jest.Mock).mockReturnValue({
-      signIn: { create },
+      signIn: { create, authenticateWithRedirect },
       isLoaded: true,
       setActive: jest.fn(),
     });
-    (emitWebBridgeResult as jest.Mock).mockReturnValue(true);
 
     render(<MobileBridgePage />);
 
     expect(
-      await screen.findByText("Não foi possível autenticar. Tente novamente.")
+      await screen.findByRole("heading", {
+        name: "O aplicativo de banco inteligente",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Gerencie e organize suas finanças em um só app")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Não foi possível autenticar. Tente novamente.")
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Sincronizar sessão" }));
-    expect(emitWebBridgeResult).toHaveBeenCalledWith({
-      status: "failed",
-      reasonCode: "retry_requested",
-      handshakeId: "hs-2",
+    fireEvent.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    await waitFor(() => {
+      expect(authenticateWithRedirect).toHaveBeenCalledWith({
+        strategy: "oauth_google",
+        redirectUrl: "http://localhost/mobile-bridge?handshakeId=hs-2",
+        redirectUrlComplete: "http://localhost/mobile-bridge?handshakeId=hs-2",
+      });
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Entrar novamente" }));
-    expect(emitWebLogoutIntent).toHaveBeenCalledWith("user");
-    expect(emitWebBridgeResult).toHaveBeenCalledWith({
-      status: "failed",
-      reasonCode: "reauth_requested",
-      handshakeId: "hs-2",
+    fireEvent.click(screen.getByRole("button", { name: "Entrar com Apple" }));
+    await waitFor(() => {
+      expect(authenticateWithRedirect).toHaveBeenNthCalledWith(2, {
+        strategy: "oauth_apple",
+        redirectUrl: "http://localhost/mobile-bridge?handshakeId=hs-2",
+        redirectUrlComplete: "http://localhost/mobile-bridge?handshakeId=hs-2",
+      });
     });
   });
 
@@ -198,5 +205,30 @@ describe("MobileBridgePage", () => {
     await waitFor(() => {
       expect(create).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("emits success and redirects when user is already signed in without ticket", async () => {
+    const params = new URLSearchParams("handshakeId=hs-5");
+    (useAuth as jest.Mock).mockReturnValue({
+      isSignedIn: true,
+    });
+    (useSearchParams as jest.Mock).mockReturnValue({
+      get: (key: string) => params.get(key),
+    });
+    (useSignIn as jest.Mock).mockReturnValue({
+      signIn: null,
+      isLoaded: false,
+      setActive: null,
+    });
+
+    render(<MobileBridgePage />);
+
+    await waitFor(() => {
+      expect(emitWebBridgeResult).toHaveBeenCalledWith({
+        status: "success",
+        handshakeId: "hs-5",
+      });
+    });
+    expect(replace).toHaveBeenCalledWith("/");
   });
 });

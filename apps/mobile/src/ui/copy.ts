@@ -3,8 +3,8 @@ export const MOBILE_COPY = {
     retry: "Tentar novamente",
     retryBridgeSync: "Sincronizar sessao",
     signInAgain: "Entrar novamente",
-    signInWithGoogle: "Continuar com Google",
-    signInWithApple: "Continuar com Apple",
+    signInWithGoogle: "Entrar com Google",
+    signInWithApple: "Entrar com Apple",
   },
   errors: {
     bootstrapTitle: "Nao foi possivel iniciar o app",
@@ -24,8 +24,8 @@ export const MOBILE_COPY = {
     loading: "Carregando...",
     preparingAuth: "Preparando autenticacao...",
     syncingSession: "Sincronizando sua sessao...",
-    signInTitle: "Entre para continuar",
+    signInTitle: "O Primeiro app de financas inteligente",
     signInSubtitle:
-      "Use o login nativo para continuar com seguranca e abrir sua sessao no app.",
+      "Organize suas finanças em apenas um aplicativo, sem planilha e sem estresse.",
   },
 } as const;
