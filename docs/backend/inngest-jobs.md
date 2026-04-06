@@ -107,6 +107,18 @@ Retry contract for retryable LLM failures:
 - If retries are exhausted, app logic finalizes the corresponding `SyncJob` as `ERROR` (`categorizationFailureReason=retries_exhausted`).
 - If an unexpected chunk-worker exception escapes orchestration, the worker defensively finalizes `SyncJob` as `ERROR` with `categorizationFailureReason=chunk_worker_failed` before rethrowing.
 
+Replay-safe recovery contract for escaped chunk-worker exceptions:
+
+- Recovery step IDs are stable and versioned (no runtime interpolation):
+  - `chunk-worker-recovery/count-remaining/v1`
+  - `chunk-worker-recovery/finalize-error/v1`
+- Idempotency boundary:
+  - `count-remaining` is read-only and can replay safely.
+  - `finalize-error` is idempotent for the same terminal failure reason via `finalizeSyncJobAsCategorizationError` guards (`step`, `syncRunId`, terminal status checks, and conditional `updateMany`).
+- Error provenance:
+  - The original chunk-worker error is always rethrown.
+  - Recovery sub-step failures are captured as warning telemetry and must not replace the original error.
+
 ### Current Parameters (Worker)
 
 - `TIME_BUDGET_MS` is env-driven (`CATEGORIZATION_TIME_BUDGET_MS`, fallback `540000`)
@@ -381,6 +393,7 @@ If an unexpected worker exception escapes orchestration, check:
 
 - `console.error` under `[INNGEST_CHUNK_WORKER_ERROR]`
 - Sentry exception with `stage=categorization.chunk-worker` and fatal severity (`level=error` via the fatal severity map)
+- Sentry extras for recovery context (`recoveryContractVersion`, recovery step IDs, `remainingCountSource`, `finalizeStatus`)
 - Terminal `SyncJob` metadata with `categorizationFailureReason=chunk_worker_failed`
 
 ### Recommended Metrics and Dashboards

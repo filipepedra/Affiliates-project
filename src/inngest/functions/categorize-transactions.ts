@@ -1284,6 +1284,146 @@ type CategorizationChunkWorkerDeps = {
   countRemaining: (userId: string) => Promise<number>;
 };
 
+const CHUNK_WORKER_RECOVERY_CONTRACT_VERSION = "v1";
+
+export const CHUNK_WORKER_RECOVERY_STEP_IDS = {
+  countRemaining: `chunk-worker-recovery/count-remaining/${CHUNK_WORKER_RECOVERY_CONTRACT_VERSION}`,
+  finalizeError: `chunk-worker-recovery/finalize-error/${CHUNK_WORKER_RECOVERY_CONTRACT_VERSION}`,
+} as const;
+
+type ChunkWorkerRecoveryCountSource = "counted" | "fallback";
+type ChunkWorkerRecoveryFinalizeStatus = "succeeded" | "failed";
+
+type ChunkWorkerRecoveryOutcome = {
+  remainingCount: number;
+  remainingCountSource: ChunkWorkerRecoveryCountSource;
+  finalizeStatus: ChunkWorkerRecoveryFinalizeStatus;
+};
+
+async function runChunkWorkerFailureRecovery({
+  userId,
+  jobId,
+  syncRunId,
+  capturedError,
+  deps,
+}: {
+  userId: string;
+  jobId?: string;
+  syncRunId?: string;
+  capturedError: Error;
+  deps: Pick<
+    CategorizationChunkWorkerDeps,
+    "runStep" | "countRemaining" | "finalizeError"
+  >;
+}): Promise<ChunkWorkerRecoveryOutcome> {
+  let remainingCount = -1;
+  let remainingCountSource: ChunkWorkerRecoveryCountSource = "fallback";
+
+  try {
+    const countResultRaw = await deps.runStep(
+      CHUNK_WORKER_RECOVERY_STEP_IDS.countRemaining,
+      async () => deps.countRemaining(userId)
+    );
+    if (typeof countResultRaw === "number") {
+      remainingCount = countResultRaw;
+      remainingCountSource = "counted";
+    }
+  } catch (countError) {
+    console.error(
+      "[INNGEST_CHUNK_WORKER_ERROR] Failed to count remaining transactions during error recovery",
+      {
+        userId,
+        jobId: jobId ?? null,
+        syncRunId: syncRunId ?? null,
+        errorName:
+          countError instanceof Error ? countError.name : "UnknownError",
+        errorMessage:
+          countError instanceof Error
+            ? truncateForLogs(countError.message)
+            : String(countError),
+        recoveryContractVersion: CHUNK_WORKER_RECOVERY_CONTRACT_VERSION,
+        recoveryStepId: CHUNK_WORKER_RECOVERY_STEP_IDS.countRemaining,
+      }
+    );
+    Sentry.captureException(countError, {
+      level: SENTRY_LEVEL_BY_SEVERITY.warning,
+      tags: {
+        domain: "categorization",
+        stage: "categorization.chunk-worker.count-remaining",
+        severity: "warning",
+      },
+      extra: {
+        userId,
+        jobId: jobId ?? null,
+        syncRunId: syncRunId ?? null,
+        originalErrorName: capturedError.name,
+        originalErrorMessage: truncateForLogs(capturedError.message) ?? null,
+        recoveryContractVersion: CHUNK_WORKER_RECOVERY_CONTRACT_VERSION,
+        recoveryStepId: CHUNK_WORKER_RECOVERY_STEP_IDS.countRemaining,
+        ...CATEGORIZATION_RUNTIME_CONFIG,
+      },
+    });
+  }
+
+  let finalizeStatus: ChunkWorkerRecoveryFinalizeStatus = "succeeded";
+  try {
+    await deps.runStep(
+      CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
+      async () => {
+        console.error(
+          "[INNGEST_CHUNK_WORKER_ERROR] Finalizing sync job as ERROR after escaped worker failure",
+          {
+            userId,
+            jobId: jobId ?? null,
+            syncRunId: syncRunId ?? null,
+            remainingCount,
+            remainingCountSource,
+            errorName: capturedError.name,
+            errorMessage: truncateForLogs(capturedError.message),
+            recoveryContractVersion: CHUNK_WORKER_RECOVERY_CONTRACT_VERSION,
+            recoveryStepId: CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
+          }
+        );
+        await deps.finalizeError({
+          userId,
+          jobId,
+          syncRunId,
+          reason: "chunk_worker_failed",
+          remainingCount,
+        });
+      }
+    );
+  } catch (finalizeError) {
+    finalizeStatus = "failed";
+    Sentry.captureException(finalizeError, {
+      level: SENTRY_LEVEL_BY_SEVERITY.warning,
+      tags: {
+        domain: "categorization",
+        stage: "categorization.chunk-worker.finalize-error",
+        severity: "warning",
+      },
+      extra: {
+        userId,
+        jobId: jobId ?? null,
+        syncRunId: syncRunId ?? null,
+        remainingCount,
+        remainingCountSource,
+        originalErrorName: capturedError.name,
+        originalErrorMessage: truncateForLogs(capturedError.message) ?? null,
+        recoveryContractVersion: CHUNK_WORKER_RECOVERY_CONTRACT_VERSION,
+        recoveryStepId: CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
+        ...CATEGORIZATION_RUNTIME_CONFIG,
+      },
+    });
+  }
+
+  return {
+    remainingCount,
+    remainingCountSource,
+    finalizeStatus,
+  };
+}
+
 export async function executeCategorizationChunkWorker(
   payload: CategorizeChunkPayload,
   deps: CategorizationChunkWorkerDeps
@@ -1296,85 +1436,13 @@ export async function executeCategorizationChunkWorker(
     )) as CategorizeChunkResult;
   } catch (error) {
     const captured = error instanceof Error ? error : new Error(String(error));
-    const remainingCountRaw = await deps
-      .runStep("count-remaining-after-worker-failure", async () =>
-        deps.countRemaining(userId)
-      )
-      .catch(async countError => {
-        console.error(
-          "[INNGEST_CHUNK_WORKER_ERROR] Failed to count remaining transactions during error recovery",
-          {
-            userId,
-            jobId: jobId ?? null,
-            syncRunId: syncRunId ?? null,
-            errorName:
-              countError instanceof Error ? countError.name : "UnknownError",
-            errorMessage:
-              countError instanceof Error
-                ? truncateForLogs(countError.message)
-                : String(countError),
-          }
-        );
-        Sentry.captureException(countError, {
-          level: SENTRY_LEVEL_BY_SEVERITY.warning,
-          tags: {
-            domain: "categorization",
-            stage: "categorization.chunk-worker.count-remaining",
-            severity: "warning",
-          },
-          extra: {
-            userId,
-            jobId: jobId ?? null,
-            syncRunId: syncRunId ?? null,
-            originalErrorName: captured.name,
-            originalErrorMessage: truncateForLogs(captured.message) ?? null,
-            ...CATEGORIZATION_RUNTIME_CONFIG,
-          },
-        });
-        return -1;
-      });
-    const remainingCount =
-      typeof remainingCountRaw === "number" ? remainingCountRaw : -1;
-    console.error(
-      "[INNGEST_CHUNK_WORKER_ERROR] Finalizing sync job as ERROR after escaped worker failure",
-      {
-        userId,
-        jobId: jobId ?? null,
-        syncRunId: syncRunId ?? null,
-        remainingCount,
-        errorName: captured.name,
-        errorMessage: truncateForLogs(captured.message),
-      }
-    );
-    try {
-      await deps.runStep("finalize-sync-error-worker-failure", async () => {
-        await deps.finalizeError({
-          userId,
-          jobId,
-          syncRunId,
-          reason: "chunk_worker_failed",
-          remainingCount,
-        });
-      });
-    } catch (finalizeError) {
-      Sentry.captureException(finalizeError, {
-        level: SENTRY_LEVEL_BY_SEVERITY.warning,
-        tags: {
-          domain: "categorization",
-          stage: "categorization.chunk-worker.finalize-error",
-          severity: "warning",
-        },
-        extra: {
-          userId,
-          jobId: jobId ?? null,
-          syncRunId: syncRunId ?? null,
-          remainingCount,
-          originalErrorName: captured.name,
-          originalErrorMessage: truncateForLogs(captured.message) ?? null,
-          ...CATEGORIZATION_RUNTIME_CONFIG,
-        },
-      });
-    }
+    const recoveryOutcome = await runChunkWorkerFailureRecovery({
+      userId,
+      jobId,
+      syncRunId,
+      capturedError: captured,
+      deps,
+    });
     Sentry.captureException(captured, {
       level: SENTRY_LEVEL_BY_SEVERITY.fatal,
       tags: {
@@ -1386,7 +1454,14 @@ export async function executeCategorizationChunkWorker(
         userId,
         jobId: jobId ?? null,
         syncRunId: syncRunId ?? null,
-        remainingCount,
+        remainingCount: recoveryOutcome.remainingCount,
+        remainingCountSource: recoveryOutcome.remainingCountSource,
+        finalizeStatus: recoveryOutcome.finalizeStatus,
+        recoveryContractVersion: CHUNK_WORKER_RECOVERY_CONTRACT_VERSION,
+        recoveryStepIdCountRemaining:
+          CHUNK_WORKER_RECOVERY_STEP_IDS.countRemaining,
+        recoveryStepIdFinalizeError:
+          CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
         ...CATEGORIZATION_RUNTIME_CONFIG,
       },
     });

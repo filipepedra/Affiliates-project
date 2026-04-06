@@ -2,6 +2,7 @@ import {
   planFanoutPage,
   categorizeChunkBody,
   executeCategorizationChunkWorker,
+  CHUNK_WORKER_RECOVERY_STEP_IDS,
   handleChunkRetries,
   finalizeSyncJobAsCategorizationError,
   finalizeSyncJobIfCategorizationCompleted,
@@ -43,6 +44,20 @@ const { runConsentReplayAfterSyncFinalization } = jest.requireMock(
 beforeEach(() => {
   jest.clearAllMocks();
 });
+
+function createReplayMemoizedRunStep() {
+  const fulfilledByLabel = new Map<string, unknown>();
+  const runStep = jest.fn(async <T>(label: string, fn: () => Promise<T>) => {
+    if (fulfilledByLabel.has(label)) {
+      return fulfilledByLabel.get(label) as T;
+    }
+    const result = await fn();
+    fulfilledByLabel.set(label, result);
+    return result;
+  });
+
+  return { runStep };
+}
 
 describe("categorize transactions helpers", () => {
   test("planFanoutPage respects the fetch limit and cursor", () => {
@@ -612,6 +627,14 @@ describe("categorize transactions helpers", () => {
       reason: "chunk_worker_failed",
       remainingCount: 7,
     });
+    expect(runStep).toHaveBeenCalledWith(
+      CHUNK_WORKER_RECOVERY_STEP_IDS.countRemaining,
+      expect.any(Function)
+    );
+    expect(runStep).toHaveBeenCalledWith(
+      CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
+      expect.any(Function)
+    );
     expect(finalizeSuccess).not.toHaveBeenCalled();
     expect(Sentry.captureException).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -667,6 +690,10 @@ describe("categorize transactions helpers", () => {
         remainingCount: -1,
       })
     );
+    expect(runStep).toHaveBeenCalledWith(
+      CHUNK_WORKER_RECOVERY_STEP_IDS.countRemaining,
+      expect.any(Function)
+    );
     expect(Sentry.captureException).toHaveBeenCalledWith(
       expect.objectContaining({ message: "count failed" }),
       expect.objectContaining({
@@ -715,6 +742,125 @@ describe("categorize transactions helpers", () => {
           stage: "categorization.chunk-worker.finalize-error",
         }),
       })
+    );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "boom" }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "categorization.chunk-worker",
+        }),
+        extra: expect.objectContaining({
+          finalizeStatus: "failed",
+          remainingCount: 2,
+        }),
+      })
+    );
+  });
+
+  test("executeCategorizationChunkWorker keeps fallback source when count step resolves with non-number", async () => {
+    const runStep = jest.fn(async (label, fn) => {
+      if (label === CHUNK_WORKER_RECOVERY_STEP_IDS.countRemaining) {
+        return undefined;
+      }
+      return fn();
+    });
+    const sleepStep = jest.fn();
+    const sendChunkEvent = jest.fn();
+    const categorizeChunk = jest.fn().mockRejectedValue(new Error("boom"));
+    const finalizeSuccess = jest.fn().mockResolvedValue(false);
+    const finalizeError = jest.fn().mockResolvedValue(true);
+    const countRemaining = jest.fn();
+
+    await expect(
+      executeCategorizationChunkWorker(
+        {
+          userId: "user-1",
+          jobId: "job-1",
+          syncRunId: "run-1",
+          transactionIds: ["tx-1"],
+        },
+        {
+          runStep,
+          sleepStep,
+          sendChunkEvent,
+          categorizeChunk,
+          finalizeSuccess,
+          finalizeError,
+          countRemaining,
+        }
+      )
+    ).rejects.toThrow("boom");
+
+    expect(countRemaining).not.toHaveBeenCalled();
+    expect(finalizeError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        remainingCount: -1,
+      })
+    );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "boom" }),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "categorization.chunk-worker",
+        }),
+        extra: expect.objectContaining({
+          remainingCount: -1,
+          remainingCountSource: "fallback",
+        }),
+      })
+    );
+  });
+
+  test("executeCategorizationChunkWorker keeps recovery side effects replay-safe with memoized steps", async () => {
+    const { runStep } = createReplayMemoizedRunStep();
+    const sleepStep = jest.fn();
+    const sendChunkEvent = jest.fn();
+    const categorizeChunk = jest.fn().mockRejectedValue(new Error("boom"));
+    const finalizeSuccess = jest.fn().mockResolvedValue(false);
+    const finalizeError = jest.fn().mockResolvedValue(true);
+    const countRemaining = jest.fn().mockResolvedValue(5);
+
+    const payload = {
+      userId: "user-1",
+      jobId: "job-1",
+      syncRunId: "run-1",
+      transactionIds: ["tx-1"],
+    };
+
+    await expect(
+      executeCategorizationChunkWorker(payload, {
+        runStep,
+        sleepStep,
+        sendChunkEvent,
+        categorizeChunk,
+        finalizeSuccess,
+        finalizeError,
+        countRemaining,
+      })
+    ).rejects.toThrow("boom");
+
+    await expect(
+      executeCategorizationChunkWorker(payload, {
+        runStep,
+        sleepStep,
+        sendChunkEvent,
+        categorizeChunk,
+        finalizeSuccess,
+        finalizeError,
+        countRemaining,
+      })
+    ).rejects.toThrow("boom");
+
+    expect(categorizeChunk).toHaveBeenCalledTimes(2);
+    expect(countRemaining).toHaveBeenCalledTimes(1);
+    expect(finalizeError).toHaveBeenCalledTimes(1);
+    expect(runStep).toHaveBeenCalledWith(
+      CHUNK_WORKER_RECOVERY_STEP_IDS.countRemaining,
+      expect.any(Function)
+    );
+    expect(runStep).toHaveBeenCalledWith(
+      CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
+      expect.any(Function)
     );
   });
 
