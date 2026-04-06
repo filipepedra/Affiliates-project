@@ -1389,8 +1389,8 @@ const styles = StyleSheet.create({
   nativeSignInHeader: {
     flex: 1,
     justifyContent: "flex-start",
-    paddingTop: spacing.xl + 8,
-    paddingHorizontal: spacing.xl + 8,
+    paddingTop: spacing.xxl,
+    paddingHorizontal: spacing.xl,
   },
   nativeSignInLogoText: {
     fontSize: 52,
@@ -1401,7 +1401,7 @@ const styles = StyleSheet.create({
   nativeSignInFooter: {
     width: "100%",
     paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xl + 6,
+    paddingBottom: spacing.xxl,
     alignItems: "center",
     gap: spacing.md,
   },
@@ -1426,12 +1426,12 @@ const styles = StyleSheet.create({
   nativeSignInGoogleButton: {
     backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
+    borderColor: colors.border,
   },
   nativeSignInAppleButton: {
-    backgroundColor: "#000000",
+    backgroundColor: colors.black,
     borderWidth: 1,
-    borderColor: "#000000",
+    borderColor: colors.black,
   },
   nativeSignInButtonsGroup: {
     width: "100%",
@@ -1453,6 +1453,6 @@ const styles = StyleSheet.create({
   },
   nativeSignInAppleButtonText: {
     ...typography.button,
-    color: "#ffffff",
+    color: colors.onPrimary,
   },
 });

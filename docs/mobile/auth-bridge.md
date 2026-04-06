@@ -44,6 +44,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 ## Recuperacao web na bridge page
 
 - Se `/mobile-bridge` nao recebe `ticket`, ou se o sign-in por `ticket` falha, a pagina entra em estado de recuperacao visual.
+- Quando não há `ticket`, mas o usuário já está autentificado (geralmente porque o OAuth acabou de criar a sessao web), a ponte emite `web.bridge_result` com `success` e redireciona para `/` sem recriar a UI de recuperacao.
 - O estado de recuperacao exibe branding Teller e duas acoes explicitas de login social:
   - `Entrar com Google` -> `oauth_google`
   - `Entrar com Apple` -> `oauth_apple`

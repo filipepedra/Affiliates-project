@@ -112,22 +112,25 @@ describe("MobileBridgePage", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: "O aplicativo de banco inteligente",
+        name: "O Primeiro app de finanças inteligente",
       })
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Gerencie e organize suas finanças em um só app")
+      screen.getByText(
+        "Organize suas finanças em apenas um aplicativo, sem planilha e sem estresse."
+      )
     ).toBeInTheDocument();
     expect(
       screen.getByText("Não foi possível autenticar. Tente novamente.")
     ).toBeInTheDocument();
 
+    await screen.findByRole("button", { name: "Entrar com Google" });
     fireEvent.click(screen.getByRole("button", { name: "Entrar com Google" }));
     await waitFor(() => {
       expect(authenticateWithRedirect).toHaveBeenCalledWith({
         strategy: "oauth_google",
         redirectUrl: "http://localhost/mobile-bridge?handshakeId=hs-2",
-        redirectUrlComplete: "http://localhost/mobile-bridge?handshakeId=hs-2",
+        redirectUrlComplete: "http://localhost/",
       });
     });
 
@@ -136,9 +139,41 @@ describe("MobileBridgePage", () => {
       expect(authenticateWithRedirect).toHaveBeenNthCalledWith(2, {
         strategy: "oauth_apple",
         redirectUrl: "http://localhost/mobile-bridge?handshakeId=hs-2",
-        redirectUrlComplete: "http://localhost/mobile-bridge?handshakeId=hs-2",
+        redirectUrlComplete: "http://localhost/",
       });
     });
+  });
+
+  it("keeps showing the error message if OAuth redirect rejects", async () => {
+    const params = new URLSearchParams("ticket=t1&handshakeId=hs-5");
+    const create = jest.fn().mockRejectedValue(new Error("ticket expired"));
+    const authenticateWithRedirect = jest
+      .fn()
+      .mockRejectedValue(new Error("oauth failure"));
+
+    (useSearchParams as jest.Mock).mockReturnValue({
+      get: (key: string) => params.get(key),
+    });
+    (useSignIn as jest.Mock).mockReturnValue({
+      signIn: { create, authenticateWithRedirect },
+      isLoaded: true,
+      setActive: jest.fn(),
+    });
+
+    render(<MobileBridgePage />);
+
+    await screen.findByRole("button", { name: "Entrar com Google" });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    await waitFor(() => {
+      expect(authenticateWithRedirect).toHaveBeenCalled();
+    });
+
+    expect(
+      await screen.findByText("Não foi possível autenticar. Tente novamente.")
+    ).toBeInTheDocument();
+    expect(
+      emitWebBridgeResult
+    ).not.toHaveBeenCalledWith(expect.objectContaining({ status: "success" }));
   });
 
   it("falls back to bridge failure when ticket sign-in hangs", async () => {

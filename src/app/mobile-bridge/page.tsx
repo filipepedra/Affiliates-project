@@ -25,6 +25,18 @@ type OAuthStrategy = "oauth_google" | "oauth_apple";
 
 const CLERK_LOAD_TIMEOUT_MS = 8000;
 const BRIDGE_SIGN_IN_TIMEOUT_MS = 15000;
+const HANDSHAKE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
+function sanitizeHandshakeId(value?: string): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+
+  if (HANDSHAKE_ID_PATTERN.test(value)) {
+    return value;
+  }
+
+  return undefined;
+}
 
 async function withTimeout<T>(
   promise: Promise<T>,
@@ -93,36 +105,20 @@ function resolveBridgeReasonCode(error: unknown): BridgeReasonCode {
   return "unknown";
 }
 
-function resolveErrorClass(error: unknown): string {
-  if (error instanceof Error && error.name) {
-    return error.name;
-  }
-
-  if (
-    error &&
-    typeof error === "object" &&
-    "code" in error &&
-    typeof (error as { code?: unknown }).code === "string"
-  ) {
-    return (error as { code: string }).code;
-  }
-
-  return "unknown_error";
-}
-
 export default function MobileBridgePage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { isSignedIn } = useAuth();
   const { signIn, isLoaded, setActive } = useSignIn();
   const [error, setError] = useState<BridgeErrorState | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const attemptedKeyRef = useRef<string | null>(null);
   const resolvedRef = useRef(false);
+  const ticket = searchParams.get("ticket");
+  const handshakeParam = searchParams.get("handshakeId");
+  const handshakeId = sanitizeHandshakeId(handshakeParam ?? undefined);
 
   useEffect(() => {
-    const ticket = searchParams.get("ticket");
-    const handshakeId = searchParams.get("handshakeId") ?? undefined;
-
     if (!ticket || error) {
       return;
     }
@@ -149,12 +145,9 @@ export default function MobileBridgePage() {
     return () => {
       window.clearTimeout(timeout);
     };
-  }, [error, isLoaded, searchParams, setActive, signIn]);
+  }, [error, handshakeId, isLoaded, setActive, signIn, ticket]);
 
   useEffect(() => {
-    const ticket = searchParams.get("ticket");
-    const handshakeId = searchParams.get("handshakeId") ?? undefined;
-
     const emitBridgeFailure = (reasonCode: BridgeReasonCode) => {
       emitWebBridgeResult({
         status: "failed",
@@ -164,6 +157,10 @@ export default function MobileBridgePage() {
     };
 
     if (!ticket && isSignedIn) {
+      if (resolvedRef.current) {
+        return;
+      }
+
       resolvedRef.current = true;
       emitWebBridgeResult({
         status: "success",
@@ -248,13 +245,14 @@ export default function MobileBridgePage() {
     };
 
     run();
-  }, [searchParams, isLoaded, signIn, setActive, router, isSignedIn]);
+  }, [handshakeId, isLoaded, isSignedIn, router, setActive, signIn, ticket]);
 
   if (error) {
-    const handshakeId = searchParams.get("handshakeId") ?? undefined;
-
     const handleOAuthSignIn = async (strategy: OAuthStrategy) => {
       const provider = strategy === "oauth_google" ? "google" : "apple";
+      if (isSubmitting) {
+        return;
+      }
       if (!isLoaded || !signIn) {
         setError({
           message: "Não foi possível autenticar. Tente novamente.",
@@ -263,11 +261,13 @@ export default function MobileBridgePage() {
         return;
       }
 
+      setIsSubmitting(true);
       const recoveryUrl = new URL("/mobile-bridge", window.location.origin);
       if (handshakeId) {
         recoveryUrl.searchParams.set("handshakeId", handshakeId);
       }
       const targetUrl = recoveryUrl.toString();
+      const completeUrl = new URL("/", window.location.origin).toString();
 
       console.info("[MOBILE_BRIDGE_PAGE] Starting OAuth recovery attempt", {
         provider,
@@ -278,18 +278,20 @@ export default function MobileBridgePage() {
         await signIn.authenticateWithRedirect({
           strategy,
           redirectUrl: targetUrl,
-          redirectUrlComplete: targetUrl,
+          redirectUrlComplete: completeUrl,
         });
       } catch (oauthError) {
         console.error("[MOBILE_BRIDGE_PAGE] OAuth recovery failed", {
           provider,
           handshakeId: handshakeId ?? "none",
-          errorClass: resolveErrorClass(oauthError),
+          errorClass: resolveBridgeReasonCode(oauthError),
         });
         setError({
           message: "Não foi possível autenticar. Tente novamente.",
           reasonCode: "clerk_unavailable",
         });
+      } finally {
+        setIsSubmitting(false);
       }
     };
 
@@ -310,17 +312,16 @@ export default function MobileBridgePage() {
             width={220}
             height={80}
             className="h-14 w-auto sm:h-16"
-            priority
           />
         </div>
         <div className="relative px-6 pb-10 sm:px-8 sm:pb-12">
           <div className="mx-auto w-full max-w-sm space-y-5 text-center">
             <div className="space-y-2">
               <h1 className="text-3xl font-semibold leading-tight text-foreground">
-                O aplicativo de banco inteligente
+                O Primeiro app de finanças inteligente
               </h1>
               <p className="text-sm text-muted-foreground">
-                Gerencie e organize suas finanças em um só app
+                Organize suas finanças em apenas um aplicativo, sem planilha e sem estresse.
               </p>
             </div>
             <p className="text-sm text-destructive">{error.message}</p>
@@ -363,9 +364,6 @@ export default function MobileBridgePage() {
               </button>
             </div>
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            Código: {error.reasonCode}
-          </p>
         </div>
       </div>
     );
