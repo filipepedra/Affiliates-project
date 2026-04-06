@@ -67,6 +67,7 @@ function buildOrigin(request: Request) {
       if (
         hostname !== "0.0.0.0" &&
         hostname !== "127.0.0.1" &&
+        hostname !== "[::1]" &&
         hostname !== "localhost"
       ) {
         return headerOrigin.origin;
