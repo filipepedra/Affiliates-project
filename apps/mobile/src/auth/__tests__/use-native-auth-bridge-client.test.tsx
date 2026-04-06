@@ -6,11 +6,15 @@ const mockGetToken = jest.fn();
 const mockSignOut = jest.fn();
 const mockStartSSOFlow = jest.fn();
 
-jest.mock("@clerk/clerk-expo", () => ({
-  useAuth: jest.fn(),
-  useClerk: jest.fn(),
-  useSSO: jest.fn(),
-}), { virtual: true });
+jest.mock(
+  "@clerk/clerk-expo",
+  () => ({
+    useAuth: jest.fn(),
+    useClerk: jest.fn(),
+    useSSO: jest.fn(),
+  }),
+  { virtual: true }
+);
 
 jest.mock("react", () => ({
   useCallback: <T extends (...args: unknown[]) => unknown>(fn: T) => fn,

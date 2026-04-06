@@ -457,15 +457,12 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         }
 
         setNativeSignInError(MOBILE_COPY.errors.nativeSignInFailed);
-        captureAuthBridgeError(
-          new Error(`Native ${provider} sign-in failed`),
-          {
-            authStage: "failed",
-            failureKind: "native_sign_in_failed",
-            platform: Platform.OS,
-            provider,
-          }
-        );
+        captureAuthBridgeError(new Error(`Native ${provider} sign-in failed`), {
+          authStage: "failed",
+          failureKind: "native_sign_in_failed",
+          platform: Platform.OS,
+          provider,
+        });
         logInternal("native_login_failed", {
           provider,
         });
