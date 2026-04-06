@@ -200,7 +200,9 @@ describe("GET /api/open-finance/sync/latest", () => {
     expect(response.status).toBe(200);
     expect(data.job.status).toBe("ERROR");
     expect(data.job.error).toBe("Sincronização não iniciou no tempo esperado.");
-    expect(data.job.message).toBe("Sincronização parada sem iniciar. Tente novamente.");
+    expect(data.job.message).toBe(
+      "Sincronização parada sem iniciar. Tente novamente."
+    );
     expect(prisma.syncJob.updateMany).toHaveBeenCalledWith({
       where: {
         id: "job-5",

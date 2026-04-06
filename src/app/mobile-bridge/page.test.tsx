@@ -1,6 +1,12 @@
 /** @jest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import MobileBridgePage from "./page";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth, useSignIn } from "@clerk/nextjs";

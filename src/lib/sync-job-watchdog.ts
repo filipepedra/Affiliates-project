@@ -10,7 +10,8 @@ const STALE_PENDING_OR_QUEUED_ERROR =
   "Sincronização não iniciou no tempo esperado.";
 const STALE_PENDING_OR_QUEUED_MESSAGE =
   "Sincronização parada sem iniciar. Tente novamente.";
-const STALE_RUNNING_ERROR = "Sincronização ficou sem progresso por muito tempo.";
+const STALE_RUNNING_ERROR =
+  "Sincronização ficou sem progresso por muito tempo.";
 const STALE_RUNNING_MESSAGE = "Sincronização parada. Tente novamente.";
 
 type SyncJobWatchdogJob = {
@@ -47,7 +48,10 @@ function resolveStaleSyncJob(
     return null;
   }
 
-  if (job.status === SyncJobStatus.QUEUED || job.status === SyncJobStatus.PENDING) {
+  if (
+    job.status === SyncJobStatus.QUEUED ||
+    job.status === SyncJobStatus.PENDING
+  ) {
     if (job.startedAt) return null;
     const staleAfterMs = getPendingOrQueuedThresholdMs();
     const ageMs = nowMs - updatedAtMs;

@@ -346,13 +346,16 @@ describe("POST /api/mobile/session/bridge", () => {
       token: "bridge_token",
     });
 
-    const request = new Request("http://0.0.0.0:3000/api/mobile/session/bridge", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer token",
-        "x-mobile-webapp-origin": "http://192.168.10.55:3000",
-      },
-    });
+    const request = new Request(
+      "http://0.0.0.0:3000/api/mobile/session/bridge",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer token",
+          "x-mobile-webapp-origin": "http://192.168.10.55:3000",
+        },
+      }
+    );
 
     const response = await POST(request);
     const payload = await response.json();
@@ -374,13 +377,16 @@ describe("POST /api/mobile/session/bridge", () => {
       token: "bridge_token",
     });
 
-    const request = new Request("http://0.0.0.0:3000/api/mobile/session/bridge", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer token",
-        "x-mobile-webapp-origin": "http://192.168.10.55:3000",
-      },
-    });
+    const request = new Request(
+      "http://0.0.0.0:3000/api/mobile/session/bridge",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer token",
+          "x-mobile-webapp-origin": "http://192.168.10.55:3000",
+        },
+      }
+    );
 
     const response = await POST(request);
     const payload = await response.json();
