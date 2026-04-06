@@ -1335,7 +1335,8 @@ async function runChunkWorkerFailureRecovery({
         userId,
         jobId: jobId ?? null,
         syncRunId: syncRunId ?? null,
-        errorName: countError instanceof Error ? countError.name : "UnknownError",
+        errorName:
+          countError instanceof Error ? countError.name : "UnknownError",
         errorMessage:
           countError instanceof Error
             ? truncateForLogs(countError.message)
@@ -1366,29 +1367,32 @@ async function runChunkWorkerFailureRecovery({
 
   let finalizeStatus: ChunkWorkerRecoveryFinalizeStatus = "succeeded";
   try {
-    await deps.runStep(CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError, async () => {
-      console.error(
-        "[INNGEST_CHUNK_WORKER_ERROR] Finalizing sync job as ERROR after escaped worker failure",
-        {
+    await deps.runStep(
+      CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
+      async () => {
+        console.error(
+          "[INNGEST_CHUNK_WORKER_ERROR] Finalizing sync job as ERROR after escaped worker failure",
+          {
+            userId,
+            jobId: jobId ?? null,
+            syncRunId: syncRunId ?? null,
+            remainingCount,
+            remainingCountSource,
+            errorName: capturedError.name,
+            errorMessage: truncateForLogs(capturedError.message),
+            recoveryContractVersion: CHUNK_WORKER_RECOVERY_CONTRACT_VERSION,
+            recoveryStepId: CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
+          }
+        );
+        await deps.finalizeError({
           userId,
-          jobId: jobId ?? null,
-          syncRunId: syncRunId ?? null,
+          jobId,
+          syncRunId,
+          reason: "chunk_worker_failed",
           remainingCount,
-          remainingCountSource,
-          errorName: capturedError.name,
-          errorMessage: truncateForLogs(capturedError.message),
-          recoveryContractVersion: CHUNK_WORKER_RECOVERY_CONTRACT_VERSION,
-          recoveryStepId: CHUNK_WORKER_RECOVERY_STEP_IDS.finalizeError,
-        }
-      );
-      await deps.finalizeError({
-        userId,
-        jobId,
-        syncRunId,
-        reason: "chunk_worker_failed",
-        remainingCount,
-      });
-    });
+        });
+      }
+    );
   } catch (finalizeError) {
     finalizeStatus = "failed";
     Sentry.captureException(finalizeError, {
