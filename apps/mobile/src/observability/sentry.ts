@@ -15,6 +15,7 @@ type AuthBridgeSentryContext = {
   failureKind: string;
   platform: string;
   handshakeId?: string;
+  provider?: "google" | "apple";
 };
 
 export function captureWrapperError(
@@ -33,9 +34,8 @@ export function captureWrapperError(
     if (typeof context.attempt === "number") {
       scope.setExtra("mobile.wrapper.attempt", context.attempt);
     }
+    Sentry.captureException(error);
   });
-
-  Sentry.captureException(error);
 
   const details = {
     stage: context.stage,
@@ -43,6 +43,7 @@ export function captureWrapperError(
     profile: context.profile ?? "unknown",
     host: context.host ?? "unknown",
     attempt: context.attempt ?? 0,
+    message: error instanceof Error ? error.message : "unknown_error",
   };
 
   logInternalError("sentry.capture_wrapper_error", details);
@@ -59,6 +60,9 @@ export function captureAuthBridgeError(
     if (context.handshakeId) {
       scope.setTag("mobile.auth_bridge.handshake_id", context.handshakeId);
     }
+    if (context.provider) {
+      scope.setTag("mobile.auth_bridge.provider", context.provider);
+    }
     Sentry.captureException(error);
   });
 
@@ -67,5 +71,6 @@ export function captureAuthBridgeError(
     authStage: context.authStage,
     failureKind: context.failureKind,
     handshakeId: context.handshakeId ?? "none",
+    provider: context.provider ?? "none",
   });
 }

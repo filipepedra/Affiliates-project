@@ -44,7 +44,39 @@ function buildOrigin(request: Request) {
     return trustedOrigin;
   }
 
-  return new URL(request.url).origin;
+  const requestUrl = new URL(request.url);
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim();
+  const candidateProto =
+    forwardedProto === "http" || forwardedProto === "https"
+      ? forwardedProto
+      : requestUrl.protocol.replace(":", "");
+
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const host = forwardedHost || request.headers.get("host")?.trim();
+
+  if (host) {
+    try {
+      const headerOrigin = new URL(`${candidateProto}://${host}`);
+      const hostname = headerOrigin.hostname.toLowerCase();
+      if (
+        hostname !== "0.0.0.0" &&
+        hostname !== "127.0.0.1" &&
+        hostname !== "localhost"
+      ) {
+        return headerOrigin.origin;
+      }
+    } catch {
+      // Fall through to request URL origin
+    }
+  }
+
+  return requestUrl.origin;
 }
 
 function errorResponse(code: BridgeErrorCode, status: number) {

@@ -45,7 +45,7 @@ Typed contracts live in `apps/mobile/src/bridge/contracts.ts`:
 ## Auth handshake behavior (PR1 + PR2)
 
 - `apps/mobile/index.ts` wraps the app with Clerk Expo provider when `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` is configured.
-- When there is no native session, `apps/mobile/App.tsx` shows a native Google login (`useSSO` + secure system browser), avoiding OAuth inside WebView.
+- When there is no native session, `apps/mobile/App.tsx` shows a native login gate with Google and Apple (`useSSO` + secure system browser), avoiding OAuth inside WebView.
 - After native login, the app waits for bridge ticket synchronization before mounting the web shell, avoiding fallback to legacy web sign-in inside WebView.
 - `apps/mobile/src/auth/bridge-orchestrator.ts` enforces deterministic state transitions:
   - `idle -> requesting_ticket -> bridging -> synced`

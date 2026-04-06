@@ -33,7 +33,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 
 ## Fluxo principal (PR1)
 
-1. Se nao existir sessao nativa, o app exibe login nativo com Google via `useSSO` (browser seguro do sistema, sem OAuth dentro do WebView).
+1. Se nao existir sessao nativa, o app exibe login nativo com Google e Apple via `useSSO` (browser seguro do sistema, sem OAuth dentro do WebView).
 2. Com sessao nativa valida, o app solicita JWT assinado do Clerk (`teller_bridge`, com fallback para token padrao de sessao).
 3. Nativo chama `POST /api/mobile/session/bridge` com `Authorization: Bearer <jwt>` e `x-handshake-id`.
 4. API retorna apenas `bridgeUrl` para `/mobile-bridge?ticket=...&handshakeId=...` (sem devolver `ticket` separado no body).
@@ -69,8 +69,8 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 
 ## Observabilidade
 
-- Logs internos (mobile): `init`, `native_login_started`, `native_login_success`, `native_login_cancelled`, `native_login_failed`, `ticket_requested`, `bridge_navigation`, `web_authenticated`, `logout_sync_started`, `logout_sync_done`, `logout_sync_failed`, `refresh_check_started`, `refresh_check_skipped`, `session_desync_detected`, `recovery_retry_scheduled`, `recovery_success`, `recovery_terminal_failure`.
-- Sentry (mobile): falhas do handshake/logout e recovery com tags `platform`, `auth_stage`, `failure_kind`.
+- Logs internos (mobile): `init`, `native_login_started`, `native_login_success`, `native_login_cancelled`, `native_login_failed`, `ticket_requested`, `bridge_navigation`, `web_authenticated`, `logout_sync_started`, `logout_sync_done`, `logout_sync_failed`, `refresh_check_started`, `refresh_check_skipped`, `session_desync_detected`, `recovery_retry_scheduled`, `recovery_success`, `recovery_terminal_failure`. Os eventos de login nativo incluem `provider` (`google` ou `apple`).
+- Sentry (mobile): falhas do handshake/logout e recovery com tags `platform`, `auth_stage`, `failure_kind`; falhas de login nativo incluem `provider` (`google` ou `apple`) quando aplicavel.
   - `session_desync_detected`
   - `refresh_rebridge_failed`
   - `refresh_rebridge_exhausted`

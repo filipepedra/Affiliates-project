@@ -4,6 +4,7 @@ export const MOBILE_COPY = {
     retryBridgeSync: "Sincronizar sessao",
     signInAgain: "Entrar novamente",
     signInWithGoogle: "Continuar com Google",
+    signInWithApple: "Continuar com Apple",
   },
   errors: {
     bootstrapTitle: "Nao foi possivel iniciar o app",
@@ -13,7 +14,7 @@ export const MOBILE_COPY = {
     runtimeLocalhostBlocked:
       "Esta versao do app nao permite URL local. Use um dominio valido.",
     nativeSignInFailed:
-      "Nao foi possivel concluir o login com Google. Tente novamente.",
+      "Nao foi possivel concluir o login nativo. Tente novamente.",
     bridgeSyncFailed:
       "Nao foi possivel sincronizar a sessao com a web. Tente novamente.",
     bridgeSyncAuthFailed:

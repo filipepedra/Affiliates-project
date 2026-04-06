@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 
-import { useAuth, useClerk, useSSO } from "@clerk/clerk-expo";
 import { useNativeAuthBridgeClient } from "../use-native-auth-bridge-client";
 
 const mockGetToken = jest.fn();
@@ -11,25 +10,31 @@ jest.mock("@clerk/clerk-expo", () => ({
   useAuth: jest.fn(),
   useClerk: jest.fn(),
   useSSO: jest.fn(),
-}));
+}), { virtual: true });
 
 jest.mock("react", () => ({
   useCallback: <T extends (...args: unknown[]) => unknown>(fn: T) => fn,
 }));
 
+const clerkExpoMock = jest.requireMock("@clerk/clerk-expo") as {
+  useAuth: jest.Mock;
+  useClerk: jest.Mock;
+  useSSO: jest.Mock;
+};
+
 describe("useNativeAuthBridgeClient", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (useClerk as jest.Mock).mockReturnValue({
+    clerkExpoMock.useClerk.mockReturnValue({
       signOut: mockSignOut,
     });
-    (useSSO as jest.Mock).mockReturnValue({
+    clerkExpoMock.useSSO.mockReturnValue({
       startSSOFlow: mockStartSSOFlow,
     });
   });
 
   it("returns null bridge token when auth is not ready", async () => {
-    (useAuth as jest.Mock).mockReturnValue({
+    clerkExpoMock.useAuth.mockReturnValue({
       isLoaded: false,
       isSignedIn: false,
       getToken: mockGetToken,
@@ -43,7 +48,7 @@ describe("useNativeAuthBridgeClient", () => {
 
   it("prefers the teller_bridge template token when available", async () => {
     mockGetToken.mockResolvedValueOnce("template_token");
-    (useAuth as jest.Mock).mockReturnValue({
+    clerkExpoMock.useAuth.mockReturnValue({
       isLoaded: true,
       isSignedIn: true,
       getToken: mockGetToken,
@@ -59,7 +64,7 @@ describe("useNativeAuthBridgeClient", () => {
     mockGetToken
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce("session_jwt");
-    (useAuth as jest.Mock).mockReturnValue({
+    clerkExpoMock.useAuth.mockReturnValue({
       isLoaded: true,
       isSignedIn: true,
       getToken: mockGetToken,
@@ -78,7 +83,7 @@ describe("useNativeAuthBridgeClient", () => {
     mockGetToken
       .mockRejectedValueOnce(new Error("template_error"))
       .mockResolvedValueOnce(null);
-    (useAuth as jest.Mock).mockReturnValue({
+    clerkExpoMock.useAuth.mockReturnValue({
       isLoaded: true,
       isSignedIn: true,
       getToken: mockGetToken,
@@ -88,5 +93,81 @@ describe("useNativeAuthBridgeClient", () => {
 
     await expect(result.requestBridgeToken()).resolves.toBeNull();
     expect(mockGetToken).toHaveBeenCalledTimes(2);
+  });
+
+  it("dispatches Google strategy and activates session on success", async () => {
+    const mockSetActive = jest.fn().mockResolvedValue(undefined);
+    mockStartSSOFlow.mockResolvedValue({
+      createdSessionId: "sess_google",
+      setActive: mockSetActive,
+      authSessionResult: { type: "success" },
+    });
+    clerkExpoMock.useAuth.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: false,
+      getToken: mockGetToken,
+    });
+
+    const result = useNativeAuthBridgeClient();
+
+    await expect(result.signInWithProvider("google")).resolves.toBe("success");
+    expect(mockStartSSOFlow).toHaveBeenCalledWith({
+      strategy: "oauth_google",
+    });
+    expect(mockSetActive).toHaveBeenCalledWith({
+      session: "sess_google",
+    });
+  });
+
+  it("dispatches Apple strategy and returns cancelled outcome", async () => {
+    const mockSetActive = jest.fn();
+    mockStartSSOFlow.mockResolvedValue({
+      createdSessionId: null,
+      setActive: mockSetActive,
+      authSessionResult: { type: "cancel" },
+    });
+    clerkExpoMock.useAuth.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: false,
+      getToken: mockGetToken,
+    });
+
+    const result = useNativeAuthBridgeClient();
+
+    await expect(result.signInWithProvider("apple")).resolves.toBe("cancelled");
+    expect(mockStartSSOFlow).toHaveBeenCalledWith({
+      strategy: "oauth_apple",
+    });
+    expect(mockSetActive).not.toHaveBeenCalled();
+  });
+
+  it("returns failed sign-in outcome when auth response is incomplete", async () => {
+    mockStartSSOFlow.mockResolvedValue({
+      createdSessionId: null,
+      setActive: undefined,
+      authSessionResult: { type: "success" },
+    });
+    clerkExpoMock.useAuth.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: false,
+      getToken: mockGetToken,
+    });
+
+    const result = useNativeAuthBridgeClient();
+
+    await expect(result.signInWithProvider("google")).resolves.toBe("failed");
+  });
+
+  it("returns failed sign-in outcome when Clerk auth is not loaded", async () => {
+    clerkExpoMock.useAuth.mockReturnValue({
+      isLoaded: false,
+      isSignedIn: false,
+      getToken: mockGetToken,
+    });
+
+    const result = useNativeAuthBridgeClient();
+
+    await expect(result.signInWithProvider("apple")).resolves.toBe("failed");
+    expect(mockStartSSOFlow).not.toHaveBeenCalled();
   });
 });
