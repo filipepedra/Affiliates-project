@@ -3,10 +3,6 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import {
-  UNCATEGORIZED_DISPLAY_LABEL,
-  UNCATEGORIZED_INTERNAL,
-} from "@/lib/constants/category-labels";
-import {
   getCategoryFilterLabels,
   normalizeCategoryForDisplay,
 } from "@/lib/categories/category-display";
@@ -373,12 +369,7 @@ export async function fetchUnifiedTransactions({
     : null;
 
   const categoryFilterWhere = categoryFilterLabels
-    ? categoryFilterLabels.includes(UNCATEGORIZED_DISPLAY_LABEL) ||
-      categoryFilterLabels.includes(UNCATEGORIZED_INTERNAL)
-      ? {
-          OR: [{ category: { in: categoryFilterLabels } }, { category: null }],
-        }
-      : { category: { in: categoryFilterLabels } }
+    ? { category: { in: categoryFilterLabels } }
     : null;
 
   const appendAndFilter = (

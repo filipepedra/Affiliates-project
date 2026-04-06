@@ -258,6 +258,13 @@ import { CategoryIcon } from "@/components/category-icon";
 />;
 ```
 
+## Category Normalization Rules
+
+- Frontend and API consumers should treat `"Outros"` as the only canonical uncategorized label.
+- Legacy values (`"__UNCATEGORIZED__"`, `"Sem categoria"`, `"Serviços"`) are read-compatible only and must not be written by new flows.
+- `normalizeCategoryForDisplay` must be applied before rendering category strings received from DB-backed endpoints that can still contain legacy data.
+- Category filter behavior for `"Outros"` is canonical-only (`["Outros"]`) and no longer includes `null` or legacy aliases.
+
 ## Category Display & Style Helpers
 
 **Modules**
@@ -275,12 +282,12 @@ import { CategoryIcon } from "@/components/category-icon";
 **Category Normalization Contract**
 
 - `normalizeCategoryForStorage`:
-  - Converte `null`, `undefined`, string vazia, `"Sem categoria"` e `"Serviços"` para o sentinel interno `__UNCATEGORIZED__`.
+  - Converte `null`, `undefined`, string vazia, `__UNCATEGORIZED__`, `"Sem categoria"` e `"Serviços"` para `"Outros"` em fluxos categorizáveis.
   - Mantém categorias canônicas em formato persistível.
 - `normalizeCategoryForDisplay`:
-  - Converte `__UNCATEGORIZED__` e aliases legados para `"Outros"`.
-  - Garante que payloads de UI não exibam sentinel interno.
-- `getCategoryFilterLabels("Outros")` inclui `"Outros"`, `__UNCATEGORIZED__`, `"Sem categoria"` e `"Serviços"` para compatibilidade com dados legados.
+  - Converte `__UNCATEGORIZED__`, aliases legados e `null` para `"Outros"`.
+  - Garante payloads de UI com rótulos canônicos e seguros para exibição.
+- `getCategoryFilterLabels("Outros")` é estrito e retorna apenas `["Outros"]`.
 
 **Visual Source of Truth**
 

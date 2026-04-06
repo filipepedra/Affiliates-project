@@ -5,6 +5,7 @@ import { requireAdmin, resolveTargetUser } from "@/lib/admin/utils";
 import { prisma } from "@/lib/prisma";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import { SALARY_CATEGORIES } from "@/lib/constants/income-categories";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 
 export const dynamic = "force-dynamic";
 
@@ -96,7 +97,7 @@ export async function GET(request: NextRequest) {
           id: tx.id,
           transactionName: tx.transactionName,
           amount: Math.abs(tx.amount),
-          category: tx.category,
+          category: normalizeCategoryForDisplay(tx.category),
           transactionDateTime: tx.transactionDateTime.toISOString(),
         })),
         salaryTransactions: salaryTransactions.map(tx => ({

@@ -124,7 +124,7 @@ const { accountTransactionCategorization } = jest.requireMock(
 
 // Import after mocks
 import { categorizeTransactionsBatch } from "./transaction-categorization-with-cache";
-import { UNCATEGORIZED_INTERNAL } from "@/lib/constants/category-labels";
+import { UNCATEGORIZED_DISPLAY_LABEL } from "@/lib/constants/category-labels";
 
 describe("transaction-categorization-with-cache", () => {
   beforeEach(() => {
@@ -294,10 +294,10 @@ describe("transaction-categorization-with-cache", () => {
     const result = await categorizeTransactionsBatch([tx]);
 
     expect(result.categoryMap.get("tx-legacy-uncat")).toBe(
-      UNCATEGORIZED_INTERNAL
+      UNCATEGORIZED_DISPLAY_LABEL
     );
     expect(
-      __store.some(entry => entry.category === UNCATEGORIZED_INTERNAL)
+      __store.some(entry => entry.category === UNCATEGORIZED_DISPLAY_LABEL)
     ).toBe(true);
   });
 

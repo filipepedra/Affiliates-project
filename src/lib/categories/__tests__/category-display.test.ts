@@ -56,18 +56,23 @@ describe("normalizeCategoryForDisplay", () => {
 });
 
 describe("normalizeCategoryForStorage", () => {
-  it("maps nullish and legacy uncategorized labels to internal sentinel", () => {
-    expect(normalizeCategoryForStorage(null)).toBe(UNCATEGORIZED_INTERNAL);
-    expect(normalizeCategoryForStorage(undefined)).toBe(UNCATEGORIZED_INTERNAL);
-    expect(normalizeCategoryForStorage("")).toBe(UNCATEGORIZED_INTERNAL);
+  it("maps nullish and legacy uncategorized labels to canonical Outros", () => {
+    expect(normalizeCategoryForStorage(null)).toBe(UNCATEGORIZED_DISPLAY_LABEL);
+    expect(normalizeCategoryForStorage(undefined)).toBe(
+      UNCATEGORIZED_DISPLAY_LABEL
+    );
+    expect(normalizeCategoryForStorage("")).toBe(UNCATEGORIZED_DISPLAY_LABEL);
     expect(normalizeCategoryForStorage("Sem categoria")).toBe(
-      UNCATEGORIZED_INTERNAL
+      UNCATEGORIZED_DISPLAY_LABEL
     );
     expect(normalizeCategoryForStorage("Serviços")).toBe(
-      UNCATEGORIZED_INTERNAL
+      UNCATEGORIZED_DISPLAY_LABEL
     );
     expect(normalizeCategoryForStorage(UNCATEGORIZED_DISPLAY_LABEL)).toBe(
-      UNCATEGORIZED_INTERNAL
+      UNCATEGORIZED_DISPLAY_LABEL
+    );
+    expect(normalizeCategoryForStorage(UNCATEGORIZED_INTERNAL)).toBe(
+      UNCATEGORIZED_DISPLAY_LABEL
     );
   });
 });
@@ -79,14 +84,9 @@ describe("getCategoryFilterLabels", () => {
     );
   });
 
-  it("includes legacy uncategorized labels for Outros", () => {
-    expect(getCategoryFilterLabels(UNCATEGORIZED_DISPLAY_LABEL)).toEqual(
-      expect.arrayContaining([
-        UNCATEGORIZED_DISPLAY_LABEL,
-        UNCATEGORIZED_INTERNAL,
-        "Sem categoria",
-        "Serviços",
-      ])
-    );
+  it("returns strict canonical filter for Outros", () => {
+    expect(getCategoryFilterLabels(UNCATEGORIZED_DISPLAY_LABEL)).toEqual([
+      UNCATEGORIZED_DISPLAY_LABEL,
+    ]);
   });
 });

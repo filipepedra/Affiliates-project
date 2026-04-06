@@ -7,7 +7,7 @@ import type {
   MCCCategory,
 } from "./constants/expense-categories";
 import { normalizeCategoryForStorage } from "@/lib/categories/category-display";
-import { UNCATEGORIZED_INTERNAL } from "@/lib/constants/category-labels";
+import { UNCATEGORIZED_DISPLAY_LABEL } from "@/lib/constants/category-labels";
 
 export interface MCCMapping {
   description: string;
@@ -222,7 +222,7 @@ export const isValidMCCCategory = (
  */
 export const categorizeTransaction = async (
   mccCode: string,
-  fallbackCategory: string = UNCATEGORIZED_INTERNAL
+  fallbackCategory: string = UNCATEGORIZED_DISPLAY_LABEL
 ): Promise<{
   category: string;
   confidence: number;
