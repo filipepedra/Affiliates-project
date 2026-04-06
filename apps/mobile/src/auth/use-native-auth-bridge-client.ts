@@ -5,12 +5,24 @@ import {
   type NativeSignInResult,
 } from "./native-sign-in";
 
+export type NativeSignInProvider = "google" | "apple";
+
+const NATIVE_SIGN_IN_STRATEGY: Record<
+  NativeSignInProvider,
+  "oauth_google" | "oauth_apple"
+> = {
+  google: "oauth_google",
+  apple: "oauth_apple",
+};
+
 export type NativeAuthBridgeClient = {
   isLoaded: boolean;
   hasNativeSession: boolean;
   requestBridgeToken: () => Promise<string | null>;
   signOutNative: () => Promise<void>;
-  signInWithGoogle: () => Promise<NativeSignInResult>;
+  signInWithProvider: (
+    provider: NativeSignInProvider
+  ) => Promise<NativeSignInResult>;
 };
 
 export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
@@ -50,14 +62,14 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
     await signOut();
   }, [signOut]);
 
-  const signInWithGoogle =
-    useCallback(async (): Promise<NativeSignInResult> => {
+  const signInWithProvider = useCallback(
+    async (provider: NativeSignInProvider): Promise<NativeSignInResult> => {
       if (!isLoaded) {
         return "failed";
       }
 
       const auth = await startSSOFlow({
-        strategy: "oauth_google",
+        strategy: NATIVE_SIGN_IN_STRATEGY[provider],
       });
 
       const outcome = resolveNativeSignInResult({
@@ -73,13 +85,15 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
       }
 
       return outcome;
-    }, [isLoaded, startSSOFlow]);
+    },
+    [isLoaded, startSSOFlow]
+  );
 
   return {
     isLoaded,
     hasNativeSession: Boolean(isLoaded && isSignedIn),
     requestBridgeToken,
     signOutNative,
-    signInWithGoogle,
+    signInWithProvider,
   };
 }

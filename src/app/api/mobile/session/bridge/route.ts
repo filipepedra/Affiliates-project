@@ -28,7 +28,13 @@ function parseOriginCandidate(value: string | null | undefined): string | null {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       return null;
     }
-    if (parsed.hostname === "0.0.0.0") {
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      hostname === "0.0.0.0" ||
+      hostname === "127.0.0.1" ||
+      hostname === "[::1]" ||
+      hostname === "localhost"
+    ) {
       return null;
     }
     return parsed.origin;

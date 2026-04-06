@@ -10,7 +10,7 @@ export function ClerkBoundApp() {
     hasNativeSession: nativeAuthClient.hasNativeSession,
     requestBridgeToken: nativeAuthClient.requestBridgeToken,
     signOutNative: nativeAuthClient.signOutNative,
-    signInWithGoogle: nativeAuthClient.signInWithGoogle,
+    signInWithProvider: nativeAuthClient.signInWithProvider,
   };
 
   return <App nativeAuth={adapter} />;

@@ -41,7 +41,40 @@ type WebAppContainerProps = {
   onUnrecoverableError?: (error: Error) => void;
 };
 
-function sanitizeWebViewUrl(rawUrl: string): string {
+type WebViewErrorMetadata = {
+  errorCode?: number;
+  statusCode?: number;
+  description?: string;
+  url?: string;
+};
+
+function summarizeRawMessage(raw: unknown): string {
+  if (typeof raw !== "string") {
+    return "non_string_payload";
+  }
+
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return "empty_payload";
+  }
+
+  try {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    const type = typeof parsed.type === "string" ? parsed.type : "unknown_type";
+    const version =
+      typeof parsed.version === "string" ? parsed.version : "unknown_version";
+    return `json:type=${type}:version=${version}`;
+  } catch {
+    const compact = trimmed.replace(/\s+/g, " ");
+    return `text:${compact.slice(0, 120)}`;
+  }
+}
+
+function sanitizeWebViewUrl(rawUrl: string | undefined): string {
+  if (!rawUrl) {
+    return "unknown";
+  }
+
   try {
     const parsed = new URL(rawUrl);
     const searchKeys = Array.from(new Set(parsed.searchParams.keys()))
@@ -53,6 +86,22 @@ function sanitizeWebViewUrl(rawUrl: string): string {
   } catch {
     return "invalid-url";
   }
+}
+
+function isCancelledNavigationError(
+  errorCode: number | undefined,
+  description: string
+): boolean {
+  if (errorCode === -999) {
+    return true;
+  }
+
+  const normalized = description.toLowerCase();
+  return (
+    normalized.includes("cancelled") ||
+    normalized.includes("canceled") ||
+    normalized.includes("frame load interrupted")
+  );
 }
 
 export const WebAppContainer = forwardRef<
@@ -86,20 +135,28 @@ export const WebAppContainer = forwardRef<
   );
 
   const handleBridgeMessage = (nativeEvent: WebViewMessageEvent) => {
-    const message = parseBridgeEventFromWeb(nativeEvent.nativeEvent.data);
+    const raw = nativeEvent.nativeEvent.data;
+    const message = parseBridgeEventFromWeb(raw);
     if (!message) {
-      logInternal("bridge.web_event_ignored_invalid_payload");
+      logInternal("bridge.web_event_ignored_invalid_payload", {
+        summary: summarizeRawMessage(raw),
+      });
       return;
     }
 
     onWebEvent?.(message);
   };
 
-  const setErrorState = (error: Error) => {
+  const setErrorState = (error: Error, metadata?: WebViewErrorMetadata) => {
     setIsLoading(false);
     setErrorMessage(MOBILE_COPY.errors.webviewLoadFailure);
     logInternalError("webview.unrecoverable_error_state", {
       reloadCount,
+      errorMessage: error.message,
+      errorCode: metadata?.errorCode ?? "none",
+      statusCode: metadata?.statusCode ?? "none",
+      description: metadata?.description ?? "none",
+      url: metadata?.url ?? "unknown",
     });
     onUnrecoverableError?.(error);
   };
@@ -150,25 +207,72 @@ export const WebAppContainer = forwardRef<
             url: sanitizeWebViewUrl(event.nativeEvent.url),
           });
         }}
+        onLoadProgress={event => {
+          const progress = Math.round(event.nativeEvent.progress * 100) / 100;
+          logInternal("webview.load_progress", {
+            progress,
+            url: sanitizeWebViewUrl(event.nativeEvent.url),
+          });
+        }}
+        onNavigationStateChange={state => {
+          logInternal("webview.navigation_state", {
+            loading: state.loading,
+            canGoBack: state.canGoBack,
+            canGoForward: state.canGoForward,
+            title: state.title || "none",
+            url: sanitizeWebViewUrl(state.url),
+          });
+        }}
         onError={event => {
+          const errorCode =
+            typeof event.nativeEvent.code === "number"
+              ? event.nativeEvent.code
+              : undefined;
           const description =
             event.nativeEvent.description || "Unknown WebView load error";
+          const sanitizedUrl = sanitizeWebViewUrl(event.nativeEvent.url);
+
+          if (isCancelledNavigationError(errorCode, description)) {
+            logInternal("webview.error_ignored_cancelled_navigation", {
+              reloadCount,
+              errorCode: errorCode ?? "none",
+              description,
+              url: sanitizedUrl,
+            });
+            return;
+          }
+
           logInternalError("webview.load_error", {
-            url: sanitizeWebViewUrl(event.nativeEvent.url),
-            reloadCount,
-          });
-          setErrorState(new Error(description));
-        }}
-        onHttpError={(event: WebViewHttpErrorEvent) => {
-          logInternalError("webview.http_error", {
-            url: sanitizeWebViewUrl(event.nativeEvent.url),
-            statusCode: event.nativeEvent.statusCode,
+            url: sanitizedUrl,
+            errorCode: errorCode ?? "none",
+            description,
             reloadCount,
           });
           setErrorState(
             new Error(
-              `HTTP error while loading WebView: ${event.nativeEvent.statusCode}`
-            )
+              `WebView load error (${errorCode ?? "unknown"}): ${description}`
+            ),
+            {
+              errorCode,
+              description,
+              url: sanitizedUrl,
+            }
+          );
+        }}
+        onHttpError={(event: WebViewHttpErrorEvent) => {
+          const statusCode = event.nativeEvent.statusCode;
+          const sanitizedUrl = sanitizeWebViewUrl(event.nativeEvent.url);
+          logInternalError("webview.http_error", {
+            url: sanitizedUrl,
+            statusCode,
+            reloadCount,
+          });
+          setErrorState(
+            new Error(`HTTP error while loading WebView: ${statusCode}`),
+            {
+              statusCode,
+              url: sanitizedUrl,
+            }
           );
         }}
         onMessage={handleBridgeMessage}
@@ -177,6 +281,7 @@ export const WebAppContainer = forwardRef<
             url: sanitizeWebViewUrl(request.url),
             navigationType: request.navigationType ?? "unknown",
             isTopFrame: request.isTopFrame,
+            mainDocumentUrl: sanitizeWebViewUrl(request.mainDocumentURL),
           });
           return true;
         }}

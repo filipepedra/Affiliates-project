@@ -23,6 +23,7 @@ type BridgeErrorState = {
   reasonCode: BridgeReasonCode;
 };
 
+const CLERK_LOAD_TIMEOUT_MS = 8000;
 const BRIDGE_SIGN_IN_TIMEOUT_MS = 15000;
 
 async function withTimeout<T>(
@@ -106,6 +107,38 @@ export default function MobileBridgePage() {
     const ticket = searchParams.get("ticket");
     const handshakeId = searchParams.get("handshakeId") ?? undefined;
 
+    if (!ticket || error) {
+      return;
+    }
+
+    if (isLoaded && signIn && setActive) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      console.error("[MOBILE_BRIDGE_PAGE] Clerk did not load in time", {
+        handshakeId: handshakeId ?? "none",
+      });
+      setError({
+        message: "Não foi possível autenticar. Tente novamente.",
+        reasonCode: "clerk_unavailable",
+      });
+      emitWebBridgeResult({
+        status: "failed",
+        reasonCode: "clerk_unavailable",
+        handshakeId,
+      });
+    }, CLERK_LOAD_TIMEOUT_MS);
+
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [error, isLoaded, searchParams, setActive, signIn]);
+
+  useEffect(() => {
+    const ticket = searchParams.get("ticket");
+    const handshakeId = searchParams.get("handshakeId") ?? undefined;
+
     const emitBridgeFailure = (reasonCode: BridgeReasonCode) => {
       emitWebBridgeResult({
         status: "failed",
@@ -145,6 +178,9 @@ export default function MobileBridgePage() {
     attemptedKeyRef.current = executionKey;
 
     const run = async () => {
+      console.info("[MOBILE_BRIDGE_PAGE] Executing ticket sign-in", {
+        handshakeId: handshakeId ?? "none",
+      });
       try {
         const result = await withTimeout(
           signIn.create({
@@ -158,6 +194,9 @@ export default function MobileBridgePage() {
         if (result.status === "complete" && result.createdSessionId) {
           await setActive({ session: result.createdSessionId });
           resolvedRef.current = true;
+          console.info("[MOBILE_BRIDGE_PAGE] Ticket sign-in completed", {
+            handshakeId: handshakeId ?? "none",
+          });
           emitWebBridgeResult({
             status: "success",
             handshakeId,
