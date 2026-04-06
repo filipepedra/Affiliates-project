@@ -5,6 +5,8 @@ export const colors = {
   primary: "#1d4ed8",
   danger: "#be123c",
   onPrimary: "#ffffff",
+  border: "#cbd5e1",
+  black: "#000000",
 } as const;
 
 export const spacing = {
@@ -13,6 +15,7 @@ export const spacing = {
   md: 12,
   lg: 14,
   xl: 24,
+  xxl: 32,
 } as const;
 
 export const typography = {

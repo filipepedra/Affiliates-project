@@ -41,6 +41,17 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 6. Web publica `web.bridge_result` (sucesso/falha) e `web.auth_state` quando autenticada.
 7. Quando web dispara logout, publica `web.logout_intent` e o nativo limpa a sessao Clerk.
 
+## Recuperacao web na bridge page
+
+- Se `/mobile-bridge` nao recebe `ticket`, ou se o sign-in por `ticket` falha, a pagina entra em estado de recuperacao visual.
+- Quando não há `ticket`, mas o usuário já está autentificado (geralmente porque o OAuth acabou de criar a sessao web), a ponte emite `web.bridge_result` com `success` e redireciona para `/` sem recriar a UI de recuperacao.
+- O estado de recuperacao exibe branding Teller e duas acoes explicitas de login social:
+  - `Entrar com Google` -> `oauth_google`
+  - `Entrar com Apple` -> `oauth_apple`
+- As duas acoes disparam `signIn.authenticateWithRedirect` no proprio contexto web, com retorno para `/mobile-bridge?handshakeId=...`.
+- Quando o retorno OAuth conclui com sessao ativa (mesmo sem `ticket`), a bridge emite `web.bridge_result` com `success` e redireciona para `/`.
+- Falhas OAuth mantem mensagem generica em PT-BR para usuario e logs tecnicos em ingles sem PII.
+
 ## Politica de refresh e recuperacao (PR2)
 
 - Ao voltar para foreground (`AppState -> active`), o app executa `refresh_check_started` e decide se precisa re-bridge com base em `lastSyncedAt` (janela minima de 60s), mas ignora refresh quando a web ja reportou estado autenticado estavel.

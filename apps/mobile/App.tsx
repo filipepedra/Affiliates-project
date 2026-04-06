@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   AppState,
   type AppStateStatus,
+  Image,
   Platform,
   Pressable,
   SafeAreaView,
@@ -56,6 +57,8 @@ import {
 } from "./src/observability/sentry";
 import { logInternal } from "./src/observability/internal-logger";
 import { colors, spacing, typography } from "./src/theme";
+import GOOGLE_AUTH_ICON from "./assets/auth/google.png";
+import APPLE_AUTH_ICON from "./assets/auth/apple.png";
 
 const HANDSHAKE_STEP_TIMEOUT_MS = 15000;
 const BRIDGE_WEB_EVENT_TIMEOUT_MS = 15000;
@@ -178,57 +181,76 @@ function NativeSignInScreen({
   onSignIn: (provider: NativeSignInProvider) => void;
 }) {
   return (
-    <SafeAreaView style={styles.fullscreen}>
-      <View style={styles.centered}>
-        {isLoading ? (
-          <>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.message}>
-              {MOBILE_COPY.states.preparingAuth}
+    <SafeAreaView style={styles.nativeSignInScreen}>
+      {isLoading ? (
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.message}>{MOBILE_COPY.states.preparingAuth}</Text>
+        </View>
+      ) : (
+        <>
+          <View style={styles.nativeSignInHeader}>
+            <Text style={styles.nativeSignInLogoText}>Teller</Text>
+          </View>
+          <View style={styles.nativeSignInFooter}>
+            <Text style={styles.nativeSignInTitle}>
+              {MOBILE_COPY.states.signInTitle}
             </Text>
-          </>
-        ) : (
-          <>
-            <Text style={styles.title}>{MOBILE_COPY.states.signInTitle}</Text>
-            <Text style={styles.message}>
+            <Text style={styles.nativeSignInSubtitle}>
               {MOBILE_COPY.states.signInSubtitle}
             </Text>
             {errorMessage ? (
               <Text style={styles.signInErrorText}>{errorMessage}</Text>
             ) : null}
-            <Pressable
-              disabled={isSubmitting}
-              onPress={() => onSignIn("google")}
-              style={[
-                styles.retryButton,
-                styles.signInButton,
-                isSubmitting ? styles.disabledButton : undefined,
-              ]}
-            >
-              <Text style={styles.retryButtonText}>
-                {isSubmitting && submittingProvider === "google"
-                  ? MOBILE_COPY.states.loading
-                  : MOBILE_COPY.actions.signInWithGoogle}
-              </Text>
-            </Pressable>
-            <Pressable
-              disabled={isSubmitting}
-              onPress={() => onSignIn("apple")}
-              style={[
-                styles.retryButton,
-                styles.signInButton,
-                isSubmitting ? styles.disabledButton : undefined,
-              ]}
-            >
-              <Text style={styles.retryButtonText}>
-                {isSubmitting && submittingProvider === "apple"
-                  ? MOBILE_COPY.states.loading
-                  : MOBILE_COPY.actions.signInWithApple}
-              </Text>
-            </Pressable>
-          </>
-        )}
-      </View>
+            <View style={styles.nativeSignInButtonsGroup}>
+              <Pressable
+                disabled={isSubmitting}
+                onPress={() => onSignIn("google")}
+                style={[
+                  styles.nativeSignInButtonBase,
+                  styles.nativeSignInGoogleButton,
+                  isSubmitting ? styles.disabledButton : undefined,
+                ]}
+              >
+                <View style={styles.nativeSignInButtonContent}>
+                  <Image
+                    source={GOOGLE_AUTH_ICON}
+                    style={styles.nativeSignInIcon}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.nativeSignInGoogleButtonText}>
+                    {isSubmitting && submittingProvider === "google"
+                      ? MOBILE_COPY.states.loading
+                      : MOBILE_COPY.actions.signInWithGoogle}
+                  </Text>
+                </View>
+              </Pressable>
+              <Pressable
+                disabled={isSubmitting}
+                onPress={() => onSignIn("apple")}
+                style={[
+                  styles.nativeSignInButtonBase,
+                  styles.nativeSignInAppleButton,
+                  isSubmitting ? styles.disabledButton : undefined,
+                ]}
+              >
+                <View style={styles.nativeSignInButtonContent}>
+                  <Image
+                    source={APPLE_AUTH_ICON}
+                    style={styles.nativeSignInIcon}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.nativeSignInAppleButtonText}>
+                    {isSubmitting && submittingProvider === "apple"
+                      ? MOBILE_COPY.states.loading
+                      : MOBILE_COPY.actions.signInWithApple}
+                  </Text>
+                </View>
+              </Pressable>
+            </View>
+          </View>
+        </>
+      )}
     </SafeAreaView>
   );
 }
@@ -1359,5 +1381,78 @@ const styles = StyleSheet.create({
   loadingText: {
     color: colors.textSecondary,
     ...typography.caption,
+  },
+  nativeSignInScreen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  nativeSignInHeader: {
+    flex: 1,
+    justifyContent: "flex-start",
+    paddingTop: spacing.xxl,
+    paddingHorizontal: spacing.xl,
+  },
+  nativeSignInLogoText: {
+    fontSize: 52,
+    lineHeight: 54,
+    fontWeight: "700",
+    color: colors.primary,
+  },
+  nativeSignInFooter: {
+    width: "100%",
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  nativeSignInTitle: {
+    ...typography.title,
+    color: colors.textPrimary,
+    textAlign: "center",
+  },
+  nativeSignInSubtitle: {
+    ...typography.body,
+    color: colors.textSecondary,
+    textAlign: "center",
+    maxWidth: 420,
+  },
+  nativeSignInButtonBase: {
+    width: "100%",
+    borderRadius: 10,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    alignItems: "center",
+  },
+  nativeSignInGoogleButton: {
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  nativeSignInAppleButton: {
+    backgroundColor: colors.black,
+    borderWidth: 1,
+    borderColor: colors.black,
+  },
+  nativeSignInButtonsGroup: {
+    width: "100%",
+    marginTop: spacing.md,
+    gap: spacing.md,
+  },
+  nativeSignInButtonContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  nativeSignInIcon: {
+    width: 18,
+    height: 18,
+  },
+  nativeSignInGoogleButtonText: {
+    ...typography.button,
+    color: colors.textPrimary,
+  },
+  nativeSignInAppleButtonText: {
+    ...typography.button,
+    color: colors.onPrimary,
   },
 });
