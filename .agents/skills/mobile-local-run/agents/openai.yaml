@@ -1,0 +1,4 @@
+interface:
+  display_name: "Mobile Local Run"
+  short_description: "Prepare a worktree and run Next + Inngest + Expo LAN for local mobile validation."
+  default_prompt: "Use this skill to prepare a clean Teller worktree for manual Expo validation, sync .env, install deterministic dependencies, and start Next.js + Inngest + Expo in LAN mode with readiness evidence."
