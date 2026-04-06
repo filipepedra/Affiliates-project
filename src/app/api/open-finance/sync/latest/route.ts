@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import { sanitizeSyncJobClientState } from "@/lib/serializers/sync-job";
 import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 import {
   getUncategorizedTransactionsWhere,
   projectSyncJobForClient,
 } from "@/lib/sync-job-progress";
+import { resolveSyncJobWatchdog } from "@/lib/sync-job-watchdog";
 
 export async function GET() {
   const session = await auth();
@@ -31,34 +31,31 @@ export async function GET() {
       return NextResponse.json({ job: null });
     }
 
+    const resolvedJob = await resolveSyncJobWatchdog(job);
+
     const remainingCategorizationCount =
-      job.step === "categorization-enqueued"
+      resolvedJob.step === "categorization-enqueued"
         ? await prisma.unifiedTransactions.count({
             where: getUncategorizedTransactionsWhere(dbUser.id),
           })
         : 0;
 
     const projectedJob = projectSyncJobForClient({
-      job,
+      job: resolvedJob,
       remainingCategorizationCount,
-    });
-    const clientState = sanitizeSyncJobClientState({
-      status: projectedJob.status,
-      message: projectedJob.message,
-      meta: job.meta,
     });
 
     return NextResponse.json({
       job: {
-        jobId: job.id,
+        jobId: resolvedJob.id,
         status: projectedJob.status,
         step: projectedJob.step,
         progressPct: projectedJob.progressPct,
-        createdAt: job.createdAt,
-        updatedAt: job.updatedAt,
-        finishedAt: job.finishedAt,
-        error: clientState.error,
-        message: clientState.message,
+        createdAt: resolvedJob.createdAt,
+        updatedAt: resolvedJob.updatedAt,
+        finishedAt: resolvedJob.finishedAt,
+        error: resolvedJob.error,
+        message: projectedJob.message,
         categorizationPhase: projectedJob.categorizationPhase,
       },
     });

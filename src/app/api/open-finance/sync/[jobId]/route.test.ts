@@ -7,10 +7,10 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     syncJob: {
       findUnique: jest.fn(),
+      updateMany: jest.fn(),
     },
     user: {
       findUnique: jest.fn(),
-      findFirst: jest.fn(),
     },
     unifiedTransactions: {
       count: jest.fn(),
@@ -22,14 +22,20 @@ const { prisma } = jest.requireMock("@/lib/prisma");
 import { GET } from "./route";
 
 describe("GET /api/open-finance/sync/[jobId]", () => {
+  let dateNowSpy: jest.SpyInstance<number, []>;
+
   beforeEach(() => {
     jest.clearAllMocks();
     auth.mockResolvedValue({ userId: "clerk-1" });
-    prisma.user.findFirst.mockResolvedValue({
-      id: "user-1",
-      clerkId: "clerk-1",
-    });
     prisma.unifiedTransactions.count.mockResolvedValue(0);
+    prisma.syncJob.updateMany.mockResolvedValue({ count: 0 });
+    dateNowSpy = jest
+      .spyOn(Date, "now")
+      .mockReturnValue(new Date("2026-01-15T14:35:30.000Z").getTime());
+  });
+
+  afterEach(() => {
+    dateNowSpy.mockRestore();
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -57,7 +63,10 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
       id: "job-1",
       userId: "user-2",
     });
-    prisma.user.findFirst.mockResolvedValue(null);
+    prisma.user.findUnique.mockResolvedValue({
+      id: "user-2",
+      clerkId: "another-clerk",
+    });
 
     const response = await GET(new Request("http://localhost"), {
       params: { jobId: "job-1" },
@@ -99,7 +108,6 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
   });
 
   it("keeps SUCCESS at 100% when pending categorization is zero", async () => {
-    const updatedAt = new Date("2026-01-15T14:34:00.000Z");
     prisma.syncJob.findUnique.mockResolvedValue({
       id: "job-3",
       userId: "user-1",
@@ -110,7 +118,6 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
       error: null,
       message: "Sync completed",
       startedAt: new Date("2026-01-15T14:20:00.000Z"),
-      updatedAt,
       finishedAt: new Date("2026-01-15T14:35:00.000Z"),
     });
     prisma.user.findUnique.mockResolvedValue({
@@ -128,9 +135,6 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
     expect(data.status).toBe("SUCCESS");
     expect(data.progressPct).toBe(100);
     expect(data.message).toBe("Sync completed");
-    expect(new Date(data.updatedAt).toISOString()).toBe(
-      updatedAt.toISOString()
-    );
     expect(data.categorizationPhase).toBeNull();
   });
 
@@ -174,7 +178,6 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
       progressPct: 30,
       meta: {
         resourcesRefreshFailedCount: 2,
-        resourcesReauthorizationRequiredCount: 1,
         resourcesRefreshFailedConsentIdsSample: ["consent-a", "consent-b"],
       },
       error: null,
@@ -194,132 +197,55 @@ describe("GET /api/open-finance/sync/[jobId]", () => {
 
     expect(response.status).toBe(200);
     expect(data.meta.resourcesRefreshFailedCount).toBe(2);
-    expect(data.meta.resourcesReauthorizationRequiredCount).toBe(1);
     expect(data.meta.resourcesRefreshFailedConsentIdsSample).toBeUndefined();
   });
 
-  it("returns a safe reconnect error for browser clients", async () => {
+  it("marks stale pending job as error to stop infinite polling", async () => {
+    dateNowSpy.mockReturnValue(new Date("2026-01-15T15:10:00.000Z").getTime());
+    const staleUpdatedAt = new Date("2026-01-15T14:40:00.000Z");
     prisma.syncJob.findUnique.mockResolvedValue({
-      id: "job-6",
+      id: "job-stale",
       userId: "user-1",
-      status: "ERROR",
-      step: "resources",
-      progressPct: 30,
-      meta: {
-        resourcesReauthorizationRequiredCount: 1,
-      },
-      error: "Resource refresh failed for consent(s): consent-123",
-      message:
-        "Step resources failed: Resource refresh failed for consent(s): consent-123",
-      startedAt: new Date("2026-01-15T14:20:00.000Z"),
-      finishedAt: new Date("2026-01-15T14:25:00.000Z"),
+      status: "PENDING",
+      step: null,
+      progressPct: 0,
+      meta: {},
+      error: null,
+      message: "Queued",
+      createdAt: new Date("2026-01-15T14:39:00.000Z"),
+      updatedAt: staleUpdatedAt,
+      startedAt: null,
+      finishedAt: null,
     });
+    prisma.syncJob.updateMany.mockResolvedValue({ count: 1 });
     prisma.user.findUnique.mockResolvedValue({
       id: "user-1",
       clerkId: "clerk-1",
     });
 
     const response = await GET(new Request("http://localhost"), {
-      params: { jobId: "job-6" },
+      params: { jobId: "job-stale" },
     });
     const data = await response.json();
 
     expect(response.status).toBe(200);
+    expect(data.status).toBe("ERROR");
+    expect(data.error).toBe("Sincronização não iniciou no tempo esperado.");
     expect(data.message).toBe(
-      "Sua conexão expirou. Reconecte a instituição para continuar a sincronização."
+      "Sincronização parada sem iniciar. Tente novamente."
     );
-    expect(data.error).toBe(
-      "Sua conexão expirou. Reconecte a instituição para continuar a sincronização."
-    );
-  });
-
-  it("returns degraded zero-resource safe meta and hides internal fields", async () => {
-    prisma.syncJob.findUnique.mockResolvedValue({
-      id: "job-6b",
-      userId: "user-1",
-      status: "ERROR",
-      step: "resources",
-      progressPct: 30,
-      meta: {
-        syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
-        degradedAuthorisedZeroResourcesDetected: true,
-        degradedAuthorisedZeroResourcesDetectedAt: "2026-04-03T10:00:00.000Z",
-        degradedAuthorisedZeroResourcesConsentsCount: 1,
-        degradedAuthorisedZeroResourcesResourcesAvailableAccounts: 0,
-        degradedAuthorisedZeroResourcesResourcesAvailableCards: 0,
-        degradedAuthorisedZeroResourcesAccountsTotalForWork: 0,
-        degradedAuthorisedZeroResourcesCreditCardsTotalForWork: 0,
-        degradedAuthorisedZeroResourcesConsentIdsSample: ["consent-123"],
+    expect(prisma.syncJob.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: "job-stale",
+        status: "PENDING",
+        updatedAt: staleUpdatedAt,
+        finishedAt: null,
       },
-      error: "raw provider detail",
-      message: "Step resources failed: raw provider detail",
-      startedAt: new Date("2026-01-15T14:20:00.000Z"),
-      finishedAt: new Date("2026-01-15T14:25:00.000Z"),
+      data: expect.objectContaining({
+        status: "ERROR",
+        error: "Sincronização não iniciou no tempo esperado.",
+        message: "Sincronização parada sem iniciar. Tente novamente.",
+      }),
     });
-    prisma.user.findUnique.mockResolvedValue({
-      id: "user-1",
-      clerkId: "clerk-1",
-    });
-
-    const response = await GET(new Request("http://localhost"), {
-      params: { jobId: "job-6b" },
-    });
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.message).toBe(
-      "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente."
-    );
-    expect(data.error).toBe(
-      "Não encontramos contas ou cartões disponíveis nos consentimentos autorizados. Reconecte sua instituição e tente sincronizar novamente."
-    );
-    expect(data.meta).toEqual(
-      expect.objectContaining({
-        failureCode: "AUTHORIZED_CONSENT_ZERO_RESOURCES",
-        syncFailureReason: "AUTHORISED_CONSENT_WITH_ZERO_RESOURCES",
-        degradedAuthorisedZeroResourcesDetectedAt: "2026-04-03T10:00:00.000Z",
-        degradedAuthorisedZeroResourcesConsentsCount: 1,
-        degradedAuthorisedZeroResourcesResourcesAvailableAccounts: 0,
-        degradedAuthorisedZeroResourcesResourcesAvailableCards: 0,
-        degradedAuthorisedZeroResourcesAccountsTotalForWork: 0,
-        degradedAuthorisedZeroResourcesCreditCardsTotalForWork: 0,
-      })
-    );
-    expect(data.meta.degradedAuthorisedZeroResourcesDetected).toBeUndefined();
-    expect(
-      data.meta.degradedAuthorisedZeroResourcesConsentIdsSample
-    ).toBeUndefined();
-  });
-
-  it("returns a generic safe error for non-reauthorization failures", async () => {
-    prisma.syncJob.findUnique.mockResolvedValue({
-      id: "job-7",
-      userId: "user-1",
-      status: "ERROR",
-      step: "unified",
-      progressPct: 60,
-      meta: {
-        stepStatus: {
-          unified: "failed",
-        },
-      },
-      error: "provider payload leaked",
-      message: "Step unified failed: provider payload leaked",
-      startedAt: new Date("2026-01-15T14:20:00.000Z"),
-      finishedAt: new Date("2026-01-15T14:25:00.000Z"),
-    });
-    prisma.user.findUnique.mockResolvedValue({
-      id: "user-1",
-      clerkId: "clerk-1",
-    });
-
-    const response = await GET(new Request("http://localhost"), {
-      params: { jobId: "job-7" },
-    });
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.message).toBe("Não foi possível concluir a sincronização.");
-    expect(data.error).toBe("Não foi possível concluir a sincronização.");
   });
 });

@@ -70,16 +70,21 @@ function summarizeRawMessage(raw: unknown): string {
   }
 }
 
-function sanitizeUrlForLog(rawUrl: string | undefined): string {
+function sanitizeWebViewUrl(rawUrl: string | undefined): string {
   if (!rawUrl) {
     return "unknown";
   }
 
   try {
     const parsed = new URL(rawUrl);
-    return `${parsed.origin}${parsed.pathname}`;
+    const searchKeys = Array.from(new Set(parsed.searchParams.keys()))
+      .filter(Boolean)
+      .sort();
+    const serializedKeys =
+      searchKeys.length > 0 ? `?keys=${searchKeys.join(",")}` : "";
+    return `${parsed.origin}${parsed.pathname}${serializedKeys}`;
   } catch {
-    return "invalid_url";
+    return "invalid-url";
   }
 }
 
@@ -189,18 +194,24 @@ export const WebAppContainer = forwardRef<
         key={reloadCount}
         ref={webViewRef}
         source={source}
-        onLoadStart={() => {
-          logInternal("webview.load_start", { reloadCount });
+        onLoadStart={event => {
+          logInternal("webview.load_start", {
+            reloadCount,
+            url: sanitizeWebViewUrl(event.nativeEvent.url),
+          });
         }}
-        onLoadEnd={() => {
+        onLoadEnd={event => {
           setIsLoading(false);
-          logInternal("webview.load_end", { reloadCount });
+          logInternal("webview.load_end", {
+            reloadCount,
+            url: sanitizeWebViewUrl(event.nativeEvent.url),
+          });
         }}
         onLoadProgress={event => {
           const progress = Math.round(event.nativeEvent.progress * 100) / 100;
           logInternal("webview.load_progress", {
             progress,
-            url: sanitizeUrlForLog(event.nativeEvent.url),
+            url: sanitizeWebViewUrl(event.nativeEvent.url),
           });
         }}
         onNavigationStateChange={state => {
@@ -209,7 +220,7 @@ export const WebAppContainer = forwardRef<
             canGoBack: state.canGoBack,
             canGoForward: state.canGoForward,
             title: state.title || "none",
-            url: sanitizeUrlForLog(state.url),
+            url: sanitizeWebViewUrl(state.url),
           });
         }}
         onError={event => {
@@ -219,7 +230,7 @@ export const WebAppContainer = forwardRef<
               : undefined;
           const description =
             event.nativeEvent.description || "Unknown WebView load error";
-          const sanitizedUrl = sanitizeUrlForLog(event.nativeEvent.url);
+          const sanitizedUrl = sanitizeWebViewUrl(event.nativeEvent.url);
 
           if (isCancelledNavigationError(errorCode, description)) {
             logInternal("webview.error_ignored_cancelled_navigation", {
@@ -231,6 +242,12 @@ export const WebAppContainer = forwardRef<
             return;
           }
 
+          logInternalError("webview.load_error", {
+            url: sanitizedUrl,
+            errorCode: errorCode ?? "none",
+            description,
+            reloadCount,
+          });
           setErrorState(
             new Error(
               `WebView load error (${errorCode ?? "unknown"}): ${description}`
@@ -244,11 +261,14 @@ export const WebAppContainer = forwardRef<
         }}
         onHttpError={(event: WebViewHttpErrorEvent) => {
           const statusCode = event.nativeEvent.statusCode;
-          const sanitizedUrl = sanitizeUrlForLog(event.nativeEvent.url);
+          const sanitizedUrl = sanitizeWebViewUrl(event.nativeEvent.url);
+          logInternalError("webview.http_error", {
+            url: sanitizedUrl,
+            statusCode,
+            reloadCount,
+          });
           setErrorState(
-            new Error(
-              `HTTP error while loading WebView: ${statusCode}`
-            ),
+            new Error(`HTTP error while loading WebView: ${statusCode}`),
             {
               statusCode,
               url: sanitizedUrl,
@@ -257,11 +277,11 @@ export const WebAppContainer = forwardRef<
         }}
         onMessage={handleBridgeMessage}
         onShouldStartLoadWithRequest={(request: ShouldStartLoadRequest) => {
-          logInternal("webview.should_start_load", {
+          logInternal("webview.navigation_request", {
+            url: sanitizeWebViewUrl(request.url),
             navigationType: request.navigationType ?? "unknown",
-            isTopFrame: request.isTopFrame ?? true,
-            url: sanitizeUrlForLog(request.url),
-            mainDocumentUrl: sanitizeUrlForLog(request.mainDocumentURL),
+            isTopFrame: request.isTopFrame,
+            mainDocumentUrl: sanitizeWebViewUrl(request.mainDocumentURL),
           });
           return true;
         }}

@@ -24,6 +24,29 @@ type BridgeErrorState = {
 };
 
 const CLERK_LOAD_TIMEOUT_MS = 8000;
+const BRIDGE_SIGN_IN_TIMEOUT_MS = 15000;
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string
+): Promise<T> {
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timeoutHandle = setTimeout(() => {
+          reject(new Error(`${label}_timeout`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle);
+    }
+  }
+}
 
 function resolveBridgeReasonCode(error: unknown): BridgeReasonCode {
   if (error instanceof Error) {
@@ -159,10 +182,14 @@ export default function MobileBridgePage() {
         handshakeId: handshakeId ?? "none",
       });
       try {
-        const result = await signIn.create({
-          strategy: "ticket",
-          ticket,
-        });
+        const result = await withTimeout(
+          signIn.create({
+            strategy: "ticket",
+            ticket,
+          }),
+          BRIDGE_SIGN_IN_TIMEOUT_MS,
+          "bridge_sign_in"
+        );
 
         if (result.status === "complete" && result.createdSessionId) {
           await setActive({ session: result.createdSessionId });
