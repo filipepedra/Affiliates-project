@@ -15,7 +15,10 @@ jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
 }));
 
-jest.setTimeout(20000);
+const DB_TEST_TIMEOUT_MS =
+  process.env.RUN_DB_TESTS === "true" ? 120000 : 20000;
+
+jest.setTimeout(DB_TEST_TIMEOUT_MS);
 
 type SeedContext = {
   userId: string;
@@ -283,6 +286,191 @@ describeIfDb("POST /api/transaction-splits", () => {
       where: { id: payload.data.id },
       data: { voidedAt: new Date() },
     });
+  });
+
+  it("normalizes zero-share participants and persists only positive shares", async () => {
+    const thirdClerkId = `clerk_test_zero_share_${Date.now()}`;
+    const thirdUser = await prisma.user.create({
+      data: {
+        clerkId: thirdClerkId,
+        email: `split-zero-share-${Date.now()}@example.com`,
+        cpf: `222222222${Math.floor(Math.random() * 1000)}`,
+        name: "Split Zero Share",
+      },
+    });
+
+    await prisma.splitGroupMember.create({
+      data: {
+        groupId: seedContext.groupId,
+        userId: thirdUser.id,
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+      },
+    });
+
+    const oddAmountTransaction = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-odd-${Date.now()}-${Math.random()}`,
+        transactionName: "Compra ímpar",
+        amount: 75.97,
+        brazilianAmount: 75.97,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-07T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-07T12:00:00Z"),
+        creditDebitType: "DEBITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 3,
+        amountAbs: 75.97,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: oddAmountTransaction.id,
+            groupId: seedContext.groupId,
+            participants: [
+              { userId: seedContext.userId, shareBps: 5000 },
+              { userId: seedContext.participantUserId, shareBps: 5000 },
+              { userId: thirdUser.id, shareBps: 0 },
+            ],
+          }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+      expect(payload.data.participants).toHaveLength(2);
+      expect(
+        payload.data.participants.some(
+          (participant: { userId: string }) =>
+            participant.userId === thirdUser.id
+        )
+      ).toBe(false);
+
+      const savedParticipants =
+        await prisma.transactionSplitParticipant.findMany({
+          where: {
+            transactionSplit: { unifiedTransactionId: oddAmountTransaction.id },
+          },
+          select: {
+            userId: true,
+            shareBps: true,
+            shareAmountCents: true,
+          },
+        });
+
+      expect(savedParticipants).toHaveLength(2);
+      expect(
+        savedParticipants.every(participant => participant.shareBps > 0)
+      ).toBe(true);
+      expect(
+        savedParticipants.reduce(
+          (sum, participant) => sum + participant.shareAmountCents,
+          0
+        )
+      ).toBe(7597);
+    } finally {
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: { unifiedTransactionId: oddAmountTransaction.id },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { unifiedTransactionId: oddAmountTransaction.id },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: oddAmountTransaction.id },
+      });
+      await prisma.splitGroupMember.deleteMany({
+        where: {
+          groupId: seedContext.groupId,
+          userId: thirdUser.id,
+        },
+      });
+      await prisma.user.deleteMany({
+        where: { id: thirdUser.id },
+      });
+    }
+  });
+
+  it("rejects payloads that normalize to fewer than two positive-share participants", async () => {
+    const singleParticipantTransaction =
+      await prisma.unifiedTransactions.create({
+        data: {
+          sourceType: "TEST",
+          transactionId: `tx-single-${Date.now()}-${Math.random()}`,
+          transactionName: "Compra inválida",
+          amount: 52.4,
+          brazilianAmount: 52.4,
+          currency: "BRL",
+          transactionDate: new Date("2026-01-08T00:00:00Z"),
+          transactionDateTime: new Date("2026-01-08T12:00:00Z"),
+          creditDebitType: "DEBITO",
+          userId: seedContext.userId,
+          monthYear: "2026-01",
+          dayOfWeek: 4,
+          amountAbs: 52.4,
+          isInstallment: false,
+          isBillPayment: false,
+          isInvestment: false,
+        },
+      });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: singleParticipantTransaction.id,
+            groupId: seedContext.groupId,
+            participants: [
+              { userId: seedContext.userId, shareBps: 10000 },
+              { userId: seedContext.participantUserId, shareBps: 0 },
+            ],
+          }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(payload.success).toBe(false);
+      expect(payload.code).toBe("INVALID_PARTICIPANTS");
+      expect(payload.error).toContain("pelo menos 2 participantes");
+    } finally {
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: {
+            unifiedTransactionId: singleParticipantTransaction.id,
+          },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { unifiedTransactionId: singleParticipantTransaction.id },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: singleParticipantTransaction.id },
+      });
+    }
   });
 
   it("creates a split for installment transactions", async () => {

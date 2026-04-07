@@ -728,7 +728,39 @@ export async function POST(request: Request) {
     );
   }
 
-  const participantIds = participants.map(participant => participant.userId);
+  const normalizedParticipants = useDefaultWeights
+    ? participants
+    : participants.filter(participant => (participant.shareBps ?? 0) > 0);
+
+  if (
+    !useDefaultWeights &&
+    normalizedParticipants.length !== participants.length
+  ) {
+    console.warn(
+      "[transaction-splits][post] Dropping zero-share participants from payload",
+      {
+        groupIdHash: hashGroupId(groupId),
+        userId: user.id,
+        droppedCount: participants.length - normalizedParticipants.length,
+      }
+    );
+  }
+
+  if (normalizedParticipants.length < 2) {
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          "Selecione pelo menos 2 participantes com percentual maior que 0",
+        code: EXPENSE_SPLIT_ERROR_CODES.invalidParticipants,
+      },
+      { status: 400 }
+    );
+  }
+
+  const participantIds = normalizedParticipants.map(
+    participant => participant.userId
+  );
   const groupMembers = await prisma.splitGroupMember.findMany({
     where: {
       groupId,
@@ -738,7 +770,7 @@ export async function POST(request: Request) {
     select: { userId: true, defaultWeight: true },
   });
 
-  if (groupMembers.length !== participants.length) {
+  if (groupMembers.length !== normalizedParticipants.length) {
     return NextResponse.json(
       {
         success: false,
@@ -751,7 +783,7 @@ export async function POST(request: Request) {
 
   let shareBps: number[];
   if (useDefaultWeights) {
-    const weights = participants.map(participant => {
+    const weights = normalizedParticipants.map(participant => {
       const member = groupMembers.find(
         item => item.userId === participant.userId
       );
@@ -759,7 +791,9 @@ export async function POST(request: Request) {
     });
     shareBps = calculateShareBpsFromWeights(weights);
   } else {
-    shareBps = participants.map(participant => participant.shareBps ?? 0);
+    shareBps = normalizedParticipants.map(
+      participant => participant.shareBps ?? 0
+    );
     const total = shareBps.reduce((sum, value) => sum + value, 0);
     if (total !== TOTAL_BASIS_POINTS) {
       return NextResponse.json(
@@ -809,7 +843,7 @@ export async function POST(request: Request) {
           groupId,
           createdByUserId: user.id,
           participants: {
-            create: participants.map((participant, index) => ({
+            create: normalizedParticipants.map((participant, index) => ({
               userId: participant.userId,
               shareBps: shareBps[index],
               shareAmountCents: shareAmounts[index],

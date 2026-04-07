@@ -3027,6 +3027,62 @@ describe("GroupExpensesPage drawer flow", () => {
     ]);
   });
 
+  it("sends only positive-share selected participants when a member is unchecked", async () => {
+    mockGroupMembers = [
+      {
+        id: "member-1",
+        userId: "user-1",
+        groupId: "group-1",
+        role: "OWNER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: "member-2",
+        userId: "user-2",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-2", name: "Member 2", email: "m2@test.com" },
+      },
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
+      },
+    ];
+
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    fireEvent.click(screen.getByText("Compra no mercado"));
+    fireEvent.click(screen.getByText("Adicionar"));
+
+    fireEvent.click(screen.getByLabelText("Ativar Member 3"));
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
+
+    const firstCall = createSplitMock.mock.calls[0]?.[0];
+    expect(firstCall.participants).toEqual([
+      { userId: "user-1", shareBps: 5000 },
+      { userId: "user-2", shareBps: 5000 },
+    ]);
+    expect(firstCall.participants).toHaveLength(2);
+  });
+
   it("renders checkpoint divider and hides historical items by default", () => {
     mockSplits = [
       {

@@ -1179,6 +1179,15 @@ function GroupExpensesPage() {
       return sum + (shareBpsByUserId[userId] ?? 0);
     }, 0);
   }, [activeUserIds, shareBpsByUserId]);
+  const positiveParticipantCount = useMemo(() => {
+    return activeMembers.reduce((count, member) => {
+      if (!activeUserIds.has(member.userId)) {
+        return count;
+      }
+      return (shareBpsByUserId[member.userId] ?? 0) > 0 ? count + 1 : count;
+    }, 0);
+  }, [activeMembers, activeUserIds, shareBpsByUserId]);
+  const hasMinimumSelectedParticipants = positiveParticipantCount >= 2;
   const isShareValid = totalShareBps === TOTAL_BASIS_POINTS;
   // Two-member groups auto-balance on blur, so keep the error message quieter.
   const shouldShowShareError = !isShareValid && activeUserIds.size !== 2;
@@ -1338,11 +1347,22 @@ function GroupExpensesPage() {
     if (!isShareValid) {
       return;
     }
+    if (!hasMinimumSelectedParticipants) {
+      toast({
+        title: "Participantes insuficientes",
+        description: "Selecione pelo menos 2 participantes para dividir.",
+        variant: "destructive",
+      });
+      return;
+    }
 
-    const participants = activeMembers.map(member => ({
-      userId: member.userId,
-      shareBps: shareBpsByUserId[member.userId] ?? 0,
-    }));
+    const participants = activeMembers
+      .filter(member => activeUserIds.has(member.userId))
+      .map(member => ({
+        userId: member.userId,
+        shareBps: shareBpsByUserId[member.userId] ?? 0,
+      }))
+      .filter(participant => participant.shareBps > 0);
     const changedMemberCount = activeMembers.reduce((sum, member) => {
       const currentShare = shareBpsByUserId[member.userId] ?? 0;
       const defaultShare = defaultShareBpsByUserId[member.userId] ?? 0;
@@ -2277,7 +2297,10 @@ function GroupExpensesPage() {
         ? {
             label: "Confirmar",
             onClick: handleConfirmSplit,
-            disabled: selectedIds.size === 0 || !isShareValid,
+            disabled:
+              selectedIds.size === 0 ||
+              !isShareValid ||
+              !hasMinimumSelectedParticipants,
             loading: isCreating,
           }
         : undefined;
@@ -3493,11 +3516,17 @@ function GroupExpensesPage() {
                             );
                           })}
                         </div>
-                        {shouldShowShareError && (
+                        {!hasMinimumSelectedParticipants && (
                           <p className="pt-2 text-center text-sm text-destructive">
-                            A soma dos percentuais precisa ser 100%.
+                            Selecione pelo menos 2 participantes para dividir.
                           </p>
                         )}
+                        {hasMinimumSelectedParticipants &&
+                          shouldShowShareError && (
+                            <p className="pt-2 text-center text-sm text-destructive">
+                              A soma dos percentuais precisa ser 100%.
+                            </p>
+                          )}
                       </>
                     )}
                   </div>
