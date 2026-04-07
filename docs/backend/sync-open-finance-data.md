@@ -179,7 +179,7 @@ At the end, it marks the SyncJob as `SUCCESS`.
   1. refresh when local account does not exist;
   2. refresh when `detailsSyncedAt` is null or stale by 7 or more UTC days;
   3. otherwise skip `/accounts/{id}` and keep persisted details in the workset.
-- Stage `accounts-details` resolves `UserAccountAccess` in two phases for the acting user workset:
+- Stage `accounts-details` resolves `UserAccountAccess` in three steps for the acting user workset:
   1. prefetch existing links once (`userId + accountIds`) with consent status metadata;
   2. resolve per-account winners in memory with the same precedence rule (authorized beats non-authorized; otherwise newest `statusUpdateDateTime`; tie keeps existing);
   3. persist only diffs in batch (`createMany` for new links, grouped `update` for consent changes).
