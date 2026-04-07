@@ -288,6 +288,60 @@ describeIfDb("POST /api/transaction-splits", () => {
     });
   });
 
+  it("returns 400 when default weights are invalid", async () => {
+    await prisma.splitGroupMember.update({
+      where: {
+        groupId_userId: {
+          groupId: seedContext.groupId,
+          userId: seedContext.participantUserId,
+        },
+      },
+      data: {
+        defaultWeight: 0,
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: seedContext.transactionId,
+            groupId: seedContext.groupId,
+            useDefaultWeights: true,
+            participants: [
+              { userId: seedContext.userId },
+              { userId: seedContext.participantUserId },
+            ],
+          }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(payload.success).toBe(false);
+      expect(payload.code).toBe("INVALID_PARTICIPANTS");
+      expect(payload.error).toBe("Pesos padrão inválidos para divisão");
+    } finally {
+      await prisma.splitGroupMember.update({
+        where: {
+          groupId_userId: {
+            groupId: seedContext.groupId,
+            userId: seedContext.participantUserId,
+          },
+        },
+        data: {
+          defaultWeight: 1,
+        },
+      });
+    }
+  });
+
   it("normalizes zero-share participants and persists only positive shares", async () => {
     const thirdClerkId = `clerk_test_zero_share_${Date.now()}`;
     const thirdUser = await prisma.user.create({

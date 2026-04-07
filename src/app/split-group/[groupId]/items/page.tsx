@@ -1179,14 +1179,16 @@ function GroupExpensesPage() {
       return sum + (shareBpsByUserId[userId] ?? 0);
     }, 0);
   }, [activeUserIds, shareBpsByUserId]);
-  const positiveParticipantCount = useMemo(() => {
-    return activeMembers.reduce((count, member) => {
-      if (!activeUserIds.has(member.userId)) {
-        return count;
-      }
-      return (shareBpsByUserId[member.userId] ?? 0) > 0 ? count + 1 : count;
-    }, 0);
+  const participantsForSplit = useMemo(() => {
+    return activeMembers
+      .filter(member => activeUserIds.has(member.userId))
+      .map(member => ({
+        userId: member.userId,
+        shareBps: shareBpsByUserId[member.userId] ?? 0,
+      }))
+      .filter(participant => participant.shareBps > 0);
   }, [activeMembers, activeUserIds, shareBpsByUserId]);
+  const positiveParticipantCount = participantsForSplit.length;
   const hasMinimumSelectedParticipants = positiveParticipantCount >= 2;
   const isShareValid = totalShareBps === TOTAL_BASIS_POINTS;
   // Two-member groups auto-balance on blur, so keep the error message quieter.
@@ -1344,9 +1346,6 @@ function GroupExpensesPage() {
     if (selected.length === 0) {
       return;
     }
-    if (!isShareValid) {
-      return;
-    }
     if (!hasMinimumSelectedParticipants) {
       toast({
         title: "Participantes insuficientes",
@@ -1355,14 +1354,11 @@ function GroupExpensesPage() {
       });
       return;
     }
+    if (!isShareValid) {
+      return;
+    }
 
-    const participants = activeMembers
-      .filter(member => activeUserIds.has(member.userId))
-      .map(member => ({
-        userId: member.userId,
-        shareBps: shareBpsByUserId[member.userId] ?? 0,
-      }))
-      .filter(participant => participant.shareBps > 0);
+    const participants = participantsForSplit;
     const changedMemberCount = activeMembers.reduce((sum, member) => {
       const currentShare = shareBpsByUserId[member.userId] ?? 0;
       const defaultShare = defaultShareBpsByUserId[member.userId] ?? 0;

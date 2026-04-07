@@ -3083,6 +3083,26 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(firstCall.participants).toHaveLength(2);
   });
 
+  it("keeps confirm disabled and shows inline warning with fewer than 2 selected participants", () => {
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    fireEvent.click(screen.getByText("Compra no mercado"));
+    fireEvent.click(screen.getByText("Adicionar"));
+
+    fireEvent.click(screen.getByLabelText("Ativar Member"));
+
+    expect(
+      screen.getByText("Selecione pelo menos 2 participantes para dividir.")
+    ).toBeInTheDocument();
+
+    const confirmButton = screen.getByRole("button", { name: "Confirmar" });
+    expect(confirmButton).toBeDisabled();
+
+    fireEvent.click(confirmButton);
+    expect(createSplitMock).not.toHaveBeenCalled();
+  });
+
   it("renders checkpoint divider and hides historical items by default", () => {
     mockSplits = [
       {
