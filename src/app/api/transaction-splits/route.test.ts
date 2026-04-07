@@ -15,8 +15,7 @@ jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
 }));
 
-const DB_TEST_TIMEOUT_MS =
-  process.env.RUN_DB_TESTS === "true" ? 120000 : 20000;
+const DB_TEST_TIMEOUT_MS = process.env.RUN_DB_TESTS === "true" ? 120000 : 20000;
 
 jest.setTimeout(DB_TEST_TIMEOUT_MS);
 
