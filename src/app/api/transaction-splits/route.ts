@@ -45,6 +45,10 @@ function hashGroupId(groupId: string) {
   return createHash("sha256").update(groupId).digest("hex").slice(0, 16);
 }
 
+function hashUserId(userId: string) {
+  return createHash("sha256").update(userId).digest("hex").slice(0, 16);
+}
+
 export async function GET(request: NextRequest) {
   const authResult = await requireUser();
   if ("error" in authResult) {
@@ -728,17 +732,50 @@ export async function POST(request: Request) {
     );
   }
 
-  const participantIds = participants.map(participant => participant.userId);
+  const normalizedParticipants = useDefaultWeights
+    ? participants
+    : participants.filter(participant => (participant.shareBps ?? 0) > 0);
+
+  if (
+    !useDefaultWeights &&
+    normalizedParticipants.length !== participants.length
+  ) {
+    console.warn(
+      "[transaction-splits][post] Dropping zero-share participants from payload",
+      {
+        groupIdHash: hashGroupId(groupId),
+        userIdHash: hashUserId(user.id),
+        droppedCount: participants.length - normalizedParticipants.length,
+      }
+    );
+  }
+
+  if (normalizedParticipants.length < 2) {
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          "Selecione pelo menos 2 participantes com percentual maior que 0",
+        code: EXPENSE_SPLIT_ERROR_CODES.invalidParticipants,
+      },
+      { status: 400 }
+    );
+  }
+
+  const participantIds = normalizedParticipants.map(
+    participant => participant.userId
+  );
+  const uniqueParticipantIds = Array.from(new Set(participantIds));
   const groupMembers = await prisma.splitGroupMember.findMany({
     where: {
       groupId,
-      userId: { in: participantIds },
+      userId: { in: uniqueParticipantIds },
       status: "ACTIVE",
     },
     select: { userId: true, defaultWeight: true },
   });
 
-  if (groupMembers.length !== participants.length) {
+  if (groupMembers.length !== uniqueParticipantIds.length) {
     return NextResponse.json(
       {
         success: false,
@@ -751,15 +788,28 @@ export async function POST(request: Request) {
 
   let shareBps: number[];
   if (useDefaultWeights) {
-    const weights = participants.map(participant => {
+    const weights = normalizedParticipants.map(participant => {
       const member = groupMembers.find(
         item => item.userId === participant.userId
       );
       return member?.defaultWeight ?? 1;
     });
-    shareBps = calculateShareBpsFromWeights(weights);
+    try {
+      shareBps = calculateShareBpsFromWeights(weights);
+    } catch {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Pesos padrão inválidos para divisão",
+          code: EXPENSE_SPLIT_ERROR_CODES.invalidParticipants,
+        },
+        { status: 400 }
+      );
+    }
   } else {
-    shareBps = participants.map(participant => participant.shareBps ?? 0);
+    shareBps = normalizedParticipants.map(
+      participant => participant.shareBps ?? 0
+    );
     const total = shareBps.reduce((sum, value) => sum + value, 0);
     if (total !== TOTAL_BASIS_POINTS) {
       return NextResponse.json(
@@ -773,9 +823,31 @@ export async function POST(request: Request) {
     }
   }
 
+  const persistedParticipants = normalizedParticipants
+    .map((participant, index) => ({
+      ...participant,
+      shareBps: shareBps[index] ?? 0,
+    }))
+    .filter(participant => participant.shareBps > 0);
+
+  if (persistedParticipants.length < 2) {
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          "Selecione pelo menos 2 participantes com percentual maior que 0",
+        code: EXPENSE_SPLIT_ERROR_CODES.invalidParticipants,
+      },
+      { status: 400 }
+    );
+  }
+
   const amountToUse = transaction.brazilianAmount ?? transaction.amount;
   const totalCents = toCents(amountToUse);
-  const shareAmounts = calculateShareAmounts(totalCents, shareBps);
+  const persistedShareBps = persistedParticipants.map(
+    participant => participant.shareBps
+  );
+  const shareAmounts = calculateShareAmounts(totalCents, persistedShareBps);
 
   let createdSplit;
   try {
@@ -809,9 +881,9 @@ export async function POST(request: Request) {
           groupId,
           createdByUserId: user.id,
           participants: {
-            create: participants.map((participant, index) => ({
+            create: persistedParticipants.map((participant, index) => ({
               userId: participant.userId,
-              shareBps: shareBps[index],
+              shareBps: participant.shareBps,
               shareAmountCents: shareAmounts[index],
             })),
           },

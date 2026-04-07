@@ -36,6 +36,7 @@ This document describes the expense splitting flow that lets users split a unifi
 - A split belongs to exactly one unified transaction (1:1 via `unifiedTransactionId`).
 - A split has at least two participants.
 - The sum of `shareBps` is always 10000.
+- Persisted participants always have `shareBps > 0` (zero-share payload entries are normalized out before persistence).
 - Participants must be ACTIVE members of the group.
 - Splits are soft-deleted via `voidedAt`.
 - Groups are soft-deleted via `deletedAt`.
@@ -124,6 +125,7 @@ Additional group-aware rules:
     - `{ "unifiedTransactionId": "...", "groupId": "...", "participants": [{ "userId": "...", "shareBps": 5000 }, ...] }`
   - Body (default weights):
     - `{ "unifiedTransactionId": "...", "groupId": "...", "useDefaultWeights": true, "participants": [{ "userId": "..." }, ...] }`
+  - Explicit-share payloads are normalized server-side to include only `shareBps > 0` participants; after normalization, at least 2 participants are required.
 
   - Automatic checkpoint behavior:
     - If the selected transaction is historical (at or before latest checkpoint), backend first deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp.
@@ -305,3 +307,73 @@ Additional group-aware rules:
 - Percentage shares are stored as basis points to avoid floating-point drift.
 - Amount snapshots (`shareAmountCents`) are calculated at split creation time.
 - For better read performance on summary/list flows, `TransactionSplit` includes a composite index on (`groupId`, `voidedAt`) in addition to single-column indexes.
+
+## Operational: zero-share residual repair (Issue #614)
+
+When investigating historical data for Issue #614, audit for participants that should not receive any amount:
+
+```sql
+SELECT
+  ts.id AS split_id,
+  ts."groupId" AS group_id,
+  tsp.id AS participant_id,
+  tsp."userId" AS user_id,
+  tsp."shareBps" AS share_bps,
+  tsp."shareAmountCents" AS share_amount_cents
+FROM "TransactionSplitParticipant" tsp
+JOIN "TransactionSplit" ts ON ts.id = tsp."transactionSplitId"
+WHERE ts."voidedAt" IS NULL
+  AND tsp."shareBps" = 0
+  AND tsp."shareAmountCents" > 0
+ORDER BY ts."createdAt" DESC, tsp."createdAt" DESC;
+```
+
+For a one-off correction on a specific split (`<SPLIT_ID>`), move the residual cents to the last positive-share participant and remove zero-share rows:
+
+```sql
+BEGIN;
+
+WITH residual AS (
+  SELECT
+    "transactionSplitId" AS split_id,
+    COALESCE(SUM("shareAmountCents"), 0)::int AS residual_cents
+  FROM "TransactionSplitParticipant"
+  WHERE "transactionSplitId" = '<SPLIT_ID>'
+    AND "shareBps" = 0
+  GROUP BY "transactionSplitId"
+),
+target AS (
+  SELECT tsp.id
+  FROM "TransactionSplitParticipant" tsp
+  WHERE tsp."transactionSplitId" = '<SPLIT_ID>'
+    AND tsp."shareBps" > 0
+  ORDER BY tsp."createdAt" DESC, tsp.id DESC
+  LIMIT 1
+)
+UPDATE "TransactionSplitParticipant" tsp
+SET "shareAmountCents" = tsp."shareAmountCents" + residual.residual_cents
+FROM residual, target
+WHERE tsp.id = target.id;
+
+DELETE FROM "TransactionSplitParticipant"
+WHERE "transactionSplitId" = '<SPLIT_ID>'
+  AND "shareBps" = 0;
+
+COMMIT;
+```
+
+Post-fix verification for the same split:
+
+```sql
+SELECT
+  ts.id AS split_id,
+  COUNT(*) FILTER (WHERE tsp."shareBps" = 0) AS zero_share_rows,
+  COUNT(*) FILTER (WHERE tsp."shareBps" = 0 AND tsp."shareAmountCents" > 0) AS invalid_zero_share_rows,
+  COALESCE(SUM(tsp."shareAmountCents"), 0)::int AS split_total_cents,
+  ROUND(ABS(COALESCE(ut."brazilianAmount", ut."amount")) * 100)::int AS tx_total_cents
+FROM "TransactionSplit" ts
+JOIN "TransactionSplitParticipant" tsp ON tsp."transactionSplitId" = ts.id
+JOIN "UnifiedTransactions" ut ON ut.id = ts."unifiedTransactionId"
+WHERE ts.id = '<SPLIT_ID>'
+GROUP BY ts.id, ut."brazilianAmount", ut."amount";
+```
