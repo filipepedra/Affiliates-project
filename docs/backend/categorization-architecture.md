@@ -184,12 +184,13 @@ Cron/Script → llm-caller.ts → langchainModel → Gemini API
 - Legacy sentinel `__UNCATEGORIZED__` is read-compatibility only and must not be written by new flows.
 - User-facing APIs/UI must always expose display-safe canonical labels.
 - Storage normalization rules:
-  - `null`, `undefined`, `""`, `__UNCATEGORIZED__`, `"Sem categoria"` and `"Serviços"` => `"Outros"` when the flow is categorizable.
-  - `category = null` is reserved for ineligible transactions (for example `isInvestment`, `sameHolder`, `isBillPayment`).
+  - `normalizeCategoryForStorage` always maps `null`, `undefined`, `""`, `__UNCATEGORIZED__`, `"Sem categoria"` and `"Serviços"` to `"Outros"`.
+  - Flow eligibility is enforced by callers (for example Inngest chunk queries), not by `normalizeCategoryForStorage`.
+  - `category = null` may still exist in DB as a transient pending/retry state before categorization succeeds.
 - Display normalization rules:
   - `__UNCATEGORIZED__`, `"Sem categoria"`, `"Serviços"` and `null` => `"Outros"`.
 - Query compatibility:
-  - Filtering by `"Outros"` is strict canonical-only: `category IN ("Outros")`.
+  - Filtering by `"Outros"` must include canonical `"Outros"` and `null` rows while async categorization is pending.
 
 ### Shared Taxonomy Additions
 

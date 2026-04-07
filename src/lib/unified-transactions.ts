@@ -367,9 +367,20 @@ export async function fetchUnifiedTransactions({
   const categoryFilterLabels = category
     ? getCategoryFilterLabels(category)
     : null;
+  const shouldIncludePendingUncategorized =
+    category !== null &&
+    category !== undefined &&
+    normalizeCategoryForDisplay(category) === "Outros";
 
   const categoryFilterWhere = categoryFilterLabels
-    ? { category: { in: categoryFilterLabels } }
+    ? shouldIncludePendingUncategorized
+      ? {
+          OR: [
+            { category: { in: categoryFilterLabels } },
+            { category: null },
+          ],
+        }
+      : { category: { in: categoryFilterLabels } }
     : null;
 
   const appendAndFilter = (

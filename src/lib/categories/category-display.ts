@@ -3,7 +3,7 @@ import {
   UNCATEGORIZED_INTERNAL,
 } from "@/lib/constants/category-labels";
 
-const LEGACY_UNCATEGORIZED_STORAGE_LABELS = new Set<string>([
+const UNCATEGORIZED_INPUT_VARIANTS = new Set<string>([
   UNCATEGORIZED_INTERNAL,
   UNCATEGORIZED_DISPLAY_LABEL,
   "Sem categoria",
@@ -52,16 +52,11 @@ export function normalizeCategoryForStorage(
     return UNCATEGORIZED_DISPLAY_LABEL;
   }
 
-  if (LEGACY_UNCATEGORIZED_STORAGE_LABELS.has(normalizedCategory)) {
+  if (UNCATEGORIZED_INPUT_VARIANTS.has(normalizedCategory)) {
     return UNCATEGORIZED_DISPLAY_LABEL;
   }
 
-  const canonicalCategory =
-    CATEGORY_DISPLAY_ALIASES[normalizedCategory] ?? normalizedCategory;
-
-  return canonicalCategory === UNCATEGORIZED_DISPLAY_LABEL
-    ? UNCATEGORIZED_DISPLAY_LABEL
-    : canonicalCategory;
+  return CATEGORY_DISPLAY_ALIASES[normalizedCategory] ?? normalizedCategory;
 }
 
 export function normalizeCategoryForDisplay(

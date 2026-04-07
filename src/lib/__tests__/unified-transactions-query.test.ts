@@ -485,7 +485,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     }
   });
 
-  it("uses strict canonical category filter for Outros", async () => {
+  it("includes pending null rows when filtering by Outros", async () => {
     mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
 
     await fetchUnifiedTransactions({
@@ -502,13 +502,48 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
       (condition: unknown) =>
         typeof condition === "object" &&
         condition !== null &&
+        "OR" in condition
+    );
+
+    expect(categoryFilter).toBeDefined();
+    expect(categoryFilter).toEqual({
+      OR: [
+        {
+          category: {
+            in: ["Outros"],
+          },
+        },
+        {
+          category: null,
+        },
+      ],
+    });
+  });
+
+  it("keeps strict category filter for non-Outros categories", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      category: "Restaurantes e bares",
+      limit: 10,
+    });
+
+    const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
+    const where = call.where;
+    const andConditions = Array.isArray(where.AND) ? where.AND : [where.AND];
+    const categoryFilter = andConditions.find(
+      (condition: unknown) =>
+        typeof condition === "object" &&
+        condition !== null &&
         "category" in condition
     );
 
     expect(categoryFilter).toBeDefined();
     expect(categoryFilter).toEqual({
       category: {
-        in: ["Outros"],
+        in: ["Restaurantes e bares", "Alimentação", "Café"],
       },
     });
   });

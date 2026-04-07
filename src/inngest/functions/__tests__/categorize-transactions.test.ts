@@ -140,6 +140,53 @@ describe("categorize transactions helpers", () => {
     expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledTimes(2);
   });
 
+  test("categorizeChunkBody persists canonical Outros for uncategorized LLM output", async () => {
+    const mockPrisma = {
+      unifiedTransactions: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: "db-1", transactionId: "tx-1" }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
+      typeof categorizeTransactionsBatchType
+    >;
+    categorizeTransactionsBatch.mockResolvedValue({
+      categoryMap: new Map([["tx-1", "__UNCATEGORIZED__"]]),
+      stats: {
+        total: 1,
+        processed: 1,
+        skipped: 0,
+        cacheHits: 0,
+        llmCalls: 1,
+        duration: 123,
+      },
+      meta: {
+        processedTransactionIds: ["tx-1"],
+        timeBudgetExceeded: false,
+      },
+    });
+
+    await categorizeChunkBody(
+      { userId: "user-1", transactionIds: ["tx-1"] },
+      {
+        prisma: mockPrisma as unknown as typeof prisma,
+        categorizeTransactionsBatch,
+        timeBudgetMs: 12345,
+      }
+    );
+
+    expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledWith({
+      where: {
+        userId: "user-1",
+        transactionId: { in: ["tx-1"] },
+      },
+      data: { category: "Outros" },
+    });
+  });
+
   test("categorizeChunkBody returns retryable failures as remainingIds", async () => {
     const mockPrisma = {
       unifiedTransactions: {
