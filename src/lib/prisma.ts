@@ -18,14 +18,10 @@ const prismaClientSingleton = () => {
   const timeout = parsePositiveInt(process.env.PRISMA_TRANSACTION_TIMEOUT_MS);
 
   return new PrismaClient({
-    ...(maxWait || timeout
-      ? {
-          transactionOptions: {
-            ...(maxWait ? { maxWait } : {}),
-            ...(timeout ? { timeout } : {}),
-          },
-        }
-      : {}),
+    transactionOptions: {
+      ...(maxWait !== undefined ? { maxWait } : {}),
+      ...(timeout !== undefined ? { timeout } : {}),
+    },
   });
 };
 
