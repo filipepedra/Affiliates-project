@@ -180,14 +180,17 @@ Cron/Script → llm-caller.ts → langchainModel → Gemini API
 
 ### Internal vs Display Uncategorized
 
-- Internal persistence uses sentinel `__UNCATEGORIZED__`.
-- User-facing APIs/UI must always expose `"Outros"` (never the sentinel).
+- Canonical persistence for categorizable uncategorized transactions is `"Outros"`.
+- Legacy sentinel `__UNCATEGORIZED__` is read-compatibility only and must not be written by new flows.
+- User-facing APIs/UI must always expose display-safe canonical labels.
 - Storage normalization rules:
-  - `null`, `undefined`, `""`, `"Sem categoria"` and `"Serviços"` => `__UNCATEGORIZED__`.
+  - `normalizeCategoryForStorage` always maps `null`, `undefined`, `""`, `__UNCATEGORIZED__`, `"Sem categoria"` and `"Serviços"` to `"Outros"`.
+  - Flow eligibility is enforced by callers (for example Inngest chunk queries), not by `normalizeCategoryForStorage`.
+  - `category = null` may still exist in DB as a transient pending/retry state before categorization succeeds.
 - Display normalization rules:
-  - `__UNCATEGORIZED__`, `"Sem categoria"` and `"Serviços"` => `"Outros"`.
+  - `__UNCATEGORIZED__`, `"Sem categoria"`, `"Serviços"` and `null` => `"Outros"`.
 - Query compatibility:
-  - Filtering by `"Outros"` expands to `["Outros", "__UNCATEGORIZED__", "Sem categoria", "Serviços"]` plus `category IS NULL`.
+  - Filtering by `"Outros"` must include canonical `"Outros"` and `null` rows while async categorization is pending.
 
 ### Shared Taxonomy Additions
 

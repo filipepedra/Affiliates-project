@@ -3,6 +3,13 @@ import {
   UNCATEGORIZED_INTERNAL,
 } from "@/lib/constants/category-labels";
 
+const UNCATEGORIZED_INPUT_VARIANTS = new Set<string>([
+  UNCATEGORIZED_INTERNAL,
+  UNCATEGORIZED_DISPLAY_LABEL,
+  "Sem categoria",
+  "Serviços",
+]);
+
 const CATEGORY_DISPLAY_ALIASES: Record<string, string> = {
   [UNCATEGORIZED_INTERNAL]: UNCATEGORIZED_DISPLAY_LABEL,
   "Sem categoria": UNCATEGORIZED_DISPLAY_LABEL,
@@ -37,29 +44,19 @@ export function normalizeCategoryForStorage(
   category: string | null | undefined
 ): string {
   if (category === null || category === undefined) {
-    return UNCATEGORIZED_INTERNAL;
+    return UNCATEGORIZED_DISPLAY_LABEL;
   }
 
   const normalizedCategory = category.trim();
   if (normalizedCategory.length === 0) {
-    return UNCATEGORIZED_INTERNAL;
+    return UNCATEGORIZED_DISPLAY_LABEL;
   }
 
-  if (
-    normalizedCategory === UNCATEGORIZED_INTERNAL ||
-    normalizedCategory === UNCATEGORIZED_DISPLAY_LABEL ||
-    normalizedCategory === "Sem categoria" ||
-    normalizedCategory === "Serviços"
-  ) {
-    return UNCATEGORIZED_INTERNAL;
+  if (UNCATEGORIZED_INPUT_VARIANTS.has(normalizedCategory)) {
+    return UNCATEGORIZED_DISPLAY_LABEL;
   }
 
-  const canonicalCategory =
-    CATEGORY_DISPLAY_ALIASES[normalizedCategory] ?? normalizedCategory;
-
-  return canonicalCategory === UNCATEGORIZED_DISPLAY_LABEL
-    ? UNCATEGORIZED_INTERNAL
-    : canonicalCategory;
+  return CATEGORY_DISPLAY_ALIASES[normalizedCategory] ?? normalizedCategory;
 }
 
 export function normalizeCategoryForDisplay(
@@ -91,12 +88,10 @@ export function normalizeCategoryForDisplay(
 
 export function getCategoryFilterLabels(category: string): string[] {
   const canonicalCategory = normalizeCategoryForDisplay(category);
-  const aliases = CANONICAL_CATEGORY_TO_ALIASES[canonicalCategory] ?? [];
   if (canonicalCategory === UNCATEGORIZED_DISPLAY_LABEL) {
-    return Array.from(
-      new Set([canonicalCategory, UNCATEGORIZED_INTERNAL, ...aliases])
-    );
+    return [UNCATEGORIZED_DISPLAY_LABEL];
   }
 
+  const aliases = CANONICAL_CATEGORY_TO_ALIASES[canonicalCategory] ?? [];
   return Array.from(new Set([canonicalCategory, ...aliases]));
 }

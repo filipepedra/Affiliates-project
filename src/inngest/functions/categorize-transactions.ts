@@ -20,6 +20,7 @@ import {
   sanitizeMessageForLogs,
   type RetryableLLMFailureReason,
 } from "@/lib/transactions/categorization/categorization-utils";
+import { normalizeCategoryForStorage } from "@/lib/categories/category-display";
 import { parsePositiveIntEnv } from "@/lib/env-utils";
 import { LLMCategorizationError } from "@/lib/errors/llm-categorization-error";
 import { runConsentReplayAfterSyncFinalization } from "@/open-finance/consent-replay";
@@ -854,10 +855,11 @@ export async function categorizeChunkBody(
     uncategorized.forEach(tx => {
       const category = categorizationResult.categoryMap.get(tx.transactionId);
       if (category) {
-        if (!updatesByCategory.has(category)) {
-          updatesByCategory.set(category, []);
+        const normalizedCategory = normalizeCategoryForStorage(category);
+        if (!updatesByCategory.has(normalizedCategory)) {
+          updatesByCategory.set(normalizedCategory, []);
         }
-        updatesByCategory.get(category)!.push(tx.transactionId);
+        updatesByCategory.get(normalizedCategory)!.push(tx.transactionId);
       } else {
         // Registrar transações que não foram categorizadas
         const wasProcessed = processedTransactionIds.has(tx.transactionId);

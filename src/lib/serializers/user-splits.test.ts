@@ -86,4 +86,44 @@ describe("transformDbSplits", () => {
 
     expect(result).toEqual([]);
   });
+
+  it("normalizes legacy uncategorized values for API output", () => {
+    const result = transformDbSplits(
+      [
+        makeSplit("DEBITO", {
+          unifiedTransaction: {
+            ...makeSplit("DEBITO").unifiedTransaction,
+            category: "__UNCATEGORIZED__",
+          },
+        }),
+      ],
+      {
+        userId: "user-1",
+        logPrefix: "[test]",
+      }
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].category).toBe("Outros");
+  });
+
+  it("normalizes null category to Outros for display-safe output", () => {
+    const result = transformDbSplits(
+      [
+        makeSplit("DEBITO", {
+          unifiedTransaction: {
+            ...makeSplit("DEBITO").unifiedTransaction,
+            category: null,
+          },
+        }),
+      ],
+      {
+        userId: "user-1",
+        logPrefix: "[test]",
+      }
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].category).toBe("Outros");
+  });
 });

@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 
 export type DbUserSplit = Prisma.TransactionSplitGetPayload<{
   include: {
@@ -74,7 +75,9 @@ export function transformDbSplits(
         transactionName: split.unifiedTransaction.transactionName,
         transactionDateTime: split.unifiedTransaction.transactionDateTime,
         transactionDate: split.unifiedTransaction.transactionDate,
-        category: split.unifiedTransaction.category,
+        category: normalizeCategoryForDisplay(
+          split.unifiedTransaction.category
+        ),
         creditDebitType: split.unifiedTransaction.creditDebitType,
         totalAmountCents,
         userShareAmountCents: userParticipant?.shareAmountCents ?? 0,

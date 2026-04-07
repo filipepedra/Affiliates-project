@@ -6,6 +6,7 @@ import {
   buildCategoryKey,
   getPartieCnpjCpfKeyValue,
 } from "../src/lib/transactions/categorization/cache-key";
+import { normalizeCategoryForStorage } from "../src/lib/categories/category-display";
 
 config();
 
@@ -23,12 +24,14 @@ type NewEntry = {
 function logSummary(
   processed: number,
   inserted: number,
+  normalizedCategories: number,
   skippedMissingCategory: number,
   durationMs: number
 ) {
   console.log("\n✅ Rebuild completed");
   console.log(`   Processed:   ${processed}`);
   console.log(`   Inserted:    ${inserted}`);
+  console.log(`   Normalized categories: ${normalizedCategories}`);
   console.log(`   No category (skipped): ${skippedMissingCategory}`);
   console.log(`   Time:        ${(durationMs / 1000).toFixed(1)}s`);
 }
@@ -37,10 +40,11 @@ async function rebuildTransactionCategory() {
   const start = Date.now();
   let processed = 0;
   let inserted = 0;
+  let normalizedCategories = 0;
   let skippedMissingCategory = 0;
   let cursor: { id: string } | null = null;
 
-  while (true) {
+  for (;;) {
     const transactions: Array<{
       id: string;
       transactionName: string;
@@ -85,12 +89,16 @@ async function rebuildTransactionCategory() {
 
       if (seenKeys.has(cacheKey)) continue;
       seenKeys.add(cacheKey);
+      const normalizedCategory = normalizeCategoryForStorage(tx.category);
+      if (normalizedCategory !== tx.category) {
+        normalizedCategories++;
+      }
 
       newEntries.push({
         transactionName: tx.transactionName,
         sourceType: tx.sourceType,
         creditDebitType: tx.creditDebitType,
-        category: tx.category,
+        category: normalizedCategory,
         partieCnpjCpf: partieCnpjCpfKey,
       });
     }
@@ -106,7 +114,13 @@ async function rebuildTransactionCategory() {
     cursor = { id: transactions[transactions.length - 1].id };
   }
 
-  logSummary(processed, inserted, skippedMissingCategory, Date.now() - start);
+  logSummary(
+    processed,
+    inserted,
+    normalizedCategories,
+    skippedMissingCategory,
+    Date.now() - start
+  );
 }
 
 rebuildTransactionCategory()
