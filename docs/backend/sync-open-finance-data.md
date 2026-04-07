@@ -179,7 +179,11 @@ At the end, it marks the SyncJob as `SUCCESS`.
   1. refresh when local account does not exist;
   2. refresh when `detailsSyncedAt` is null or stale by 7 or more UTC days;
   3. otherwise skip `/accounts/{id}` and keep persisted details in the workset.
-- Even when details are skipped as fresh, stage `accounts-details` still upserts `UserAccountAccess` for the acting user/account pair and applies primary-consent replacement when a newer authorized consent is observed.
+- Stage `accounts-details` resolves `UserAccountAccess` in three steps for the acting user workset:
+  1. prefetch existing links once (`userId + accountIds`) with consent status metadata;
+  2. resolve per-account winners in memory with the same precedence rule (authorized beats non-authorized; otherwise newest `statusUpdateDateTime`; tie keeps existing);
+  3. persist only diffs in batch (`createMany` for new links, grouped `update` for consent changes).
+- Even when details are skipped as fresh, the account still participates in this in-memory access resolution and can update its primary consent link.
 - Hydrate each account via `/accounts/{id}` only when refresh is required; balances still sync via `/accounts/{id}/balances`.
 - Accounts are upserted globally from per-ID responses (`where: { accountId }`), while per-user access is tracked separately.
 

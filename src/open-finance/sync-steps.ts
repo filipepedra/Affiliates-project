@@ -42,7 +42,10 @@ import {
   buildCreditCardDetailsSyncData,
   syncPaymentMethodsForCard,
 } from "@/open-finance/resource-sync-helpers";
-import { upsertUserAccountAccessByRecency } from "@/lib/user-account-access";
+import {
+  shouldReplaceUserAccountAccessConsent,
+  type UserAccountAccessConsentCandidate,
+} from "@/lib/user-account-access";
 import axios from "axios";
 
 export type SyncedAccount = {
@@ -91,6 +94,8 @@ const MAX_TRANSACTION_PAGES = 100;
 const DETAIL_FETCH_BATCH_SIZE = 5;
 const DETAILS_FRESHNESS_DAYS = 7;
 const BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS = 40;
+const ACCESS_UPDATE_CHUNK_SIZE = 20;
+const ACCESS_BATCH_TRANSACTION_TIMEOUT_MS = 10_000;
 
 type BillIdReconciliationLogSource = "new_bills" | "card_transactions";
 
@@ -209,6 +214,15 @@ type SyncCreditCardDetailsResult = {
   skippedFresh: number;
   creditCards: SyncedCreditCard[];
   rejectedConsentIds: string[];
+};
+
+type ExistingUserAccountAccessRow = {
+  accountId: string;
+  consentId: string;
+  consent: {
+    status: ConsentStatus | null;
+    statusUpdateDateTime: Date | null;
+  } | null;
 };
 
 const VALID_RESOURCE_TYPES = new Set<string>(Object.values(ResourceType));
@@ -856,7 +870,7 @@ export async function syncAccountDetailsForUser(
   let totalSynced = 0;
   let totalFailed = 0;
   let totalSkippedFresh = 0;
-  const allAccounts: SyncedAccount[] = [];
+  const allAccountsById = new Map<string, SyncedAccount>();
   const now = new Date();
   const nowUtcDay = startOfUtcDay(now);
   const rejectedConsentIds = new Set<string>();
@@ -888,6 +902,7 @@ export async function syncAccountDetailsForUser(
       return aUpdatedAt - bUpdatedAt;
     });
 
+  const accountResourcesByConsent = new Map<string, ResourceInventoryEntry[]>();
   for (const consent of accountConsents) {
     const consentResources =
       resourceInventoryByConsent?.get(consent.consentId) ??
@@ -900,10 +915,79 @@ export async function syncAccountDetailsForUser(
           status: true,
         },
       }));
-    const accountResources = getAvailableResourcesByType(
-      consentResources,
-      ResourceType.ACCOUNT
+
+    accountResourcesByConsent.set(
+      consent.consentId,
+      getAvailableResourcesByType(consentResources, ResourceType.ACCOUNT)
     );
+  }
+
+  const accountIdsForAccessPrefetch = Array.from(
+    new Set(
+      Array.from(accountResourcesByConsent.values()).flatMap(resources =>
+        resources.map(resource => resource.resourceId)
+      )
+    )
+  );
+
+  const existingAccessByAccountId = new Map<
+    string,
+    ExistingUserAccountAccessRow
+  >();
+  if (accountIdsForAccessPrefetch.length > 0) {
+    try {
+      const existingAccessRows = await prisma.userAccountAccess.findMany({
+        where: {
+          userId,
+          accountId: {
+            in: accountIdsForAccessPrefetch,
+          },
+        },
+        select: {
+          accountId: true,
+          consentId: true,
+          consent: {
+            select: {
+              status: true,
+              statusUpdateDateTime: true,
+            },
+          },
+        },
+      });
+
+      for (const row of existingAccessRows) {
+        existingAccessByAccountId.set(row.accountId, row);
+      }
+    } catch (error) {
+      captureSyncStepError(error, "syncAccountDetailsForUser.accessPrefetch", {
+        userId,
+        accountCount: accountIdsForAccessPrefetch.length,
+      });
+      throw error;
+    }
+  }
+
+  const winningAccessByAccountId = new Map<
+    string,
+    UserAccountAccessConsentCandidate
+  >();
+  for (const [accountId, access] of existingAccessByAccountId.entries()) {
+    winningAccessByAccountId.set(accountId, {
+      consentId: access.consentId,
+      consentStatus: access.consent?.status ?? null,
+      consentStatusUpdatedAt: access.consent?.statusUpdateDateTime ?? null,
+    });
+  }
+
+  const candidateAccounts = new Set<string>();
+  const allowedConsentIds = new Set(
+    accountConsents.map(consent => consent.consentId)
+  );
+  let skippedDueToRejected = 0;
+
+  for (const consent of accountConsents) {
+    const accountResources =
+      accountResourcesByConsent.get(consent.consentId) ?? [];
 
     for (let i = 0; i < accountResources.length; i += DETAIL_FETCH_BATCH_SIZE) {
       if (rejectedConsentIds.has(consent.consentId)) {
@@ -981,15 +1065,6 @@ export async function syncAccountDetailsForUser(
                 skippedDueToRejected: true as const,
               };
             }
-            const access = await upsertUserAccountAccessByRecency({
-              userId,
-              accountId: resource.resourceId,
-              consentId: consent.consentId,
-              consentStatus: consent.status,
-              consentStatusUpdatedAt:
-                (consent.statusUpdatedAt as Date | null | undefined) ?? null,
-              stage: "syncAccountDetailsForUser",
-            });
 
             if (!accountRecord) {
               throw new Error(
@@ -998,10 +1073,30 @@ export async function syncAccountDetailsForUser(
             }
             existingAccountById.set(resource.resourceId, accountRecord);
 
+            const incomingAccess: UserAccountAccessConsentCandidate = {
+              consentId: consent.consentId,
+              consentStatus: consent.status,
+              consentStatusUpdatedAt:
+                (consent.statusUpdatedAt as Date | null | undefined) ?? null,
+            };
+            const existingWinner = winningAccessByAccountId.get(
+              resource.resourceId
+            );
+            const winner =
+              existingWinner &&
+              !shouldReplaceUserAccountAccessConsent({
+                existing: existingWinner,
+                incoming: incomingAccess,
+              })
+                ? existingWinner
+                : incomingAccess;
+            winningAccessByAccountId.set(resource.resourceId, winner);
+            candidateAccounts.add(resource.resourceId);
+
             return {
               ok: true as const,
               account: accountRecord,
-              access,
+              accessConsentId: winner.consentId,
               skippedFresh: !shouldRefreshDetails as boolean,
             };
           } catch (error) {
@@ -1028,6 +1123,7 @@ export async function syncAccountDetailsForUser(
       for (const result of results) {
         if (!result.ok) {
           if (result.skippedDueToRejected) {
+            skippedDueToRejected++;
             continue;
           }
           totalFailed++;
@@ -1041,19 +1137,14 @@ export async function syncAccountDetailsForUser(
         }
 
         const account = result.account;
-        const access = result.access;
         if (!account) {
           totalFailed++;
           continue;
         }
-        if (!access) {
-          totalFailed++;
-          continue;
-        }
 
-        allAccounts.push({
+        allAccountsById.set(account.accountId, {
           accountId: account.accountId,
-          consentId: access.consentId,
+          consentId: result.accessConsentId,
           lastTransactionUpdate: account.lastTransactionUpdate,
           lastTransactionSync: account.lastTransactionSync,
           userId,
@@ -1062,11 +1153,163 @@ export async function syncAccountDetailsForUser(
     }
   }
 
+  let created = 0;
+  let updated = 0;
+  let unchanged = 0;
+
+  if (candidateAccounts.size > 0) {
+    const createRows: Array<{
+      userId: string;
+      accountId: string;
+      consentId: string;
+    }> = [];
+    const updateRowsByAccountId = new Map<
+      string,
+      { accountId: string; consentId: string; previousConsentId: string }
+    >();
+
+    for (const accountId of candidateAccounts) {
+      const winner = winningAccessByAccountId.get(accountId);
+      if (!winner) {
+        continue;
+      }
+      if (!allowedConsentIds.has(winner.consentId)) {
+        const ownershipError = new Error(
+          "Winner consent not scoped to current user in access batch"
+        );
+        captureSyncStepError(
+          ownershipError,
+          "syncAccountDetailsForUser.invalidAccessWinner",
+          { userId, accountId, consentId: winner.consentId },
+          "warning"
+        );
+        console.warn(
+          "[syncAccountDetailsForUser] skipped invalid winner consent",
+          {
+            userId,
+            accountId,
+            consentId: winner.consentId,
+          }
+        );
+        continue;
+      }
+
+      const existing = existingAccessByAccountId.get(accountId);
+      if (!existing) {
+        createRows.push({
+          userId,
+          accountId,
+          consentId: winner.consentId,
+        });
+        continue;
+      }
+
+      if (existing.consentId !== winner.consentId) {
+        updateRowsByAccountId.set(accountId, {
+          accountId,
+          consentId: winner.consentId,
+          previousConsentId: existing.consentId,
+        });
+      }
+    }
+
+    try {
+      if (createRows.length > 0) {
+        const createManyResult = await prisma.userAccountAccess.createMany({
+          data: createRows,
+          skipDuplicates: true,
+        });
+        created = createManyResult.count;
+
+        const persistedCreateRows = await prisma.userAccountAccess.findMany({
+          where: {
+            userId,
+            accountId: { in: createRows.map(row => row.accountId) },
+          },
+          select: {
+            accountId: true,
+            consentId: true,
+            consent: {
+              select: {
+                status: true,
+                statusUpdateDateTime: true,
+              },
+            },
+          },
+        });
+
+        for (const persistedRow of persistedCreateRows) {
+          const winner = winningAccessByAccountId.get(persistedRow.accountId);
+          if (!winner || winner.consentId === persistedRow.consentId) {
+            continue;
+          }
+          if (!allowedConsentIds.has(winner.consentId)) {
+            continue;
+          }
+          updateRowsByAccountId.set(persistedRow.accountId, {
+            accountId: persistedRow.accountId,
+            consentId: winner.consentId,
+            previousConsentId: persistedRow.consentId,
+          });
+        }
+      }
+
+      const updateRows = Array.from(updateRowsByAccountId.values());
+      if (updateRows.length > 0) {
+        for (let i = 0; i < updateRows.length; i += ACCESS_UPDATE_CHUNK_SIZE) {
+          const updateChunk = updateRows.slice(i, i + ACCESS_UPDATE_CHUNK_SIZE);
+          const updateResults = await prisma.$transaction(
+            updateChunk.map(updateAccess =>
+              prisma.userAccountAccess.updateMany({
+                where: {
+                  userId,
+                  accountId: updateAccess.accountId,
+                  consentId: updateAccess.previousConsentId,
+                },
+                data: { consentId: updateAccess.consentId },
+              })
+            ),
+            { timeout: ACCESS_BATCH_TRANSACTION_TIMEOUT_MS }
+          );
+          updated += updateResults.reduce(
+            (sum, result) => sum + result.count,
+            0
+          );
+        }
+      }
+    } catch (error) {
+      captureSyncStepError(
+        error,
+        "syncAccountDetailsForUser.accessBatchPersist",
+        {
+          userId,
+          candidateAccounts: candidateAccounts.size,
+          createCount: createRows.length,
+          updateCount: updateRowsByAccountId.size,
+        }
+      );
+      throw error;
+    }
+
+    unchanged = candidateAccounts.size - created - updated;
+    console.info(
+      "[syncAccountDetailsForUser] user-account-access batch summary",
+      {
+        userId,
+        candidateAccounts: candidateAccounts.size,
+        created,
+        updated,
+        unchanged,
+        skippedDueToRejected,
+      }
+    );
+  }
+
   return {
     synced: totalSynced,
     failed: totalFailed,
     skippedFresh: totalSkippedFresh,
-    accounts: allAccounts,
+    accounts: Array.from(allAccountsById.values()),
     rejectedConsentIds: Array.from(rejectedConsentIds),
   };
 }
