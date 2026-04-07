@@ -500,9 +500,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     const andConditions = Array.isArray(where.AND) ? where.AND : [where.AND];
     const categoryFilter = andConditions.find(
       (condition: unknown) =>
-        typeof condition === "object" &&
-        condition !== null &&
-        "OR" in condition
+        typeof condition === "object" && condition !== null && "OR" in condition
     );
 
     expect(categoryFilter).toBeDefined();

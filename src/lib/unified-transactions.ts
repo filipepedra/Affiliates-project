@@ -375,10 +375,7 @@ export async function fetchUnifiedTransactions({
   const categoryFilterWhere = categoryFilterLabels
     ? shouldIncludePendingUncategorized
       ? {
-          OR: [
-            { category: { in: categoryFilterLabels } },
-            { category: null },
-          ],
+          OR: [{ category: { in: categoryFilterLabels } }, { category: null }],
         }
       : { category: { in: categoryFilterLabels } }
     : null;

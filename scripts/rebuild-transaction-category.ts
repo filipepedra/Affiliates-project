@@ -44,7 +44,7 @@ async function rebuildTransactionCategory() {
   let skippedMissingCategory = 0;
   let cursor: { id: string } | null = null;
 
-  while (true) {
+  for (;;) {
     const transactions: Array<{
       id: string;
       transactionName: string;
