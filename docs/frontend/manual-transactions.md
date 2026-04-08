@@ -22,7 +22,7 @@ flowchart TD
 
 ## Entry Points
 
-- The CTA label is `Adicionar transação manual`.
+- The CTA label is `Adicionar transação`.
 - The CTA is visible only in the unified finance views:
   - `Gastos`
   - `Receitas`
@@ -91,9 +91,11 @@ Fields intentionally excluded from this iteration:
 
 On a successful `POST /api/manual-transactions` response, the frontend:
 
-- closes the drawer
-- resets the form state
-- shows a short Portuguese success toast
+- keeps the drawer open and transitions to an inline success step
+- shows the `Transação adicionada` confirmation screen inside the drawer
+- does not show a success toast
+- keeps the form hidden until the user dismisses the drawer
+- resets the form state only when the drawer is closed
 - invalidates these React Query keys:
   - `["unified-transactions"]`
   - `["category-transactions"]`

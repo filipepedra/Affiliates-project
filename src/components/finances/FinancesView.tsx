@@ -640,10 +640,12 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           ) : null}
         </div>
 
-        <ManualTransactionDrawer
-          open={isManualTransactionDrawerOpen}
-          onOpenChange={setIsManualTransactionDrawerOpen}
-        />
+        {isManualTransactionDrawerOpen ? (
+          <ManualTransactionDrawer
+            open={isManualTransactionDrawerOpen}
+            onOpenChange={setIsManualTransactionDrawerOpen}
+          />
+        ) : null}
 
         {currentView === "financas" && selectedExpenseCategory && (
           <div className="flex items-center justify-between p-4 bg-white border rounded-lg">

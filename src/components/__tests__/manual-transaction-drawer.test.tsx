@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   getFieldFromErrorMessage,
   ManualTransactionDrawer,
+  normalizeAmountInput,
 } from "@/components/manual-transaction-drawer";
 import { useCreateManualTransaction } from "@/hooks/use-create-manual-transaction";
 
@@ -153,9 +154,9 @@ describe("ManualTransactionDrawer", () => {
     expect(expenseTab).toHaveAttribute("aria-selected", "true");
     expect(incomeTab).toHaveAttribute("aria-selected", "false");
 
-    const categoryTrigger = screen.getByText("Selecione a categoria").closest(
-      "button"
-    );
+    const categoryTrigger = screen
+      .getByText("Selecione a categoria")
+      .closest("button");
     expect(categoryTrigger).not.toBeDisabled();
   });
 
@@ -249,6 +250,32 @@ describe("ManualTransactionDrawer", () => {
     expect(screen.getByText("Adicionar transação manual")).toBeInTheDocument();
   });
 
+  it("maps server category validation errors to the category field and keeps drawer open", async () => {
+    createManualTransactionMock.mockRejectedValue(
+      new Error("Categoria inválida para despesa")
+    );
+
+    renderDrawer();
+
+    fireEvent.change(screen.getByLabelText("Valor"), {
+      target: { value: "10.50" },
+    });
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: "2025-04-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Descrição"), {
+      target: { value: "Almoço manual" },
+    });
+    fireEvent.click(screen.getByText("Compras"));
+    fireEvent.submit(document.getElementById("manual-transaction-form")!);
+
+    expect(
+      await screen.findByText("Categoria inválida para este tipo de transação")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("Adicionar transação manual")).toBeInTheDocument();
+  });
+
   it("submits successfully and shows success state inside drawer", async () => {
     createManualTransactionMock.mockResolvedValue({
       id: "manual-1",
@@ -265,7 +292,9 @@ describe("ManualTransactionDrawer", () => {
           <button type="button" onClick={() => setOpen(true)}>
             Reabrir
           </button>
-          <ManualTransactionDrawer open={open} onOpenChange={setOpen} />
+          {open ? (
+            <ManualTransactionDrawer open={open} onOpenChange={setOpen} />
+          ) : null}
         </div>
       );
     }
@@ -349,6 +378,37 @@ describe("ManualTransactionDrawer", () => {
     });
   });
 
+  it("submits an income transaction with an income category", async () => {
+    createManualTransactionMock.mockResolvedValue({
+      id: "manual-1",
+    });
+
+    renderDrawer();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Receita" }));
+    fireEvent.change(screen.getByLabelText("Valor"), {
+      target: { value: "1500.00" },
+    });
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: "2025-04-02" },
+    });
+    fireEvent.change(screen.getByLabelText("Descrição"), {
+      target: { value: "Renda extra" },
+    });
+    fireEvent.click(screen.getByText("Salário e renda"));
+    fireEvent.submit(document.getElementById("manual-transaction-form")!);
+
+    await waitFor(() => {
+      expect(createManualTransactionMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "income",
+          category: "Salário e renda",
+          amount: 1500,
+        })
+      );
+    });
+  });
+
   it("renders only the save action in sticky footer", () => {
     renderDrawer();
 
@@ -367,9 +427,7 @@ describe("getFieldFromErrorMessage", () => {
     expect(getFieldFromErrorMessage("Valor deve ser maior que zero")).toBe(
       "amount"
     );
-    expect(getFieldFromErrorMessage("Data da transação inválida")).toBe(
-      "date"
-    );
+    expect(getFieldFromErrorMessage("Data da transação inválida")).toBe("date");
     expect(getFieldFromErrorMessage("Descrição é obrigatória")).toBe(
       "description"
     );
@@ -381,5 +439,11 @@ describe("getFieldFromErrorMessage", () => {
   it("returns null for unsupported prefixes and partial matches", () => {
     expect(getFieldFromErrorMessage("Dados inválidos")).toBeNull();
     expect(getFieldFromErrorMessage(" valor inválido")).toBeNull();
+  });
+});
+
+describe("normalizeAmountInput", () => {
+  it("normalizes pt-BR formatted currency strings", () => {
+    expect(normalizeAmountInput("1.234,56")).toBe("1234.56");
   });
 });
