@@ -106,9 +106,24 @@ describe("manual transaction validations", () => {
 
     expect(result.data.type).toBe("expense");
     expect(result.data.from).toEqual(new Date("2025-12-01T00:00:00.000Z"));
-    expect(result.data.to).toEqual(new Date("2025-12-31T00:00:00.000Z"));
+    expect(result.data.to).toEqual(new Date("2025-12-31T23:59:59.999Z"));
     expect(result.data.limit).toBe(100);
     expect(result.data.cursor).toBe("cursor-1");
+  });
+
+  it("keeps explicit timestamp upper bounds unchanged", () => {
+    const result = parseManualTransactionListQuery(
+      new URLSearchParams({
+        to: "2025-12-31T12:34:56.789Z",
+      })
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      throw new Error("Expected query to be valid");
+    }
+
+    expect(result.data.to).toEqual(new Date("2025-12-31T12:34:56.789Z"));
   });
 
   it("rejects inverted date intervals", () => {

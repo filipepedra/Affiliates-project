@@ -113,6 +113,8 @@ Supported query params:
 - `limit`
 - `cursor`
 
+Date-only filters are accepted. `from=YYYY-MM-DD` starts at the beginning of that day, and `to=YYYY-MM-DD` includes the full end day.
+
 Response data:
 
 - `transactions`: serialized manual transactions
@@ -124,7 +126,7 @@ Returns a single manual transaction if it belongs to the authenticated user and 
 
 ### `PATCH /api/manual-transactions/[id]`
 
-Updates one or more fields on the manual transaction and rewrites the unified projection in the same DB transaction.
+Updates one or more fields on the manual transaction and rewrites the unified projection in the same DB transaction. If the transaction is already referenced by a `TransactionSplit` or `SplitSettlement`, the API returns `409` instead of mutating split or settlement history in place.
 
 ### `DELETE /api/manual-transactions/[id]`
 

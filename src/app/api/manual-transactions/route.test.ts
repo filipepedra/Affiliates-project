@@ -251,6 +251,48 @@ describeIfDb("manual transactions collection route", () => {
     expect(secondPagePayload.data.nextCursor).toBeNull();
   });
 
+  it("treats a date-only to filter as inclusive of the whole day", async () => {
+    await createManualTransaction({
+      userId: seedContext.userId,
+      input: {
+        type: "expense",
+        amount: 15,
+        dateTime: new Date("2025-12-31T18:00:00.000Z"),
+        description: "Despesa no fim do dia",
+        category: "Compras",
+      },
+    });
+    await createManualTransaction({
+      userId: seedContext.userId,
+      input: {
+        type: "expense",
+        amount: 25,
+        dateTime: new Date("2026-01-01T09:00:00.000Z"),
+        description: "Despesa do dia seguinte",
+        category: "Compras",
+      },
+    });
+
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/manual-transactions?type=expense&to=2025-12-31"
+      )
+    );
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data.transactions).toHaveLength(1);
+    expect(payload.data.transactions[0]).toMatchObject({
+      description: "Despesa no fim do dia",
+      amount: 15,
+    });
+    expect(payload.data.nextCursor).toBeNull();
+  });
+
   it("returns 400 for an invalid cursor", async () => {
     const response = await GET(
       new NextRequest(

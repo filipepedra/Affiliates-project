@@ -49,6 +49,8 @@ const manualTransactionFilterDateSchema = z.coerce
   })
   .refine(value => !Number.isNaN(value.getTime()), "Data inválida");
 
+const DATE_ONLY_FILTER_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 const manualTransactionDescriptionSchema = z
   .string({
     invalid_type_error: "Descrição é obrigatória",
@@ -198,7 +200,9 @@ export function parseManualTransactionListQuery(
       return { ok: false, error: "Parâmetro 'to' inválido" };
     }
 
-    to = parsedTo.data;
+    to = DATE_ONLY_FILTER_PATTERN.test(toParam)
+      ? new Date(`${toParam}T23:59:59.999Z`)
+      : parsedTo.data;
   }
 
   if (from && to && from > to) {

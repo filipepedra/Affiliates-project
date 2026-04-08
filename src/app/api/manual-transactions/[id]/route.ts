@@ -5,6 +5,7 @@ import {
   ManualTransactionDeleteConflictError,
   getManualTransaction,
   ManualTransactionInvariantError,
+  ManualTransactionUpdateConflictError,
   updateManualTransaction,
 } from "@/lib/manual-transactions";
 import { requireUser } from "@/lib/auth-helpers";
@@ -108,6 +109,13 @@ export async function PATCH(
       return NextResponse.json(
         { success: false, error: error.message },
         { status: 400 }
+      );
+    }
+
+    if (error instanceof ManualTransactionUpdateConflictError) {
+      return NextResponse.json(
+        { success: false, error: error.publicMessage },
+        { status: 409 }
       );
     }
 

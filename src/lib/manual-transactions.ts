@@ -47,6 +47,19 @@ export class ManualTransactionDeleteConflictError extends Error {
   }
 }
 
+export class ManualTransactionUpdateConflictError extends Error {
+  public readonly publicMessage: string;
+
+  constructor() {
+    super(
+      "Manual transaction cannot be updated because it is linked to a split or settlement"
+    );
+    this.name = "ManualTransactionUpdateConflictError";
+    this.publicMessage =
+      "Não é possível editar uma transação manual já usada em divisões ou pagamentos";
+  }
+}
+
 function toAmountNumber(value: Prisma.Decimal | number) {
   return value instanceof Prisma.Decimal ? value.toNumber() : value;
 }
@@ -322,6 +335,38 @@ export async function updateManualTransaction(params: {
 
     if (!current) {
       return null;
+    }
+
+    const projection = await tx.unifiedTransactions.findUnique({
+      where: {
+        userId_sourceType_transactionId: {
+          userId: params.userId,
+          sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
+          transactionId: current.id,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!projection) {
+      throw new ManualTransactionInvariantError(
+        `Missing unified projection for manual transaction ${current.id}`
+      );
+    }
+
+    const [linkedSplit, linkedSettlement] = await Promise.all([
+      tx.transactionSplit.findFirst({
+        where: { unifiedTransactionId: projection.id },
+        select: { id: true },
+      }),
+      tx.splitSettlement.findFirst({
+        where: { unifiedTransactionId: projection.id },
+        select: { id: true },
+      }),
+    ]);
+
+    if (linkedSplit || linkedSettlement) {
+      throw new ManualTransactionUpdateConflictError();
     }
 
     const normalized = mergePatchInput(current, params.input);

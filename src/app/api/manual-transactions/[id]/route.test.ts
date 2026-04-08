@@ -41,6 +41,18 @@ async function countSyncJobsForUser(userId: string) {
 }
 
 async function cleanupSplitArtifacts() {
+  await prisma.transactionSplitParticipant.deleteMany({
+    where: {
+      transactionSplit: {
+        createdByUserId: { in: [seedContext.userId, seedContext.otherUserId] },
+      },
+    },
+  });
+  await prisma.transactionSplit.deleteMany({
+    where: {
+      createdByUserId: { in: [seedContext.userId, seedContext.otherUserId] },
+    },
+  });
   await prisma.splitSettlement.deleteMany({
     where: {
       createdByUserId: { in: [seedContext.userId, seedContext.otherUserId] },
@@ -266,6 +278,182 @@ describeIfDb("manual transaction detail route", () => {
       success: false,
       error: "Categoria inválida para despesa",
     });
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 when the manual transaction is already linked to a split", async () => {
+    const transaction = await createManualTransaction({
+      userId: seedContext.userId,
+      input: {
+        type: "expense",
+        amount: 23,
+        dateTime: new Date("2025-12-07T10:00:00.000Z"),
+        description: "Despesa dividida",
+        category: "Compras",
+      },
+    });
+
+    const unifiedProjection = await prisma.unifiedTransactions.findUniqueOrThrow({
+      where: {
+        userId_sourceType_transactionId: {
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
+        },
+      },
+    });
+
+    const group = await prisma.splitGroup.create({
+      data: {
+        name: "Grupo split manual",
+        icon: "receipt",
+        createdByUserId: seedContext.userId,
+      },
+    });
+
+    const split = await prisma.transactionSplit.create({
+      data: {
+        groupId: group.id,
+        unifiedTransactionId: unifiedProjection.id,
+        createdByUserId: seedContext.userId,
+      },
+    });
+
+    await prisma.transactionSplitParticipant.create({
+      data: {
+        transactionSplitId: split.id,
+        userId: seedContext.otherUserId,
+        shareBps: 10_000,
+        shareAmountCents: 2300,
+      },
+    });
+
+    const response = await PATCH(
+      new NextRequest("http://localhost", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: "Despesa alterada indevidamente",
+        }),
+      }),
+      {
+        params: { id: transaction.id },
+      }
+    );
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
+    const payload = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(payload).toEqual({
+      success: false,
+      error:
+        "Não é possível editar uma transação manual já usada em divisões ou pagamentos",
+    });
+
+    const manualRecord = await prisma.manualTransaction.findUnique({
+      where: { id: transaction.id },
+      select: { description: true },
+    });
+    expect(manualRecord?.description).toBe("Despesa dividida");
+
+    const unifiedProjectionAfter = await prisma.unifiedTransactions.findUnique({
+      where: {
+        userId_sourceType_transactionId: {
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
+        },
+      },
+      select: { transactionName: true },
+    });
+    expect(unifiedProjectionAfter?.transactionName).toBe("Despesa dividida");
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 when the manual transaction is already linked to a settlement on PATCH", async () => {
+    const transaction = await createManualTransaction({
+      userId: seedContext.userId,
+      input: {
+        type: "expense",
+        amount: 17,
+        dateTime: new Date("2025-12-08T10:00:00.000Z"),
+        description: "Despesa conciliada",
+        category: "Compras",
+      },
+    });
+
+    const unifiedProjection = await prisma.unifiedTransactions.findUniqueOrThrow({
+      where: {
+        userId_sourceType_transactionId: {
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
+        },
+      },
+    });
+
+    const group = await prisma.splitGroup.create({
+      data: {
+        name: "Grupo settlement manual patch",
+        icon: "receipt",
+        createdByUserId: seedContext.userId,
+      },
+    });
+
+    await prisma.splitSettlement.create({
+      data: {
+        groupId: group.id,
+        unifiedTransactionId: unifiedProjection.id,
+        createdByUserId: seedContext.userId,
+        payerUserId: seedContext.userId,
+        recipientUserId: seedContext.otherUserId,
+        amountCents: 1700,
+      },
+    });
+
+    const response = await PATCH(
+      new NextRequest("http://localhost", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: "Despesa alterada indevidamente",
+        }),
+      }),
+      {
+        params: { id: transaction.id },
+      }
+    );
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
+    const payload = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(payload).toEqual({
+      success: false,
+      error:
+        "Não é possível editar uma transação manual já usada em divisões ou pagamentos",
+    });
+
+    const manualRecord = await prisma.manualTransaction.findUnique({
+      where: { id: transaction.id },
+      select: { description: true },
+    });
+    expect(manualRecord?.description).toBe("Despesa conciliada");
+
+    const unifiedProjectionAfter = await prisma.unifiedTransactions.findUnique({
+      where: {
+        userId_sourceType_transactionId: {
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
+        },
+      },
+      select: { transactionName: true },
+    });
+    expect(unifiedProjectionAfter?.transactionName).toBe("Despesa conciliada");
     expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
