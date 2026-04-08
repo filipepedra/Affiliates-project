@@ -6,7 +6,7 @@ CREATE TABLE "ManualTransaction" (
     "userId" TEXT NOT NULL,
     "creditDebitType" "TransactionCreditDebitType" NOT NULL,
     "description" TEXT NOT NULL,
-    "amount" DOUBLE PRECISION NOT NULL,
+    "amount" DECIMAL(15,2) NOT NULL,
     "currency" TEXT NOT NULL DEFAULT 'BRL',
     "transactionDateTime" TIMESTAMP(3) NOT NULL,
     "category" TEXT NOT NULL,
@@ -15,7 +15,6 @@ CREATE TABLE "ManualTransaction" (
 );
 
 CREATE INDEX "ManualTransaction_userId_idx" ON "ManualTransaction"("userId");
-CREATE INDEX "ManualTransaction_deletedAt_idx" ON "ManualTransaction"("deletedAt");
 CREATE INDEX "ManualTransaction_userId_transactionDateTime_idx" ON "ManualTransaction"("userId", "transactionDateTime" DESC);
 
 ALTER TABLE "ManualTransaction"

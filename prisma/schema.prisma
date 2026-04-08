@@ -242,14 +242,13 @@ model ManualTransaction {
   userId              String
   creditDebitType     TransactionCreditDebitType
   description         String
-  amount              Float
+  amount              Decimal                    @db.Decimal(15, 2)
   currency            String                     @default("BRL")
   transactionDateTime DateTime
   category            String
   user                User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([deletedAt])
   @@index([userId, transactionDateTime(sort: Desc)])
 }
 

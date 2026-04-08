@@ -1,20 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
-import { ZodError } from "zod";
 import {
   deleteManualTransaction,
+  ManualTransactionDeleteConflictError,
   getManualTransaction,
   ManualTransactionInvariantError,
   updateManualTransaction,
 } from "@/lib/manual-transactions";
 import { requireUser } from "@/lib/auth-helpers";
-import { manualTransactionPatchSchema } from "@/lib/validations/manual-transactions";
+import {
+  manualTransactionPatchSchema,
+  ManualTransactionValidationError,
+} from "@/lib/validations/manual-transactions";
+import { getFirstZodErrorMessage } from "@/lib/validations/zod-helpers";
 
 export const dynamic = "force-dynamic";
-
-function getFirstErrorMessage(error: ZodError) {
-  return error.issues[0]?.message ?? "Dados inválidos";
-}
 
 export async function GET(
   _request: NextRequest,
@@ -81,7 +81,7 @@ export async function PATCH(
 
     if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: getFirstErrorMessage(parsed.error) },
+        { success: false, error: getFirstZodErrorMessage(parsed.error) },
         { status: 400 }
       );
     }
@@ -104,6 +104,13 @@ export async function PATCH(
       data: manualTransaction,
     });
   } catch (error) {
+    if (error instanceof ManualTransactionValidationError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 400 }
+      );
+    }
+
     const tags = {
       action:
         error instanceof ManualTransactionInvariantError
@@ -159,6 +166,13 @@ export async function DELETE(
       data: deleted,
     });
   } catch (error) {
+    if (error instanceof ManualTransactionDeleteConflictError) {
+      return NextResponse.json(
+        { success: false, error: error.publicMessage },
+        { status: 409 }
+      );
+    }
+
     const tags = {
       action:
         error instanceof ManualTransactionInvariantError

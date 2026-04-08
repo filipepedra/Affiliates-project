@@ -11,6 +11,13 @@ export const MANUAL_TRANSACTION_TYPES = ["expense", "income"] as const;
 
 export type ManualTransactionType = (typeof MANUAL_TRANSACTION_TYPES)[number];
 
+export class ManualTransactionValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ManualTransactionValidationError";
+  }
+}
+
 const manualTransactionTypeSchema = z.enum(MANUAL_TRANSACTION_TYPES, {
   errorMap: () => ({ message: "Tipo de transação inválido" }),
 });
@@ -22,7 +29,7 @@ const manualTransactionAmountSchema = z
   })
   .finite("Valor deve ser um número válido")
   .refine(value => value > 0, "Valor deve ser maior que zero")
-  .refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-9, {
+  .refine(value => /^\d+(\.\d{1,2})?$/.test(value.toString()), {
     message: "Valor deve ter no máximo 2 casas decimais",
   });
 
@@ -104,6 +111,20 @@ export const manualTransactionPatchSchema = z
     description: manualTransactionDescriptionSchema.optional(),
     category: manualTransactionCategorySchema.optional(),
   })
+  .superRefine((value, ctx) => {
+    if (!value.type || !value.category) {
+      return;
+    }
+
+    const normalizedCategory = normalizeCategoryForStorage(value.category);
+    if (!isValidCategoryForType(value.type, normalizedCategory)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["category"],
+        message: getCategoryErrorMessage(value.type),
+      });
+    }
+  })
   .refine(
     payload => Object.values(payload).some(value => value !== undefined),
     "Informe ao menos um campo para atualizar"
@@ -124,7 +145,7 @@ export function normalizeManualTransactionCategory(
   const normalizedCategory = normalizeCategoryForStorage(category);
 
   if (!isValidCategoryForType(type, normalizedCategory)) {
-    throw new Error(getCategoryErrorMessage(type));
+    throw new ManualTransactionValidationError(getCategoryErrorMessage(type));
   }
 
   return normalizedCategory;

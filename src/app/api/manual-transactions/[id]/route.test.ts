@@ -32,8 +32,25 @@ const seedContext: SeedContext = {
   otherClerkId: "",
 };
 
+function buildUniqueCpf(prefix: string) {
+  return `${prefix}${Date.now().toString()}`.slice(0, 11);
+}
+
 async function countSyncJobsForUser(userId: string) {
   return prisma.syncJob.count({ where: { userId } });
+}
+
+async function cleanupSplitArtifacts() {
+  await prisma.splitSettlement.deleteMany({
+    where: {
+      createdByUserId: { in: [seedContext.userId, seedContext.otherUserId] },
+    },
+  });
+  await prisma.splitGroup.deleteMany({
+    where: {
+      createdByUserId: { in: [seedContext.userId, seedContext.otherUserId] },
+    },
+  });
 }
 
 describeIfDb("manual transaction detail route", () => {
@@ -46,7 +63,7 @@ describeIfDb("manual transaction detail route", () => {
         data: {
           clerkId: seedContext.clerkId,
           email: `manual-detail-${Date.now()}@example.com`,
-          cpf: `666666666${Math.floor(Math.random() * 1000)}`,
+          cpf: buildUniqueCpf("666"),
           name: "Manual Detail Owner",
         },
       }),
@@ -54,7 +71,7 @@ describeIfDb("manual transaction detail route", () => {
         data: {
           clerkId: seedContext.otherClerkId,
           email: `manual-detail-other-${Date.now()}@example.com`,
-          cpf: `777777777${Math.floor(Math.random() * 1000)}`,
+          cpf: buildUniqueCpf("777"),
           name: "Manual Detail Other",
         },
       }),
@@ -68,6 +85,7 @@ describeIfDb("manual transaction detail route", () => {
     jest.clearAllMocks();
     (auth as jest.Mock).mockResolvedValue({ userId: seedContext.clerkId });
 
+    await cleanupSplitArtifacts();
     await prisma.unifiedTransactions.deleteMany({
       where: {
         userId: { in: [seedContext.userId, seedContext.otherUserId] },
@@ -82,6 +100,7 @@ describeIfDb("manual transaction detail route", () => {
   });
 
   afterAll(async () => {
+    await cleanupSplitArtifacts();
     await prisma.unifiedTransactions.deleteMany({
       where: {
         userId: { in: [seedContext.userId, seedContext.otherUserId] },
@@ -185,10 +204,10 @@ describeIfDb("manual transaction detail route", () => {
     });
     expect(manualRecord).toMatchObject({
       creditDebitType: "CREDITO",
-      amount: 99.9,
       description: "Receita atualizada",
       category: "Rendimentos",
     });
+    expect(manualRecord?.amount.toNumber()).toBe(99.9);
 
     const unifiedProjection = await prisma.unifiedTransactions.findUnique({
       where: {
@@ -211,6 +230,92 @@ describeIfDb("manual transaction detail route", () => {
     const syncJobCountAfter = await countSyncJobsForUser(seedContext.userId);
     expect(syncJobCountAfter).toBe(syncJobCountBefore);
     expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when the patch category does not match the effective type", async () => {
+    const transaction = await createManualTransaction({
+      userId: seedContext.userId,
+      input: {
+        type: "expense",
+        amount: 12.5,
+        dateTime: new Date("2025-12-06T10:00:00.000Z"),
+        description: "Despesa antiga",
+        category: "Compras",
+      },
+    });
+
+    const response = await PATCH(
+      new NextRequest("http://localhost", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: "Salário e renda",
+        }),
+      }),
+      {
+        params: { id: transaction.id },
+      }
+    );
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: "Categoria inválida para despesa",
+    });
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("tags invariant failures on PATCH when the unified projection is missing", async () => {
+    const transaction = await createManualTransaction({
+      userId: seedContext.userId,
+      input: {
+        type: "expense",
+        amount: 12.5,
+        dateTime: new Date("2025-12-06T10:00:00.000Z"),
+        description: "Despesa antiga",
+        category: "Compras",
+      },
+    });
+
+    await prisma.unifiedTransactions.delete({
+      where: {
+        userId_sourceType_transactionId: {
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
+        },
+      },
+    });
+
+    const response = await PATCH(
+      new NextRequest("http://localhost", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: "Atualização sem projeção",
+        }),
+      }),
+      {
+        params: { id: transaction.id },
+      }
+    );
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
+
+    expect(response.status).toBe(500);
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: {
+          action: "manual_transactions_update_invariant",
+        },
+      })
+    );
   });
 
   it("soft deletes the manual transaction and removes the unified projection", async () => {
@@ -260,5 +365,133 @@ describeIfDb("manual transaction detail route", () => {
     const syncJobCountAfter = await countSyncJobsForUser(seedContext.userId);
     expect(syncJobCountAfter).toBe(syncJobCountBefore);
     expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 when the manual transaction is already linked to a settlement", async () => {
+    const transaction = await createManualTransaction({
+      userId: seedContext.userId,
+      input: {
+        type: "expense",
+        amount: 17,
+        dateTime: new Date("2025-12-08T10:00:00.000Z"),
+        description: "Despesa conciliada",
+        category: "Compras",
+      },
+    });
+
+    const unifiedProjection = await prisma.unifiedTransactions.findUniqueOrThrow({
+      where: {
+        userId_sourceType_transactionId: {
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
+        },
+      },
+    });
+
+    const group = await prisma.splitGroup.create({
+      data: {
+        name: "Grupo smoke manual",
+        icon: "receipt",
+        createdByUserId: seedContext.userId,
+      },
+    });
+
+    await prisma.splitSettlement.create({
+      data: {
+        groupId: group.id,
+        unifiedTransactionId: unifiedProjection.id,
+        createdByUserId: seedContext.userId,
+        payerUserId: seedContext.userId,
+        recipientUserId: seedContext.otherUserId,
+        amountCents: 1700,
+      },
+    });
+
+    const response = await DELETE(new NextRequest("http://localhost"), {
+      params: { id: transaction.id },
+    });
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
+    const payload = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(payload).toEqual({
+      success: false,
+      error:
+        "Não é possível excluir uma transação manual já usada em divisões ou pagamentos",
+    });
+
+    const manualRecord = await prisma.manualTransaction.findUnique({
+      where: { id: transaction.id },
+      select: { deletedAt: true },
+    });
+    expect(manualRecord?.deletedAt).toBeNull();
+
+    const unifiedProjectionAfter = await prisma.unifiedTransactions.findUnique({
+      where: {
+        userId_sourceType_transactionId: {
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
+        },
+      },
+    });
+    expect(unifiedProjectionAfter).not.toBeNull();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("tags invariant failures on DELETE when the unified projection is missing", async () => {
+    const transaction = await createManualTransaction({
+      userId: seedContext.userId,
+      input: {
+        type: "expense",
+        amount: 17,
+        dateTime: new Date("2025-12-08T10:00:00.000Z"),
+        description: "Despesa para remover",
+        category: "Compras",
+      },
+    });
+
+    await prisma.unifiedTransactions.delete({
+      where: {
+        userId_sourceType_transactionId: {
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
+        },
+      },
+    });
+
+    const response = await DELETE(new NextRequest("http://localhost"), {
+      params: { id: transaction.id },
+    });
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
+
+    expect(response.status).toBe(500);
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: {
+          action: "manual_transactions_delete_invariant",
+        },
+      })
+    );
+  });
+
+  it("returns 401 when the user is not authenticated", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: null });
+
+    const response = await GET(new NextRequest("http://localhost"), {
+      params: { id: "manual-id" },
+    });
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
+
+    expect(response.status).toBe(401);
   });
 });

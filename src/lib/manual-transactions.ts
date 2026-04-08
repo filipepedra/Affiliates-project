@@ -16,8 +16,6 @@ import {
 export const MANUAL_TRANSACTION_SOURCE_TYPE = "manual";
 const MANUAL_TRANSACTION_DB_CURSOR_SEPARATOR = "::";
 
-type DbClient = Prisma.TransactionClient | typeof prisma;
-
 type ManualTransactionRecord = Prisma.ManualTransactionGetPayload<
   Record<string, never>
 >;
@@ -27,6 +25,30 @@ export class ManualTransactionInvariantError extends Error {
     super(message);
     this.name = "ManualTransactionInvariantError";
   }
+}
+
+export class ManualTransactionCursorError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ManualTransactionCursorError";
+  }
+}
+
+export class ManualTransactionDeleteConflictError extends Error {
+  public readonly publicMessage: string;
+
+  constructor() {
+    super(
+      "Manual transaction cannot be deleted because it is linked to a split or settlement"
+    );
+    this.name = "ManualTransactionDeleteConflictError";
+    this.publicMessage =
+      "Não é possível excluir uma transação manual já usada em divisões ou pagamentos";
+  }
+}
+
+function toAmountNumber(value: Prisma.Decimal | number) {
+  return value instanceof Prisma.Decimal ? value.toNumber() : value;
 }
 
 function toCreditDebitType(type: ManualTransactionType) {
@@ -82,12 +104,14 @@ function buildUnifiedProjection(
     | "category"
   >
 ): Prisma.UnifiedTransactionsUncheckedCreateInput {
+  const amount = toAmountNumber(record.amount);
+
   return {
     sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
     transactionId: record.id,
     transactionName: record.description,
-    brazilianAmount: record.amount,
-    amount: record.amount,
+    brazilianAmount: amount,
+    amount,
     currency: record.currency,
     transactionDate: record.transactionDateTime,
     transactionDateTime: record.transactionDateTime,
@@ -104,7 +128,7 @@ function buildUnifiedProjection(
     accountId: null,
     monthYear: format(record.transactionDateTime, "yyyy-MM"),
     dayOfWeek: getDay(record.transactionDateTime) + 1,
-    amountAbs: Math.abs(record.amount),
+    amountAbs: Math.abs(amount),
     bankName: null,
     sameHolder: false,
     partiePersonType: null,
@@ -113,6 +137,25 @@ function buildUnifiedProjection(
     isInvestment: false,
     category: record.category,
   };
+}
+
+function buildUnifiedProjectionUpdateData(
+  record: Pick<
+    ManualTransactionRecord,
+    | "id"
+    | "userId"
+    | "description"
+    | "amount"
+    | "currency"
+    | "transactionDateTime"
+    | "creditDebitType"
+    | "category"
+  >
+) {
+  const { userId, sourceType, transactionId, ...projectionData } =
+    buildUnifiedProjection(record);
+
+  return projectionData;
 }
 
 function normalizeCreateInput(input: ManualTransactionCreateInput) {
@@ -136,7 +179,7 @@ function mergePatchInput(
       ? ("expense" as const)
       : ("income" as const));
   const description = input.description ?? current.description;
-  const amount = input.amount ?? current.amount;
+  const amount = input.amount ?? toAmountNumber(current.amount);
   const transactionDateTime = input.dateTime ?? current.transactionDateTime;
   const category = input.category ?? current.category;
 
@@ -148,29 +191,6 @@ function mergePatchInput(
     transactionDateTime,
     category: normalizeManualTransactionCategory(type, category),
   };
-}
-
-async function assertUnifiedProjectionExists(
-  db: DbClient,
-  userId: string,
-  manualTransactionId: string
-) {
-  const projection = await db.unifiedTransactions.findUnique({
-    where: {
-      userId_sourceType_transactionId: {
-        userId,
-        sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
-        transactionId: manualTransactionId,
-      },
-    },
-    select: { id: true },
-  });
-
-  if (!projection) {
-    throw new ManualTransactionInvariantError(
-      `Missing unified projection for manual transaction ${manualTransactionId}`
-    );
-  }
 }
 
 export async function createManualTransaction(params: {
@@ -219,7 +239,7 @@ export async function listManualTransactions(params: {
   );
   const decodedCursor = params.cursor ? decodeCursor(params.cursor) : null;
   if (params.cursor && !decodedCursor) {
-    throw new Error("Cursor inválido");
+    throw new ManualTransactionCursorError("Cursor inválido");
   }
 
   const where: Prisma.ManualTransactionWhereInput = {
@@ -304,8 +324,6 @@ export async function updateManualTransaction(params: {
       return null;
     }
 
-    await assertUnifiedProjectionExists(tx, params.userId, current.id);
-
     const normalized = mergePatchInput(current, params.input);
 
     const manualTransaction = await tx.manualTransaction.update({
@@ -313,16 +331,29 @@ export async function updateManualTransaction(params: {
       data: normalized,
     });
 
-    await tx.unifiedTransactions.update({
-      where: {
-        userId_sourceType_transactionId: {
-          userId: params.userId,
-          sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
-          transactionId: manualTransaction.id,
+    try {
+      await tx.unifiedTransactions.update({
+        where: {
+          userId_sourceType_transactionId: {
+            userId: params.userId,
+            sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
+            transactionId: manualTransaction.id,
+          },
         },
-      },
-      data: buildUnifiedProjection(manualTransaction),
-    });
+        data: buildUnifiedProjectionUpdateData(manualTransaction),
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2025"
+      ) {
+        throw new ManualTransactionInvariantError(
+          `Missing unified projection for manual transaction ${manualTransaction.id}`
+        );
+      }
+
+      throw error;
+    }
 
     console.info("[manual-transaction] updated", {
       userId: params.userId,
@@ -355,8 +386,6 @@ export async function deleteManualTransaction(params: {
       return null;
     }
 
-    await assertUnifiedProjectionExists(tx, params.userId, current.id);
-
     await tx.manualTransaction.update({
       where: { id: current.id },
       data: {
@@ -364,18 +393,34 @@ export async function deleteManualTransaction(params: {
       },
     });
 
-    const deletedProjection = await tx.unifiedTransactions.deleteMany({
-      where: {
-        userId: params.userId,
-        sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
-        transactionId: current.id,
-      },
-    });
+    try {
+      await tx.unifiedTransactions.delete({
+        where: {
+          userId_sourceType_transactionId: {
+            userId: params.userId,
+            sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
+            transactionId: current.id,
+          },
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2025"
+      ) {
+        throw new ManualTransactionInvariantError(
+          `Missing unified projection for manual transaction ${current.id}`
+        );
+      }
 
-    if (deletedProjection.count !== 1) {
-      throw new ManualTransactionInvariantError(
-        `Unexpected unified projection delete count for manual transaction ${current.id}: ${deletedProjection.count}`
-      );
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2003"
+      ) {
+        throw new ManualTransactionDeleteConflictError();
+      }
+
+      throw error;
     }
 
     console.info("[manual-transaction] deleted", {

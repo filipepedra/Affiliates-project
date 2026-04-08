@@ -32,6 +32,10 @@ const seedContext: SeedContext = {
   otherClerkId: "",
 };
 
+function buildUniqueCpf(prefix: string) {
+  return `${prefix}${Date.now().toString()}`.slice(0, 11);
+}
+
 async function countSyncJobsForUser(userId: string) {
   return prisma.syncJob.count({ where: { userId } });
 }
@@ -46,7 +50,7 @@ describeIfDb("manual transactions collection route", () => {
         data: {
           clerkId: seedContext.clerkId,
           email: `manual-${Date.now()}@example.com`,
-          cpf: `444444444${Math.floor(Math.random() * 1000)}`,
+          cpf: buildUniqueCpf("444"),
           name: "Manual Owner",
         },
       }),
@@ -54,7 +58,7 @@ describeIfDb("manual transactions collection route", () => {
         data: {
           clerkId: seedContext.otherClerkId,
           email: `manual-other-${Date.now()}@example.com`,
-          cpf: `555555555${Math.floor(Math.random() * 1000)}`,
+          cpf: buildUniqueCpf("555"),
           name: "Manual Other",
         },
       }),
@@ -140,6 +144,7 @@ describeIfDb("manual transactions collection route", () => {
     expect(manualRecord).not.toBeNull();
     expect(manualRecord?.creditDebitType).toBe("DEBITO");
     expect(manualRecord?.category).toBe("Restaurantes e bares");
+    expect(manualRecord?.amount.toNumber()).toBe(57.9);
 
     const unifiedProjection = await prisma.unifiedTransactions.findUnique({
       where: {
@@ -244,5 +249,36 @@ describeIfDb("manual transactions collection route", () => {
     expect(secondPagePayload.data.transactions).toHaveLength(1);
     expect(secondPagePayload.data.transactions[0].id).toBe(first.id);
     expect(secondPagePayload.data.nextCursor).toBeNull();
+  });
+
+  it("returns 400 for an invalid cursor", async () => {
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/manual-transactions?cursor=not-a-valid-cursor"
+      )
+    );
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: "Cursor inválido",
+    });
+  });
+
+  it("returns 401 when the user is not authenticated", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: null });
+
+    const response = await GET(
+      new NextRequest("http://localhost/api/manual-transactions")
+    );
+    if (!response) {
+      throw new Error("Expected response to be defined");
+    }
+
+    expect(response.status).toBe(401);
   });
 });

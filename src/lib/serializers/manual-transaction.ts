@@ -1,11 +1,14 @@
-import { TransactionCreditDebitType } from "@prisma/client";
+import { Prisma, TransactionCreditDebitType } from "@prisma/client";
 import { z } from "zod";
 
 export const ManualTransactionSchema = z
   .object({
     id: z.string(),
     creditDebitType: z.nativeEnum(TransactionCreditDebitType),
-    amount: z.number(),
+    amount: z.union([
+      z.number(),
+      z.instanceof(Prisma.Decimal).transform(value => value.toNumber()),
+    ]),
     currency: z.string(),
     transactionDateTime: z.union([z.date(), z.string()]),
     description: z.string(),

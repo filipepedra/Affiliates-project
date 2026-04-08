@@ -1,5 +1,7 @@
 import {
   manualTransactionCreateSchema,
+  manualTransactionPatchSchema,
+  ManualTransactionValidationError,
   normalizeManualTransactionCategory,
   parseManualTransactionListQuery,
 } from "@/lib/validations/manual-transactions";
@@ -62,6 +64,28 @@ describe("manual transaction validations", () => {
     expect(result.error.issues[0]?.message).toBe(
       "Categoria inválida para receita"
     );
+  });
+
+  it("rejects patch payloads when type and category conflict", () => {
+    const result = manualTransactionPatchSchema.safeParse({
+      type: "expense",
+      category: "Salário e renda",
+    });
+
+    expect(result.success).toBe(false);
+    if (result.success) {
+      throw new Error("Expected patch payload to be invalid");
+    }
+
+    expect(result.error.issues[0]?.message).toBe(
+      "Categoria inválida para despesa"
+    );
+  });
+
+  it("throws a typed validation error for normalized category mismatches", () => {
+    expect(() =>
+      normalizeManualTransactionCategory("income", "Compras")
+    ).toThrow(ManualTransactionValidationError);
   });
 
   it("parses list filters and caps limit", () => {

@@ -1,22 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
-import { ZodError } from "zod";
 import {
   createManualTransaction,
+  ManualTransactionCursorError,
   listManualTransactions,
   ManualTransactionInvariantError,
 } from "@/lib/manual-transactions";
 import { requireUser } from "@/lib/auth-helpers";
 import {
   manualTransactionCreateSchema,
+  ManualTransactionValidationError,
   parseManualTransactionListQuery,
 } from "@/lib/validations/manual-transactions";
+import { getFirstZodErrorMessage } from "@/lib/validations/zod-helpers";
 
 export const dynamic = "force-dynamic";
-
-function getFirstErrorMessage(error: ZodError) {
-  return error.issues[0]?.message ?? "Dados inválidos";
-}
 
 export async function GET(request: NextRequest) {
   const authResult = await requireUser();
@@ -45,10 +43,9 @@ export async function GET(request: NextRequest) {
       data,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Erro interno";
-    if (message === "Cursor inválido") {
+    if (error instanceof ManualTransactionCursorError) {
       return NextResponse.json(
-        { success: false, error: message },
+        { success: false, error: error.message },
         { status: 400 }
       );
     }
@@ -64,7 +61,7 @@ export async function GET(request: NextRequest) {
 
     console.error("[manual-transactions][list] unexpected error", {
       userId: authResult.user.id,
-      error: message,
+      error: error instanceof Error ? error.message : String(error),
     });
 
     return NextResponse.json(
@@ -86,7 +83,7 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: getFirstErrorMessage(parsed.error) },
+        { success: false, error: getFirstZodErrorMessage(parsed.error) },
         { status: 400 }
       );
     }
@@ -104,6 +101,13 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof ManualTransactionValidationError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 400 }
+      );
+    }
+
     if (error instanceof ManualTransactionInvariantError) {
       Sentry.captureException(error, {
         tags: {
