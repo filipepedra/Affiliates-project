@@ -379,17 +379,17 @@ describe("FinancesView split transaction merging", () => {
     render(<FinancesView hooks={hooks} />);
 
     expect(
-      screen.getByRole("button", { name: "Adicionar transação manual" })
+      screen.getByRole("button", { name: "Adicionar transação" })
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Contas"));
     expect(
-      screen.queryByRole("button", { name: "Adicionar transação manual" })
+      screen.queryByRole("button", { name: "Adicionar transação" })
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Receitas"));
     expect(
-      screen.getByRole("button", { name: "Adicionar transação manual" })
+      screen.getByRole("button", { name: "Adicionar transação" })
     ).toBeInTheDocument();
   });
 
@@ -401,7 +401,7 @@ describe("FinancesView split transaction merging", () => {
     );
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Adicionar transação manual" })
+      screen.getByRole("button", { name: "Adicionar transação" })
     );
 
     expect(manualTransactionDrawerSpy.mock.calls.at(-1)?.[0]).toEqual(

@@ -54,7 +54,8 @@ Fields intentionally excluded from this iteration:
 ### Tipo
 
 - Required.
-- Starts empty every time the drawer is opened.
+- Rendered as a `Despesa` / `Receita` toggle (same interaction pattern used in split drawers).
+- Resets to `Despesa` every time the drawer is opened.
 - Stays visible for the whole flow.
 
 ### Valor
@@ -78,7 +79,7 @@ Fields intentionally excluded from this iteration:
 ### Categoria
 
 - Required.
-- Disabled until `Tipo` is selected.
+- Enabled according to the selected type in the toggle.
 - Options come from the shared category constants:
   - `EXPENSE_CATEGORIES` for `expense`
   - `INCOME_CATEGORIES` for `income`

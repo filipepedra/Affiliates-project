@@ -132,6 +132,15 @@ function renderDrawer(
   );
 }
 
+function getTodayInputDate() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
 describe("ManualTransactionDrawer", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -142,25 +151,23 @@ describe("ManualTransactionDrawer", () => {
     });
   });
 
-  it("keeps category disabled until a type is selected", () => {
+  it("starts with Despesa selected and enables category selection", () => {
     renderDrawer();
 
-    const categoryTrigger = screen
-      .getByText("Selecione o tipo primeiro")
-      .closest("button");
-    expect(categoryTrigger).toBeDisabled();
+    const expenseTab = screen.getByRole("tab", { name: "Despesa" });
+    const incomeTab = screen.getByRole("tab", { name: "Receita" });
+    expect(expenseTab).toHaveAttribute("aria-selected", "true");
+    expect(incomeTab).toHaveAttribute("aria-selected", "false");
 
-    fireEvent.click(screen.getByText("Despesa"));
-
-    expect(
-      screen.getByText("Selecione a categoria").closest("button")
-    ).not.toBeDisabled();
+    const categoryTrigger = screen.getByText("Selecione a categoria").closest(
+      "button"
+    );
+    expect(categoryTrigger).not.toBeDisabled();
   });
 
   it("clears category when the selected type no longer supports it", async () => {
     renderDrawer();
 
-    fireEvent.click(screen.getByText("Despesa"));
     fireEvent.click(screen.getByText("Compras"));
     expect(screen.getAllByText("Compras").length).toBeGreaterThan(0);
 
@@ -174,7 +181,6 @@ describe("ManualTransactionDrawer", () => {
   it("keeps typed values and shows inline validation errors in Portuguese", async () => {
     renderDrawer();
 
-    fireEvent.click(screen.getByText("Despesa"));
     fireEvent.click(screen.getByText("Compras"));
 
     const amountInput = screen.getByLabelText("Valor");
@@ -197,7 +203,7 @@ describe("ManualTransactionDrawer", () => {
       await screen.findByText("Descrição é obrigatória")
     ).toBeInTheDocument();
 
-    expect(amountInput).toHaveValue(0);
+    expect(amountInput).toHaveValue("0,00");
     expect(dateInput).toHaveValue("2099-01-01");
     expect(descriptionInput).toHaveValue("");
     expect(createManualTransactionMock).not.toHaveBeenCalled();
@@ -206,7 +212,6 @@ describe("ManualTransactionDrawer", () => {
   it("clears validation errors as the user fixes the form after submit", async () => {
     renderDrawer();
 
-    fireEvent.click(screen.getByText("Despesa"));
     fireEvent.click(screen.getByText("Compras"));
 
     const amountInput = screen.getByLabelText("Valor");
@@ -232,7 +237,6 @@ describe("ManualTransactionDrawer", () => {
 
     renderDrawer();
 
-    fireEvent.click(screen.getByText("Despesa"));
     fireEvent.change(screen.getByLabelText("Valor"), {
       target: { value: "10.50" },
     });
@@ -271,7 +275,6 @@ describe("ManualTransactionDrawer", () => {
 
     render(<Harness />);
 
-    fireEvent.click(screen.getByText("Despesa"));
     fireEvent.change(screen.getByLabelText("Valor"), {
       target: { value: "10.50" },
     });
@@ -310,10 +313,24 @@ describe("ManualTransactionDrawer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Reabrir" }));
 
-    expect(screen.getByLabelText("Valor")).toHaveValue(null);
-    expect(screen.getByLabelText("Data")).toHaveValue("");
+    expect(screen.getByLabelText("Valor")).toHaveValue("");
+    expect(screen.getByLabelText("Data")).toHaveValue(getTodayInputDate());
     expect(screen.getByLabelText("Descrição")).toHaveValue("");
-    expect(screen.getByText("Selecione o tipo")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Despesa" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+  });
+
+  it("renders only the save action in sticky footer", () => {
+    renderDrawer();
+
+    expect(
+      screen.getByRole("button", { name: "Adicionar" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancelar" })
+    ).not.toBeInTheDocument();
   });
 });
 

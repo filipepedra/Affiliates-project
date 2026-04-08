@@ -635,7 +635,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
               variant="outline"
               onClick={() => setIsManualTransactionDrawerOpen(true)}
             >
-              Adicionar transação manual
+              Adicionar transação
             </Button>
           ) : null}
         </div>
