@@ -20,4 +20,25 @@ describe("serializeTransaction", () => {
     expect(transaction.originalCurrency).toBe("USD");
     expect(transaction.currency).toBe("BRL");
   });
+
+  it("preserves manual transaction metadata when provided", () => {
+    const transaction = serializeTransaction({
+      transactionId: "manual-origin-1",
+      completedAuthorisedPaymentType: "",
+      creditDebitType: "DEBITO",
+      transactionName: "Ajuste manual",
+      type: "MANUAL",
+      transactionDateTime: new Date("2025-12-01T09:00:00.000Z"),
+      amount: 20,
+      currency: "BRL",
+      sourceType: "manual",
+      isManual: true,
+      manualTransactionId: "manual-origin-1",
+    });
+
+    expect(transaction.id).toBe("manual-origin-1");
+    expect(transaction.sourceType).toBe("manual");
+    expect(transaction.isManual).toBe(true);
+    expect(transaction.manualTransactionId).toBe("manual-origin-1");
+  });
 });

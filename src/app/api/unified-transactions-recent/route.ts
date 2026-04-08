@@ -86,6 +86,9 @@ export async function GET(request: NextRequest) {
         paymentType: tx.paymentType,
         // Campos específicos do unifiedTransactions
         sourceType: tx.sourceType,
+        isManual: tx.sourceType === "manual",
+        manualTransactionId:
+          tx.sourceType === "manual" ? tx.transactionId : null,
         partiePersonType: txWithNewFields.partiePersonType,
         sameHolder: txWithNewFields.sameHolder,
         bankName: txWithNewFields.bankName,

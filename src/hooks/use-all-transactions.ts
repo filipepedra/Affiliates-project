@@ -60,6 +60,9 @@ export function useAllTransactions() {
       brazilianAmount: converted,
       originalAmount: transaction.amount.amount,
       originalCurrency: transaction.amount.currency,
+      sourceType: undefined,
+      isManual: undefined,
+      manualTransactionId: undefined,
       creditDebitType: transaction.creditDebitType,
       dateTime: transaction.billPostDate ?? transaction.transactionDateTime,
       counterparty: undefined, // Credit cards don't have counterparty info

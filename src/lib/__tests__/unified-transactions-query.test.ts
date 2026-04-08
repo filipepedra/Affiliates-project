@@ -372,6 +372,50 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     }
   });
 
+  it("surfaces manual transaction metadata in unified transaction reads", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
+      {
+        id: "unified-manual-1",
+        transactionId: "manual-origin-1",
+        userId: "user-1",
+        transactionName: "Despesa manual",
+        amount: 33.5,
+        brazilianAmount: 33.5,
+        transactionDate: new Date("2025-12-09T00:00:00.000Z"),
+        transactionDateTime: new Date("2025-12-09T13:00:00.000Z"),
+        category: "Compras",
+        creditDebitType: "DEBITO",
+        transactionType: "MANUAL",
+        sourceType: "manual",
+        paymentType: null,
+        currency: "BRL",
+        accountId: null,
+        partieCnpjCpf: null,
+      },
+    ]);
+
+    const result = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "DEBITO",
+      eligibleOnly: true,
+      limit: 10,
+    });
+
+    expect(result.view).toBe("transactions");
+    if (result.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
+
+    expect(result.data.transactions).toHaveLength(1);
+    expect(result.data.transactions[0]).toMatchObject({
+      id: "unified-manual-1",
+      sourceType: "manual",
+      isManual: true,
+      manualTransactionId: "manual-origin-1",
+    });
+  });
+
   it("can include installment transactions when explicitly requested", async () => {
     mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
       {
