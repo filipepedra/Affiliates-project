@@ -115,7 +115,7 @@ function parseLocalDateInput(value: string) {
 
   const [year, month, day] = value.split("-").map(Number);
 
-  const localStartOfDay = new Date(year, month - 1, day, 12, 0, 0, 0);
+  const localStartOfDay = new Date(year, month - 1, day, 0, 0, 0, 0);
   if (
     Number.isNaN(localStartOfDay.getTime()) ||
     localStartOfDay.getFullYear() !== year ||
@@ -451,7 +451,6 @@ export function ManualTransactionDrawer({
                         <Input
                           {...field}
                           type="date"
-                          className="h-11"
                           disabled={isLoading}
                         />
                       </FormControl>
@@ -475,7 +474,7 @@ export function ManualTransactionDrawer({
                             type="text"
                             inputMode="decimal"
                             placeholder="0,00"
-                            className="h-11 pl-11"
+                            className="pl-11"
                             disabled={isLoading}
                             name={field.name}
                             value={field.value}
@@ -503,7 +502,6 @@ export function ManualTransactionDrawer({
                       <Input
                         {...field}
                         placeholder="Descrição"
-                        className="h-11"
                         disabled={isLoading}
                         maxLength={MANUAL_TRANSACTION_MAX_DESCRIPTION_LENGTH}
                       />
@@ -527,7 +525,7 @@ export function ManualTransactionDrawer({
                       }
                     >
                       <FormControl>
-                        <SelectTrigger className="h-11 text-base md:text-sm [&>span]:flex [&>span]:items-center [&>span]:overflow-visible [&>span]:line-clamp-none">
+                        <SelectTrigger className="text-base md:text-sm [&>span]:flex [&>span]:items-center [&>span]:overflow-visible [&>span]:line-clamp-none">
                           <SelectValue
                             placeholder={
                               isManualTransactionType(selectedType)

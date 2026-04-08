@@ -321,6 +321,34 @@ describe("ManualTransactionDrawer", () => {
     );
   });
 
+  it("serializes the selected date at the local start of day", async () => {
+    createManualTransactionMock.mockResolvedValue({
+      id: "manual-1",
+    });
+
+    renderDrawer();
+
+    fireEvent.change(screen.getByLabelText("Valor"), {
+      target: { value: "10.50" },
+    });
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: "2025-04-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Descrição"), {
+      target: { value: "Almoço manual" },
+    });
+    fireEvent.click(screen.getByText("Compras"));
+    fireEvent.submit(document.getElementById("manual-transaction-form")!);
+
+    await waitFor(() => {
+      expect(createManualTransactionMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dateTime: new Date(2025, 3, 1, 0, 0, 0, 0).toISOString(),
+        })
+      );
+    });
+  });
+
   it("renders only the save action in sticky footer", () => {
     renderDrawer();
 

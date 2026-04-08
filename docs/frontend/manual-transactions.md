@@ -68,7 +68,7 @@ Fields intentionally excluded from this iteration:
 
 - Required.
 - Cannot be in the future.
-- The UI collects only the calendar date and converts it into an ISO datetime before calling the API.
+- The UI collects only the calendar date and converts it into an ISO datetime at the local start of that day before calling the API.
 
 ### Descrição
 
