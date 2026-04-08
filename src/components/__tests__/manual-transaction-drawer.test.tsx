@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom";
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ManualTransactionDrawer } from "@/components/manual-transaction-drawer";
+import {
+  getFieldFromErrorMessage,
+  ManualTransactionDrawer,
+} from "@/components/manual-transaction-drawer";
 import { toast } from "@/hooks/use-toast";
 import { useCreateManualTransaction } from "@/hooks/use-create-manual-transaction";
 
@@ -200,6 +203,54 @@ describe("ManualTransactionDrawer", () => {
     expect(createManualTransactionMock).not.toHaveBeenCalled();
   });
 
+  it("clears validation errors as the user fixes the form after submit", async () => {
+    renderDrawer();
+
+    fireEvent.click(screen.getByText("Despesa"));
+    fireEvent.click(screen.getByText("Compras"));
+
+    const amountInput = screen.getByLabelText("Valor");
+    fireEvent.change(amountInput, { target: { value: "0" } });
+
+    fireEvent.submit(document.getElementById("manual-transaction-form")!);
+
+    expect(
+      await screen.findByText("Valor deve ser maior que zero")
+    ).toBeInTheDocument();
+
+    fireEvent.change(amountInput, { target: { value: "10.50" } });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Valor deve ser maior que zero")
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows a Portuguese root error when submit fails with a generic exception", async () => {
+    createManualTransactionMock.mockRejectedValue(new Error("Network Error"));
+
+    renderDrawer();
+
+    fireEvent.click(screen.getByText("Despesa"));
+    fireEvent.change(screen.getByLabelText("Valor"), {
+      target: { value: "10.50" },
+    });
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: "2025-04-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Descrição"), {
+      target: { value: "Almoço manual" },
+    });
+    fireEvent.click(screen.getByText("Compras"));
+    fireEvent.submit(document.getElementById("manual-transaction-form")!);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível criar a transação manual. Tente novamente."
+    );
+    expect(screen.getByText("Adicionar transação manual")).toBeInTheDocument();
+  });
+
   it("submits successfully, closes, resets, and shows a toast", async () => {
     createManualTransactionMock.mockResolvedValue({
       id: "manual-1",
@@ -263,5 +314,28 @@ describe("ManualTransactionDrawer", () => {
     expect(screen.getByLabelText("Data")).toHaveValue("");
     expect(screen.getByLabelText("Descrição")).toHaveValue("");
     expect(screen.getByText("Selecione o tipo")).toBeInTheDocument();
+  });
+});
+
+describe("getFieldFromErrorMessage", () => {
+  it("maps supported Portuguese prefixes to the expected form fields", () => {
+    expect(getFieldFromErrorMessage("Tipo é obrigatório")).toBe("type");
+    expect(getFieldFromErrorMessage("Valor deve ser maior que zero")).toBe(
+      "amount"
+    );
+    expect(getFieldFromErrorMessage("Data da transação inválida")).toBe(
+      "date"
+    );
+    expect(getFieldFromErrorMessage("Descrição é obrigatória")).toBe(
+      "description"
+    );
+    expect(getFieldFromErrorMessage("Categoria inválida para despesa")).toBe(
+      "category"
+    );
+  });
+
+  it("returns null for unsupported prefixes and partial matches", () => {
+    expect(getFieldFromErrorMessage("Dados inválidos")).toBeNull();
+    expect(getFieldFromErrorMessage(" valor inválido")).toBeNull();
   });
 });

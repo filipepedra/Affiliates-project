@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { type Resolver, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import {
   Drawer,
@@ -63,7 +64,7 @@ function isManualTransactionType(
 }
 
 function normalizeAmountInput(value: string) {
-  return value.trim().replace(",", ".");
+  return value.trim().replace(/,/g, ".");
 }
 
 function parseLocalDateInput(value: string) {
@@ -73,17 +74,17 @@ function parseLocalDateInput(value: string) {
 
   const [year, month, day] = value.split("-").map(Number);
 
-  const localMidday = new Date(year, month - 1, day, 12, 0, 0, 0);
+  const localStartOfDay = new Date(year, month - 1, day, 0, 0, 0, 0);
   if (
-    Number.isNaN(localMidday.getTime()) ||
-    localMidday.getFullYear() !== year ||
-    localMidday.getMonth() !== month - 1 ||
-    localMidday.getDate() !== day
+    Number.isNaN(localStartOfDay.getTime()) ||
+    localStartOfDay.getFullYear() !== year ||
+    localStartOfDay.getMonth() !== month - 1 ||
+    localStartOfDay.getDate() !== day
   ) {
     return null;
   }
 
-  return localMidday;
+  return localStartOfDay;
 }
 
 function isDateInFuture(value: Date) {
@@ -174,14 +175,25 @@ const manualTransactionFormSchema = z
     }
   });
 
-type ManualTransactionFormValues = typeof DEFAULT_FORM_VALUES;
+type ManualTransactionFormValues = z.input<typeof manualTransactionFormSchema>;
+type ManualTransactionSubmitValues = z.output<
+  typeof manualTransactionFormSchema
+>;
+const manualTransactionResolver =
+  zodResolver(
+    manualTransactionFormSchema
+  ) as Resolver<
+    ManualTransactionFormValues,
+    undefined,
+    ManualTransactionSubmitValues
+  >;
 
 type ManualTransactionDrawerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
 
-function getFieldFromErrorMessage(message: string) {
+export function getFieldFromErrorMessage(message: string) {
   if (message.startsWith("Tipo")) return "type";
   if (message.startsWith("Valor")) return "amount";
   if (message.startsWith("Data")) return "date";
@@ -190,14 +202,23 @@ function getFieldFromErrorMessage(message: string) {
   return null;
 }
 
-function buildManualTransactionPayload(values: ManualTransactionFormValues) {
+function buildManualTransactionPayload(values: ManualTransactionSubmitValues) {
+  const parsedDate = parseLocalDateInput(values.date);
+  if (!parsedDate) {
+    throw new Error("Data da transação inválida");
+  }
+
   return {
     type: values.type as ManualTransactionType,
     amount: Number(normalizeAmountInput(values.amount)),
-    dateTime: parseLocalDateInput(values.date)?.toISOString() ?? "",
+    dateTime: parsedDate.toISOString(),
     description: values.description.trim(),
     category: values.category.trim(),
   };
+}
+
+function getRootSubmitErrorMessage() {
+  return "Não foi possível criar a transação manual. Tente novamente.";
 }
 
 export function ManualTransactionDrawer({
@@ -207,12 +228,23 @@ export function ManualTransactionDrawer({
   const { toast } = useToast();
   const { createManualTransaction, isLoading } = useCreateManualTransaction();
 
-  const form = useForm<ManualTransactionFormValues>({
+  const form = useForm<
+    ManualTransactionFormValues,
+    undefined,
+    ManualTransactionSubmitValues
+  >({
     defaultValues: DEFAULT_FORM_VALUES,
+    resolver: manualTransactionResolver,
   });
 
-  const selectedType = form.watch("type");
-  const selectedCategory = form.watch("category");
+  const selectedType = useWatch({
+    control: form.control,
+    name: "type",
+  });
+  const selectedCategory = useWatch({
+    control: form.control,
+    name: "category",
+  });
 
   const categoryOptions = useMemo(() => {
     if (selectedType === "expense") {
@@ -228,7 +260,6 @@ export function ManualTransactionDrawer({
 
   const resetForm = () => {
     form.reset(DEFAULT_FORM_VALUES);
-    form.clearErrors();
   };
 
   useEffect(() => {
@@ -259,24 +290,8 @@ export function ManualTransactionDrawer({
     onOpenChange(nextOpen);
   };
 
-  const onSubmit = async (values: ManualTransactionFormValues) => {
-    form.clearErrors();
-
-    const validation = manualTransactionFormSchema.safeParse(values);
-    if (!validation.success) {
-      validation.error.issues.forEach(issue => {
-        const fieldName = issue.path[0];
-        if (typeof fieldName !== "string") {
-          return;
-        }
-
-        form.setError(fieldName as keyof ManualTransactionFormValues, {
-          type: "manual",
-          message: issue.message,
-        });
-      });
-      return;
-    }
+  const onSubmit = async (values: ManualTransactionSubmitValues) => {
+    form.clearErrors("root");
 
     const payload = buildManualTransactionPayload(values);
 
@@ -291,10 +306,7 @@ export function ManualTransactionDrawer({
 
       handleOpenChange(false);
     } catch (error) {
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : "Não foi possível criar a transação manual.";
+      const message = error instanceof Error ? error.message : "";
       const field = getFieldFromErrorMessage(message);
 
       if (field) {
@@ -307,7 +319,7 @@ export function ManualTransactionDrawer({
 
       form.setError("root", {
         type: "server",
-        message,
+        message: getRootSubmitErrorMessage(),
       });
     }
   };
@@ -400,7 +412,7 @@ export function ManualTransactionDrawer({
                         {...field}
                         type="number"
                         inputMode="decimal"
-                        min="0"
+                        min="0.01"
                         step="0.01"
                         placeholder="0,00"
                         disabled={isLoading}

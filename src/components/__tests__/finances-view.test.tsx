@@ -396,7 +396,9 @@ describe("FinancesView split transaction merging", () => {
   it("opens the manual transaction drawer from the header CTA", () => {
     render(<FinancesView hooks={hooks} />);
 
-    expect(manualTransactionDrawerSpy).not.toHaveBeenCalled();
+    expect(manualTransactionDrawerSpy.mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ open: false })
+    );
 
     fireEvent.click(
       screen.getByRole("button", { name: "Adicionar transação manual" })
