@@ -1,0 +1,493 @@
+"use client";
+
+import { useEffect, useMemo } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
+import { Button } from "@/components/ui/button";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useCreateManualTransaction } from "@/hooks/use-create-manual-transaction";
+import { useToast } from "@/hooks/use-toast";
+import {
+  EXPENSE_CATEGORIES,
+  isValidExpenseCategory,
+} from "@/lib/constants/expense-categories";
+import {
+  INCOME_CATEGORIES,
+  isValidIncomeCategory,
+} from "@/lib/constants/income-categories";
+import {
+  MANUAL_TRANSACTION_MAX_DESCRIPTION_LENGTH,
+  MANUAL_TRANSACTION_TYPES,
+  type ManualTransactionType,
+} from "@/lib/validations/manual-transactions";
+
+const DEFAULT_FORM_VALUES = {
+  type: "",
+  amount: "",
+  date: "",
+  description: "",
+  category: "",
+};
+
+const TYPE_LABELS: Record<ManualTransactionType, string> = {
+  expense: "Despesa",
+  income: "Receita",
+};
+
+function isManualTransactionType(
+  value: string
+): value is ManualTransactionType {
+  return MANUAL_TRANSACTION_TYPES.includes(value as ManualTransactionType);
+}
+
+function normalizeAmountInput(value: string) {
+  return value.trim().replace(",", ".");
+}
+
+function parseLocalDateInput(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return null;
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  const localMidday = new Date(year, month - 1, day, 12, 0, 0, 0);
+  if (
+    Number.isNaN(localMidday.getTime()) ||
+    localMidday.getFullYear() !== year ||
+    localMidday.getMonth() !== month - 1 ||
+    localMidday.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return localMidday;
+}
+
+function isDateInFuture(value: Date) {
+  const selectedDate = new Date(
+    value.getFullYear(),
+    value.getMonth(),
+    value.getDate(),
+    0,
+    0,
+    0,
+    0
+  );
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+
+  return selectedDate.getTime() > endOfToday.getTime();
+}
+
+function isCategoryValidForType(type: ManualTransactionType, category: string) {
+  return type === "expense"
+    ? isValidExpenseCategory(category)
+    : isValidIncomeCategory(category);
+}
+
+const manualTransactionFormSchema = z
+  .object({
+    type: z
+      .string()
+      .trim()
+      .min(1, "Tipo é obrigatório")
+      .refine(isManualTransactionType, "Tipo de transação inválido"),
+    amount: z.string().trim().min(1, "Valor é obrigatório"),
+    date: z.string().trim().min(1, "Data é obrigatória"),
+    description: z
+      .string()
+      .trim()
+      .min(1, "Descrição é obrigatória")
+      .max(
+        MANUAL_TRANSACTION_MAX_DESCRIPTION_LENGTH,
+        `Descrição deve ter no máximo ${MANUAL_TRANSACTION_MAX_DESCRIPTION_LENGTH} caracteres`
+      ),
+    category: z.string().trim().min(1, "Categoria é obrigatória"),
+  })
+  .superRefine((values, ctx) => {
+    const normalizedAmount = normalizeAmountInput(values.amount);
+    if (!/^\d+(\.\d{1,2})?$/.test(normalizedAmount)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["amount"],
+        message: "Valor deve ter no máximo 2 casas decimais",
+      });
+    } else if (Number(normalizedAmount) <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["amount"],
+        message: "Valor deve ser maior que zero",
+      });
+    }
+
+    const parsedDate = parseLocalDateInput(values.date);
+    if (!parsedDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["date"],
+        message: "Data da transação inválida",
+      });
+    } else if (isDateInFuture(parsedDate)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["date"],
+        message: "Data da transação não pode estar no futuro",
+      });
+    }
+
+    if (!isManualTransactionType(values.type)) {
+      return;
+    }
+
+    if (!isCategoryValidForType(values.type, values.category)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["category"],
+        message:
+          values.type === "expense"
+            ? "Categoria inválida para despesa"
+            : "Categoria inválida para receita",
+      });
+    }
+  });
+
+type ManualTransactionFormValues = typeof DEFAULT_FORM_VALUES;
+
+type ManualTransactionDrawerProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+function getFieldFromErrorMessage(message: string) {
+  if (message.startsWith("Tipo")) return "type";
+  if (message.startsWith("Valor")) return "amount";
+  if (message.startsWith("Data")) return "date";
+  if (message.startsWith("Descrição")) return "description";
+  if (message.startsWith("Categoria")) return "category";
+  return null;
+}
+
+function buildManualTransactionPayload(values: ManualTransactionFormValues) {
+  return {
+    type: values.type as ManualTransactionType,
+    amount: Number(normalizeAmountInput(values.amount)),
+    dateTime: parseLocalDateInput(values.date)?.toISOString() ?? "",
+    description: values.description.trim(),
+    category: values.category.trim(),
+  };
+}
+
+export function ManualTransactionDrawer({
+  open,
+  onOpenChange,
+}: ManualTransactionDrawerProps) {
+  const { toast } = useToast();
+  const { createManualTransaction, isLoading } = useCreateManualTransaction();
+
+  const form = useForm<ManualTransactionFormValues>({
+    defaultValues: DEFAULT_FORM_VALUES,
+  });
+
+  const selectedType = form.watch("type");
+  const selectedCategory = form.watch("category");
+
+  const categoryOptions = useMemo(() => {
+    if (selectedType === "expense") {
+      return [...EXPENSE_CATEGORIES];
+    }
+
+    if (selectedType === "income") {
+      return [...INCOME_CATEGORIES];
+    }
+
+    return [];
+  }, [selectedType]);
+
+  const resetForm = () => {
+    form.reset(DEFAULT_FORM_VALUES);
+    form.clearErrors();
+  };
+
+  useEffect(() => {
+    if (
+      !isManualTransactionType(selectedType) ||
+      !selectedCategory ||
+      isCategoryValidForType(selectedType, selectedCategory)
+    ) {
+      return;
+    }
+
+    form.setValue("category", "", {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate: false,
+    });
+
+    if (form.formState.isSubmitted) {
+      void form.trigger("category");
+    }
+  }, [form, form.formState.isSubmitted, selectedCategory, selectedType]);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      resetForm();
+    }
+
+    onOpenChange(nextOpen);
+  };
+
+  const onSubmit = async (values: ManualTransactionFormValues) => {
+    form.clearErrors();
+
+    const validation = manualTransactionFormSchema.safeParse(values);
+    if (!validation.success) {
+      validation.error.issues.forEach(issue => {
+        const fieldName = issue.path[0];
+        if (typeof fieldName !== "string") {
+          return;
+        }
+
+        form.setError(fieldName as keyof ManualTransactionFormValues, {
+          type: "manual",
+          message: issue.message,
+        });
+      });
+      return;
+    }
+
+    const payload = buildManualTransactionPayload(values);
+
+    try {
+      await createManualTransaction(payload);
+
+      toast({
+        title: "Transação manual criada",
+        description: "A transação manual foi salva com sucesso.",
+        variant: "success",
+      });
+
+      handleOpenChange(false);
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Não foi possível criar a transação manual.";
+      const field = getFieldFromErrorMessage(message);
+
+      if (field) {
+        form.setError(field, {
+          type: "server",
+          message,
+        });
+        return;
+      }
+
+      form.setError("root", {
+        type: "server",
+        message,
+      });
+    }
+  };
+
+  return (
+    <Drawer open={open} onOpenChange={handleOpenChange}>
+      <DrawerContent
+        className="max-h-[92vh]"
+        stickyFooter={
+          <div className="space-y-3">
+            {form.formState.errors.root?.message ? (
+              <p className="text-sm font-medium text-destructive" role="alert">
+                {form.formState.errors.root.message}
+              </p>
+            ) : null}
+            <div className="flex gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => handleOpenChange(false)}
+                disabled={isLoading}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                form="manual-transaction-form"
+                className="flex-1"
+                disabled={isLoading}
+              >
+                {isLoading ? "Salvando..." : "Salvar"}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <DrawerHeader className="px-2 pt-6 text-left">
+          <DrawerTitle>Adicionar transação manual</DrawerTitle>
+          <DrawerDescription>
+            Preencha os dados para registrar uma despesa ou receita manual.
+          </DrawerDescription>
+        </DrawerHeader>
+
+        <div className="overflow-y-auto pb-4">
+          <Form {...form}>
+            <form
+              id="manual-transaction-form"
+              className="space-y-4 px-2 pb-6"
+              noValidate
+              onSubmit={form.handleSubmit(onSubmit)}
+            >
+              <FormField
+                control={form.control}
+                name="type"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Tipo</FormLabel>
+                    <Select
+                      value={field.value || undefined}
+                      onValueChange={field.onChange}
+                      disabled={isLoading}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Selecione o tipo" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {MANUAL_TRANSACTION_TYPES.map(type => (
+                          <SelectItem key={type} value={type}>
+                            {TYPE_LABELS[type]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="amount"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Valor</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="0.01"
+                        placeholder="0,00"
+                        disabled={isLoading}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="date"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Data</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        type="date"
+                        disabled={isLoading}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Descrição</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        placeholder="Ex: Almoço de trabalho"
+                        disabled={isLoading}
+                        maxLength={MANUAL_TRANSACTION_MAX_DESCRIPTION_LENGTH}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="category"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Categoria</FormLabel>
+                    <Select
+                      value={field.value || undefined}
+                      onValueChange={field.onChange}
+                      disabled={
+                        !isManualTransactionType(selectedType) || isLoading
+                      }
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue
+                            placeholder={
+                              isManualTransactionType(selectedType)
+                                ? "Selecione a categoria"
+                                : "Selecione o tipo primeiro"
+                            }
+                          />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {categoryOptions.map(category => (
+                          <SelectItem key={category} value={category}>
+                            {category}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </form>
+          </Form>
+        </div>
+      </DrawerContent>
+    </Drawer>
+  );
+}

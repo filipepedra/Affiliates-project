@@ -9,6 +9,7 @@ import {
   SerializedCreditCardTransaction,
   SerializedCreditCardBill,
   SerializedCreditCardLimits,
+  SerializedManualTransaction,
   SerializedSplitSettlement,
 } from "./serializers";
 import queryString from "query-string";
@@ -834,6 +835,21 @@ interface EligibleTransactionsResponse {
   error?: string;
 }
 
+interface ManualTransactionMutationResponse {
+  success: boolean;
+  data: SerializedManualTransaction;
+  error?: string;
+  code?: string;
+}
+
+export interface ManualTransactionCreatePayload {
+  type: "expense" | "income";
+  amount: number;
+  dateTime: string;
+  description: string;
+  category: string;
+}
+
 interface SettlementEligibleResponse {
   success: boolean;
   data: SettlementEligibleTransaction[];
@@ -1130,6 +1146,33 @@ export const getEligibleUnifiedTransactions = async (
     throw new Error(response.data.error || "Erro ao buscar transações");
   }
   return response.data.data.transactions;
+};
+
+export const createManualTransaction = async (
+  payload: ManualTransactionCreatePayload
+): Promise<SerializedManualTransaction> => {
+  try {
+    const response = await api.post<ManualTransactionMutationResponse>(
+      "/manual-transactions",
+      payload
+    );
+
+    if (!response.data.success) {
+      throw buildApiError(
+        response.data.error || "Erro ao criar transação manual",
+        response.data.code
+      );
+    }
+
+    return response.data.data;
+  } catch (error) {
+    const apiError = mapAxiosError(error);
+    if (apiError) {
+      throw apiError;
+    }
+
+    throw error;
+  }
 };
 
 export const getGroupEligibleAddItemExpenseTransactions = async (

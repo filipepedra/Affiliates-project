@@ -1,0 +1,267 @@
+import "@testing-library/jest-dom";
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ManualTransactionDrawer } from "@/components/manual-transaction-drawer";
+import { toast } from "@/hooks/use-toast";
+import { useCreateManualTransaction } from "@/hooks/use-create-manual-transaction";
+
+jest.mock("@/hooks/use-toast", () => ({
+  toast: jest.fn(),
+  useToast: () => ({ toast }),
+}));
+
+jest.mock("@/hooks/use-create-manual-transaction", () => ({
+  useCreateManualTransaction: jest.fn(),
+}));
+
+jest.mock("@/components/ui/drawer", () => ({
+  Drawer: ({ children, open }: { children: React.ReactNode; open: boolean }) =>
+    open ? <div>{children}</div> : null,
+  DrawerContent: ({
+    children,
+    stickyFooter,
+  }: {
+    children: React.ReactNode;
+    stickyFooter?: React.ReactNode;
+  }) => (
+    <div>
+      {children}
+      {stickyFooter}
+    </div>
+  ),
+  DrawerHeader: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  DrawerTitle: ({ children }: { children: React.ReactNode }) => (
+    <h2>{children}</h2>
+  ),
+  DrawerDescription: ({ children }: { children: React.ReactNode }) => (
+    <p>{children}</p>
+  ),
+}));
+
+jest.mock("@/components/ui/select", () => {
+  const React = require("react") as typeof import("react");
+
+  const SelectContext = React.createContext<{
+    value?: string;
+    onValueChange?: (value: string) => void;
+    disabled?: boolean;
+  }>({});
+
+  function Select({
+    children,
+    value,
+    onValueChange,
+    disabled,
+  }: {
+    children: React.ReactNode;
+    value?: string;
+    onValueChange?: (value: string) => void;
+    disabled?: boolean;
+  }) {
+    return (
+      <SelectContext.Provider value={{ value, onValueChange, disabled }}>
+        <div>{children}</div>
+      </SelectContext.Provider>
+    );
+  }
+
+  function SelectTrigger({
+    children,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+    const context = React.useContext(SelectContext);
+    return (
+      <button type="button" disabled={context.disabled} {...props}>
+        {children}
+      </button>
+    );
+  }
+
+  function SelectValue({ placeholder }: { placeholder?: string }) {
+    const context = React.useContext(SelectContext);
+    return <span>{context.value || placeholder}</span>;
+  }
+
+  function SelectContent({ children }: { children: React.ReactNode }) {
+    return <div>{children}</div>;
+  }
+
+  function SelectItem({
+    children,
+    value,
+  }: {
+    children: React.ReactNode;
+    value: string;
+  }) {
+    const context = React.useContext(SelectContext);
+    return (
+      <button
+        type="button"
+        onClick={() => context.onValueChange?.(value)}
+        disabled={context.disabled}
+      >
+        {children}
+      </button>
+    );
+  }
+
+  return {
+    Select,
+    SelectTrigger,
+    SelectValue,
+    SelectContent,
+    SelectItem,
+  };
+});
+
+const createManualTransactionMock = jest.fn();
+
+function renderDrawer(
+  ui?: Partial<React.ComponentProps<typeof ManualTransactionDrawer>>
+) {
+  return render(
+    <ManualTransactionDrawer
+      open={ui?.open ?? true}
+      onOpenChange={ui?.onOpenChange ?? jest.fn()}
+    />
+  );
+}
+
+describe("ManualTransactionDrawer", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (useCreateManualTransaction as jest.Mock).mockReturnValue({
+      createManualTransaction: createManualTransactionMock,
+      isLoading: false,
+      error: null,
+    });
+  });
+
+  it("keeps category disabled until a type is selected", () => {
+    renderDrawer();
+
+    const categoryTrigger = screen
+      .getByText("Selecione o tipo primeiro")
+      .closest("button");
+    expect(categoryTrigger).toBeDisabled();
+
+    fireEvent.click(screen.getByText("Despesa"));
+
+    expect(
+      screen.getByText("Selecione a categoria").closest("button")
+    ).not.toBeDisabled();
+  });
+
+  it("clears category when the selected type no longer supports it", async () => {
+    renderDrawer();
+
+    fireEvent.click(screen.getByText("Despesa"));
+    fireEvent.click(screen.getByText("Compras"));
+    expect(screen.getAllByText("Compras").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByText("Receita"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Selecione a categoria")).toBeInTheDocument();
+    });
+  });
+
+  it("keeps typed values and shows inline validation errors in Portuguese", async () => {
+    renderDrawer();
+
+    fireEvent.click(screen.getByText("Despesa"));
+    fireEvent.click(screen.getByText("Compras"));
+
+    const amountInput = screen.getByLabelText("Valor");
+    const dateInput = screen.getByLabelText("Data");
+    const descriptionInput = screen.getByLabelText("Descrição");
+
+    fireEvent.change(amountInput, { target: { value: "0" } });
+    fireEvent.change(dateInput, { target: { value: "2099-01-01" } });
+    fireEvent.change(descriptionInput, { target: { value: "" } });
+
+    fireEvent.submit(document.getElementById("manual-transaction-form")!);
+
+    expect(
+      await screen.findByText("Valor deve ser maior que zero")
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Data da transação não pode estar no futuro")
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Descrição é obrigatória")
+    ).toBeInTheDocument();
+
+    expect(amountInput).toHaveValue(0);
+    expect(dateInput).toHaveValue("2099-01-01");
+    expect(descriptionInput).toHaveValue("");
+    expect(createManualTransactionMock).not.toHaveBeenCalled();
+  });
+
+  it("submits successfully, closes, resets, and shows a toast", async () => {
+    createManualTransactionMock.mockResolvedValue({
+      id: "manual-1",
+    });
+
+    function Harness() {
+      const [open, setOpen] = React.useState(true);
+
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Reabrir
+          </button>
+          <ManualTransactionDrawer open={open} onOpenChange={setOpen} />
+        </div>
+      );
+    }
+
+    render(<Harness />);
+
+    fireEvent.click(screen.getByText("Despesa"));
+    fireEvent.change(screen.getByLabelText("Valor"), {
+      target: { value: "10.50" },
+    });
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: "2025-04-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Descrição"), {
+      target: { value: "Almoço manual" },
+    });
+    fireEvent.click(screen.getByText("Compras"));
+    fireEvent.submit(document.getElementById("manual-transaction-form")!);
+
+    await waitFor(() => {
+      expect(createManualTransactionMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "expense",
+          amount: 10.5,
+          description: "Almoço manual",
+          category: "Compras",
+          dateTime: expect.any(String),
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(toast).toHaveBeenCalledWith({
+        title: "Transação manual criada",
+        description: "A transação manual foi salva com sucesso.",
+        variant: "success",
+      });
+    });
+
+    expect(
+      screen.queryByText("Adicionar transação manual")
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reabrir" }));
+
+    expect(screen.getByLabelText("Valor")).toHaveValue(null);
+    expect(screen.getByLabelText("Data")).toHaveValue("");
+    expect(screen.getByLabelText("Descrição")).toHaveValue("");
+    expect(screen.getByText("Selecione o tipo")).toBeInTheDocument();
+  });
+});

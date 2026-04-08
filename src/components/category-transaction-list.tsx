@@ -10,6 +10,7 @@ import { formatCurrency } from "@/lib/utils";
 import { useSplitMode } from "@/components/finances/SplitModeContext";
 import { getDisplayAmount } from "@/lib/split-view-utils";
 import { UserSplitInfo } from "@/lib/api";
+import { Badge } from "@/components/ui/badge";
 
 interface TransactionItemProps {
   transaction: CategoryTransaction;
@@ -63,6 +64,11 @@ function TransactionItem({ transaction, splitInfo }: TransactionItemProps) {
           </p>
           <div className="flex items-center gap-2 text-sm text-gray-500">
             <span>{date ? format(date, "HH:mm", { locale: ptBR }) : "—"}</span>
+            {transaction.isManual ? (
+              <Badge variant="outline" className="text-[10px] uppercase">
+                Manual
+              </Badge>
+            ) : null}
             {displayAmount.hasSplit && (
               <Users className="h-3.5 w-3.5" strokeWidth={2.5} />
             )}

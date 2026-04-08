@@ -12,6 +12,7 @@ import type { UserSplitInfo } from "@/lib/api";
 
 const categoryTransactionListSpy = jest.fn();
 const monthlyAnalysisSpy = jest.fn();
+const manualTransactionDrawerSpy = jest.fn();
 
 jest.mock("@/components/category-transaction-list", () => ({
   CategoryTransactionList: (props: { transactions: CategoryTransaction[] }) => {
@@ -54,6 +55,16 @@ jest.mock("@/components/monthly-analysis", () => ({
   MonthlyAnalysis: (props: Record<string, unknown>) => {
     monthlyAnalysisSpy(props);
     return <div data-testid="monthly-analysis" />;
+  },
+}));
+
+jest.mock("@/components/manual-transaction-drawer", () => ({
+  ManualTransactionDrawer: (props: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  }) => {
+    manualTransactionDrawerSpy(props);
+    return <div data-testid="manual-transaction-drawer" />;
   },
 }));
 
@@ -129,6 +140,9 @@ const buildTransaction = (
   transactionDateTime: overrides.transactionDateTime ?? "2025-12-10T10:00:00Z",
   category: overrides.category ?? "Food",
   creditDebitType: overrides.creditDebitType ?? "DEBITO",
+  sourceType: overrides.sourceType ?? undefined,
+  isManual: overrides.isManual ?? undefined,
+  manualTransactionId: overrides.manualTransactionId ?? undefined,
 });
 
 describe("FinancesView split transaction merging", () => {
@@ -199,6 +213,7 @@ describe("FinancesView split transaction merging", () => {
   beforeEach(() => {
     categoryTransactionListSpy.mockClear();
     monthlyAnalysisSpy.mockClear();
+    manualTransactionDrawerSpy.mockClear();
     splits = [];
     rawExpenseCategoryTransactions = [];
     rawSelectedExpenseCategories = [];
@@ -358,6 +373,38 @@ describe("FinancesView split transaction merging", () => {
 
     expect(expenseCall).toBeDefined();
     expect(expenseCall?.expenses?.[0]?.total).toBe(100);
+  });
+
+  it("shows the manual transaction CTA only in unified views", () => {
+    render(<FinancesView hooks={hooks} />);
+
+    expect(
+      screen.getByRole("button", { name: "Adicionar transação manual" })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Contas"));
+    expect(
+      screen.queryByRole("button", { name: "Adicionar transação manual" })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Receitas"));
+    expect(
+      screen.getByRole("button", { name: "Adicionar transação manual" })
+    ).toBeInTheDocument();
+  });
+
+  it("opens the manual transaction drawer from the header CTA", () => {
+    render(<FinancesView hooks={hooks} />);
+
+    expect(manualTransactionDrawerSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar transação manual" })
+    );
+
+    expect(manualTransactionDrawerSpy.mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ open: true })
+    );
   });
 });
 
