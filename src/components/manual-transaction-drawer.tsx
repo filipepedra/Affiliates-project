@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { type Resolver, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { CheckCircle } from "lucide-react";
 import {
   Drawer,
   DrawerContent,
-  DrawerDescription,
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
@@ -28,12 +28,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { EmptyState } from "@/components/empty-state";
 import { useCreateManualTransaction } from "@/hooks/use-create-manual-transaction";
-import { useToast } from "@/hooks/use-toast";
 import {
   TransactionTypeToggle,
   type TransactionTypeToggleValue,
 } from "@/components/finances/TransactionTypeToggle";
+import { CategoryIcon } from "@/components/category-icon";
 import {
   EXPENSE_CATEGORIES,
   isValidExpenseCategory,
@@ -232,6 +233,7 @@ type ManualTransactionDrawerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
+type ManualTransactionDrawerStep = "form" | "success";
 
 export function getFieldFromErrorMessage(message: string) {
   if (message.startsWith("Tipo")) return "type";
@@ -265,8 +267,8 @@ export function ManualTransactionDrawer({
   open,
   onOpenChange,
 }: ManualTransactionDrawerProps) {
-  const { toast } = useToast();
   const { createManualTransaction, isLoading } = useCreateManualTransaction();
+  const [step, setStep] = useState<ManualTransactionDrawerStep>("form");
 
   const form = useForm<
     ManualTransactionFormValues,
@@ -297,10 +299,18 @@ export function ManualTransactionDrawer({
 
     return [];
   }, [selectedType]);
+  const categoryIconType = selectedType === "income" ? "income" : "expenses";
 
   const resetForm = () => {
     form.reset(buildDefaultFormValues());
   };
+
+  useEffect(() => {
+    if (!open) {
+      resetForm();
+      setStep("form");
+    }
+  }, [open, form]);
 
   useEffect(() => {
     if (
@@ -325,6 +335,7 @@ export function ManualTransactionDrawer({
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       resetForm();
+      setStep("form");
     }
 
     onOpenChange(nextOpen);
@@ -337,14 +348,7 @@ export function ManualTransactionDrawer({
 
     try {
       await createManualTransaction(payload);
-
-      toast({
-        title: "Transação manual criada",
-        description: "A transação manual foi salva com sucesso.",
-        variant: "success",
-      });
-
-      handleOpenChange(false);
+      setStep("success");
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       const field = getFieldFromErrorMessage(message);
@@ -369,6 +373,7 @@ export function ManualTransactionDrawer({
       <DrawerContent
         className="max-h-[92vh] overflow-hidden px-0 md:px-0 lg:px-0"
         stickyFooter={
+          step === "form" ? (
           <div className="space-y-3">
             {form.formState.errors.root?.message ? (
               <p className="text-sm font-medium text-destructive" role="alert">
@@ -384,20 +389,31 @@ export function ManualTransactionDrawer({
               {isLoading ? "Adicionando..." : "Adicionar"}
             </Button>
           </div>
+          ) : undefined
         }
       >
-        <DrawerHeader className="px-6 pt-8 pb-6 text-center md:px-[10%] lg:px-[30%]">
-          <DrawerTitle>Adicionar transação manual</DrawerTitle>
-        </DrawerHeader>
+        {step === "success" ? (
+          <div className="relative px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]">
+            <EmptyState
+              icon={<CheckCircle className="h-8 w-8 text-green-600" />}
+              titleText="Transação adicionada"
+              bodyText="A transação foi adicionada com sucesso."
+            />
+          </div>
+        ) : (
+          <>
+            <DrawerHeader className="px-6 pt-8 pb-6 text-center md:px-[10%] lg:px-[30%]">
+              <DrawerTitle>Adicionar transação manual</DrawerTitle>
+            </DrawerHeader>
 
-        <div className="overflow-y-auto">
-          <Form {...form}>
-            <form
-              id="manual-transaction-form"
-              className="space-y-4 px-6 pb-6 md:px-[10%] lg:px-[30%]"
-              noValidate
-              onSubmit={form.handleSubmit(onSubmit)}
-            >
+            <div className="overflow-y-auto">
+              <Form {...form}>
+                <form
+                  id="manual-transaction-form"
+                  className="space-y-4 px-6 pb-6 md:px-[10%] lg:px-[30%]"
+                  noValidate
+                  onSubmit={form.handleSubmit(onSubmit)}
+                >
               <FormField
                 control={form.control}
                 name="type"
@@ -435,6 +451,7 @@ export function ManualTransactionDrawer({
                         <Input
                           {...field}
                           type="date"
+                          className="h-11"
                           disabled={isLoading}
                         />
                       </FormControl>
@@ -458,7 +475,7 @@ export function ManualTransactionDrawer({
                             type="text"
                             inputMode="decimal"
                             placeholder="0,00"
-                            className="pl-11"
+                            className="h-11 pl-11"
                             disabled={isLoading}
                             name={field.name}
                             value={field.value}
@@ -486,6 +503,7 @@ export function ManualTransactionDrawer({
                       <Input
                         {...field}
                         placeholder="Descrição"
+                        className="h-11"
                         disabled={isLoading}
                         maxLength={MANUAL_TRANSACTION_MAX_DESCRIPTION_LENGTH}
                       />
@@ -509,7 +527,7 @@ export function ManualTransactionDrawer({
                       }
                     >
                       <FormControl>
-                        <SelectTrigger className="text-base md:text-sm">
+                        <SelectTrigger className="h-11 text-base md:text-sm [&>span]:flex [&>span]:items-center [&>span]:overflow-visible [&>span]:line-clamp-none">
                           <SelectValue
                             placeholder={
                               isManualTransactionType(selectedType)
@@ -519,14 +537,22 @@ export function ManualTransactionDrawer({
                           />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent className="text-base md:text-sm">
+                      <SelectContent className="px-2 py-4 text-base md:text-sm">
                         {categoryOptions.map(category => (
                           <SelectItem
                             key={category}
                             value={category}
-                            className="text-base md:text-sm"
+                            className="cursor-pointer rounded-xl py-3 text-base md:text-sm"
                           >
-                            {category}
+                            <span className="flex items-center gap-3">
+                              <CategoryIcon
+                                categoryName={category}
+                                type={categoryIconType}
+                                size="md"
+                                iconWeight="regular"
+                              />
+                              <span>{category}</span>
+                            </span>
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -535,9 +561,11 @@ export function ManualTransactionDrawer({
                   </FormItem>
                 )}
               />
-            </form>
-          </Form>
-        </div>
+                </form>
+              </Form>
+            </div>
+          </>
+        )}
       </DrawerContent>
     </Drawer>
   );

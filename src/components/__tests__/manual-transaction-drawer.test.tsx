@@ -5,13 +5,7 @@ import {
   getFieldFromErrorMessage,
   ManualTransactionDrawer,
 } from "@/components/manual-transaction-drawer";
-import { toast } from "@/hooks/use-toast";
 import { useCreateManualTransaction } from "@/hooks/use-create-manual-transaction";
-
-jest.mock("@/hooks/use-toast", () => ({
-  toast: jest.fn(),
-  useToast: () => ({ toast }),
-}));
 
 jest.mock("@/hooks/use-create-manual-transaction", () => ({
   useCreateManualTransaction: jest.fn(),
@@ -255,7 +249,7 @@ describe("ManualTransactionDrawer", () => {
     expect(screen.getByText("Adicionar transação manual")).toBeInTheDocument();
   });
 
-  it("submits successfully, closes, resets, and shows a toast", async () => {
+  it("submits successfully and shows success state inside drawer", async () => {
     createManualTransactionMock.mockResolvedValue({
       id: "manual-1",
     });
@@ -265,6 +259,9 @@ describe("ManualTransactionDrawer", () => {
 
       return (
         <div>
+          <button type="button" onClick={() => setOpen(false)}>
+            Fechar
+          </button>
           <button type="button" onClick={() => setOpen(true)}>
             Reabrir
           </button>
@@ -299,18 +296,20 @@ describe("ManualTransactionDrawer", () => {
       );
     });
 
-    await waitFor(() => {
-      expect(toast).toHaveBeenCalledWith({
-        title: "Transação manual criada",
-        description: "A transação manual foi salva com sucesso.",
-        variant: "success",
-      });
-    });
-
+    expect(screen.getByText("Transação adicionada")).toBeInTheDocument();
     expect(
-      screen.queryByText("Adicionar transação manual")
+      screen.getByText("A transação foi adicionada com sucesso.")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Adicionar" })
     ).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Transação adicionada")
+      ).not.toBeInTheDocument();
+    });
     fireEvent.click(screen.getByRole("button", { name: "Reabrir" }));
 
     expect(screen.getByLabelText("Valor")).toHaveValue("");
