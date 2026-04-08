@@ -26,6 +26,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/sync-open-finance-data.md`](./backend/sync-open-finance-data.md) - Open Finance sync pipeline (jobs, steps, progress, modes, consent-triggered immediate replay, and global-account + UserAccountAccess model)
 - [`backend/sync-job-state-and-progress.md`](./backend/sync-job-state-and-progress.md) - SyncJob state semantics and mode transitions
 - [`backend/inngest-jobs.md`](./backend/inngest-jobs.md) - Inngest categorization fanout + chunk worker flow
+- [`backend/manual-transactions.md`](./backend/manual-transactions.md) - Manual transaction backend flow (validation, CRUD API, unified projection, and split eligibility)
 - [`backend/notifications-agent-first-adr.md`](./backend/notifications-agent-first-adr.md) - Notifications module ADR (agent-first contracts, boundaries, weekly digest runtime and candidate registry, and `InsightCandidate.tags`)
 - [`backend/notifications-contact-consent.md`](./backend/notifications-contact-consent.md) - User notification contact + WhatsApp consent persistence (PR3)
 - [`backend/notifications-operational-persistence.md`](./backend/notifications-operational-persistence.md) - NotificationRun/NotificationDelivery schema, dedupe, and operational status model (PR2)

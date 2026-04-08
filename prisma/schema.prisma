@@ -8,10 +8,10 @@ datasource db {
 }
 
 model Account {
-  id                                  String        @id @default(cuid())
-  accountId                           String        @unique
-  createdAt                           DateTime      @default(now())
-  updatedAt                           DateTime      @updatedAt
+  id                                  String              @id @default(cuid())
+  accountId                           String              @unique
+  createdAt                           DateTime            @default(now())
+  updatedAt                           DateTime            @updatedAt
   brandName                           String?
   companyCnpj                         String?
   type                                String
@@ -20,13 +20,13 @@ model Account {
   checkDigit                          String
   branchCode                          String
   subtype                             String?
-  currency                            String        @default("BRL")
-  availableAmount                     Float         @default(0)
-  availableAmountCurrency             String        @default("BRL")
-  blockedAmount                       Float         @default(0)
-  blockedAmountCurrency               String        @default("BRL")
-  automaticallyInvestedAmount         Float         @default(0)
-  automaticallyInvestedAmountCurrency String        @default("BRL")
+  currency                            String              @default("BRL")
+  availableAmount                     Float               @default(0)
+  availableAmountCurrency             String              @default("BRL")
+  blockedAmount                       Float               @default(0)
+  blockedAmountCurrency               String              @default("BRL")
+  automaticallyInvestedAmount         Float               @default(0)
+  automaticallyInvestedAmountCurrency String              @default("BRL")
   balanceUpdateDateTime               DateTime?
   detailsSyncedAt                     DateTime?
   lastTransactionUpdate               DateTime?
@@ -36,16 +36,16 @@ model Account {
 }
 
 model Consent {
-  id                   String         @id @default(cuid())
-  consentId            String         @unique
-  consentIdUrn         String         @unique
-  createdAt            DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  id                   String              @id @default(cuid())
+  consentId            String              @unique
+  consentIdUrn         String              @unique
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
   status               ConsentStatus?
   statusUpdateDateTime DateTime
   userId               String
   permissions          String[]
-  creationDateTime     DateTime       @default(now())
+  creationDateTime     DateTime            @default(now())
   loggedUserDocumentId String?
   loggedUserRel        DocumentType?
   kind                 String?
@@ -57,7 +57,7 @@ model Consent {
   consentTermUnit      String?
   expirationDateTime   DateTime?
   userAccountAccesses  UserAccountAccess[]
-  user                 User           @relation(fields: [userId], references: [id])
+  user                 User                @relation(fields: [userId], references: [id])
   creditCards          CreditCard[]
   resources            Resource[]
 
@@ -234,6 +234,24 @@ model Transaction {
   account                        Account                    @relation(fields: [accountId], references: [accountId])
 }
 
+model ManualTransaction {
+  id                  String                     @id @default(cuid())
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+  deletedAt           DateTime?
+  userId              String
+  creditDebitType     TransactionCreditDebitType
+  description         String
+  amount              Decimal                    @db.Decimal(15, 2)
+  currency            String                     @default("BRL")
+  transactionDateTime DateTime
+  category            String
+  user                User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, transactionDateTime(sort: Desc)])
+}
+
 model TransactionCategory {
   id              String   @id @default(cuid())
   transactionName String
@@ -285,6 +303,7 @@ model UnifiedTransactions {
   transactionSplits   TransactionSplit[] @relation("UnifiedTransactionSplit")
   splitSettlement     SplitSettlement?
 
+  @@unique([userId, sourceType, transactionId])
   @@index([amount])
   @@index([category])
   @@index([isBillPayment])
@@ -299,7 +318,6 @@ model UnifiedTransactions {
   @@index([userId, creditDebitType, transactionDate])
   @@index([userId, transactionDateTime])
   @@index([userId, creditDebitType, isInstallment, isBillPayment, isInvestment, transactionDateTime(sort: Desc)])
-  @@unique([userId, sourceType, transactionId])
 }
 
 model SplitGroup {
@@ -518,6 +536,7 @@ model User {
   consents                     Consent[]
   creditCards                  CreditCard[]
   creditCardTransactions       CreditCardTransaction[]
+  manualTransactions           ManualTransaction[]
   syncJobs                     SyncJob[]
   notificationRuns             NotificationRun[]
   notificationDeliveries       NotificationDelivery[]

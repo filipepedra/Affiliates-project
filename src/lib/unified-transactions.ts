@@ -15,6 +15,7 @@ import { getCustomMonthPeriods } from "./transactions/date-utils";
 type PrismaTransactionSelection = Pick<
   Prisma.UnifiedTransactionsSelect,
   | "id"
+  | "transactionId"
   | "transactionName"
   | "transactionType"
   | "sourceType"
@@ -327,6 +328,12 @@ function mapUnifiedTransactionToSerialized(
     brazilianAmount: transaction.brazilianAmount ?? transaction.amount,
     originalAmount,
     originalCurrency,
+    sourceType: transaction.sourceType,
+    isManual: transaction.sourceType === "manual",
+    manualTransactionId:
+      transaction.sourceType === "manual"
+        ? transaction.transactionId
+        : undefined,
     creditDebitType:
       transaction.creditDebitType as SerializedTransaction["creditDebitType"],
     dateTime: transaction.transactionDate,
@@ -471,6 +478,7 @@ export async function fetchUnifiedTransactions({
       creditDebitType === "DEBITO";
     const transactionSelect = {
       id: true,
+      transactionId: true,
       userId: true,
       transactionName: true,
       amount: true,
@@ -611,6 +619,7 @@ export async function fetchUnifiedTransactions({
       where: whereClause,
       select: {
         id: true,
+        transactionId: true,
         transactionName: true,
         amount: true,
         brazilianAmount: true,

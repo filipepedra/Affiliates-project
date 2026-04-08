@@ -100,6 +100,9 @@ export function CreditCardsOverview({
       transaction.brazilianAmount?.amount ?? transaction.amount.amount,
     originalAmount: transaction.amount.amount,
     originalCurrency: transaction.amount.currency,
+    sourceType: undefined,
+    isManual: undefined,
+    manualTransactionId: undefined,
     creditDebitType: transaction.creditDebitType,
     dateTime: transaction.billPostDate ?? transaction.transactionDateTime,
     counterparty: undefined, // Credit card transactions don't have counterparty
