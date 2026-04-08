@@ -7,11 +7,19 @@ import {
 import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 
 type CategoryIconSize = "sm" | "md" | "lg";
+type CategoryIconWeight =
+  | "thin"
+  | "light"
+  | "regular"
+  | "bold"
+  | "fill"
+  | "duotone";
 
 interface CategoryIconProps {
   categoryName: string;
   type?: "expenses" | "income";
   size?: CategoryIconSize;
+  iconWeight?: CategoryIconWeight;
   showCircle?: boolean;
   backgroundColor?: string;
 }
@@ -27,6 +35,7 @@ export function CategoryIcon({
   categoryName,
   type = "expenses",
   size = "md",
+  iconWeight = "regular",
   showCircle = true,
   backgroundColor,
 }: CategoryIconProps) {
@@ -55,7 +64,7 @@ export function CategoryIcon({
           : { lineHeight: 0 }),
       }}
     >
-      <Icon size={config.icon} weight="regular" className="text-black" />
+      <Icon size={config.icon} weight={iconWeight} className="text-black" />
     </span>
   );
 }

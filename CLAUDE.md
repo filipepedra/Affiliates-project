@@ -150,5 +150,6 @@ docs/
 │   └── sync-job-state-and-progress.md          # SyncJob state semantics and mode transitions
 ├── frontend/
 │   ├── components.md                          # Frontend component docs (e.g., CategoryIcon, EmptyState) and category display/style helpers
+│   ├── manual-transactions.md                # Manual transaction creation drawer on /financas, validation, badge behavior, and raw-list scope boundary
 │   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection
 ```

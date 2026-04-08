@@ -29,6 +29,7 @@ import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { Button } from "@/components/ui/button";
 import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 import {
   addCategoryPercentages,
@@ -49,6 +50,7 @@ import {
   filterSplitsForMonth,
 } from "@/lib/split-view-utils";
 import { calculateMonthlyAverage } from "@/hooks/unified-transactions-shared";
+import { ManualTransactionDrawer } from "@/components/manual-transaction-drawer";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
@@ -153,6 +155,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const [selectedIncomeCategory, setSelectedIncomeCategory] = useState<
     string | null
   >(null);
+  const [isManualTransactionDrawerOpen, setIsManualTransactionDrawerOpen] =
+    useState(false);
 
   const {
     splits,
@@ -302,6 +306,9 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         transactionDateTime: split.transactionDateTime ?? null,
         category: normalizeCategoryForDisplay(split.category),
         creditDebitType: "DEBITO",
+        sourceType: undefined,
+        isManual: undefined,
+        manualTransactionId: undefined,
       };
 
       const existing = result.get(category);
@@ -499,6 +506,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     setCurrentView(view);
     setSelectedExpenseCategory(null);
     setSelectedIncomeCategory(null);
+    setIsManualTransactionDrawerOpen(false);
   };
 
   const handleExpenseCategoryClick = (categoryName: string) => {
@@ -536,6 +544,10 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
   const shouldShowCombinedLoadingState = isSplitsLoading;
   const shouldShowCombinedErrorState = isSplitsError;
+  const shouldShowManualTransactionCta =
+    currentView === "financas" ||
+    currentView === "receitas" ||
+    currentView === "resultado";
 
   return (
     <SplitModeContext.Provider value={splitModeContextValue}>
@@ -616,7 +628,24 @@ export function FinancesView({ hooks }: FinancesViewProps) {
               </div>
             </DrawerContent>
           </Drawer>
+
+          {shouldShowManualTransactionCta ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsManualTransactionDrawerOpen(true)}
+            >
+              Adicionar transação
+            </Button>
+          ) : null}
         </div>
+
+        {isManualTransactionDrawerOpen ? (
+          <ManualTransactionDrawer
+            open={isManualTransactionDrawerOpen}
+            onOpenChange={setIsManualTransactionDrawerOpen}
+          />
+        ) : null}
 
         {currentView === "financas" && selectedExpenseCategory && (
           <div className="flex items-center justify-between p-4 bg-white border rounded-lg">

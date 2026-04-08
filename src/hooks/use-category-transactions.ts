@@ -15,6 +15,9 @@ export interface CategoryTransaction {
   transactionDateTime?: Date | string | null;
   category: string | null;
   creditDebitType: string;
+  sourceType?: string;
+  isManual?: boolean;
+  manualTransactionId?: string;
 }
 
 export function normalizeCategoryTransaction(
@@ -50,6 +53,14 @@ export function normalizeCategoryTransaction(
         ? normalizeCategoryForDisplay(record.category as string | null)
         : normalizeCategoryForDisplay(null),
     creditDebitType: String(record.creditDebitType ?? ""),
+    sourceType:
+      typeof record.sourceType === "string" ? record.sourceType : undefined,
+    isManual:
+      typeof record.isManual === "boolean" ? record.isManual : undefined,
+    manualTransactionId:
+      typeof record.manualTransactionId === "string"
+        ? record.manualTransactionId
+        : undefined,
   };
 }
 

@@ -12,4 +12,5 @@ module.exports = {
   transformIgnorePatterns: [
     "node_modules/(?!(query-string|decode-uri-component|filter-obj|split-on-first)/)",
   ],
+  modulePathIgnorePatterns: ["<rootDir>/apps/mobile/", "<rootDir>/mobile/"],
 };
