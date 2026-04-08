@@ -167,6 +167,9 @@ function buildUnifiedProjectionUpdateData(
 ) {
   const { userId, sourceType, transactionId, ...projectionData } =
     buildUnifiedProjection(record);
+  void userId;
+  void sourceType;
+  void transactionId;
 
   return projectionData;
 }

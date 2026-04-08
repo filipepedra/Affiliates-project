@@ -293,15 +293,16 @@ describeIfDb("manual transaction detail route", () => {
       },
     });
 
-    const unifiedProjection = await prisma.unifiedTransactions.findUniqueOrThrow({
-      where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: transaction.id,
+    const unifiedProjection =
+      await prisma.unifiedTransactions.findUniqueOrThrow({
+        where: {
+          userId_sourceType_transactionId: {
+            userId: seedContext.userId,
+            sourceType: "manual",
+            transactionId: transaction.id,
+          },
         },
-      },
-    });
+      });
 
     const group = await prisma.splitGroup.create({
       data: {
@@ -384,15 +385,16 @@ describeIfDb("manual transaction detail route", () => {
       },
     });
 
-    const unifiedProjection = await prisma.unifiedTransactions.findUniqueOrThrow({
-      where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: transaction.id,
+    const unifiedProjection =
+      await prisma.unifiedTransactions.findUniqueOrThrow({
+        where: {
+          userId_sourceType_transactionId: {
+            userId: seedContext.userId,
+            sourceType: "manual",
+            transactionId: transaction.id,
+          },
         },
-      },
-    });
+      });
 
     const group = await prisma.splitGroup.create({
       data: {
@@ -567,15 +569,16 @@ describeIfDb("manual transaction detail route", () => {
       },
     });
 
-    const unifiedProjection = await prisma.unifiedTransactions.findUniqueOrThrow({
-      where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: transaction.id,
+    const unifiedProjection =
+      await prisma.unifiedTransactions.findUniqueOrThrow({
+        where: {
+          userId_sourceType_transactionId: {
+            userId: seedContext.userId,
+            sourceType: "manual",
+            transactionId: transaction.id,
+          },
         },
-      },
-    });
+      });
 
     const group = await prisma.splitGroup.create({
       data: {
