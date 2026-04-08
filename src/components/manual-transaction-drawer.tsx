@@ -58,7 +58,7 @@ function getTodayInputDate() {
   return `${year}-${month}-${day}`;
 }
 
-function buildDefaultFormValues() {
+function buildDefaultFormValues(): ManualTransactionFormValues {
   return {
     type: "expense",
     amount: "",

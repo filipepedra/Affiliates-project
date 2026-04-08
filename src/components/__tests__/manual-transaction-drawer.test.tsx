@@ -39,7 +39,7 @@ jest.mock("@/components/ui/drawer", () => ({
 }));
 
 jest.mock("@/components/ui/select", () => {
-  const React = require("react") as typeof import("react");
+  const React = jest.requireActual<typeof import("react")>("react");
 
   const SelectContext = React.createContext<{
     value?: string;
