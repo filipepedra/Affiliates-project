@@ -105,8 +105,6 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 ```
 
 - Do not call `cmux rename-workspace <workspace-ref> "<WORKSPACE_NAME>"` without `--workspace`; that renames the current workspace instead of the new one.
-- If `cmux new-workspace` auto-focuses the new workspace, immediately restore focus to the original workspace you captured before continuing.
-- Do not force any final focus change at the end of the flow. Only correct focus when `cmux new-workspace` unexpectedly steals it.
 - Prefer finishing rename, validation, and flash by targeting the new workspace and its terminal surface explicitly with `--workspace` / `--surface`, instead of selecting it again.
 - Use `cmux list-pane-surfaces --workspace <workspace-ref>` to resolve the terminal surface for the new workspace before `read-screen` or flash operations.
 - Verify the terminal is really inside the target worktree:
@@ -140,13 +138,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
   cmux send --workspace <workspace-ref> --surface <lazygit-surface-ref> "lazygit\n"
 ```
 
-- After starting `lazygit`, switch focus back to the original terminal tab (`<surface-ref>`) so it remains active:
-
-```bash
-  cmux focus-panel --workspace <workspace-ref> --panel <surface-ref>
-```
-
-- If `lazygit` tab creation/startup or focus restore fails, report the failure clearly and include `<workspace-ref>`, `<lazygit-surface-ref>` (when available), `<surface-ref>`, and `<WORKTREE_PATH>`.
+- If `lazygit` tab creation/startup fails, report the failure clearly and include `<workspace-ref>`, `<lazygit-surface-ref>` (when available), and `<WORKTREE_PATH>`.
 
 ### 5) Open the issue URL in a browser surface in the new workspace
 
