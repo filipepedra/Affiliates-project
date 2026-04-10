@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
 import * as Sentry from "@sentry/nextjs";
 import { usePostHog } from "posthog-js/react";
 import axios from "axios";
@@ -30,12 +31,23 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { TitleHeader } from "@/components/title-header";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
+import { Form } from "@/components/ui/form";
 import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
+import {
+  buildDefaultManualTransactionFormValues,
+  buildManualTransactionPayload,
+  ManualTransactionFormFields,
+  type ManualTransactionFormValues,
+  type ManualTransactionSubmitValues,
+  manualTransactionResolver,
+} from "@/components/manual-transaction-drawer";
 import {
   BarChart3,
   CheckCircle,
   Handshake,
+  List,
   LogOut,
+  PencilLine,
   Receipt,
 } from "lucide-react";
 import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
@@ -76,6 +88,7 @@ import {
 } from "@/lib/transaction-splits";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
 import type { SerializedSplitSettlement } from "@/lib/expense-splitting/types";
+import type { ManualTransactionCreatePayload } from "@/lib/api";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 import type { SyncStatus } from "@/types/sync";
 import { SettleDrawer, type SettleStep } from "./SettleDrawer";
@@ -99,6 +112,16 @@ type GroupFeedItem =
     };
 const TRANSACTION_HISTORY_DAYS = 90;
 const TERMINAL_SYNC_STATUSES: SyncStatus[] = ["SUCCESS", "ERROR", "CANCELED"];
+type AddItemDrawerMode = "existing" | "manual";
+type ManualTransactionType = ManualTransactionFormValues["type"];
+
+const TOGGLE_VALUE_TO_MANUAL_TYPE: Record<
+  UnifiedTransactionCreditDebitType,
+  ManualTransactionType
+> = {
+  DEBITO: "expense",
+  CREDITO: "income",
+};
 
 function isTerminalSyncStatus(status: SyncStatus | null): status is SyncStatus {
   return Boolean(status && TERMINAL_SYNC_STATUSES.includes(status));
@@ -616,7 +639,20 @@ function GroupExpensesPage() {
   const [lastAddedItemsCount, setLastAddedItemsCount] = useState(0);
   const [drawerTransactionType, setDrawerTransactionType] =
     useState<UnifiedTransactionCreditDebitType>("DEBITO");
+  const [drawerMode, setDrawerMode] = useState<AddItemDrawerMode>("existing");
+  const [splitEntryMode, setSplitEntryMode] =
+    useState<AddItemDrawerMode>("existing");
+  const [pendingManualTransaction, setPendingManualTransaction] =
+    useState<ManualTransactionCreatePayload | null>(null);
   const [creditTabActivated, setCreditTabActivated] = useState(false);
+  const manualTransactionForm = useForm<
+    ManualTransactionFormValues,
+    undefined,
+    ManualTransactionSubmitValues
+  >({
+    defaultValues: buildDefaultManualTransactionFormValues(),
+    resolver: manualTransactionResolver,
+  });
   const groupDebitEligibleQuery = useGroupEligibleAddItemExpenseTransactions(
     groupId,
     TRANSACTION_HISTORY_DAYS,
@@ -920,6 +956,10 @@ function GroupExpensesPage() {
     drawerCloseResetTimeoutRef.current = setTimeout(() => {
       setSelectedIds(new Set());
       setDrawerStep("list");
+      setDrawerMode("existing");
+      setSplitEntryMode("existing");
+      setPendingManualTransaction(null);
+      manualTransactionForm.reset(buildDefaultManualTransactionFormValues());
       setDrawerTransactionType("DEBITO");
       setCreditTabActivated(false);
       setActiveUserIds(new Set());
@@ -940,7 +980,7 @@ function GroupExpensesPage() {
         drawerCloseResetTimeoutRef.current = null;
       }
     };
-  }, [drawerOpen]);
+  }, [drawerOpen, manualTransactionForm]);
 
   useEffect(() => {
     if (drawerStep !== "list") {
@@ -1116,6 +1156,24 @@ function GroupExpensesPage() {
   }, [drawerOpen, drawerTransactionType]);
 
   useEffect(() => {
+    const nextManualType = TOGGLE_VALUE_TO_MANUAL_TYPE[drawerTransactionType];
+    if (manualTransactionForm.getValues("type") === nextManualType) {
+      return;
+    }
+
+    manualTransactionForm.setValue("type", nextManualType, {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate: false,
+    });
+    manualTransactionForm.setValue("category", "", {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate: false,
+    });
+  }, [drawerTransactionType, manualTransactionForm]);
+
+  useEffect(() => {
     if (isLoadingCurrentSplits || isLoadingSettlements) {
       return;
     }
@@ -1171,6 +1229,16 @@ function GroupExpensesPage() {
     });
   };
 
+  const toggleDrawerMode = () => {
+    setDrawerMode(currentMode => {
+      const nextMode = currentMode === "existing" ? "manual" : "existing";
+      if (nextMode === "manual") {
+        setSelectedIds(new Set());
+      }
+      return nextMode;
+    });
+  };
+
   const totalShareBps = useMemo(() => {
     if (activeUserIds.size === 0) {
       return 0;
@@ -1208,6 +1276,29 @@ function GroupExpensesPage() {
     return Math.round(clamped * 100);
   };
 
+  const startSplitDefinition = (entryMode: AddItemDrawerMode) => {
+    setShareBpsByUserId(defaultShareBpsByUserId);
+    setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
+    setSplitEntryMode(entryMode);
+    setDrawerStep("split");
+  };
+
+  const handleValidManualTransaction = (
+    values: ManualTransactionSubmitValues
+  ) => {
+    const payload = buildManualTransactionPayload(values);
+    setPendingManualTransaction(payload);
+
+    const manualTransactionDate = new Date(payload.dateTime);
+    if (latestCheckpointDate && manualTransactionDate <= latestCheckpointDate) {
+      setSplitEntryMode("manual");
+      setDrawerStep("confirm-history");
+      return;
+    }
+
+    startSplitDefinition("manual");
+  };
+
   const handleProceedToSplit = () => {
     if (!groupId) {
       return;
@@ -1219,6 +1310,11 @@ function GroupExpensesPage() {
           "Para dividir itens, o grupo precisa ter pelo menos 2 membros ativos.",
         variant: "destructive",
       });
+      return;
+    }
+
+    if (drawerMode === "manual") {
+      void manualTransactionForm.handleSubmit(handleValidManualTransaction)();
       return;
     }
 
@@ -1235,16 +1331,17 @@ function GroupExpensesPage() {
       return;
     }
 
-    setShareBpsByUserId(defaultShareBpsByUserId);
-    setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
-    setDrawerStep("split");
+    startSplitDefinition("existing");
   };
 
   const handleConfirmHistoricalSelection = useCallback(() => {
-    setShareBpsByUserId(defaultShareBpsByUserId);
-    setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
-    setDrawerStep("split");
-  }, [activeMembers, defaultShareBpsByUserId]);
+    startSplitDefinition(splitEntryMode);
+  }, [splitEntryMode, startSplitDefinition]);
+
+  const handleBackFromSplit = useCallback(() => {
+    setDrawerMode(splitEntryMode);
+    setDrawerStep("list");
+  }, [splitEntryMode]);
 
   const applyEvenSplit = useCallback(
     (nextActiveIds: Set<string>) => {
@@ -1343,7 +1440,10 @@ function GroupExpensesPage() {
       return;
     }
     const selected = Array.from(selectedIds);
-    if (selected.length === 0) {
+    if (splitEntryMode === "existing" && selected.length === 0) {
+      return;
+    }
+    if (splitEntryMode === "manual" && !pendingManualTransaction) {
       return;
     }
     if (!hasMinimumSelectedParticipants) {
@@ -1359,6 +1459,7 @@ function GroupExpensesPage() {
     }
 
     const participants = participantsForSplit;
+    const selectedCount = splitEntryMode === "manual" ? 1 : selected.length;
     const changedMemberCount = activeMembers.reduce((sum, member) => {
       const currentShare = shareBpsByUserId[member.userId] ?? 0;
       const defaultShare = defaultShareBpsByUserId[member.userId] ?? 0;
@@ -1371,14 +1472,14 @@ function GroupExpensesPage() {
 
     if (hasCustomSplit) {
       trackEvent(EXPENSE_SPLITTING_EVENTS.customSplitSet, {
-        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selectedCount,
         [EXPENSE_SPLITTING_PROPERTIES.memberCount]: activeMembers.length,
         [EXPENSE_SPLITTING_PROPERTIES.totalShareBps]: TOTAL_BASIS_POINTS,
         [EXPENSE_SPLITTING_PROPERTIES.hasZeroShare]: hasZeroShare,
         [EXPENSE_SPLITTING_PROPERTIES.changedMemberCount]: changedMemberCount,
       });
       posthog?.capture(EXPENSE_SPLITTING_EVENTS.customSplitSet, {
-        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selectedCount,
         [EXPENSE_SPLITTING_PROPERTIES.memberCount]: activeMembers.length,
         [EXPENSE_SPLITTING_PROPERTIES.totalShareBps]: TOTAL_BASIS_POINTS,
         [EXPENSE_SPLITTING_PROPERTIES.hasZeroShare]: hasZeroShare,
@@ -1391,36 +1492,49 @@ function GroupExpensesPage() {
       message: "Split creation started",
       level: "info",
       data: {
-        selected_count: selected.length,
+        selected_count: selectedCount,
+        source: splitEntryMode,
         group_member_count: activeMembers.length,
         existing_splits_count: currentSplits.length,
       },
     });
 
     trackEvent(EXPENSE_SPLITTING_EVENTS.createStarted, {
-      [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+      [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selectedCount,
+      [EXPENSE_SPLITTING_PROPERTIES.source]: splitEntryMode,
     });
     posthog?.capture(EXPENSE_SPLITTING_EVENTS.createStarted, {
-      [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+      [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selectedCount,
+      [EXPENSE_SPLITTING_PROPERTIES.source]: splitEntryMode,
     });
 
     const splitCreationResults = await Promise.allSettled(
-      selected.map((unifiedTransactionId, index) => {
-        Sentry.addBreadcrumb({
-          category: "expense_splitting",
-          message: "Creating split for selected transaction",
-          level: "info",
-          data: {
-            selected_count: selected.length,
-            remaining_count: selected.length - index,
-          },
-        });
-        return createSplit({
-          unifiedTransactionId,
-          groupId,
-          participants,
-        });
-      })
+      splitEntryMode === "manual"
+        ? [
+            createSplit({
+              source: "manual",
+              groupId,
+              manualTransaction: pendingManualTransaction!,
+              participants,
+            }),
+          ]
+        : selected.map((unifiedTransactionId, index) => {
+            Sentry.addBreadcrumb({
+              category: "expense_splitting",
+              message: "Creating split for selected transaction",
+              level: "info",
+              data: {
+                selected_count: selected.length,
+                remaining_count: selected.length - index,
+              },
+            });
+            return createSplit({
+              source: "existing",
+              unifiedTransactionId,
+              groupId,
+              participants,
+            });
+          })
     );
     const firstErrorResult = splitCreationResults.find(
       result => result.status === "rejected"
@@ -1436,11 +1550,13 @@ function GroupExpensesPage() {
       });
 
       trackEvent(EXPENSE_SPLITTING_EVENTS.createFailed, {
-        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selectedCount,
+        [EXPENSE_SPLITTING_PROPERTIES.source]: splitEntryMode,
         [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
       });
       posthog?.capture(EXPENSE_SPLITTING_EVENTS.createFailed, {
-        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+        [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selectedCount,
+        [EXPENSE_SPLITTING_PROPERTIES.source]: splitEntryMode,
         [EXPENSE_SPLITTING_PROPERTIES.errorKind]: errorKind,
       });
 
@@ -1451,7 +1567,8 @@ function GroupExpensesPage() {
           message: "Split creation failed with unknown error",
           level: "error",
           data: {
-            selected_count: selected.length,
+            selected_count: selectedCount,
+            source: splitEntryMode,
             existing_splits_count: currentSplits.length,
           },
         });
@@ -1462,7 +1579,8 @@ function GroupExpensesPage() {
               group_id_hash: hashedGroupId,
             },
             extra: {
-              selected_count: selected.length,
+              selected_count: selectedCount,
+              source: splitEntryMode,
               total_eligible_transactions: eligibleTransactions.length,
               existing_splits_count: currentSplits.length,
               group_member_count: activeMembers.length,
@@ -1480,14 +1598,17 @@ function GroupExpensesPage() {
     }
 
     trackEvent(EXPENSE_SPLITTING_EVENTS.createSuccess, {
-      [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+      [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selectedCount,
+      [EXPENSE_SPLITTING_PROPERTIES.source]: splitEntryMode,
     });
     posthog?.capture(EXPENSE_SPLITTING_EVENTS.createSuccess, {
-      [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selected.length,
+      [EXPENSE_SPLITTING_PROPERTIES.selectedCount]: selectedCount,
+      [EXPENSE_SPLITTING_PROPERTIES.source]: splitEntryMode,
     });
 
-    setLastAddedItemsCount(selected.length);
+    setLastAddedItemsCount(selectedCount);
     setSelectedIds(new Set());
+    setPendingManualTransaction(null);
     setDrawerStep("success");
   };
 
@@ -2285,16 +2406,19 @@ function GroupExpensesPage() {
   const drawerStickyAction =
     drawerStep === "list"
       ? {
-          label: "Adicionar",
+          label: drawerMode === "manual" ? "Continuar" : "Adicionar",
           onClick: handleProceedToSplit,
-          disabled: selectedIds.size === 0 || !hasMinimumMembers,
+          disabled:
+            !hasMinimumMembers ||
+            (drawerMode === "existing" && selectedIds.size === 0),
         }
       : drawerStep === "split"
         ? {
             label: "Confirmar",
             onClick: handleConfirmSplit,
             disabled:
-              selectedIds.size === 0 ||
+              (splitEntryMode === "existing" && selectedIds.size === 0) ||
+              (splitEntryMode === "manual" && !pendingManualTransaction) ||
               !isShareValid ||
               !hasMinimumSelectedParticipants,
             loading: isCreating,
@@ -2314,7 +2438,10 @@ function GroupExpensesPage() {
           type="button"
           variant="outline"
           className="w-full"
-          onClick={() => setDrawerStep("list")}
+          onClick={() => {
+            setDrawerMode(splitEntryMode);
+            setDrawerStep("list");
+          }}
         >
           Voltar
         </Button>
@@ -3262,7 +3389,27 @@ function GroupExpensesPage() {
                     {drawerStep === "list" ? (
                       <>
                         <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                          <DrawerTitle>Adicionar item</DrawerTitle>
+                          <div className="relative flex items-center justify-center">
+                            <DrawerTitle>Adicionar item</DrawerTitle>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="absolute right-0 h-8 w-8 rounded-full"
+                              onClick={toggleDrawerMode}
+                              aria-label={
+                                drawerMode === "manual"
+                                  ? "Voltar para lista de transações"
+                                  : "Adicionar transação manual"
+                              }
+                            >
+                              {drawerMode === "manual" ? (
+                                <List className="h-4 w-4" />
+                              ) : (
+                                <PencilLine className="h-4 w-4" />
+                              )}
+                            </Button>
+                          </div>
                         </DrawerHeader>
                         <div className="pb-6">
                           <TransactionTypeToggle
@@ -3270,207 +3417,230 @@ function GroupExpensesPage() {
                             onChange={handleDrawerTransactionTypeChange}
                           />
                         </div>
-                        <AnimatePresence mode="wait" initial={false}>
-                          <motion.div
-                            key={`${drawerTransactionType}-${
-                              isLoadingEligible
-                                ? "loading"
-                                : currentWindowEligibleTransactions.length ===
-                                      0 &&
-                                    eligibleCheckpointSegments.length === 0
-                                  ? "empty"
-                                  : "list"
-                            }`}
-                            className="overflow-hidden pb-4"
-                            initial={{
-                              opacity: 0,
-                              y: prefersReducedMotion ? 0 : 10,
-                              height: prefersReducedMotion ? "auto" : 0,
-                            }}
-                            animate={{
-                              opacity: 1,
-                              y: 0,
-                              height: "auto",
-                              transition: {
-                                height: toggleHeightTransition,
-                                opacity: toggleContentTransition,
-                                y: toggleContentTransition,
-                              },
-                            }}
-                            exit={{
-                              opacity: 0,
-                              y: prefersReducedMotion ? 0 : -8,
-                              height: prefersReducedMotion ? "auto" : 0,
-                              transition: {
-                                height: toggleHeightTransition,
-                                opacity: toggleContentExitTransition,
-                                y: toggleContentExitTransition,
-                              },
-                            }}
-                          >
-                            {isLoadingEligible && (
-                              <div className="space-y-3">
-                                {Array.from({ length: 4 }).map((_, index) => (
-                                  <div
-                                    key={`eligible-skeleton-${index}`}
-                                    className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
-                                  >
-                                    <Skeleton className="h-4 w-4 rounded" />
-                                    <div className="min-w-0 flex-1 space-y-2">
-                                      <Skeleton className="h-4 w-44 max-w-full" />
-                                      <Skeleton className="h-3 w-32 max-w-[70%]" />
-                                    </div>
-                                    <Skeleton className="h-4 w-20 shrink-0" />
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            {!isLoadingEligible &&
-                              currentWindowEligibleTransactions.length === 0 &&
-                              eligibleCheckpointSegments.length === 0 && (
-                                <EmptyState
-                                  icon={
-                                    <Receipt className="h-6 w-6 text-muted-foreground" />
-                                  }
-                                  titleText={
-                                    drawerTransactionType === "DEBITO"
-                                      ? "Sem gastos para dividir"
-                                      : "Sem receitas para dividir"
-                                  }
-                                  bodyText={
-                                    drawerTransactionType === "DEBITO"
-                                      ? "Você não tem gastos elegíveis para divisão neste período."
-                                      : "Você não tem receitas elegíveis para divisão neste período."
-                                  }
-                                />
-                              )}
-                            {!isLoadingEligible &&
-                              currentWindowEligibleTransactions.length > 0 && (
+                        {drawerMode === "manual" ? (
+                          <Form {...manualTransactionForm}>
+                            <form
+                              className="space-y-4 pb-6"
+                              noValidate
+                              onSubmit={event => {
+                                event.preventDefault();
+                                void manualTransactionForm.handleSubmit(
+                                  handleValidManualTransaction
+                                )();
+                              }}
+                            >
+                              <ManualTransactionFormFields
+                                form={manualTransactionForm}
+                                isLoading={isCreating}
+                                showTypeToggle={false}
+                              />
+                            </form>
+                          </Form>
+                        ) : (
+                          <AnimatePresence mode="wait" initial={false}>
+                            <motion.div
+                              key={`${drawerTransactionType}-${
+                                isLoadingEligible
+                                  ? "loading"
+                                  : currentWindowEligibleTransactions.length ===
+                                        0 &&
+                                      eligibleCheckpointSegments.length === 0
+                                    ? "empty"
+                                    : "list"
+                              }`}
+                              className="overflow-hidden pb-4"
+                              initial={{
+                                opacity: 0,
+                                y: prefersReducedMotion ? 0 : 10,
+                                height: prefersReducedMotion ? "auto" : 0,
+                              }}
+                              animate={{
+                                opacity: 1,
+                                y: 0,
+                                height: "auto",
+                                transition: {
+                                  height: toggleHeightTransition,
+                                  opacity: toggleContentTransition,
+                                  y: toggleContentTransition,
+                                },
+                              }}
+                              exit={{
+                                opacity: 0,
+                                y: prefersReducedMotion ? 0 : -8,
+                                height: prefersReducedMotion ? "auto" : 0,
+                                transition: {
+                                  height: toggleHeightTransition,
+                                  opacity: toggleContentExitTransition,
+                                  y: toggleContentExitTransition,
+                                },
+                              }}
+                            >
+                              {isLoadingEligible && (
                                 <div className="space-y-3">
-                                  {currentWindowEligibleTransactions.map(
-                                    transaction => {
-                                      return (
-                                        <SelectableTransactionRow
-                                          key={transaction.id}
-                                          title={transaction.name}
-                                          subtitle={formatBrazilDate(
-                                            new Date(transaction.dateTime),
-                                            "dd 'de' MMM, HH:mm"
-                                          )}
-                                          amountLabel={formatCurrency(
-                                            transaction.amount ?? 0
-                                          )}
-                                          isSelected={selectedIds.has(
-                                            transaction.id
-                                          )}
-                                          controlType="checkbox"
-                                          onToggle={() =>
-                                            toggleSelection(transaction.id)
-                                          }
-                                        />
-                                      );
-                                    }
-                                  )}
+                                  {Array.from({ length: 4 }).map((_, index) => (
+                                    <div
+                                      key={`eligible-skeleton-${index}`}
+                                      className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
+                                    >
+                                      <Skeleton className="h-4 w-4 rounded" />
+                                      <div className="min-w-0 flex-1 space-y-2">
+                                        <Skeleton className="h-4 w-44 max-w-full" />
+                                        <Skeleton className="h-3 w-32 max-w-[70%]" />
+                                      </div>
+                                      <Skeleton className="h-4 w-20 shrink-0" />
+                                    </div>
+                                  ))}
                                 </div>
                               )}
-                            {!isLoadingEligible &&
-                              visibleEligibleCheckpointSegments.map(
-                                (segment, index) => {
-                                  const checkpointDate = new Date(
-                                    segment.checkpointAt
-                                  );
-                                  const expanded =
-                                    expandedEligibleCheckpointIds.has(
-                                      segment.checkpointAt
-                                    );
-                                  const isRevealing =
-                                    revealingEligibleCheckpointIds.has(
-                                      segment.checkpointAt
-                                    );
-
-                                  return (
-                                    <div
-                                      key={`eligible-checkpoint-${segment.checkpointAt}`}
-                                      className="pt-2"
-                                    >
-                                      <div className="flex items-center gap-2 py-6">
-                                        <div className="h-px flex-1 bg-border" />
-                                        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                          {`CONTAS ACERTADAS • ${formatBrazilDate(
-                                            checkpointDate,
-                                            "dd MMM"
-                                          ).toUpperCase()}`}
-                                        </p>
-                                        <div className="h-px flex-1 bg-border" />
-                                      </div>
-                                      {!expanded ? (
-                                        <div className="pt-2">
-                                          <Button
-                                            type="button"
-                                            variant="outline"
-                                            className="w-full text-primary"
-                                            onClick={() =>
-                                              handleExpandEligibleCheckpoint(
-                                                segment.checkpointAt,
-                                                index
-                                              )
+                              {!isLoadingEligible &&
+                                currentWindowEligibleTransactions.length ===
+                                  0 &&
+                                eligibleCheckpointSegments.length === 0 && (
+                                  <EmptyState
+                                    icon={
+                                      <Receipt className="h-6 w-6 text-muted-foreground" />
+                                    }
+                                    titleText={
+                                      drawerTransactionType === "DEBITO"
+                                        ? "Sem gastos para dividir"
+                                        : "Sem receitas para dividir"
+                                    }
+                                    bodyText={
+                                      drawerTransactionType === "DEBITO"
+                                        ? "Você não tem gastos elegíveis para divisão neste período."
+                                        : "Você não tem receitas elegíveis para divisão neste período."
+                                    }
+                                  />
+                                )}
+                              {!isLoadingEligible &&
+                                currentWindowEligibleTransactions.length >
+                                  0 && (
+                                  <div className="space-y-3">
+                                    {currentWindowEligibleTransactions.map(
+                                      transaction => {
+                                        return (
+                                          <SelectableTransactionRow
+                                            key={transaction.id}
+                                            title={transaction.name}
+                                            subtitle={formatBrazilDate(
+                                              new Date(transaction.dateTime),
+                                              "dd 'de' MMM, HH:mm"
+                                            )}
+                                            amountLabel={formatCurrency(
+                                              transaction.amount ?? 0
+                                            )}
+                                            isSelected={selectedIds.has(
+                                              transaction.id
+                                            )}
+                                            controlType="checkbox"
+                                            onToggle={() =>
+                                              toggleSelection(transaction.id)
                                             }
-                                          >
-                                            Mostrar todos os itens
-                                          </Button>
+                                          />
+                                        );
+                                      }
+                                    )}
+                                  </div>
+                                )}
+                              {!isLoadingEligible &&
+                                visibleEligibleCheckpointSegments.map(
+                                  (segment, index) => {
+                                    const checkpointDate = new Date(
+                                      segment.checkpointAt
+                                    );
+                                    const expanded =
+                                      expandedEligibleCheckpointIds.has(
+                                        segment.checkpointAt
+                                      );
+                                    const isRevealing =
+                                      revealingEligibleCheckpointIds.has(
+                                        segment.checkpointAt
+                                      );
+
+                                    return (
+                                      <div
+                                        key={`eligible-checkpoint-${segment.checkpointAt}`}
+                                        className="pt-2"
+                                      >
+                                        <div className="flex items-center gap-2 py-6">
+                                          <div className="h-px flex-1 bg-border" />
+                                          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                                            {`CONTAS ACERTADAS • ${formatBrazilDate(
+                                              checkpointDate,
+                                              "dd MMM"
+                                            ).toUpperCase()}`}
+                                          </p>
+                                          <div className="h-px flex-1 bg-border" />
                                         </div>
-                                      ) : (
-                                        <div className="grid gap-3 pt-2">
-                                          {isRevealing ? (
-                                            <div className="flex justify-center py-2">
-                                              <Spinner
-                                                className="h-8 w-8"
-                                                aria-label="Carregando histórico"
-                                              />
-                                            </div>
-                                          ) : (
-                                            <>
-                                              {segment.items.map(
-                                                transaction => (
-                                                  <SelectableTransactionRow
-                                                    key={transaction.id}
-                                                    title={transaction.name}
-                                                    subtitle={formatBrazilDate(
-                                                      new Date(
-                                                        transaction.dateTime
-                                                      ),
-                                                      "dd 'de' MMM, HH:mm"
-                                                    )}
-                                                    amountLabel={formatCurrency(
-                                                      transaction.amount ?? 0
-                                                    )}
-                                                    isSelected={selectedIds.has(
-                                                      transaction.id
-                                                    )}
-                                                    controlType="checkbox"
-                                                    onToggle={() =>
-                                                      toggleSelection(
-                                                        transaction.id
-                                                      )
-                                                    }
-                                                  />
+                                        {!expanded ? (
+                                          <div className="pt-2">
+                                            <Button
+                                              type="button"
+                                              variant="outline"
+                                              className="w-full text-primary"
+                                              onClick={() =>
+                                                handleExpandEligibleCheckpoint(
+                                                  segment.checkpointAt,
+                                                  index
                                                 )
-                                              )}
-                                              {segment.items.length === 0 ? (
-                                                <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
-                                                  Nenhum item neste checkpoint
-                                                </div>
-                                              ) : null}
-                                            </>
-                                          )}
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                }
-                              )}
-                          </motion.div>
-                        </AnimatePresence>
+                                              }
+                                            >
+                                              Mostrar todos os itens
+                                            </Button>
+                                          </div>
+                                        ) : (
+                                          <div className="grid gap-3 pt-2">
+                                            {isRevealing ? (
+                                              <div className="flex justify-center py-2">
+                                                <Spinner
+                                                  className="h-8 w-8"
+                                                  aria-label="Carregando histórico"
+                                                />
+                                              </div>
+                                            ) : (
+                                              <>
+                                                {segment.items.map(
+                                                  transaction => (
+                                                    <SelectableTransactionRow
+                                                      key={transaction.id}
+                                                      title={transaction.name}
+                                                      subtitle={formatBrazilDate(
+                                                        new Date(
+                                                          transaction.dateTime
+                                                        ),
+                                                        "dd 'de' MMM, HH:mm"
+                                                      )}
+                                                      amountLabel={formatCurrency(
+                                                        transaction.amount ?? 0
+                                                      )}
+                                                      isSelected={selectedIds.has(
+                                                        transaction.id
+                                                      )}
+                                                      controlType="checkbox"
+                                                      onToggle={() =>
+                                                        toggleSelection(
+                                                          transaction.id
+                                                        )
+                                                      }
+                                                    />
+                                                  )
+                                                )}
+                                                {segment.items.length === 0 ? (
+                                                  <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
+                                                    Nenhum item neste checkpoint
+                                                  </div>
+                                                ) : null}
+                                              </>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  }
+                                )}
+                            </motion.div>
+                          </AnimatePresence>
+                        )}
                       </>
                     ) : drawerStep === "confirm-history" ? (
                       <>
@@ -3494,6 +3664,15 @@ function GroupExpensesPage() {
                             Defina como dividir
                           </DrawerTitle>
                         </DrawerHeader>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="mb-4 w-full"
+                          onClick={handleBackFromSplit}
+                          disabled={isCreating}
+                        >
+                          Voltar
+                        </Button>
                         <div className="space-y-3 pb-2">
                           {activeMembers.map(member => {
                             const shareBps =

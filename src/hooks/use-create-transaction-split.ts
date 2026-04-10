@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { SerializedTransaction } from "@/lib/serializers/transaction";
 import { createTransactionSplit } from "@/lib/api";
+import type { CreateTransactionSplitPayload } from "@/lib/api";
 
 export function useCreateTransactionSplit() {
   const queryClient = useQueryClient();
@@ -8,6 +9,13 @@ export function useCreateTransactionSplit() {
   const mutation = useMutation({
     mutationFn: createTransactionSplit,
     onMutate: async payload => {
+      if (payload.source === "manual") {
+        return {
+          previousSplitIds: [],
+          previousEligible: [],
+        };
+      }
+
       await queryClient.cancelQueries({ queryKey: ["transaction-split-ids"] });
       await queryClient.cancelQueries({
         queryKey: ["eligible-unified-transactions"],
@@ -78,7 +86,8 @@ export function useCreateTransactionSplit() {
   });
 
   return {
-    createSplit: mutation.mutateAsync,
+    createSplit: (payload: CreateTransactionSplitPayload) =>
+      mutation.mutateAsync(payload),
     isLoading: mutation.isPending,
     error: mutation.error,
   };

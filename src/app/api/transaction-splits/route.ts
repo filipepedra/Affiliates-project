@@ -5,6 +5,7 @@ import { createHash } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
+import { createManualTransactionWithProjection } from "@/lib/manual-transactions";
 import { buildGroupMonthlySummary } from "@/lib/expense-splitting/group-monthly-summary";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 import {
@@ -511,6 +512,7 @@ export async function GET(request: NextRequest) {
             select: {
               id: true,
               userId: true,
+              sourceType: true,
               transactionName: true,
               amount: true,
               brazilianAmount: true,
@@ -600,13 +602,25 @@ export async function POST(request: Request) {
     );
   }
 
-  const { unifiedTransactionId, groupId, participants, useDefaultWeights } =
-    parsed.data;
+  const splitSource = parsed.data.source === "manual" ? "manual" : "existing";
+  const { groupId, participants, useDefaultWeights } = parsed.data;
+  const isManualSplit = splitSource === "manual";
+  let existingUnifiedTransactionId: string | null = null;
+  let manualTransactionInput:
+    | (typeof parsed.data & { source: "manual" })["manualTransaction"]
+    | null = null;
+  if (parsed.data.source === "manual") {
+    manualTransactionInput = parsed.data.manualTransaction;
+  } else {
+    existingUnifiedTransactionId = parsed.data.unifiedTransactionId;
+  }
 
-  const [transaction, group, existingSplit] = await Promise.all([
-    prisma.unifiedTransactions.findFirst({
-      where: { id: unifiedTransactionId, userId: user.id },
-    }),
+  const [existingTransaction, group, existingSplit] = await Promise.all([
+    existingUnifiedTransactionId
+      ? prisma.unifiedTransactions.findFirst({
+          where: { id: existingUnifiedTransactionId, userId: user.id },
+        })
+      : Promise.resolve(null),
     prisma.splitGroup.findFirst({
       where: { id: groupId, deletedAt: null },
       select: {
@@ -617,10 +631,15 @@ export async function POST(request: Request) {
         },
       },
     }),
-    prisma.transactionSplit.findFirst({
-      where: { unifiedTransactionId, voidedAt: null },
-      select: { id: true },
-    }),
+    existingUnifiedTransactionId
+      ? prisma.transactionSplit.findFirst({
+          where: {
+            unifiedTransactionId: existingUnifiedTransactionId,
+            voidedAt: null,
+          },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
   ]);
 
   if (existingSplit) {
@@ -634,7 +653,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!transaction) {
+  if (!isManualSplit && !existingTransaction) {
     return NextResponse.json(
       {
         success: false,
@@ -697,24 +716,26 @@ export async function POST(request: Request) {
     );
   }
 
-  try {
-    assertEligibleUnifiedTransaction({
-      creditDebitType: transaction.creditDebitType,
-      isBillPayment: transaction.isBillPayment,
-      isInvestment: transaction.isInvestment,
-    });
-  } catch (error) {
-    if (error instanceof TransactionSplitEligibilityError) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: error.message,
-          code: EXPENSE_SPLIT_ERROR_CODES.ineligibleTransaction,
-        },
-        { status: 400 }
-      );
+  if (existingTransaction) {
+    try {
+      assertEligibleUnifiedTransaction({
+        creditDebitType: existingTransaction.creditDebitType,
+        isBillPayment: existingTransaction.isBillPayment,
+        isInvestment: existingTransaction.isInvestment,
+      });
+    } catch (error) {
+      if (error instanceof TransactionSplitEligibilityError) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: error.message,
+            code: EXPENSE_SPLIT_ERROR_CODES.ineligibleTransaction,
+          },
+          { status: 400 }
+        );
+      }
+      throw error;
     }
-    throw error;
   }
 
   const activeMembersCount = await prisma.splitGroupMember.count({
@@ -842,7 +863,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const amountToUse = transaction.brazilianAmount ?? transaction.amount;
+  const amountToUse = existingTransaction
+    ? (existingTransaction.brazilianAmount ?? existingTransaction.amount)
+    : manualTransactionInput!.amount;
   const totalCents = toCents(amountToUse);
   const persistedShareBps = persistedParticipants.map(
     participant => participant.shareBps
@@ -854,10 +877,19 @@ export async function POST(request: Request) {
     const transactionResult = await prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
 
+      const splitTransaction = existingTransaction
+        ? existingTransaction
+        : await createManualTransactionWithProjection({
+            db: tx,
+            userId: user.id,
+            input: manualTransactionInput!,
+          }).then(result => result.unifiedTransaction);
+      const splitUnifiedTransactionId = splitTransaction.id;
+
       const splitBalanceWindow = await getSplitBalanceWindow(tx, groupId);
       const shouldRollbackLatestCheckpoints =
         Boolean(splitBalanceWindow.latestCheckpointAt) &&
-        transaction.transactionDateTime <=
+        splitTransaction.transactionDateTime <=
           splitBalanceWindow.latestCheckpointAt!;
 
       let rollbackResult: {
@@ -870,14 +902,14 @@ export async function POST(request: Request) {
         rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
           db: tx,
           groupId,
-          transactionTimestamp: transaction.transactionDateTime,
+          transactionTimestamp: splitTransaction.transactionDateTime,
           skipAdvisoryLock: true,
         });
       }
 
       const split = await tx.transactionSplit.create({
         data: {
-          unifiedTransactionId,
+          unifiedTransactionId: splitUnifiedTransactionId,
           groupId,
           createdByUserId: user.id,
           participants: {
@@ -901,6 +933,7 @@ export async function POST(request: Request) {
             select: {
               id: true,
               userId: true,
+              sourceType: true,
               transactionName: true,
               amount: true,
               brazilianAmount: true,
@@ -926,8 +959,8 @@ export async function POST(request: Request) {
     if (transactionResult.rollbackResult) {
       console.info("[transaction-splits] checkpoint rollback applied", {
         routeAction: "post",
+        source: splitSource,
         groupIdHash: transactionResult.rollbackResult.groupIdHash,
-        selectedTransactionId: unifiedTransactionId,
         removedCheckpointsCount:
           transactionResult.rollbackResult.removedCheckpointsCount,
         reopenedBalanceWindow:
@@ -943,6 +976,7 @@ export async function POST(request: Request) {
         tags: {
           action: "transaction_splits_checkpoint_rollback",
           route: "transaction-splits.post",
+          source: splitSource,
           group_id_hash: hashGroupId(groupId),
         },
       });
@@ -961,7 +995,23 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    throw error;
+
+    Sentry.captureException(error, {
+      tags: {
+        action: "transaction_splits_create",
+        source: splitSource,
+        group_id_hash: hashGroupId(groupId),
+        user_id_hash: hashUserId(user.id),
+      },
+    });
+
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Não foi possível criar divisão",
+      },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json(

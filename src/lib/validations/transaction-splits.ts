@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TOTAL_BASIS_POINTS } from "@/lib/transaction-splits";
+import { manualTransactionCreateSchema } from "@/lib/validations/manual-transactions";
 
 const nonEmptyString = z.string().trim().min(1);
 export const MAX_SPLIT_SETTLEMENT_AMOUNT_CENTS = 10_000_000;
@@ -82,13 +83,25 @@ export const transactionSplitParticipantSchema = z.object({
   shareBps: z.number().int().min(0).max(TOTAL_BASIS_POINTS).optional(),
 });
 
+const createTransactionSplitBaseSchema = {
+  groupId: nonEmptyString,
+  participants: z.array(transactionSplitParticipantSchema).min(2),
+  useDefaultWeights: z.boolean().optional(),
+};
+
 export const createTransactionSplitSchema = z
-  .object({
-    unifiedTransactionId: nonEmptyString,
-    groupId: nonEmptyString,
-    participants: z.array(transactionSplitParticipantSchema).min(2),
-    useDefaultWeights: z.boolean().optional(),
-  })
+  .union([
+    z.object({
+      ...createTransactionSplitBaseSchema,
+      source: z.literal("manual"),
+      manualTransaction: manualTransactionCreateSchema,
+    }),
+    z.object({
+      ...createTransactionSplitBaseSchema,
+      source: z.literal("existing").optional(),
+      unifiedTransactionId: nonEmptyString,
+    }),
+  ])
   .superRefine((data, ctx) => {
     const ids = data.participants.map(participant => participant.userId);
     const uniqueIds = new Set(ids);

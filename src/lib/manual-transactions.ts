@@ -19,6 +19,7 @@ const MANUAL_TRANSACTION_DB_CURSOR_SEPARATOR = "::";
 type ManualTransactionRecord = Prisma.ManualTransactionGetPayload<
   Record<string, never>
 >;
+type ManualTransactionDbClient = Prisma.TransactionClient;
 
 export class ManualTransactionInvariantError extends Error {
   constructor(message: string) {
@@ -213,18 +214,11 @@ export async function createManualTransaction(params: {
   userId: string;
   input: ManualTransactionCreateInput;
 }) {
-  const normalized = normalizeCreateInput(params.input);
-
   const created = await prisma.$transaction(async tx => {
-    const manualTransaction = await tx.manualTransaction.create({
-      data: {
-        userId: params.userId,
-        ...normalized,
-      },
-    });
-
-    await tx.unifiedTransactions.create({
-      data: buildUnifiedProjection(manualTransaction),
+    const { manualTransaction } = await createManualTransactionWithProjection({
+      db: tx,
+      userId: params.userId,
+      input: params.input,
     });
 
     console.info("[manual-transaction] created", {
@@ -239,6 +233,27 @@ export async function createManualTransaction(params: {
   });
 
   return toSerialized(created);
+}
+
+export async function createManualTransactionWithProjection(params: {
+  db: ManualTransactionDbClient;
+  userId: string;
+  input: ManualTransactionCreateInput;
+}) {
+  const normalized = normalizeCreateInput(params.input);
+
+  const manualTransaction = await params.db.manualTransaction.create({
+    data: {
+      userId: params.userId,
+      ...normalized,
+    },
+  });
+
+  const unifiedTransaction = await params.db.unifiedTransactions.create({
+    data: buildUnifiedProjection(manualTransaction),
+  });
+
+  return { manualTransaction, unifiedTransaction };
 }
 
 export async function listManualTransactions(params: {

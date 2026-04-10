@@ -2,14 +2,16 @@
 
 ## Overview
 
-This document describes the backend-only manual transaction flow introduced for expense and income entries. It covers the Prisma model, validation rules, CRUD API, unified transaction projection, and how manual items participate in split eligibility and existing finance reads. The scope is intentionally limited to server-side persistence and query exposure: there is no new UI, no Open Finance sync coupling, and no async categorization pipeline for manual entries.
+This document describes the backend manual transaction flow introduced for expense and income entries. It covers the Prisma model, validation rules, CRUD API, unified transaction projection, and how manual items participate in split eligibility and existing finance reads. The backend supports both standalone manual creation through `/api/manual-transactions` and persist-on-confirm manual creation through `/api/transaction-splits` for the split add-item drawer. There is no Open Finance sync coupling and no async categorization pipeline for manual entries.
 
 ## Diagram
 
 ```mermaid
 flowchart LR
-  Client["Authenticated client"] --> API["/api/manual-transactions"]
-  API --> Validation["Zod payload and query validation"]
+  FinanceClient["/financas authenticated client"] --> ManualAPI["/api/manual-transactions"]
+  SplitClient["Split add-item drawer"] --> SplitAPI["/api/transaction-splits source=manual"]
+  ManualAPI --> Validation["Zod payload and query validation"]
+  SplitAPI --> Validation
   Validation --> Service["src/lib/manual-transactions.ts"]
   Service --> Manual["ManualTransaction"]
   Service --> Unified["UnifiedTransactions"]
@@ -23,11 +25,11 @@ flowchart LR
 - Stores manual expenses and income directly under the authenticated user.
 - Projects each active manual record into `UnifiedTransactions` in the same database transaction.
 - Exposes CRUD routes under `/api/manual-transactions`.
+- Exposes a transaction-scoped creation helper for split creation so manual rows can be inserted only when the split is confirmed.
 - Extends unified transaction serialization with manual metadata.
 
 Out of scope:
 
-- New forms or pages to create/edit manual transactions
 - Open Finance synchronization
 - Inngest jobs or categorization fanout
 - Recurrence, reconciliation, attachments, or account-balance modeling
@@ -101,6 +103,10 @@ Behavior:
 - creates the corresponding unified projection
 - returns the serialized manual transaction with normalized category/type
 
+This endpoint persists immediately. It is used by the standalone `/financas` manual transaction drawer.
+
+Manual creation inside the split add-item drawer does not call this endpoint. The split drawer sends an embedded manual payload to `POST /api/transaction-splits` with `source: "manual"`, and the manual row plus unified projection are created only inside the same DB transaction that creates the split.
+
 ### `GET /api/manual-transactions`
 
 Lists the authenticated user's non-deleted manual transactions.
@@ -156,6 +162,7 @@ Each active manual transaction becomes one `UnifiedTransactions` row with:
 Consistency rules:
 
 - create: manual row and unified row are inserted together
+- split create: manual row, unified row, checkpoint rollback, split participants, and checkpoint recompute are committed or rolled back together by `POST /api/transaction-splits`
 - update: manual row and unified row are updated together
 - delete: manual row is soft-deleted and the unified row is removed
 

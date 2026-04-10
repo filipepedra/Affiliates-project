@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes the frontend creation flow for manual transactions on `/financas`. The feature adds a reusable drawer that creates manual expense and income entries through `POST /api/manual-transactions`, refreshes unified finance queries, and exposes manual metadata in category drilldown rows. It also documents the field rules, success and error behavior, and the current scope boundary for the `Contas` view. Raw account and credit-card transaction lists remain unchanged in this iteration.
+This document describes the frontend creation flows for manual transactions. On `/financas`, the reusable drawer creates manual expense and income entries through `POST /api/manual-transactions`, refreshes unified finance queries, and exposes manual metadata in category drilldown rows. The split add-item drawer at `/split-group/[groupId]/items` reuses the same manual field rules but persists only on final split confirmation through `POST /api/transaction-splits` with `source: "manual"`. Raw account and credit-card transaction lists remain unchanged in this iteration.
 
 ## Diagram
 
@@ -18,6 +18,10 @@ flowchart TD
   API -->|error| Inline
   Refresh --> Badge["Manual badge on manual drilldown rows"]
   Refresh --> Raw["Contas recent transactions remain raw and unchanged"]
+  SplitHeader["Split + Adicionar item"] --> SplitManual["Manual mode"]
+  SplitManual --> SplitValidate["Same field validation"]
+  SplitValidate --> SplitStep["Defina como dividir"]
+  SplitStep --> SplitAPI["POST /api/transaction-splits source=manual"]
 ```
 
 ## Entry Points
@@ -30,6 +34,7 @@ flowchart TD
 - The CTA is not shown in:
   - `Contas`
   - `Cartões`
+- The split group item page also exposes manual entry inside the existing `+ Adicionar item` drawer through the round header icon button. This does not change `/financas`.
 
 ## Drawer Fields
 
@@ -115,6 +120,24 @@ On validation failures or non-success API responses, the frontend:
 
 The flow adds no new frontend logs for expected validation or normal submit errors.
 
+## Split Drawer Manual Mode
+
+The `/split-group/[groupId]/items` add-item drawer has two list-step modes:
+
+- `existing`: the current multi-select list of eligible unified transactions.
+- `manual`: a manual form that reuses the `/financas` field rules and category filtering.
+
+Entering manual mode clears selected existing transactions. The manual draft is preserved when switching back to the existing list, switching into manual again, and going from `Defina como dividir` back to the manual form. The draft resets only when the drawer closes.
+
+Manual mode uses the same `Despesa` / `Receita` toggle already present in the add-item drawer as the source of truth for transaction type. Changing the toggle clears an invalid category for the new type.
+
+Submit behavior differs from `/financas`:
+
+- Clicking `Continuar` validates locally and moves to split definition; it does not call `POST /api/manual-transactions`.
+- If the manual date is at or before the latest split checkpoint, the drawer first shows `Desfazer acerto de contas`.
+- Final confirmation sends one `POST /api/transaction-splits` payload with `source: "manual"` and the embedded manual transaction.
+- Closing the drawer before final confirmation creates no manual transaction and no split.
+
 ## Category Drilldown Metadata
 
 Category drilldown items now preserve these optional fields from unified transaction payloads:
@@ -127,13 +150,14 @@ The drilldown list renders a `Manual` badge only when `isManual` is `true`.
 
 ## Query and View Scope
 
-This iteration updates only the unified finance experience on `/financas`.
+Current manual transaction UI scope is limited to the unified finance experience on `/financas` and the add-item drawer on `/split-group/[groupId]/items`.
 
 In scope:
 
 - manual transaction creation from the finance header CTA
 - unified charts and category totals refresh
 - manual row badge in category drilldown
+- split add-item drawer manual mode at `/split-group/[groupId]/items`
 
 Out of scope:
 

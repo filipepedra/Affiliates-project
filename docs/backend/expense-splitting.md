@@ -10,6 +10,7 @@ This document describes the expense splitting flow that lets users split a unifi
 - **SplitGroup member**: A user in a group with a role (OWNER or MEMBER), a status (INVITED, ACTIVE, LEFT), and a default weight used for split defaults.
 - **Invitation**: An email-based invitation that allows a user to join a group via a token.
 - **Transaction split**: A record that references a unified transaction and stores a per-user percentage share (basis points) and per-user amount snapshot (cents).
+- **Manual split item**: A split item created from an embedded manual transaction payload. The backend creates the manual source row, its unified projection, and the split in one transaction.
 - **Split balance checkpoint**: A group-level marker that closes one balance window and starts the next one. Current balances use the active window (items/settlements created after the latest checkpoint), while drawer candidate lists keep a capped timeline that can include historical entries.
 - **Split settlement**: A persisted payment confirmation linked to one real outbound unified transaction used to settle balances between two members.
 
@@ -121,14 +122,19 @@ Additional group-aware rules:
 ### Transaction Splits
 
 - `POST /api/transaction-splits`
-  - Body (explicit shares):
-    - `{ "unifiedTransactionId": "...", "groupId": "...", "participants": [{ "userId": "...", "shareBps": 5000 }, ...] }`
-  - Body (default weights):
-    - `{ "unifiedTransactionId": "...", "groupId": "...", "useDefaultWeights": true, "participants": [{ "userId": "..." }, ...] }`
+  - Body, existing unified transaction with explicit shares:
+    - `{ "source": "existing", "unifiedTransactionId": "...", "groupId": "...", "participants": [{ "userId": "...", "shareBps": 5000 }, ...] }`
+  - Body, existing unified transaction with default weights:
+    - `{ "source": "existing", "unifiedTransactionId": "...", "groupId": "...", "useDefaultWeights": true, "participants": [{ "userId": "..." }, ...] }`
+  - Legacy existing-transaction callers may omit `source`; root `unifiedTransactionId` keeps the same behavior as `source: "existing"`.
+  - Body, embedded manual transaction:
+    - `{ "source": "manual", "groupId": "...", "manualTransaction": { "type": "expense", "amount": 42.5, "dateTime": "2025-12-09T03:00:00.000Z", "description": "Mercado", "category": "Compras" }, "participants": [{ "userId": "...", "shareBps": 5000 }, ...] }`
+  - Manual payload validation reuses the standalone manual transaction rules: `expense`/`income`, positive amount with two decimal places, non-future date, required 255-character description, and type-compatible category.
+  - For `source: "manual"`, the server creates `ManualTransaction`, its `UnifiedTransactions` projection, checkpoint rollback when needed, `TransactionSplit`, split participants, and checkpoint recompute inside one Prisma transaction. If any step fails, no manual row, unified projection, split, or checkpoint mutation remains.
   - Explicit-share payloads are normalized server-side to include only `shareBps > 0` participants; after normalization, at least 2 participants are required.
 
   - Automatic checkpoint behavior:
-    - If the selected transaction is historical (at or before latest checkpoint), backend first deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp.
+    - If the selected existing transaction or embedded manual transaction is historical (at or before latest checkpoint), backend first deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp.
     - After creating a split, backend recomputes the active balance window.
     - If the active window has at least one non-voided split and all debts net to zero, a new `SplitBalanceCheckpoint` is created.
 
