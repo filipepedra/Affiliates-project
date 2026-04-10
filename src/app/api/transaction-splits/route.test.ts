@@ -142,23 +142,26 @@ let transactionSpy: jest.SpyInstance | null = null;
 
 describeIfDb("POST /api/transaction-splits", () => {
   beforeAll(async () => {
-    const originalTransaction = prisma.$transaction.bind(prisma) as any;
+    const originalTransaction = prisma.$transaction.bind(prisma) as unknown as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
     transactionSpy = jest
       .spyOn(prisma, "$transaction")
-      .mockImplementation(async (input: any, ...args: any[]) => {
+      .mockImplementation(async (input: unknown, ...args: unknown[]) => {
         if (typeof input !== "function") {
           return originalTransaction(input, ...args);
         }
 
         return originalTransaction(
-          async (tx: any) => {
-            const txProxy = new Proxy(tx, {
+          async (tx: unknown) => {
+            const txObject = tx as Record<string, unknown>;
+            const txProxy = new Proxy(txObject, {
               get(target, property, receiver) {
                 if (property !== "transactionSplit") {
                   return Reflect.get(target, property, receiver);
                 }
 
-                return new Proxy(target.transactionSplit, {
+                return new Proxy(txObject.transactionSplit as object, {
                   get(splitTarget, splitProperty, splitReceiver) {
                     if (splitProperty !== "create") {
                       return Reflect.get(
@@ -175,7 +178,11 @@ describeIfDb("POST /api/transaction-splits", () => {
                         );
                       }
 
-                      return target.transactionSplit.create(...createArgs);
+                      return (
+                        splitTarget as {
+                          create: (...args: unknown[]) => unknown;
+                        }
+                      ).create(...createArgs);
                     };
                   },
                 });

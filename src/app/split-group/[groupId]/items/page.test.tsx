@@ -777,6 +777,18 @@ describe("GroupExpensesPage drawer flow", () => {
     );
   }
 
+  async function proceedManualToSplitDefinition() {
+    fireEvent.click(screen.getByText("Continuar"));
+
+    if (await screen.findByText(/Defina como dividir|Desfazer acerto de contas/)) {
+      if (screen.queryByText("Desfazer acerto de contas")) {
+        fireEvent.click(screen.getByText("Continuar"));
+      }
+    }
+
+    expect(await screen.findByText("Defina como dividir")).toBeInTheDocument();
+  }
+
   it("shows manual mode and validates required fields inline", async () => {
     render(<GroupExpensesPage />);
 
@@ -819,7 +831,8 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.keyDown(document, { key: "Escape" });
 
     await waitFor(
-      () => expect(screen.queryByLabelText("Descrição")).not.toBeInTheDocument(),
+      () =>
+        expect(screen.queryByLabelText("Descrição")).not.toBeInTheDocument(),
       { timeout: 1500 }
     );
 
@@ -833,9 +846,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     openManualAddItemMode();
     fillValidManualExpense();
-    fireEvent.click(screen.getByText("Continuar"));
-
-    expect(await screen.findByText("Defina como dividir")).toBeInTheDocument();
+    await proceedManualToSplitDefinition();
     expect(createSplitMock).not.toHaveBeenCalled();
   });
 
@@ -844,8 +855,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     openManualAddItemMode();
     fillValidManualExpense({ description: "Volta preservada" });
-    fireEvent.click(screen.getByText("Continuar"));
-    expect(await screen.findByText("Defina como dividir")).toBeInTheDocument();
+    await proceedManualToSplitDefinition();
 
     fireEvent.click(screen.getByText("Voltar"));
 
@@ -858,8 +868,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     openManualAddItemMode();
     fillValidManualExpense({ description: "Despesa para dividir" });
-    fireEvent.click(screen.getByText("Continuar"));
-    expect(await screen.findByText("Defina como dividir")).toBeInTheDocument();
+    await proceedManualToSplitDefinition();
     fireEvent.click(screen.getByText("Confirmar"));
 
     await waitFor(() => expect(createSplitMock).toHaveBeenCalledTimes(1));

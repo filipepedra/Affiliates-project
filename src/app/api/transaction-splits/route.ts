@@ -869,9 +869,23 @@ export async function POST(request: Request) {
     );
   }
 
-  const amountToUse = existingTransaction
-    ? Number(existingTransaction.brazilianAmount ?? existingTransaction.amount)
-    : manualTransactionInput.amount;
+  const manualInput = manualTransactionInput;
+
+  if (!existingTransaction && !manualInput) {
+    return NextResponse.json(
+      { success: false, error: "Transação manual inválida" },
+      { status: 400 }
+    );
+  }
+
+  let amountToUse: number;
+  if (existingTransaction) {
+    amountToUse = Number(
+      existingTransaction.brazilianAmount ?? existingTransaction.amount
+    );
+  } else {
+    amountToUse = manualInput.amount;
+  }
   const totalCents = toCents(amountToUse);
   const persistedShareBps = persistedParticipants.map(
     participant => participant.shareBps
@@ -883,13 +897,19 @@ export async function POST(request: Request) {
     const transactionResult = await prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
 
-      const splitTransaction = existingTransaction
-        ? existingTransaction
-        : await createManualTransactionWithProjection({
-            db: tx,
-            userId: user.id,
-            input: manualTransactionInput,
-          }).then(result => result.unifiedTransaction);
+      let splitTransaction;
+      if (existingTransaction) {
+        splitTransaction = existingTransaction;
+      } else {
+        if (!manualInput) {
+          throw new Error("Manual transaction payload missing");
+        }
+        splitTransaction = await createManualTransactionWithProjection({
+          db: tx,
+          userId: user.id,
+          input: manualInput,
+        }).then(result => result.unifiedTransaction);
+      }
       const splitUnifiedTransactionId = splitTransaction.id;
 
       const splitBalanceWindow = await getSplitBalanceWindow(tx, groupId);
