@@ -55,7 +55,7 @@ describe("BoxButton", () => {
       "border",
       "bg-card",
       "text-card-foreground",
-      "shadow-sm",
+      "shadow-soft",
       "transition",
       "hover:shadow-md"
     );
