@@ -1276,12 +1276,15 @@ function GroupExpensesPage() {
     return Math.round(clamped * 100);
   };
 
-  const startSplitDefinition = (entryMode: AddItemDrawerMode) => {
-    setShareBpsByUserId(defaultShareBpsByUserId);
-    setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
-    setSplitEntryMode(entryMode);
-    setDrawerStep("split");
-  };
+  const startSplitDefinition = useCallback(
+    (entryMode: AddItemDrawerMode) => {
+      setShareBpsByUserId(defaultShareBpsByUserId);
+      setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
+      setSplitEntryMode(entryMode);
+      setDrawerStep("split");
+    },
+    [activeMembers, defaultShareBpsByUserId]
+  );
 
   const handleValidManualTransaction = (
     values: ManualTransactionSubmitValues

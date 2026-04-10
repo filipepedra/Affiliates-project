@@ -810,6 +810,24 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getByLabelText("Valor")).toHaveValue("10,50");
   });
 
+  it("resets drawer mode to existing after closing and reopening", async () => {
+    render(<GroupExpensesPage />);
+
+    openManualAddItemMode();
+    expect(screen.getByLabelText("Descrição")).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    await waitFor(
+      () => expect(screen.queryByLabelText("Descrição")).not.toBeInTheDocument(),
+      { timeout: 1500 }
+    );
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    expect(screen.queryByLabelText("Descrição")).not.toBeInTheDocument();
+    expect(screen.getByText("Compra no mercado")).toBeInTheDocument();
+  });
+
   it("does not create a manual split before the final confirmation", async () => {
     render(<GroupExpensesPage />);
 

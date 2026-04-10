@@ -20,7 +20,10 @@ flowchart TD
   Refresh --> Raw["Contas recent transactions remain raw and unchanged"]
   SplitHeader["Split + Adicionar item"] --> SplitManual["Manual mode"]
   SplitManual --> SplitValidate["Same field validation"]
-  SplitValidate --> SplitStep["Defina como dividir"]
+  SplitValidate --> SplitHistory{"Data <= latest checkpoint?"}
+  SplitHistory -->|yes| SplitConfirmHistory["Desfazer acerto de contas"]
+  SplitHistory -->|no| SplitStep["Defina como dividir"]
+  SplitConfirmHistory --> SplitStep
   SplitStep --> SplitAPI["POST /api/transaction-splits source=manual"]
 ```
 

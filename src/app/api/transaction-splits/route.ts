@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-helpers";
 import { createTransactionSplitSchema } from "@/lib/validations/transaction-splits";
 import { createManualTransactionWithProjection } from "@/lib/manual-transactions";
+import type { ManualTransactionCreateInput } from "@/lib/validations/manual-transactions";
 import { buildGroupMonthlySummary } from "@/lib/expense-splitting/group-monthly-summary";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 import {
@@ -606,9 +607,7 @@ export async function POST(request: Request) {
   const { groupId, participants, useDefaultWeights } = parsed.data;
   const isManualSplit = splitSource === "manual";
   let existingUnifiedTransactionId: string | null = null;
-  let manualTransactionInput:
-    | (typeof parsed.data & { source: "manual" })["manualTransaction"]
-    | null = null;
+  let manualTransactionInput: ManualTransactionCreateInput | null = null;
   if (parsed.data.source === "manual") {
     manualTransactionInput = parsed.data.manualTransaction;
   } else {
@@ -783,6 +782,13 @@ export async function POST(request: Request) {
     );
   }
 
+  if (isManualSplit && !manualTransactionInput) {
+    return NextResponse.json(
+      { success: false, error: "Transação manual inválida" },
+      { status: 400 }
+    );
+  }
+
   const participantIds = normalizedParticipants.map(
     participant => participant.userId
   );
@@ -864,8 +870,8 @@ export async function POST(request: Request) {
   }
 
   const amountToUse = existingTransaction
-    ? (existingTransaction.brazilianAmount ?? existingTransaction.amount)
-    : manualTransactionInput!.amount;
+    ? Number(existingTransaction.brazilianAmount ?? existingTransaction.amount)
+    : manualTransactionInput.amount;
   const totalCents = toCents(amountToUse);
   const persistedShareBps = persistedParticipants.map(
     participant => participant.shareBps
@@ -882,7 +888,7 @@ export async function POST(request: Request) {
         : await createManualTransactionWithProjection({
             db: tx,
             userId: user.id,
-            input: manualTransactionInput!,
+            input: manualTransactionInput,
           }).then(result => result.unifiedTransaction);
       const splitUnifiedTransactionId = splitTransaction.id;
 
