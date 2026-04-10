@@ -2475,6 +2475,7 @@ describe("GroupExpensesPage drawer flow", () => {
     await waitFor(() =>
       expect(screen.getByText("Pagamento não encontrado")).toBeInTheDocument()
     );
+    expect(screen.queryByText("Registrar pagamento")).not.toBeInTheDocument();
     expect(screen.queryByText("Tentar novamente")).not.toBeInTheDocument();
     expect(screen.queryByText("Confirmar")).not.toBeInTheDocument();
     expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
@@ -2522,8 +2523,9 @@ describe("GroupExpensesPage drawer flow", () => {
     );
     expect(refetchEligibleSettlementPixMock).toHaveBeenCalled();
     await waitFor(() =>
-      expect(screen.getByText("Registrar pagamento")).toBeInTheDocument()
+      expect(screen.getByText("Pagamento não encontrado")).toBeInTheDocument()
     );
+    expect(screen.queryByText("Registrar pagamento")).not.toBeInTheDocument();
   });
 
   it("hides Voltar during register.syncing", () => {
