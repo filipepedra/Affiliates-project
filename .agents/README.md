@@ -55,6 +55,7 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `pr-review-fix` — Automate pull request review handling reviewer-by-reviewer and apply safe fixes.
 - `rebase-main` — Rebase the current branch onto latest `main` with safe push confirmation.
 - `security-check` — Codebase security check.
+- `spec-create` — Co-create and refine technical or product specifications through collaborative discussion without generating code.
 - `subagent-plan-execute` — Execute approved implementation plans through a subagent-oriented workflow.
 - `subagent-pr-review-fix` — Run PR review-fix flows through a subagent lane and consolidate the reviewer results.
 - `vercel-cli` — Deploy, manage, and develop projects on Vercel from the command line.

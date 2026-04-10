@@ -1,0 +1,4 @@
+interface:
+  display_name: "Spec Create"
+  short_description: "Collaborative spec writing without code generation."
+  default_prompt: "I want to write a spec for this and discuss it together. Do not generate code for now; when something is ambiguous, ask objective questions."
