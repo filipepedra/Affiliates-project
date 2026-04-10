@@ -364,15 +364,21 @@ export function ManualTransactionFormFields({
         />
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-4 [&>*]:min-w-0">
         <FormField
           control={form.control}
           name="date"
           render={({ field }) => (
-            <FormItem>
+            <FormItem className="min-w-0 pr-1">
               <FormLabel className="sr-only">Data</FormLabel>
               <FormControl>
-                <Input {...field} type="date" disabled={isLoading} />
+                <Input
+                  {...field}
+                  type="date"
+                  lang="pt-BR"
+                  disabled={isLoading}
+                  className="min-w-0 text-sm [color-scheme:light] [&::-webkit-date-and-time-value]:text-left [&::-webkit-date-and-time-value]:whitespace-nowrap [&::-webkit-datetime-edit]:p-0"
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -383,9 +389,9 @@ export function ManualTransactionFormFields({
           control={form.control}
           name="amount"
           render={({ field }) => (
-            <FormItem>
+            <FormItem className="min-w-0 pl-1">
               <FormLabel className="sr-only">Valor</FormLabel>
-              <div className="relative">
+              <div className="relative min-w-0">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
                   R$
                 </span>
@@ -394,7 +400,7 @@ export function ManualTransactionFormFields({
                     type="text"
                     inputMode="decimal"
                     placeholder="0,00"
-                    className="pl-11"
+                    className="min-w-0 pl-11"
                     disabled={isLoading}
                     name={field.name}
                     value={field.value}
@@ -538,7 +544,11 @@ export function ManualTransactionDrawer({
   };
 
   return (
-    <Drawer open={open} onOpenChange={handleOpenChange}>
+    <Drawer
+      open={open}
+      onOpenChange={handleOpenChange}
+      repositionInputs={false}
+    >
       <DrawerContent
         className="max-h-[92vh] overflow-hidden px-0 md:px-0 lg:px-0"
         stickyFooter={

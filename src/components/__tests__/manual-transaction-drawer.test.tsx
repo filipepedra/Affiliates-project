@@ -8,13 +8,25 @@ import {
 } from "@/components/manual-transaction-drawer";
 import { useCreateManualTransaction } from "@/hooks/use-create-manual-transaction";
 
+let lastDrawerRootProps: Record<string, unknown> | null = null;
+
 jest.mock("@/hooks/use-create-manual-transaction", () => ({
   useCreateManualTransaction: jest.fn(),
 }));
 
 jest.mock("@/components/ui/drawer", () => ({
-  Drawer: ({ children, open }: { children: React.ReactNode; open: boolean }) =>
-    open ? <div>{children}</div> : null,
+  Drawer: ({
+    children,
+    open,
+    ...props
+  }: {
+    children: React.ReactNode;
+    open: boolean;
+    [key: string]: unknown;
+  }) => {
+    lastDrawerRootProps = props;
+    return open ? <div>{children}</div> : null;
+  },
   DrawerContent: ({
     children,
     stickyFooter,
@@ -139,11 +151,32 @@ function getTodayInputDate() {
 describe("ManualTransactionDrawer", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    lastDrawerRootProps = null;
     (useCreateManualTransaction as jest.Mock).mockReturnValue({
       createManualTransaction: createManualTransactionMock,
       isLoading: false,
       error: null,
     });
+  });
+
+  it("disables keyboard-driven drawer repositioning", () => {
+    renderDrawer();
+
+    expect(lastDrawerRootProps?.repositionInputs).toBe(false);
+  });
+
+  it("renders date and amount side by side and localizes the date input", () => {
+    renderDrawer();
+
+    expect(screen.getByLabelText("Data").closest(".grid")).toHaveClass(
+      "grid-cols-2",
+      "gap-4"
+    );
+    expect(screen.getByLabelText("Data")).toHaveAttribute("lang", "pt-BR");
+    expect(screen.getByLabelText("Data")).toHaveClass("min-w-0");
+    expect(screen.getByLabelText("Valor")).toHaveClass("min-w-0");
+    expect(screen.getByLabelText("Data").closest('[class*="pr-1"]')).toBeTruthy();
+    expect(screen.getByLabelText("Valor").closest('[class*="pl-1"]')).toBeTruthy();
   });
 
   it("starts with Despesa selected and enables category selection", () => {
