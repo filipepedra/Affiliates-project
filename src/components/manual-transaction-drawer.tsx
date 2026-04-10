@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { type Resolver, useForm, useWatch } from "react-hook-form";
+import {
+  type Resolver,
+  useForm,
+  type UseFormReturn,
+  useWatch,
+} from "react-hook-form";
 import { z } from "zod";
 import { CheckCircle } from "lucide-react";
 import {
@@ -49,7 +54,7 @@ import {
   type ManualTransactionType,
 } from "@/lib/validations/manual-transactions";
 
-function getTodayInputDate() {
+export function getTodayInputDate() {
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -58,7 +63,7 @@ function getTodayInputDate() {
   return `${year}-${month}-${day}`;
 }
 
-function buildDefaultFormValues(): ManualTransactionFormValues {
+export function buildDefaultManualTransactionFormValues(): ManualTransactionFormValues {
   return {
     type: "expense",
     amount: "",
@@ -214,11 +219,13 @@ const manualTransactionFormSchema = z
     }
   });
 
-type ManualTransactionFormValues = z.input<typeof manualTransactionFormSchema>;
-type ManualTransactionSubmitValues = z.output<
+export type ManualTransactionFormValues = z.input<
   typeof manualTransactionFormSchema
 >;
-const manualTransactionResolver = zodResolver(
+export type ManualTransactionSubmitValues = z.output<
+  typeof manualTransactionFormSchema
+>;
+export const manualTransactionResolver = zodResolver(
   manualTransactionFormSchema
 ) as Resolver<
   ManualTransactionFormValues,
@@ -241,7 +248,9 @@ export function getFieldFromErrorMessage(message: string) {
   return null;
 }
 
-function buildManualTransactionPayload(values: ManualTransactionSubmitValues) {
+export function buildManualTransactionPayload(
+  values: ManualTransactionSubmitValues
+) {
   const parsedDate = parseLocalDateInput(values.date);
   if (!parsedDate) {
     throw new Error("Data da transação inválida");
@@ -268,22 +277,21 @@ const FIELD_ERROR_MESSAGES = {
   category: "Categoria inválida para este tipo de transação",
 } as const;
 
-export function ManualTransactionDrawer({
-  open,
-  onOpenChange,
-}: ManualTransactionDrawerProps) {
-  const { createManualTransaction, isLoading } = useCreateManualTransaction();
-  const [step, setStep] = useState<ManualTransactionDrawerStep>("form");
-
-  const form = useForm<
+type ManualTransactionFormFieldsProps = {
+  form: UseFormReturn<
     ManualTransactionFormValues,
     undefined,
     ManualTransactionSubmitValues
-  >({
-    defaultValues: buildDefaultFormValues(),
-    resolver: manualTransactionResolver,
-  });
+  >;
+  isLoading?: boolean;
+  showTypeToggle?: boolean;
+};
 
+export function ManualTransactionFormFields({
+  form,
+  isLoading = false,
+  showTypeToggle = true,
+}: ManualTransactionFormFieldsProps) {
   const selectedType = useWatch({
     control: form.control,
     name: "type",
@@ -306,10 +314,6 @@ export function ManualTransactionDrawer({
   }, [selectedType]);
   const categoryIconType = selectedType === "income" ? "income" : "expenses";
 
-  const resetForm = () => {
-    form.reset(buildDefaultFormValues());
-  };
-
   useEffect(() => {
     if (
       !isManualTransactionType(selectedType) ||
@@ -329,6 +333,179 @@ export function ManualTransactionDrawer({
       void form.trigger("category");
     }
   }, [form, form.formState.isSubmitted, selectedCategory, selectedType]);
+
+  return (
+    <>
+      {showTypeToggle ? (
+        <FormField
+          control={form.control}
+          name="type"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel className="sr-only">Tipo</FormLabel>
+              <FormControl>
+                <TransactionTypeToggle
+                  value={
+                    isManualTransactionType(field.value)
+                      ? MANUAL_TYPE_TO_TOGGLE_VALUE[field.value]
+                      : MANUAL_TYPE_TO_TOGGLE_VALUE.expense
+                  }
+                  onChange={value => {
+                    field.onChange(TOGGLE_VALUE_TO_MANUAL_TYPE[value]);
+                  }}
+                  debitLabel="Despesa"
+                  creditLabel="Receita"
+                  ariaLabel="Tipo da transação manual"
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-4 [&>*]:min-w-0">
+        <FormField
+          control={form.control}
+          name="date"
+          render={({ field }) => (
+            <FormItem className="min-w-0 pr-1">
+              <FormLabel className="sr-only">Data</FormLabel>
+              <FormControl>
+                <Input
+                  {...field}
+                  type="date"
+                  lang="pt-BR"
+                  disabled={isLoading}
+                  className="min-w-0 text-sm [color-scheme:light] [&::-webkit-date-and-time-value]:text-left [&::-webkit-date-and-time-value]:whitespace-nowrap [&::-webkit-datetime-edit]:p-0"
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name="amount"
+          render={({ field }) => (
+            <FormItem className="min-w-0 pl-1">
+              <FormLabel className="sr-only">Valor</FormLabel>
+              <div className="relative min-w-0">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                  R$
+                </span>
+                <FormControl>
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    className="min-w-0 pl-11"
+                    disabled={isLoading}
+                    name={field.name}
+                    value={field.value}
+                    onBlur={field.onBlur}
+                    ref={field.ref}
+                    onChange={event => {
+                      field.onChange(formatMoneyInput(event.target.value));
+                    }}
+                  />
+                </FormControl>
+              </div>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </div>
+
+      <FormField
+        control={form.control}
+        name="description"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel className="sr-only">Descrição</FormLabel>
+            <FormControl>
+              <Input
+                {...field}
+                placeholder="Descrição"
+                disabled={isLoading}
+                maxLength={MANUAL_TRANSACTION_MAX_DESCRIPTION_LENGTH}
+              />
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+
+      <FormField
+        control={form.control}
+        name="category"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel className="sr-only">Categoria</FormLabel>
+            <Select
+              value={field.value || undefined}
+              onValueChange={field.onChange}
+              disabled={!isManualTransactionType(selectedType) || isLoading}
+            >
+              <FormControl>
+                <SelectTrigger className="text-base md:text-sm [&>span]:flex [&>span]:items-center [&>span]:overflow-visible [&>span]:line-clamp-none">
+                  <SelectValue
+                    placeholder={
+                      isManualTransactionType(selectedType)
+                        ? "Selecione a categoria"
+                        : "Selecione o tipo primeiro"
+                    }
+                  />
+                </SelectTrigger>
+              </FormControl>
+              <SelectContent className="px-2 py-4 text-base md:text-sm">
+                {categoryOptions.map(category => (
+                  <SelectItem
+                    key={category}
+                    value={category}
+                    className="cursor-pointer rounded-xl py-3 text-base md:text-sm"
+                  >
+                    <span className="flex items-center gap-3">
+                      <CategoryIcon
+                        categoryName={category}
+                        type={categoryIconType}
+                        size="md"
+                        iconWeight="regular"
+                      />
+                      <span>{category}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+    </>
+  );
+}
+
+export function ManualTransactionDrawer({
+  open,
+  onOpenChange,
+}: ManualTransactionDrawerProps) {
+  const { createManualTransaction, isLoading } = useCreateManualTransaction();
+  const [step, setStep] = useState<ManualTransactionDrawerStep>("form");
+
+  const form = useForm<
+    ManualTransactionFormValues,
+    undefined,
+    ManualTransactionSubmitValues
+  >({
+    defaultValues: buildDefaultManualTransactionFormValues(),
+    resolver: manualTransactionResolver,
+  });
+
+  const resetForm = () => {
+    form.reset(buildDefaultManualTransactionFormValues());
+  };
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
@@ -367,7 +544,11 @@ export function ManualTransactionDrawer({
   };
 
   return (
-    <Drawer open={open} onOpenChange={handleOpenChange}>
+    <Drawer
+      open={open}
+      onOpenChange={handleOpenChange}
+      repositionInputs={false}
+    >
       <DrawerContent
         className="max-h-[92vh] overflow-hidden px-0 md:px-0 lg:px-0"
         stickyFooter={
@@ -415,156 +596,9 @@ export function ManualTransactionDrawer({
                   noValidate
                   onSubmit={form.handleSubmit(onSubmit)}
                 >
-                  <FormField
-                    control={form.control}
-                    name="type"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="sr-only">Tipo</FormLabel>
-                        <FormControl>
-                          <TransactionTypeToggle
-                            value={
-                              isManualTransactionType(field.value)
-                                ? MANUAL_TYPE_TO_TOGGLE_VALUE[field.value]
-                                : MANUAL_TYPE_TO_TOGGLE_VALUE.expense
-                            }
-                            onChange={value => {
-                              field.onChange(
-                                TOGGLE_VALUE_TO_MANUAL_TYPE[value]
-                              );
-                            }}
-                            debitLabel="Despesa"
-                            creditLabel="Receita"
-                            ariaLabel="Tipo da transação manual"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <FormField
-                      control={form.control}
-                      name="date"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className="sr-only">Data</FormLabel>
-                          <FormControl>
-                            <Input
-                              {...field}
-                              type="date"
-                              disabled={isLoading}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="amount"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className="sr-only">Valor</FormLabel>
-                          <div className="relative">
-                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                              R$
-                            </span>
-                            <FormControl>
-                              <Input
-                                type="text"
-                                inputMode="decimal"
-                                placeholder="0,00"
-                                className="pl-11"
-                                disabled={isLoading}
-                                name={field.name}
-                                value={field.value}
-                                onBlur={field.onBlur}
-                                ref={field.ref}
-                                onChange={event => {
-                                  field.onChange(
-                                    formatMoneyInput(event.target.value)
-                                  );
-                                }}
-                              />
-                            </FormControl>
-                          </div>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-
-                  <FormField
-                    control={form.control}
-                    name="description"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="sr-only">Descrição</FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            placeholder="Descrição"
-                            disabled={isLoading}
-                            maxLength={
-                              MANUAL_TRANSACTION_MAX_DESCRIPTION_LENGTH
-                            }
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="category"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="sr-only">Categoria</FormLabel>
-                        <Select
-                          value={field.value || undefined}
-                          onValueChange={field.onChange}
-                          disabled={
-                            !isManualTransactionType(selectedType) || isLoading
-                          }
-                        >
-                          <FormControl>
-                            <SelectTrigger className="text-base md:text-sm [&>span]:flex [&>span]:items-center [&>span]:overflow-visible [&>span]:line-clamp-none">
-                              <SelectValue
-                                placeholder={
-                                  isManualTransactionType(selectedType)
-                                    ? "Selecione a categoria"
-                                    : "Selecione o tipo primeiro"
-                                }
-                              />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent className="px-2 py-4 text-base md:text-sm">
-                            {categoryOptions.map(category => (
-                              <SelectItem
-                                key={category}
-                                value={category}
-                                className="cursor-pointer rounded-xl py-3 text-base md:text-sm"
-                              >
-                                <span className="flex items-center gap-3">
-                                  <CategoryIcon
-                                    categoryName={category}
-                                    type={categoryIconType}
-                                    size="md"
-                                    iconWeight="regular"
-                                  />
-                                  <span>{category}</span>
-                                </span>
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
+                  <ManualTransactionFormFields
+                    form={form}
+                    isLoading={isLoading}
                   />
                 </form>
               </Form>

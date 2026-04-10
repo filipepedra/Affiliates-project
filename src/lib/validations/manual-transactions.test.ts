@@ -1,6 +1,7 @@
 import {
   manualTransactionCreateSchema,
   manualTransactionPatchSchema,
+  MANUAL_TRANSACTION_MAX_AMOUNT,
   ManualTransactionValidationError,
   normalizeManualTransactionCategory,
   parseManualTransactionListQuery,
@@ -44,6 +45,25 @@ describe("manual transaction validations", () => {
 
     expect(result.error.issues[0]?.message).toBe(
       "Data da transação não pode estar no futuro"
+    );
+  });
+
+  it("rejects amounts above the supported cents range", () => {
+    const result = manualTransactionCreateSchema.safeParse({
+      type: "expense",
+      amount: MANUAL_TRANSACTION_MAX_AMOUNT + 0.01,
+      dateTime: "2025-12-10T12:00:00.000Z",
+      description: "Compra muito alta",
+      category: "Compras",
+    });
+
+    expect(result.success).toBe(false);
+    if (result.success) {
+      throw new Error("Expected payload to be invalid");
+    }
+
+    expect(result.error.issues[0]?.message).toBe(
+      "Valor excede o limite permitido para transações manuais"
     );
   });
 

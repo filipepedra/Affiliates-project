@@ -19,4 +19,5 @@ export const EXPENSE_SPLITTING_PROPERTIES = {
   changedMemberCount: "changed_member_count",
   errorKind: "error_kind",
   hadConfirmation: "had_confirmation",
+  source: "source",
 } as const;

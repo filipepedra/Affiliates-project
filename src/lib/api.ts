@@ -850,6 +850,20 @@ export interface ManualTransactionCreatePayload {
   category: string;
 }
 
+export type CreateTransactionSplitPayload =
+  | {
+      source?: "existing";
+      unifiedTransactionId: string;
+      groupId: string;
+      participants: { userId: string; shareBps: number }[];
+    }
+  | {
+      source: "manual";
+      manualTransaction: ManualTransactionCreatePayload;
+      groupId: string;
+      participants: { userId: string; shareBps: number }[];
+    };
+
 interface SettlementEligibleResponse {
   success: boolean;
   data: SettlementEligibleTransaction[];
@@ -1062,11 +1076,9 @@ export const getTransactionSplitCheckpoint = async (
   return response.data.data;
 };
 
-export const createTransactionSplit = async (payload: {
-  unifiedTransactionId: string;
-  groupId: string;
-  participants: { userId: string; shareBps: number }[];
-}): Promise<TransactionSplit> => {
+export const createTransactionSplit = async (
+  payload: CreateTransactionSplitPayload
+): Promise<TransactionSplit> => {
   try {
     const response = await api.post<TransactionSplitResponse>(
       "/transaction-splits",

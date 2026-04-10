@@ -6,6 +6,9 @@ import { isValidIncomeCategory } from "@/lib/constants/income-categories";
 export const MANUAL_TRANSACTION_MAX_DESCRIPTION_LENGTH = 255;
 export const MANUAL_TRANSACTION_MAX_LIMIT = 100;
 export const MANUAL_TRANSACTION_DEFAULT_LIMIT = 50;
+export const MANUAL_TRANSACTION_MAX_AMOUNT_CENTS = 2_147_483_647;
+export const MANUAL_TRANSACTION_MAX_AMOUNT =
+  MANUAL_TRANSACTION_MAX_AMOUNT_CENTS / 100;
 
 export const MANUAL_TRANSACTION_TYPES = ["expense", "income"] as const;
 
@@ -29,6 +32,9 @@ const manualTransactionAmountSchema = z
   })
   .finite("Valor deve ser um número válido")
   .refine(value => value > 0, "Valor deve ser maior que zero")
+  .refine(value => value <= MANUAL_TRANSACTION_MAX_AMOUNT, {
+    message: "Valor excede o limite permitido para transações manuais",
+  })
   .refine(value => /^\d+(\.\d{1,2})?$/.test(value.toString()), {
     message: "Valor deve ter no máximo 2 casas decimais",
   });

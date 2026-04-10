@@ -374,6 +374,82 @@ jest.mock("@/components/ui/avatar", () => ({
   ),
 }));
 
+jest.mock("@/components/ui/select", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+
+  const SelectContext = React.createContext<{
+    value?: string;
+    onValueChange?: (value: string) => void;
+    disabled?: boolean;
+  }>({});
+
+  function Select({
+    children,
+    value,
+    onValueChange,
+    disabled,
+  }: {
+    children: React.ReactNode;
+    value?: string;
+    onValueChange?: (value: string) => void;
+    disabled?: boolean;
+  }) {
+    return (
+      <SelectContext.Provider value={{ value, onValueChange, disabled }}>
+        <div>{children}</div>
+      </SelectContext.Provider>
+    );
+  }
+
+  function SelectTrigger({
+    children,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+    const context = React.useContext(SelectContext);
+    return (
+      <button type="button" disabled={context.disabled} {...props}>
+        {children}
+      </button>
+    );
+  }
+
+  function SelectValue({ placeholder }: { placeholder?: string }) {
+    const context = React.useContext(SelectContext);
+    return <span>{context.value || placeholder}</span>;
+  }
+
+  function SelectContent({ children }: { children: React.ReactNode }) {
+    return <div>{children}</div>;
+  }
+
+  function SelectItem({
+    children,
+    value,
+  }: {
+    children: React.ReactNode;
+    value: string;
+  }) {
+    const context = React.useContext(SelectContext);
+    return (
+      <button
+        type="button"
+        onClick={() => context.onValueChange?.(value)}
+        disabled={context.disabled}
+      >
+        {children}
+      </button>
+    );
+  }
+
+  return {
+    Select,
+    SelectTrigger,
+    SelectValue,
+    SelectContent,
+    SelectItem,
+  };
+});
+
 describe("GroupExpensesPage drawer flow", () => {
   beforeEach(() => {
     Object.defineProperty(navigator, "clipboard", {
@@ -674,6 +750,170 @@ describe("GroupExpensesPage drawer flow", () => {
         screen.getByText("O item foi adicionado com sucesso.")
       ).toBeInTheDocument()
     );
+  });
+
+  function openManualAddItemMode() {
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    fireEvent.click(screen.getByLabelText("Adicionar transação manual"));
+  }
+
+  function fillValidManualExpense(overrides?: {
+    amount?: string;
+    date?: string;
+    description?: string;
+    category?: string;
+  }) {
+    fireEvent.change(screen.getByLabelText("Valor"), {
+      target: { value: overrides?.amount ?? "10.50" },
+    });
+    fireEvent.change(screen.getByLabelText("Data"), {
+      target: { value: overrides?.date ?? "2025-04-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Descrição"), {
+      target: { value: overrides?.description ?? "Almoço manual" },
+    });
+    fireEvent.click(
+      screen.getAllByText(overrides?.category ?? "Compras").at(-1)!
+    );
+  }
+
+  async function proceedManualToSplitDefinition() {
+    fireEvent.click(screen.getByText("Continuar"));
+
+    if (await screen.findByText(/Defina como dividir|Desfazer acerto de contas/)) {
+      if (screen.queryByText("Desfazer acerto de contas")) {
+        fireEvent.click(screen.getByText("Continuar"));
+      }
+    }
+
+    expect(await screen.findByText("Defina como dividir")).toBeInTheDocument();
+  }
+
+  it("shows manual mode and validates required fields inline", async () => {
+    render(<GroupExpensesPage />);
+
+    openManualAddItemMode();
+
+    expect(screen.getByText("Continuar")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Voltar para lista de transações")
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Continuar"));
+
+    expect(await screen.findByText("Valor é obrigatório")).toBeInTheDocument();
+    expect(screen.getByText("Descrição é obrigatória")).toBeInTheDocument();
+    expect(screen.getByText("Categoria é obrigatória")).toBeInTheDocument();
+    expect(createSplitMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps manual draft while switching between drawer modes", () => {
+    render(<GroupExpensesPage />);
+
+    openManualAddItemMode();
+    fillValidManualExpense({ description: "Rascunho preservado" });
+
+    fireEvent.click(screen.getByLabelText("Voltar para lista de transações"));
+    expect(screen.getByText("Compra no mercado")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Adicionar transação manual"));
+    expect(screen.getByLabelText("Descrição")).toHaveValue(
+      "Rascunho preservado"
+    );
+    expect(screen.getByLabelText("Valor")).toHaveValue("10,50");
+  });
+
+  it("resets drawer mode to existing after closing and reopening", async () => {
+    render(<GroupExpensesPage />);
+
+    openManualAddItemMode();
+    expect(screen.getByLabelText("Descrição")).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    await waitFor(
+      () =>
+        expect(screen.queryByLabelText("Descrição")).not.toBeInTheDocument(),
+      { timeout: 1500 }
+    );
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    expect(screen.queryByLabelText("Descrição")).not.toBeInTheDocument();
+    expect(screen.getByText("Compra no mercado")).toBeInTheDocument();
+  });
+
+  it("does not create a manual split before the final confirmation", async () => {
+    render(<GroupExpensesPage />);
+
+    openManualAddItemMode();
+    fillValidManualExpense();
+    await proceedManualToSplitDefinition();
+    expect(createSplitMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves manual values when going back from split definition", async () => {
+    render(<GroupExpensesPage />);
+
+    openManualAddItemMode();
+    fillValidManualExpense({ description: "Volta preservada" });
+    await proceedManualToSplitDefinition();
+
+    fireEvent.click(screen.getByText("Voltar"));
+
+    expect(screen.getByLabelText("Descrição")).toHaveValue("Volta preservada");
+    expect(screen.getByLabelText("Valor")).toHaveValue("10,50");
+  });
+
+  it("submits a manual transaction payload only on final split confirmation", async () => {
+    render(<GroupExpensesPage />);
+
+    openManualAddItemMode();
+    fillValidManualExpense({ description: "Despesa para dividir" });
+    await proceedManualToSplitDefinition();
+    fireEvent.click(screen.getByText("Confirmar"));
+
+    await waitFor(() => expect(createSplitMock).toHaveBeenCalledTimes(1));
+    expect(createSplitMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "manual",
+        groupId: "group-1",
+        manualTransaction: expect.objectContaining({
+          type: "expense",
+          amount: 10.5,
+          description: "Despesa para dividir",
+          category: "Compras",
+          dateTime: expect.any(String),
+        }),
+        participants: [
+          { userId: "user-1", shareBps: 5000 },
+          { userId: "user-2", shareBps: 5000 },
+        ],
+      })
+    );
+  });
+
+  it("routes historical manual dates through rollback confirmation", async () => {
+    mockCheckpoint = {
+      latestCheckpointAt: "2025-04-10T00:00:00.000Z",
+      historicalSplitCount: 1,
+      checkpoints: [
+        {
+          checkpointAt: "2025-04-10T00:00:00.000Z",
+          previousCheckpointAt: null,
+        },
+      ],
+    };
+    render(<GroupExpensesPage />);
+
+    openManualAddItemMode();
+    fillValidManualExpense({ date: "2025-04-01" });
+    fireEvent.click(screen.getByText("Continuar"));
+
+    expect(
+      await screen.findByText("Desfazer acerto de contas")
+    ).toBeInTheDocument();
+    expect(createSplitMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Voltar"));
+    expect(screen.getByLabelText("Descrição")).toHaveValue("Almoço manual");
   });
 
   it("shows plural success copy after adding more than one item", async () => {

@@ -39,7 +39,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 ### Frontend
 
 - [`frontend/components.md`](./frontend/components.md) - Shared frontend components (e.g., CategoryIcon, EmptyState) and category display/style helpers
-- [`frontend/manual-transactions.md`](./frontend/manual-transactions.md) - Manual transaction creation flow on `/financas`, field rules, query invalidation, manual badge behavior, and raw-list scope boundary
+- [`frontend/manual-transactions.md`](./frontend/manual-transactions.md) - Manual transactions on `/financas` plus split add-item manual mode (`/split-group/[groupId]/items`), including confirmation flow, validation, and query refresh behavior
 - [`frontend/sync-open-finance-progress-bar.md`](./frontend/sync-open-finance-progress-bar.md) - Frontend sync progress bar mapping and projection rules
 
 ### Mobile
