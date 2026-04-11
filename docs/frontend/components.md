@@ -195,8 +195,10 @@ toast({
 - `descriptionClassName` (`string`, optional): Extra classes for the auto `DrawerDescription`.
 - `titleIconBadgeClassName` (`string`, optional): Extra classes for the icon badge wrapper.
 - `titleRowClassName` (`string`, optional): Extra classes for the row that contains icon + title.
+- `contentAnimationKey` (`React.Key`, optional): Enables cross-fade animation when the drawer content changes between steps.
 - `stickyAction` (`{ label: string; onClick: () => void; disabled?: boolean; loading?: boolean }`, optional): Renders a single CTA in the fixed drawer footer.
 - `stickyFooter` (`ReactNode`, optional): Renders a custom footer (for example, 2+ buttons). Takes precedence over `stickyAction`.
+- `stickyFooterAnimationKey` (`React.Key`, optional): Enables cross-fade animation for sticky footer content changes.
 
 **Usage**
 
@@ -249,6 +251,7 @@ import { DrawerContent } from "@/components/ui/drawer";
 **Parameters**
 
 - `repositionInputs` (`boolean`, optional): Native Vaul prop.
+- `shouldScaleBackground` (`boolean`, optional): Controls background scaling while drawer is open (default: `true`).
 
 **Usage**
 
@@ -258,6 +261,36 @@ import { Drawer } from "@/components/ui/drawer";
 <Drawer repositionInputs={false} open={open} onOpenChange={setOpen}>
   {/* drawer content */}
 </Drawer>;
+```
+
+## DrawerSuccessState
+
+**Name**: `DrawerSuccessState`
+
+**Import**: `@/components/ui/drawer`
+
+**Parameters**
+
+- `icon` (`ReactNode`): Icon rendered in the success state.
+- `title` (`string`): Success title text.
+- `description` (`string`): Success supporting description.
+- `className` (`string`, optional): Extra classes for the outer wrapper.
+- `contentClassName` (`string`, optional): Extra classes for the internal content container.
+- `children` (`ReactNode`, optional): Optional actions/content rendered below the empty-state block.
+
+**Usage**
+
+```tsx
+import { DrawerSuccessState } from "@/components/ui/drawer";
+import { CircleCheck } from "lucide-react";
+
+<DrawerSuccessState
+  icon={<CircleCheck className="h-5 w-5 text-primary" />}
+  title="Pagamento registrado"
+  description="Seu pagamento foi registrado com sucesso."
+>
+  <Button className="mt-4 w-full">Fechar</Button>
+</DrawerSuccessState>;
 ```
 
 ## CategoryIcon
