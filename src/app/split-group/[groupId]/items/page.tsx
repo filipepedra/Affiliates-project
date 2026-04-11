@@ -3418,7 +3418,7 @@ function GroupExpensesPage() {
                         {drawerMode === "manual" ? (
                           <Form {...manualTransactionForm}>
                             <form
-                              className="space-y-4 pb-6"
+                              className="space-y-4"
                               noValidate
                               onSubmit={event => {
                                 event.preventDefault();

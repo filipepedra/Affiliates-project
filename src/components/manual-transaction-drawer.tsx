@@ -369,7 +369,7 @@ export function ManualTransactionFormFields({
           control={form.control}
           name="date"
           render={({ field }) => (
-            <FormItem className="min-w-0 pr-1">
+            <FormItem className="min-w-0">
               <FormLabel className="sr-only">Data</FormLabel>
               <FormControl>
                 <Input
@@ -389,7 +389,7 @@ export function ManualTransactionFormFields({
           control={form.control}
           name="amount"
           render={({ field }) => (
-            <FormItem className="min-w-0 pl-1">
+            <FormItem className="min-w-0">
               <FormLabel className="sr-only">Valor</FormLabel>
               <div className="relative min-w-0">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
@@ -592,7 +592,7 @@ export function ManualTransactionDrawer({
               <Form {...form}>
                 <form
                   id="manual-transaction-form"
-                  className="space-y-4 px-6 pb-6 md:px-[10%] lg:px-[30%]"
+                  className="space-y-4 px-6 md:px-[10%] lg:px-[30%]"
                   noValidate
                   onSubmit={form.handleSubmit(onSubmit)}
                 >
