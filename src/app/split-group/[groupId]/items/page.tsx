@@ -1256,11 +1256,54 @@ function GroupExpensesPage() {
       }))
       .filter(participant => participant.shareBps > 0);
   }, [activeMembers, activeUserIds, shareBpsByUserId]);
-  const positiveParticipantCount = participantsForSplit.length;
-  const hasMinimumSelectedParticipants = positiveParticipantCount >= 2;
-  const isShareValid = totalShareBps === TOTAL_BASIS_POINTS;
-  // Two-member groups auto-balance on blur, so keep the error message quieter.
-  const shouldShowShareError = !isShareValid && activeUserIds.size !== 2;
+  const currentPayerUserId = currentUser?.id ?? null;
+  const splitValidation = useMemo(() => {
+    if (!currentPayerUserId) {
+      return { isValid: false, message: null };
+    }
+
+    if (participantsForSplit.length === 0) {
+      return {
+        isValid: false,
+        message: "Selecione pelo menos 1 participante para dividir.",
+      };
+    }
+
+    if (totalShareBps !== TOTAL_BASIS_POINTS) {
+      return {
+        isValid: false,
+        message: "A soma dos percentuais precisa ser 100%.",
+      };
+    }
+
+    if (participantsForSplit.length === 1) {
+      const onlyParticipant = participantsForSplit[0];
+      if (drawerTransactionType === "CREDITO") {
+        return {
+          isValid: false,
+          message:
+            "Transações de crédito precisam de mais de um participante com percentual maior que 0.",
+        };
+      }
+
+      if (onlyParticipant?.userId === currentPayerUserId) {
+        return {
+          isValid: false,
+          message:
+            "Esse split não gera valor a acertar. Selecione outra pessoa ou inclua mais participantes.",
+        };
+      }
+    }
+
+    return { isValid: true, message: null };
+  }, [
+    currentPayerUserId,
+    drawerTransactionType,
+    participantsForSplit,
+    totalShareBps,
+  ]);
+  const canConfirmSplit = splitValidation.isValid;
+  const splitValidationMessage = splitValidation.message;
 
   const parsePercentToBps = (rawValue: string) => {
     const cleaned = rawValue.replace("%", "").trim();
@@ -1449,15 +1492,14 @@ function GroupExpensesPage() {
     if (splitEntryMode === "manual" && !pendingManualTransaction) {
       return;
     }
-    if (!hasMinimumSelectedParticipants) {
-      toast({
-        title: "Participantes insuficientes",
-        description: "Selecione pelo menos 2 participantes para dividir.",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (!isShareValid) {
+    if (!splitValidation.isValid) {
+      if (splitValidation.message) {
+        toast({
+          title: "Divisão inválida",
+          description: splitValidation.message,
+          variant: "destructive",
+        });
+      }
       return;
     }
 
@@ -2419,8 +2461,7 @@ function GroupExpensesPage() {
             disabled:
               (splitEntryMode === "existing" && selectedIds.size === 0) ||
               (splitEntryMode === "manual" && !pendingManualTransaction) ||
-              !isShareValid ||
-              !hasMinimumSelectedParticipants,
+              !canConfirmSplit,
             loading: isCreating,
           }
         : undefined;
@@ -3681,17 +3722,11 @@ function GroupExpensesPage() {
                           );
                         })}
                       </div>
-                      {!hasMinimumSelectedParticipants && (
+                      {!splitValidation.isValid && splitValidationMessage && (
                         <p className="pt-2 text-center text-sm text-destructive">
-                          Selecione pelo menos 2 participantes para dividir.
+                          {splitValidationMessage}
                         </p>
                       )}
-                      {hasMinimumSelectedParticipants &&
-                        shouldShowShareError && (
-                          <p className="pt-2 text-center text-sm text-destructive">
-                            A soma dos percentuais precisa ser 100%.
-                          </p>
-                        )}
                     </>
                   )}
                 </div>

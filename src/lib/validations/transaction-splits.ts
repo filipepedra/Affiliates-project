@@ -85,7 +85,7 @@ export const transactionSplitParticipantSchema = z.object({
 
 const createTransactionSplitBaseSchema = {
   groupId: nonEmptyString,
-  participants: z.array(transactionSplitParticipantSchema).min(2),
+  participants: z.array(transactionSplitParticipantSchema).min(1),
   useDefaultWeights: z.boolean().optional(),
 };
 

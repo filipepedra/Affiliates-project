@@ -853,6 +853,30 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(createSplitMock).not.toHaveBeenCalled();
   });
 
+  it("submits a manual debit split with one non-payer participant at 100%", async () => {
+    render(<GroupExpensesPage />);
+
+    openManualAddItemMode();
+    fillValidManualExpense({ description: "Despesa manual 100%" });
+    await proceedManualToSplitDefinition();
+
+    fireEvent.click(screen.getByLabelText("Ativar Owner"));
+
+    const confirmButton = screen.getByRole("button", { name: "Confirmar" });
+    expect(confirmButton).toBeEnabled();
+
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => expect(createSplitMock).toHaveBeenCalledTimes(1));
+    expect(createSplitMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "manual",
+        groupId: "group-1",
+        participants: [{ userId: "user-2", shareBps: 10000 }],
+      })
+    );
+  });
+
   it("preserves manual values when going back from split definition", async () => {
     render(<GroupExpensesPage />);
 
@@ -1611,6 +1635,55 @@ describe("GroupExpensesPage drawer flow", () => {
     await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
     const firstCall = createSplitMock.mock.calls[0]?.[0];
     expect(firstCall.unifiedTransactionId).toBe("tx-2");
+  });
+
+  it("allows a debit split with one non-payer participant at 100%", async () => {
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    fireEvent.click(screen.getByText("Compra no mercado"));
+    fireEvent.click(screen.getByText("Adicionar"));
+
+    fireEvent.click(screen.getByLabelText("Ativar Owner"));
+
+    const confirmButton = screen.getByRole("button", { name: "Confirmar" });
+    expect(confirmButton).toBeEnabled();
+
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => expect(createSplitMock).toHaveBeenCalledTimes(1));
+    const firstCall = createSplitMock.mock.calls[0]?.[0];
+    expect(firstCall.participants).toEqual([
+      { userId: "user-2", shareBps: 10000 },
+    ]);
+    expect(firstCall.participants).toHaveLength(1);
+  });
+
+  it("keeps credit splits disabled with a single positive participant", async () => {
+    render(<GroupExpensesPage />);
+
+    fireEvent.click(screen.getByText("+ Adicionar item"));
+    fireEvent.click(screen.getByRole("tab", { name: "Receitas" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("Salário")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText("Salário"));
+    fireEvent.click(screen.getByText("Adicionar"));
+    fireEvent.click(screen.getByLabelText("Ativar Member"));
+
+    expect(
+      screen.getByText(
+        "Transações de crédito precisam de mais de um participante com percentual maior que 0."
+      )
+    ).toBeInTheDocument();
+
+    const confirmButton = screen.getByRole("button", { name: "Confirmar" });
+    expect(confirmButton).toBeDisabled();
+
+    fireEvent.click(confirmButton);
+    expect(createSplitMock).not.toHaveBeenCalled();
   });
 
   it("shows validation feedback and clamps over-100 inputs for 3 members", async () => {
@@ -3328,17 +3401,18 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(firstCall.participants).toHaveLength(2);
   });
 
-  it("keeps confirm disabled and shows inline warning with fewer than 2 selected participants", () => {
+  it("keeps confirm disabled and shows inline warning with no selected participants", () => {
     render(<GroupExpensesPage />);
 
     fireEvent.click(screen.getByText("+ Adicionar item"));
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
 
+    fireEvent.click(screen.getByLabelText("Ativar Owner"));
     fireEvent.click(screen.getByLabelText("Ativar Member"));
 
     expect(
-      screen.getByText("Selecione pelo menos 2 participantes para dividir.")
+      screen.getByText("Selecione pelo menos 1 participante para dividir.")
     ).toBeInTheDocument();
 
     const confirmButton = screen.getByRole("button", { name: "Confirmar" });

@@ -104,6 +104,32 @@ describe("buildSplitBalances", () => {
     expect(result.owedToYou[0].amountCents).toBe(user2ShareCents);
   });
 
+  it("treats a single 100% debit participant as owing the full amount to the payer", () => {
+    const totalCents = 10000;
+    const splits = [
+      makeSplit({
+        id: "single-positive-debit",
+        payerId: "user-1",
+        participants: [makeParticipant("user-2", totalCents)],
+        totalCents,
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.youOweTotalCents).toBe(0);
+    expect(result.owedToYouTotalCents).toBe(totalCents);
+    expect(result.owedToYou).toHaveLength(1);
+    expect(result.owedToYou[0]).toMatchObject({
+      userId: "user-2",
+      amountCents: totalCents,
+    });
+  });
+
   it("adds current user share to youOwe when someone else is payer", () => {
     const user1ShareCents = 2500;
     const user2ShareCents = 2500;

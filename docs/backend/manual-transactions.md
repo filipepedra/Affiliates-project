@@ -165,6 +165,7 @@ Consistency rules:
 - split create: manual row, unified row, checkpoint rollback, split participants, and checkpoint recompute are committed or rolled back together by `POST /api/transaction-splits`
 - update: manual row and unified row are updated together
 - delete: manual row is soft-deleted and the unified row is removed
+- split create from the add-item drawer still happens only on the final split confirmation; closing the drawer before confirm does not persist the manual row or split
 
 If the unified projection is unexpectedly missing during update/delete, the service throws `ManualTransactionInvariantError`.
 
@@ -187,6 +188,8 @@ Serialized unified transactions now expose:
 The external transaction `id` remains the unified row id. For manual entries, `manualTransactionId` exposes the origin id from `ManualTransaction`.
 
 Because manual rows are projected as regular non-credit-card unified entries, they remain eligible for split flows when `eligibleOnly=1` is used and the row is not already split or settled.
+
+In the split add-item flow, manual `expense` entries map to `DEBITO` and may now persist with exactly one positive participant when that participant is not the payer. Manual `income` entries remain `CREDITO` and still require more than one positive participant after normalization.
 
 ## Observability
 

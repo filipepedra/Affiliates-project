@@ -100,6 +100,17 @@ describe("createTransactionSplitSchema", () => {
     expect(parsed.success).toBe(true);
   });
 
+  it("accepts a single participant with default weights", () => {
+    const parsed = createTransactionSplitSchema.safeParse({
+      unifiedTransactionId: "tx",
+      groupId: "group",
+      useDefaultWeights: true,
+      participants: [{ userId: "user-1" }],
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
   it("accepts shareBps with zero when total is 10000", () => {
     const parsed = createTransactionSplitSchema.safeParse({
       unifiedTransactionId: "tx",
@@ -108,6 +119,16 @@ describe("createTransactionSplitSchema", () => {
         { userId: "user-1", shareBps: 0 },
         { userId: "user-2", shareBps: 10000 },
       ],
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it("accepts a single participant with explicit shareBps", () => {
+    const parsed = createTransactionSplitSchema.safeParse({
+      unifiedTransactionId: "tx",
+      groupId: "group",
+      participants: [{ userId: "user-1", shareBps: 10000 }],
     });
 
     expect(parsed.success).toBe(true);
