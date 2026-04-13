@@ -1,15 +1,27 @@
-export type SplitBalanceEntry = {
-  userId: string;
-  name: string;
-  imageUrl: string | null;
+export type SplitTransferPlanEntry = {
+  payerUserId: string;
+  payerName: string;
+  payerImageUrl: string | null;
+  recipientUserId: string;
+  recipientName: string;
+  recipientImageUrl: string | null;
+  amountCents: number;
+};
+
+export type SplitTransferPlanEdge = {
+  payerUserId: string;
+  recipientUserId: string;
   amountCents: number;
 };
 
 export type SplitBalances = {
-  youOweTotalCents: number;
-  owedToYouTotalCents: number;
-  youOwe: SplitBalanceEntry[];
-  owedToYou: SplitBalanceEntry[];
+  transfers: SplitTransferPlanEntry[];
+  currentUserPayableTransfers: SplitTransferPlanEntry[];
+};
+
+export type MemberNetPosition = {
+  userId: string;
+  amountCents: number;
 };
 
 type BuildSplitBalancesArgs = {
@@ -41,18 +53,185 @@ type BuildSplitBalancesArgs = {
   >;
 };
 
-function buildEntry(
+type ComputeMemberNetPositionsArgs = Omit<
+  BuildSplitBalancesArgs,
+  "currentUserId" | "membersById"
+>;
+
+function compareByAmountDescThenUserIdAsc(
+  first: MemberNetPosition,
+  second: MemberNetPosition
+) {
+  const amountDifference = second.amountCents - first.amountCents;
+  if (amountDifference !== 0) {
+    return amountDifference;
+  }
+
+  return first.userId.localeCompare(second.userId);
+}
+
+function getMemberDisplay(
   userId: string,
-  amountCents: number,
   membersById: BuildSplitBalancesArgs["membersById"]
 ) {
   const member = membersById[userId];
+
   return {
-    userId,
     name: member?.name || member?.email || "Membro",
     imageUrl: member?.imageUrl ?? null,
-    amountCents,
   };
+}
+
+export function computeMemberNetPositions({
+  splits,
+  settlements = [],
+}: ComputeMemberNetPositionsArgs): MemberNetPosition[] {
+  const netByUserId = new Map<string, number>();
+
+  const addNet = (userId: string, deltaAmountCents: number) => {
+    if (!userId || deltaAmountCents === 0) {
+      return;
+    }
+
+    const nextAmount = (netByUserId.get(userId) ?? 0) + deltaAmountCents;
+    if (nextAmount === 0) {
+      netByUserId.delete(userId);
+      return;
+    }
+
+    netByUserId.set(userId, nextAmount);
+  };
+
+  splits.forEach(split => {
+    const payerUserId = split.unifiedTransaction.userId;
+    const isCreditTransaction =
+      split.unifiedTransaction.creditDebitType === "CREDITO";
+
+    split.participants.forEach(participant => {
+      const shareAmountCents = participant.shareAmountCents ?? 0;
+      if (shareAmountCents <= 0 || participant.userId === payerUserId) {
+        return;
+      }
+
+      if (isCreditTransaction) {
+        addNet(payerUserId, -shareAmountCents);
+        addNet(participant.userId, shareAmountCents);
+        return;
+      }
+
+      addNet(payerUserId, shareAmountCents);
+      addNet(participant.userId, -shareAmountCents);
+    });
+  });
+
+  settlements.forEach(settlement => {
+    const amountCents = settlement.amountCents ?? 0;
+    if (
+      amountCents <= 0 ||
+      settlement.payerUserId === settlement.recipientUserId
+    ) {
+      return;
+    }
+
+    addNet(settlement.payerUserId, amountCents);
+    addNet(settlement.recipientUserId, -amountCents);
+  });
+
+  return Array.from(netByUserId.entries())
+    .map(([userId, amountCents]) => ({
+      userId,
+      amountCents,
+    }))
+    .filter(position => position.amountCents !== 0);
+}
+
+export function buildTransferPlan({
+  netPositions,
+  membersById,
+}: {
+  netPositions: MemberNetPosition[];
+  membersById: BuildSplitBalancesArgs["membersById"];
+}): SplitTransferPlanEntry[] {
+  const transferEdges = buildTransferPlanEdges({
+    netPositions,
+  });
+
+  return transferEdges.map(transfer => {
+    const payerDisplay = getMemberDisplay(transfer.payerUserId, membersById);
+    const recipientDisplay = getMemberDisplay(
+      transfer.recipientUserId,
+      membersById
+    );
+
+    return {
+      payerUserId: transfer.payerUserId,
+      payerName: payerDisplay.name,
+      payerImageUrl: payerDisplay.imageUrl,
+      recipientUserId: transfer.recipientUserId,
+      recipientName: recipientDisplay.name,
+      recipientImageUrl: recipientDisplay.imageUrl,
+      amountCents: transfer.amountCents,
+    };
+  });
+}
+
+export function buildTransferPlanEdges({
+  netPositions,
+}: {
+  netPositions: MemberNetPosition[];
+}): SplitTransferPlanEdge[] {
+  const debtors = netPositions
+    .filter(position => position.amountCents < 0)
+    .map(position => ({
+      userId: position.userId,
+      amountCents: Math.abs(position.amountCents),
+    }))
+    .sort(compareByAmountDescThenUserIdAsc);
+
+  const creditors = netPositions
+    .filter(position => position.amountCents > 0)
+    .map(position => ({
+      userId: position.userId,
+      amountCents: position.amountCents,
+    }))
+    .sort(compareByAmountDescThenUserIdAsc);
+
+  const transfers: SplitTransferPlanEdge[] = [];
+  let debtorIndex = 0;
+  let creditorIndex = 0;
+
+  while (debtorIndex < debtors.length && creditorIndex < creditors.length) {
+    const debtor = debtors[debtorIndex];
+    const creditor = creditors[creditorIndex];
+
+    if (!debtor || !creditor) {
+      break;
+    }
+
+    const amountCents = Math.min(debtor.amountCents, creditor.amountCents);
+    if (amountCents <= 0) {
+      break;
+    }
+
+    transfers.push({
+      payerUserId: debtor.userId,
+      recipientUserId: creditor.userId,
+      amountCents,
+    });
+
+    debtor.amountCents -= amountCents;
+    creditor.amountCents -= amountCents;
+
+    if (debtor.amountCents === 0) {
+      debtorIndex += 1;
+    }
+
+    if (creditor.amountCents === 0) {
+      creditorIndex += 1;
+    }
+  }
+
+  return transfers;
 }
 
 export function buildSplitBalances({
@@ -63,110 +242,24 @@ export function buildSplitBalances({
 }: BuildSplitBalancesArgs): SplitBalances {
   if (!currentUserId) {
     return {
-      youOweTotalCents: 0,
-      owedToYouTotalCents: 0,
-      youOwe: [],
-      owedToYou: [],
+      transfers: [],
+      currentUserPayableTransfers: [],
     };
   }
 
-  const netByUserId = new Map<string, number>();
-
-  splits.forEach(split => {
-    const payerId = split.unifiedTransaction.userId;
-    const isCreditTransaction =
-      split.unifiedTransaction.creditDebitType === "CREDITO";
-    if (split.participants.length === 0) {
-      return;
-    }
-
-    if (payerId === currentUserId) {
-      split.participants.forEach(participant => {
-        if (participant.userId === currentUserId) {
-          return;
-        }
-        const participantShareCents = participant.shareAmountCents ?? 0;
-        if (participantShareCents === 0) {
-          return;
-        }
-        const prev = netByUserId.get(participant.userId) ?? 0;
-        netByUserId.set(
-          participant.userId,
-          prev + participantShareCents * (isCreditTransaction ? -1 : 1)
-        );
-      });
-      return;
-    }
-
-    const currentParticipantIndex = split.participants.findIndex(
-      participant => participant.userId === currentUserId
-    );
-
-    if (currentParticipantIndex < 0) {
-      return;
-    }
-
-    const currentParticipantShareCents =
-      split.participants[currentParticipantIndex]?.shareAmountCents ?? 0;
-    if (currentParticipantShareCents === 0) {
-      return;
-    }
-
-    const prev = netByUserId.get(payerId) ?? 0;
-    netByUserId.set(
-      payerId,
-      prev + currentParticipantShareCents * (isCreditTransaction ? 1 : -1)
-    );
+  const netPositions = computeMemberNetPositions({
+    splits,
+    settlements,
   });
-
-  settlements.forEach(settlement => {
-    const amountCents = settlement.amountCents ?? 0;
-    if (amountCents <= 0) {
-      return;
-    }
-
-    if (settlement.payerUserId === currentUserId) {
-      const prev = netByUserId.get(settlement.recipientUserId) ?? 0;
-      netByUserId.set(settlement.recipientUserId, prev + amountCents);
-      return;
-    }
-
-    if (settlement.recipientUserId === currentUserId) {
-      const prev = netByUserId.get(settlement.payerUserId) ?? 0;
-      netByUserId.set(settlement.payerUserId, prev - amountCents);
-    }
+  const transfers = buildTransferPlan({
+    netPositions,
+    membersById,
   });
-
-  const youOwe: SplitBalanceEntry[] = [];
-  const owedToYou: SplitBalanceEntry[] = [];
-
-  netByUserId.forEach((netAmount, userId) => {
-    if (netAmount === 0) {
-      return;
-    }
-    if (netAmount > 0) {
-      owedToYou.push(buildEntry(userId, netAmount, membersById));
-    } else {
-      youOwe.push(buildEntry(userId, Math.abs(netAmount), membersById));
-    }
-  });
-
-  youOwe.sort((first, second) => second.amountCents - first.amountCents);
-  owedToYou.sort((first, second) => second.amountCents - first.amountCents);
-
-  const youOweTotalCents = youOwe.reduce(
-    (total, entry) => total + entry.amountCents,
-    0
-  );
-  const owedToYouTotalCents = owedToYou.reduce(
-    (total, entry) => total + entry.amountCents,
-    0
-  );
 
   return {
-    youOweTotalCents,
-    owedToYouTotalCents,
-    youOwe,
-    owedToYou,
+    transfers,
+    currentUserPayableTransfers: transfers.filter(
+      transfer => transfer.payerUserId === currentUserId
+    ),
   };
 }

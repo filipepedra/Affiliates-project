@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { createHash } from "crypto";
+import { computeMemberNetPositions } from "@/lib/expense-splitting/split-balances";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -8,92 +9,8 @@ type SplitBalanceWindow = {
   activeWindowCreatedAfter: Date | null;
 };
 
-function getPairKey(firstUserId: string, secondUserId: string) {
-  return firstUserId < secondUserId
-    ? `${firstUserId}|${secondUserId}`
-    : `${secondUserId}|${firstUserId}`;
-}
-
 function hashGroupId(groupId: string) {
   return createHash("sha256").update(groupId).digest("hex").slice(0, 16);
-}
-
-function hasAnyOutstandingBalance(
-  splits: Array<{
-    unifiedTransaction: {
-      userId: string;
-      creditDebitType: string | null;
-    };
-    participants: Array<{
-      userId: string;
-      shareAmountCents: number;
-    }>;
-  }>,
-  settlements: Array<{
-    payerUserId: string;
-    recipientUserId: string;
-    amountCents: number;
-  }>
-) {
-  const netByPair = new Map<string, number>();
-
-  const addDebt = (
-    fromUserId: string,
-    toUserId: string,
-    amountCents: number
-  ) => {
-    if (amountCents === 0 || fromUserId === toUserId) {
-      return;
-    }
-
-    const pairKey = getPairKey(fromUserId, toUserId);
-    const previous = netByPair.get(pairKey) ?? 0;
-    const isPairInNaturalOrder = fromUserId < toUserId;
-    const next = previous + (isPairInNaturalOrder ? amountCents : -amountCents);
-
-    if (next === 0) {
-      netByPair.delete(pairKey);
-      return;
-    }
-
-    netByPair.set(pairKey, next);
-  };
-
-  splits.forEach(split => {
-    const payerId = split.unifiedTransaction.userId;
-    const isCredit = split.unifiedTransaction.creditDebitType === "CREDITO";
-
-    split.participants.forEach(participant => {
-      const shareAmountCents = participant.shareAmountCents ?? 0;
-      if (participant.userId === payerId || shareAmountCents <= 0) {
-        return;
-      }
-
-      if (isCredit) {
-        // Credit split means payer owes participants.
-        addDebt(payerId, participant.userId, shareAmountCents);
-        return;
-      }
-
-      // Debit split means participants owe payer.
-      addDebt(participant.userId, payerId, shareAmountCents);
-    });
-  });
-
-  settlements.forEach(settlement => {
-    const amountCents = settlement.amountCents ?? 0;
-    if (
-      amountCents <= 0 ||
-      settlement.payerUserId === settlement.recipientUserId
-    ) {
-      return;
-    }
-
-    // A settlement reduces debt from payer -> recipient.
-    addDebt(settlement.payerUserId, settlement.recipientUserId, -amountCents);
-  });
-
-  return netByPair.size > 0;
 }
 
 export async function getSplitBalanceWindow(
@@ -175,8 +92,12 @@ export async function maybeCreateSplitBalanceCheckpoint({
       return { created: false };
     }
 
-    // Group-level outstanding debt check.
-    if (hasAnyOutstandingBalance(windowSplits, windowSettlements)) {
+    const netPositions = computeMemberNetPositions({
+      splits: windowSplits,
+      settlements: windowSettlements,
+    });
+
+    if (netPositions.length > 0) {
       return { created: false };
     }
 

@@ -66,6 +66,11 @@ function baseTxData(overrides: {
   transactionType: string;
   partieCnpjCpf: string;
 }) {
+  const recentDateTime = new Date();
+  recentDateTime.setDate(recentDateTime.getDate() - 10);
+  const transactionDate = new Date(recentDateTime);
+  transactionDate.setHours(0, 0, 0, 0);
+
   return {
     sourceType: "TEST",
     transactionId: `tx-${Date.now()}-${Math.random()}`,
@@ -73,12 +78,14 @@ function baseTxData(overrides: {
     amount: 80,
     brazilianAmount: 80,
     currency: "BRL",
-    transactionDate: new Date("2026-01-10T00:00:00.000Z"),
-    transactionDateTime: new Date("2026-01-10T14:00:00.000Z"),
+    transactionDate,
+    transactionDateTime: recentDateTime,
     creditDebitType: "DEBITO" as const,
     userId: seed.ownerUserId,
-    monthYear: "2026-01",
-    dayOfWeek: 6,
+    monthYear: `${recentDateTime.getUTCFullYear()}-${String(
+      recentDateTime.getUTCMonth() + 1
+    ).padStart(2, "0")}`,
+    dayOfWeek: recentDateTime.getUTCDay(),
     amountAbs: 80,
     isInstallment: false,
     isBillPayment: false,
@@ -1681,6 +1688,63 @@ describeIfDb("split settlements route", () => {
         where: { id: noDebtMembership.id },
       });
       await prisma.user.deleteMany({ where: { id: noDebtMember.id } });
+    }
+  });
+
+  it("rejects settlement creation when transaction amount exceeds outstanding balance", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(3000);
+    const overpayTx = await prisma.unifiedTransactions.create({
+      data: {
+        ...baseTxData({
+          transactionName: "PIX acima do saldo",
+          transactionType: "PIX",
+          partieCnpjCpf: seed.memberCpf,
+        }),
+        amount: 500,
+        brazilianAmount: 500,
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/split-settlements",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId: seed.groupId,
+            unifiedTransactionId: overpayTx.id,
+            recipientUserId: seed.memberUserId,
+          }),
+        }
+      );
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(422);
+      expect(payload.success).toBe(false);
+      expect(payload.code).toBe("INVALID_SETTLEMENT");
+
+      const persistedSettlement = await prisma.splitSettlement.findUnique({
+        where: { unifiedTransactionId: overpayTx.id },
+      });
+      expect(persistedSettlement).toBeNull();
+    } finally {
+      await prisma.splitSettlement.deleteMany({
+        where: { unifiedTransactionId: overpayTx.id },
+      });
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: { transactionSplitId: debtSplitId },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { id: debtSplitId },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: { in: [overpayTx.id, debtTransactionId] } },
+      });
     }
   });
 

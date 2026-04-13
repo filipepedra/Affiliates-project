@@ -1,5 +1,4 @@
 import { randomUUID } from "crypto";
-import { createStaticPix, hasError } from "pix-utils";
 import { isValidCpf } from "@/lib/validations/cpf";
 
 const DEFAULT_MERCHANT_CITY = "SAO PAULO";
@@ -36,6 +35,35 @@ export type GenerateStaticPixCodeOutput = {
   copyPasteCode: string;
   txid: string;
 };
+
+type PixUtilsModule = {
+  createStaticPix: (params: {
+    merchantName: string;
+    merchantCity: string;
+    pixKey: string;
+    infoAdicional: string;
+    txid: string;
+    transactionAmount: number;
+  }) => {
+    message?: string;
+    toBRCode: () => string;
+  };
+  hasError: (value: unknown) => value is { message: string };
+};
+
+let cachedPixUtils: PixUtilsModule | null = null;
+
+function getPixUtils(): PixUtilsModule {
+  if (cachedPixUtils) {
+    return cachedPixUtils;
+  }
+
+  // Prefer CommonJS resolution here to avoid unstable module-field bundles in
+  // Next.js dev/runtime for pix generation.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  cachedPixUtils = require("pix-utils") as PixUtilsModule;
+  return cachedPixUtils;
+}
 
 function normalizeText(value: string, maxLength: number): string {
   return value
@@ -113,6 +141,7 @@ function ensureValidPixKey(pixKey: string, keyType: PixKeyType): string {
 export function generateStaticPixCode(
   params: GenerateStaticPixCodeInput
 ): GenerateStaticPixCodeOutput {
+  const { createStaticPix, hasError } = getPixUtils();
   const merchantName = resolveMerchantName(params.merchantName);
   const merchantCity = resolveMerchantCity(params.merchantCity);
   const pixKey = ensureValidPixKey(params.pixKey, params.keyType);

@@ -34,11 +34,32 @@ let mockEligibleTransactionsByType: Record<
   string,
   Array<Record<string, unknown>>
 > = {};
-let mockBalances = {
-  youOweTotalCents: 0,
-  owedToYouTotalCents: 0,
-  youOwe: [] as Array<Record<string, unknown>>,
-  owedToYou: [] as Array<Record<string, unknown>>,
+type LegacyBalanceEntry = {
+  userId: string;
+  name?: string;
+  email?: string | null;
+  imageUrl?: string | null;
+  amountCents: number;
+};
+
+type MockTransfer = {
+  payerUserId: string;
+  payerName: string;
+  payerImageUrl: string | null;
+  recipientUserId: string;
+  recipientName: string;
+  recipientImageUrl: string | null;
+  amountCents: number;
+};
+
+type MockBalances = {
+  transfers: MockTransfer[];
+  currentUserPayableTransfers: MockTransfer[];
+};
+
+let mockBalances: MockBalances = {
+  transfers: [],
+  currentUserPayableTransfers: [],
 };
 let mockIsLoadingBalances = false;
 let mockBalancesError: Error | null = null;
@@ -56,6 +77,42 @@ function buildHistoryRangeKey(
   historyStartAfter?: string | null
 ) {
   return `${historyEndAt ?? "none"}::${historyStartAfter ?? "none"}`;
+}
+
+function buildMockBalances({
+  youOwe = [],
+  owedToYou = [],
+}: {
+  youOwe?: LegacyBalanceEntry[];
+  owedToYou?: LegacyBalanceEntry[];
+}): MockBalances {
+  const transfers = [
+    ...youOwe.map(entry => ({
+      payerUserId: "user-1",
+      payerName: "Owner",
+      payerImageUrl: null,
+      recipientUserId: entry.userId,
+      recipientName: entry.name ?? entry.email ?? "Membro",
+      recipientImageUrl: entry.imageUrl ?? null,
+      amountCents: entry.amountCents,
+    })),
+    ...owedToYou.map(entry => ({
+      payerUserId: entry.userId,
+      payerName: entry.name ?? entry.email ?? "Membro",
+      payerImageUrl: entry.imageUrl ?? null,
+      recipientUserId: "user-1",
+      recipientName: "Owner",
+      recipientImageUrl: null,
+      amountCents: entry.amountCents,
+    })),
+  ];
+
+  return {
+    transfers,
+    currentUserPayableTransfers: transfers.filter(
+      transfer => transfer.payerUserId === "user-1"
+    ),
+  };
 }
 let mockIsLoadingCheckpoint = false;
 let mockCheckpointError: Error | null = null;
@@ -516,12 +573,10 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
     };
-    mockBalances = {
-      youOweTotalCents: 0,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [],
       owedToYou: [],
-    };
+    });
     mockIsLoadingBalances = false;
     mockBalancesError = null;
     mockCheckpoint = {
@@ -1891,9 +1946,7 @@ describe("GroupExpensesPage drawer flow", () => {
       },
     ];
 
-    mockBalances = {
-      youOweTotalCents: 0,
-      owedToYouTotalCents: 5480,
+    mockBalances = buildMockBalances({
       youOwe: [],
       owedToYou: [
         {
@@ -1904,12 +1957,11 @@ describe("GroupExpensesPage drawer flow", () => {
           amountCents: 5480,
         },
       ],
-    };
+    });
 
     render(<GroupExpensesPage />);
 
-    expect(screen.getByText("Está devendo você")).toBeInTheDocument();
-    expect(screen.queryByText("Você está devendo")).not.toBeInTheDocument();
+    expect(screen.getByText("Saldos pendentes")).toBeInTheDocument();
     expect(screen.getByText(/R\$\s?54,80/)).toBeInTheDocument();
   });
 
@@ -1971,12 +2023,10 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       },
     ];
-    mockBalances = {
-      youOweTotalCents: 0,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [],
       owedToYou: [],
-    };
+    });
 
     render(<GroupExpensesPage />);
 
@@ -2053,9 +2103,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("renders dedicated settlement card in list", () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2065,7 +2113,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockSettlements = [
       {
         id: "settlement-1",
@@ -2089,9 +2137,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("hides settle button when user only has amount to receive", () => {
-    mockBalances = {
-      youOweTotalCents: 0,
-      owedToYouTotalCents: 8000,
+    mockBalances = buildMockBalances({
       youOwe: [],
       owedToYou: [
         {
@@ -2101,18 +2147,16 @@ describe("GroupExpensesPage drawer flow", () => {
           amountCents: 8000,
         },
       ],
-    };
+    });
 
     render(<GroupExpensesPage />);
 
     expect(screen.queryByText("Acertar contas")).not.toBeInTheDocument();
-    expect(screen.getByText("Está devendo você")).toBeInTheDocument();
+    expect(screen.getByText("Saldos pendentes")).toBeInTheDocument();
   });
 
   it("hides settle drawer actions after payment registration success", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2122,7 +2166,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockEligibleSettlementPix = [
       {
         id: "settlement-tx-1",
@@ -2169,9 +2213,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("shows an explicit warning when part of a registered PIX is ignored", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2181,7 +2223,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockEligibleSettlementPix = [
       {
         id: "settlement-tx-1",
@@ -2234,9 +2276,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("supports register batch selection and shows partial-success feedback", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2246,7 +2286,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockEligibleSettlementPix = [
       {
         id: "settlement-ok",
@@ -2325,9 +2365,7 @@ describe("GroupExpensesPage drawer flow", () => {
         user: { id: "user-3", name: "Carla", email: "carla@test.com" },
       },
     ];
-    mockBalances = {
-      youOweTotalCents: 10000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2343,7 +2381,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockEligibleSettlementPix = [
       {
         id: "settlement-1",
@@ -2393,9 +2431,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("shows failure feedback when all selected settlements fail to register", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2405,7 +2441,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockEligibleSettlementPix = [
       {
         id: "settlement-fail-1",
@@ -2457,9 +2493,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("enters register.syncing and attaches to an existing running sync", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2469,7 +2503,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockEligibleSettlementPix = [
       {
         id: "settlement-tx-1",
@@ -2501,9 +2535,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("exits register.syncing when sync reaches categorization-enqueued", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2513,7 +2545,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockEligibleSettlementPix = [
       {
         id: "settlement-tx-1",
@@ -2545,9 +2577,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("shows sync-aware empty state without retry or sticky footer actions", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2557,7 +2587,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockSyncJobId = "sync-job-1";
     mockSyncJobStatus = "RUNNING";
 
@@ -2579,9 +2609,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("shows a destructive toast and exits loading when sync start fails", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2591,7 +2619,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     syncJobStartMock.mockRejectedValueOnce({
       isAxiosError: true,
       response: {
@@ -2626,9 +2654,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("hides Voltar during register.syncing", () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2638,7 +2664,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockSyncJobId = "sync-job-1";
     mockSyncJobStatus = "RUNNING";
 
@@ -2652,9 +2678,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("shows historical settlement candidates with checkpoint divider and requires inline confirmation", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2664,7 +2688,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockCheckpoint = {
       latestCheckpointAt: "2026-03-20T12:00:00.000Z",
       historicalSplitCount: 1,
@@ -2740,9 +2764,7 @@ describe("GroupExpensesPage drawer flow", () => {
   it("reveals settlement historical checkpoints in cascade (latest first)", async () => {
     const newestCheckpointAt = "2026-03-20T12:00:00.000Z";
     const olderCheckpointAt = "2026-03-10T12:00:00.000Z";
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2752,7 +2774,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     mockCheckpoint = {
       latestCheckpointAt: newestCheckpointAt,
       historicalSplitCount: 2,
@@ -2826,9 +2848,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("auto-fills PIX copy/paste code when entering pay.pix", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2838,7 +2858,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     generateSplitGroupPixCodeMock.mockResolvedValueOnce({
       copyPasteCode: "000201AUTOCPF",
       txid: "txid-cpf",
@@ -2907,9 +2927,7 @@ describe("GroupExpensesPage drawer flow", () => {
         user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
       },
     ];
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 3000,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2926,7 +2944,7 @@ describe("GroupExpensesPage drawer flow", () => {
           amountCents: 3000,
         },
       ],
-    };
+    });
 
     render(<GroupExpensesPage />);
 
@@ -2942,9 +2960,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("regenerates PIX code when switching from CPF to E-mail", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -2954,7 +2970,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     generateSplitGroupPixCodeMock
       .mockResolvedValueOnce({
         copyPasteCode: "000201CPF",
@@ -3002,9 +3018,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("keeps copy disabled and shows toast when PIX code generation fails", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -3014,7 +3028,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     generateSplitGroupPixCodeMock.mockRejectedValueOnce(
       new Error("Chave Pix indisponível para o membro selecionado")
     );
@@ -3041,9 +3055,7 @@ describe("GroupExpensesPage drawer flow", () => {
   });
 
   it("shows success toast when copying PIX code", async () => {
-    mockBalances = {
-      youOweTotalCents: 8000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -3053,7 +3065,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
     generateSplitGroupPixCodeMock.mockResolvedValueOnce({
       copyPasteCode: "000201AUTOCPF",
       txid: "txid-cpf",
@@ -3104,7 +3116,7 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(
       0
     );
-    expect(screen.queryByText("Está devendo você")).not.toBeInTheDocument();
+    expect(screen.queryByText("Saldos pendentes")).not.toBeInTheDocument();
   });
 
   it("shows debit label direction when a CREDITO split is paid by current user", () => {
@@ -3146,9 +3158,7 @@ describe("GroupExpensesPage drawer flow", () => {
       },
     ];
 
-    mockBalances = {
-      youOweTotalCents: 3000,
-      owedToYouTotalCents: 0,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-2",
@@ -3159,12 +3169,11 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
       owedToYou: [],
-    };
+    });
 
     render(<GroupExpensesPage />);
 
-    expect(screen.getByText("Você está devendo")).toBeInTheDocument();
-    expect(screen.queryByText("Está devendo você")).not.toBeInTheDocument();
+    expect(screen.getByText("Saldos pendentes")).toBeInTheDocument();
     expect(screen.getAllByText(/R\$\s?30,00/).length).toBeGreaterThan(0);
   });
 
@@ -3282,9 +3291,7 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       },
     ];
-    mockBalances = {
-      youOweTotalCents: 2500,
-      owedToYouTotalCents: 2500,
+    mockBalances = buildMockBalances({
       youOwe: [
         {
           userId: "user-3",
@@ -3302,7 +3309,7 @@ describe("GroupExpensesPage drawer flow", () => {
           amountCents: 2500,
         },
       ],
-    };
+    });
 
     render(<GroupExpensesPage />);
 
