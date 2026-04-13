@@ -1,15 +1,12 @@
 import { GET, POST } from "./route";
 
-jest.mock("@clerk/nextjs/server", () => ({
-  auth: jest.fn(),
+jest.mock("@/lib/auth-helpers", () => ({
+  requireUser: jest.fn(),
 }));
-const { auth } = jest.requireMock("@clerk/nextjs/server");
+const { requireUser } = jest.requireMock("@/lib/auth-helpers");
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
-    user: {
-      findUnique: jest.fn(),
-    },
     resource: {
       findMany: jest.fn(),
     },
@@ -56,10 +53,14 @@ jest.mock("@/lib/serializers/account", () => ({
 describe("POST /api/accounts", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    auth.mockResolvedValue({ userId: "clerk-1" });
-    prisma.user.findUnique.mockResolvedValue({
-      id: "user-1",
-      name: "User",
+    requireUser.mockResolvedValue({
+      user: {
+        id: "user-1",
+        cpf: "12345678900",
+        email: "user@test.com",
+        name: "User",
+      },
+      channel: "web_session",
     });
     prisma.consent.findUnique.mockResolvedValue({
       consentId: "consent-1",
@@ -109,6 +110,10 @@ describe("POST /api/accounts", () => {
 
     expect(response.status).toBe(200);
     expect(payload.updatedCount).toBe(1);
+    expect(requireUser).toHaveBeenCalledWith({
+      request,
+      routeGroup: "accounts",
+    });
     expect(getAvailableResourceIdsForConsent).toHaveBeenCalledWith({
       consentId: "consent-1",
       resourceType: "ACCOUNT",
@@ -214,6 +219,51 @@ describe("POST /api/accounts", () => {
     expect(prisma.account.upsert).not.toHaveBeenCalled();
   });
 
+  it("accepts mobile bearer auth channel with same success payload family", async () => {
+    requireUser.mockResolvedValueOnce({
+      user: {
+        id: "user-1",
+        cpf: "12345678900",
+        email: "user@test.com",
+        name: "User",
+      },
+      channel: "mobile_bearer",
+    });
+
+    const request = new Request("http://localhost/api/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ consentId: "consent-1" }),
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual(
+      expect.objectContaining({
+        message: "Accounts synced successfully",
+        updatedCount: 1,
+      })
+    );
+  });
+
+  it("returns auth helper error for invalid credentials", async () => {
+    requireUser.mockResolvedValueOnce({
+      error: new Response("Não autorizado", { status: 401 }),
+    });
+    const request = new Request("http://localhost/api/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ consentId: "consent-1" }),
+    });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(401);
+    expect(getAvailableResourceIdsForConsent).not.toHaveBeenCalled();
+  });
+
   it("GET returns accounts through user access links and preserves user consent fields", async () => {
     prisma.userAccountAccess.findMany.mockResolvedValue([
       {
@@ -243,7 +293,7 @@ describe("POST /api/accounts", () => {
       },
     ]);
 
-    const response = await GET();
+    const response = await GET(new Request("http://localhost/api/accounts"));
     const payload = await response.json();
 
     expect(response.status).toBe(200);
@@ -268,12 +318,25 @@ describe("POST /api/accounts", () => {
   });
 
   it("GET returns same global account for two users with caller-specific consent metadata", async () => {
-    auth
-      .mockResolvedValueOnce({ userId: "clerk-1" })
-      .mockResolvedValueOnce({ userId: "clerk-2" });
-    prisma.user.findUnique
-      .mockResolvedValueOnce({ id: "user-1", name: "User 1" })
-      .mockResolvedValueOnce({ id: "user-2", name: "User 2" });
+    requireUser
+      .mockResolvedValueOnce({
+        user: {
+          id: "user-1",
+          cpf: "12345678900",
+          email: "user1@test.com",
+          name: "User 1",
+        },
+        channel: "web_session",
+      })
+      .mockResolvedValueOnce({
+        user: {
+          id: "user-2",
+          cpf: "12345678900",
+          email: "user2@test.com",
+          name: "User 2",
+        },
+        channel: "mobile_bearer",
+      });
     prisma.userAccountAccess.findMany
       .mockResolvedValueOnce([
         {
@@ -330,9 +393,9 @@ describe("POST /api/accounts", () => {
         },
       ]);
 
-    const responseA = await GET();
+    const responseA = await GET(new Request("http://localhost/api/accounts"));
     const payloadA = await responseA.json();
-    const responseB = await GET();
+    const responseB = await GET(new Request("http://localhost/api/accounts"));
     const payloadB = await responseB.json();
 
     expect(responseA.status).toBe(200);

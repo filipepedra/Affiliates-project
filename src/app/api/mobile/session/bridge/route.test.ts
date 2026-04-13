@@ -57,6 +57,25 @@ describe("POST /api/mobile/session/bridge", () => {
     expect(payload.error).toBe("missing_bridge_claim");
   });
 
+  it("returns 403 when teller_bridge is not boolean true and session shape is missing", async () => {
+    (verifyToken as jest.Mock).mockResolvedValue({
+      data: { sub: "user_123", teller_bridge: "true" },
+    });
+
+    const request = new Request("http://localhost/api/mobile/session/bridge", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token",
+      },
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(payload.error).toBe("missing_bridge_claim");
+  });
+
   it("returns 403 when verified token has no subject", async () => {
     (verifyToken as jest.Mock).mockResolvedValue({
       data: { teller_bridge: true },

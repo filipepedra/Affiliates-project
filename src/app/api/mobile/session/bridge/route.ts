@@ -234,7 +234,7 @@ export async function POST(request: Request) {
         return errorResponse("invalid_token", 401);
       }
 
-      const bridgeAllowed = Boolean(payloadRecord[BRIDGE_CLAIM]);
+      const bridgeAllowed = payloadRecord[BRIDGE_CLAIM] === true;
       const hasSessionShape =
         typeof payloadRecord.sub === "string" &&
         typeof payloadRecord.sid === "string";

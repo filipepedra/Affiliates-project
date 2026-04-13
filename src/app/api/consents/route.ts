@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { Consent, getConsentList } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeConsent } from "@/lib/serializers";
 import { logOpenFinanceError } from "@/open-finance/helper";
@@ -13,22 +12,20 @@ import {
 import { ConsentStatus, SyncJobStatus, SyncTrigger } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { normalizeCpf } from "@/lib/validations/cpf";
+import { requireUser } from "@/lib/auth-helpers";
 
 const syncConsentsSchema = z.object({}).passthrough();
 
 // Sync consents from the Open Finance API to the database
 export async function POST(request: Request) {
-  // Handle authentication and authorization
-  let session;
-  try {
-    session = await auth();
-    if (!session?.userId) {
-      return new NextResponse("Não autorizado", { status: 401 });
-    }
-  } catch (error) {
-    console.error("Error authenticating user:", error);
-    return new NextResponse("Erro de autenticação", { status: 401 });
+  const authResult = await requireUser({
+    request,
+    routeGroup: "consents",
+  });
+  if ("error" in authResult) {
+    return authResult.error;
   }
+  const dbUser = authResult.user;
 
   // Validate request body
   try {
@@ -49,22 +46,7 @@ export async function POST(request: Request) {
     return new NextResponse("Invalid request body", { status: 400 });
   }
 
-  // Get user from database
-  let dbUser;
-  try {
-    dbUser = await prisma.user.findUnique({
-      where: { clerkId: session.userId },
-    });
-
-    if (!dbUser) {
-      return new NextResponse("Usuário não encontrado", { status: 404 });
-    }
-  } catch (error) {
-    console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
-  }
-
-  const cpf = normalizeCpf(dbUser.cpf);
+  const cpf = normalizeCpf(dbUser.cpf ?? "");
   if (cpf.length !== 11) {
     return new NextResponse("CPF do usuário inválido", { status: 400 });
   }
@@ -268,33 +250,15 @@ export async function POST(request: Request) {
 }
 
 // Get all consents from the database
-export async function GET() {
-  // Handle authentication and authorization
-  let session;
-  try {
-    session = await auth();
-    if (!session?.userId) {
-      return new NextResponse("Não autorizado", { status: 401 });
-    }
-  } catch (error) {
-    console.error("Error authenticating user:", error);
-    return new NextResponse("Erro de autenticação", { status: 401 });
+export async function GET(request: Request) {
+  const authResult = await requireUser({
+    request,
+    routeGroup: "consents",
+  });
+  if ("error" in authResult) {
+    return authResult.error;
   }
-
-  // Get user from database
-  let dbUser;
-  try {
-    dbUser = await prisma.user.findUnique({
-      where: { clerkId: session.userId },
-    });
-
-    if (!dbUser) {
-      return new NextResponse("Usuário não encontrado", { status: 404 });
-    }
-  } catch (error) {
-    console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
-  }
+  const dbUser = authResult.user;
 
   // Fetch consents from database
   let consents;

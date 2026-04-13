@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
-import { auth } from "@clerk/nextjs/server";
+import { requireUser } from "@/lib/auth-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -15,29 +15,26 @@ export async function GET(request: NextRequest) {
     // Se não há userId, buscar o usuário logado
     let targetUserId = userId;
     if (!targetUserId) {
-      const { userId: clerkUserId } = await auth();
-
-      if (!clerkUserId) {
+      const authResult = await requireUser({
+        request,
+        routeGroup: "unified_transactions_recent",
+      });
+      if ("error" in authResult) {
+        if (authResult.error.status === 404) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Usuário não encontrado no banco de dados",
+            },
+            { status: 404 }
+          );
+        }
         return NextResponse.json(
           { success: false, error: "Usuário não autenticado" },
-          { status: 401 }
+          { status: authResult.error.status === 403 ? 403 : 401 }
         );
       }
-
-      // Buscar o usuário no banco pelo Clerk ID
-      const user = await prisma.user.findUnique({
-        where: { clerkId: clerkUserId },
-        select: { id: true },
-      });
-
-      if (!user) {
-        return NextResponse.json(
-          { success: false, error: "Usuário não encontrado no banco de dados" },
-          { status: 404 }
-        );
-      }
-
-      targetUserId = user.id;
+      targetUserId = authResult.user.id;
       console.log(
         `⚠️ userId não fornecido, usando usuário logado: ${targetUserId}`
       );

@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { accountsApi } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { serializeAccount } from "@/lib/serializers/account";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import { getAvailableResourceIdsForConsent } from "@/open-finance/resources-inventory";
 import { ConsentStatus, ResourceType } from "@prisma/client";
 import { upsertUserAccountAccessByRecency } from "@/lib/user-account-access";
+import { requireUser } from "@/lib/auth-helpers";
 import {
   assertCompleteAccountDetails,
   buildAccountDetailsSyncData,
@@ -22,18 +22,14 @@ export async function POST(request: Request) {
   console.log("🔍 Starting POST /api/accounts");
 
   // Handle authentication and authorization
-  let session;
-  try {
-    session = await auth();
-    if (!session?.userId) {
-      console.log("❌ Unauthorized: No session found");
-      return new NextResponse("Não autorizado", { status: 401 });
-    }
-    console.log("✅ Authenticated user:", session.userId);
-  } catch (error) {
-    console.error("Error authenticating user:", error);
-    return new NextResponse("Erro de autenticação", { status: 401 });
+  const authResult = await requireUser({
+    request,
+    routeGroup: "accounts",
+  });
+  if ("error" in authResult) {
+    return authResult.error;
   }
+  const dbUser = authResult.user;
 
   // Validate request body
   let validatedData;
@@ -60,23 +56,6 @@ export async function POST(request: Request) {
   }
 
   const { consentId } = validatedData;
-
-  // Get user from database
-  let dbUser;
-  try {
-    dbUser = await prisma.user.findUnique({
-      where: { clerkId: session.userId },
-    });
-
-    if (!dbUser) {
-      console.log("❌ User not found in database");
-      return new NextResponse("Usuário não encontrado", { status: 404 });
-    }
-    console.log("✅ Found user in database:", dbUser.id);
-  } catch (error) {
-    console.error("Error fetching user from database:", error);
-    return new NextResponse("Erro no banco de dados", { status: 500 });
-  }
 
   let consentRecord;
   try {
@@ -258,33 +237,15 @@ export async function POST(request: Request) {
 }
 
 // Get all accounts from the database
-export async function GET() {
-  // Handle authentication and authorization
-  let session;
-  try {
-    session = await auth();
-    if (!session?.userId) {
-      return new NextResponse("Não autorizado", { status: 401 });
-    }
-  } catch (error) {
-    console.error("Error authenticating user:", error);
-    return new NextResponse("Erro de autenticação", { status: 401 });
+export async function GET(request: Request) {
+  const authResult = await requireUser({
+    request,
+    routeGroup: "accounts",
+  });
+  if ("error" in authResult) {
+    return authResult.error;
   }
-
-  // Get user from database
-  let dbUser;
-  try {
-    dbUser = await prisma.user.findUnique({
-      where: { clerkId: session.userId },
-    });
-
-    if (!dbUser) {
-      return new NextResponse("Usuário não encontrado", { status: 404 });
-    }
-  } catch (error) {
-    console.error("Error fetching user from database:", error);
-    return new NextResponse("Erro no banco de dados", { status: 500 });
-  }
+  const dbUser = authResult.user;
 
   // Fetch accounts from database
   let accounts;

@@ -1,28 +1,28 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-helpers";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const { userId: clerkUserId } = await auth();
-
-    if (!clerkUserId) {
-      return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { clerkId: clerkUserId },
-      select: { id: true },
+    const authResult = await requireUser({
+      request,
+      routeGroup: "unified_transactions_status",
     });
-
-    if (!user) {
+    if ("error" in authResult) {
+      if (authResult.error.status === 404) {
+        return NextResponse.json(
+          { error: "Usuário não encontrado" },
+          { status: 404 }
+        );
+      }
       return NextResponse.json(
-        { error: "Usuário não encontrado" },
-        { status: 404 }
+        { error: "Não autorizado" },
+        { status: authResult.error.status === 403 ? 403 : 401 }
       );
     }
+    const user = authResult.user;
 
     // Contar transações sem categoria que precisam de categorização
     const uncategorizedCount = await prisma.unifiedTransactions.count({

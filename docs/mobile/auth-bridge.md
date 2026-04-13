@@ -45,6 +45,22 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 6. Web publica `web.bridge_result` (sucesso/falha) e `web.auth_state` quando autenticada.
 7. Quando web dispara logout, publica `web.logout_intent` e o nativo limpa a sessao Clerk.
 
+## Autenticacao backend dual-channel (Issue #518)
+
+- Rotas protegidas de fase 1 aceitam dois canais de autenticacao:
+  - `web_session`: sessao cookie-based do Clerk (comportamento web atual, sem mudanca de payload de sucesso).
+  - `mobile_bearer`: `Authorization: Bearer <jwt>` validado no backend com `verifyToken`.
+- Ordem de resolucao:
+  1. Tenta sessao web via Clerk.
+  2. Se nao houver sessao web, avalia Bearer token.
+- Regras de validacao do Bearer:
+  - Aceita quando `teller_bridge === true`; ou
+  - Aceita quando o token tem formato de sessao valida (`sub` + `sid`) e o backend consegue resolver `userId` de forma deterministica.
+  - Rejeita token malformado/expirado/invalido ou sem claims minimas esperadas.
+- Observabilidade de autenticacao:
+  - Sentry com tags `auth.channel`, `auth.failure_code` e `api.route_group`.
+  - Logs internos registram apenas decisao de caminho/categoria de rejeicao (sem JWT, `sid`, ticket ou claims brutas).
+
 ## Recuperacao web na bridge page
 
 - Se `/mobile-bridge` nao recebe `ticket`, ou se o sign-in por `ticket` falha, a pagina entra em estado de recuperacao visual.
