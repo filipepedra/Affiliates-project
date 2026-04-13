@@ -31,7 +31,7 @@
 - `npm run dev` to launch `next dev` on `localhost:<port>` (default: `3000`).
 - `npx inngest-cli@latest dev -u http://localhost:<port>/api/inngest` to run the local Inngest worker required for all async sync flows (use the same `<port>` as `npm run dev`).
 - `npm run build` / `npm start` for production builds and served releases.
-- `npx tsc --noEmit` to type-check without emitting files (recommended before PRs because `next.config.mjs` may ignore TS/ESLint errors during build).
+- `npx tsc --noEmit` to type-check the web/server scope without emitting files (recommended before PRs because `next.config.mjs` may ignore TS/ESLint errors during build; mobile workspaces have their own type-check pipeline).
 - `npm run lint` and `npm run lint:fix` rely on Next.js’ bundled ESLint rules plus `eslint-config-prettier`; run before commits.
 - `npm run format` / `npm run format:check` use Prettier 3 to keep spacing and imports consistent.
 - `npm run test` invokes Jest with `ts-jest`—run it after touching shared logic.

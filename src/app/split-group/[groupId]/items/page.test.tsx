@@ -2380,6 +2380,15 @@ describe("GroupExpensesPage drawer flow", () => {
     });
     expect(confirmButton).toBeDisabled();
 
+    fireEvent.click(
+      within(settleDialog).getByRole("button", { name: /(Ana|Member)/ })
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Confirmar" })
+      ).toBeEnabled()
+    );
+
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
     expect(screen.getByText("Registrar pagamento")).toBeInTheDocument();
     expect(screen.getByText("PIX 1")).toBeInTheDocument();

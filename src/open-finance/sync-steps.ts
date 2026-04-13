@@ -95,6 +95,7 @@ const DETAIL_FETCH_BATCH_SIZE = 5;
 const DETAILS_FRESHNESS_DAYS = 7;
 const BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS = 40;
 const ACCESS_UPDATE_CHUNK_SIZE = 20;
+const ACCESS_BATCH_TRANSACTION_TIMEOUT_MS = 10_000;
 
 type BillIdReconciliationLogSource = "new_bills" | "card_transactions";
 
@@ -1258,16 +1259,20 @@ export async function syncAccountDetailsForUser(
         for (let i = 0; i < updateRows.length; i += ACCESS_UPDATE_CHUNK_SIZE) {
           const updateChunk = updateRows.slice(i, i + ACCESS_UPDATE_CHUNK_SIZE);
           const updateResults = await prisma.$transaction(
-            updateChunk.map(updateAccess =>
-              prisma.userAccountAccess.updateMany({
-                where: {
-                  userId,
-                  accountId: updateAccess.accountId,
-                  consentId: updateAccess.previousConsentId,
-                },
-                data: { consentId: updateAccess.consentId },
-              })
-            )
+            async tx =>
+              Promise.all(
+                updateChunk.map(updateAccess =>
+                  tx.userAccountAccess.updateMany({
+                    where: {
+                      userId,
+                      accountId: updateAccess.accountId,
+                      consentId: updateAccess.previousConsentId,
+                    },
+                    data: { consentId: updateAccess.consentId },
+                  })
+                )
+              ),
+            { timeout: ACCESS_BATCH_TRANSACTION_TIMEOUT_MS }
           );
           updated += updateResults.reduce(
             (sum, result) => sum + result.count,
