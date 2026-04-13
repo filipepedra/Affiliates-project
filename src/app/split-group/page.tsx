@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
@@ -65,15 +64,15 @@ function GroupsPage() {
             const Icon = getGroupIcon(group.icon);
             const memberCount = group.members?.length ?? 0;
             return (
-              <Link key={group.id} href={`/split-group/${group.id}/items`}>
-                <BoxButton
-                  icon={<Icon className="h-6 w-6 text-muted-foreground" />}
-                  titleText={group.name}
-                  secondaryText={`${memberCount} ${
-                    memberCount === 1 ? "membro" : "membros"
-                  }`}
-                />
-              </Link>
+              <BoxButton
+                key={group.id}
+                href={`/split-group/${group.id}/items`}
+                icon={<Icon className="h-6 w-6 text-muted-foreground" />}
+                titleText={group.name}
+                secondaryText={`${memberCount} ${
+                  memberCount === 1 ? "membro" : "membros"
+                }`}
+              />
             );
           })}
         </div>

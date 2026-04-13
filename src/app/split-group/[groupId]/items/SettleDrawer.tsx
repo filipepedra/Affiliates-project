@@ -414,38 +414,28 @@ export function SettleDrawer({
                   <DrawerTitle>Acertar contas</DrawerTitle>
                 </DrawerHeader>
                 <div className="space-y-3 pb-10">
-                  <button
-                    type="button"
-                    className="w-full text-left"
+                  <BoxButton
                     onClick={() => setSettleStep("pay.selectMember")}
-                  >
-                    <BoxButton
-                      icon={
-                        <PixLogo
-                          className="h-6 w-6 text-muted-foreground"
-                          weight="regular"
-                        />
-                      }
-                      titleText="Fazer pagamento"
-                      secondaryText="Pague membro via PIX"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    className="w-full text-left"
+                    icon={
+                      <PixLogo
+                        className="h-6 w-6 text-muted-foreground"
+                        weight="regular"
+                      />
+                    }
+                    titleText="Fazer pagamento"
+                    secondaryText="Pague membro via PIX"
+                  />
+                  <BoxButton
                     onClick={onOpenRegisterSettlementFlow}
-                  >
-                    <BoxButton
-                      icon={
-                        <ReceiptPhosphor
-                          className="h-6 w-6 text-muted-foreground"
-                          weight="regular"
-                        />
-                      }
-                      titleText="Registrar pagamento"
-                      secondaryText="Registre pagamento já feito"
-                    />
-                  </button>
+                    icon={
+                      <ReceiptPhosphor
+                        className="h-6 w-6 text-muted-foreground"
+                        weight="regular"
+                      />
+                    }
+                    titleText="Registrar pagamento"
+                    secondaryText="Registre pagamento já feito"
+                  />
                 </div>
               </>
             ) : null}

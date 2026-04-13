@@ -1,9 +1,9 @@
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { BoxButton } from "@/components/box-button";
 
 describe("BoxButton", () => {
-  it("renders title, icon, and chevron label", () => {
+  it("renders a button with its visible content", () => {
     render(
       <BoxButton
         icon={<span data-testid="icon">+</span>}
@@ -11,9 +11,12 @@ describe("BoxButton", () => {
       />
     );
 
+    expect(
+      screen.getByRole("button", { name: "Nova divisão" })
+    ).toBeInTheDocument();
     expect(screen.getByText("Nova divisão")).toBeInTheDocument();
     expect(screen.getByTestId("icon")).toBeInTheDocument();
-    expect(screen.getByLabelText("Ver Nova divisão")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Ver Nova divisão")).not.toBeInTheDocument();
   });
 
   it("renders secondary text when provided", () => {
@@ -39,36 +42,33 @@ describe("BoxButton", () => {
     expect(screen.queryByText("Detalhes adicionais")).not.toBeInTheDocument();
   });
 
-  it("keeps explicit class contract for standalone layout", () => {
-    const { container } = render(
+  it("forwards button interactions", () => {
+    const onClick = jest.fn();
+
+    render(
       <BoxButton
         icon={<span data-testid="icon">+</span>}
         titleText="Nova divisão"
+        onClick={onClick}
       />
     );
 
-    const root = container.firstElementChild;
-    const content = root?.firstElementChild;
+    fireEvent.click(screen.getByRole("button", { name: "Nova divisão" }));
 
-    expect(root).toHaveClass(
-      "rounded-xl",
-      "border",
-      "bg-card",
-      "text-card-foreground",
-      "shadow-soft",
-      "transition",
-      "hover:shadow-md"
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("supports link semantics via href", () => {
+    render(
+      <BoxButton
+        href="/split-group/teste"
+        icon={<span data-testid="icon">+</span>}
+        titleText="Ir para grupo"
+      />
     );
 
-    expect(content).toHaveClass(
-      "flex",
-      "items-center",
-      "gap-4",
-      "py-4",
-      "pl-4",
-      "pr-3"
-    );
-
-    expect(screen.getByText("Nova divisão")).toHaveClass("font-medium");
+    expect(
+      screen.getByRole("link", { name: "Ir para grupo" })
+    ).toHaveAttribute("href", "/split-group/teste");
   });
 });

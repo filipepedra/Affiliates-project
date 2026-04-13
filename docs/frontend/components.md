@@ -62,9 +62,17 @@ import { TitleHeader } from "@/components/title-header";
 
 **Parameters**
 
+- `href` (string, optional): When provided, renders the component as a semantic link instead of a button.
 - `icon` (ReactNode): Icon element shown on the left.
 - `titleText` (string): Primary label text.
 - `secondaryText` (string, optional): Supporting text below the title.
+- Other button props (optional): Forwarded to the root button element when `href` is not used.
+
+**Behavior**
+
+- Renders a semantic `<button type="button">` by default, so click and keyboard activation live in the component itself.
+- For navigation, pass `href` so the root semantics stay link-based instead of nesting interactive elements.
+- Uses the shared `shadow-soft` token (`0 1px 4px rgba(0, 0, 0, 0.05)`) as its resting elevation.
 
 **Usage**
 
@@ -76,6 +84,12 @@ import { Home } from "lucide-react";
   icon={<Home className="h-6 w-6 text-muted-foreground" />}
   titleText="Casal"
   secondaryText="2 membros"
+/>;
+
+<BoxButton
+  href="/split-group/123"
+  icon={<Home className="h-6 w-6 text-muted-foreground" />}
+  titleText="Abrir grupo"
 />;
 ```
 
