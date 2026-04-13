@@ -7,4 +7,4 @@ description: Investigate software bugs and produce a concise diagnosis with poss
 
 ## Objective
 
-Investigate the reported bug, identify the most possible root causes, and deliver a clear diagnostic summary.
+Investigate the reported bug, identify the most likely root causes, and deliver a clear diagnostic summary.
