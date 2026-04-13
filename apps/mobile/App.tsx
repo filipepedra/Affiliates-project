@@ -65,6 +65,8 @@ import GOOGLE_AUTH_ICON from "./assets/auth/google.png";
 import APPLE_AUTH_ICON from "./assets/auth/apple.png";
 
 const HANDSHAKE_STEP_TIMEOUT_MS = 15000;
+// Give the web bridge enough time to complete the post-OAuth redirect and
+// emit its success event before native recovery falls back to retry UI.
 const BRIDGE_WEB_EVENT_TIMEOUT_MS = 45000;
 const AUTH_BRIDGE_FAILURE_KINDS = {
   sessionDesyncDetected: "session_desync_detected",
@@ -202,6 +204,8 @@ function NativeSignInScreen({
   runtimeNativeRedirectMode: "strict" | "variants";
   onSignIn: (provider: NativeSignInProvider) => void;
 }) {
+  const shouldShowDetailedDiagnostic = runtimeProfile !== "production";
+
   return (
     <SafeAreaView style={styles.nativeSignInScreen}>
       {isLoading ? (
@@ -232,59 +236,67 @@ function NativeSignInScreen({
                 <Text style={styles.signInDiagnosticText}>
                   {`debugId: ${diagnostic.debugId}`}
                 </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`errorClass: ${diagnostic.errorClass}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`profile: ${diagnostic.profile}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`runtimeProfile: ${runtimeProfile}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`runtimeWebAppHost: ${runtimeWebAppHost}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`runtimeBundleId: ${runtimeBundleId}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`runtimeScheme: ${runtimeScheme}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`clerkInstanceHost: ${runtimeClerkInstanceHost}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`selectedRedirectUrl: ${runtimeSelectedRedirectUrl}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`publishableKeyPrefix: ${runtimePublishableKeyPrefix}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`nativeRedirectMode: ${runtimeNativeRedirectMode}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`redirectCandidateIndex: ${diagnostic.redirectCandidateIndex}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`redirectUrl: ${diagnostic.redirectUrl}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`clerkErrorCode: ${diagnostic.clerkErrorCode}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`authSessionType: ${diagnostic.authSessionType}`}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`message: ${diagnostic.message}`}
-                </Text>
-                {diagnostic.redirectUrlCandidates.map((candidate, index) => (
-                  <Text
-                    key={`candidate-${index + 1}-${candidate}`}
-                    style={styles.signInDiagnosticText}
-                  >
-                    {`candidate[${index + 1}]: ${candidate}`}
+                {shouldShowDetailedDiagnostic ? (
+                  <>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`errorClass: ${diagnostic.errorClass}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`profile: ${diagnostic.profile}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`runtimeProfile: ${runtimeProfile}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`runtimeWebAppHost: ${runtimeWebAppHost}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`runtimeBundleId: ${runtimeBundleId}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`runtimeScheme: ${runtimeScheme}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`clerkInstanceHost: ${runtimeClerkInstanceHost}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`selectedRedirectUrl: ${runtimeSelectedRedirectUrl}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`publishableKeyPrefix: ${runtimePublishableKeyPrefix}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`nativeRedirectMode: ${runtimeNativeRedirectMode}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`redirectCandidateIndex: ${diagnostic.redirectCandidateIndex}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`redirectUrl: ${diagnostic.redirectUrl}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`clerkErrorCode: ${diagnostic.clerkErrorCode}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`authSessionType: ${diagnostic.authSessionType}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`message: ${diagnostic.message}`}
+                    </Text>
+                    {diagnostic.redirectUrlCandidates.map((candidate, index) => (
+                      <Text
+                        key={`candidate-${index + 1}-${candidate}`}
+                        style={styles.signInDiagnosticText}
+                      >
+                        {`candidate[${index + 1}]: ${candidate}`}
+                      </Text>
+                    ))}
+                  </>
+                ) : (
+                  <Text style={styles.signInDiagnosticText}>
+                    Use esse codigo de suporte ao falar com a equipe.
                   </Text>
-                ))}
+                )}
               </View>
             ) : null}
             <View style={styles.nativeSignInButtonsGroup}>

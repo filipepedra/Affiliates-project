@@ -21,7 +21,7 @@ Iterar no login nativo (Google/Apple) localmente sem depender de envio contínuo
 1. Backend web local:
    - `npm run dev`
 2. Worker local (Inngest):
-   - `npm run inngest:dev -u http://localhost:3000/api/inngest`
+   - `npx inngest-cli@latest dev -u http://localhost:3000/api/inngest`
 3. Expo LAN:
    - `npm run mobile:start:lan`
 4. Build iOS Release no simulador (mais próximo de standalone):

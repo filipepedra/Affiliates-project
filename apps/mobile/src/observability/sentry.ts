@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import type { AppProfile } from "../config/runtime-policy";
+import type { NativeSignInErrorClass } from "../auth/use-native-auth-bridge-client";
 import { logInternalError } from "./internal-logger";
 
 type SentryContext = {
@@ -35,12 +36,7 @@ type NativeLoginBreadcrumbContext = {
 };
 
 type NativeLoginErrorContext = NativeLoginBreadcrumbContext & {
-  errorClass:
-    | "redirect_configuration"
-    | "provider_configuration"
-    | "flow_cancelled"
-    | "incomplete_result"
-    | "unexpected_error";
+  errorClass: NativeSignInErrorClass;
 };
 
 export function captureWrapperError(

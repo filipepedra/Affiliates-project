@@ -153,6 +153,7 @@ docs/
 ├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
 ├── mobile/
 │   ├── auth-bridge.md                          # Bridge contract and prep path for native auth handshake (#517)
+│   ├── expo-webview-foundation.md              # Expo shell baseline for profiles, runtime guard, and resilient WebView (#511)
 │   ├── native-login-local-debug.md             # Local iOS runbook for native login debugging (release, deeplink, logs)
 ├── backend/
 │   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)

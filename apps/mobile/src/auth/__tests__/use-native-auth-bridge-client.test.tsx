@@ -47,7 +47,7 @@ const clerkExpoMock = jest.requireMock("@clerk/clerk-expo") as {
 };
 
 describe("useNativeAuthBridgeClient", () => {
-const previousAppProfile = process.env.EXPO_PUBLIC_APP_PROFILE;
+  const previousAppProfile = process.env.EXPO_PUBLIC_APP_PROFILE;
   const previousNativeRedirectMode =
     process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE;
 
@@ -222,6 +222,24 @@ const previousAppProfile = process.env.EXPO_PUBLIC_APP_PROFILE;
     expect(result.getLastNativeSignInDiagnostic()).not.toBeNull();
   });
 
+  it("returns cancelled without Sentry capture when the flow is dismissed", async () => {
+    mockStartSSOFlow.mockRejectedValue(new Error("User dismissed the flow"));
+    clerkExpoMock.useAuth.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: false,
+      getToken: mockGetToken,
+    });
+
+    const result = useNativeAuthBridgeClient();
+
+    await expect(result.signInWithProvider("google")).resolves.toBe("cancelled");
+    expect(result.getLastNativeSignInDiagnostic()).toMatchObject({
+      errorClass: "flow_cancelled",
+      outcome: "cancelled",
+    });
+    expect(mockCaptureNativeLoginError).not.toHaveBeenCalled();
+  });
+
   it("retries sign-in when SSO hook is not ready yet", async () => {
     const mockSetActive = jest.fn().mockResolvedValue(undefined);
     mockStartSSOFlow
@@ -280,6 +298,56 @@ const previousAppProfile = process.env.EXPO_PUBLIC_APP_PROFILE;
       redirectUrl: "teller://oauth-native-callback",
     });
     expect(mockCaptureNativeLoginError).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores a diagnostic when ready retries are exhausted", async () => {
+    mockStartSSOFlow.mockResolvedValue({
+      createdSessionId: null,
+      setActive: null,
+      authSessionResult: null,
+    });
+    clerkExpoMock.useAuth.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: false,
+      getToken: mockGetToken,
+    });
+
+    const result = useNativeAuthBridgeClient();
+
+    await expect(result.signInWithProvider("google")).resolves.toBe("failed");
+    expect(mockStartSSOFlow).toHaveBeenCalledTimes(3);
+    expect(result.getLastNativeSignInDiagnostic()).toMatchObject({
+      errorClass: "incomplete_result",
+      outcome: "failed",
+      message: "Native sign-in returned incomplete result.",
+    });
+  });
+
+  it("captures provider configuration errors and rethrows them", async () => {
+    mockStartSSOFlow.mockRejectedValue(
+      new Error("OAuth provider is not configured for this app")
+    );
+    clerkExpoMock.useAuth.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: false,
+      getToken: mockGetToken,
+    });
+
+    const result = useNativeAuthBridgeClient();
+
+    await expect(result.signInWithProvider("google")).rejects.toThrow(
+      "OAuth provider is not configured for this app"
+    );
+    expect(result.getLastNativeSignInDiagnostic()).toMatchObject({
+      errorClass: "provider_configuration",
+      outcome: "failed",
+    });
+    expect(mockCaptureNativeLoginError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        errorClass: "provider_configuration",
+      })
+    );
   });
 
   it("returns failed sign-in outcome when Clerk auth is not loaded", async () => {

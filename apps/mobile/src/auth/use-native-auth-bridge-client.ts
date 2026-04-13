@@ -140,6 +140,44 @@ function resolveRedirectUrlCandidates(
   return [undefined, ...new Set(values.filter(Boolean))];
 }
 
+function buildNativeSignInDiagnostic(params: {
+  provider: NativeSignInProvider;
+  profile: string | undefined;
+  errorClass: NativeSignInErrorClass;
+  redirectCandidateIndex: number;
+  redirectUrl: string | undefined;
+  redirectUrlCandidates: string[];
+  authSessionType: string;
+  clerkErrorCode: string;
+  hasCreatedSessionId: boolean;
+  hasSetActive: boolean;
+  outcome: NativeSignInResult;
+  message: string;
+}): NativeSignInDiagnostic {
+  return {
+    debugId: createNativeSignInDebugId(),
+    provider: params.provider,
+    profile: params.profile ?? "development",
+    nativeRedirectMode: resolveNativeRedirectMode(params.profile),
+    errorClass: params.errorClass,
+    redirectCandidateIndex: params.redirectCandidateIndex,
+    selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+    clerkInstanceHost: getClerkInstanceHost(),
+    publishableKeyPrefix: getPublishableKeyPrefix(),
+    bundleId: getBundleId(),
+    scheme: getScheme(),
+    redirectUrl: toDiagnosticRedirectUrl(params.redirectUrl),
+    redirectUrlCandidates: params.redirectUrlCandidates,
+    authSessionType: params.authSessionType,
+    clerkErrorCode: params.clerkErrorCode,
+    hasCreatedSessionId: params.hasCreatedSessionId,
+    hasSetActive: params.hasSetActive,
+    outcome: params.outcome,
+    message: params.message,
+    timestamp: new Date().toISOString(),
+  };
+}
+
 function isNotReadySSOResult(params: {
   createdSessionId: string | null;
   authSessionType: string | null | undefined;
@@ -305,20 +343,11 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
       lastNativeSignInDiagnosticRef.current = null;
 
       if (!isLoaded) {
-        const diagnostic: NativeSignInDiagnostic = {
-          debugId: createNativeSignInDebugId(),
+        const diagnostic = buildNativeSignInDiagnostic({
           provider,
           profile: process.env.EXPO_PUBLIC_APP_PROFILE ?? "development",
-          nativeRedirectMode: resolveNativeRedirectMode(
-            process.env.EXPO_PUBLIC_APP_PROFILE
-          ),
           errorClass: "unexpected_error",
           redirectCandidateIndex: 1,
-          selectedRedirectUrl: "default(clerk)",
-          clerkInstanceHost: getClerkInstanceHost(),
-          publishableKeyPrefix: getPublishableKeyPrefix(),
-          bundleId: getBundleId(),
-          scheme: getScheme(),
           redirectUrl: "default(clerk)",
           redirectUrlCandidates: ["default(clerk)"],
           authSessionType: "none",
@@ -327,8 +356,7 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
           hasSetActive: false,
           outcome: "failed",
           message: "Clerk auth is not loaded.",
-          timestamp: new Date().toISOString(),
-        };
+        });
         lastNativeSignInDiagnosticRef.current = diagnostic;
         return "failed";
       }
@@ -464,18 +492,11 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
                   authSessionType === "success"
                     ? "redirect_configuration"
                     : "incomplete_result";
-                const diagnostic: NativeSignInDiagnostic = {
-                  debugId,
+                const diagnostic = buildNativeSignInDiagnostic({
                   provider,
                   profile: profile ?? "development",
-                  nativeRedirectMode: resolveNativeRedirectMode(profile),
                   errorClass,
                   redirectCandidateIndex: candidateIndex + 1,
-                  selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
-                  clerkInstanceHost: getClerkInstanceHost(),
-                  publishableKeyPrefix: getPublishableKeyPrefix(),
-                  bundleId: getBundleId(),
-                  scheme: getScheme(),
                   redirectUrl: toDiagnosticRedirectUrl(redirectUrl),
                   redirectUrlCandidates: diagnosticRedirectUrlCandidates,
                   authSessionType: authSessionType ?? "none",
@@ -484,8 +505,7 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
                   hasSetActive,
                   outcome,
                   message: "Native sign-in returned incomplete result.",
-                  timestamp: new Date().toISOString(),
-                };
+                });
                 lastNativeSignInDiagnosticRef.current = diagnostic;
 
                 captureNativeLoginError(
@@ -509,7 +529,7 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
                   }
                 );
                 logInternal("auth_bridge.native_login_diagnostic", {
-                  debugId,
+                  debugId: diagnostic.debugId,
                   provider,
                   profile: profile ?? "development",
                   errorClass,
@@ -531,19 +551,11 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
             const message =
               extractErrorMessage(error);
             const clerkErrorCode = extractClerkErrorCode(error);
-            const debugId = createNativeSignInDebugId();
-            const diagnostic: NativeSignInDiagnostic = {
-              debugId,
+            const diagnostic = buildNativeSignInDiagnostic({
               provider,
               profile: profile ?? "development",
-              nativeRedirectMode: resolveNativeRedirectMode(profile),
               errorClass,
               redirectCandidateIndex: candidateIndex + 1,
-              selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
-              clerkInstanceHost: getClerkInstanceHost(),
-              publishableKeyPrefix: getPublishableKeyPrefix(),
-              bundleId: getBundleId(),
-              scheme: getScheme(),
               redirectUrl: toDiagnosticRedirectUrl(redirectUrl),
               redirectUrlCandidates: diagnosticRedirectUrlCandidates,
               authSessionType: "error",
@@ -552,32 +564,37 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
               hasSetActive: false,
               outcome: errorClass === "flow_cancelled" ? "cancelled" : "failed",
               message,
-              timestamp: new Date().toISOString(),
-            };
+            });
             lastNativeSignInDiagnosticRef.current = diagnostic;
 
-            captureNativeLoginError(error, {
-              provider,
-              profile: profile ?? "development",
-              nativeRedirectMode: resolveNativeRedirectMode(profile),
-              redirectCandidateIndex: candidateIndex + 1,
-              authSessionType: "error",
-              hasCreatedSessionId: false,
-              hasSetActive: false,
-              errorClass,
-              selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
-              clerkInstanceHost: getClerkInstanceHost(),
-              publishableKeyPrefix: getPublishableKeyPrefix(),
-              bundleId: getBundleId(),
-              scheme: getScheme(),
-            });
+            if (errorClass !== "flow_cancelled") {
+              captureNativeLoginError(error, {
+                provider,
+                profile: profile ?? "development",
+                nativeRedirectMode: resolveNativeRedirectMode(profile),
+                redirectCandidateIndex: candidateIndex + 1,
+                authSessionType: "error",
+                hasCreatedSessionId: false,
+                hasSetActive: false,
+                errorClass,
+                selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+                clerkInstanceHost: getClerkInstanceHost(),
+                publishableKeyPrefix: getPublishableKeyPrefix(),
+                bundleId: getBundleId(),
+                scheme: getScheme(),
+              });
+            }
             logInternal("auth_bridge.native_login_diagnostic", {
-              debugId,
+              debugId: diagnostic.debugId,
               provider,
               profile: profile ?? "development",
               errorClass,
               redirectCandidateIndex: candidateIndex + 1,
             });
+
+            if (errorClass === "flow_cancelled") {
+              return "cancelled";
+            }
 
             if (
               isRedirectConfigurationError(error) &&
@@ -594,6 +611,21 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
           }
         }
       }
+
+      lastNativeSignInDiagnosticRef.current = buildNativeSignInDiagnostic({
+        provider,
+        profile,
+        errorClass: "incomplete_result",
+        redirectCandidateIndex: redirectUrlCandidates.length,
+        redirectUrl: redirectUrlCandidates[redirectUrlCandidates.length - 1],
+        redirectUrlCandidates: diagnosticRedirectUrlCandidates,
+        authSessionType: "none",
+        clerkErrorCode: "none",
+        hasCreatedSessionId: false,
+        hasSetActive: false,
+        outcome: "failed",
+        message: "Native sign-in exhausted all ready retries without a result.",
+      });
 
       return "failed";
     },
