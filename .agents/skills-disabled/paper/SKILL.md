@@ -35,6 +35,7 @@ Instruct how to use Paper MCP.
 #### Output Rules
 
 Return a concise summary of:
+
 - Paper file/frame used and elements implemented.
 - tokens/components mapped.
 - new components created and their purpose/props/variants.
@@ -53,6 +54,7 @@ Return a concise summary of:
 #### Output Rules
 
 Return a concise summary of:
+
 - frame names created or updated.
 - nodes touched (created, edited, cloned, or deleted).
 - assumptions or intentional deviations (if any).

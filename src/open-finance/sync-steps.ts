@@ -1259,16 +1259,19 @@ export async function syncAccountDetailsForUser(
         for (let i = 0; i < updateRows.length; i += ACCESS_UPDATE_CHUNK_SIZE) {
           const updateChunk = updateRows.slice(i, i + ACCESS_UPDATE_CHUNK_SIZE);
           const updateResults = await prisma.$transaction(
-            updateChunk.map(updateAccess =>
-              prisma.userAccountAccess.updateMany({
-                where: {
-                  userId,
-                  accountId: updateAccess.accountId,
-                  consentId: updateAccess.previousConsentId,
-                },
-                data: { consentId: updateAccess.consentId },
-              })
-            ),
+            async tx =>
+              Promise.all(
+                updateChunk.map(updateAccess =>
+                  tx.userAccountAccess.updateMany({
+                    where: {
+                      userId,
+                      accountId: updateAccess.accountId,
+                      consentId: updateAccess.previousConsentId,
+                    },
+                    data: { consentId: updateAccess.consentId },
+                  })
+                )
+              ),
             { timeout: ACCESS_BATCH_TRANSACTION_TIMEOUT_MS }
           );
           updated += updateResults.reduce(

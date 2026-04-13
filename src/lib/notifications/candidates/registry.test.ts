@@ -200,4 +200,3 @@ describe("generateInsightCandidates", () => {
     expect(generate).toHaveBeenCalledWith({ input, snapshot });
   });
 });
-

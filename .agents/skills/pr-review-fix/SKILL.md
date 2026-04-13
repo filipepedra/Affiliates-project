@@ -108,9 +108,9 @@ Validation
 ## Programmer Input Needed
 
 1. <comment id or short summary>:
-What is missing: <decision/context needed or "None">
-Why it blocks: <why automation could not proceed or "None">
-Suggested next action: <what the programmer should confirm/decide/do or "None">
+   What is missing: <decision/context needed or "None">
+   Why it blocks: <why automation could not proceed or "None">
+   Suggested next action: <what the programmer should confirm/decide/do or "None">
 
 When there are no pending items, output:
 

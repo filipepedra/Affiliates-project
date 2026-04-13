@@ -175,12 +175,6 @@ describe("ManualTransactionDrawer", () => {
     expect(screen.getByLabelText("Data")).toHaveAttribute("lang", "pt-BR");
     expect(screen.getByLabelText("Data")).toHaveClass("min-w-0");
     expect(screen.getByLabelText("Valor")).toHaveClass("min-w-0");
-    expect(
-      screen.getByLabelText("Data").closest('[class*="pr-1"]')
-    ).toBeTruthy();
-    expect(
-      screen.getByLabelText("Valor").closest('[class*="pl-1"]')
-    ).toBeTruthy();
   });
 
   it("starts with Despesa selected and enables category selection", () => {

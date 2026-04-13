@@ -37,4 +37,3 @@ describe("WeeklySnapshot type compatibility", () => {
     );
   });
 });
-

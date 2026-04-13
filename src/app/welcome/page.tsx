@@ -28,12 +28,9 @@ import { MonthStartDayPicker } from "@/components/month-start-day-picker";
 import { isValidCpf } from "@/lib/validations/cpf";
 
 const formSchema = z.object({
-  cpf: z
-    .string()
-    .min(14, "CPF é obrigatório")
-    .refine(isValidCpf, {
-      message: "CPF inválido",
-    }),
+  cpf: z.string().min(14, "CPF é obrigatório").refine(isValidCpf, {
+    message: "CPF inválido",
+  }),
   monthStartDay: z.number().min(1).max(28).default(1).optional(),
 });
 

@@ -232,7 +232,9 @@ describe("useNativeAuthBridgeClient", () => {
 
     const result = useNativeAuthBridgeClient();
 
-    await expect(result.signInWithProvider("google")).resolves.toBe("cancelled");
+    await expect(result.signInWithProvider("google")).resolves.toBe(
+      "cancelled"
+    );
     expect(result.getLastNativeSignInDiagnostic()).toMatchObject({
       errorClass: "flow_cancelled",
       outcome: "cancelled",
