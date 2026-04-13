@@ -36,7 +36,7 @@ function TestTree() {
 function TestTreeWithConsentsQuery({
   queryFn,
 }: {
-  queryFn: () => Promise<[]>;
+  queryFn: () => Promise<unknown[]>;
 }) {
   return (
     <SyncJobProvider>
@@ -45,7 +45,7 @@ function TestTreeWithConsentsQuery({
   );
 }
 
-function ConsentsObserver({ queryFn }: { queryFn: () => Promise<[]> }) {
+function ConsentsObserver({ queryFn }: { queryFn: () => Promise<unknown[]> }) {
   useQuery({
     queryKey: ["consents"],
     queryFn,
@@ -57,7 +57,7 @@ function ConsentsObserver({ queryFn }: { queryFn: () => Promise<[]> }) {
 function TestTreeWithGroupEligibleTransactionsQuery({
   queryFn,
 }: {
-  queryFn: () => Promise<[]>;
+  queryFn: () => Promise<unknown[]>;
 }) {
   return (
     <SyncJobProvider>
@@ -69,10 +69,16 @@ function TestTreeWithGroupEligibleTransactionsQuery({
 function GroupEligibleTransactionsObserver({
   queryFn,
 }: {
-  queryFn: () => Promise<[]>;
+  queryFn: () => Promise<unknown[]>;
 }) {
   useQuery({
-    queryKey: ["group-eligible-add-item-expense-transactions", "group-1", 90],
+    queryKey: [
+      "group-eligible-add-item-expense-transactions",
+      "group-1",
+      90,
+      true,
+      false,
+    ],
     queryFn,
   });
 
@@ -352,12 +358,12 @@ describe("SyncJobProvider cache invalidation", () => {
       "accounts",
       "transactions",
       "credit-cards",
-    "credit-card-transactions",
-    "unified-transactions",
-    "category-transactions",
-    "eligible-unified-transactions",
-    "group-eligible-add-item-expense-transactions",
-  ];
+      "credit-card-transactions",
+      "unified-transactions",
+      "category-transactions",
+      "eligible-unified-transactions",
+      "group-eligible-add-item-expense-transactions",
+    ];
 
     for (const root of expectedRoots) {
       expect(predicate({ queryKey: [root] })).toBe(true);
