@@ -171,8 +171,11 @@ describe("MobileBridgePage", () => {
     expect(
       await screen.findByText("Não foi possível autenticar. Tente novamente.")
     ).toBeInTheDocument();
-    expect(emitWebBridgeResult).not.toHaveBeenCalledWith(
-      expect.objectContaining({ status: "success" })
+    expect(emitWebBridgeResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        handshakeId: "hs-5",
+      })
     );
   });
 

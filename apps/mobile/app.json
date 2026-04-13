@@ -2,7 +2,7 @@
   "expo": {
     "name": "Teller",
     "slug": "teller",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "scheme": "teller",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -15,7 +15,11 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.useteller.app"
+      "bundleIdentifier": "com.useteller.app",
+      "buildNumber": "18",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -23,10 +27,17 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.useteller.app"
+      "package": "com.useteller.app",
+      "versionCode": 18
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c59f6585-607e-4e31-8fd8-259a5905f16f"
+      }
+    },
+    "owner": "useteller"
   }
 }

@@ -19,6 +19,7 @@ import {
   View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import * as Application from "expo-application";
 
 import {
   createRuntimeConfig,
@@ -45,7 +46,10 @@ import {
 } from "./src/auth/bridge-orchestrator";
 import { requestBridgeTicket } from "./src/auth/bridge-api";
 import { type NativeSignInResult } from "./src/auth/native-sign-in";
-import { type NativeSignInProvider } from "./src/auth/use-native-auth-bridge-client";
+import {
+  type NativeSignInDiagnostic,
+  type NativeSignInProvider,
+} from "./src/auth/use-native-auth-bridge-client";
 import { MOBILE_COPY } from "./src/ui/copy";
 import {
   WebAppContainer,
@@ -61,7 +65,9 @@ import GOOGLE_AUTH_ICON from "./assets/auth/google.png";
 import APPLE_AUTH_ICON from "./assets/auth/apple.png";
 
 const HANDSHAKE_STEP_TIMEOUT_MS = 15000;
-const BRIDGE_WEB_EVENT_TIMEOUT_MS = 15000;
+// Give the web bridge enough time to complete the post-OAuth redirect and
+// emit its success event before native recovery falls back to retry UI.
+const BRIDGE_WEB_EVENT_TIMEOUT_MS = 45000;
 const AUTH_BRIDGE_FAILURE_KINDS = {
   sessionDesyncDetected: "session_desync_detected",
   refreshRebridgeFailed: "refresh_rebridge_failed",
@@ -172,14 +178,34 @@ function NativeSignInScreen({
   isSubmitting,
   submittingProvider,
   errorMessage,
+  diagnostic,
+  runtimeProfile,
+  runtimeWebAppHost,
+  runtimeBundleId,
+  runtimeScheme,
+  runtimeClerkInstanceHost,
+  runtimeSelectedRedirectUrl,
+  runtimePublishableKeyPrefix,
+  runtimeNativeRedirectMode,
   onSignIn,
 }: {
   isLoading: boolean;
   isSubmitting: boolean;
   submittingProvider: NativeSignInProvider | null;
   errorMessage: string | null;
+  diagnostic: NativeSignInDiagnostic | null;
+  runtimeProfile: string;
+  runtimeWebAppHost: string;
+  runtimeBundleId: string;
+  runtimeScheme: string;
+  runtimeClerkInstanceHost: string;
+  runtimeSelectedRedirectUrl: string;
+  runtimePublishableKeyPrefix: string;
+  runtimeNativeRedirectMode: "strict" | "variants";
   onSignIn: (provider: NativeSignInProvider) => void;
 }) {
+  const shouldShowDetailedDiagnostic = runtimeProfile !== "production";
+
   return (
     <SafeAreaView style={styles.nativeSignInScreen}>
       {isLoading ? (
@@ -201,6 +227,77 @@ function NativeSignInScreen({
             </Text>
             {errorMessage ? (
               <Text style={styles.signInErrorText}>{errorMessage}</Text>
+            ) : null}
+            {errorMessage && diagnostic ? (
+              <View style={styles.signInDiagnosticBox}>
+                <Text style={styles.signInDiagnosticTitle}>
+                  {MOBILE_COPY.errors.nativeSignInDiagnosticTitle}
+                </Text>
+                <Text style={styles.signInDiagnosticText}>
+                  {`debugId: ${diagnostic.debugId}`}
+                </Text>
+                {shouldShowDetailedDiagnostic ? (
+                  <>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`errorClass: ${diagnostic.errorClass}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`profile: ${diagnostic.profile}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`runtimeProfile: ${runtimeProfile}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`runtimeWebAppHost: ${runtimeWebAppHost}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`runtimeBundleId: ${runtimeBundleId}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`runtimeScheme: ${runtimeScheme}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`clerkInstanceHost: ${runtimeClerkInstanceHost}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`selectedRedirectUrl: ${runtimeSelectedRedirectUrl}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`publishableKeyPrefix: ${runtimePublishableKeyPrefix}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`nativeRedirectMode: ${runtimeNativeRedirectMode}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`redirectCandidateIndex: ${diagnostic.redirectCandidateIndex}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`redirectUrl: ${diagnostic.redirectUrl}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`clerkErrorCode: ${diagnostic.clerkErrorCode}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`authSessionType: ${diagnostic.authSessionType}`}
+                    </Text>
+                    <Text style={styles.signInDiagnosticText}>
+                      {`message: ${diagnostic.message}`}
+                    </Text>
+                    {diagnostic.redirectUrlCandidates.map((candidate, index) => (
+                      <Text
+                        key={`candidate-${index + 1}-${candidate}`}
+                        style={styles.signInDiagnosticText}
+                      >
+                        {`candidate[${index + 1}]: ${candidate}`}
+                      </Text>
+                    ))}
+                  </>
+                ) : (
+                  <Text style={styles.signInDiagnosticText}>
+                    Use esse codigo de suporte ao falar com a equipe.
+                  </Text>
+                )}
+              </View>
             ) : null}
             <View style={styles.nativeSignInButtonsGroup}>
               <Pressable
@@ -306,6 +403,7 @@ export type NativeAuthBridgeAdapter = {
   hasNativeSession: boolean;
   requestBridgeToken: () => Promise<string | null>;
   signOutNative: () => Promise<void>;
+  getLastNativeSignInDiagnostic: () => NativeSignInDiagnostic | null;
   signInWithProvider: (
     provider: NativeSignInProvider
   ) => Promise<NativeSignInResult>;
@@ -321,6 +419,7 @@ const NOOP_NATIVE_AUTH: NativeAuthBridgeAdapter = {
   hasNativeSession: false,
   requestBridgeToken: async () => null,
   signOutNative: async () => undefined,
+  getLastNativeSignInDiagnostic: () => null,
   signInWithProvider: async () => "failed",
 };
 
@@ -330,6 +429,27 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     () => createRuntimeConfig(),
     [bootstrapAttempt]
   );
+  const runtimeBundleId =
+    Application.applicationId ?? process.env.EXPO_PUBLIC_BUNDLE_IDENTIFIER ?? "unknown";
+  const runtimeScheme = process.env.EXPO_PUBLIC_APP_SCHEME ?? "teller";
+  const runtimePublishableKey =
+    process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
+  const runtimePublishableKeyPrefix = runtimePublishableKey
+    ? runtimePublishableKey.split("_").slice(0, 2).join("_")
+    : "missing";
+  const runtimeClerkInstanceHost = runtimePublishableKey.includes(".")
+    ? runtimePublishableKey.split("_")[2] ?? "unknown"
+    : "unknown";
+  const runtimeSelectedRedirectUrl =
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE === "variants"
+      ? "teller://oauth-native-callback (variants)"
+      : "teller://oauth-native-callback";
+  const runtimeNativeRedirectMode: "strict" | "variants" =
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE === "strict" ||
+    (process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE !== "variants" &&
+      runtimeConfig.profile === "production")
+      ? "strict"
+      : "variants";
   const webAppRef = useRef<WebAppContainerHandle | null>(null);
   const bridgeInFlightRef = useRef(false);
   const recoveryRetryAttemptRef = useRef(0);
@@ -366,6 +486,8 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   const [nativeSignInError, setNativeSignInError] = useState<string | null>(
     null
   );
+  const [nativeSignInDiagnostic, setNativeSignInDiagnostic] =
+    useState<NativeSignInDiagnostic | null>(null);
 
   const sendNativeEvent = useCallback((event: BridgeEventFromNative) => {
     if (!webAppRef.current) {
@@ -429,7 +551,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       hasNativeSession: nativeAuth.hasNativeSession,
     });
 
-    if (!nativeAuth.hasNativeSession) {
+      if (!nativeAuth.hasNativeSession) {
       initialHandshakeRequestedRef.current = false;
       recoveryRetryAttemptRef.current = 0;
       clearRecoveryRetryTimer();
@@ -439,9 +561,10 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         isAuthenticated: null,
         at: null,
       };
-    } else {
-      setNativeSignInError(null);
-    }
+      } else {
+        setNativeSignInError(null);
+        setNativeSignInDiagnostic(null);
+      }
   }, [
     clearBridgeWebEventTimer,
     clearRecoveryRetryTimer,
@@ -455,6 +578,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       }
 
       setNativeSignInError(null);
+      setNativeSignInDiagnostic(null);
       setSubmittingSignInProvider(provider);
       setIsNativeSignInSubmitting(true);
       logInternal("native_login_started", {
@@ -479,6 +603,15 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         }
 
         setNativeSignInError(MOBILE_COPY.errors.nativeSignInFailed);
+        const diagnostic = nativeAuth.getLastNativeSignInDiagnostic();
+        setNativeSignInDiagnostic(diagnostic);
+        if (diagnostic?.errorClass === "redirect_configuration") {
+          logInternal("native_login_redirect_config_detected", {
+            debugId: diagnostic.debugId,
+            provider,
+            profile: diagnostic.profile,
+          });
+        }
         captureAuthBridgeError(new Error(`Native ${provider} sign-in failed`), {
           authStage: "failed",
           failureKind: "native_sign_in_failed",
@@ -490,6 +623,15 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         });
       } catch (error) {
         setNativeSignInError(MOBILE_COPY.errors.nativeSignInFailed);
+        const diagnostic = nativeAuth.getLastNativeSignInDiagnostic();
+        setNativeSignInDiagnostic(diagnostic);
+        if (diagnostic?.errorClass === "redirect_configuration") {
+          logInternal("native_login_redirect_config_detected", {
+            debugId: diagnostic.debugId,
+            provider,
+            profile: diagnostic.profile,
+          });
+        }
         captureAuthBridgeError(error, {
           authStage: "failed",
           failureKind: "native_sign_in_failed",
@@ -518,6 +660,27 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       });
     },
     [sendNativeEvent]
+  );
+
+  const reemitAuthSyncStageToWeb = useCallback(
+    (origin: "web_ready") => {
+      const currentStage = bridgeStateRef.current.stage;
+      if (
+        currentStage !== "requesting_ticket" &&
+        currentStage !== "bridging" &&
+        currentStage !== "synced" &&
+        currentStage !== "failed"
+      ) {
+        return;
+      }
+
+      sendAuthSyncStage(currentStage);
+      logInternal("auth_bridge.stage_reemitted", {
+        origin,
+        stage: currentStage,
+      });
+    },
+    [sendAuthSyncStage]
   );
 
   const scheduleRecoveryRetry = useCallback(
@@ -866,10 +1029,73 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       return;
     }
 
+    logInternal("auth_bridge.runtime_context", {
+      profile: runtimeConfig.profile,
+      bundleId: runtimeBundleId,
+      scheme: runtimeScheme,
+      clerkInstanceHost: runtimeClerkInstanceHost,
+      publishableKeyPrefix: runtimePublishableKeyPrefix,
+      selectedRedirectUrl: runtimeSelectedRedirectUrl,
+      nativeRedirectMode: runtimeNativeRedirectMode,
+    });
+
+    if (
+      runtimeConfig.profile === "production" &&
+      runtimeNativeRedirectMode !== "strict"
+    ) {
+      const diagnosticDebugId = `bootstrap-${Date.now().toString(36)}`;
+      setNativeSignInError(
+        "Configuração inválida do login nativo. Verifique o build e tente novamente."
+      );
+      setNativeSignInDiagnostic({
+        debugId: diagnosticDebugId,
+        provider: "google",
+        profile: runtimeConfig.profile,
+        nativeRedirectMode: runtimeNativeRedirectMode,
+        errorClass: "unexpected_error",
+        redirectCandidateIndex: 1,
+        selectedRedirectUrl: runtimeSelectedRedirectUrl,
+        clerkInstanceHost: runtimeClerkInstanceHost,
+        publishableKeyPrefix: runtimePublishableKeyPrefix,
+        bundleId: runtimeBundleId,
+        scheme: runtimeScheme,
+        redirectUrl: runtimeSelectedRedirectUrl,
+        redirectUrlCandidates: [runtimeSelectedRedirectUrl],
+        authSessionType: "none",
+        clerkErrorCode: "none",
+        hasCreatedSessionId: false,
+        hasSetActive: false,
+        outcome: "failed",
+        message:
+          "Strict native redirect mode required in production, but variants mode was selected.",
+        timestamp: new Date().toISOString(),
+      });
+      captureWrapperError(
+        new Error("Strict native redirect mode required for production."),
+        {
+          stage: "bootstrap",
+          reason: "invalid_native_redirect_mode",
+          profile: runtimeConfig.profile,
+          host: runtimeConfig.sanitizedHost,
+          attempt: bootstrapAttempt + 1,
+        }
+      );
+    }
+
     logInternal("init", {
       hasNativeSession: nativeAuth.hasNativeSession,
     });
-  }, [runtimeConfig, nativeAuth.hasNativeSession]);
+  }, [
+    bootstrapAttempt,
+    nativeAuth.hasNativeSession,
+    runtimeBundleId,
+    runtimeClerkInstanceHost,
+    runtimeConfig,
+    runtimeNativeRedirectMode,
+    runtimePublishableKeyPrefix,
+    runtimeScheme,
+    runtimeSelectedRedirectUrl,
+  ]);
 
   useEffect(() => {
     if (!runtimeConfig.ok) {
@@ -952,6 +1178,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
               hasNativeSession: nativeAuth.hasNativeSession,
             },
           });
+          reemitAuthSyncStageToWeb("web_ready");
 
           if (!nativeAuth.isLoaded || !nativeAuth.hasNativeSession) {
             logInternal("auth_bridge.web_ready_skipped", {
@@ -1131,8 +1358,8 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             if (isRecoveryTrigger(bridgeState.lastTrigger ?? "initial")) {
               logInternal("recovery_success", {
                 trigger: bridgeState.lastTrigger ?? "initial",
-              });
-            }
+      });
+    }
             break;
           }
 
@@ -1177,6 +1404,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       runtimeConfig,
       sendAuthSyncStage,
       sendNativeEvent,
+      reemitAuthSyncStageToWeb,
       webAppUrl,
     ]
   );
@@ -1239,20 +1467,21 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     );
   }
 
+  const nativeAuthEnabled = nativeAuth.supportsNativeSignIn;
   const shouldShowNativeSignInLoading =
-    nativeAuth.supportsNativeSignIn && !nativeAuth.isLoaded;
+    nativeAuthEnabled && !nativeAuth.isLoaded;
   const shouldShowNativeSignIn =
-    nativeAuth.supportsNativeSignIn &&
+    nativeAuthEnabled &&
     nativeAuth.isLoaded &&
     !nativeAuth.hasNativeSession;
   const shouldShowBridgeSyncLoading =
-    nativeAuth.supportsNativeSignIn &&
+    nativeAuthEnabled &&
     nativeAuth.isLoaded &&
     nativeAuth.hasNativeSession &&
     !webAppUrl &&
     bridgeState.stage !== "failed";
   const shouldShowBridgeSyncFailed =
-    nativeAuth.supportsNativeSignIn &&
+    nativeAuthEnabled &&
     nativeAuth.isLoaded &&
     nativeAuth.hasNativeSession &&
     bridgeState.stage === "failed" &&
@@ -1271,8 +1500,17 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           isSubmitting={isNativeSignInSubmitting}
           submittingProvider={submittingSignInProvider}
           errorMessage={nativeSignInError}
-          onSignIn={handleNativeSignIn}
-        />
+        diagnostic={nativeSignInDiagnostic}
+        runtimeProfile={runtimeConfig.profile}
+        runtimeWebAppHost={runtimeConfig.sanitizedHost}
+        runtimeBundleId={runtimeBundleId}
+        runtimeScheme={runtimeScheme}
+        runtimeClerkInstanceHost={runtimeClerkInstanceHost}
+        runtimeSelectedRedirectUrl={runtimeSelectedRedirectUrl}
+        runtimePublishableKeyPrefix={runtimePublishableKeyPrefix}
+        runtimeNativeRedirectMode={runtimeNativeRedirectMode}
+        onSignIn={handleNativeSignIn}
+      />
       </>
     );
   }
@@ -1292,7 +1530,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     );
   }
 
-  const resolvedWebAppUrl = nativeAuth.supportsNativeSignIn
+  const resolvedWebAppUrl = nativeAuthEnabled
     ? webAppUrl
     : webAppUrl || runtimeConfig.webAppUrl;
 
@@ -1368,6 +1606,25 @@ const styles = StyleSheet.create({
     color: colors.danger,
     ...typography.body,
     textAlign: "center",
+  },
+  signInDiagnosticBox: {
+    width: "100%",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    gap: spacing.xs,
+    backgroundColor: colors.background,
+  },
+  signInDiagnosticTitle: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: "600",
+  },
+  signInDiagnosticText: {
+    ...typography.caption,
+    color: colors.textPrimary,
   },
   disabledButton: {
     opacity: 0.7,

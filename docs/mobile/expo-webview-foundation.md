@@ -6,7 +6,7 @@ This document covers the baseline Expo shell in `apps/mobile/` for issue `#511` 
 
 ## Runtime profile and URL policy
 
-- Build profile selection comes from `EXPO_PUBLIC_EAS_BUILD_PROFILE` (`development`, `preview`, `production`).
+- Build profile selection comes from `EXPO_PUBLIC_APP_PROFILE` (`development`, `preview`, `production`).
 - URL resolution priority:
   1. `EXPO_PUBLIC_WEBAPP_URL_<PROFILE>`
   2. `EXPO_PUBLIC_WEBAPP_URL`
@@ -18,9 +18,9 @@ This document covers the baseline Expo shell in `apps/mobile/` for issue `#511` 
 
 `apps/mobile/eas.json` defines:
 
-- `development` -> `EXPO_PUBLIC_EAS_BUILD_PROFILE=development`
-- `preview` -> `EXPO_PUBLIC_EAS_BUILD_PROFILE=preview`
-- `production` -> `EXPO_PUBLIC_EAS_BUILD_PROFILE=production`
+- `development` -> `EXPO_PUBLIC_APP_PROFILE=development`
+- `preview` -> `EXPO_PUBLIC_APP_PROFILE=preview`
+- `production` -> `EXPO_PUBLIC_APP_PROFILE=production`
 
 ## WebView runtime behavior
 
@@ -45,6 +45,7 @@ Typed contracts live in `apps/mobile/src/bridge/contracts.ts`:
 ## Auth handshake behavior (PR1 + PR2)
 
 - `apps/mobile/index.ts` wraps the app with Clerk Expo provider when `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` is configured.
+- `preview` and `production` profiles fail fast at bootstrap if `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` is missing, preventing silent fallback to a desktop-auth path.
 - When there is no native session, `apps/mobile/App.tsx` shows a native login gate with Google and Apple (`useSSO` + secure system browser), avoiding OAuth inside WebView.
 - After native login, the app waits for bridge ticket synchronization before mounting the web shell, avoiding fallback to legacy web sign-in inside WebView.
 - `apps/mobile/src/auth/bridge-orchestrator.ts` enforces deterministic state transitions:

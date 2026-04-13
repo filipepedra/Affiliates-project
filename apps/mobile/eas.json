@@ -1,6 +1,7 @@
 {
   "cli": {
-    "version": ">= 13.3.0"
+    "version": ">= 13.3.0",
+    "appVersionSource": "remote"
   },
   "build": {
     "development": {
@@ -13,12 +14,24 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_APP_PROFILE": "preview"
+        "EXPO_PUBLIC_APP_PROFILE": "preview",
+        "EXPO_PUBLIC_WEBAPP_URL_PREVIEW": "https://staging.useteller.com.br"
       }
     },
     "production": {
+      "environment": "production",
+      "autoIncrement": false,
       "env": {
-        "EXPO_PUBLIC_APP_PROFILE": "production"
+        "EXPO_PUBLIC_APP_PROFILE": "production",
+        "EXPO_PUBLIC_WEBAPP_URL_PREVIEW": "https://staging.useteller.com.br",
+        "EXPO_PUBLIC_WEBAPP_URL_PRODUCTION": "https://app.useteller.com.br"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6761623235"
       }
     }
   }

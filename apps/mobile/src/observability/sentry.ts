@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import type { AppProfile } from "../config/runtime-policy";
+import type { NativeSignInErrorClass } from "../auth/use-native-auth-bridge-client";
 import { logInternalError } from "./internal-logger";
 
 type SentryContext = {
@@ -16,6 +17,26 @@ type AuthBridgeSentryContext = {
   platform: string;
   handshakeId?: string;
   provider?: "google" | "apple";
+};
+
+type NativeLoginBreadcrumbContext = {
+  provider: "google" | "apple";
+  profile: string;
+  nativeRedirectMode: "strict" | "variants";
+  redirectCandidateIndex: number;
+  authSessionType?: string | null;
+  hasCreatedSessionId: boolean;
+  hasSetActive: boolean;
+  errorClass?: string;
+  selectedRedirectUrl?: string;
+  clerkInstanceHost?: string;
+  publishableKeyPrefix?: string;
+  bundleId?: string;
+  scheme?: string;
+};
+
+type NativeLoginErrorContext = NativeLoginBreadcrumbContext & {
+  errorClass: NativeSignInErrorClass;
 };
 
 export function captureWrapperError(
@@ -72,5 +93,89 @@ export function captureAuthBridgeError(
     failureKind: context.failureKind,
     handshakeId: context.handshakeId ?? "none",
     provider: context.provider ?? "none",
+  });
+}
+
+export function addNativeLoginBreadcrumb(
+  context: NativeLoginBreadcrumbContext
+): void {
+  Sentry.addBreadcrumb({
+    category: "mobile.auth.native_login",
+    level: "info",
+    type: "navigation",
+    message: "native_login_attempt",
+    data: {
+      provider: context.provider,
+      profile: context.profile,
+      nativeRedirectMode: context.nativeRedirectMode,
+      redirectCandidateIndex: context.redirectCandidateIndex,
+      authSessionType: context.authSessionType ?? "none",
+      hasCreatedSessionId: context.hasCreatedSessionId,
+      hasSetActive: context.hasSetActive,
+      errorClass: context.errorClass ?? "none",
+      selectedRedirectUrl: context.selectedRedirectUrl ?? "none",
+      clerkInstanceHost: context.clerkInstanceHost ?? "none",
+      publishableKeyPrefix: context.publishableKeyPrefix ?? "none",
+      bundleId: context.bundleId ?? "none",
+      scheme: context.scheme ?? "none",
+    },
+  });
+}
+
+export function captureNativeLoginError(
+  error: unknown,
+  context: NativeLoginErrorContext
+): void {
+  Sentry.withScope(scope => {
+    scope.setTag("mobile.auth.native.provider", context.provider);
+    scope.setTag("mobile.auth.native.profile", context.profile);
+    scope.setTag("mobile.auth.native.redirect_mode", context.nativeRedirectMode);
+    scope.setTag(
+      "mobile.auth.native.redirect_candidate_index",
+      String(context.redirectCandidateIndex)
+    );
+    scope.setTag("mobile.auth.native.error_class", context.errorClass);
+    scope.setTag(
+      "mobile.auth.native.auth_session_type",
+      context.authSessionType ?? "none"
+    );
+    scope.setExtra(
+      "mobile.auth.native.has_created_session_id",
+      context.hasCreatedSessionId
+    );
+    scope.setExtra("mobile.auth.native.has_set_active", context.hasSetActive);
+    scope.setExtra(
+      "mobile.auth.native.selected_redirect_url",
+      context.selectedRedirectUrl ?? "none"
+    );
+    scope.setExtra(
+      "mobile.auth.native.clerk_instance_host",
+      context.clerkInstanceHost ?? "none"
+    );
+    scope.setExtra(
+      "mobile.auth.native.publishable_key_prefix",
+      context.publishableKeyPrefix ?? "none"
+    );
+    scope.setExtra("mobile.auth.native.bundle_id", context.bundleId ?? "none");
+    scope.setExtra("mobile.auth.native.scheme", context.scheme ?? "none");
+
+    addNativeLoginBreadcrumb(context);
+    Sentry.captureException(error);
+  });
+
+  logInternalError("sentry.capture_native_login_error", {
+    provider: context.provider,
+    profile: context.profile,
+    nativeRedirectMode: context.nativeRedirectMode,
+    redirectCandidateIndex: context.redirectCandidateIndex,
+    authSessionType: context.authSessionType ?? "none",
+    hasCreatedSessionId: context.hasCreatedSessionId,
+    hasSetActive: context.hasSetActive,
+    errorClass: context.errorClass,
+    selectedRedirectUrl: context.selectedRedirectUrl ?? "none",
+    clerkInstanceHost: context.clerkInstanceHost ?? "none",
+    publishableKeyPrefix: context.publishableKeyPrefix ?? "none",
+    bundleId: context.bundleId ?? "none",
+    scheme: context.scheme ?? "none",
   });
 }
