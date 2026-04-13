@@ -17,6 +17,11 @@ type BridgeResultReasonCode =
   | "retry_requested"
   | "reauth_requested"
   | "unknown";
+type ConsentCorrelationMetadata = {
+  consentId?: string;
+  state?: string;
+  callbackPath?: string;
+};
 
 type ReactNativeWebViewHandle = {
   postMessage: (message: string) => void;
@@ -93,6 +98,44 @@ export function emitWebBridgeResult(params: {
       status: params.status,
       reasonCode: params.reasonCode,
       handshakeId: params.handshakeId,
+    },
+  });
+}
+
+function sanitizeAuthorizationUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function emitWebOpenFinanceConsentStart(params: {
+  authorizationUrl: string;
+  correlation?: ConsentCorrelationMetadata;
+}): boolean {
+  const sanitizedAuthorizationUrl = sanitizeAuthorizationUrl(
+    params.authorizationUrl
+  );
+
+  if (!sanitizedAuthorizationUrl) {
+    return false;
+  }
+
+  return postBridgePayload({
+    version: BRIDGE_PROTOCOL_VERSION,
+    type: "web.open_finance_consent_start",
+    payload: {
+      authorizationUrl: sanitizedAuthorizationUrl,
+      correlation: {
+        consentId: params.correlation?.consentId,
+        state: params.correlation?.state,
+        callbackPath: params.correlation?.callbackPath,
+      },
     },
   });
 }

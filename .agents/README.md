@@ -34,6 +34,7 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 
 - `agent-browser` — Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with web pages, fill forms, take screenshots, test web applications, or extract information from web pages.
 - `browser-test` — Start the local Teller app stack in one flow: run Next.js dev server, start Inngest worker, and open `/demo-login` in agent-browser.
+- `bug-investigation` — Investigate software bugs and produce a concise diagnosis with possible root causes.
 - `code-disabled` — Disable code generation during technical discussions and conceptual Q&A.
 - `clarify-questions` — If needed, AI ask question to clarify task requirements before implementing. Do not use automatically, only when invoked explicitly.
 - `code-quality` — Run code quality checks and fix issues. Activates when the user wants to improve code quality.

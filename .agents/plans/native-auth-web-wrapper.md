@@ -115,30 +115,30 @@ Finally, document the bridge in `docs/mobile/auth-bridge.md` and update `docs/RE
 ## Diagram
 
 flowchart TD
-  subgraph Mobile[Expo App]
-    A[App inicia] --> B{Sessao nativa ativa?}
-    B -- Nao --> C[Login nativo\nClerk Expo + telas RN]
-    C --> D[Clerk SDK nativo]
-    D --> E[Obter JWT bridge\nmobile_bridge]
-    B -- Sim --> E
-    E --> F[Chamar backend\nsession bridge token]
-    F --> G[Backend valida JWT\ncom Clerk]
-    G --> H[Cria ticket de sign-in\n(Clerk sign-in token)]
-    H --> I[Abrir WebView\n/mobile-bridge?ticket=...]
-  end
+subgraph Mobile[Expo App]
+A[App inicia] --> B{Sessao nativa ativa?}
+B -- Nao --> C[Login nativo\nClerk Expo + telas RN]
+C --> D[Clerk SDK nativo]
+D --> E[Obter JWT bridge\nmobile_bridge]
+B -- Sim --> E
+E --> F[Chamar backend\nsession bridge token]
+F --> G[Backend valida JWT\ncom Clerk]
+G --> H[Cria ticket de sign-in\n(Clerk sign-in token)]
+H --> I[Abrir WebView\n/mobile-bridge?ticket=...]
+end
 
-  subgraph Web[Web App]
-    I --> J[mobile-bridge\nconsome ticket]
-    J --> K[Clerk cria sessao web]
-    K --> L[Redirect para /]
-    L --> M[Usuario logado]
-  end
+subgraph Web[Web App]
+I --> J[mobile-bridge\nconsome ticket]
+J --> K[Clerk cria sessao web]
+K --> L[Redirect para /]
+L --> M[Usuario logado]
+end
 
-  M --> N[WebView navega]
-  N --> O{Caiu em\n/demo-login ou /sign-in?}
-  O -- Sim --> P{Sessao nativa existe?}
-  P -- Sim --> E
-  P -- Nao --> C
+M --> N[WebView navega]
+N --> O{Caiu em\n/demo-login ou /sign-in?}
+O -- Sim --> P{Sessao nativa existe?}
+P -- Sim --> E
+P -- Nao --> C
 
 ## Figma (optional)
 
@@ -146,15 +146,15 @@ flowchart TD
 
 ## Concrete Steps
 
-1) Install mobile dependencies.
+1. Install mobile dependencies.
 
    From `/Users/thomaspatriciomachado/Github/worktrees/expo-app/mobile` run:
 
-     npm install @clerk/clerk-expo expo-secure-store expo-web-browser expo-auth-session posthog-react-native expo-font @expo-google-fonts/poppins
+   npm install @clerk/clerk-expo expo-secure-store expo-web-browser expo-auth-session posthog-react-native expo-font @expo-google-fonts/poppins
 
    Expected: dependencies added to `mobile/package.json` without errors.
 
-2) Create the mobile theme, auth screens, and WebView wrapper.
+2. Create the mobile theme, auth screens, and WebView wrapper.
 
    Add:
    - `mobile/src/theme.ts` with Poppins font name and brand colors converted from `src/app/globals.css`.
@@ -164,7 +164,7 @@ flowchart TD
 
    Update `mobile/App.tsx` to wrap everything in `ClerkProvider`, load fonts, and route between signed-in and signed-out states.
 
-3) Configure Expo deep linking and environment variables.
+3. Configure Expo deep linking and environment variables.
 
    Update `mobile/app.json`:
    - Add `scheme: "teller"`.
@@ -176,7 +176,7 @@ flowchart TD
    - `EXPO_PUBLIC_POSTHOG_KEY=phc_i37PnlIK8mIiz93Cn7o4tFrT4xezXRh4jcVAibh1lyw`
    - `EXPO_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com`
 
-4) Configure Clerk for native OAuth and JWT template.
+4. Configure Clerk for native OAuth and JWT template.
 
    In the Clerk dashboard:
    - Enable Native Applications.
@@ -184,7 +184,7 @@ flowchart TD
    - Ensure Google and Apple are enabled for native.
    - Create JWT template `mobile_bridge` with TTL 5 minutes and claim `teller_bridge: true`.
 
-5) Add the bridge API route in the web app.
+5. Add the bridge API route in the web app.
 
    Create `src/app/api/mobile/session/bridge/route.ts` with:
    - Bearer token validation via Clerk server helpers.
@@ -192,16 +192,15 @@ flowchart TD
    - Creation of a one-time sign-in ticket.
    - JSON response containing `ticket` and `bridgeUrl`.
 
-6) Add the web bridge page.
+6. Add the web bridge page.
 
    Create `src/app/mobile-bridge/page.tsx` to consume `ticket` and establish a Clerk web session, then redirect to `/`.
 
-7) Wire the WebView re-bridge behavior.
+7. Wire the WebView re-bridge behavior.
 
    In `mobile/src/screens/WebWrapper.tsx`, intercept navigation to `/demo-login` or `/sign-in`. If native session exists, call the bridge API again; otherwise, return to the auth screen.
 
-8) Add analytics and docs.
-
+8. Add analytics and docs.
    - Track the events listed in Product Analytics.
    - Create `docs/mobile/auth-bridge.md` and update `docs/README.md` and `AGENTS.md` accordingly.
 
@@ -230,7 +229,7 @@ All steps are additive and safe to rerun. If the bridge fails, revert to the pre
 
 Example expected API response:
 
-  { "ticket": "<short-lived-ticket>", "bridgeUrl": "https://app.useteller.com.br/mobile-bridge?ticket=<ticket>" }
+{ "ticket": "<short-lived-ticket>", "bridgeUrl": "https://app.useteller.com.br/mobile-bridge?ticket=<ticket>" }
 
 ## Interfaces and Dependencies
 
@@ -241,30 +240,30 @@ Interfaces to define:
 
 - In `mobile/src/analytics/events.ts`:
 
-    export const MobileAnalyticsEvents = {
-      authSignInStarted: "mobile_auth_sign_in_started",
-      authSignInSucceeded: "mobile_auth_sign_in_succeeded",
-      authSignInFailed: "mobile_auth_sign_in_failed",
-      bridgeStarted: "mobile_bridge_started",
-      bridgeSucceeded: "mobile_bridge_succeeded",
-      bridgeFailed: "mobile_bridge_failed",
-      webviewRedirectedToLogin: "webview_redirected_to_login",
-    } as const;
+  export const MobileAnalyticsEvents = {
+  authSignInStarted: "mobile_auth_sign_in_started",
+  authSignInSucceeded: "mobile_auth_sign_in_succeeded",
+  authSignInFailed: "mobile_auth_sign_in_failed",
+  bridgeStarted: "mobile_bridge_started",
+  bridgeSucceeded: "mobile_bridge_succeeded",
+  bridgeFailed: "mobile_bridge_failed",
+  webviewRedirectedToLogin: "webview_redirected_to_login",
+  } as const;
 
 - In `mobile/src/lib/bridge.ts` (or equivalent):
 
-    export async function fetchBridgeUrl(opts: {
-      baseUrl: string;
-      token: string;
-    }): Promise<{ bridgeUrl: string; ticket: string }>;
+  export async function fetchBridgeUrl(opts: {
+  baseUrl: string;
+  token: string;
+  }): Promise<{ bridgeUrl: string; ticket: string }>;
 
 - In `src/app/api/mobile/session/bridge/route.ts`:
 
-    export async function POST(request: NextRequest): Promise<NextResponse>;
+  export async function POST(request: NextRequest): Promise<NextResponse>;
 
 - In `src/app/mobile-bridge/page.tsx`:
 
-    export default function MobileBridgePage(): JSX.Element;
+  export default function MobileBridgePage(): JSX.Element;
 
 At the end of implementation, the WebView must load a URL that results in an authenticated session without showing the web login UI.
 

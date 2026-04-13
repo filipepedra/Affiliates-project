@@ -171,7 +171,9 @@ describe("POST /api/consents/create", () => {
     const futureDate = new Date();
     futureDate.setMonth(futureDate.getMonth() + 1);
     futureDate.setMilliseconds(0);
-    const expirationDateTime = futureDate.toISOString().replace(/\.\d{3}Z$/, "Z");
+    const expirationDateTime = futureDate
+      .toISOString()
+      .replace(/\.\d{3}Z$/, "Z");
 
     const request = new NextRequest("http://localhost/api/consents/create", {
       method: "POST",
@@ -281,7 +283,9 @@ describe("POST /api/consents/create", () => {
 
     expect(response.status).toBe(400);
     expect(data.error).toBe("Invalid request");
-    expect(data.message).toBe("expirationDateTime não pode ultrapassar 12 meses");
+    expect(data.message).toBe(
+      "expirationDateTime não pode ultrapassar 12 meses"
+    );
     expect(createConsentDirectly).not.toHaveBeenCalled();
   });
 

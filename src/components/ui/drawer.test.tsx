@@ -10,8 +10,6 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 
-let mockDrawerRoot: jest.Mock;
-
 jest.mock("vaul", () => {
   const withRef = <T extends HTMLElement>(tag: keyof JSX.IntrinsicElements) => {
     const Component = React.forwardRef<T, React.HTMLAttributes<T>>(
@@ -22,7 +20,7 @@ jest.mock("vaul", () => {
     return Component;
   };
 
-  mockDrawerRoot = jest.fn(
+  const mockDrawerRoot = jest.fn(
     ({
       children,
       ...props
@@ -53,6 +51,9 @@ jest.mock("vaul", () => {
 
   return { Drawer };
 });
+
+const getMockDrawerRoot = () =>
+  jest.requireMock("vaul").Drawer.Root as jest.Mock;
 
 describe("DrawerContent sticky footer", () => {
   it("does not render sticky footer by default", () => {
@@ -165,10 +166,12 @@ describe("DrawerContent sticky footer", () => {
 
 describe("Drawer root props forwarding", () => {
   beforeEach(() => {
-    mockDrawerRoot.mockClear();
+    getMockDrawerRoot().mockClear();
   });
 
   it("forwards repositionInputs as provided", () => {
+    const mockDrawerRoot = getMockDrawerRoot();
+
     render(<Drawer repositionInputs />);
     const firstCallProps = mockDrawerRoot.mock.calls.at(-1)?.[0];
     expect(firstCallProps?.repositionInputs).toBe(true);

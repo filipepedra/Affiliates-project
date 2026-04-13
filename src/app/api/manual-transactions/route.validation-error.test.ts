@@ -49,6 +49,10 @@ describe("manual transactions create route validation fallback", () => {
       })
     );
 
+    if (!response) {
+      throw new Error("Expected validation response");
+    }
+
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({
       success: false,

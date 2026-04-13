@@ -24,10 +24,9 @@ export function isValidCpf(value: string): boolean {
   }
 
   const calculateDigit = (base: string, factor: number): number => {
-    const total = base.split("").reduce(
-      (sum, digit, index) => sum + Number(digit) * (factor - index),
-      0
-    );
+    const total = base
+      .split("")
+      .reduce((sum, digit, index) => sum + Number(digit) * (factor - index), 0);
 
     const rest = (total * 10) % 11;
     return rest === 10 ? 0 : rest;

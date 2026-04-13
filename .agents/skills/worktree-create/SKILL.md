@@ -45,6 +45,7 @@ Create a new worktree from a chosen base branch, prepare the environment (push t
 ```bash
   [[ "$ISSUE_NUMBER" =~ ^[0-9]+$ ]] || { echo "Error: invalid issue number"; exit 1; }
 ```
+
 - Resolve `ISSUE_URL` with:
 
 ```bash

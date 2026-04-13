@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bug Investigation"
+  short_description: "Investigate bugs and produce a concise diagnosis."
+  default_prompt: "Use this skill to investigate software bugs and identify the most likely root causes."

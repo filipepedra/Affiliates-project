@@ -15,8 +15,7 @@ export const MOBILE_COPY = {
       "Esta versao do app nao permite URL local. Use um dominio valido.",
     nativeSignInFailed:
       "Nao foi possivel concluir o login nativo. Tente novamente.",
-    nativeSignInDiagnosticTitle:
-      "Envie este codigo para investigarmos o erro:",
+    nativeSignInDiagnosticTitle: "Envie este codigo para investigarmos o erro:",
     bridgeSyncFailed:
       "Nao foi possivel sincronizar a sessao com a web. Tente novamente.",
     bridgeSyncAuthFailed:
