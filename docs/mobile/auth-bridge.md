@@ -84,6 +84,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 2. Expo recebe o evento e abre `authorizationUrl` com `expo-web-browser` (browser do sistema).
 3. Provider retorna para `/nova-conexao/callback` (web intermediaria).
 4. A pagina de callback normaliza payload (`consentId`, `state`, `outcome`) e tenta `teller://open-finance-callback?...`.
+   - Tentativa de deep-link ocorre apenas quando o user-agent corresponde a dispositivo movel (`iphone|ipad|ipod|android`); em outros casos, segue fallback web seguro.
 5. Expo recebe deep-link, valida `resumeUrl` (mesma origem da web app), aplica dedupe por `consentId + state`, e recarrega WebView para URL de resume.
 6. Web completa sincronizacao/UX final:
    - `success` -> sincroniza consentimentos e navega para `/conexoes-bancos`;
@@ -96,6 +97,12 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - Logs usam apenas hash da chave (`callbackKeyHash`), nunca a chave em claro.
 - Persistencia: AsyncStorage com TTL de 24h (`open_finance_consent_resume_keys_v1`).
 - Reabertura do mesmo callback/deep-link dentro da TTL gera `resume_deduped` e evita duplicar transicoes.
+
+### Idempotencia (web callback relay)
+
+- A pagina `/nova-conexao/callback` aplica dedupe adicional em `localStorage` com TTL de 24h (`open_finance_callback_processed_keys_v1`).
+- Objetivo: evitar reprocessamento no relay web quando o callback e reaberto no navegador.
+- O dedupe web nao substitui o dedupe mobile (AsyncStorage); as duas camadas sao complementares.
 
 ## URL base confiavel da ponte
 
@@ -115,13 +122,13 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 ## Observabilidade
 
 - Logs internos (mobile): `init`, `native_login_started`, `native_login_success`, `native_login_cancelled`, `native_login_failed`, `ticket_requested`, `bridge_navigation`, `web_authenticated`, `logout_sync_started`, `logout_sync_done`, `logout_sync_failed`, `refresh_check_started`, `refresh_check_skipped`, `session_desync_detected`, `recovery_retry_scheduled`, `recovery_success`, `recovery_terminal_failure`. Os eventos de login nativo incluem `provider` (`google` ou `apple`).
-- Logs internos (consent flow #519): `consent_start`, `callback_received`, `deep_link_opened`, `resume_started`, `resume_deduped`, `resume_completed`, `resume_failed`.
+- Logs internos (consent flow #519): `consent_start`, `deep_link_opened`, `callback_received`, `resume_started`, `resume_deduped`, `resume_completed`, `resume_failed`.
   - Incluir somente: `callbackKeyHash` e metadados de rota sanitizados (`pathname` + chaves de query), sem payload sensivel.
 - Sentry (mobile): falhas do handshake/logout e recovery com tags `platform`, `auth_stage`, `failure_kind`; falhas de login nativo incluem `provider` (`google` ou `apple`) quando aplicavel.
   - Consent callback (#519): erros de parse/shape/deep-link/resume com tags obrigatorias:
     - `flow=open_finance_consent`
     - `channel=mobile`
-    - `stage` (`consent_start|callback_received|deep_link_opened|resume_started|resume_deduped|resume_completed|resume_failed`)
+    - `stage` (`consent_start|deep_link_opened|callback_received|resume_started|resume_deduped|resume_completed|resume_failed`)
     - `outcome` (`success|cancelled|invalid_state|expired_state|timeout|provider_error|unknown`)
   - Login nativo tambem grava breadcrumb `mobile.auth.native_login` por tentativa de `startSSOFlow`, com metadados sanitizados: `provider`, `profile`, `nativeRedirectMode`, `redirectCandidateIndex`, `selectedRedirectUrl`, `clerkInstanceHost`, `publishableKeyPrefix`, `bundleId`, `scheme`, `authSessionType`, `hasCreatedSessionId`, `hasSetActive`, `errorClass`.
   - Excecoes de login nativo sao classificadas em `redirect_configuration`, `provider_configuration`, `flow_cancelled`, `incomplete_result`, `unexpected_error`.

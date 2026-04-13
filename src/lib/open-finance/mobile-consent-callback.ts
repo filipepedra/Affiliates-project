@@ -156,6 +156,10 @@ export function buildMobileResumeUrl(params: {
   outcome: OpenFinanceConsentOutcome;
 }): string {
   const parsed = new URL(params.currentCallbackUrl);
+  parsed.searchParams.delete("code");
+  parsed.searchParams.delete("error");
+  parsed.searchParams.delete("error_description");
+  parsed.searchParams.delete("errorDescription");
   parsed.searchParams.set("mobile_callback_resume", "1");
   parsed.searchParams.set("outcome", params.outcome);
   return parsed.toString();
@@ -277,18 +281,27 @@ export async function attemptMobileDeepLink(params: {
     return false;
   }
 
+  try {
+    const parsed = new URL(params.deepLinkUrl);
+    if (parsed.protocol !== "teller:") {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
   return await new Promise(resolve => {
     let settled = false;
-    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const timeoutHandle = setTimeout(() => {
+      settle(document.visibilityState === "hidden");
+    }, fallbackTimeoutMs);
 
     const settle = (value: boolean) => {
       if (settled) {
         return;
       }
       settled = true;
-      if (timeoutHandle) {
-        clearTimeout(timeoutHandle);
-      }
+      clearTimeout(timeoutHandle);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       resolve(value);
     };
@@ -307,9 +320,5 @@ export async function attemptMobileDeepLink(params: {
       settle(false);
       return;
     }
-
-    timeoutHandle = setTimeout(() => {
-      settle(document.visibilityState === "hidden");
-    }, fallbackTimeoutMs);
   });
 }

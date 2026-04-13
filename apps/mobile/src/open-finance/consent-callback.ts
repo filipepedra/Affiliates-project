@@ -82,7 +82,8 @@ export function normalizeOutcome(
     normalized === "cancelled" ||
     normalized === "canceled" ||
     normalized === "cancel" ||
-    normalized === "user_cancelled"
+    normalized === "user_cancelled" ||
+    normalized === "denied"
   ) {
     return "cancelled";
   }
@@ -146,12 +147,10 @@ function sanitizeResumeUrl(
   try {
     const parsedResumeUrl = new URL(rawResumeUrl);
     const parsedRuntimeUrl = new URL(runtimeWebAppUrl);
-    const isHttp =
-      parsedResumeUrl.protocol === "https:" ||
-      parsedResumeUrl.protocol === "http:";
+    const isHttps = parsedResumeUrl.protocol === "https:";
     const sameOrigin = parsedResumeUrl.origin === parsedRuntimeUrl.origin;
 
-    if (!isHttp || !sameOrigin) {
+    if (!isHttps || !sameOrigin) {
       return undefined;
     }
 

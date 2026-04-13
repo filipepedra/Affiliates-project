@@ -214,6 +214,27 @@ describe("nova-conexao/callback page", () => {
     );
   });
 
+  it("skips sync when resume flow is marked as deduped", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&deduped=1&consentId=consent-1&state=state-1&outcome=success"
+    );
+    mockedCheckAndMarkWebCallbackProcessed.mockReturnValue({
+      isDuplicate: false,
+      size: 0,
+    });
+
+    render(<CallbackPage />);
+
+    expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
+    await screen.findByText("Autorização concluída!");
+
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+
+    expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
+  });
+
   it("falls back to web completion when deep-link is unavailable", async () => {
     setWindowSearch("?consentId=consent-1&state=state-1&outcome=success");
     mockedShouldAttemptMobileDeepLink.mockReturnValue(true);
@@ -236,6 +257,43 @@ describe("nova-conexao/callback page", () => {
 
     expect(await screen.findByText("Retornando ao app...")).toBeInTheDocument();
     expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("shows failure state and does not redirect when sync fails", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=success"
+    );
+    mockSyncConsentsAsync.mockRejectedValueOnce(new Error("sync-failed"));
+
+    render(<CallbackPage />);
+
+    expect(
+      await screen.findByText("Falha ao concluir autorização")
+    ).toBeInTheDocument();
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("does not navigate after unmount when dedupe success timer fires", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=success"
+    );
+    mockedCheckAndMarkWebCallbackProcessed.mockReturnValue({
+      isDuplicate: true,
+      size: 1,
+    });
+
+    const { unmount } = render(<CallbackPage />);
+    await screen.findByText("Autorização concluída!");
+    unmount();
+
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+
     expect(mockPush).not.toHaveBeenCalled();
   });
 });

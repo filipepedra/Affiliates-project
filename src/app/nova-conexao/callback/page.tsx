@@ -156,6 +156,7 @@ function CallbackPage() {
       const normalizedCallback = normalizeConsentCallback(searchParams);
       const routeMetadata = sanitizeRouteMetadata();
       const isResumeFlow = searchParams.get("mobile_callback_resume") === "1";
+      const isDedupedResume = searchParams.get("deduped") === "1";
 
       console.info("[open_finance_consent] callback_received", {
         route: routeMetadata,
@@ -225,12 +226,30 @@ function CallbackPage() {
         if (normalizedCallback.outcome === "success") {
           if (!isCancelled) {
             setUiState(SUCCESS_STATE);
+            redirectHandle = setTimeout(() => {
+              if (!isCancelled) {
+                routerPushRef.current("/conexoes-bancos");
+              }
+            }, 400);
           }
-          redirectHandle = setTimeout(() => {
-            routerPushRef.current("/conexoes-bancos");
-          }, 400);
           return;
         }
+      }
+
+      if (
+        isResumeFlow &&
+        isDedupedResume &&
+        normalizedCallback.outcome === "success"
+      ) {
+        if (!isCancelled) {
+          setUiState(SUCCESS_STATE);
+          redirectHandle = setTimeout(() => {
+            if (!isCancelled) {
+              routerPushRef.current("/conexoes-bancos");
+            }
+          }, 400);
+        }
+        return;
       }
 
       if (normalizedCallback.outcome !== "success") {
@@ -267,21 +286,27 @@ function CallbackPage() {
           callbackKeyHash: normalizedCallback.callbackKeyHash,
           reason: "sync_consents_failed",
         });
+        if (!isCancelled) {
+          setUiState(mapOutcomeToUiState("provider_error"));
+        }
+        return;
       }
 
       if (!isCancelled) {
         setUiState(SUCCESS_STATE);
+        redirectHandle = setTimeout(() => {
+          if (!isCancelled) {
+            routerPushRef.current("/conexoes-bancos");
+          }
+        }, SUCCESS_REDIRECT_DELAY_MS);
       }
-
-      redirectHandle = setTimeout(() => {
-        routerPushRef.current("/conexoes-bancos");
-      }, SUCCESS_REDIRECT_DELAY_MS);
     };
 
     void handleCallback();
 
     return () => {
       isCancelled = true;
+      callbackHandledRef.current = false;
       if (redirectHandle) {
         clearTimeout(redirectHandle);
       }

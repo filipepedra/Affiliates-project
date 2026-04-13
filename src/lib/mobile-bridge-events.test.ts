@@ -156,4 +156,20 @@ describe("mobile bridge web emitters", () => {
     ).toBe(false);
     expect(postMessage).not.toHaveBeenCalled();
   });
+
+  it("returns false for non-https consent authorization url", () => {
+    const postMessage = jest.fn();
+    (
+      window as Window & {
+        ReactNativeWebView?: { postMessage: (message: string) => void };
+      }
+    ).ReactNativeWebView = { postMessage };
+
+    expect(
+      emitWebOpenFinanceConsentStart({
+        authorizationUrl: "http://consent.example.com/authorize",
+      })
+    ).toBe(false);
+    expect(postMessage).not.toHaveBeenCalled();
+  });
 });

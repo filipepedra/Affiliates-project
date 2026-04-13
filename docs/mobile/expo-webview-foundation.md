@@ -49,9 +49,10 @@ Typed contracts live in `apps/mobile/src/bridge/contracts.ts`:
   - WebView emite `web.open_finance_consent_start`.
   - Expo abre a URL de autorizacao no browser do sistema.
 - Callback de provider:
-  - `/nova-conexao/callback` atua como intermediario web e tenta deep-link (`teller://open-finance-callback`) de volta ao app.
+  - `/nova-conexao/callback` atua como intermediario web e tenta deep-link (`teller://open-finance-callback`) de volta ao app apenas para user-agent movel (`iphone|ipad|ipod|android`).
   - Expo recebe deep-link, valida URL de resume (mesma origem) e reaponta o WebView para completar fluxo.
   - Chaves de callback repetidas (`consentId + state`) sao deduplicadas via AsyncStorage TTL no app.
+  - O relay web tambem aplica dedupe local (`open_finance_callback_processed_keys_v1`, `localStorage`, TTL 24h) para evitar reprocessamento no navegador.
 
 ## Auth handshake behavior (PR1 + PR2)
 

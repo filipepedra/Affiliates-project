@@ -105,7 +105,7 @@ export function emitWebBridgeResult(params: {
 function sanitizeAuthorizationUrl(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    if (parsed.protocol !== "https:") {
       return null;
     }
     return parsed.toString();
