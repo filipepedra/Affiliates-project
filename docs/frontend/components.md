@@ -186,13 +186,44 @@ toast({
 
 **Parameters**
 
+- `title` (`ReactNode`, optional): Renders an automatic `DrawerHeader` + `DrawerTitle`.
+- `description` (`ReactNode`, optional): Renders an automatic `DrawerDescription` below the title.
+  - `DrawerDescription` is rendered as a sibling right after `DrawerHeader` (outside the header wrapper).
+  - `headerClassName` applies only to `DrawerHeader` (title/title-icon row), not to the description node.
+- `titleIcon` (`ReactNode`, optional): Renders a decorative icon badge (`h-10 w-10 rounded-full bg-muted`) next to `title`.
+  - `titleIcon` is ignored when `title` is not provided.
+- `headerClassName` (`string`, optional): Extra classes for the auto `DrawerHeader`.
+- `titleClassName` (`string`, optional): Extra classes for the auto `DrawerTitle`.
+- `descriptionClassName` (`string`, optional): Extra classes for the auto `DrawerDescription`.
+- `titleIconBadgeClassName` (`string`, optional): Extra classes for the icon badge wrapper.
+- `titleRowClassName` (`string`, optional): Extra classes for the row that contains icon + title.
+- `contentAnimationKey` (`React.Key`, optional): Enables cross-fade animation when the drawer content changes between steps.
 - `stickyAction` (`{ label: string; onClick: () => void; disabled?: boolean; loading?: boolean }`, optional): Renders a single CTA in the fixed drawer footer.
 - `stickyFooter` (`ReactNode`, optional): Renders a custom footer (for example, 2+ buttons). Takes precedence over `stickyAction`.
+- `stickyFooterAnimationKey` (`React.Key`, optional): Enables cross-fade animation for sticky footer content changes.
+- Dev-only guardrail: mixing auto-header props (`title`/`description`) with a manual `<DrawerHeader>` in the same `DrawerContent` emits a `console.warn`.
 
 **Usage**
 
 ```tsx
 import { DrawerContent } from "@/components/ui/drawer";
+
+<DrawerContent title="Configurações">{/* conteúdo do drawer */}</DrawerContent>;
+
+<DrawerContent
+  title="Notificações"
+  description="Escolha como você quer receber alertas."
+>
+  {/* conteúdo do drawer */}
+</DrawerContent>;
+
+<DrawerContent
+  title="Grupo"
+  titleIcon={<Users className="h-5 w-5 text-foreground" />}
+  titleClassName="text-lg font-medium tracking-normal"
+>
+  {/* conteúdo do drawer */}
+</DrawerContent>;
 
 <DrawerContent
   stickyAction={{
@@ -204,7 +235,20 @@ import { DrawerContent } from "@/components/ui/drawer";
 >
   {/* conteúdo do drawer */}
 </DrawerContent>;
+
+// Fallback manual (casos especiais/customizados)
+<DrawerContent>
+  <DrawerHeader className="py-4">
+    <DrawerTitle>Título custom</DrawerTitle>
+  </DrawerHeader>
+  {/* conteúdo custom */}
+</DrawerContent>;
 ```
+
+**Nota sobre spacing**
+
+- `DrawerHeader` defaults to `pt-12 pb-10`.
+- For legacy/manual layouts that expect tighter spacing, override via `className` (example above with `py-4`).
 
 ## Drawer
 
@@ -215,6 +259,7 @@ import { DrawerContent } from "@/components/ui/drawer";
 **Parameters**
 
 - `repositionInputs` (`boolean`, optional): Native Vaul prop.
+- `shouldScaleBackground` (`boolean`, optional): Controls background scaling while drawer is open (default: `true`).
 
 **Usage**
 
@@ -224,6 +269,36 @@ import { Drawer } from "@/components/ui/drawer";
 <Drawer repositionInputs={false} open={open} onOpenChange={setOpen}>
   {/* drawer content */}
 </Drawer>;
+```
+
+## DrawerSuccessState
+
+**Name**: `DrawerSuccessState`
+
+**Import**: `@/components/ui/drawer`
+
+**Parameters**
+
+- `icon` (`ReactNode`): Icon rendered in the success state.
+- `title` (`string`): Success title text.
+- `description` (`string`): Success supporting description.
+- `className` (`string`, optional): Extra classes for the outer wrapper.
+- `contentClassName` (`string`, optional): Extra classes for the internal content container.
+- `children` (`ReactNode`, optional): Optional actions/content rendered below the empty-state block.
+
+**Usage**
+
+```tsx
+import { DrawerSuccessState } from "@/components/ui/drawer";
+import { CircleCheck } from "lucide-react";
+
+<DrawerSuccessState
+  icon={<CircleCheck className="h-5 w-5 text-primary" />}
+  title="Pagamento registrado"
+  description="Seu pagamento foi registrado com sucesso."
+>
+  <Button className="mt-4 w-full">Fechar</Button>
+</DrawerSuccessState>;
 ```
 
 ## CategoryIcon

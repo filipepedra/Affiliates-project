@@ -11,13 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerDescription,
-} from "@/components/ui/drawer";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import {
   Settings,
   LogOut,
@@ -31,6 +25,14 @@ import { useRouter } from "next/navigation";
 import { MonthStartSettings } from "@/components/month-start-settings";
 import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification-settings";
 import { emitWebLogoutIntent } from "@/lib/mobile-bridge-events";
+import { Button } from "@/components/ui/button";
+import type { DrawerSaveState } from "@/components/ui/drawer";
+
+const createDefaultSaveState = (): DrawerSaveState => ({
+  onSave: () => {},
+  disabled: true,
+  loading: false,
+});
 
 export function UserNav() {
   const { user } = useUser();
@@ -39,6 +41,10 @@ export function UserNav() {
   const [showMonthStartSettings, setShowMonthStartSettings] = useState(false);
   const [showNotificationSettings, setShowNotificationSettings] =
     useState(false);
+  const [notificationSaveState, setNotificationSaveState] =
+    useState<DrawerSaveState>(createDefaultSaveState);
+  const [monthStartSaveState, setMonthStartSaveState] =
+    useState<DrawerSaveState>(createDefaultSaveState);
 
   if (!user) return null;
 
@@ -72,6 +78,22 @@ export function UserNav() {
 
   const handleNotificationSettings = () => {
     setShowNotificationSettings(true);
+  };
+
+  const handleNotificationDrawerOpenChange = (open: boolean) => {
+    setShowNotificationSettings(open);
+
+    if (!open) {
+      setNotificationSaveState(createDefaultSaveState());
+    }
+  };
+
+  const handleMonthStartDrawerOpenChange = (open: boolean) => {
+    setShowMonthStartSettings(open);
+
+    if (!open) {
+      setMonthStartSaveState(createDefaultSaveState());
+    }
   };
 
   return (
@@ -175,40 +197,63 @@ export function UserNav() {
 
       <Drawer
         open={showNotificationSettings}
-        onOpenChange={setShowNotificationSettings}
+        onOpenChange={handleNotificationDrawerOpenChange}
       >
-        <DrawerContent className="max-h-[90vh]">
-          <DrawerHeader className="pt-9 text-center">
-            <DrawerTitle className="pb-6 text-center">Notificacoes</DrawerTitle>
-            <DrawerDescription className="text-left">
-              Configure o celular de fallback e a permissao de notificacoes no
-              WhatsApp
-            </DrawerDescription>
-          </DrawerHeader>
-          <div className="overflow-auto max-h-[calc(90vh-80px)]">
-            <WhatsAppNotificationSettings />
+        <DrawerContent
+          className="max-h-[90vh] px-0"
+          title="Notificacoes"
+          description="Configure o celular de fallback e a permissao de notificacoes no WhatsApp"
+          stickyFooter={
+            <Button
+              onClick={notificationSaveState.onSave}
+              disabled={notificationSaveState.disabled}
+              className="w-full"
+            >
+              {notificationSaveState.loading
+                ? "Salvando..."
+                : "Salvar configuracao"}
+            </Button>
+          }
+        >
+          <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
+            {showNotificationSettings ? (
+              <WhatsAppNotificationSettings
+                showSaveButton={false}
+                onSaveStateChange={setNotificationSaveState}
+              />
+            ) : null}
           </div>
         </DrawerContent>
       </Drawer>
 
       <Drawer
         open={showMonthStartSettings}
-        onOpenChange={setShowMonthStartSettings}
+        onOpenChange={handleMonthStartDrawerOpenChange}
       >
-        <DrawerContent className="max-h-[90vh]">
-          <DrawerHeader className="pt-9 text-center">
-            <DrawerTitle className="pb-6 text-center">
-              Início do mês
-            </DrawerTitle>
-            <DrawerDescription className="text-left">
-              Configure qual dia do mês será considerado como início para seus
-              relatórios financeiros
-            </DrawerDescription>
-          </DrawerHeader>
-          <div className="overflow-auto max-h-[calc(90vh-80px)]">
-            <MonthStartSettings
-              onClose={() => setShowMonthStartSettings(false)}
-            />
+        <DrawerContent
+          className="max-h-[90vh] px-0"
+          title="Início do mês"
+          description="Configure qual dia do mês será considerado como início para seus relatórios financeiros"
+          stickyFooter={
+            <Button
+              onClick={monthStartSaveState.onSave}
+              disabled={monthStartSaveState.disabled}
+              className="w-full"
+            >
+              {monthStartSaveState.loading
+                ? "Salvando..."
+                : "Salvar configuração"}
+            </Button>
+          }
+        >
+          <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
+            {showMonthStartSettings ? (
+              <MonthStartSettings
+                onClose={() => setShowMonthStartSettings(false)}
+                showSaveButton={false}
+                onSaveStateChange={setMonthStartSaveState}
+              />
+            ) : null}
           </div>
         </DrawerContent>
       </Drawer>

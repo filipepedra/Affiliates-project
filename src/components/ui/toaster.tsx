@@ -48,7 +48,7 @@ export function Toaster() {
               </span>
               <div className="min-w-0 flex-1">
                 {title && (
-                  <ToastTitle className="truncate text-base font-semibold leading-tight">
+                  <ToastTitle className="truncate text-base font-medium leading-tight">
                     {title}
                   </ToastTitle>
                 )}

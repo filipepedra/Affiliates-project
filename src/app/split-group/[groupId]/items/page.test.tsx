@@ -731,10 +731,11 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
     expect(screen.getByText("Defina como dividir")).toBeInTheDocument();
-    expect(screen.getByTestId("drawer-sticky-action")).toHaveTextContent(
-      "Confirmar"
-    );
-    fireEvent.click(screen.getByText("Confirmar"));
+    expect(
+      screen.getByRole("button", { name: "Confirmar" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Voltar" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
 
     await waitFor(() => expect(createSplitMock).toHaveBeenCalled());
     const firstCall = createSplitMock.mock.calls[0]?.[0];
@@ -780,7 +781,9 @@ describe("GroupExpensesPage drawer flow", () => {
   async function proceedManualToSplitDefinition() {
     fireEvent.click(screen.getByText("Continuar"));
 
-    if (await screen.findByText(/Defina como dividir|Desfazer acerto de contas/)) {
+    if (
+      await screen.findByText(/Defina como dividir|Desfazer acerto de contas/)
+    ) {
       if (screen.queryByText("Desfazer acerto de contas")) {
         fireEvent.click(screen.getByText("Continuar"));
       }
@@ -2476,6 +2479,7 @@ describe("GroupExpensesPage drawer flow", () => {
     await waitFor(() =>
       expect(screen.getByText("Pagamento não encontrado")).toBeInTheDocument()
     );
+    expect(screen.queryByText("Registrar pagamento")).not.toBeInTheDocument();
     expect(screen.queryByText("Tentar novamente")).not.toBeInTheDocument();
     expect(screen.queryByText("Confirmar")).not.toBeInTheDocument();
     expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
@@ -2523,8 +2527,9 @@ describe("GroupExpensesPage drawer flow", () => {
     );
     expect(refetchEligibleSettlementPixMock).toHaveBeenCalled();
     await waitFor(() =>
-      expect(screen.getByText("Registrar pagamento")).toBeInTheDocument()
+      expect(screen.getByText("Pagamento não encontrado")).toBeInTheDocument()
     );
+    expect(screen.queryByText("Registrar pagamento")).not.toBeInTheDocument();
   });
 
   it("hides Voltar during register.syncing", () => {

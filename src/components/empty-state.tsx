@@ -28,7 +28,7 @@ export function EmptyState({
       <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <span className="text-2xl">{icon}</span>
       </div>
-      <h2 className="text-lg font-semibold">{titleText}</h2>
+      <h2 className="text-lg font-medium">{titleText}</h2>
       <p className="mt-2 max-w-sm text-sm text-muted-foreground">{bodyText}</p>
       {showCta && (
         <div className="mt-4 flex justify-center">

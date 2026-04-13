@@ -403,6 +403,7 @@ export function SettleDrawer({
     <Drawer open={open} onOpenChange={onOpenChange} repositionInputs={false}>
       <DrawerContent
         className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
+        contentAnimationKey={settleStep}
         stickyFooter={stickyFooter}
       >
         <div className="flex max-h-[90vh] min-h-0 flex-col">
@@ -523,9 +524,11 @@ export function SettleDrawer({
 
             {settleStep === "register.list" ? (
               <>
-                <DrawerHeader className="px-0 pb-6 pt-10 text-center">
-                  <DrawerTitle>Registrar pagamento</DrawerTitle>
-                </DrawerHeader>
+                {!isRegisterListEmptyState ? (
+                  <DrawerHeader className="px-0 pb-6 pt-10 text-center">
+                    <DrawerTitle>Registrar pagamento</DrawerTitle>
+                  </DrawerHeader>
+                ) : null}
                 <div className="space-y-3 pb-6">
                   {eligibleSettlementLoading && (
                     <div className="space-y-3">
@@ -544,18 +547,17 @@ export function SettleDrawer({
                       ))}
                     </div>
                   )}
-                  {!eligibleSettlementLoading &&
-                    eligibleSettlementTransactions.length === 0 && (
-                      <div>
-                        <EmptyState
-                          icon={
-                            <Receipt className="h-6 w-6 text-muted-foreground" />
-                          }
-                          titleText="Pagamento não encontrado"
-                          bodyText="Seu banco pode levar alguns minutos para disponibilizar a transação. Tente novamente em instantes."
-                        />
-                      </div>
-                    )}
+                  {isRegisterListEmptyState && (
+                    <div>
+                      <EmptyState
+                        icon={
+                          <Receipt className="h-6 w-6 text-muted-foreground" />
+                        }
+                        titleText="Pagamento não encontrado"
+                        bodyText="Seu banco pode levar alguns minutos para disponibilizar a transação. Tente novamente em instantes."
+                      />
+                    </div>
+                  )}
                   {!eligibleSettlementLoading &&
                     currentWindowTransactions.map(transaction => (
                       <SelectableTransactionRowComponent
