@@ -10,6 +10,8 @@ export function ClerkBoundApp() {
     hasNativeSession: nativeAuthClient.hasNativeSession,
     requestBridgeToken: nativeAuthClient.requestBridgeToken,
     signOutNative: nativeAuthClient.signOutNative,
+    getLastNativeSignInDiagnostic:
+      nativeAuthClient.getLastNativeSignInDiagnostic,
     signInWithProvider: nativeAuthClient.signInWithProvider,
   };
 

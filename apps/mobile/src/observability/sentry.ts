@@ -18,6 +18,25 @@ type AuthBridgeSentryContext = {
   provider?: "google" | "apple";
 };
 
+type NativeLoginBreadcrumbContext = {
+  provider: "google" | "apple";
+  profile: string;
+  redirectCandidateIndex: number;
+  authSessionType?: string | null;
+  hasCreatedSessionId: boolean;
+  hasSetActive: boolean;
+  errorClass?: string;
+};
+
+type NativeLoginErrorContext = NativeLoginBreadcrumbContext & {
+  errorClass:
+    | "redirect_configuration"
+    | "provider_configuration"
+    | "flow_cancelled"
+    | "incomplete_result"
+    | "unexpected_error";
+};
+
 export function captureWrapperError(
   error: unknown,
   context: SentryContext
@@ -72,5 +91,62 @@ export function captureAuthBridgeError(
     failureKind: context.failureKind,
     handshakeId: context.handshakeId ?? "none",
     provider: context.provider ?? "none",
+  });
+}
+
+export function addNativeLoginBreadcrumb(
+  context: NativeLoginBreadcrumbContext
+): void {
+  Sentry.addBreadcrumb({
+    category: "mobile.auth.native_login",
+    level: "info",
+    type: "navigation",
+    message: "native_login_attempt",
+    data: {
+      provider: context.provider,
+      profile: context.profile,
+      redirectCandidateIndex: context.redirectCandidateIndex,
+      authSessionType: context.authSessionType ?? "none",
+      hasCreatedSessionId: context.hasCreatedSessionId,
+      hasSetActive: context.hasSetActive,
+      errorClass: context.errorClass ?? "none",
+    },
+  });
+}
+
+export function captureNativeLoginError(
+  error: unknown,
+  context: NativeLoginErrorContext
+): void {
+  Sentry.withScope(scope => {
+    scope.setTag("mobile.auth.native.provider", context.provider);
+    scope.setTag("mobile.auth.native.profile", context.profile);
+    scope.setTag(
+      "mobile.auth.native.redirect_candidate_index",
+      String(context.redirectCandidateIndex)
+    );
+    scope.setTag("mobile.auth.native.error_class", context.errorClass);
+    scope.setTag(
+      "mobile.auth.native.auth_session_type",
+      context.authSessionType ?? "none"
+    );
+    scope.setExtra(
+      "mobile.auth.native.has_created_session_id",
+      context.hasCreatedSessionId
+    );
+    scope.setExtra("mobile.auth.native.has_set_active", context.hasSetActive);
+
+    addNativeLoginBreadcrumb(context);
+    Sentry.captureException(error);
+  });
+
+  logInternalError("sentry.capture_native_login_error", {
+    provider: context.provider,
+    profile: context.profile,
+    redirectCandidateIndex: context.redirectCandidateIndex,
+    authSessionType: context.authSessionType ?? "none",
+    hasCreatedSessionId: context.hasCreatedSessionId,
+    hasSetActive: context.hasSetActive,
+    errorClass: context.errorClass,
   });
 }
