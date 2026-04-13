@@ -1,0 +1,241 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import CallbackPage from "./page";
+import {
+  attemptMobileDeepLink,
+  checkAndMarkWebCallbackProcessed,
+  shouldAttemptMobileDeepLink,
+} from "@/lib/open-finance/mobile-consent-callback";
+
+const mockPush = jest.fn();
+const mockSyncConsentsAsync = jest.fn();
+
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: mockPush,
+  }),
+}));
+
+jest.mock("@sentry/nextjs", () => ({
+  captureException: jest.fn(),
+}));
+
+jest.mock("@/components/layout", () => ({
+  Layout: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+jest.mock("@/components/ui/card", () => ({
+  Card: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  CardContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  CardHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  CardTitle: ({ children }: { children: ReactNode }) => <h1>{children}</h1>,
+}));
+
+jest.mock("@/components/ui/button", () => ({
+  Button: ({
+    children,
+    onClick,
+  }: {
+    children: ReactNode;
+    onClick?: () => void;
+  }) => <button onClick={onClick}>{children}</button>,
+}));
+
+jest.mock("lucide-react", () => ({
+  Loader2: () => <span>loader</span>,
+  CheckCircle: () => <span>check</span>,
+  AlertCircle: () => <span>alert</span>,
+}));
+
+jest.mock("@/hooks/use-consents", () => ({
+  useConsents: () => ({
+    syncConsentsAsync: mockSyncConsentsAsync,
+  }),
+}));
+
+jest.mock("@/lib/open-finance/mobile-consent-callback", () => ({
+  normalizeConsentCallback: jest.requireActual(
+    "@/lib/open-finance/mobile-consent-callback"
+  ).normalizeConsentCallback,
+  buildMobileResumeUrl: jest.requireActual(
+    "@/lib/open-finance/mobile-consent-callback"
+  ).buildMobileResumeUrl,
+  buildMobileConsentDeepLink: jest.requireActual(
+    "@/lib/open-finance/mobile-consent-callback"
+  ).buildMobileConsentDeepLink,
+  shouldAttemptMobileDeepLink: jest.fn(),
+  checkAndMarkWebCallbackProcessed: jest.fn(),
+  attemptMobileDeepLink: jest.fn(),
+}));
+
+const mockedShouldAttemptMobileDeepLink =
+  shouldAttemptMobileDeepLink as jest.MockedFunction<
+    typeof shouldAttemptMobileDeepLink
+  >;
+const mockedCheckAndMarkWebCallbackProcessed =
+  checkAndMarkWebCallbackProcessed as jest.MockedFunction<
+    typeof checkAndMarkWebCallbackProcessed
+  >;
+const mockedAttemptMobileDeepLink =
+  attemptMobileDeepLink as jest.MockedFunction<typeof attemptMobileDeepLink>;
+
+function setWindowSearch(search: string) {
+  window.history.pushState({}, "", `/nova-conexao/callback${search}`);
+}
+
+describe("nova-conexao/callback page", () => {
+  let consoleInfoSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    consoleInfoSpy = jest.spyOn(console, "info").mockImplementation(() => {});
+    mockedShouldAttemptMobileDeepLink.mockReturnValue(false);
+    mockedCheckAndMarkWebCallbackProcessed.mockReturnValue({
+      isDuplicate: false,
+      size: 0,
+    });
+    mockedAttemptMobileDeepLink.mockResolvedValue(false);
+    mockSyncConsentsAsync.mockResolvedValue({ consents: [] });
+  });
+
+  afterEach(() => {
+    jest.runOnlyPendingTimers();
+    jest.useRealTimers();
+    consoleInfoSpy.mockRestore();
+  });
+
+  it("success resume syncs consents and redirects to /conexoes-bancos", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=success"
+    );
+
+    render(<CallbackPage />);
+
+    await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      jest.advanceTimersByTime(1200);
+    });
+
+    expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
+  });
+
+  it("shows cancelled state without triggering sync", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=cancelled"
+    );
+
+    render(<CallbackPage />);
+
+    expect(
+      await screen.findByText("Autorização cancelada")
+    ).toBeInTheDocument();
+    expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("shows invalid/expired state fallback with retry guidance", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=invalid_state"
+    );
+
+    render(<CallbackPage />);
+
+    expect(
+      await screen.findByText("Sessão de autorização inválida")
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Tentar novamente")).toBeInTheDocument();
+    expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
+  });
+
+  it("shows expired-state fallback with retry guidance", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=expired_state"
+    );
+
+    render(<CallbackPage />);
+
+    expect(
+      await screen.findByText("Sessão de autorização inválida")
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Tentar novamente")).toBeInTheDocument();
+    expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
+  });
+
+  it("shows timeout fallback with retry guidance", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=timeout"
+    );
+
+    render(<CallbackPage />);
+
+    expect(
+      await screen.findByText("Tempo de autorização esgotado")
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Tentar novamente")).toBeInTheDocument();
+    expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
+  });
+
+  it("shows provider-error fallback with retry guidance", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=provider_error"
+    );
+
+    render(<CallbackPage />);
+
+    expect(
+      await screen.findByText("Falha ao concluir autorização")
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Tentar novamente")).toBeInTheDocument();
+    expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
+  });
+
+  it("dedupes reopened callback key without repeating sync transitions", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=success"
+    );
+    mockedCheckAndMarkWebCallbackProcessed.mockReturnValue({
+      isDuplicate: true,
+      size: 1,
+    });
+
+    render(<CallbackPage />);
+
+    expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
+    await screen.findByText("Autorização concluída!");
+
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos")
+    );
+  });
+
+  it("falls back to web completion when deep-link is unavailable", async () => {
+    setWindowSearch("?consentId=consent-1&state=state-1&outcome=success");
+    mockedShouldAttemptMobileDeepLink.mockReturnValue(true);
+    mockedAttemptMobileDeepLink.mockResolvedValue(false);
+
+    render(<CallbackPage />);
+
+    await waitFor(() =>
+      expect(mockedAttemptMobileDeepLink).toHaveBeenCalledTimes(1)
+    );
+    await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
+  });
+
+  it("stays in deep-link handoff state when app opens successfully", async () => {
+    setWindowSearch("?consentId=consent-1&state=state-1&outcome=success");
+    mockedShouldAttemptMobileDeepLink.mockReturnValue(true);
+    mockedAttemptMobileDeepLink.mockResolvedValue(true);
+
+    render(<CallbackPage />);
+
+    expect(await screen.findByText("Retornando ao app...")).toBeInTheDocument();
+    expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+});

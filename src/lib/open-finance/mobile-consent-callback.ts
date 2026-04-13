@@ -1,0 +1,315 @@
+export type OpenFinanceConsentOutcome =
+  | "success"
+  | "cancelled"
+  | "invalid_state"
+  | "expired_state"
+  | "timeout"
+  | "provider_error";
+
+export type NormalizedConsentCallback = {
+  outcome: OpenFinanceConsentOutcome;
+  consentId?: string;
+  state?: string;
+  callbackKey?: string;
+  callbackKeyHash?: string;
+};
+
+const CALLBACK_DEDUPE_STORAGE_KEY = "open_finance_callback_processed_keys_v1";
+const CALLBACK_DEDUPE_TTL_MS = 1000 * 60 * 60 * 24;
+
+function toAsciiLower(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+export function hashCallbackKey(key: string): string {
+  let hash = 2166136261;
+
+  for (let index = 0; index < key.length; index += 1) {
+    hash ^= key.charCodeAt(index);
+    hash +=
+      (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
+  }
+
+  return `cf_${(hash >>> 0).toString(16)}`;
+}
+
+export function buildCallbackKey(
+  consentId?: string,
+  state?: string
+): string | undefined {
+  const normalizedConsentId = consentId?.trim();
+  const normalizedState = state?.trim();
+
+  if (!normalizedConsentId || !normalizedState) {
+    return undefined;
+  }
+
+  return `${normalizedConsentId}:${normalizedState}`;
+}
+
+export function normalizeConsentOutcome(
+  rawOutcome?: string
+): OpenFinanceConsentOutcome {
+  const normalized = toAsciiLower(rawOutcome ?? "");
+
+  if (
+    normalized === "success" ||
+    normalized === "authorized" ||
+    normalized === "authorised" ||
+    normalized === "ok"
+  ) {
+    return "success";
+  }
+
+  if (
+    normalized === "cancelled" ||
+    normalized === "canceled" ||
+    normalized === "cancel" ||
+    normalized === "user_cancelled" ||
+    normalized === "denied"
+  ) {
+    return "cancelled";
+  }
+
+  if (
+    normalized === "invalid_state" ||
+    normalized === "state_invalid" ||
+    normalized === "invalidstate"
+  ) {
+    return "invalid_state";
+  }
+
+  if (
+    normalized === "expired_state" ||
+    normalized === "state_expired" ||
+    normalized === "expiredstate"
+  ) {
+    return "expired_state";
+  }
+
+  if (
+    normalized === "timeout" ||
+    normalized === "timed_out" ||
+    normalized === "request_timeout"
+  ) {
+    return "timeout";
+  }
+
+  return "provider_error";
+}
+
+function resolveOutcomeFromParams(
+  searchParams: URLSearchParams
+): OpenFinanceConsentOutcome {
+  const explicitValue =
+    searchParams.get("outcome") ??
+    searchParams.get("status") ??
+    searchParams.get("result") ??
+    searchParams.get("error") ??
+    searchParams.get("error_code") ??
+    searchParams.get("errorCode") ??
+    undefined;
+
+  if (explicitValue) {
+    return normalizeConsentOutcome(explicitValue);
+  }
+
+  if (searchParams.get("code")) {
+    return "success";
+  }
+
+  return "provider_error";
+}
+
+export function normalizeConsentCallback(
+  searchParams: URLSearchParams
+): NormalizedConsentCallback {
+  const consentId =
+    searchParams.get("consentId") ??
+    searchParams.get("consent_id") ??
+    undefined;
+  const state = searchParams.get("state") ?? undefined;
+  const callbackKey = buildCallbackKey(consentId, state);
+
+  return {
+    outcome: resolveOutcomeFromParams(searchParams),
+    consentId: consentId?.trim() || undefined,
+    state: state?.trim() || undefined,
+    callbackKey,
+    callbackKeyHash: callbackKey ? hashCallbackKey(callbackKey) : undefined,
+  };
+}
+
+export function shouldAttemptMobileDeepLink(params: {
+  isResumeFlow: boolean;
+  userAgent: string;
+}): boolean {
+  if (params.isResumeFlow) {
+    return false;
+  }
+
+  return /(iphone|ipad|ipod|android)/i.test(params.userAgent);
+}
+
+export function buildMobileResumeUrl(params: {
+  currentCallbackUrl: string;
+  outcome: OpenFinanceConsentOutcome;
+}): string {
+  const parsed = new URL(params.currentCallbackUrl);
+  parsed.searchParams.set("mobile_callback_resume", "1");
+  parsed.searchParams.set("outcome", params.outcome);
+  return parsed.toString();
+}
+
+export function buildMobileConsentDeepLink(params: {
+  callback: NormalizedConsentCallback;
+  resumeUrl: string;
+}): string {
+  const query = new URLSearchParams();
+  query.set("outcome", params.callback.outcome);
+  query.set("resumeUrl", params.resumeUrl);
+  if (params.callback.consentId) {
+    query.set("consentId", params.callback.consentId);
+  }
+  if (params.callback.state) {
+    query.set("state", params.callback.state);
+  }
+  return `teller://open-finance-callback?${query.toString()}`;
+}
+
+type DedupeMap = Record<string, number>;
+
+function readStoredMap(): DedupeMap {
+  if (typeof window === "undefined") {
+    return {};
+  }
+
+  try {
+    const raw = window.localStorage.getItem(CALLBACK_DEDUPE_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") {
+      return {};
+    }
+    const output: DedupeMap = {};
+    for (const [key, value] of Object.entries(
+      parsed as Record<string, unknown>
+    )) {
+      if (typeof value === "number" && Number.isFinite(value)) {
+        output[key] = value;
+      }
+    }
+    return output;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredMap(value: DedupeMap): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.localStorage.setItem(
+    CALLBACK_DEDUPE_STORAGE_KEY,
+    JSON.stringify(value)
+  );
+}
+
+function pruneExpiredEntries(
+  current: DedupeMap,
+  nowMs: number,
+  ttlMs: number
+): DedupeMap {
+  const output: DedupeMap = {};
+  for (const [key, createdAt] of Object.entries(current)) {
+    if (nowMs - createdAt <= ttlMs) {
+      output[key] = createdAt;
+    }
+  }
+  return output;
+}
+
+export function checkAndMarkWebCallbackProcessed(params: {
+  callbackKeyHash?: string;
+  nowMs?: number;
+  ttlMs?: number;
+}): { isDuplicate: boolean; size: number } {
+  if (!params.callbackKeyHash) {
+    return {
+      isDuplicate: false,
+      size: 0,
+    };
+  }
+
+  const nowMs = params.nowMs ?? Date.now();
+  const ttlMs = params.ttlMs ?? CALLBACK_DEDUPE_TTL_MS;
+  const current = readStoredMap();
+  const pruned = pruneExpiredEntries(current, nowMs, ttlMs);
+
+  if (typeof pruned[params.callbackKeyHash] === "number") {
+    writeStoredMap(pruned);
+    return {
+      isDuplicate: true,
+      size: Object.keys(pruned).length,
+    };
+  }
+
+  const next = {
+    ...pruned,
+    [params.callbackKeyHash]: nowMs,
+  };
+  writeStoredMap(next);
+  return {
+    isDuplicate: false,
+    size: Object.keys(next).length,
+  };
+}
+
+export async function attemptMobileDeepLink(params: {
+  deepLinkUrl: string;
+  fallbackTimeoutMs?: number;
+}): Promise<boolean> {
+  const fallbackTimeoutMs = params.fallbackTimeoutMs ?? 1200;
+
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return false;
+  }
+
+  return await new Promise(resolve => {
+    let settled = false;
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+
+    const settle = (value: boolean) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timeoutHandle) {
+        clearTimeout(timeoutHandle);
+      }
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      resolve(value);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        settle(true);
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    try {
+      window.location.assign(params.deepLinkUrl);
+    } catch {
+      settle(false);
+      return;
+    }
+
+    timeoutHandle = setTimeout(() => {
+      settle(document.visibilityState === "hidden");
+    }, fallbackTimeoutMs);
+  });
+}

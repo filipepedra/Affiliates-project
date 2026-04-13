@@ -42,6 +42,18 @@ export type BridgeEventFromWeb =
       payload: {
         reason?: string;
       };
+    }
+  | {
+      version: BridgeProtocolVersion;
+      type: "web.open_finance_consent_start";
+      payload: {
+        authorizationUrl: string;
+        correlation?: {
+          consentId?: string;
+          state?: string;
+          callbackPath?: string;
+        };
+      };
     };
 
 export type BridgeEventFromNative =

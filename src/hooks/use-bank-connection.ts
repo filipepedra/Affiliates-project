@@ -50,9 +50,12 @@ export function useBankConnection() {
         params.permissions,
         params.expirationDateTime
       ),
-    onSuccess: (data: { authorizationUrl: string }) => {
+    onSuccess: (data: { authorizationUrl: string; id: string }) => {
       if (data.authorizationUrl) {
-        redirectToOpenFinance(data.authorizationUrl);
+        redirectToOpenFinance({
+          authorizationUrl: data.authorizationUrl,
+          consentId: data.id,
+        });
       }
     },
     onError: () => {

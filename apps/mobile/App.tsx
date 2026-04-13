@@ -11,6 +11,7 @@ import {
   AppState,
   type AppStateStatus,
   Image,
+  Linking,
   Platform,
   Pressable,
   SafeAreaView,
@@ -20,6 +21,7 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as Application from "expo-application";
+import * as WebBrowser from "expo-web-browser";
 
 import {
   createRuntimeConfig,
@@ -57,12 +59,20 @@ import {
 } from "./src/webview/web-app-container";
 import {
   captureAuthBridgeError,
+  captureOpenFinanceConsentError,
   captureWrapperError,
 } from "./src/observability/sentry";
 import { logInternal } from "./src/observability/internal-logger";
 import { colors, spacing, typography } from "./src/theme";
 import GOOGLE_AUTH_ICON from "./assets/auth/google.png";
 import APPLE_AUTH_ICON from "./assets/auth/apple.png";
+import {
+  buildCallbackKey,
+  checkAndMarkProcessedCallbackKey,
+  hashCallbackKey,
+  parseConsentCallbackDeepLink,
+  type OpenFinanceConsentOutcome,
+} from "./src/open-finance/consent-callback";
 
 const HANDSHAKE_STEP_TIMEOUT_MS = 15000;
 // Give the web bridge enough time to complete the post-OAuth redirect and
@@ -73,6 +83,46 @@ const AUTH_BRIDGE_FAILURE_KINDS = {
   refreshRebridgeFailed: "refresh_rebridge_failed",
   refreshRebridgeExhausted: "refresh_rebridge_exhausted",
 } as const;
+const OPEN_FINANCE_CALLBACK_PATH = "/nova-conexao/callback";
+
+function buildCallbackResumeUrl(params: {
+  runtimeWebAppUrl: string;
+  outcome: OpenFinanceConsentOutcome;
+  deduped?: boolean;
+}): string {
+  const parsedRuntimeUrl = new URL(params.runtimeWebAppUrl);
+  parsedRuntimeUrl.pathname = OPEN_FINANCE_CALLBACK_PATH;
+  parsedRuntimeUrl.searchParams.set("mobile_callback_resume", "1");
+  parsedRuntimeUrl.searchParams.set("outcome", params.outcome);
+  if (params.deduped) {
+    parsedRuntimeUrl.searchParams.set("deduped", "1");
+  }
+  return parsedRuntimeUrl.toString();
+}
+
+function buildConsentDestinationUrl(params: {
+  runtimeWebAppUrl: string;
+  outcome: OpenFinanceConsentOutcome;
+  resumeUrl?: string;
+  deduped?: boolean;
+}): string {
+  if (params.outcome === "success" && params.resumeUrl) {
+    return params.resumeUrl;
+  }
+
+  if (params.outcome === "success" && params.deduped) {
+    const parsedRuntimeUrl = new URL(params.runtimeWebAppUrl);
+    parsedRuntimeUrl.pathname = "/conexoes-bancos";
+    parsedRuntimeUrl.search = "";
+    return parsedRuntimeUrl.toString();
+  }
+
+  return buildCallbackResumeUrl({
+    runtimeWebAppUrl: params.runtimeWebAppUrl,
+    outcome: params.outcome,
+    deduped: params.deduped,
+  });
+}
 
 function createHandshakeId(trigger: AuthSyncTrigger): string {
   return `${trigger}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -283,14 +333,16 @@ function NativeSignInScreen({
                     <Text style={styles.signInDiagnosticText}>
                       {`message: ${diagnostic.message}`}
                     </Text>
-                    {diagnostic.redirectUrlCandidates.map((candidate, index) => (
-                      <Text
-                        key={`candidate-${index + 1}-${candidate}`}
-                        style={styles.signInDiagnosticText}
-                      >
-                        {`candidate[${index + 1}]: ${candidate}`}
-                      </Text>
-                    ))}
+                    {diagnostic.redirectUrlCandidates.map(
+                      (candidate, index) => (
+                        <Text
+                          key={`candidate-${index + 1}-${candidate}`}
+                          style={styles.signInDiagnosticText}
+                        >
+                          {`candidate[${index + 1}]: ${candidate}`}
+                        </Text>
+                      )
+                    )}
                   </>
                 ) : (
                   <Text style={styles.signInDiagnosticText}>
@@ -430,7 +482,9 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     [bootstrapAttempt]
   );
   const runtimeBundleId =
-    Application.applicationId ?? process.env.EXPO_PUBLIC_BUNDLE_IDENTIFIER ?? "unknown";
+    Application.applicationId ??
+    process.env.EXPO_PUBLIC_BUNDLE_IDENTIFIER ??
+    "unknown";
   const runtimeScheme = process.env.EXPO_PUBLIC_APP_SCHEME ?? "teller";
   const runtimePublishableKey =
     process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
@@ -438,7 +492,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     ? runtimePublishableKey.split("_").slice(0, 2).join("_")
     : "missing";
   const runtimeClerkInstanceHost = runtimePublishableKey.includes(".")
-    ? runtimePublishableKey.split("_")[2] ?? "unknown"
+    ? (runtimePublishableKey.split("_")[2] ?? "unknown")
     : "unknown";
   const runtimeSelectedRedirectUrl =
     process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE === "variants"
@@ -452,6 +506,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       : "variants";
   const webAppRef = useRef<WebAppContainerHandle | null>(null);
   const bridgeInFlightRef = useRef(false);
+  const consentResumeInFlightRef = useRef(false);
   const recoveryRetryAttemptRef = useRef(0);
   const recoveryRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -551,7 +606,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       hasNativeSession: nativeAuth.hasNativeSession,
     });
 
-      if (!nativeAuth.hasNativeSession) {
+    if (!nativeAuth.hasNativeSession) {
       initialHandshakeRequestedRef.current = false;
       recoveryRetryAttemptRef.current = 0;
       clearRecoveryRetryTimer();
@@ -561,10 +616,10 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         isAuthenticated: null,
         at: null,
       };
-      } else {
-        setNativeSignInError(null);
-        setNativeSignInDiagnostic(null);
-      }
+    } else {
+      setNativeSignInError(null);
+      setNativeSignInDiagnostic(null);
+    }
   }, [
     clearBridgeWebEventTimer,
     clearRecoveryRetryTimer,
@@ -1162,6 +1217,181 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     };
   }, [runtimeConfig, sendNativeEvent]);
 
+  const handleConsentCallbackDeepLink = useCallback(
+    async (incomingUrl: string, origin: "initial_url" | "runtime_url") => {
+      if (!runtimeConfig.ok) {
+        return;
+      }
+
+      const parsedCallback = parseConsentCallbackDeepLink(
+        incomingUrl,
+        runtimeConfig.webAppUrl
+      );
+
+      if (!parsedCallback.isConsentCallback) {
+        return;
+      }
+
+      logInternal("deep_link_opened", {
+        origin,
+        route: parsedCallback.route,
+        outcome: parsedCallback.outcome,
+        callbackKeyHash: parsedCallback.callbackKeyHash ?? "none",
+      });
+      logInternal("callback_received", {
+        route: parsedCallback.route,
+        outcome: parsedCallback.outcome,
+        callbackKeyHash: parsedCallback.callbackKeyHash ?? "none",
+      });
+
+      if (!parsedCallback.callbackKey || !parsedCallback.callbackKeyHash) {
+        captureOpenFinanceConsentError(
+          new Error("invalid_callback_key_for_resume"),
+          {
+            stage: "callback_received",
+            outcome: "provider_error",
+            route: parsedCallback.route,
+            reason: "missing_consent_id_or_state",
+          }
+        );
+        logInternal("resume_failed", {
+          route: parsedCallback.route,
+          outcome: "provider_error",
+          callbackKeyHash: "none",
+          reason: "missing_consent_id_or_state",
+        });
+        setWebAppUrl(
+          buildConsentDestinationUrl({
+            runtimeWebAppUrl: runtimeConfig.webAppUrl,
+            outcome: "provider_error",
+          })
+        );
+        return;
+      }
+
+      if (consentResumeInFlightRef.current) {
+        logInternal("resume_deduped", {
+          route: parsedCallback.route,
+          outcome: parsedCallback.outcome,
+          callbackKeyHash: parsedCallback.callbackKeyHash,
+          reason: "resume_in_flight",
+        });
+        return;
+      }
+
+      consentResumeInFlightRef.current = true;
+      logInternal("resume_started", {
+        route: parsedCallback.route,
+        outcome: parsedCallback.outcome,
+        callbackKeyHash: parsedCallback.callbackKeyHash,
+      });
+
+      try {
+        if (parsedCallback.outcome === "success" && !parsedCallback.resumeUrl) {
+          captureOpenFinanceConsentError(
+            new Error("unexpected_provider_callback_shape"),
+            {
+              stage: "resume_started",
+              outcome: "provider_error",
+              callbackKeyHash: parsedCallback.callbackKeyHash,
+              route: parsedCallback.route,
+              reason: "missing_resume_url",
+            }
+          );
+        }
+
+        const dedupeResult = await checkAndMarkProcessedCallbackKey({
+          callbackKeyHash: parsedCallback.callbackKeyHash,
+        });
+
+        if (dedupeResult.isDuplicate) {
+          logInternal("resume_deduped", {
+            route: parsedCallback.route,
+            outcome: parsedCallback.outcome,
+            callbackKeyHash: parsedCallback.callbackKeyHash,
+            dedupeEntries: dedupeResult.entryCount,
+          });
+          setWebAppUrl(
+            buildConsentDestinationUrl({
+              runtimeWebAppUrl: runtimeConfig.webAppUrl,
+              outcome: parsedCallback.outcome,
+              resumeUrl: parsedCallback.resumeUrl,
+              deduped: true,
+            })
+          );
+          return;
+        }
+
+        const destinationUrl = buildConsentDestinationUrl({
+          runtimeWebAppUrl: runtimeConfig.webAppUrl,
+          outcome: parsedCallback.outcome,
+          resumeUrl: parsedCallback.resumeUrl,
+        });
+        setWebAppUrl(destinationUrl);
+        logInternal("resume_completed", {
+          route: parsedCallback.route,
+          outcome: parsedCallback.outcome,
+          callbackKeyHash: parsedCallback.callbackKeyHash,
+        });
+      } catch (error) {
+        captureOpenFinanceConsentError(error, {
+          stage: "resume_failed",
+          outcome: parsedCallback.outcome,
+          callbackKeyHash: parsedCallback.callbackKeyHash,
+          route: parsedCallback.route,
+          reason: "resume_or_dedupe_failure",
+        });
+        logInternal("resume_failed", {
+          route: parsedCallback.route,
+          outcome: parsedCallback.outcome,
+          callbackKeyHash: parsedCallback.callbackKeyHash,
+          reason: "resume_or_dedupe_failure",
+        });
+        setWebAppUrl(
+          buildConsentDestinationUrl({
+            runtimeWebAppUrl: runtimeConfig.webAppUrl,
+            outcome: "provider_error",
+          })
+        );
+      } finally {
+        consentResumeInFlightRef.current = false;
+      }
+    },
+    [runtimeConfig]
+  );
+
+  useEffect(() => {
+    if (!runtimeConfig.ok) {
+      return;
+    }
+
+    const processInitialUrl = async () => {
+      try {
+        const initialUrl = await Linking.getInitialURL();
+        if (!initialUrl) {
+          return;
+        }
+        await handleConsentCallbackDeepLink(initialUrl, "initial_url");
+      } catch (error) {
+        captureOpenFinanceConsentError(error, {
+          stage: "callback_received",
+          outcome: "unknown",
+          reason: "initial_url_processing_failed",
+        });
+      }
+    };
+
+    void processInitialUrl();
+
+    const subscription = Linking.addEventListener("url", event => {
+      void handleConsentCallbackDeepLink(event.url, "runtime_url");
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [handleConsentCallbackDeepLink, runtimeConfig]);
+
   const handleWebEvent = useCallback(
     async (event: BridgeEventFromWeb) => {
       logInternal("bridge.web_event_received", {
@@ -1214,6 +1444,42 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
 
           await runBridgeHandshake("web_ready");
           break;
+        case "web.open_finance_consent_start": {
+          const callbackKey = buildCallbackKey(
+            event.payload.correlation?.consentId,
+            event.payload.correlation?.state
+          );
+          const callbackKeyHash = callbackKey
+            ? hashCallbackKey(callbackKey)
+            : undefined;
+          const route =
+            event.payload.correlation?.callbackPath ??
+            OPEN_FINANCE_CALLBACK_PATH;
+
+          logInternal("consent_start", {
+            route,
+            callbackKeyHash: callbackKeyHash ?? "none",
+          });
+
+          try {
+            await WebBrowser.openBrowserAsync(event.payload.authorizationUrl);
+          } catch (error) {
+            captureOpenFinanceConsentError(error, {
+              stage: "consent_start",
+              outcome: "provider_error",
+              callbackKeyHash,
+              route,
+              reason: "system_browser_open_failed",
+            });
+            logInternal("resume_failed", {
+              route,
+              outcome: "provider_error",
+              callbackKeyHash: callbackKeyHash ?? "none",
+              reason: "system_browser_open_failed",
+            });
+          }
+          break;
+        }
         case "web.bridge_result":
           logInternal("bridge.web_bridge_result", {
             status: event.payload.status,
@@ -1358,8 +1624,8 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             if (isRecoveryTrigger(bridgeState.lastTrigger ?? "initial")) {
               logInternal("recovery_success", {
                 trigger: bridgeState.lastTrigger ?? "initial",
-      });
-    }
+              });
+            }
             break;
           }
 
@@ -1471,9 +1737,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   const shouldShowNativeSignInLoading =
     nativeAuthEnabled && !nativeAuth.isLoaded;
   const shouldShowNativeSignIn =
-    nativeAuthEnabled &&
-    nativeAuth.isLoaded &&
-    !nativeAuth.hasNativeSession;
+    nativeAuthEnabled && nativeAuth.isLoaded && !nativeAuth.hasNativeSession;
   const shouldShowBridgeSyncLoading =
     nativeAuthEnabled &&
     nativeAuth.isLoaded &&
@@ -1500,17 +1764,17 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           isSubmitting={isNativeSignInSubmitting}
           submittingProvider={submittingSignInProvider}
           errorMessage={nativeSignInError}
-        diagnostic={nativeSignInDiagnostic}
-        runtimeProfile={runtimeConfig.profile}
-        runtimeWebAppHost={runtimeConfig.sanitizedHost}
-        runtimeBundleId={runtimeBundleId}
-        runtimeScheme={runtimeScheme}
-        runtimeClerkInstanceHost={runtimeClerkInstanceHost}
-        runtimeSelectedRedirectUrl={runtimeSelectedRedirectUrl}
-        runtimePublishableKeyPrefix={runtimePublishableKeyPrefix}
-        runtimeNativeRedirectMode={runtimeNativeRedirectMode}
-        onSignIn={handleNativeSignIn}
-      />
+          diagnostic={nativeSignInDiagnostic}
+          runtimeProfile={runtimeConfig.profile}
+          runtimeWebAppHost={runtimeConfig.sanitizedHost}
+          runtimeBundleId={runtimeBundleId}
+          runtimeScheme={runtimeScheme}
+          runtimeClerkInstanceHost={runtimeClerkInstanceHost}
+          runtimeSelectedRedirectUrl={runtimeSelectedRedirectUrl}
+          runtimePublishableKeyPrefix={runtimePublishableKeyPrefix}
+          runtimeNativeRedirectMode={runtimeNativeRedirectMode}
+          onSignIn={handleNativeSignIn}
+        />
       </>
     );
   }

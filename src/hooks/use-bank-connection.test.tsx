@@ -64,9 +64,10 @@ describe("useBankConnection", () => {
       brandId: "bank-123",
       permissions: ["ACCOUNTS_READ", "TRANSACTIONS_READ"],
     });
-    expect(redirectToOpenFinance).toHaveBeenCalledWith(
-      "https://example.com/authorize"
-    );
+    expect(redirectToOpenFinance).toHaveBeenCalledWith({
+      authorizationUrl: "https://example.com/authorize",
+      consentId: "consent-123",
+    });
   });
 
   it("handles errors correctly", async () => {

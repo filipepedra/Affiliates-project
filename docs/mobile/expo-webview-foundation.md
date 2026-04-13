@@ -36,11 +36,22 @@ This document covers the baseline Expo shell in `apps/mobile/` for issue `#511` 
 Typed contracts live in `apps/mobile/src/bridge/contracts.ts`:
 
 - Web -> native: `web.auth_state`, `web.logout_intent`
+- Web -> native: `web.open_finance_consent_start` (abre consentimento Open Finance no browser do sistema)
 - Native -> web: `native.app_lifecycle`, `native.session_hint`
 - Native -> web: `native.auth_sync_stage`
 - All events include protocol version `"1.0"`
 
 `parseBridgeEventFromWeb` validates incoming payloads and drops unknown/invalid messages safely.
+
+## Open Finance consent callback relay (#519)
+
+- Abertura de consentimento em mobile:
+  - WebView emite `web.open_finance_consent_start`.
+  - Expo abre a URL de autorizacao no browser do sistema.
+- Callback de provider:
+  - `/nova-conexao/callback` atua como intermediario web e tenta deep-link (`teller://open-finance-callback`) de volta ao app.
+  - Expo recebe deep-link, valida URL de resume (mesma origem) e reaponta o WebView para completar fluxo.
+  - Chaves de callback repetidas (`consentId + state`) sao deduplicadas via AsyncStorage TTL no app.
 
 ## Auth handshake behavior (PR1 + PR2)
 
