@@ -1,21 +1,7 @@
 import { NextResponse } from "next/server";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
 import { inngest } from "@/inngest/client";
-import { requireUser } from "@/lib/auth-helpers";
-
-function buildAuthErrorResponse(errorResponse: NextResponse) {
-  if (errorResponse.status === 404) {
-    return NextResponse.json(
-      { success: false, error: "Usuário não encontrado no banco de dados" },
-      { status: 404 }
-    );
-  }
-
-  return NextResponse.json(
-    { success: false, error: "Usuário não autenticado" },
-    { status: errorResponse.status === 403 ? 403 : 401 }
-  );
-}
+import { buildJsonAuthErrorResponse, requireUser } from "@/lib/auth-helpers";
 
 export async function POST(request: Request) {
   try {
@@ -24,7 +10,12 @@ export async function POST(request: Request) {
       routeGroup: "unified_transactions_sync",
     });
     if ("error" in authResult) {
-      return buildAuthErrorResponse(authResult.error);
+      return buildJsonAuthErrorResponse(authResult.error, {
+        includeSuccessFlag: true,
+        unauthorizedMessage: "Usuário não autenticado",
+        userNotFoundMessage: "Usuário não encontrado no banco de dados",
+        serverErrorMessage: "Erro de autenticação",
+      });
     }
     const userId = authResult.user.id;
 

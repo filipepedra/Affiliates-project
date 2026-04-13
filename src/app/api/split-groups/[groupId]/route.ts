@@ -16,8 +16,8 @@ async function requireActiveMembership(userId: string, groupId: string) {
   return membership;
 }
 
-export async function GET(_request: Request, { params }: RouteContext) {
-  const authResult = await requireUser();
+export async function GET(request: Request, { params }: RouteContext) {
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }
@@ -57,7 +57,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
 }
 
 export async function PATCH(request: Request, { params }: RouteContext) {
-  const authResult = await requireUser();
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }
@@ -90,8 +90,8 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   return NextResponse.json({ success: true, data: group });
 }
 
-export async function DELETE(_request: Request, { params }: RouteContext) {
-  const authResult = await requireUser();
+export async function DELETE(request: Request, { params }: RouteContext) {
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }

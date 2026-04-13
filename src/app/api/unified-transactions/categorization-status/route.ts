@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-helpers";
+import { buildJsonAuthErrorResponse, requireUser } from "@/lib/auth-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -11,16 +11,11 @@ export async function GET(request: Request) {
       routeGroup: "unified_transactions_status",
     });
     if ("error" in authResult) {
-      if (authResult.error.status === 404) {
-        return NextResponse.json(
-          { error: "Usuário não encontrado" },
-          { status: 404 }
-        );
-      }
-      return NextResponse.json(
-        { error: "Não autorizado" },
-        { status: authResult.error.status === 403 ? 403 : 401 }
-      );
+      return buildJsonAuthErrorResponse(authResult.error, {
+        unauthorizedMessage: "Não autorizado",
+        userNotFoundMessage: "Usuário não encontrado",
+        serverErrorMessage: "Erro de autenticação",
+      });
     }
     const user = authResult.user;
 

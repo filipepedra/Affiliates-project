@@ -46,7 +46,11 @@ export async function POST(request: Request) {
     return new NextResponse("Invalid request body", { status: 400 });
   }
 
-  const cpf = normalizeCpf(dbUser.cpf ?? "");
+  if (!dbUser.cpf) {
+    return new NextResponse("CPF do usuário ausente", { status: 400 });
+  }
+
+  const cpf = normalizeCpf(dbUser.cpf);
   if (cpf.length !== 11) {
     return new NextResponse("CPF do usuário inválido", { status: 400 });
   }

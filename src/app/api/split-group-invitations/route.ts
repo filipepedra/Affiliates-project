@@ -4,13 +4,19 @@ import { requireUser } from "@/lib/auth-helpers";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const authResult = await requireUser();
+export async function GET(request: Request) {
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }
 
   const { user } = authResult;
+  if (!user.email) {
+    return NextResponse.json(
+      { success: false, error: "E-mail do usuário ausente" },
+      { status: 400 }
+    );
+  }
 
   const invitations = await prisma.splitGroupInvitation.findMany({
     where: {

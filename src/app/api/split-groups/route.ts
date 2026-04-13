@@ -5,8 +5,8 @@ import { createGroupSchema } from "@/lib/validations/transaction-splits";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const authResult = await requireUser();
+export async function GET(request: Request) {
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }
@@ -40,7 +40,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const authResult = await requireUser();
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }

@@ -54,9 +54,15 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
   1. Tenta sessao web via Clerk.
   2. Se nao houver sessao web, avalia Bearer token.
 - Regras de validacao do Bearer:
-  - Aceita quando `teller_bridge === true`; ou
-  - Aceita quando o token tem formato de sessao valida (`sub` + `sid`) e o backend consegue resolver `userId` de forma deterministica.
-  - Rejeita token malformado/expirado/invalido ou sem claims minimas esperadas.
+  - Aceita somente quando `teller_bridge === true`.
+  - Resolucao de `userId` segue dois caminhos:
+    - Se `sub` ja for um `user_*`, o backend usa `sub` diretamente.
+    - Se `sub` nao for `user_*`, o backend tenta resolver via `sid` com Clerk Session API.
+  - Rejeita token malformado/expirado/invalido, sem bridge claim, sem subject valido ou sem resolucao valida de sessao.
+- Mapeamento de rejeicao (fase 1):
+  - `401`: credencial ausente/malformada/invalida, usuario local inexistente ou sessao web ausente.
+  - `403`: token valido, mas sem permissao para caminho mobile bearer (ex.: sem `teller_bridge` ou sem subject resolvivel).
+  - `500`: configuracao de servidor ausente para validacao bearer (ex.: `CLERK_SECRET_KEY`).
 - Observabilidade de autenticacao:
   - Sentry com tags `auth.channel`, `auth.failure_code` e `api.route_group`.
   - Logs internos registram apenas decisao de caminho/categoria de rejeicao (sem JWT, `sid`, ticket ou claims brutas).

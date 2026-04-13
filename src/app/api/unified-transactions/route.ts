@@ -6,23 +6,9 @@ import {
   UnifiedTransactionsError,
 } from "@/lib/unified-transactions";
 import { CategoryNormalizationContractError } from "@/lib/categories/category-display";
-import { requireUser } from "@/lib/auth-helpers";
+import { buildJsonAuthErrorResponse, requireUser } from "@/lib/auth-helpers";
 
 export const dynamic = "force-dynamic";
-
-function buildAuthErrorResponse(errorResponse: NextResponse) {
-  if (errorResponse.status === 404) {
-    return NextResponse.json(
-      { success: false, error: "Usuário não encontrado no banco de dados" },
-      { status: 404 }
-    );
-  }
-
-  return NextResponse.json(
-    { success: false, error: "Usuário não autenticado" },
-    { status: errorResponse.status === 403 ? 403 : 401 }
-  );
-}
 
 export async function GET(request: NextRequest) {
   let filteringContext: {
@@ -48,7 +34,12 @@ export async function GET(request: NextRequest) {
       routeGroup: "unified_transactions",
     });
     if ("error" in authResult) {
-      return buildAuthErrorResponse(authResult.error);
+      return buildJsonAuthErrorResponse(authResult.error, {
+        includeSuccessFlag: true,
+        unauthorizedMessage: "Usuário não autenticado",
+        userNotFoundMessage: "Usuário não encontrado no banco de dados",
+        serverErrorMessage: "Erro de autenticação",
+      });
     }
 
     const userId = authResult.user.id;

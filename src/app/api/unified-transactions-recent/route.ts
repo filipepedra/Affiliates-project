@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-import { requireUser } from "@/lib/auth-helpers";
+import { buildJsonAuthErrorResponse, requireUser } from "@/lib/auth-helpers";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
-
-const prisma = new PrismaClient();
 
 export async function GET(request: NextRequest) {
   try {
@@ -20,19 +18,12 @@ export async function GET(request: NextRequest) {
         routeGroup: "unified_transactions_recent",
       });
       if ("error" in authResult) {
-        if (authResult.error.status === 404) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: "Usuário não encontrado no banco de dados",
-            },
-            { status: 404 }
-          );
-        }
-        return NextResponse.json(
-          { success: false, error: "Usuário não autenticado" },
-          { status: authResult.error.status === 403 ? 403 : 401 }
-        );
+        return buildJsonAuthErrorResponse(authResult.error, {
+          includeSuccessFlag: true,
+          unauthorizedMessage: "Usuário não autenticado",
+          userNotFoundMessage: "Usuário não encontrado no banco de dados",
+          serverErrorMessage: "Erro de autenticação",
+        });
       }
       targetUserId = authResult.user.id;
       console.log(
@@ -114,7 +105,5 @@ export async function GET(request: NextRequest) {
       },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 }

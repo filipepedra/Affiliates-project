@@ -87,12 +87,13 @@ describe("requireUser", () => {
     );
   });
 
-  it("accepts mobile bearer token with sid/sub session shape", async () => {
+  it("accepts mobile bearer token with sid/sub session shape when teller_bridge is true", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: null });
     (verifyToken as jest.Mock).mockResolvedValue({
       data: {
         sub: "user_mobile",
         sid: "sess_123",
+        teller_bridge: true,
       },
     });
 
@@ -210,17 +211,10 @@ describe("requireUser", () => {
     if ("error" in result) {
       expect(result.error.status).toBe(401);
     }
-    expect(Sentry.captureException).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({
-        tags: expect.objectContaining({
-          "auth.failure_code": "token_expired",
-        }),
-      })
-    );
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
-  it("returns 403 when token is missing bridge claim and session shape", async () => {
+  it("returns 403 when token is missing bridge claim", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: null });
     (verifyToken as jest.Mock).mockResolvedValue({
       data: { sub: "user_mobile" },
@@ -238,6 +232,25 @@ describe("requireUser", () => {
     expect("error" in result).toBe(true);
     if ("error" in result) {
       expect(result.error.status).toBe(403);
+    }
+  });
+
+  it("returns 500 when server config is missing", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: null });
+    delete process.env.CLERK_SECRET_KEY;
+
+    const result = await requireUser({
+      request: new Request("http://localhost/api/accounts", {
+        headers: {
+          Authorization: "Bearer missing_server_config",
+        },
+      }),
+      routeGroup: "accounts",
+    });
+
+    expect("error" in result).toBe(true);
+    if ("error" in result) {
+      expect(result.error.status).toBe(500);
     }
   });
 
@@ -262,7 +275,35 @@ describe("requireUser", () => {
     }
   });
 
-  it("returns 404 when local user does not exist", async () => {
+  it("returns 403 when session user resolution fails", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: null });
+    (verifyToken as jest.Mock).mockResolvedValue({
+      data: {
+        sub: "session_fallback_subject",
+        sid: "sess_123",
+        teller_bridge: true,
+      },
+    });
+    mockClerkApi.sessions.getSession.mockRejectedValueOnce(
+      new Error("session lookup failed")
+    );
+
+    const result = await requireUser({
+      request: new Request("http://localhost/api/accounts", {
+        headers: {
+          Authorization: "Bearer session_lookup_failure",
+        },
+      }),
+      routeGroup: "accounts",
+    });
+
+    expect("error" in result).toBe(true);
+    if ("error" in result) {
+      expect(result.error.status).toBe(403);
+    }
+  });
+
+  it("returns 401 when local user does not exist", async () => {
     prisma.user.findUnique.mockResolvedValueOnce(null);
 
     const result = await requireUser({
@@ -272,7 +313,7 @@ describe("requireUser", () => {
 
     expect("error" in result).toBe(true);
     if ("error" in result) {
-      expect(result.error.status).toBe(404);
+      expect(result.error.status).toBe(401);
     }
   });
 

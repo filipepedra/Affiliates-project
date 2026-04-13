@@ -3,8 +3,7 @@ import { headers } from "next/headers";
 import { auth, clerkClient, verifyToken } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
-
-const BRIDGE_CLAIM = "teller_bridge";
+import { asRecord, TELLER_BRIDGE_CLAIM } from "@/lib/clerk-token-utils";
 
 export type AuthChannel = "web_session" | "mobile_bearer";
 
@@ -15,7 +14,7 @@ type AuthFailureCode =
   | "token_verification_failed"
   | "token_expired"
   | "invalid_token_payload"
-  | "missing_bridge_or_session_claims"
+  | "missing_bridge_claim"
   | "missing_subject_claim"
   | "session_user_resolution_failed"
   | "auth_session_error"
@@ -62,13 +61,18 @@ type RequireUserOptions = {
   routeGroup?: string;
 };
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
+type JsonAuthErrorResponseOptions = {
+  unauthorizedMessage: string;
+  userNotFoundMessage?: string;
+  serverErrorMessage?: string;
+  includeSuccessFlag?: boolean;
+};
 
-  return value as Record<string, unknown>;
-}
+const SENTRY_CAPTURE_FAILURE_CODES = new Set<AuthFailureCode>([
+  "missing_server_config",
+  "unknown_user",
+  "auth_resolver_exception",
+]);
 
 function resolveRouteGroup(
   request: Request | undefined,
@@ -96,6 +100,13 @@ function captureAuthFailure(
   routeGroup: string,
   originalError?: unknown
 ) {
+  if (
+    !originalError &&
+    !SENTRY_CAPTURE_FAILURE_CODES.has(failure.failureCode)
+  ) {
+    return;
+  }
+
   const error =
     originalError instanceof Error
       ? originalError
@@ -129,9 +140,8 @@ function logAuthDecision(
 }
 
 function getAuthorizationHeader(request?: Request): string | null {
-  const directHeader = request?.headers.get("authorization");
-  if (typeof directHeader === "string") {
-    return directHeader;
+  if (request) {
+    return request.headers.get("authorization");
   }
 
   try {
@@ -256,7 +266,38 @@ function extractVerificationPayload(verification: unknown):
 }
 
 function buildAuthErrorResponse(status: number): NextResponse {
+  if (status >= 500) {
+    return new NextResponse("Erro de configuração de autenticação", { status });
+  }
+
   return new NextResponse("Não autorizado", { status });
+}
+
+export function buildJsonAuthErrorResponse(
+  errorResponse: NextResponse,
+  options: JsonAuthErrorResponseOptions
+) {
+  const status =
+    errorResponse.status >= 500
+      ? 500
+      : errorResponse.status === 404
+        ? 404
+        : errorResponse.status === 403
+          ? 403
+          : 401;
+
+  const message =
+    status === 500
+      ? (options.serverErrorMessage ?? options.unauthorizedMessage)
+      : status === 404
+        ? (options.userNotFoundMessage ?? options.unauthorizedMessage)
+        : options.unauthorizedMessage;
+
+  if (options.includeSuccessFlag) {
+    return NextResponse.json({ success: false, error: message }, { status });
+  }
+
+  return NextResponse.json({ error: message }, { status });
 }
 
 async function resolveUserIdFromSession(
@@ -294,7 +335,7 @@ async function resolveMobileBearerIdentity(
       failure: {
         channel: "mobile_bearer",
         failureCode: "missing_server_config",
-        status: 401,
+        status: 500,
       },
     };
   }
@@ -326,17 +367,15 @@ async function resolveMobileBearerIdentity(
   }
 
   const payload = extracted.payload;
-  const hasBridgeClaim = payload[BRIDGE_CLAIM] === true;
+  const hasBridgeClaim = payload[TELLER_BRIDGE_CLAIM] === true;
   const subjectClaim = getStringClaim(payload, "sub");
   const sessionIdClaim = getStringClaim(payload, "sid");
-  const hasSessionShape = Boolean(subjectClaim && sessionIdClaim);
-
-  if (!hasBridgeClaim && !hasSessionShape) {
+  if (!hasBridgeClaim) {
     return {
       ok: false,
       failure: {
         channel: "mobile_bearer",
-        failureCode: "missing_bridge_or_session_claims",
+        failureCode: "missing_bridge_claim",
         status: 403,
       },
     };
@@ -443,7 +482,7 @@ export async function requireUser(
       const failure: AuthFailure = {
         channel: identity.channel,
         failureCode: "unknown_user",
-        status: 404,
+        status: 401,
       };
       captureAuthFailure(failure, routeGroup);
       logAuthDecision("warn", "Authenticated identity has no local user", {
@@ -453,7 +492,7 @@ export async function requireUser(
       });
 
       return {
-        error: new NextResponse("Usuário não encontrado", { status: 404 }),
+        error: new NextResponse("Não autorizado", { status: 401 }),
       };
     }
 
