@@ -132,6 +132,72 @@ describe("split balance transfer plan", () => {
     );
   });
 
+  it("flips direction when settlement exceeds original debt", () => {
+    const splits = [
+      makeSplit({
+        id: "flip-direction",
+        payerId: "user-1",
+        participants: [
+          makeParticipant("user-1", 0),
+          makeParticipant("user-2", 4000),
+        ],
+        totalCents: 4000,
+        creditDebitType: "DEBITO",
+      }),
+    ];
+
+    const netPositions = computeMemberNetPositions({
+      splits,
+      settlements: [
+        {
+          payerUserId: "user-2",
+          recipientUserId: "user-1",
+          amountCents: 6000,
+        },
+      ],
+    });
+
+    expect(netPositions).toEqual(
+      expect.arrayContaining([
+        { userId: "user-2", amountCents: 2000 },
+        { userId: "user-1", amountCents: -2000 },
+      ])
+    );
+  });
+
+  it("advances debtor and creditor pointers independently in a 4-member plan", () => {
+    const transfers = buildTransferPlan({
+      netPositions: [
+        { userId: "user-1", amountCents: -5000 },
+        { userId: "user-2", amountCents: -3000 },
+        { userId: "user-3", amountCents: 4000 },
+        { userId: "user-4", amountCents: 4000 },
+      ],
+      membersById: {
+        ...baseMembers,
+        "user-4": { id: "user-4", name: "Duda", email: "duda@test.com" },
+      },
+    });
+
+    expect(transfers).toEqual([
+      expect.objectContaining({
+        payerUserId: "user-1",
+        recipientUserId: "user-3",
+        amountCents: 4000,
+      }),
+      expect.objectContaining({
+        payerUserId: "user-1",
+        recipientUserId: "user-4",
+        amountCents: 1000,
+      }),
+      expect.objectContaining({
+        payerUserId: "user-2",
+        recipientUserId: "user-4",
+        amountCents: 3000,
+      }),
+    ]);
+  });
+
   it("returns the canonical current-user payable subset from the global plan", () => {
     const splits = [
       makeSplit({

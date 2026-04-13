@@ -8,6 +8,12 @@ export type SplitTransferPlanEntry = {
   amountCents: number;
 };
 
+export type SplitTransferPlanEdge = {
+  payerUserId: string;
+  recipientUserId: string;
+  amountCents: number;
+};
+
 export type SplitBalances = {
   transfers: SplitTransferPlanEntry[];
   currentUserPayableTransfers: SplitTransferPlanEntry[];
@@ -146,6 +152,34 @@ export function buildTransferPlan({
   netPositions: MemberNetPosition[];
   membersById: BuildSplitBalancesArgs["membersById"];
 }): SplitTransferPlanEntry[] {
+  const transferEdges = buildTransferPlanEdges({
+    netPositions,
+  });
+
+  return transferEdges.map(transfer => {
+    const payerDisplay = getMemberDisplay(transfer.payerUserId, membersById);
+    const recipientDisplay = getMemberDisplay(
+      transfer.recipientUserId,
+      membersById
+    );
+
+    return {
+      payerUserId: transfer.payerUserId,
+      payerName: payerDisplay.name,
+      payerImageUrl: payerDisplay.imageUrl,
+      recipientUserId: transfer.recipientUserId,
+      recipientName: recipientDisplay.name,
+      recipientImageUrl: recipientDisplay.imageUrl,
+      amountCents: transfer.amountCents,
+    };
+  });
+}
+
+export function buildTransferPlanEdges({
+  netPositions,
+}: {
+  netPositions: MemberNetPosition[];
+}): SplitTransferPlanEdge[] {
   const debtors = netPositions
     .filter(position => position.amountCents < 0)
     .map(position => ({
@@ -162,7 +196,7 @@ export function buildTransferPlan({
     }))
     .sort(compareByAmountDescThenUserIdAsc);
 
-  const transfers: SplitTransferPlanEntry[] = [];
+  const transfers: SplitTransferPlanEdge[] = [];
   let debtorIndex = 0;
   let creditorIndex = 0;
 
@@ -179,16 +213,9 @@ export function buildTransferPlan({
       break;
     }
 
-    const payerDisplay = getMemberDisplay(debtor.userId, membersById);
-    const recipientDisplay = getMemberDisplay(creditor.userId, membersById);
-
     transfers.push({
       payerUserId: debtor.userId,
-      payerName: payerDisplay.name,
-      payerImageUrl: payerDisplay.imageUrl,
       recipientUserId: creditor.userId,
-      recipientName: recipientDisplay.name,
-      recipientImageUrl: recipientDisplay.imageUrl,
       amountCents,
     });
 

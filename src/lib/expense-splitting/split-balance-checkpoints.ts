@@ -1,9 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { createHash } from "crypto";
-import {
-  buildTransferPlan,
-  computeMemberNetPositions,
-} from "@/lib/expense-splitting/split-balances";
+import { computeMemberNetPositions } from "@/lib/expense-splitting/split-balances";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -95,15 +92,12 @@ export async function maybeCreateSplitBalanceCheckpoint({
       return { created: false };
     }
 
-    const transfers = buildTransferPlan({
-      netPositions: computeMemberNetPositions({
-        splits: windowSplits,
-        settlements: windowSettlements,
-      }),
-      membersById: {},
+    const netPositions = computeMemberNetPositions({
+      splits: windowSplits,
+      settlements: windowSettlements,
     });
 
-    if (transfers.length > 0) {
+    if (netPositions.length > 0) {
       return { created: false };
     }
 

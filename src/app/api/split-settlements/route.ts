@@ -4,7 +4,10 @@ import * as Sentry from "@sentry/nextjs";
 import { createHash } from "crypto";
 import { requireUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
-import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
+import {
+  buildTransferPlanEdges,
+  computeMemberNetPositions,
+} from "@/lib/expense-splitting/split-balances";
 import {
   getSplitBalanceWindow,
   maybeCreateSplitBalanceCheckpoint,
@@ -47,11 +50,6 @@ class SettlementResponseError extends Error {
 
 function hashGroupId(groupId: string) {
   return createHash("sha256").update(groupId).digest("hex").slice(0, 16);
-}
-
-function getAdvisoryLockKeyParts(groupId: string): [number, number] {
-  const digest = createHash("sha256").update(groupId).digest();
-  return [digest.readInt32BE(0), digest.readInt32BE(4)];
 }
 
 async function assertActiveMembership(groupId: string, userId: string) {
@@ -156,16 +154,18 @@ async function getCurrentUserPayableTransfer({
     },
   });
 
-  const balances = buildSplitBalances({
-    splits,
-    settlements,
-    currentUserId,
-    membersById: {},
+  const transferPlan = buildTransferPlanEdges({
+    netPositions: computeMemberNetPositions({
+      splits,
+      settlements,
+    }),
   });
 
   return (
-    balances.currentUserPayableTransfers.find(
-      transfer => transfer.recipientUserId === recipientUserId
+    transferPlan.find(
+      transfer =>
+        transfer.payerUserId === currentUserId &&
+        transfer.recipientUserId === recipientUserId
     ) ?? null
   );
 }
@@ -431,7 +431,6 @@ export async function POST(request: NextRequest) {
   }
 
   const { groupId, unifiedTransactionId, recipientUserId } = parsed.data;
-  const [lockKeyPart1, lockKeyPart2] = getAdvisoryLockKeyParts(groupId);
 
   try {
     const hasMembership = await assertActiveMembership(groupId, user.id);
@@ -448,7 +447,7 @@ export async function POST(request: NextRequest) {
 
     const created = await prisma.$transaction(
       async tx => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(CAST(${lockKeyPart1} AS integer), CAST(${lockKeyPart2} AS integer))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
 
         const rateLimitWindowStart = new Date(
           Date.now() - SETTLEMENT_RATE_LIMIT_WINDOW_MS
@@ -691,6 +690,26 @@ export async function POST(request: NextRequest) {
           throw new SettlementResponseError(422, {
             success: false,
             error: "Não há saldo pendente nesta janela para esse pagamento",
+            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
+          });
+        }
+
+        if (transactionAmountCents > currentUserPayableTransfer.amountCents) {
+          console.warn(
+            "[split-settlements] settlement transaction exceeds outstanding transfer amount",
+            {
+              groupId,
+              unifiedTransactionId,
+              userId: user.id,
+              recipientUserId,
+              routeAction: "post",
+              transactionAmountCents,
+            }
+          );
+          throw new SettlementResponseError(422, {
+            success: false,
+            error:
+              "O valor da transação excede o saldo pendente para esse membro",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
           });
         }

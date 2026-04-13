@@ -379,11 +379,9 @@ export async function GET(request: NextRequest) {
         {
           groupId,
           userId: user.id,
-          debug: {
-            splitCount,
-            settlementCount,
-            activeMemberCount,
-          },
+          splitCount,
+          settlementCount,
+          activeMemberCount,
         }
       );
 

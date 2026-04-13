@@ -256,7 +256,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       recipientUserId: recipientMember.userId,
       transferCount: balances.currentUserPayableTransfers.length,
       requestedAmountCents: amountCents,
-      maxAmountCents: amountOwedToRecipientCents,
+      exceedsBalance: amountCents > amountOwedToRecipientCents,
     });
 
     return buildErrorResponse(
