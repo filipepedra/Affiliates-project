@@ -60,6 +60,12 @@ async function withTimeout<T>(
   }
 }
 
+function redirectToHome(router: ReturnType<typeof useRouter>): void {
+  window.setTimeout(() => {
+    router.replace("/");
+  }, 0);
+}
+
 function resolveBridgeReasonCode(error: unknown): BridgeReasonCode {
   if (error instanceof Error) {
     const message = error.message.toLowerCase();
@@ -166,7 +172,7 @@ export default function MobileBridgePage() {
         status: "success",
         handshakeId,
       });
-      router.replace("/");
+      redirectToHome(router);
       return;
     }
 
@@ -224,7 +230,7 @@ export default function MobileBridgePage() {
             status: "success",
             handshakeId,
           });
-          router.replace("/");
+          redirectToHome(router);
           return;
         }
 
