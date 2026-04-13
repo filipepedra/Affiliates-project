@@ -693,6 +693,9 @@ export async function POST(request: Request) {
     );
   }
 
+  const splitTransactionType =
+    existingTransaction?.creditDebitType ??
+    (manualTransactionInput?.type === "expense" ? "DEBITO" : "CREDITO");
   const rateLimitWindowStart = new Date(
     Date.now() - SPLIT_RATE_LIMIT_WINDOW_MS
   );
@@ -767,18 +770,6 @@ export async function POST(request: Request) {
         userIdHash: hashUserId(user.id),
         droppedCount: participants.length - normalizedParticipants.length,
       }
-    );
-  }
-
-  if (normalizedParticipants.length < 2) {
-    return NextResponse.json(
-      {
-        success: false,
-        error:
-          "Selecione pelo menos 2 participantes com percentual maior que 0",
-        code: EXPENSE_SPLIT_ERROR_CODES.invalidParticipants,
-      },
-      { status: 400 }
     );
   }
 
@@ -857,7 +848,7 @@ export async function POST(request: Request) {
     }))
     .filter(participant => participant.shareBps > 0);
 
-  if (persistedParticipants.length < 2) {
+  if (persistedParticipants.length === 0) {
     return NextResponse.json(
       {
         success: false,
@@ -867,6 +858,33 @@ export async function POST(request: Request) {
       },
       { status: 400 }
     );
+  }
+
+  if (persistedParticipants.length === 1) {
+    const onlyParticipant = persistedParticipants[0];
+    if (splitTransactionType === "CREDITO") {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Transações de crédito precisam de mais de um participante com percentual maior que 0",
+          code: EXPENSE_SPLIT_ERROR_CODES.invalidParticipants,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (onlyParticipant.userId === user.id) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Esse split não gera valor a acertar. Selecione outra pessoa ou inclua mais participantes.",
+          code: EXPENSE_SPLIT_ERROR_CODES.invalidParticipants,
+        },
+        { status: 400 }
+      );
+    }
   }
 
   const manualInput = manualTransactionInput;
@@ -884,7 +902,7 @@ export async function POST(request: Request) {
       existingTransaction.brazilianAmount ?? existingTransaction.amount
     );
   } else {
-    amountToUse = manualInput.amount;
+    amountToUse = manualInput!.amount;
   }
   const totalCents = toCents(amountToUse);
   const persistedShareBps = persistedParticipants.map(

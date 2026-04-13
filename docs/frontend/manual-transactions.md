@@ -140,6 +140,7 @@ Submit behavior differs from `/financas`:
 - If the manual date is at or before the latest split checkpoint, the drawer first shows `Desfazer acerto de contas`.
 - Final confirmation sends one `POST /api/transaction-splits` payload with `source: "manual"` and the embedded manual transaction.
 - Closing the drawer before final confirmation creates no manual transaction and no split.
+- For manual `expense` entries, the split confirm can now succeed with exactly one positive participant as long as that participant is not the payer; manual `income` entries still require more than one positive participant.
 
 ## Category Drilldown Metadata
 

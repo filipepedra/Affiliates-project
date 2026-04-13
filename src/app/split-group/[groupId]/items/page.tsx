@@ -1257,10 +1257,55 @@ function GroupExpensesPage() {
       .filter(participant => participant.shareBps > 0);
   }, [activeMembers, activeUserIds, shareBpsByUserId]);
   const positiveParticipantCount = participantsForSplit.length;
-  const hasMinimumSelectedParticipants = positiveParticipantCount >= 2;
-  const isShareValid = totalShareBps === TOTAL_BASIS_POINTS;
-  // Two-member groups auto-balance on blur, so keep the error message quieter.
-  const shouldShowShareError = !isShareValid && activeUserIds.size !== 2;
+  const currentPayerUserId = currentUser?.id ?? null;
+  const splitValidation = useMemo(() => {
+    if (!currentPayerUserId) {
+      return { isValid: false, message: null };
+    }
+
+    if (positiveParticipantCount === 0) {
+      return {
+        isValid: false,
+        message: "Selecione pelo menos 2 participantes para dividir.",
+      };
+    }
+
+    if (totalShareBps !== TOTAL_BASIS_POINTS) {
+      return {
+        isValid: false,
+        message: "A soma dos percentuais precisa ser 100%.",
+      };
+    }
+
+    if (positiveParticipantCount === 1) {
+      const onlyParticipant = participantsForSplit[0];
+      if (drawerTransactionType === "CREDITO") {
+        return {
+          isValid: false,
+          message:
+            "Transações de crédito precisam de mais de um participante com percentual maior que 0.",
+        };
+      }
+
+      if (onlyParticipant?.userId === currentPayerUserId) {
+        return {
+          isValid: false,
+          message:
+            "Esse split não gera valor a acertar. Selecione outra pessoa ou inclua mais participantes.",
+        };
+      }
+    }
+
+    return { isValid: true, message: null };
+  }, [
+    currentPayerUserId,
+    drawerTransactionType,
+    participantsForSplit,
+    positiveParticipantCount,
+    totalShareBps,
+  ]);
+  const canConfirmSplit = splitValidation.isValid;
+  const splitValidationMessage = splitValidation.message;
 
   const parsePercentToBps = (rawValue: string) => {
     const cleaned = rawValue.replace("%", "").trim();
@@ -1449,15 +1494,14 @@ function GroupExpensesPage() {
     if (splitEntryMode === "manual" && !pendingManualTransaction) {
       return;
     }
-    if (!hasMinimumSelectedParticipants) {
-      toast({
-        title: "Participantes insuficientes",
-        description: "Selecione pelo menos 2 participantes para dividir.",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (!isShareValid) {
+    if (!splitValidation.isValid) {
+      if (splitValidation.message) {
+        toast({
+          title: "Divisão inválida",
+          description: splitValidation.message,
+          variant: "destructive",
+        });
+      }
       return;
     }
 
@@ -2051,6 +2095,7 @@ function GroupExpensesPage() {
     exitTransition,
     listItemTransition,
     listItemExitTransition,
+    toggleHeightTransition,
     toggleContentTransition,
     toggleContentExitTransition,
   } = useMemo(() => {
@@ -2060,6 +2105,7 @@ function GroupExpensesPage() {
         exitTransition: { duration: 0 },
         listItemTransition: { duration: 0 },
         listItemExitTransition: { duration: 0 },
+        toggleHeightTransition: { duration: 0 },
         toggleContentTransition: { duration: 0 },
         toggleContentExitTransition: { duration: 0 },
       };
@@ -2070,6 +2116,7 @@ function GroupExpensesPage() {
       exitTransition: { duration: 0.25 },
       listItemTransition: { type: "spring", stiffness: 520, damping: 42 },
       listItemExitTransition: { duration: 0.22, ease: "easeInOut" },
+      toggleHeightTransition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] },
       toggleContentTransition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
       toggleContentExitTransition: { duration: 0.16, ease: [0.4, 0, 1, 1] },
     };
@@ -2413,17 +2460,16 @@ function GroupExpensesPage() {
             (drawerMode === "existing" && selectedIds.size === 0),
         }
       : drawerStep === "split"
-        ? {
-            label: "Confirmar",
-            onClick: handleConfirmSplit,
-            disabled:
+      ? {
+          label: "Confirmar",
+          onClick: handleConfirmSplit,
+          disabled:
               (splitEntryMode === "existing" && selectedIds.size === 0) ||
               (splitEntryMode === "manual" && !pendingManualTransaction) ||
-              !isShareValid ||
-              !hasMinimumSelectedParticipants,
-            loading: isCreating,
-          }
-        : undefined;
+              !canConfirmSplit,
+          loading: isCreating,
+        }
+      : undefined;
   const drawerStickyFooter =
     drawerStep === "confirm-history" ? (
       <div className="flex flex-col gap-2">
@@ -3003,7 +3049,6 @@ function GroupExpensesPage() {
               <DrawerContent
                 className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
                 stickyFooter={removeSplitDrawerStickyFooter}
-                stickyFooterAnimationKey={removeSplitDrawerStep}
               >
                 <DrawerDescription className="sr-only">
                   Fluxo para remover item ou pagamento do grupo.
@@ -3093,220 +3138,204 @@ function GroupExpensesPage() {
         onOpenChange={setGroupActionsDrawerOpen}
       >
         <DrawerContent className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 [&>div:first-child]:shrink-0">
-          <DrawerDescription className="sr-only">
-            Ações do grupo, incluindo gráfico mensal e saída do grupo.
-          </DrawerDescription>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={`group-actions-${groupActionsStep}`}
-              className="flex max-h-[90vh] flex-col"
-              initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
-              animate={{
-                opacity: 1,
-                y: 0,
-                transition: contentTransition,
-              }}
-              exit={{
-                opacity: 0,
-                y: prefersReducedMotion ? 0 : -16,
-                transition: exitTransition,
-              }}
-            >
-              <div className="flex-1 overflow-y-auto px-6 pb-0 md:px-[10%] lg:px-[30%]">
-                {groupActionsStep === "menu" ? (
-                  <>
-                    <DrawerHeader className="px-0 pb-16 pt-8">
-                      <DrawerTitle className="sr-only">
-                        Ações do grupo
-                      </DrawerTitle>
-                      <div className="flex items-center justify-center gap-3 text-center">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
-                          <GroupIcon className="h-5 w-5 text-foreground" />
-                        </div>
-                        <p className="text-lg font-medium">
-                          {group?.name || "Grupo"}
-                        </p>
+          <div className="flex max-h-[90vh] flex-col">
+            <DrawerDescription className="sr-only">
+              Ações do grupo, incluindo gráfico mensal e saída do grupo.
+            </DrawerDescription>
+            <div className="flex-1 overflow-y-auto px-6 pb-0 md:px-[10%] lg:px-[30%]">
+              {groupActionsStep === "menu" ? (
+                <>
+                  <DrawerHeader className="px-0 pb-16 pt-8">
+                    <DrawerTitle className="sr-only">
+                      Ações do grupo
+                    </DrawerTitle>
+                    <div className="flex items-center justify-center gap-3 text-center">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+                        <GroupIcon className="h-5 w-5 text-foreground" />
                       </div>
-                    </DrawerHeader>
-
-                    <div className="mx-auto w-full max-w-md space-y-3">
-                      {activeMembers.map(member => {
-                        const displayName = getDisplayName(member.user);
-                        const memberShare =
-                          defaultShareBpsByUserId[member.userId] ?? 0;
-                        return (
-                          <IdentityValueRow
-                            key={member.id}
-                            name={displayName}
-                            imageUrl={member.user?.imageUrl}
-                            value={`${formatPercent(memberShare)}%`}
-                          />
-                        );
-                      })}
+                      <p className="text-lg font-medium">
+                        {group?.name || "Grupo"}
+                      </p>
                     </div>
-                  </>
-                ) : groupActionsStep === "confirm-leave" ? (
-                  <>
-                    <DrawerHeader className="px-0 pb-4 pt-12 text-center">
-                      <DrawerTitle>Sair do grupo</DrawerTitle>
-                    </DrawerHeader>
-                    <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
-                      Tem certeza que deseja sair? Você não verá mais os itens e
-                      resumos deste grupo.
-                    </p>
-                  </>
-                ) : groupActionsStep === "select-owner" ? (
-                  <>
-                    <DrawerHeader className="px-0 pb-4 pt-12 text-center">
-                      <DrawerTitle>Defina o dono do grupo</DrawerTitle>
-                    </DrawerHeader>
-                    <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
-                      Antes de sair, escolha um membro ativo para continuar como
-                      dono do grupo.
-                    </p>
-                    <div className="mx-auto mt-6 w-full max-w-md space-y-3">
-                      {remainingActiveMembers.map(member => {
-                        const displayName = getDisplayName(member.user);
-                        const isSelected = nextOwnerUserId === member.userId;
-                        return (
-                          <button
-                            key={member.id}
-                            type="button"
-                            onClick={() =>
-                              setNextOwnerUserId(current =>
-                                current === member.userId ? null : member.userId
-                              )
-                            }
-                            className={cn(
-                              "mx-auto flex w-full max-w-md items-center gap-3 rounded-2xl border px-4 py-3 text-left transition",
-                              isSelected
-                                ? "border-primary bg-primary/5"
-                                : "border-border bg-white hover:bg-muted/30"
-                            )}
-                            aria-pressed={isSelected}
-                          >
-                            <Avatar className="h-10 w-10">
-                              {member.user?.imageUrl ? (
-                                <AvatarImage
-                                  src={member.user.imageUrl}
-                                  alt={displayName}
-                                />
-                              ) : null}
-                              <AvatarFallback>
-                                {getInitials(displayName)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span className="font-medium">{displayName}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : null}
-              </div>
+                  </DrawerHeader>
 
-              <div className="bg-background px-6 pt-12 pb-9 md:px-[10%] lg:px-[30%]">
-                {groupActionsStep === "menu" ? (
-                  <div className="flex flex-col items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="gap-2 px-6 text-primary"
-                      onClick={() => {
-                        if (!groupId) {
-                          return;
-                        }
-                        setGroupActionsDrawerOpen(false);
-                        router.push(`/split-group/${groupId}/monthly-chart`);
-                      }}
-                    >
-                      <BarChart3 className="h-5 w-5" />
-                      Gráfico mensal
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="gap-2 px-6 text-primary"
-                      onClick={handleOpenLeaveFlow}
-                    >
-                      <LogOut className="h-5 w-5" />
-                      Sair do grupo
-                    </Button>
+                  <div className="mx-auto w-full max-w-md space-y-3">
+                    {activeMembers.map(member => {
+                      const displayName = getDisplayName(member.user);
+                      const memberShare =
+                        defaultShareBpsByUserId[member.userId] ?? 0;
+                      return (
+                        <IdentityValueRow
+                          key={member.id}
+                          name={displayName}
+                          imageUrl={member.user?.imageUrl}
+                          value={`${formatPercent(memberShare)}%`}
+                        />
+                      );
+                    })}
                   </div>
-                ) : groupActionsStep === "confirm-leave" ? (
-                  <div className="flex flex-col items-center gap-2">
-                    <Button
-                      type="button"
-                      className="w-full max-w-md"
-                      onClick={() => {
-                        if (
-                          isCurrentUserOwner &&
-                          remainingActiveMembers.length > 0
-                        ) {
-                          setGroupActionsStep("select-owner");
-                          return;
-                        }
+                </>
+              ) : groupActionsStep === "confirm-leave" ? (
+                <>
+                  <DrawerHeader className="px-0 pb-4 pt-12 text-center">
+                    <DrawerTitle>Sair do grupo</DrawerTitle>
+                  </DrawerHeader>
+                  <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
+                    Tem certeza que deseja sair? Você não verá mais os itens e
+                    resumos deste grupo.
+                  </p>
+                </>
+              ) : groupActionsStep === "select-owner" ? (
+                <>
+                  <DrawerHeader className="px-0 pb-4 pt-12 text-center">
+                    <DrawerTitle>Defina o dono do grupo</DrawerTitle>
+                  </DrawerHeader>
+                  <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
+                    Antes de sair, escolha um membro ativo para continuar como
+                    dono do grupo.
+                  </p>
+                  <div className="mx-auto mt-6 w-full max-w-md space-y-3">
+                    {remainingActiveMembers.map(member => {
+                      const displayName = getDisplayName(member.user);
+                      const isSelected = nextOwnerUserId === member.userId;
+                      return (
+                        <button
+                          key={member.id}
+                          type="button"
+                          onClick={() =>
+                            setNextOwnerUserId(current =>
+                              current === member.userId ? null : member.userId
+                            )
+                          }
+                          className={cn(
+                            "mx-auto flex w-full max-w-md items-center gap-3 rounded-2xl border px-4 py-3 text-left transition",
+                            isSelected
+                              ? "border-primary bg-primary/5"
+                              : "border-border bg-white hover:bg-muted/30"
+                          )}
+                          aria-pressed={isSelected}
+                        >
+                          <Avatar className="h-10 w-10">
+                            {member.user?.imageUrl ? (
+                              <AvatarImage
+                                src={member.user.imageUrl}
+                                alt={displayName}
+                              />
+                            ) : null}
+                            <AvatarFallback>
+                              {getInitials(displayName)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="font-medium">{displayName}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : null}
+            </div>
 
-                        handleLeaveGroup();
-                      }}
-                      disabled={isLeavingGroup}
-                    >
-                      {isLeavingGroup ? (
-                        <>
-                          <Spinner size="sm" className="text-white" />
-                          <span className="sr-only">Saindo do grupo...</span>
-                        </>
-                      ) : (
-                        "Sair"
-                      )}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full max-w-md"
-                      onClick={() => setGroupActionsStep("menu")}
-                      disabled={isLeavingGroup}
-                    >
-                      Cancelar
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center gap-2">
-                    <Button
-                      type="button"
-                      className="w-full max-w-md"
-                      onClick={() =>
-                        nextOwnerUserId
-                          ? handleLeaveGroup(nextOwnerUserId)
-                          : undefined
+            <div className="bg-background px-6 pt-12 pb-9 md:px-[10%] lg:px-[30%]">
+              {groupActionsStep === "menu" ? (
+                <div className="flex flex-col items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="gap-2 px-6 text-primary"
+                    onClick={() => {
+                      if (!groupId) {
+                        return;
                       }
-                      disabled={!nextOwnerUserId || isLeavingGroup}
-                    >
-                      {isLeavingGroup ? (
-                        <>
-                          <Spinner size="sm" className="text-white" />
-                          <span className="sr-only">
-                            Transferindo dono do grupo e saindo...
-                          </span>
-                        </>
-                      ) : (
-                        "Confirmar"
-                      )}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full max-w-md"
-                      onClick={() => setGroupActionsStep("confirm-leave")}
-                      disabled={isLeavingGroup}
-                    >
-                      Voltar
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          </AnimatePresence>
+                      setGroupActionsDrawerOpen(false);
+                      router.push(`/split-group/${groupId}/monthly-chart`);
+                    }}
+                  >
+                    <BarChart3 className="h-5 w-5" />
+                    Gráfico mensal
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="gap-2 px-6 text-primary"
+                    onClick={handleOpenLeaveFlow}
+                  >
+                    <LogOut className="h-5 w-5" />
+                    Sair do grupo
+                  </Button>
+                </div>
+              ) : groupActionsStep === "confirm-leave" ? (
+                <div className="flex flex-col items-center gap-2">
+                  <Button
+                    type="button"
+                    className="w-full max-w-md"
+                    onClick={() => {
+                      if (
+                        isCurrentUserOwner &&
+                        remainingActiveMembers.length > 0
+                      ) {
+                        setGroupActionsStep("select-owner");
+                        return;
+                      }
+
+                      handleLeaveGroup();
+                    }}
+                    disabled={isLeavingGroup}
+                  >
+                    {isLeavingGroup ? (
+                      <>
+                        <Spinner size="sm" className="text-white" />
+                        <span className="sr-only">Saindo do grupo...</span>
+                      </>
+                    ) : (
+                      "Sair"
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full max-w-md"
+                    onClick={() => setGroupActionsStep("menu")}
+                    disabled={isLeavingGroup}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-2">
+                  <Button
+                    type="button"
+                    className="w-full max-w-md"
+                    onClick={() =>
+                      nextOwnerUserId
+                        ? handleLeaveGroup(nextOwnerUserId)
+                        : undefined
+                    }
+                    disabled={!nextOwnerUserId || isLeavingGroup}
+                  >
+                    {isLeavingGroup ? (
+                      <>
+                        <Spinner size="sm" className="text-white" />
+                        <span className="sr-only">
+                          Transferindo dono do grupo e saindo...
+                        </span>
+                      </>
+                    ) : (
+                      "Confirmar"
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full max-w-md"
+                    onClick={() => setGroupActionsStep("confirm-leave")}
+                    disabled={isLeavingGroup}
+                  >
+                    Voltar
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
         </DrawerContent>
       </Drawer>
 
@@ -3356,348 +3385,370 @@ function GroupExpensesPage() {
       >
         <DrawerContent
           className="max-h-[90vh] overflow-hidden px-0 md:px-0 lg:px-0 after:hidden [&>div:first-child]:shrink-0"
-          contentAnimationKey={drawerStep}
           stickyAction={drawerStickyAction}
           stickyFooter={drawerStickyFooter}
-          stickyFooterAnimationKey={drawerStep}
         >
           <DrawerDescription className="sr-only">
             Fluxo para adicionar itens e definir divisão entre membros do grupo.
           </DrawerDescription>
-          {drawerStep === "success" ? (
-            <div className="relative px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]">
-              <EmptyState
-                icon={successIcon}
-                titleText={
-                  lastAddedItemsCount === 1
-                    ? "Item adicionado"
-                    : "Itens adicionados"
-                }
-                bodyText={
-                  lastAddedItemsCount === 1
-                    ? "O item foi adicionado com sucesso."
-                    : "Os itens foram adicionados com sucesso."
-                }
-              />
-            </div>
-          ) : (
-            <div className="flex max-h-[90vh] min-h-0 flex-col">
-              <div className="flex-1 overflow-y-auto">
-                <div className="px-6 md:px-[10%] lg:px-[30%]">
-                  {drawerStep === "list" ? (
-                    <>
-                      <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                        <div className="relative flex items-center justify-center">
-                          <DrawerTitle>Adicionar item</DrawerTitle>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className="absolute right-0 h-8 w-8 rounded-full"
-                            onClick={toggleDrawerMode}
-                            aria-label={
-                              drawerMode === "manual"
-                                ? "Voltar para lista de transações"
-                                : "Adicionar transação manual"
-                            }
-                          >
-                            {drawerMode === "manual" ? (
-                              <List className="h-4 w-4" />
-                            ) : (
-                              <PencilLine className="h-4 w-4" />
-                            )}
-                          </Button>
-                        </div>
-                      </DrawerHeader>
-                      <div className="pb-6">
-                        <TransactionTypeToggle
-                          value={drawerTransactionType}
-                          onChange={handleDrawerTransactionTypeChange}
-                        />
-                      </div>
-                      {drawerMode === "manual" ? (
-                        <Form {...manualTransactionForm}>
-                          <form
-                            className="space-y-4"
-                            noValidate
-                            onSubmit={event => {
-                              event.preventDefault();
-                              void manualTransactionForm.handleSubmit(
-                                handleValidManualTransaction
-                              )();
-                            }}
-                          >
-                            <ManualTransactionFormFields
-                              form={manualTransactionForm}
-                              isLoading={isCreating}
-                              showTypeToggle={false}
-                            />
-                          </form>
-                        </Form>
-                      ) : (
-                        <AnimatePresence mode="wait" initial={false}>
-                          <motion.div
-                            key={`${drawerTransactionType}-${
-                              isLoadingEligible
-                                ? "loading"
-                                : currentWindowEligibleTransactions.length ===
-                                      0 &&
-                                    eligibleCheckpointSegments.length === 0
-                                  ? "empty"
-                                  : "list"
-                            }`}
-                            className="overflow-hidden pb-4"
-                            initial={{
-                              opacity: 0,
-                              y: prefersReducedMotion ? 0 : 10,
-                            }}
-                            animate={{
-                              opacity: 1,
-                              y: 0,
-                              transition: {
-                                opacity: toggleContentTransition,
-                                y: toggleContentTransition,
-                              },
-                            }}
-                            exit={{
-                              opacity: 0,
-                              y: prefersReducedMotion ? 0 : -8,
-                              transition: {
-                                opacity: toggleContentExitTransition,
-                                y: toggleContentExitTransition,
-                              },
-                            }}
-                          >
-                            {isLoadingEligible && (
-                              <div className="space-y-3">
-                                {Array.from({ length: 4 }).map((_, index) => (
-                                  <div
-                                    key={`eligible-skeleton-${index}`}
-                                    className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
-                                  >
-                                    <Skeleton className="h-4 w-4 rounded" />
-                                    <div className="min-w-0 flex-1 space-y-2">
-                                      <Skeleton className="h-4 w-44 max-w-full" />
-                                      <Skeleton className="h-3 w-32 max-w-[70%]" />
-                                    </div>
-                                    <Skeleton className="h-4 w-20 shrink-0" />
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            {!isLoadingEligible &&
-                              currentWindowEligibleTransactions.length === 0 &&
-                              eligibleCheckpointSegments.length === 0 && (
-                                <EmptyState
-                                  icon={
-                                    <Receipt className="h-6 w-6 text-muted-foreground" />
-                                  }
-                                  titleText={
-                                    drawerTransactionType === "DEBITO"
-                                      ? "Sem gastos para dividir"
-                                      : "Sem receitas para dividir"
-                                  }
-                                  bodyText={
-                                    drawerTransactionType === "DEBITO"
-                                      ? "Você não tem gastos elegíveis para divisão neste período."
-                                      : "Você não tem receitas elegíveis para divisão neste período."
-                                  }
-                                />
+          <AnimatePresence mode="wait" initial={false}>
+            {drawerStep === "success" ? (
+              <motion.div
+                key="drawer-success"
+                className="relative px-6 pt-6 pb-8 md:px-[10%] lg:px-[30%]"
+                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                animate={{ opacity: 1, y: 0, transition: contentTransition }}
+                exit={{
+                  opacity: 0,
+                  y: prefersReducedMotion ? 0 : -16,
+                  transition: exitTransition,
+                }}
+              >
+                <EmptyState
+                  icon={successIcon}
+                  titleText={
+                    lastAddedItemsCount === 1
+                      ? "Item adicionado"
+                      : "Itens adicionados"
+                  }
+                  bodyText={
+                    lastAddedItemsCount === 1
+                      ? "O item foi adicionado com sucesso."
+                      : "Os itens foram adicionados com sucesso."
+                  }
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key={`drawer-${drawerStep}`}
+                className="flex max-h-[90vh] min-h-0 flex-col"
+                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 20 }}
+                animate={{ opacity: 1, y: 0, transition: contentTransition }}
+                exit={{
+                  opacity: 0,
+                  y: prefersReducedMotion ? 0 : -16,
+                  transition: exitTransition,
+                }}
+              >
+                <div className="flex-1 overflow-y-auto">
+                  <div className="px-6 md:px-[10%] lg:px-[30%]">
+                    {drawerStep === "list" ? (
+                      <>
+                        <DrawerHeader className="px-0 pt-10 pb-6 text-center">
+                          <div className="relative flex items-center justify-center">
+                            <DrawerTitle>Adicionar item</DrawerTitle>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="absolute right-0 h-8 w-8 rounded-full"
+                              onClick={toggleDrawerMode}
+                              aria-label={
+                                drawerMode === "manual"
+                                  ? "Voltar para lista de transações"
+                                  : "Adicionar transação manual"
+                              }
+                            >
+                              {drawerMode === "manual" ? (
+                                <List className="h-4 w-4" />
+                              ) : (
+                                <PencilLine className="h-4 w-4" />
                               )}
-                            {!isLoadingEligible &&
-                              currentWindowEligibleTransactions.length > 0 && (
+                            </Button>
+                          </div>
+                        </DrawerHeader>
+                        <div className="pb-6">
+                          <TransactionTypeToggle
+                            value={drawerTransactionType}
+                            onChange={handleDrawerTransactionTypeChange}
+                          />
+                        </div>
+                        {drawerMode === "manual" ? (
+                          <Form {...manualTransactionForm}>
+                            <form
+                              className="space-y-4 pb-6"
+                              noValidate
+                              onSubmit={event => {
+                                event.preventDefault();
+                                void manualTransactionForm.handleSubmit(
+                                  handleValidManualTransaction
+                                )();
+                              }}
+                            >
+                              <ManualTransactionFormFields
+                                form={manualTransactionForm}
+                                isLoading={isCreating}
+                                showTypeToggle={false}
+                              />
+                            </form>
+                          </Form>
+                        ) : (
+                          <AnimatePresence mode="wait" initial={false}>
+                            <motion.div
+                              key={`${drawerTransactionType}-${
+                                isLoadingEligible
+                                  ? "loading"
+                                  : currentWindowEligibleTransactions.length ===
+                                        0 &&
+                                      eligibleCheckpointSegments.length === 0
+                                    ? "empty"
+                                    : "list"
+                              }`}
+                              className="overflow-hidden pb-4"
+                              initial={{
+                                opacity: 0,
+                                y: prefersReducedMotion ? 0 : 10,
+                                height: prefersReducedMotion ? "auto" : 0,
+                              }}
+                              animate={{
+                                opacity: 1,
+                                y: 0,
+                                height: "auto",
+                                transition: {
+                                  height: toggleHeightTransition,
+                                  opacity: toggleContentTransition,
+                                  y: toggleContentTransition,
+                                },
+                              }}
+                              exit={{
+                                opacity: 0,
+                                y: prefersReducedMotion ? 0 : -8,
+                                height: prefersReducedMotion ? "auto" : 0,
+                                transition: {
+                                  height: toggleHeightTransition,
+                                  opacity: toggleContentExitTransition,
+                                  y: toggleContentExitTransition,
+                                },
+                              }}
+                            >
+                              {isLoadingEligible && (
                                 <div className="space-y-3">
-                                  {currentWindowEligibleTransactions.map(
-                                    transaction => {
-                                      return (
-                                        <SelectableTransactionRow
-                                          key={transaction.id}
-                                          title={transaction.name}
-                                          subtitle={formatBrazilDate(
-                                            new Date(transaction.dateTime),
-                                            "dd 'de' MMM, HH:mm"
-                                          )}
-                                          amountLabel={formatCurrency(
-                                            transaction.amount ?? 0
-                                          )}
-                                          isSelected={selectedIds.has(
-                                            transaction.id
-                                          )}
-                                          controlType="checkbox"
-                                          onToggle={() =>
-                                            toggleSelection(transaction.id)
-                                          }
-                                        />
-                                      );
-                                    }
-                                  )}
+                                  {Array.from({ length: 4 }).map((_, index) => (
+                                    <div
+                                      key={`eligible-skeleton-${index}`}
+                                      className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
+                                    >
+                                      <Skeleton className="h-4 w-4 rounded" />
+                                      <div className="min-w-0 flex-1 space-y-2">
+                                        <Skeleton className="h-4 w-44 max-w-full" />
+                                        <Skeleton className="h-3 w-32 max-w-[70%]" />
+                                      </div>
+                                      <Skeleton className="h-4 w-20 shrink-0" />
+                                    </div>
+                                  ))}
                                 </div>
                               )}
-                            {!isLoadingEligible &&
-                              visibleEligibleCheckpointSegments.map(
-                                (segment, index) => {
-                                  const checkpointDate = new Date(
-                                    segment.checkpointAt
-                                  );
-                                  const expanded =
-                                    expandedEligibleCheckpointIds.has(
-                                      segment.checkpointAt
-                                    );
-                                  const isRevealing =
-                                    revealingEligibleCheckpointIds.has(
-                                      segment.checkpointAt
-                                    );
-
-                                  return (
-                                    <div
-                                      key={`eligible-checkpoint-${segment.checkpointAt}`}
-                                      className="pt-2"
-                                    >
-                                      <div className="flex items-center gap-2 py-6">
-                                        <div className="h-px flex-1 bg-border" />
-                                        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                          {`CONTAS ACERTADAS • ${formatBrazilDate(
-                                            checkpointDate,
-                                            "dd MMM"
-                                          ).toUpperCase()}`}
-                                        </p>
-                                        <div className="h-px flex-1 bg-border" />
-                                      </div>
-                                      {!expanded ? (
-                                        <div className="pt-2">
-                                          <Button
-                                            type="button"
-                                            variant="outline"
-                                            className="w-full text-primary"
-                                            onClick={() =>
-                                              handleExpandEligibleCheckpoint(
-                                                segment.checkpointAt,
-                                                index
-                                              )
+                              {!isLoadingEligible &&
+                                currentWindowEligibleTransactions.length ===
+                                  0 &&
+                                eligibleCheckpointSegments.length === 0 && (
+                                  <EmptyState
+                                    icon={
+                                      <Receipt className="h-6 w-6 text-muted-foreground" />
+                                    }
+                                    titleText={
+                                      drawerTransactionType === "DEBITO"
+                                        ? "Sem gastos para dividir"
+                                        : "Sem receitas para dividir"
+                                    }
+                                    bodyText={
+                                      drawerTransactionType === "DEBITO"
+                                        ? "Você não tem gastos elegíveis para divisão neste período."
+                                        : "Você não tem receitas elegíveis para divisão neste período."
+                                    }
+                                  />
+                                )}
+                              {!isLoadingEligible &&
+                                currentWindowEligibleTransactions.length >
+                                  0 && (
+                                  <div className="space-y-3">
+                                    {currentWindowEligibleTransactions.map(
+                                      transaction => {
+                                        return (
+                                          <SelectableTransactionRow
+                                            key={transaction.id}
+                                            title={transaction.name}
+                                            subtitle={formatBrazilDate(
+                                              new Date(transaction.dateTime),
+                                              "dd 'de' MMM, HH:mm"
+                                            )}
+                                            amountLabel={formatCurrency(
+                                              transaction.amount ?? 0
+                                            )}
+                                            isSelected={selectedIds.has(
+                                              transaction.id
+                                            )}
+                                            controlType="checkbox"
+                                            onToggle={() =>
+                                              toggleSelection(transaction.id)
                                             }
-                                          >
-                                            Mostrar todos os itens
-                                          </Button>
+                                          />
+                                        );
+                                      }
+                                    )}
+                                  </div>
+                                )}
+                              {!isLoadingEligible &&
+                                visibleEligibleCheckpointSegments.map(
+                                  (segment, index) => {
+                                    const checkpointDate = new Date(
+                                      segment.checkpointAt
+                                    );
+                                    const expanded =
+                                      expandedEligibleCheckpointIds.has(
+                                        segment.checkpointAt
+                                      );
+                                    const isRevealing =
+                                      revealingEligibleCheckpointIds.has(
+                                        segment.checkpointAt
+                                      );
+
+                                    return (
+                                      <div
+                                        key={`eligible-checkpoint-${segment.checkpointAt}`}
+                                        className="pt-2"
+                                      >
+                                        <div className="flex items-center gap-2 py-6">
+                                          <div className="h-px flex-1 bg-border" />
+                                          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                                            {`CONTAS ACERTADAS • ${formatBrazilDate(
+                                              checkpointDate,
+                                              "dd MMM"
+                                            ).toUpperCase()}`}
+                                          </p>
+                                          <div className="h-px flex-1 bg-border" />
                                         </div>
-                                      ) : (
-                                        <div className="grid gap-3 pt-2">
-                                          {isRevealing ? (
-                                            <div className="flex justify-center py-2">
-                                              <Spinner
-                                                className="h-8 w-8"
-                                                aria-label="Carregando histórico"
-                                              />
-                                            </div>
-                                          ) : (
-                                            <>
-                                              {segment.items.map(
-                                                transaction => (
-                                                  <SelectableTransactionRow
-                                                    key={transaction.id}
-                                                    title={transaction.name}
-                                                    subtitle={formatBrazilDate(
-                                                      new Date(
-                                                        transaction.dateTime
-                                                      ),
-                                                      "dd 'de' MMM, HH:mm"
-                                                    )}
-                                                    amountLabel={formatCurrency(
-                                                      transaction.amount ?? 0
-                                                    )}
-                                                    isSelected={selectedIds.has(
-                                                      transaction.id
-                                                    )}
-                                                    controlType="checkbox"
-                                                    onToggle={() =>
-                                                      toggleSelection(
-                                                        transaction.id
-                                                      )
-                                                    }
-                                                  />
+                                        {!expanded ? (
+                                          <div className="pt-2">
+                                            <Button
+                                              type="button"
+                                              variant="outline"
+                                              className="w-full text-primary"
+                                              onClick={() =>
+                                                handleExpandEligibleCheckpoint(
+                                                  segment.checkpointAt,
+                                                  index
                                                 )
-                                              )}
-                                              {segment.items.length === 0 ? (
-                                                <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
-                                                  Nenhum item neste checkpoint
-                                                </div>
-                                              ) : null}
-                                            </>
-                                          )}
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                }
-                              )}
-                          </motion.div>
-                        </AnimatePresence>
-                      )}
-                    </>
-                  ) : drawerStep === "confirm-history" ? (
-                    <>
-                      <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                        <DrawerTitle className="text-center">
-                          Desfazer acerto de contas
-                        </DrawerTitle>
-                      </DrawerHeader>
-                      <div className="space-y-3 pb-8 text-center text-sm text-muted-foreground">
-                        <p>
-                          Você selecionou um item anterior a um ponto de contas
-                          acertadas. Por causa disso, os pontos afetados serão
-                          desfeitos. Deseja continuar?
-                        </p>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <DrawerHeader className="px-0 pt-10 pb-6 text-center">
-                        <DrawerTitle className="text-center">
-                          Defina como dividir
-                        </DrawerTitle>
-                      </DrawerHeader>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="mb-4 w-full"
-                        onClick={handleBackFromSplit}
-                        disabled={isCreating}
-                      >
-                        Voltar
-                      </Button>
-                      <div className="space-y-3 pb-2">
-                        {activeMembers.map(member => {
-                          const shareBps = shareBpsByUserId[member.userId] ?? 0;
-                          const isActive = activeUserIds.has(member.userId);
-                          return (
-                            <SplitMemberRow
-                              key={member.userId}
-                              member={member}
-                              shareBps={shareBps}
-                              isActive={isActive}
-                              onToggle={handleToggleMember}
-                              onShareChange={handleShareChange}
-                              onShareBlur={handleShareBlur}
-                            />
-                          );
-                        })}
-                      </div>
-                      {!hasMinimumSelectedParticipants && (
-                        <p className="pt-2 text-center text-sm text-destructive">
-                          Selecione pelo menos 2 participantes para dividir.
-                        </p>
-                      )}
-                      {hasMinimumSelectedParticipants &&
-                        shouldShowShareError && (
+                                              }
+                                            >
+                                              Mostrar todos os itens
+                                            </Button>
+                                          </div>
+                                        ) : (
+                                          <div className="grid gap-3 pt-2">
+                                            {isRevealing ? (
+                                              <div className="flex justify-center py-2">
+                                                <Spinner
+                                                  className="h-8 w-8"
+                                                  aria-label="Carregando histórico"
+                                                />
+                                              </div>
+                                            ) : (
+                                              <>
+                                                {segment.items.map(
+                                                  transaction => (
+                                                    <SelectableTransactionRow
+                                                      key={transaction.id}
+                                                      title={transaction.name}
+                                                      subtitle={formatBrazilDate(
+                                                        new Date(
+                                                          transaction.dateTime
+                                                        ),
+                                                        "dd 'de' MMM, HH:mm"
+                                                      )}
+                                                      amountLabel={formatCurrency(
+                                                        transaction.amount ?? 0
+                                                      )}
+                                                      isSelected={selectedIds.has(
+                                                        transaction.id
+                                                      )}
+                                                      controlType="checkbox"
+                                                      onToggle={() =>
+                                                        toggleSelection(
+                                                          transaction.id
+                                                        )
+                                                      }
+                                                    />
+                                                  )
+                                                )}
+                                                {segment.items.length === 0 ? (
+                                                  <div className="rounded-xl border bg-white px-4 py-3 text-center text-sm text-muted-foreground">
+                                                    Nenhum item neste checkpoint
+                                                  </div>
+                                                ) : null}
+                                              </>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  }
+                                )}
+                            </motion.div>
+                          </AnimatePresence>
+                        )}
+                      </>
+                    ) : drawerStep === "confirm-history" ? (
+                      <>
+                        <DrawerHeader className="px-0 pt-10 pb-6 text-center">
+                          <DrawerTitle className="text-center">
+                            Desfazer acerto de contas
+                          </DrawerTitle>
+                        </DrawerHeader>
+                        <div className="space-y-3 pb-8 text-center text-sm text-muted-foreground">
+                          <p>
+                            Você selecionou um item anterior a um ponto de
+                            contas acertadas. Por causa disso, os pontos
+                            afetados serão desfeitos. Deseja continuar?
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <DrawerHeader className="px-0 pt-10 pb-6 text-center">
+                          <DrawerTitle className="text-center">
+                            Defina como dividir
+                          </DrawerTitle>
+                        </DrawerHeader>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="mb-4 w-full"
+                          onClick={handleBackFromSplit}
+                          disabled={isCreating}
+                        >
+                          Voltar
+                        </Button>
+                        <div className="space-y-3 pb-2">
+                          {activeMembers.map(member => {
+                            const shareBps =
+                              shareBpsByUserId[member.userId] ?? 0;
+                            const isActive = activeUserIds.has(member.userId);
+                            return (
+                              <SplitMemberRow
+                                key={member.userId}
+                                member={member}
+                                shareBps={shareBps}
+                                isActive={isActive}
+                                onToggle={handleToggleMember}
+                                onShareChange={handleShareChange}
+                                onShareBlur={handleShareBlur}
+                              />
+                            );
+                          })}
+                        </div>
+                        {!splitValidation.isValid && splitValidationMessage && (
                           <p className="pt-2 text-center text-sm text-destructive">
-                            A soma dos percentuais precisa ser 100%.
+                            {splitValidationMessage}
                           </p>
                         )}
-                    </>
-                  )}
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </DrawerContent>
       </Drawer>
     </Layout>

@@ -35,7 +35,9 @@ This document describes the expense splitting flow that lets users split a unifi
 ## Invariants
 
 - A split belongs to exactly one unified transaction (1:1 via `unifiedTransactionId`).
-- A split has at least two participants.
+- A split has at least one persisted participant after zero-share normalization.
+- A `DEBITO` split may persist exactly one participant only when that participant is not the payer.
+- A `CREDITO` split still requires more than one persisted participant.
 - The sum of `shareBps` is always 10000.
 - Persisted participants always have `shareBps > 0` (zero-share payload entries are normalized out before persistence).
 - Participants must be ACTIVE members of the group.
@@ -131,7 +133,9 @@ Additional group-aware rules:
     - `{ "source": "manual", "groupId": "...", "manualTransaction": { "type": "expense", "amount": 42.5, "dateTime": "2025-12-09T03:00:00.000Z", "description": "Mercado", "category": "Compras" }, "participants": [{ "userId": "...", "shareBps": 5000 }, ...] }`
   - Manual payload validation reuses the standalone manual transaction rules: `expense`/`income`, positive amount with two decimal places, non-future date, required 255-character description, and type-compatible category.
   - For `source: "manual"`, the server creates `ManualTransaction`, its `UnifiedTransactions` projection, checkpoint rollback when needed, `TransactionSplit`, split participants, and checkpoint recompute inside one Prisma transaction. If any step fails, no manual row, unified projection, split, or checkpoint mutation remains.
-  - Explicit-share payloads are normalized server-side to include only `shareBps > 0` participants; after normalization, at least 2 participants are required.
+  - Explicit-share payloads are normalized server-side to include only `shareBps > 0` participants; after normalization, at least 1 participant is required.
+  - `DEBITO` splits may persist exactly one positive participant when that participant is not the payer.
+  - `CREDITO` splits still require more than one positive participant after normalization.
 
   - Automatic checkpoint behavior:
     - If the selected existing transaction or embedded manual transaction is historical (at or before latest checkpoint), backend first deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp.
