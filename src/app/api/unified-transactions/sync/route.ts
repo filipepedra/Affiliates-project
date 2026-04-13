@@ -1,40 +1,30 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
 import { syncNewUnifiedTransactionsWithoutCategories } from "@/lib/sync-new-unified-transactions";
-import { prisma } from "@/lib/prisma";
 import { inngest } from "@/inngest/client";
+import { buildJsonAuthErrorResponse, requireUser } from "@/lib/auth-helpers";
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
-    // Authenticate user
-    const { userId: clerkUserId } = await auth();
-
-    if (!clerkUserId) {
-      return NextResponse.json(
-        { success: false, error: "Usuário não autenticado" },
-        { status: 401 }
-      );
-    }
-
-    // Get user from database
-    const user = await prisma.user.findUnique({
-      where: { clerkId: clerkUserId },
-      select: { id: true },
+    const authResult = await requireUser({
+      request,
+      routeGroup: "unified_transactions_sync",
     });
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: "Usuário não encontrado no banco de dados" },
-        { status: 404 }
-      );
+    if ("error" in authResult) {
+      return buildJsonAuthErrorResponse(authResult.error, {
+        includeSuccessFlag: true,
+        unauthorizedMessage: "Usuário não autenticado",
+        userNotFoundMessage: "Usuário não encontrado no banco de dados",
+        serverErrorMessage: "Erro de autenticação",
+      });
     }
+    const userId = authResult.user.id;
 
     console.log(
-      `🔄 API: Sincronizando transações unificadas para usuário ${user.id}...`
+      `🔄 API: Sincronizando transações unificadas para usuário ${userId}...`
     );
 
     // Processar transações SEM categorização (rápido)
-    const result = await syncNewUnifiedTransactionsWithoutCategories(user.id);
+    const result = await syncNewUnifiedTransactionsWithoutCategories(userId);
 
     console.log(
       `✅ API: ${result.totalProcessed} transações inseridas (sem categoria)`
@@ -44,7 +34,7 @@ export async function POST() {
     if (result.needsCategorization) {
       await inngest.send({
         name: "transaction/categorize.requested",
-        data: { userId: user.id },
+        data: { userId },
       });
 
       console.log(

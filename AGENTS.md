@@ -152,7 +152,7 @@ docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
 ├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
 ├── mobile/
-│   ├── auth-bridge.md                          # Bridge contract and prep path for native auth handshake (#517)
+│   ├── auth-bridge.md                          # Bridge contract for native auth handshake (#517) plus dual-channel backend auth compatibility (#518)
 │   ├── expo-webview-foundation.md              # Expo shell baseline for profiles, runtime guard, and resilient WebView (#511)
 │   ├── native-login-local-debug.md             # Local iOS runbook for native login debugging (release, deeplink, logs)
 ├── backend/

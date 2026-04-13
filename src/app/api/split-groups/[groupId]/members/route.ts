@@ -21,8 +21,8 @@ async function getMembership(userId: string, groupId: string) {
   });
 }
 
-export async function GET(_request: Request, { params }: RouteContext) {
-  const authResult = await requireUser();
+export async function GET(request: Request, { params }: RouteContext) {
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }
@@ -79,7 +79,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
-  const authResult = await requireUser();
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }
@@ -220,7 +220,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 }
 
 export async function DELETE(request: Request, { params }: RouteContext) {
-  const authResult = await requireUser();
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }

@@ -6,12 +6,18 @@ import { acceptInviteSchema } from "@/lib/validations/transaction-splits";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const authResult = await requireUser();
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }
 
   const { user } = authResult;
+  if (!user.email) {
+    return NextResponse.json(
+      { success: false, error: "E-mail do usuário ausente" },
+      { status: 400 }
+    );
+  }
 
   const body = await request.json();
   const parsed = acceptInviteSchema.safeParse(body);

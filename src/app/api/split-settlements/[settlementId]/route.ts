@@ -14,8 +14,8 @@ export const dynamic = "force-dynamic";
 
 type RouteContext = { params: { settlementId: string } };
 
-export async function DELETE(_request: Request, { params }: RouteContext) {
-  const authResult = await requireUser();
+export async function DELETE(request: Request, { params }: RouteContext) {
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }

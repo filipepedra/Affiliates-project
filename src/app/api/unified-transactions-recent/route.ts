@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-import { auth } from "@clerk/nextjs/server";
+import { buildJsonAuthErrorResponse, requireUser } from "@/lib/auth-helpers";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
-
-const prisma = new PrismaClient();
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,29 +13,19 @@ export async function GET(request: NextRequest) {
     // Se não há userId, buscar o usuário logado
     let targetUserId = userId;
     if (!targetUserId) {
-      const { userId: clerkUserId } = await auth();
-
-      if (!clerkUserId) {
-        return NextResponse.json(
-          { success: false, error: "Usuário não autenticado" },
-          { status: 401 }
-        );
-      }
-
-      // Buscar o usuário no banco pelo Clerk ID
-      const user = await prisma.user.findUnique({
-        where: { clerkId: clerkUserId },
-        select: { id: true },
+      const authResult = await requireUser({
+        request,
+        routeGroup: "unified_transactions_recent",
       });
-
-      if (!user) {
-        return NextResponse.json(
-          { success: false, error: "Usuário não encontrado no banco de dados" },
-          { status: 404 }
-        );
+      if ("error" in authResult) {
+        return buildJsonAuthErrorResponse(authResult.error, {
+          includeSuccessFlag: true,
+          unauthorizedMessage: "Usuário não autenticado",
+          userNotFoundMessage: "Usuário não encontrado no banco de dados",
+          serverErrorMessage: "Erro de autenticação",
+        });
       }
-
-      targetUserId = user.id;
+      targetUserId = authResult.user.id;
       console.log(
         `⚠️ userId não fornecido, usando usuário logado: ${targetUserId}`
       );
@@ -117,7 +105,5 @@ export async function GET(request: NextRequest) {
       },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 }

@@ -1,9 +1,9 @@
 import { clerkClient, verifyToken } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { asRecord, TELLER_BRIDGE_CLAIM } from "@/lib/clerk-token-utils";
 
 export const dynamic = "force-dynamic";
 
-const BRIDGE_CLAIM = "teller_bridge";
 const TOKEN_TTL_SECONDS = 300;
 const MOBILE_WEBAPP_ORIGIN_HEADER = "x-mobile-webapp-origin";
 
@@ -119,14 +119,6 @@ function errorResponse(code: BridgeErrorCode, status: number) {
   );
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  return value as Record<string, unknown>;
-}
-
 function extractPayloadFromVerification(verification: unknown) {
   const verificationRecord = asRecord(verification);
   if (!verificationRecord) {
@@ -234,7 +226,7 @@ export async function POST(request: Request) {
         return errorResponse("invalid_token", 401);
       }
 
-      const bridgeAllowed = Boolean(payloadRecord[BRIDGE_CLAIM]);
+      const bridgeAllowed = payloadRecord[TELLER_BRIDGE_CLAIM] === true;
       const hasSessionShape =
         typeof payloadRecord.sub === "string" &&
         typeof payloadRecord.sid === "string";

@@ -52,7 +52,7 @@ function hashUserId(userId: string) {
 }
 
 export async function GET(request: NextRequest) {
-  const authResult = await requireUser();
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }
@@ -587,7 +587,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: Request) {
-  const authResult = await requireUser();
+  const authResult = await requireUser({ request });
   if ("error" in authResult) {
     return authResult.error;
   }

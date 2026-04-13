@@ -48,6 +48,28 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 6. Web publica `web.bridge_result` (sucesso/falha) e `web.auth_state` quando autenticada.
 7. Quando web dispara logout, publica `web.logout_intent` e o nativo limpa a sessao Clerk.
 
+## Autenticacao backend dual-channel (Issue #518)
+
+- Rotas protegidas de fase 1 aceitam dois canais de autenticacao:
+  - `web_session`: sessao cookie-based do Clerk (comportamento web atual, sem mudanca de payload de sucesso).
+  - `mobile_bearer`: `Authorization: Bearer <jwt>` validado no backend com `verifyToken`.
+- Ordem de resolucao:
+  1. Tenta sessao web via Clerk.
+  2. Se nao houver sessao web, avalia Bearer token.
+- Regras de validacao do Bearer:
+  - Aceita somente quando `teller_bridge === true`.
+  - Resolucao de `userId` segue dois caminhos:
+    - Se `sub` ja for um `user_*`, o backend usa `sub` diretamente.
+    - Se `sub` nao for `user_*`, o backend tenta resolver via `sid` com Clerk Session API.
+  - Rejeita token malformado/expirado/invalido, sem bridge claim, sem subject valido ou sem resolucao valida de sessao.
+- Mapeamento de rejeicao (fase 1):
+  - `401`: credencial ausente/malformada/invalida, usuario local inexistente ou sessao web ausente.
+  - `403`: token valido, mas sem permissao para caminho mobile bearer (ex.: sem `teller_bridge` ou sem subject resolvivel).
+  - `500`: configuracao de servidor ausente para validacao bearer (ex.: `CLERK_SECRET_KEY`).
+- Observabilidade de autenticacao:
+  - Sentry com tags `auth.channel`, `auth.failure_code` e `api.route_group`.
+  - Logs internos registram apenas decisao de caminho/categoria de rejeicao (sem JWT, `sid`, ticket ou claims brutas).
+
 ## Recuperacao web na bridge page
 
 - Se `/mobile-bridge` nao recebe `ticket`, ou se o sign-in por `ticket` falha, a pagina entra em estado de recuperacao visual.

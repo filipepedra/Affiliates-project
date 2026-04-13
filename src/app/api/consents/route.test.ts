@@ -1,15 +1,12 @@
 import { SyncJobStatus } from "@prisma/client";
 
-jest.mock("@clerk/nextjs/server", () => ({
-  auth: jest.fn(),
+jest.mock("@/lib/auth-helpers", () => ({
+  requireUser: jest.fn(),
 }));
-const { auth } = jest.requireMock("@clerk/nextjs/server");
+const { requireUser } = jest.requireMock("@/lib/auth-helpers");
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
-    user: {
-      findUnique: jest.fn(),
-    },
     consent: {
       findMany: jest.fn(),
       upsert: jest.fn(),
@@ -85,10 +82,14 @@ function buildApiConsent({ id, status }: { id: string; status: string }) {
 describe("POST /api/consents", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    auth.mockResolvedValue({ userId: "clerk-1" });
-    prisma.user.findUnique.mockResolvedValue({
-      id: "user-1",
-      cpf: "12345678900",
+    requireUser.mockResolvedValue({
+      user: {
+        id: "user-1",
+        cpf: "12345678900",
+        email: "user@test.com",
+        name: "User",
+      },
+      channel: "web_session",
     });
     prisma.consent.findMany.mockResolvedValue([]);
     prisma.consent.upsert.mockImplementation(
@@ -130,6 +131,10 @@ describe("POST /api/consents", () => {
 
     expect(response.status).toBe(200);
     expect(data.updatedCount).toBe(1);
+    expect(requireUser).toHaveBeenCalledWith({
+      request: expect.any(Request),
+      routeGroup: "consents",
+    });
     expect(enqueueSyncJob).toHaveBeenCalledWith({
       userId: "user-1",
       trigger: "CLIENT",
@@ -275,7 +280,9 @@ describe("POST /api/consents", () => {
   });
 
   it("preserves auth and validation behavior", async () => {
-    auth.mockResolvedValue({ userId: null });
+    requireUser.mockResolvedValueOnce({
+      error: new Response("Não autorizado", { status: 401 }),
+    });
     const unauthorized = await POST(
       new Request("http://localhost/api/consents", {
         method: "POST",
@@ -285,7 +292,6 @@ describe("POST /api/consents", () => {
     );
     expect(unauthorized.status).toBe(401);
 
-    auth.mockResolvedValue({ userId: "clerk-1" });
     const invalidBody = await POST(
       new Request("http://localhost/api/consents", {
         method: "POST",
@@ -297,9 +303,14 @@ describe("POST /api/consents", () => {
   });
 
   it("returns 400 when authenticated user cpf is invalid", async () => {
-    prisma.user.findUnique.mockResolvedValueOnce({
-      id: "user-1",
-      cpf: "123",
+    requireUser.mockResolvedValueOnce({
+      user: {
+        id: "user-1",
+        cpf: "123",
+        email: "user@test.com",
+        name: "User",
+      },
+      channel: "mobile_bearer",
     });
 
     const response = await POST(
@@ -312,5 +323,42 @@ describe("POST /api/consents", () => {
 
     expect(response.status).toBe(400);
     expect(getConsentList).not.toHaveBeenCalled();
+  });
+
+  it("accepts mobile bearer auth channel with same success payload family", async () => {
+    requireUser.mockResolvedValueOnce({
+      user: {
+        id: "user-1",
+        cpf: "12345678900",
+        email: "user@test.com",
+        name: "User",
+      },
+      channel: "mobile_bearer",
+    });
+    getConsentList.mockResolvedValue([
+      buildApiConsent({ id: "consent-1", status: "AUTHORISED" }),
+    ]);
+    enqueueSyncJob.mockResolvedValue({
+      jobId: "job-mobile",
+      status: SyncJobStatus.PENDING,
+      enqueued: true,
+    });
+
+    const response = await POST(
+      new Request("http://localhost/api/consents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      })
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data).toEqual(
+      expect.objectContaining({
+        message: "Consents synced successfully",
+        updatedCount: 1,
+      })
+    );
   });
 });

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
 import {
   fetchUnifiedTransactions,
@@ -7,7 +6,7 @@ import {
   UnifiedTransactionsError,
 } from "@/lib/unified-transactions";
 import { CategoryNormalizationContractError } from "@/lib/categories/category-display";
-import { prisma } from "@/lib/prisma";
+import { buildJsonAuthErrorResponse, requireUser } from "@/lib/auth-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -30,27 +29,20 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Buscar usuário autenticado
-    const { userId: clerkUserId } = await auth();
-    if (!clerkUserId) {
-      return NextResponse.json(
-        { success: false, error: "Usuário não autenticado" },
-        { status: 401 }
-      );
-    }
-
-    // Buscar o usuário no banco pelo Clerk ID
-    const user = await prisma.user.findUnique({
-      where: { clerkId: clerkUserId },
-      select: { id: true },
+    const authResult = await requireUser({
+      request,
+      routeGroup: "unified_transactions",
     });
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: "Usuário não encontrado no banco de dados" },
-        { status: 404 }
-      );
+    if ("error" in authResult) {
+      return buildJsonAuthErrorResponse(authResult.error, {
+        includeSuccessFlag: true,
+        unauthorizedMessage: "Usuário não autenticado",
+        userNotFoundMessage: "Usuário não encontrado no banco de dados",
+        serverErrorMessage: "Erro de autenticação",
+      });
     }
+
+    const userId = authResult.user.id;
 
     const {
       creditDebitType,
@@ -73,7 +65,7 @@ export async function GET(request: NextRequest) {
     };
 
     const result = await fetchUnifiedTransactions({
-      userId: user.id,
+      userId,
       creditDebitType,
       category,
       view,

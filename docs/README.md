@@ -45,7 +45,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 ### Mobile
 
 - [`mobile/expo-webview-foundation.md`](./mobile/expo-webview-foundation.md) - Expo shell baseline for #511 (profiles, runtime guard, resilient WebView)
-- [`mobile/auth-bridge.md`](./mobile/auth-bridge.md) - Bridge contract for native auth handshake (#517) plus Open Finance consent callback deep-link relay (#519)
+- [`mobile/auth-bridge.md`](./mobile/auth-bridge.md) - Bridge contract for native auth handshake (#517), dual-channel backend auth compatibility rules (#518), and Open Finance consent callback deep-link relay (#519)
 - [`mobile/native-login-local-debug.md`](./mobile/native-login-local-debug.md) - Local iOS runbook to debug native login (release build, deep link checks, and log capture)
 
 ### Project Structure
