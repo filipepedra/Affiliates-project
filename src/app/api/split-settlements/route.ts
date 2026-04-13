@@ -101,7 +101,7 @@ async function getActiveMembershipAndMemberUserIds({
   };
 }
 
-async function getAmountOwedToRecipientInActiveWindow({
+async function getCurrentUserPayableTransfer({
   db = prisma,
   groupId,
   currentUserId,
@@ -164,8 +164,9 @@ async function getAmountOwedToRecipientInActiveWindow({
   });
 
   return (
-    balances.youOwe.find(entry => entry.userId === recipientUserId)
-      ?.amountCents ?? 0
+    balances.currentUserPayableTransfers.find(
+      transfer => transfer.recipientUserId === recipientUserId
+    ) ?? null
   );
 }
 
@@ -629,8 +630,9 @@ export async function POST(request: NextRequest) {
             {
               groupId,
               unifiedTransactionId,
-              createdByUserId: user.id,
+              userId: user.id,
               recipientUserId,
+              routeAction: "post",
             }
           );
           throw new SettlementResponseError(400, {
@@ -663,23 +665,27 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        const amountOwedToRecipientCents =
-          await getAmountOwedToRecipientInActiveWindow({
-            db: tx,
-            groupId,
-            currentUserId: user.id,
-            recipientUserId,
-            activeWindowCreatedAfter: activeWindowCreatedAfterForCheckpoint,
-          });
+        const currentUserPayableTransfer = await getCurrentUserPayableTransfer({
+          db: tx,
+          groupId,
+          currentUserId: user.id,
+          recipientUserId,
+          activeWindowCreatedAfter: activeWindowCreatedAfterForCheckpoint,
+        });
 
-        if (amountOwedToRecipientCents <= 0) {
+        if (
+          !currentUserPayableTransfer ||
+          currentUserPayableTransfer.amountCents <= 0
+        ) {
           console.warn(
             "[split-settlements] no outstanding balance in active window for settlement",
             {
               groupId,
               unifiedTransactionId,
-              createdByUserId: user.id,
+              userId: user.id,
               recipientUserId,
+              routeAction: "post",
+              transferCount: currentUserPayableTransfer ? 1 : 0,
             }
           );
           throw new SettlementResponseError(422, {

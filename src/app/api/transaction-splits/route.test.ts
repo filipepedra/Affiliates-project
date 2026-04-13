@@ -23,7 +23,8 @@ jest.setTimeout(DB_TEST_TIMEOUT_MS);
 let cpfSequence = 0;
 function nextUniqueCpf() {
   cpfSequence += 1;
-  return String(90000000000 + cpfSequence);
+  const seed = `${Date.now()}${cpfSequence}`;
+  return seed.slice(-11);
 }
 
 type SeedContext = {
@@ -1665,6 +1666,17 @@ describeIfDb("POST /api/transaction-splits", () => {
         where: { groupId: seedContext.groupId },
       });
       expect(checkpoints).toHaveLength(1);
+
+      const balancesRequest = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
+      );
+      const balancesResponse = await GET(balancesRequest);
+      if (!balancesResponse) throw new Error("No response from balances GET");
+      const balancesPayload = await balancesResponse.json();
+
+      expect(balancesResponse.status).toBe(200);
+      expect(balancesPayload.data.transfers).toEqual([]);
+      expect(balancesPayload.data.currentUserPayableTransfers).toEqual([]);
     } finally {
       await prisma.transactionSplitParticipant.deleteMany({
         where: {
@@ -2218,7 +2230,14 @@ describeIfDb("POST /api/transaction-splits", () => {
       const balancesPayload = await balancesResponse.json();
 
       expect(balancesResponse.status).toBe(200);
-      expect(balancesPayload.data.owedToYouTotalCents).toBe(2500);
+      expect(balancesPayload.data.transfers).toEqual([
+        expect.objectContaining({
+          payerUserId: seedContext.participantUserId,
+          recipientUserId: seedContext.userId,
+          amountCents: 2500,
+        }),
+      ]);
+      expect(balancesPayload.data.currentUserPayableTransfers).toEqual([]);
 
       const idsRequest = new NextRequest(
         `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=ids`
@@ -2643,16 +2662,17 @@ describeIfDb("POST /api/transaction-splits", () => {
 
     expect(response.status).toBe(200);
     expect(payload.success).toBe(true);
-    expect(payload.data.youOweTotalCents).toBe(0);
-    expect(payload.data.owedToYouTotalCents).toBe(3800);
-    expect(payload.data.youOwe).toEqual([]);
-    expect(payload.data.owedToYou).toEqual([
+    expect(payload.data.transfers).toEqual([
       expect.objectContaining({
-        userId: seedContext.participantUserId,
+        payerUserId: seedContext.participantUserId,
+        recipientUserId: seedContext.userId,
         amountCents: 3800,
       }),
     ]);
-    expect(payload.data.owedToYou[0]).not.toHaveProperty("email");
+    expect(payload.data.currentUserPayableTransfers).toEqual([]);
+    expect(payload.data).not.toHaveProperty("youOwe");
+    expect(payload.data).not.toHaveProperty("owedToYou");
+    expect(payload.data.transfers[0]).not.toHaveProperty("email");
 
     await cleanupTransactionWithSplitItems([debit, credit, otherPayerDebit]);
   });
@@ -2693,14 +2713,14 @@ describeIfDb("POST /api/transaction-splits", () => {
 
     expect(response.status).toBe(200);
     expect(payload.success).toBe(true);
-    expect(payload.data.youOweTotalCents).toBe(0);
-    expect(payload.data.owedToYouTotalCents).toBe(5000);
-    expect(payload.data.owedToYou).toEqual([
+    expect(payload.data.transfers).toEqual([
       expect.objectContaining({
-        userId: seedContext.participantUserId,
+        payerUserId: seedContext.participantUserId,
+        recipientUserId: seedContext.userId,
         amountCents: 5000,
       }),
     ]);
+    expect(payload.data.currentUserPayableTransfers).toEqual([]);
 
     await cleanupTransactionWithSplitItems([active, voided]);
   });
@@ -2770,7 +2790,12 @@ describeIfDb("POST /api/transaction-splits", () => {
       expect.any(Error),
       expect.objectContaining({
         tags: { action: "transaction_splits_balances" },
-        extra: { groupId: seedContext.groupId },
+        extra: expect.objectContaining({
+          groupId: seedContext.groupId,
+          splitCount: expect.any(Number),
+          settlementCount: expect.any(Number),
+          activeMemberCount: expect.any(Number),
+        }),
       })
     );
 

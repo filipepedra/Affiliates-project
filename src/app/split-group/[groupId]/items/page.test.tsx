@@ -34,11 +34,9 @@ let mockEligibleTransactionsByType: Record<
   string,
   Array<Record<string, unknown>>
 > = {};
-let mockBalances = {
-  youOweTotalCents: 0,
-  owedToYouTotalCents: 0,
-  youOwe: [] as Array<Record<string, unknown>>,
-  owedToYou: [] as Array<Record<string, unknown>>,
+let mockBalances: Record<string, unknown> = {
+  transfers: [] as Array<Record<string, unknown>>,
+  currentUserPayableTransfers: [] as Array<Record<string, unknown>>,
 };
 let mockIsLoadingBalances = false;
 let mockBalancesError: Error | null = null;
@@ -56,6 +54,72 @@ function buildHistoryRangeKey(
   historyStartAfter?: string | null
 ) {
   return `${historyEndAt ?? "none"}::${historyStartAfter ?? "none"}`;
+}
+
+function normalizeMockBalances() {
+  if (
+    Array.isArray((mockBalances as { transfers?: unknown[] }).transfers) &&
+    Array.isArray(
+      (
+        mockBalances as {
+          currentUserPayableTransfers?: unknown[];
+        }
+      ).currentUserPayableTransfers
+    )
+  ) {
+    return mockBalances;
+  }
+
+  const youOwe =
+    (
+      mockBalances as {
+        youOwe?: Array<{
+          userId: string;
+          name?: string;
+          imageUrl?: string | null;
+          amountCents: number;
+        }>;
+      }
+    ).youOwe ?? [];
+  const owedToYou =
+    (
+      mockBalances as {
+        owedToYou?: Array<{
+          userId: string;
+          name?: string;
+          imageUrl?: string | null;
+          amountCents: number;
+        }>;
+      }
+    ).owedToYou ?? [];
+
+  const transfers = [
+    ...youOwe.map(entry => ({
+      payerUserId: "user-1",
+      payerName: "Owner",
+      payerImageUrl: null,
+      recipientUserId: entry.userId,
+      recipientName: entry.name ?? "Membro",
+      recipientImageUrl: entry.imageUrl ?? null,
+      amountCents: entry.amountCents,
+    })),
+    ...owedToYou.map(entry => ({
+      payerUserId: entry.userId,
+      payerName: entry.name ?? "Membro",
+      payerImageUrl: entry.imageUrl ?? null,
+      recipientUserId: "user-1",
+      recipientName: "Owner",
+      recipientImageUrl: null,
+      amountCents: entry.amountCents,
+    })),
+  ];
+
+  return {
+    transfers,
+    currentUserPayableTransfers: transfers.filter(
+      transfer => transfer.payerUserId === "user-1"
+    ),
+  };
 }
 let mockIsLoadingCheckpoint = false;
 let mockCheckpointError: Error | null = null;
@@ -177,7 +241,7 @@ jest.mock("@/hooks/use-group-eligible-add-item-expense-transactions", () => ({
 
 jest.mock("@/hooks/use-transaction-split-balances", () => ({
   useTransactionSplitBalances: () => ({
-    balances: mockBalances,
+    balances: normalizeMockBalances(),
     isLoading: mockIsLoadingBalances,
     error: mockBalancesError,
     refetch: jest.fn(),
@@ -1908,8 +1972,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     render(<GroupExpensesPage />);
 
-    expect(screen.getByText("Está devendo você")).toBeInTheDocument();
-    expect(screen.queryByText("Você está devendo")).not.toBeInTheDocument();
+    expect(screen.getByText("Saldos pendentes")).toBeInTheDocument();
     expect(screen.getByText(/R\$\s?54,80/)).toBeInTheDocument();
   });
 
@@ -2106,7 +2169,7 @@ describe("GroupExpensesPage drawer flow", () => {
     render(<GroupExpensesPage />);
 
     expect(screen.queryByText("Acertar contas")).not.toBeInTheDocument();
-    expect(screen.getByText("Está devendo você")).toBeInTheDocument();
+    expect(screen.getByText("Saldos pendentes")).toBeInTheDocument();
   });
 
   it("hides settle drawer actions after payment registration success", async () => {
@@ -3104,7 +3167,7 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(
       0
     );
-    expect(screen.queryByText("Está devendo você")).not.toBeInTheDocument();
+    expect(screen.queryByText("Saldos pendentes")).not.toBeInTheDocument();
   });
 
   it("shows debit label direction when a CREDITO split is paid by current user", () => {
@@ -3163,8 +3226,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     render(<GroupExpensesPage />);
 
-    expect(screen.getByText("Você está devendo")).toBeInTheDocument();
-    expect(screen.queryByText("Está devendo você")).not.toBeInTheDocument();
+    expect(screen.getByText("Saldos pendentes")).toBeInTheDocument();
     expect(screen.getAllByText(/R\$\s?30,00/).length).toBeGreaterThan(0);
   });
 

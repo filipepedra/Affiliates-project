@@ -1,4 +1,8 @@
-import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
+import {
+  buildSplitBalances,
+  buildTransferPlan,
+  computeMemberNetPositions,
+} from "@/lib/expense-splitting/split-balances";
 import type {
   GroupMemberUser,
   TransactionSplit,
@@ -18,7 +22,7 @@ function makeParticipant(
   return {
     id: `${userId}-participant`,
     userId,
-    shareBps: 5000,
+    shareBps: shareAmountCents > 0 ? 5000 : 0,
     shareAmountCents,
     user: baseMembers[userId],
   };
@@ -59,484 +63,150 @@ function makeSplit({
   };
 }
 
-function makeSettlement({
-  payerUserId,
-  recipientUserId,
-  amountCents,
-}: {
-  payerUserId: string;
-  recipientUserId: string;
-  amountCents: number;
-}) {
-  return {
-    payerUserId,
-    recipientUserId,
-    amountCents,
-  };
-}
-
-describe("buildSplitBalances", () => {
-  it("adds participant shares to owedToYou when current user is payer", () => {
-    const user1ShareCents = 2000;
-    const user2ShareCents = 7980;
-    const totalCents = 15960;
-    const splits = [
-      makeSplit({
-        id: "1",
-        payerId: "user-1",
-        participants: [
-          makeParticipant("user-1", user1ShareCents),
-          makeParticipant("user-2", user2ShareCents),
-        ],
-        totalCents,
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      currentUserId: "user-1",
+describe("split balance transfer plan", () => {
+  it("builds the stable greedy transfer plan for a 3-member compensation chain", () => {
+    const transfers = buildTransferPlan({
+      netPositions: [
+        { userId: "user-1", amountCents: -6000 },
+        { userId: "user-2", amountCents: 2000 },
+        { userId: "user-3", amountCents: 4000 },
+      ],
       membersById: baseMembers,
     });
 
-    expect(result.owedToYouTotalCents).toBe(user2ShareCents);
-    expect(result.owedToYou).toHaveLength(1);
-    expect(result.owedToYou[0].userId).toBe("user-2");
-    expect(result.owedToYou[0].amountCents).toBe(user2ShareCents);
-  });
-
-  it("treats a single 100% debit participant as owing the full amount to the payer", () => {
-    const totalCents = 10000;
-    const splits = [
-      makeSplit({
-        id: "single-positive-debit",
-        payerId: "user-1",
-        participants: [makeParticipant("user-2", totalCents)],
-        totalCents,
+    expect(transfers).toEqual([
+      expect.objectContaining({
+        payerUserId: "user-1",
+        recipientUserId: "user-3",
+        amountCents: 4000,
       }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.youOweTotalCents).toBe(0);
-    expect(result.owedToYouTotalCents).toBe(totalCents);
-    expect(result.owedToYou).toHaveLength(1);
-    expect(result.owedToYou[0]).toMatchObject({
-      userId: "user-2",
-      amountCents: totalCents,
-    });
+      expect.objectContaining({
+        payerUserId: "user-1",
+        recipientUserId: "user-2",
+        amountCents: 2000,
+      }),
+    ]);
   });
 
-  it("adds current user share to youOwe when someone else is payer", () => {
-    const user1ShareCents = 2500;
-    const user2ShareCents = 2500;
-    const totalCents = 5000;
+  it("computes member net positions across debits, credits, and settlements", () => {
     const splits = [
       makeSplit({
-        id: "2",
+        id: "debit",
         payerId: "user-2",
         participants: [
-          makeParticipant("user-1", user1ShareCents),
-          makeParticipant("user-2", user2ShareCents),
-        ],
-        totalCents,
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.youOweTotalCents).toBe(user1ShareCents);
-    expect(result.youOwe).toHaveLength(1);
-    expect(result.youOwe[0].userId).toBe("user-2");
-    expect(result.youOwe[0].amountCents).toBe(user1ShareCents);
-  });
-
-  it("aggregates multiple splits for the same member", () => {
-    const firstShareCents = 1000;
-    const secondShareCents = 3000;
-    const splits = [
-      makeSplit({
-        id: "3",
-        payerId: "user-2",
-        participants: [
-          makeParticipant("user-1", firstShareCents),
-          makeParticipant("user-2", firstShareCents),
-        ],
-        totalCents: 2000,
-      }),
-      makeSplit({
-        id: "4",
-        payerId: "user-2",
-        participants: [
-          makeParticipant("user-1", secondShareCents),
-          makeParticipant("user-2", secondShareCents),
-        ],
-        totalCents: 6000,
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.youOweTotalCents).toBe(firstShareCents + secondShareCents);
-    expect(result.youOwe).toHaveLength(1);
-    expect(result.youOwe[0].amountCents).toBe(
-      firstShareCents + secondShareCents
-    );
-  });
-
-  it("ignores splits without current user participation", () => {
-    const shareCents = 1000;
-    const splits = [
-      makeSplit({
-        id: "5",
-        payerId: "user-2",
-        participants: [
-          makeParticipant("user-2", shareCents),
-          makeParticipant("user-3", shareCents),
-        ],
-        totalCents: 2000,
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.youOweTotalCents).toBe(0);
-    expect(result.owedToYouTotalCents).toBe(0);
-    expect(result.youOwe).toHaveLength(0);
-    expect(result.owedToYou).toHaveLength(0);
-  });
-
-  it("nets balances so users appear only once", () => {
-    const firstShareCents = 1000;
-    const secondShareCents = 400;
-    const splits = [
-      makeSplit({
-        id: "6",
-        payerId: "user-1",
-        participants: [
-          makeParticipant("user-1", firstShareCents),
-          makeParticipant("user-2", firstShareCents),
-        ],
-        totalCents: 2000,
-      }),
-      makeSplit({
-        id: "7",
-        payerId: "user-2",
-        participants: [
-          makeParticipant("user-1", secondShareCents),
-          makeParticipant("user-2", secondShareCents),
-        ],
-        totalCents: 800,
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.youOwe).toHaveLength(0);
-    expect(result.owedToYou).toHaveLength(1);
-    expect(result.owedToYou[0].userId).toBe("user-2");
-    expect(result.owedToYou[0].amountCents).toBe(
-      firstShareCents - secondShareCents
-    );
-  });
-
-  it("adds participant shares to youOwe when current user receives a credit", () => {
-    const user1ShareCents = 4000;
-    const user2ShareCents = 4000;
-    const splits = [
-      makeSplit({
-        id: "8",
-        payerId: "user-1",
-        participants: [
-          makeParticipant("user-1", user1ShareCents),
-          makeParticipant("user-2", user2ShareCents),
-        ],
-        totalCents: 8000,
-        creditDebitType: "CREDITO",
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.youOweTotalCents).toBe(user2ShareCents);
-    expect(result.youOwe).toHaveLength(1);
-    expect(result.youOwe[0].userId).toBe("user-2");
-    expect(result.youOwe[0].amountCents).toBe(user2ShareCents);
-  });
-
-  it("uses only the other member share when current user receives a partial credit", () => {
-    const user1ShareCents = 6000;
-    const user2ShareCents = 2000;
-    const splits = [
-      makeSplit({
-        id: "8b",
-        payerId: "user-1",
-        participants: [
-          makeParticipant("user-1", user1ShareCents),
-          makeParticipant("user-2", user2ShareCents),
-        ],
-        totalCents: 8000,
-        creditDebitType: "CREDITO",
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.youOweTotalCents).toBe(user2ShareCents);
-    expect(result.youOwe).toHaveLength(1);
-    expect(result.youOwe[0].userId).toBe("user-2");
-    expect(result.youOwe[0].amountCents).toBe(user2ShareCents);
-  });
-
-  it("adds the full participant share when current user receives a credit allocated entirely to the other member", () => {
-    const user1ShareCents = 0;
-    const user2ShareCents = 8000;
-    const splits = [
-      makeSplit({
-        id: "8c",
-        payerId: "user-1",
-        participants: [
-          makeParticipant("user-1", user1ShareCents),
-          makeParticipant("user-2", user2ShareCents),
-        ],
-        totalCents: 8000,
-        creditDebitType: "CREDITO",
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.youOweTotalCents).toBe(user2ShareCents);
-    expect(result.youOwe).toHaveLength(1);
-    expect(result.youOwe[0].userId).toBe("user-2");
-    expect(result.youOwe[0].amountCents).toBe(user2ShareCents);
-  });
-
-  it("adds current user share to owedToYou when someone else receives a credit", () => {
-    const user1ShareCents = 4000;
-    const user2ShareCents = 4000;
-    const splits = [
-      makeSplit({
-        id: "9",
-        payerId: "user-2",
-        participants: [
-          makeParticipant("user-1", user1ShareCents),
-          makeParticipant("user-2", user2ShareCents),
-        ],
-        totalCents: 8000,
-        creditDebitType: "CREDITO",
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.owedToYouTotalCents).toBe(user1ShareCents);
-    expect(result.owedToYou).toHaveLength(1);
-    expect(result.owedToYou[0].userId).toBe("user-2");
-    expect(result.owedToYou[0].amountCents).toBe(user1ShareCents);
-  });
-
-  it("aggregates debit and credit splits together before netting balances", () => {
-    const debitShareCents = 3000;
-    const creditShareCents = 1200;
-    const splits = [
-      makeSplit({
-        id: "10",
-        payerId: "user-2",
-        participants: [
-          makeParticipant("user-1", debitShareCents),
-          makeParticipant("user-2", debitShareCents),
+          makeParticipant("user-2", 0),
+          makeParticipant("user-1", 6000),
         ],
         totalCents: 6000,
         creditDebitType: "DEBITO",
       }),
       makeSplit({
-        id: "11",
+        id: "credit",
         payerId: "user-2",
         participants: [
-          makeParticipant("user-1", creditShareCents),
-          makeParticipant("user-2", creditShareCents),
+          makeParticipant("user-2", 0),
+          makeParticipant("user-3", 2000),
         ],
-        totalCents: 2400,
+        totalCents: 2000,
         creditDebitType: "CREDITO",
+      }),
+    ];
+
+    const netPositions = computeMemberNetPositions({
+      splits,
+      settlements: [
+        {
+          payerUserId: "user-1",
+          recipientUserId: "user-2",
+          amountCents: 1000,
+        },
+      ],
+    });
+
+    expect(netPositions).toEqual(
+      expect.arrayContaining([
+        { userId: "user-1", amountCents: -5000 },
+        { userId: "user-2", amountCents: 3000 },
+        { userId: "user-3", amountCents: 2000 },
+      ])
+    );
+  });
+
+  it("returns the canonical current-user payable subset from the global plan", () => {
+    const splits = [
+      makeSplit({
+        id: "global-plan",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-2", 0),
+          makeParticipant("user-1", 6000),
+          makeParticipant("user-3", 4000),
+        ],
+        totalCents: 10000,
+        creditDebitType: "DEBITO",
       }),
     ];
 
     const result = buildSplitBalances({
       splits,
+      settlements: [],
       currentUserId: "user-1",
       membersById: baseMembers,
     });
 
-    expect(result.youOwe).toHaveLength(1);
-    expect(result.owedToYou).toHaveLength(0);
-    expect(result.youOwe[0].userId).toBe("user-2");
-    expect(result.youOwe[0].amountCents).toBe(
-      debitShareCents - creditShareCents
-    );
+    expect(result.transfers).toEqual([
+      expect.objectContaining({
+        payerUserId: "user-1",
+        recipientUserId: "user-2",
+        amountCents: 6000,
+      }),
+      expect.objectContaining({
+        payerUserId: "user-3",
+        recipientUserId: "user-2",
+        amountCents: 4000,
+      }),
+    ]);
+    expect(result.currentUserPayableTransfers).toEqual([
+      expect.objectContaining({
+        payerUserId: "user-1",
+        recipientUserId: "user-2",
+        amountCents: 6000,
+      }),
+    ]);
   });
 
-  it("nets to zero when debit and credit cancel out for the same member pair", () => {
-    const shareCents = 2500;
+  it("returns an empty plan for zero global net positions", () => {
     const splits = [
       makeSplit({
-        id: "12",
-        payerId: "user-2",
+        id: "cycle-a",
+        payerId: "user-1",
         participants: [
-          makeParticipant("user-1", shareCents),
-          makeParticipant("user-2", shareCents),
+          makeParticipant("user-1", 0),
+          makeParticipant("user-2", 5000),
         ],
         totalCents: 5000,
         creditDebitType: "DEBITO",
       }),
       makeSplit({
-        id: "13",
+        id: "cycle-b",
         payerId: "user-2",
         participants: [
-          makeParticipant("user-1", shareCents),
-          makeParticipant("user-2", shareCents),
+          makeParticipant("user-2", 0),
+          makeParticipant("user-1", 5000),
         ],
         totalCents: 5000,
-        creditDebitType: "CREDITO",
+        creditDebitType: "DEBITO",
       }),
     ];
 
     const result = buildSplitBalances({
       splits,
+      settlements: [],
       currentUserId: "user-1",
       membersById: baseMembers,
     });
 
-    expect(result.youOweTotalCents).toBe(0);
-    expect(result.owedToYouTotalCents).toBe(0);
-    expect(result.youOwe).toHaveLength(0);
-    expect(result.owedToYou).toHaveLength(0);
-  });
-
-  it("settlement reduces debt", () => {
-    const splits = [
-      makeSplit({
-        id: "14",
-        payerId: "user-2",
-        participants: [
-          makeParticipant("user-1", 5000),
-          makeParticipant("user-2", 5000),
-        ],
-        totalCents: 10000,
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      settlements: [
-        makeSettlement({
-          payerUserId: "user-1",
-          recipientUserId: "user-2",
-          amountCents: 2000,
-        }),
-      ],
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.youOwe).toHaveLength(1);
-    expect(result.youOwe[0].amountCents).toBe(3000);
-  });
-
-  it("settlement reduces credit", () => {
-    const splits = [
-      makeSplit({
-        id: "15",
-        payerId: "user-1",
-        participants: [
-          makeParticipant("user-1", 5000),
-          makeParticipant("user-2", 5000),
-        ],
-        totalCents: 10000,
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      settlements: [
-        makeSettlement({
-          payerUserId: "user-2",
-          recipientUserId: "user-1",
-          amountCents: 2000,
-        }),
-      ],
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.owedToYou).toHaveLength(1);
-    expect(result.owedToYou[0].amountCents).toBe(3000);
-  });
-
-  it("creates settlement and flips the balance direction when payment exceeds debt", () => {
-    const splits = [
-      makeSplit({
-        id: "16",
-        payerId: "user-2",
-        participants: [
-          makeParticipant("user-1", 5000),
-          makeParticipant("user-2", 5000),
-        ],
-        totalCents: 10000,
-      }),
-    ];
-
-    const result = buildSplitBalances({
-      splits,
-      settlements: [
-        makeSettlement({
-          payerUserId: "user-1",
-          recipientUserId: "user-2",
-          amountCents: 8000,
-        }),
-      ],
-      currentUserId: "user-1",
-      membersById: baseMembers,
-    });
-
-    expect(result.youOwe).toHaveLength(0);
-    expect(result.owedToYou).toHaveLength(1);
-    expect(result.owedToYou[0].userId).toBe("user-2");
-    expect(result.owedToYou[0].amountCents).toBe(3000);
+    expect(result.transfers).toEqual([]);
+    expect(result.currentUserPayableTransfers).toEqual([]);
   });
 });

@@ -66,6 +66,11 @@ function baseTxData(overrides: {
   transactionType: string;
   partieCnpjCpf: string;
 }) {
+  const recentDateTime = new Date();
+  recentDateTime.setDate(recentDateTime.getDate() - 10);
+  const transactionDate = new Date(recentDateTime);
+  transactionDate.setHours(0, 0, 0, 0);
+
   return {
     sourceType: "TEST",
     transactionId: `tx-${Date.now()}-${Math.random()}`,
@@ -73,12 +78,14 @@ function baseTxData(overrides: {
     amount: 80,
     brazilianAmount: 80,
     currency: "BRL",
-    transactionDate: new Date("2026-01-10T00:00:00.000Z"),
-    transactionDateTime: new Date("2026-01-10T14:00:00.000Z"),
+    transactionDate,
+    transactionDateTime: recentDateTime,
     creditDebitType: "DEBITO" as const,
     userId: seed.ownerUserId,
-    monthYear: "2026-01",
-    dayOfWeek: 6,
+    monthYear: `${recentDateTime.getUTCFullYear()}-${String(
+      recentDateTime.getUTCMonth() + 1
+    ).padStart(2, "0")}`,
+    dayOfWeek: recentDateTime.getUTCDay(),
     amountAbs: 80,
     isInstallment: false,
     isBillPayment: false,

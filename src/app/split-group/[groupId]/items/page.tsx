@@ -50,7 +50,6 @@ import {
   PencilLine,
   Receipt,
 } from "lucide-react";
-import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -323,6 +322,45 @@ function IdentityValueRow({
     <button type="button" className="w-full text-left" onClick={onClick}>
       {content}
     </button>
+  );
+}
+
+function TransferPlanRow({
+  payerName,
+  payerImageUrl,
+  recipientName,
+  recipientImageUrl,
+  amountLabel,
+}: {
+  payerName: string;
+  payerImageUrl?: string | null;
+  recipientName: string;
+  recipientImageUrl?: string | null;
+  amountLabel: string;
+}) {
+  return (
+    <div className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar className="h-9 w-9">
+          {payerImageUrl ? (
+            <AvatarImage src={payerImageUrl} alt={payerName} />
+          ) : null}
+          <AvatarFallback>{getInitials(payerName)}</AvatarFallback>
+        </Avatar>
+        <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          <span className="truncate">{payerName}</span>
+          <span className="shrink-0 text-muted-foreground">-&gt;</span>
+          <Avatar className="h-9 w-9">
+            {recipientImageUrl ? (
+              <AvatarImage src={recipientImageUrl} alt={recipientName} />
+            ) : null}
+            <AvatarFallback>{getInitials(recipientName)}</AvatarFallback>
+          </Avatar>
+          <span className="truncate">{recipientName}</span>
+        </div>
+      </div>
+      <p className="ml-auto shrink-0 text-base font-semibold">{amountLabel}</p>
+    </div>
   );
 }
 
@@ -838,9 +876,9 @@ function GroupExpensesPage() {
     member => member.userId !== currentUser?.id
   );
   const GroupIcon = useMemo(() => getGroupIcon(group?.icon), [group?.icon]);
-  const hasSplitBalances =
-    splitBalances.youOwe.length > 0 || splitBalances.owedToYou.length > 0;
-  const hasOutstandingDebt = splitBalances.youOweTotalCents > 0;
+  const hasSplitBalances = splitBalances.transfers.length > 0;
+  const hasOutstandingDebt =
+    splitBalances.currentUserPayableTransfers.length > 0;
   const latestCheckpointDate = checkpoint.latestCheckpointAt
     ? new Date(checkpoint.latestCheckpointAt)
     : null;
@@ -870,8 +908,7 @@ function GroupExpensesPage() {
       }));
   }, [activeMembers, currentUser?.id]);
   const showSettledState =
-    splitBalances.youOwe.length === 0 &&
-    splitBalances.owedToYou.length === 0 &&
+    splitBalances.transfers.length === 0 &&
     (currentSplits.length > 0 || hasHistoricalSection) &&
     settledEntries.length > 0;
 
@@ -2167,39 +2204,24 @@ function GroupExpensesPage() {
   );
   const balanceIndicator = hasSplitBalances ? (
     <div className="space-y-6">
-      {[
-        {
-          key: "you-owe",
-          label: "Você está devendo",
-          icon: HandArrowUp,
-          entries: splitBalances.youOwe,
-        },
-        {
-          key: "owed-to-you",
-          label: "Está devendo você",
-          icon: HandArrowDown,
-          entries: splitBalances.owedToYou,
-        },
-      ]
-        .filter(section => section.entries.length > 0)
-        .map(section => (
-          <div key={section.key} className="space-y-5 pt-4">
-            <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-              <section.icon size={18} aria-hidden />
-              <span>{section.label}</span>
-            </div>
-            <div className="space-y-4">
-              {section.entries.map(entry => (
-                <IdentityValueRow
-                  key={entry.userId}
-                  name={getDisplayName(entry)}
-                  imageUrl={entry.imageUrl}
-                  value={formatCurrency(entry.amountCents / 100)}
-                />
-              ))}
-            </div>
-          </div>
-        ))}
+      <div className="space-y-5 pt-4">
+        <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+          <Handshake size={18} aria-hidden />
+          <span>Saldos pendentes</span>
+        </div>
+        <div className="space-y-4">
+          {splitBalances.transfers.map(transfer => (
+            <TransferPlanRow
+              key={`${transfer.payerUserId}-${transfer.recipientUserId}`}
+              payerName={transfer.payerName}
+              payerImageUrl={transfer.payerImageUrl}
+              recipientName={transfer.recipientName}
+              recipientImageUrl={transfer.recipientImageUrl}
+              amountLabel={formatCurrency(transfer.amountCents / 100)}
+            />
+          ))}
+        </div>
+      </div>
     </div>
   ) : showSettledState ? (
     <div className="space-y-4 pt-4 pb-3">
@@ -2279,16 +2301,20 @@ function GroupExpensesPage() {
   );
   const settleMemberOptions = useMemo(() => {
     const payableUserIds = new Set(
-      splitBalances.youOwe
-        .filter(entry => entry.amountCents > 0)
-        .map(entry => entry.userId)
+      splitBalances.currentUserPayableTransfers.map(
+        transfer => transfer.recipientUserId
+      )
     );
 
     return activeMembers.filter(
       member =>
         member.userId !== currentUser?.id && payableUserIds.has(member.userId)
     );
-  }, [activeMembers, currentUser?.id, splitBalances.youOwe]);
+  }, [
+    activeMembers,
+    currentUser?.id,
+    splitBalances.currentUserPayableTransfers,
+  ]);
   const selectedPayMember = useMemo(
     () =>
       settleMemberOptions.find(member => member.userId === selectedPayMemberId),
@@ -2301,19 +2327,19 @@ function GroupExpensesPage() {
     }
 
     return (
-      splitBalances.youOwe.find(
-        entry => entry.userId === selectedPayMember.userId
+      splitBalances.currentUserPayableTransfers.find(
+        transfer => transfer.recipientUserId === selectedPayMember.userId
       )?.amountCents ?? 0
     );
-  }, [selectedPayMember, splitBalances.youOwe]);
+  }, [selectedPayMember, splitBalances.currentUserPayableTransfers]);
   const youOweAmountByUserId = useMemo(
     () =>
       new Map(
-        splitBalances.youOwe.map(
-          entry => [entry.userId, entry.amountCents] as const
+        splitBalances.currentUserPayableTransfers.map(
+          transfer => [transfer.recipientUserId, transfer.amountCents] as const
         )
       ),
-    [splitBalances.youOwe]
+    [splitBalances.currentUserPayableTransfers]
   );
   const latestPixGenerationRequestRef = useRef(0);
   const pixCopyFeedbackTimeoutRef = useRef<ReturnType<

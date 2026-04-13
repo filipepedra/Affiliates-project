@@ -249,6 +249,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    let splitCount = 0;
+    let settlementCount = 0;
+    let activeMemberCount = 0;
+
     try {
       const hasActiveMembership = await prisma.splitGroupMember.findFirst({
         where: {
@@ -266,10 +270,8 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({
           success: true,
           data: {
-            youOweTotalCents: 0,
-            owedToYouTotalCents: 0,
-            youOwe: [],
-            owedToYou: [],
+            transfers: [],
+            currentUserPayableTransfers: [],
           },
         });
       }
@@ -333,6 +335,9 @@ export async function GET(request: NextRequest) {
           },
         }),
       ]);
+      splitCount = splits.length;
+      settlementCount = settlements.length;
+      activeMemberCount = activeMembers.length;
 
       const membersById = Object.fromEntries(
         activeMembers.map(member => [
@@ -363,6 +368,9 @@ export async function GET(request: NextRequest) {
         },
         extra: {
           groupId,
+          splitCount,
+          settlementCount,
+          activeMemberCount,
         },
       });
 
@@ -371,6 +379,11 @@ export async function GET(request: NextRequest) {
         {
           groupId,
           userId: user.id,
+          debug: {
+            splitCount,
+            settlementCount,
+            activeMemberCount,
+          },
         }
       );
 

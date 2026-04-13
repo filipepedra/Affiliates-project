@@ -20,8 +20,11 @@ jest.setTimeout(30000);
 type SeedContext = {
   ownerClerkId: string;
   ownerUserId: string;
+  recipientUserId: string;
+  namelessRecipientUserId: string;
   outsiderClerkId: string;
   outsiderUserId: string;
+  otherGroupMemberUserId: string;
   groupId: string;
   otherGroupId: string;
   ownerMemberId: string;
@@ -35,8 +38,11 @@ type SeedContext = {
 const seedContext: SeedContext = {
   ownerClerkId: "",
   ownerUserId: "",
+  recipientUserId: "",
+  namelessRecipientUserId: "",
   outsiderClerkId: "",
   outsiderUserId: "",
+  otherGroupMemberUserId: "",
   groupId: "",
   otherGroupId: "",
   ownerMemberId: "",
@@ -99,7 +105,10 @@ describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
       ]);
 
     seedContext.ownerUserId = owner.id;
+    seedContext.recipientUserId = recipient.id;
+    seedContext.namelessRecipientUserId = namelessRecipient.id;
     seedContext.outsiderUserId = outsider.id;
+    seedContext.otherGroupMemberUserId = otherGroupMember.id;
 
     const group = await prisma.splitGroup.create({
       data: {
@@ -274,13 +283,15 @@ describeIfDb("POST /api/split-groups/[groupId]/settlements/pix-code", () => {
     });
     await prisma.user.deleteMany({
       where: {
-        OR: [
-          { clerkId: seedContext.ownerClerkId },
-          { clerkId: seedContext.outsiderClerkId },
-          { email: { contains: "pix-recipient-" } },
-          { email: { contains: "pix-nameless-" } },
-          { email: { contains: "pix-other-group-" } },
-        ],
+        id: {
+          in: [
+            seedContext.ownerUserId,
+            seedContext.recipientUserId,
+            seedContext.namelessRecipientUserId,
+            seedContext.outsiderUserId,
+            seedContext.otherGroupMemberUserId,
+          ],
+        },
       },
     });
   });

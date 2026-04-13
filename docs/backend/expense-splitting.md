@@ -43,7 +43,7 @@ This document describes the expense splitting flow that lets users split a unifi
 - Participants must be ACTIVE members of the group.
 - Splits are soft-deleted via `voidedAt`.
 - Groups are soft-deleted via `deletedAt`.
-- A checkpoint is automatically created when the open split window (from the last checkpoint to now) becomes fully settled for all members.
+- A checkpoint is automatically created when the active window's global transfer plan becomes empty.
 
 ## Eligibility Rules
 
@@ -77,7 +77,7 @@ Additional group-aware rules:
 - For `CREDITO` splits, direction is inverted: the payer redistributes a gain, so participants are owed their share by the payer.
 - Net balances aggregate both transaction types before final debt netting between member pairs.
 - Settlements are applied after split netting.
-- Overpayment is allowed: balances can cross zero and flip side (`youOwe` <-> `owedToYou`).
+- Overpayment is allowed: balances can cross zero, flip transfer direction, and still be reduced to the canonical global plan.
 
 ## API Endpoints (Backend Only)
 
@@ -151,7 +151,7 @@ Additional group-aware rules:
     - `latestCheckpointAt`
     - `historicalSplitCount`
   - Supports `view=summary` for the monthly chart payload used by `/split-group/[groupId]/monthly-chart`.
-  - Supports `view=balances` for the net balance payload used by `/split-group/[groupId]/items`.
+  - Supports `view=balances` for the canonical global transfer-plan payload used by `/split-group/[groupId]/items`.
   - `view=summary` returns:
     - `monthlyTotals` (saldo mensal)
     - `monthlyExpenseTotals` (gastos mensais)
@@ -161,17 +161,23 @@ Additional group-aware rules:
     - `userShareMonthlyIncomeTotals` (receitas mensais da cota do usuário)
   - Summary reads are bounded to the chart horizon window (6 custom month periods based on `monthStartDay`) and also respect the stricter `days` filter when provided.
   - `view=balances` returns:
-    - `youOweTotalCents`
-    - `owedToYouTotalCents`
-    - `youOwe[]`
-    - `owedToYou[]`
+    - `transfers[]`
+    - `currentUserPayableTransfers[]`
+  - Each transfer includes:
+    - `payerUserId`, `payerName`, `payerImageUrl`
+    - `recipientUserId`, `recipientName`, `recipientImageUrl`
+    - `amountCents`
   - Balances are computed over non-voided splits and settlements in the active window only (post-checkpoint).
+  - Computation stages:
+    - First compute member net positions for the active window.
+    - Then build one stable greedy compensation plan by sorting debtors and creditors by amount descending, then `userId` ascending.
   - Netting semantics:
     - `DEBITO`: participants owe their share to the payer.
     - `CREDITO`: direction is inverted; participants are owed by the payer.
-    - Final `youOwe` and `owedToYou` are the net result after combining both directions and transaction types.
+    - Settlements reduce payer-to-recipient debt and may flip direction if they exceed the current debt.
   - Ordering contract:
-    - Both `youOwe[]` and `owedToYou[]` are sorted by `amountCents` descending.
+    - `transfers[]` is emitted in the greedy execution order.
+    - `currentUserPayableTransfers[]` is the subset where the authenticated user is the payer.
   - Usage split:
     - `/split-group/[groupId]/items` calls `view=balances`.
     - `/split-group/[groupId]/monthly-chart` keeps using `view=summary`.
@@ -253,7 +259,7 @@ Additional group-aware rules:
   - If the selected transaction is historical (at or before latest checkpoint), backend deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp before recalculating active-window balances.
   - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
   - Installment transactions are accepted for both eligibility and creation.
-  - The recipient must still have an outstanding balance in the active checkpoint window at registration time.
+  - The recipient must still appear in the authenticated user's `currentUserPayableTransfers[]` subset for the active checkpoint window at registration time.
   - When the PIX amount exceeds the current-window debt, the full transaction amount is persisted and the excess flips the active-window balance direction instead of being discarded.
   - This behavior applies only to new settlements created after the rule change; previously persisted settlements remain as recorded.
   - Uniqueness is enforced on `SplitSettlement.unifiedTransactionId`, so one financial transaction can back at most one settlement.
@@ -279,6 +285,7 @@ Additional group-aware rules:
 ### Group Feed Timeline
 
 - `/split-group/[groupId]/items` uses one checkpoint-based timeline model for both split items and settlements.
+- The balance card on `/split-group/[groupId]/items` renders the backend-provided global transfer rows directly (`payer -> recipient + amount`) and only shows `Acertar contas` when `currentUserPayableTransfers[]` is non-empty.
 - The active feed mixes:
   - current-window split items
   - current-window settlements

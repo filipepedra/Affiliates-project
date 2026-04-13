@@ -742,18 +742,22 @@ export interface TransactionSplitsSummaryData {
 }
 
 export interface TransactionSplitsBalancesData {
-  youOweTotalCents: number;
-  owedToYouTotalCents: number;
-  youOwe: Array<{
-    userId: string;
-    name: string;
-    imageUrl: string | null;
+  transfers: Array<{
+    payerUserId: string;
+    payerName: string;
+    payerImageUrl: string | null;
+    recipientUserId: string;
+    recipientName: string;
+    recipientImageUrl: string | null;
     amountCents: number;
   }>;
-  owedToYou: Array<{
-    userId: string;
-    name: string;
-    imageUrl: string | null;
+  currentUserPayableTransfers: Array<{
+    payerUserId: string;
+    payerName: string;
+    payerImageUrl: string | null;
+    recipientUserId: string;
+    recipientName: string;
+    recipientImageUrl: string | null;
     amountCents: number;
   }>;
 }

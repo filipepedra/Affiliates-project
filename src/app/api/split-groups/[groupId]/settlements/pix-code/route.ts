@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { getSplitBalanceWindow } from "@/lib/expense-splitting/split-balance-checkpoints";
 import { buildSplitBalances } from "@/lib/expense-splitting/split-balances";
 import { prisma } from "@/lib/prisma";
 import {
@@ -159,11 +160,19 @@ export async function POST(request: Request, { params }: RouteContext) {
     );
   }
 
-  const [splits, activeMembers] = await Promise.all([
+  const { activeWindowCreatedAfter } = await getSplitBalanceWindow(
+    prisma,
+    groupId
+  );
+
+  const [splits, settlements, activeMembers] = await Promise.all([
     prisma.transactionSplit.findMany({
       where: {
         groupId,
         voidedAt: null,
+        ...(activeWindowCreatedAfter
+          ? { createdAt: { gt: activeWindowCreatedAfter } }
+          : {}),
       },
       select: {
         unifiedTransaction: {
@@ -178,6 +187,19 @@ export async function POST(request: Request, { params }: RouteContext) {
             shareAmountCents: true,
           },
         },
+      },
+    }),
+    prisma.splitSettlement.findMany({
+      where: {
+        groupId,
+        ...(activeWindowCreatedAfter
+          ? { createdAt: { gt: activeWindowCreatedAfter } }
+          : {}),
+      },
+      select: {
+        payerUserId: true,
+        recipientUserId: true,
+        amountCents: true,
       },
     }),
     prisma.splitGroupMember.findMany({
@@ -213,18 +235,30 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   const balances = buildSplitBalances({
     splits,
+    settlements,
     currentUserId: requesterUser.id,
     membersById,
   });
 
   const amountOwedToRecipientCents =
-    balances.youOwe.find(entry => entry.userId === recipientMember.userId)
-      ?.amountCents ?? 0;
+    balances.currentUserPayableTransfers.find(
+      transfer => transfer.recipientUserId === recipientMember.userId
+    )?.amountCents ?? 0;
 
   if (
     amountOwedToRecipientCents <= 0 ||
     amountCents > amountOwedToRecipientCents
   ) {
+    console.info("split_group_settlement_pix_code_invalid_request", {
+      routeAction: "post",
+      groupId,
+      userId: requesterUser.id,
+      recipientUserId: recipientMember.userId,
+      transferCount: balances.currentUserPayableTransfers.length,
+      requestedAmountCents: amountCents,
+      maxAmountCents: amountOwedToRecipientCents,
+    });
+
     return buildErrorResponse(
       400,
       "INVALID_REQUEST",

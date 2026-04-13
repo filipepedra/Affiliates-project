@@ -5,10 +5,8 @@ import {
 } from "@/lib/api";
 
 const EMPTY_BALANCES: TransactionSplitsBalancesData = {
-  youOweTotalCents: 0,
-  owedToYouTotalCents: 0,
-  youOwe: [],
-  owedToYou: [],
+  transfers: [],
+  currentUserPayableTransfers: [],
 };
 
 export function useTransactionSplitBalances(groupId: string | undefined) {
