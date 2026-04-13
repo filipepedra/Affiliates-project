@@ -2384,9 +2384,7 @@ describe("GroupExpensesPage drawer flow", () => {
       within(settleDialog).getByRole("button", { name: /(Ana|Member)/ })
     );
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Confirmar" })
-      ).toBeEnabled()
+      expect(screen.getByRole("button", { name: "Confirmar" })).toBeEnabled()
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
