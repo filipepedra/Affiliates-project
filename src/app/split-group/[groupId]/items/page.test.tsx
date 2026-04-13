@@ -872,9 +872,7 @@ describe("GroupExpensesPage drawer flow", () => {
       expect.objectContaining({
         source: "manual",
         groupId: "group-1",
-        participants: [
-          { userId: "user-2", shareBps: 10000 },
-        ],
+        participants: [{ userId: "user-2", shareBps: 10000 }],
       })
     );
   });
@@ -3403,19 +3401,18 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(firstCall.participants).toHaveLength(2);
   });
 
-  it("keeps confirm disabled and shows inline warning with fewer than 2 selected participants", () => {
+  it("keeps confirm disabled and shows inline warning with no selected participants", () => {
     render(<GroupExpensesPage />);
 
     fireEvent.click(screen.getByText("+ Adicionar item"));
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
 
+    fireEvent.click(screen.getByLabelText("Ativar Owner"));
     fireEvent.click(screen.getByLabelText("Ativar Member"));
 
     expect(
-      screen.getByText(
-        "Esse split não gera valor a acertar. Selecione outra pessoa ou inclua mais participantes."
-      )
+      screen.getByText("Selecione pelo menos 1 participante para dividir.")
     ).toBeInTheDocument();
 
     const confirmButton = screen.getByRole("button", { name: "Confirmar" });

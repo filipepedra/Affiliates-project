@@ -134,6 +134,7 @@ Additional group-aware rules:
   - Manual payload validation reuses the standalone manual transaction rules: `expense`/`income`, positive amount with two decimal places, non-future date, required 255-character description, and type-compatible category.
   - For `source: "manual"`, the server creates `ManualTransaction`, its `UnifiedTransactions` projection, checkpoint rollback when needed, `TransactionSplit`, split participants, and checkpoint recompute inside one Prisma transaction. If any step fails, no manual row, unified projection, split, or checkpoint mutation remains.
   - Explicit-share payloads are normalized server-side to include only `shareBps > 0` participants; after normalization, at least 1 participant is required.
+  - The same normalization and minimum-participant checks apply to `useDefaultWeights` payloads.
   - `DEBITO` splits may persist exactly one positive participant when that participant is not the payer.
   - `CREDITO` splits still require more than one positive participant after normalization.
 

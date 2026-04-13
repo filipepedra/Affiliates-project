@@ -614,32 +614,36 @@ export async function POST(request: Request) {
     existingUnifiedTransactionId = parsed.data.unifiedTransactionId;
   }
 
-  const [existingTransaction, group, existingSplit] = await Promise.all([
-    existingUnifiedTransactionId
-      ? prisma.unifiedTransactions.findFirst({
-          where: { id: existingUnifiedTransactionId, userId: user.id },
-        })
-      : Promise.resolve(null),
-    prisma.splitGroup.findFirst({
-      where: { id: groupId, deletedAt: null },
-      select: {
-        id: true,
-        members: {
-          where: { userId: user.id, status: "ACTIVE" },
-          select: { role: true },
-        },
-      },
-    }),
-    existingUnifiedTransactionId
-      ? prisma.transactionSplit.findFirst({
-          where: {
-            unifiedTransactionId: existingUnifiedTransactionId,
-            voidedAt: null,
+  const [existingTransaction, group, existingSplit, activeMembersCount] =
+    await Promise.all([
+      existingUnifiedTransactionId
+        ? prisma.unifiedTransactions.findFirst({
+            where: { id: existingUnifiedTransactionId, userId: user.id },
+          })
+        : Promise.resolve(null),
+      prisma.splitGroup.findFirst({
+        where: { id: groupId, deletedAt: null },
+        select: {
+          id: true,
+          members: {
+            where: { userId: user.id, status: "ACTIVE" },
+            select: { role: true },
           },
-          select: { id: true },
-        })
-      : Promise.resolve(null),
-  ]);
+        },
+      }),
+      existingUnifiedTransactionId
+        ? prisma.transactionSplit.findFirst({
+            where: {
+              unifiedTransactionId: existingUnifiedTransactionId,
+              voidedAt: null,
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+      prisma.splitGroupMember.count({
+        where: { groupId, status: "ACTIVE" },
+      }),
+    ]);
 
   if (existingSplit) {
     return NextResponse.json(
@@ -740,10 +744,6 @@ export async function POST(request: Request) {
     }
   }
 
-  const activeMembersCount = await prisma.splitGroupMember.count({
-    where: { groupId, status: "ACTIVE" },
-  });
-
   if (activeMembersCount < 2) {
     return NextResponse.json(
       {
@@ -806,12 +806,12 @@ export async function POST(request: Request) {
 
   let shareBps: number[];
   if (useDefaultWeights) {
-    const weights = normalizedParticipants.map(participant => {
-      const member = groupMembers.find(
-        item => item.userId === participant.userId
-      );
-      return member?.defaultWeight ?? 1;
-    });
+    const memberWeightByUserId = new Map(
+      groupMembers.map(member => [member.userId, member.defaultWeight ?? 1])
+    );
+    const weights = normalizedParticipants.map(
+      participant => memberWeightByUserId.get(participant.userId) ?? 1
+    );
     try {
       shareBps = calculateShareBpsFromWeights(weights);
     } catch {
@@ -852,8 +852,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error:
-          "Selecione pelo menos 2 participantes com percentual maior que 0",
+        error: "Selecione pelo menos 1 participante com percentual maior que 0",
         code: EXPENSE_SPLIT_ERROR_CODES.invalidParticipants,
       },
       { status: 400 }

@@ -1256,17 +1256,16 @@ function GroupExpensesPage() {
       }))
       .filter(participant => participant.shareBps > 0);
   }, [activeMembers, activeUserIds, shareBpsByUserId]);
-  const positiveParticipantCount = participantsForSplit.length;
   const currentPayerUserId = currentUser?.id ?? null;
   const splitValidation = useMemo(() => {
     if (!currentPayerUserId) {
       return { isValid: false, message: null };
     }
 
-    if (positiveParticipantCount === 0) {
+    if (participantsForSplit.length === 0) {
       return {
         isValid: false,
-        message: "Selecione pelo menos 2 participantes para dividir.",
+        message: "Selecione pelo menos 1 participante para dividir.",
       };
     }
 
@@ -1277,7 +1276,7 @@ function GroupExpensesPage() {
       };
     }
 
-    if (positiveParticipantCount === 1) {
+    if (participantsForSplit.length === 1) {
       const onlyParticipant = participantsForSplit[0];
       if (drawerTransactionType === "CREDITO") {
         return {
@@ -1301,7 +1300,6 @@ function GroupExpensesPage() {
     currentPayerUserId,
     drawerTransactionType,
     participantsForSplit,
-    positiveParticipantCount,
     totalShareBps,
   ]);
   const canConfirmSplit = splitValidation.isValid;

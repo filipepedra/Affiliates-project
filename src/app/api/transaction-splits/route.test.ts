@@ -353,6 +353,69 @@ describeIfDb("POST /api/transaction-splits", () => {
     });
   });
 
+  it("creates a credit split with default weights", async () => {
+    const creditTransaction = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-credit-default-${Date.now()}-${Math.random()}`,
+        transactionName: "Receita elegível",
+        amount: 142.75,
+        brazilianAmount: 142.75,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-10T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-10T12:00:00Z"),
+        creditDebitType: "CREDITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 6,
+        amountAbs: 142.75,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: creditTransaction.id,
+            groupId: seedContext.groupId,
+            useDefaultWeights: true,
+            participants: [
+              { userId: seedContext.userId },
+              { userId: seedContext.participantUserId },
+            ],
+          }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+      expect(payload.data.unifiedTransactionId).toBe(creditTransaction.id);
+      expect(payload.data.participants).toHaveLength(2);
+    } finally {
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: { unifiedTransactionId: creditTransaction.id },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { unifiedTransactionId: creditTransaction.id },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: creditTransaction.id },
+      });
+    }
+  });
+
   it("creates a debit split with one non-payer participant at 100%", async () => {
     const transaction = await prisma.unifiedTransactions.create({
       data: {
@@ -1226,7 +1289,9 @@ describeIfDb("POST /api/transaction-splits", () => {
       expect(response.status).toBe(400);
       expect(payload.success).toBe(false);
       expect(payload.code).toBe("INVALID_PARTICIPANTS");
-      expect(payload.error).toContain("valor a acertar");
+      expect(payload.error).toBe(
+        "Esse split não gera valor a acertar. Selecione outra pessoa ou inclua mais participantes."
+      );
     } finally {
       await prisma.transactionSplitParticipant.deleteMany({
         where: {
@@ -1240,6 +1305,68 @@ describeIfDb("POST /api/transaction-splits", () => {
       });
       await prisma.unifiedTransactions.deleteMany({
         where: { id: singleParticipantTransaction.id },
+      });
+    }
+  });
+
+  it("rejects a payer-only debit split using default weights", async () => {
+    const debitTransaction = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-default-payer-only-${Date.now()}-${Math.random()}`,
+        transactionName: "Compra do próprio pagador",
+        amount: 44.2,
+        brazilianAmount: 44.2,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-08T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-08T12:00:00Z"),
+        creditDebitType: "DEBITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 4,
+        amountAbs: 44.2,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: debitTransaction.id,
+            groupId: seedContext.groupId,
+            useDefaultWeights: true,
+            participants: [{ userId: seedContext.userId }],
+          }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(payload.success).toBe(false);
+      expect(payload.code).toBe("INVALID_PARTICIPANTS");
+      expect(payload.error).toBe(
+        "Esse split não gera valor a acertar. Selecione outra pessoa ou inclua mais participantes."
+      );
+    } finally {
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: { unifiedTransactionId: debitTransaction.id },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { unifiedTransactionId: debitTransaction.id },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: debitTransaction.id },
       });
     }
   });
@@ -1290,7 +1417,9 @@ describeIfDb("POST /api/transaction-splits", () => {
       expect(response.status).toBe(400);
       expect(payload.success).toBe(false);
       expect(payload.code).toBe("INVALID_PARTICIPANTS");
-      expect(payload.error).toContain("crédito");
+      expect(payload.error).toBe(
+        "Transações de crédito precisam de mais de um participante com percentual maior que 0"
+      );
     } finally {
       await prisma.transactionSplitParticipant.deleteMany({
         where: {
