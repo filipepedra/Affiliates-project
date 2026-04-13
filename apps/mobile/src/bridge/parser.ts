@@ -115,6 +115,38 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
     };
   }
 
+  if (record.type === "web.open_finance_consent_start") {
+    if (typeof record.payload.authorizationUrl !== "string") {
+      return null;
+    }
+
+    const correlation = isRecord(record.payload.correlation)
+      ? {
+          consentId:
+            typeof record.payload.correlation.consentId === "string"
+              ? record.payload.correlation.consentId
+              : undefined,
+          state:
+            typeof record.payload.correlation.state === "string"
+              ? record.payload.correlation.state
+              : undefined,
+          callbackPath:
+            typeof record.payload.correlation.callbackPath === "string"
+              ? record.payload.correlation.callbackPath
+              : undefined,
+        }
+      : undefined;
+
+    return {
+      version: BRIDGE_PROTOCOL_VERSION,
+      type: "web.open_finance_consent_start",
+      payload: {
+        authorizationUrl: record.payload.authorizationUrl,
+        correlation,
+      },
+    };
+  }
+
   return null;
 }
 

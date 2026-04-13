@@ -105,4 +105,82 @@ describe("bridge parser", () => {
       },
     });
   });
+
+  it("parses web.open_finance_consent_start", () => {
+    const event = parseBridgeEventFromWeb(
+      JSON.stringify({
+        version: "1.0",
+        type: "web.open_finance_consent_start",
+        payload: {
+          authorizationUrl:
+            "https://consent.example.com/authorize?state=state-123",
+          correlation: {
+            consentId: "consent-1",
+            state: "state-123",
+            callbackPath: "/nova-conexao/callback",
+          },
+        },
+      })
+    );
+
+    expect(event).toEqual({
+      version: "1.0",
+      type: "web.open_finance_consent_start",
+      payload: {
+        authorizationUrl:
+          "https://consent.example.com/authorize?state=state-123",
+        correlation: {
+          consentId: "consent-1",
+          state: "state-123",
+          callbackPath: "/nova-conexao/callback",
+        },
+      },
+    });
+  });
+
+  it("drops web.open_finance_consent_start with invalid authorizationUrl", () => {
+    const event = parseBridgeEventFromWeb(
+      JSON.stringify({
+        version: "1.0",
+        type: "web.open_finance_consent_start",
+        payload: {
+          correlation: {
+            consentId: "consent-1",
+          },
+        },
+      })
+    );
+
+    expect(event).toBeNull();
+  });
+
+  it("parses web.open_finance_consent_start while dropping invalid correlation fields", () => {
+    const event = parseBridgeEventFromWeb(
+      JSON.stringify({
+        version: "1.0",
+        type: "web.open_finance_consent_start",
+        payload: {
+          authorizationUrl: "https://consent.example.com/authorize",
+          correlation: {
+            consentId: 10,
+            state: true,
+            callbackPath: "/nova-conexao/callback",
+          },
+        },
+      })
+    );
+
+    expect(event).toEqual({
+      version: "1.0",
+      type: "web.open_finance_consent_start",
+      payload: {
+        authorizationUrl: "https://consent.example.com/authorize",
+        correlation: {
+          consentId: undefined,
+          state: undefined,
+          callbackPath: "/nova-conexao/callback",
+        },
+      },
+    });
+  });
 });

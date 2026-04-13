@@ -14,9 +14,11 @@
     "deeplink:sso": "npx uri-scheme open teller://sso-callback --ios",
     "deeplink:oauth-native": "npx uri-scheme open teller://oauth-native-callback --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node ../../node_modules/jest/bin/jest.js --config jest.config.js"
   },
   "dependencies": {
+    "@react-native-async-storage/async-storage": "^2.2.0",
     "@clerk/clerk-expo": "^2.19.17",
     "@expo-google-fonts/poppins": "^0.4.1",
     "@sentry/react-native": "^7.13.0",

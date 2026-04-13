@@ -39,6 +39,28 @@ type NativeLoginErrorContext = NativeLoginBreadcrumbContext & {
   errorClass: NativeSignInErrorClass;
 };
 
+type OpenFinanceConsentSentryContext = {
+  stage:
+    | "consent_start"
+    | "callback_received"
+    | "deep_link_opened"
+    | "resume_started"
+    | "resume_deduped"
+    | "resume_completed"
+    | "resume_failed";
+  outcome:
+    | "success"
+    | "cancelled"
+    | "invalid_state"
+    | "expired_state"
+    | "timeout"
+    | "provider_error"
+    | "unknown";
+  callbackKeyHash?: string;
+  route?: string;
+  reason?: string;
+};
+
 export function captureWrapperError(
   error: unknown,
   context: SentryContext
@@ -180,5 +202,35 @@ export function captureNativeLoginError(
     publishableKeyPrefix: context.publishableKeyPrefix ?? "none",
     bundleId: context.bundleId ?? "none",
     scheme: context.scheme ?? "none",
+  });
+}
+
+export function captureOpenFinanceConsentError(
+  error: unknown,
+  context: OpenFinanceConsentSentryContext
+): void {
+  Sentry.withScope(scope => {
+    scope.setTag("flow", "open_finance_consent");
+    scope.setTag("channel", "mobile");
+    scope.setTag("stage", context.stage);
+    scope.setTag("outcome", context.outcome);
+    if (context.callbackKeyHash) {
+      scope.setTag("callback_key_hash", context.callbackKeyHash);
+    }
+    if (context.route) {
+      scope.setExtra("route", context.route);
+    }
+    if (context.reason) {
+      scope.setExtra("reason", context.reason);
+    }
+    Sentry.captureException(error);
+  });
+
+  logInternalError("sentry.capture_open_finance_consent_error", {
+    stage: context.stage,
+    outcome: context.outcome,
+    callbackKeyHash: context.callbackKeyHash ?? "none",
+    route: context.route ?? "none",
+    reason: context.reason ?? "none",
   });
 }

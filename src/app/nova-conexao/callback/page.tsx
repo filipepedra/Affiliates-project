@@ -1,41 +1,317 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
-import { CheckCircle, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle, Loader2 } from "lucide-react";
 import { useConsents } from "@/hooks/use-consents";
+import * as Sentry from "@sentry/nextjs";
+import {
+  attemptMobileDeepLink,
+  buildMobileConsentDeepLink,
+  buildMobileResumeUrl,
+  checkAndMarkWebCallbackProcessed,
+  normalizeConsentCallback,
+  shouldAttemptMobileDeepLink,
+  type OpenFinanceConsentOutcome,
+} from "@/lib/open-finance/mobile-consent-callback";
+
+type CallbackUiStatus = "loading" | "success" | "cancelled" | "failure";
+type CallbackUiState = {
+  status: CallbackUiStatus;
+  title: string;
+  message: string;
+  showRetryCta: boolean;
+};
+
+const SUCCESS_REDIRECT_DELAY_MS = 1200;
+const MOBILE_DEEP_LINK_FALLBACK_MS = 900;
+
+const SUCCESS_STATE: CallbackUiState = {
+  status: "success",
+  title: "Autorização concluída!",
+  message: "Conexão bancária autorizada com sucesso!",
+  showRetryCta: false,
+};
+
+function sanitizeRouteMetadata(): string {
+  const queryKeys = Array.from(
+    new URLSearchParams(window.location.search).keys()
+  )
+    .filter(Boolean)
+    .sort()
+    .join(",");
+
+  if (!queryKeys) {
+    return window.location.pathname;
+  }
+
+  return `${window.location.pathname}?keys=${queryKeys}`;
+}
+
+function captureConsentCallbackError(params: {
+  error: unknown;
+  stage:
+    | "callback_received"
+    | "deep_link_opened"
+    | "resume_started"
+    | "resume_deduped"
+    | "resume_completed"
+    | "resume_failed";
+  outcome: OpenFinanceConsentOutcome | "unknown";
+  callbackKeyHash?: string;
+  reason: string;
+}) {
+  Sentry.captureException(params.error, {
+    tags: {
+      flow: "open_finance_consent",
+      channel: "mobile",
+      stage: params.stage,
+      outcome: params.outcome,
+    },
+    extra: {
+      callbackKeyHash: params.callbackKeyHash ?? "none",
+      route: sanitizeRouteMetadata(),
+      reason: params.reason,
+    },
+  });
+}
+
+function mapOutcomeToUiState(
+  outcome: OpenFinanceConsentOutcome
+): CallbackUiState {
+  if (outcome === "cancelled") {
+    return {
+      status: "cancelled",
+      title: "Autorização cancelada",
+      message: "Você cancelou a autorização. Se quiser, tente novamente.",
+      showRetryCta: true,
+    };
+  }
+
+  if (outcome === "invalid_state" || outcome === "expired_state") {
+    return {
+      status: "failure",
+      title: "Sessão de autorização inválida",
+      message:
+        "Sua sessão expirou ou ficou inválida. Inicie uma nova tentativa para continuar.",
+      showRetryCta: true,
+    };
+  }
+
+  if (outcome === "timeout") {
+    return {
+      status: "failure",
+      title: "Tempo de autorização esgotado",
+      message:
+        "Não recebemos a confirmação a tempo. Tente novamente para finalizar a conexão.",
+      showRetryCta: true,
+    };
+  }
+
+  return {
+    status: "failure",
+    title: "Falha ao concluir autorização",
+    message:
+      "Não foi possível concluir a autorização com segurança. Tente novamente.",
+    showRetryCta: true,
+  };
+}
 
 function CallbackPage() {
   const router = useRouter();
   const { syncConsentsAsync } = useConsents();
-  const [status, setStatus] = useState<"loading" | "success">("loading");
-  const [message, setMessage] = useState("");
+  const syncConsentsAsyncRef = useRef(syncConsentsAsync);
+  const routerPushRef = useRef(router.push);
+  const callbackHandledRef = useRef(false);
+  const [uiState, setUiState] = useState<CallbackUiState>({
+    status: "loading",
+    title: "Processando autorização...",
+    message: "Aguarde enquanto processamos sua autorização...",
+    showRetryCta: false,
+  });
 
   useEffect(() => {
-    const handleCallback = async () => {
-      // Limpar banco selecionado do localStorage
-      localStorage.removeItem("selectedBank");
+    syncConsentsAsyncRef.current = syncConsentsAsync;
+  }, [syncConsentsAsync]);
 
-      try {
-        await syncConsentsAsync();
-      } catch (error) {
-        console.error("Error syncing consents:", error);
-        // Continuar mesmo se houver erro na sincronização
+  useEffect(() => {
+    routerPushRef.current = router.push;
+  }, [router.push]);
+
+  useEffect(() => {
+    if (callbackHandledRef.current) {
+      return;
+    }
+    callbackHandledRef.current = true;
+
+    let isCancelled = false;
+    let redirectHandle: ReturnType<typeof setTimeout> | null = null;
+
+    const handleCallback = async () => {
+      localStorage.removeItem("selectedBank");
+      const searchParams = new URLSearchParams(window.location.search);
+      const normalizedCallback = normalizeConsentCallback(searchParams);
+      const routeMetadata = sanitizeRouteMetadata();
+      const isResumeFlow = searchParams.get("mobile_callback_resume") === "1";
+      const isDedupedResume = searchParams.get("deduped") === "1";
+
+      console.info("[open_finance_consent] callback_received", {
+        route: routeMetadata,
+        outcome: normalizedCallback.outcome,
+        callbackKeyHash: normalizedCallback.callbackKeyHash ?? "none",
+      });
+
+      if (
+        shouldAttemptMobileDeepLink({
+          isResumeFlow,
+          userAgent: window.navigator.userAgent,
+        })
+      ) {
+        const resumeUrl = buildMobileResumeUrl({
+          currentCallbackUrl: window.location.href,
+          outcome: normalizedCallback.outcome,
+        });
+        const deepLinkUrl = buildMobileConsentDeepLink({
+          callback: normalizedCallback,
+          resumeUrl,
+        });
+
+        console.info("[open_finance_consent] deep_link_opened", {
+          route: routeMetadata,
+          outcome: normalizedCallback.outcome,
+          callbackKeyHash: normalizedCallback.callbackKeyHash ?? "none",
+        });
+        try {
+          const opened = await attemptMobileDeepLink({
+            deepLinkUrl,
+            fallbackTimeoutMs: MOBILE_DEEP_LINK_FALLBACK_MS,
+          });
+
+          if (opened) {
+            if (!isCancelled) {
+              setUiState({
+                status: "loading",
+                title: "Retornando ao app...",
+                message:
+                  "Estamos abrindo o app para finalizar sua conexão com segurança.",
+                showRetryCta: false,
+              });
+            }
+            return;
+          }
+        } catch (error) {
+          captureConsentCallbackError({
+            error,
+            stage: "deep_link_opened",
+            outcome: normalizedCallback.outcome,
+            callbackKeyHash: normalizedCallback.callbackKeyHash,
+            reason: "deep_link_open_failed",
+          });
+        }
       }
 
-      setStatus("success");
-      setMessage("Conexão bancária autorizada com sucesso!");
+      const dedupeResult = checkAndMarkWebCallbackProcessed({
+        callbackKeyHash: normalizedCallback.callbackKeyHash,
+      });
+      if (dedupeResult.isDuplicate) {
+        console.info("[open_finance_consent] resume_deduped", {
+          route: routeMetadata,
+          outcome: normalizedCallback.outcome,
+          callbackKeyHash: normalizedCallback.callbackKeyHash ?? "none",
+          dedupeSize: dedupeResult.size,
+        });
+        if (normalizedCallback.outcome === "success") {
+          if (!isCancelled) {
+            setUiState(SUCCESS_STATE);
+            redirectHandle = setTimeout(() => {
+              if (!isCancelled) {
+                routerPushRef.current("/conexoes-bancos");
+              }
+            }, 400);
+          }
+          return;
+        }
+      }
 
-      // Redirecionar para página de conexões após 2 segundos
-      setTimeout(() => {
-        router.push("/conexoes-bancos");
-      }, 2000);
+      if (
+        isResumeFlow &&
+        isDedupedResume &&
+        normalizedCallback.outcome === "success"
+      ) {
+        if (!isCancelled) {
+          setUiState(SUCCESS_STATE);
+          redirectHandle = setTimeout(() => {
+            if (!isCancelled) {
+              routerPushRef.current("/conexoes-bancos");
+            }
+          }, 400);
+        }
+        return;
+      }
+
+      if (normalizedCallback.outcome !== "success") {
+        if (!isCancelled) {
+          setUiState(mapOutcomeToUiState(normalizedCallback.outcome));
+        }
+        return;
+      }
+
+      if (!normalizedCallback.callbackKeyHash) {
+        captureConsentCallbackError({
+          error: new Error("invalid_callback_key"),
+          stage: "callback_received",
+          outcome: "provider_error",
+          reason: "missing_consent_id_or_state",
+        });
+      }
+
+      try {
+        if (!isCancelled) {
+          setUiState({
+            status: "loading",
+            title: "Concluindo conexão...",
+            message: "Sincronizando seus consentimentos...",
+            showRetryCta: false,
+          });
+        }
+        await syncConsentsAsyncRef.current();
+      } catch (error) {
+        captureConsentCallbackError({
+          error,
+          stage: "resume_failed",
+          outcome: "provider_error",
+          callbackKeyHash: normalizedCallback.callbackKeyHash,
+          reason: "sync_consents_failed",
+        });
+        if (!isCancelled) {
+          setUiState(mapOutcomeToUiState("provider_error"));
+        }
+        return;
+      }
+
+      if (!isCancelled) {
+        setUiState(SUCCESS_STATE);
+        redirectHandle = setTimeout(() => {
+          if (!isCancelled) {
+            routerPushRef.current("/conexoes-bancos");
+          }
+        }, SUCCESS_REDIRECT_DELAY_MS);
+      }
     };
 
-    handleCallback();
-  }, [router, syncConsentsAsync]);
+    void handleCallback();
+
+    return () => {
+      isCancelled = true;
+      callbackHandledRef.current = false;
+      if (redirectHandle) {
+        clearTimeout(redirectHandle);
+      }
+    };
+  }, []);
 
   return (
     <Layout showTellerButton={false}>
@@ -43,28 +319,39 @@ function CallbackPage() {
         <Card className="shadow-none border-0 md:shadow-lg md:border">
           <CardHeader className="text-center pt-8 pb-0">
             <div className="flex justify-center mb-3">
-              {status === "loading" && (
+              {uiState.status === "loading" && (
                 <Loader2 className="w-16 h-16 text-primary animate-spin" />
               )}
-              {status === "success" && (
+              {uiState.status === "success" && (
                 <CheckCircle className="w-16 h-16 text-green-500" />
+              )}
+              {(uiState.status === "cancelled" ||
+                uiState.status === "failure") && (
+                <AlertCircle className="w-16 h-16 text-amber-500" />
               )}
             </div>
             <CardTitle className="text-2xl font-bold pb-3">
-              {status === "loading" && "Processando autorização..."}
-              {status === "success" && "Autorização concluída!"}
+              {uiState.title}
             </CardTitle>
           </CardHeader>
 
           <CardContent>
             <div className="text-center">
-              <p className="text-muted-foreground">{message}</p>
+              <p className="text-muted-foreground">{uiState.message}</p>
             </div>
 
-            {status === "loading" && (
+            {uiState.showRetryCta && (
+              <div className="mt-6 flex justify-center">
+                <Button onClick={() => router.push("/nova-conexao")}>
+                  Tentar novamente
+                </Button>
+              </div>
+            )}
+
+            {uiState.status === "loading" && (
               <div className="text-center">
                 <p className="text-sm text-muted-foreground">
-                  Aguarde enquanto processamos sua autorização...
+                  Aguarde enquanto finalizamos o fluxo...
                 </p>
               </div>
             )}

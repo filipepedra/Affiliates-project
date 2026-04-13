@@ -1,6 +1,7 @@
 import {
   emitWebAuthState,
   emitWebBridgeResult,
+  emitWebOpenFinanceConsentStart,
   emitWebLogoutIntent,
   emitWebReady,
 } from "./mobile-bridge-events";
@@ -102,5 +103,73 @@ describe("mobile bridge web emitters", () => {
         },
       })
     );
+  });
+
+  it("posts web.open_finance_consent_start payload", () => {
+    const postMessage = jest.fn();
+    (
+      window as Window & {
+        ReactNativeWebView?: { postMessage: (message: string) => void };
+      }
+    ).ReactNativeWebView = { postMessage };
+
+    expect(
+      emitWebOpenFinanceConsentStart({
+        authorizationUrl:
+          "https://consent.example.com/authorize?state=state-123",
+        correlation: {
+          consentId: "consent-1",
+          state: "state-123",
+          callbackPath: "/nova-conexao/callback",
+        },
+      })
+    ).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith(
+      JSON.stringify({
+        version: "1.0",
+        type: "web.open_finance_consent_start",
+        payload: {
+          authorizationUrl:
+            "https://consent.example.com/authorize?state=state-123",
+          correlation: {
+            consentId: "consent-1",
+            state: "state-123",
+            callbackPath: "/nova-conexao/callback",
+          },
+        },
+      })
+    );
+  });
+
+  it("returns false for invalid consent authorization url", () => {
+    const postMessage = jest.fn();
+    (
+      window as Window & {
+        ReactNativeWebView?: { postMessage: (message: string) => void };
+      }
+    ).ReactNativeWebView = { postMessage };
+
+    expect(
+      emitWebOpenFinanceConsentStart({
+        authorizationUrl: "javascript:alert(1)",
+      })
+    ).toBe(false);
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("returns false for non-https consent authorization url", () => {
+    const postMessage = jest.fn();
+    (
+      window as Window & {
+        ReactNativeWebView?: { postMessage: (message: string) => void };
+      }
+    ).ReactNativeWebView = { postMessage };
+
+    expect(
+      emitWebOpenFinanceConsentStart({
+        authorizationUrl: "http://consent.example.com/authorize",
+      })
+    ).toBe(false);
+    expect(postMessage).not.toHaveBeenCalled();
   });
 });
