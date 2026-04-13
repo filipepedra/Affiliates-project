@@ -129,7 +129,10 @@ export function captureNativeLoginError(
   Sentry.withScope(scope => {
     scope.setTag("mobile.auth.native.provider", context.provider);
     scope.setTag("mobile.auth.native.profile", context.profile);
-    scope.setTag("mobile.auth.native.redirect_mode", context.nativeRedirectMode);
+    scope.setTag(
+      "mobile.auth.native.redirect_mode",
+      context.nativeRedirectMode
+    );
     scope.setTag(
       "mobile.auth.native.redirect_candidate_index",
       String(context.redirectCandidateIndex)

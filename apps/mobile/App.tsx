@@ -283,14 +283,16 @@ function NativeSignInScreen({
                     <Text style={styles.signInDiagnosticText}>
                       {`message: ${diagnostic.message}`}
                     </Text>
-                    {diagnostic.redirectUrlCandidates.map((candidate, index) => (
-                      <Text
-                        key={`candidate-${index + 1}-${candidate}`}
-                        style={styles.signInDiagnosticText}
-                      >
-                        {`candidate[${index + 1}]: ${candidate}`}
-                      </Text>
-                    ))}
+                    {diagnostic.redirectUrlCandidates.map(
+                      (candidate, index) => (
+                        <Text
+                          key={`candidate-${index + 1}-${candidate}`}
+                          style={styles.signInDiagnosticText}
+                        >
+                          {`candidate[${index + 1}]: ${candidate}`}
+                        </Text>
+                      )
+                    )}
                   </>
                 ) : (
                   <Text style={styles.signInDiagnosticText}>
@@ -430,7 +432,9 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     [bootstrapAttempt]
   );
   const runtimeBundleId =
-    Application.applicationId ?? process.env.EXPO_PUBLIC_BUNDLE_IDENTIFIER ?? "unknown";
+    Application.applicationId ??
+    process.env.EXPO_PUBLIC_BUNDLE_IDENTIFIER ??
+    "unknown";
   const runtimeScheme = process.env.EXPO_PUBLIC_APP_SCHEME ?? "teller";
   const runtimePublishableKey =
     process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
@@ -438,7 +442,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     ? runtimePublishableKey.split("_").slice(0, 2).join("_")
     : "missing";
   const runtimeClerkInstanceHost = runtimePublishableKey.includes(".")
-    ? runtimePublishableKey.split("_")[2] ?? "unknown"
+    ? (runtimePublishableKey.split("_")[2] ?? "unknown")
     : "unknown";
   const runtimeSelectedRedirectUrl =
     process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE === "variants"
@@ -551,7 +555,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       hasNativeSession: nativeAuth.hasNativeSession,
     });
 
-      if (!nativeAuth.hasNativeSession) {
+    if (!nativeAuth.hasNativeSession) {
       initialHandshakeRequestedRef.current = false;
       recoveryRetryAttemptRef.current = 0;
       clearRecoveryRetryTimer();
@@ -561,10 +565,10 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         isAuthenticated: null,
         at: null,
       };
-      } else {
-        setNativeSignInError(null);
-        setNativeSignInDiagnostic(null);
-      }
+    } else {
+      setNativeSignInError(null);
+      setNativeSignInDiagnostic(null);
+    }
   }, [
     clearBridgeWebEventTimer,
     clearRecoveryRetryTimer,
@@ -1358,8 +1362,8 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             if (isRecoveryTrigger(bridgeState.lastTrigger ?? "initial")) {
               logInternal("recovery_success", {
                 trigger: bridgeState.lastTrigger ?? "initial",
-      });
-    }
+              });
+            }
             break;
           }
 
@@ -1471,9 +1475,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   const shouldShowNativeSignInLoading =
     nativeAuthEnabled && !nativeAuth.isLoaded;
   const shouldShowNativeSignIn =
-    nativeAuthEnabled &&
-    nativeAuth.isLoaded &&
-    !nativeAuth.hasNativeSession;
+    nativeAuthEnabled && nativeAuth.isLoaded && !nativeAuth.hasNativeSession;
   const shouldShowBridgeSyncLoading =
     nativeAuthEnabled &&
     nativeAuth.isLoaded &&
@@ -1500,17 +1502,17 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           isSubmitting={isNativeSignInSubmitting}
           submittingProvider={submittingSignInProvider}
           errorMessage={nativeSignInError}
-        diagnostic={nativeSignInDiagnostic}
-        runtimeProfile={runtimeConfig.profile}
-        runtimeWebAppHost={runtimeConfig.sanitizedHost}
-        runtimeBundleId={runtimeBundleId}
-        runtimeScheme={runtimeScheme}
-        runtimeClerkInstanceHost={runtimeClerkInstanceHost}
-        runtimeSelectedRedirectUrl={runtimeSelectedRedirectUrl}
-        runtimePublishableKeyPrefix={runtimePublishableKeyPrefix}
-        runtimeNativeRedirectMode={runtimeNativeRedirectMode}
-        onSignIn={handleNativeSignIn}
-      />
+          diagnostic={nativeSignInDiagnostic}
+          runtimeProfile={runtimeConfig.profile}
+          runtimeWebAppHost={runtimeConfig.sanitizedHost}
+          runtimeBundleId={runtimeBundleId}
+          runtimeScheme={runtimeScheme}
+          runtimeClerkInstanceHost={runtimeClerkInstanceHost}
+          runtimeSelectedRedirectUrl={runtimeSelectedRedirectUrl}
+          runtimePublishableKeyPrefix={runtimePublishableKeyPrefix}
+          runtimeNativeRedirectMode={runtimeNativeRedirectMode}
+          onSignIn={handleNativeSignIn}
+        />
       </>
     );
   }

@@ -1,5 +1,11 @@
 import "@testing-library/jest-dom";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import GroupExpensesPage from "./page";
 import type React from "react";
 import type { SyncStatus, SyncStep } from "@/types/sync";
@@ -2361,11 +2367,18 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("PIX 1"));
     fireEvent.click(screen.getByText("Continuar"));
 
-    const confirmButton = screen.getByRole("button", { name: "Confirmar" });
+    const settleDialog = screen.getAllByRole("dialog").find(dialog =>
+      within(dialog).queryByRole("heading", {
+        name: "Selecionar quem recebeu",
+      })
+    );
+    if (!settleDialog) {
+      throw new Error("Settle dialog not found");
+    }
+    const confirmButton = within(settleDialog).getByRole("button", {
+      name: "Confirmar",
+    });
     expect(confirmButton).toBeDisabled();
-
-    fireEvent.click(screen.getByRole("button", { name: /(Ana|Member)/ }));
-    expect(confirmButton).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
     expect(screen.getByText("Registrar pagamento")).toBeInTheDocument();

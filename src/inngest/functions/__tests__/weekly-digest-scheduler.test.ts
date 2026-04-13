@@ -33,9 +33,11 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     user: {
       findUnique: jest.fn(async () => ({
-        accounts: [
+        userAccountAccesses: [
           {
-            lastTransactionSync: new Date("2026-03-08T04:00:00.000Z"),
+            account: {
+              lastTransactionSync: new Date("2026-03-08T04:00:00.000Z"),
+            },
           },
         ],
         creditCards: [],

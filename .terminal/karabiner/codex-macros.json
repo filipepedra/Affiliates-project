@@ -153,9 +153,7 @@
           "conditions": [
             {
               "type": "frontmost_application_if",
-              "bundle_identifiers": [
-                "^com\\.cmuxterm\\.app$"
-              ]
+              "bundle_identifiers": ["^com\\.cmuxterm\\.app$"]
             }
           ],
           "from": {
@@ -177,9 +175,7 @@
           "conditions": [
             {
               "type": "frontmost_application_if",
-              "bundle_identifiers": [
-                "^com\\.cmuxterm\\.app$"
-              ]
+              "bundle_identifiers": ["^com\\.cmuxterm\\.app$"]
             }
           ],
           "from": {

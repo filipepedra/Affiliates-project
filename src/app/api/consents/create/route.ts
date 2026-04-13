@@ -76,8 +76,8 @@ export async function POST(request: Request) {
     }
 
     if (
-      !permissions.every(
-        permission => OPEN_FINANCE_CONSENT_PERMISSIONS_SET.has(permission)
+      !permissions.every(permission =>
+        OPEN_FINANCE_CONSENT_PERMISSIONS_SET.has(permission)
       )
     ) {
       return NextResponse.json(

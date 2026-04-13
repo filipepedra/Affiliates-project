@@ -129,7 +129,7 @@ export default function MobileBridgePage() {
       return;
     }
 
-    if (isLoaded && signIn && setActive) {
+    if (isLoaded && signIn) {
       return;
     }
 

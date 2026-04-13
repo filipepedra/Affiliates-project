@@ -25,7 +25,8 @@ function sanitizeExtra(
   const output: Record<string, string | number | boolean> = {};
 
   for (const [key, value] of Object.entries(extra)) {
-    if (typeof value === "undefined" || SENSITIVE_KEY_PATTERN.test(key)) continue;
+    if (typeof value === "undefined" || SENSITIVE_KEY_PATTERN.test(key))
+      continue;
     if (typeof value === "boolean" || typeof value === "number") {
       output[key] = value;
       continue;

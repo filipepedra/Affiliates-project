@@ -80,7 +80,9 @@ function getScheme(): string {
 
 function getPublishableKeyPrefix(): string {
   const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
-  return publishableKey ? publishableKey.split("_").slice(0, 2).join("_") : "missing";
+  return publishableKey
+    ? publishableKey.split("_").slice(0, 2).join("_")
+    : "missing";
 }
 
 function getClerkInstanceHost(): string {
@@ -132,9 +134,15 @@ function resolveRedirectUrlCandidates(
     ),
     AuthSession.makeRedirectUri({ path: "oauth-native-callback" }),
     normalizeNativeRedirectUrl(
-      AuthSession.makeRedirectUri({ path: "oauth-native-callback", scheme: "teller" })
+      AuthSession.makeRedirectUri({
+        path: "oauth-native-callback",
+        scheme: "teller",
+      })
     ),
-    AuthSession.makeRedirectUri({ path: "oauth-native-callback", scheme: "teller" }),
+    AuthSession.makeRedirectUri({
+      path: "oauth-native-callback",
+      scheme: "teller",
+    }),
   ];
 
   return [undefined, ...new Set(values.filter(Boolean))];
@@ -542,14 +550,13 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
           } catch (error) {
             const errorClass: NativeSignInErrorClass =
               isRedirectConfigurationError(error)
-              ? "redirect_configuration"
-              : isProviderConfigurationError(error)
-                ? "provider_configuration"
-                : isFlowCancelledError(error)
-                  ? "flow_cancelled"
-                  : "unexpected_error";
-            const message =
-              extractErrorMessage(error);
+                ? "redirect_configuration"
+                : isProviderConfigurationError(error)
+                  ? "provider_configuration"
+                  : isFlowCancelledError(error)
+                    ? "flow_cancelled"
+                    : "unexpected_error";
+            const message = extractErrorMessage(error);
             const clerkErrorCode = extractClerkErrorCode(error);
             const diagnostic = buildNativeSignInDiagnostic({
               provider,
