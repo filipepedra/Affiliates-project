@@ -67,8 +67,9 @@ describe("BoxButton", () => {
       />
     );
 
-    expect(
-      screen.getByRole("link", { name: "Ir para grupo" })
-    ).toHaveAttribute("href", "/split-group/teste");
+    expect(screen.getByRole("link", { name: "Ir para grupo" })).toHaveAttribute(
+      "href",
+      "/split-group/teste"
+    );
   });
 });

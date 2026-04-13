@@ -58,11 +58,7 @@ export function BoxButton({
   }
 
   return (
-    <button
-      className={sharedClassName}
-      type={type ?? "button"}
-      {...props}
-    >
+    <button className={sharedClassName} type={type ?? "button"} {...props}>
       {content}
     </button>
   );
