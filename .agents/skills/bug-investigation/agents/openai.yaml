@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bug Investigation"
+  short_description: "Investigate bugs and produce a concise diagnosis."
+  default_prompt: "Investigate the bug, identify possible root causes, and return a concise diagnostic report with evidence and next checks."
