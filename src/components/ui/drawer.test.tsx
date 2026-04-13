@@ -10,7 +10,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 
-var mockDrawerRoot: jest.Mock;
+let mockDrawerRoot: jest.Mock;
 
 jest.mock("vaul", () => {
   const withRef = <T extends HTMLElement>(tag: keyof JSX.IntrinsicElements) => {
@@ -139,7 +139,9 @@ describe("DrawerContent sticky footer", () => {
       </DrawerContent>
     );
 
-    expect(screen.queryByTestId("drawer-sticky-footer")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("drawer-sticky-footer")
+    ).not.toBeInTheDocument();
     expect(
       document.querySelector(".w-full.shrink-0.overflow-hidden")
     ).toBeInTheDocument();
@@ -275,7 +277,9 @@ describe("DrawerSuccessState", () => {
     );
 
     expect(screen.getByTestId("success-icon")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Concluido" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Concluido" })
+    ).toBeInTheDocument();
     expect(screen.getByText("A operacao foi concluida.")).toBeInTheDocument();
   });
 

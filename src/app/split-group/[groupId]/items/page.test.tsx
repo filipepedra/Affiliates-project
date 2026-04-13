@@ -731,7 +731,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Compra no mercado"));
     fireEvent.click(screen.getByText("Adicionar"));
     expect(screen.getByText("Defina como dividir")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Confirmar" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Confirmar" })
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Voltar" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
 
@@ -779,7 +781,9 @@ describe("GroupExpensesPage drawer flow", () => {
   async function proceedManualToSplitDefinition() {
     fireEvent.click(screen.getByText("Continuar"));
 
-    if (await screen.findByText(/Defina como dividir|Desfazer acerto de contas/)) {
+    if (
+      await screen.findByText(/Defina como dividir|Desfazer acerto de contas/)
+    ) {
       if (screen.queryByText("Desfazer acerto de contas")) {
         fireEvent.click(screen.getByText("Continuar"));
       }

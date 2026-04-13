@@ -157,9 +157,7 @@ export function WhatsAppNotificationSettings({
 
   if (settingsQuery.isLoading && !settingsQuery.data) {
     return (
-      <div className="pt-2 text-sm text-muted-foreground">
-        Carregando...
-      </div>
+      <div className="pt-2 text-sm text-muted-foreground">Carregando...</div>
     );
   }
 

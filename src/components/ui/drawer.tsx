@@ -94,10 +94,7 @@ const DrawerTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DrawerPrimitive.Title
     ref={ref}
-    className={cn(
-      "text-lg font-medium leading-none",
-      className
-    )}
+    className={cn("text-lg font-medium leading-none", className)}
     {...props}
   />
 ));
@@ -136,7 +133,10 @@ const DrawerSuccessState = ({
     className={cn("relative px-6 pt-6 md:px-[10%] lg:px-[30%]", className)}
     data-testid="drawer-success-state"
   >
-    <div className={cn("w-full", contentClassName)} data-testid="drawer-success-state-content">
+    <div
+      className={cn("w-full", contentClassName)}
+      data-testid="drawer-success-state-content"
+    >
       <EmptyState icon={icon} titleText={title} bodyText={description} />
       {children}
     </div>
@@ -215,8 +215,10 @@ const DrawerContent = React.forwardRef<
   ) => {
     const prefersReducedMotion = useReducedMotion();
     const contentContainerRef = React.useRef<HTMLDivElement | null>(null);
-    const [hasOverflowingScrollableDescendant, setHasOverflowingScrollableDescendant] =
-      React.useState(false);
+    const [
+      hasOverflowingScrollableDescendant,
+      setHasOverflowingScrollableDescendant,
+    ] = React.useState(false);
     const softDrawerResizeTransition = prefersReducedMotion
       ? { duration: 0 }
       : { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const };
@@ -246,10 +248,7 @@ const DrawerContent = React.forwardRef<
         );
       }
 
-      if (
-        hasAutoHeaderContent &&
-        hasDrawerHeaderInChildrenTree(children)
-      ) {
+      if (hasAutoHeaderContent && hasDrawerHeaderInChildrenTree(children)) {
         console.warn(
           "DrawerContent: Avoid mixing auto-header props (`title`/`description`) with manual `DrawerHeader` in the same `DrawerContent`."
         );
@@ -355,31 +354,32 @@ const DrawerContent = React.forwardRef<
       </Button>
     ) : null;
 
-    const autoHeader = title !== undefined ? (
-      <DrawerHeader className={headerClassName}>
-        {shouldShowTitleIcon ? (
-          <div
-            className={cn(
-              "flex items-center justify-center gap-3",
-              titleRowClassName
-            )}
-          >
+    const autoHeader =
+      title !== undefined ? (
+        <DrawerHeader className={headerClassName}>
+          {shouldShowTitleIcon ? (
             <div
-              aria-hidden="true"
               className={cn(
-                "flex h-10 w-10 items-center justify-center rounded-full bg-muted",
-                titleIconBadgeClassName
+                "flex items-center justify-center gap-3",
+                titleRowClassName
               )}
             >
-              {titleIcon}
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "flex h-10 w-10 items-center justify-center rounded-full bg-muted",
+                  titleIconBadgeClassName
+                )}
+              >
+                {titleIcon}
+              </div>
+              <DrawerTitle className={titleClassName}>{title}</DrawerTitle>
             </div>
+          ) : (
             <DrawerTitle className={titleClassName}>{title}</DrawerTitle>
-          </div>
-        ) : (
-          <DrawerTitle className={titleClassName}>{title}</DrawerTitle>
-        )}
-      </DrawerHeader>
-    ) : null;
+          )}
+        </DrawerHeader>
+      ) : null;
 
     const contentWithAutoHeader = (
       <>

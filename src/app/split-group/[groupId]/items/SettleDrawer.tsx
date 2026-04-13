@@ -550,7 +550,9 @@ export function SettleDrawer({
                   {isRegisterListEmptyState && (
                     <div>
                       <EmptyState
-                        icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
+                        icon={
+                          <Receipt className="h-6 w-6 text-muted-foreground" />
+                        }
                         titleText="Pagamento não encontrado"
                         bodyText="Seu banco pode levar alguns minutos para disponibilizar a transação. Tente novamente em instantes."
                       />
