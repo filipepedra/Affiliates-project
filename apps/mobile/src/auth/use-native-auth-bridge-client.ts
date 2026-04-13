@@ -1,7 +1,6 @@
 import { useCallback, useRef } from "react";
 import { useAuth, useClerk, useSSO } from "@clerk/clerk-expo";
 import * as AuthSession from "expo-auth-session";
-import * as Linking from "expo-linking";
 import { logInternal } from "../observability/internal-logger";
 import {
   addNativeLoginBreadcrumb,
@@ -24,8 +23,14 @@ export type NativeSignInDiagnostic = {
   debugId: string;
   provider: NativeSignInProvider;
   profile: string;
+  nativeRedirectMode: "strict" | "variants";
   errorClass: NativeSignInErrorClass;
   redirectCandidateIndex: number;
+  selectedRedirectUrl: string;
+  clerkInstanceHost: string;
+  publishableKeyPrefix: string;
+  bundleId: string;
+  scheme: string;
   redirectUrl: string;
   redirectUrlCandidates: string[];
   authSessionType: string;
@@ -45,20 +50,49 @@ const NATIVE_SIGN_IN_STRATEGY: Record<
   apple: "oauth_apple",
 };
 
+const CANONICAL_NATIVE_REDIRECT_URL = "teller://oauth-native-callback";
+const CANONICAL_NATIVE_REDIRECT_URL_VARIANT = "teller:///oauth-native-callback";
+const CANONICAL_SSO_REDIRECT_URL = "teller://sso-callback";
+const CANONICAL_SSO_REDIRECT_URL_VARIANT = "teller:///sso-callback";
+
+function resolveNativeRedirectMode(
+  profile: string | undefined
+): "strict" | "variants" {
+  const rawMode = process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE;
+  if (rawMode === "strict" || rawMode === "variants") {
+    return rawMode;
+  }
+
+  return profile === "production" ? "strict" : "variants";
+}
+
 function shouldUseNativeRedirectUrl(profile: string | undefined): boolean {
   return profile === "preview" || profile === "production";
 }
 
-function shouldUseRedirectUrlVariants(profile: string | undefined): boolean {
-  const rawFlag = process.env.EXPO_PUBLIC_NATIVE_REDIRECT_VARIANTS;
-  if (rawFlag === "true") {
-    return true;
-  }
-  if (rawFlag === "false") {
-    return false;
+function getBundleId(): string {
+  return process.env.EXPO_PUBLIC_BUNDLE_IDENTIFIER ?? "unknown";
+}
+
+function getScheme(): string {
+  return process.env.EXPO_PUBLIC_APP_SCHEME ?? "unknown";
+}
+
+function getPublishableKeyPrefix(): string {
+  const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
+  return publishableKey ? publishableKey.split("_").slice(0, 2).join("_") : "missing";
+}
+
+function getClerkInstanceHost(): string {
+  const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
+  const parts = publishableKey.split("_");
+  const candidate = parts[2] ?? "";
+
+  if (candidate.includes(".")) {
+    return candidate;
   }
 
-  return shouldUseNativeRedirectUrl(profile);
+  return "unknown";
 }
 
 function normalizeNativeRedirectUrl(url: string): string {
@@ -84,57 +118,26 @@ function resolveRedirectUrlCandidates(
     return [undefined];
   }
 
-  if (!shouldUseRedirectUrlVariants(profile)) {
-    return [undefined];
+  if (resolveNativeRedirectMode(profile) === "strict") {
+    return [CANONICAL_NATIVE_REDIRECT_URL];
   }
 
-  const callbackPaths = ["oauth-native-callback", "sso-callback"];
-  const values: string[] = [];
+  const values: string[] = [
+    CANONICAL_NATIVE_REDIRECT_URL,
+    CANONICAL_NATIVE_REDIRECT_URL_VARIANT,
+    CANONICAL_SSO_REDIRECT_URL,
+    CANONICAL_SSO_REDIRECT_URL_VARIANT,
+    normalizeNativeRedirectUrl(
+      AuthSession.makeRedirectUri({ path: "oauth-native-callback" })
+    ),
+    AuthSession.makeRedirectUri({ path: "oauth-native-callback" }),
+    normalizeNativeRedirectUrl(
+      AuthSession.makeRedirectUri({ path: "oauth-native-callback", scheme: "teller" })
+    ),
+    AuthSession.makeRedirectUri({ path: "oauth-native-callback", scheme: "teller" }),
+  ];
 
-  const pushCandidate = (value: string | undefined) => {
-    const trimmed = value?.trim();
-    if (trimmed) {
-      values.push(trimmed);
-    }
-  };
-
-  for (const callbackPath of callbackPaths) {
-    const linkingRedirectUrl = Linking.createURL(callbackPath);
-    const authSessionRedirectUrl = AuthSession.makeRedirectUri({
-      path: callbackPath,
-    });
-    const authSessionRedirectUrlWithScheme = AuthSession.makeRedirectUri({
-      path: callbackPath,
-      scheme: "teller",
-    });
-    const authSessionTripleSlashRedirectUrl = AuthSession.makeRedirectUri({
-      path: callbackPath,
-      scheme: "teller",
-      isTripleSlashed: true,
-    });
-
-    pushCandidate(normalizeNativeRedirectUrl(linkingRedirectUrl));
-    pushCandidate(linkingRedirectUrl);
-    pushCandidate(normalizeNativeRedirectUrl(authSessionRedirectUrl));
-    pushCandidate(authSessionRedirectUrl);
-    pushCandidate(normalizeNativeRedirectUrl(authSessionRedirectUrlWithScheme));
-    pushCandidate(authSessionRedirectUrlWithScheme);
-    pushCandidate(normalizeNativeRedirectUrl(authSessionTripleSlashRedirectUrl));
-    pushCandidate(authSessionTripleSlashRedirectUrl);
-  }
-
-  const seen = new Set<string>();
-  const candidates: Array<string | undefined> = [undefined];
-  seen.add("__default__");
-  for (const value of values) {
-    if (seen.has(value)) {
-      continue;
-    }
-    seen.add(value);
-    candidates.push(value);
-  }
-
-  return candidates.length > 0 ? candidates : [undefined];
+  return [undefined, ...new Set(values.filter(Boolean))];
 }
 
 function isNotReadySSOResult(params: {
@@ -306,8 +309,16 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
           debugId: createNativeSignInDebugId(),
           provider,
           profile: process.env.EXPO_PUBLIC_APP_PROFILE ?? "development",
+          nativeRedirectMode: resolveNativeRedirectMode(
+            process.env.EXPO_PUBLIC_APP_PROFILE
+          ),
           errorClass: "unexpected_error",
           redirectCandidateIndex: 1,
+          selectedRedirectUrl: "default(clerk)",
+          clerkInstanceHost: getClerkInstanceHost(),
+          publishableKeyPrefix: getPublishableKeyPrefix(),
+          bundleId: getBundleId(),
+          scheme: getScheme(),
           redirectUrl: "default(clerk)",
           redirectUrlCandidates: ["default(clerk)"],
           authSessionType: "none",
@@ -350,14 +361,22 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
               provider,
               profile: profile ?? "development",
               redirectCandidateIndex: candidateIndex + 1,
+              nativeRedirectMode: resolveNativeRedirectMode(profile),
               hasCreatedSessionId: false,
               hasSetActive: false,
+              selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+              clerkInstanceHost: getClerkInstanceHost(),
+              publishableKeyPrefix: getPublishableKeyPrefix(),
+              bundleId: getBundleId(),
+              scheme: getScheme(),
             });
 
             logInternal("auth_bridge.native_login_attempt", {
               provider,
               profile: profile ?? "development",
+              nativeRedirectMode: resolveNativeRedirectMode(profile),
               hasRedirectUrl: Boolean(redirectUrl),
+              selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
               redirectUrl: toDiagnosticRedirectUrl(redirectUrl),
               redirectUrlCandidates: diagnosticRedirectUrlCandidates.join(","),
               redirectUrlPath: (() => {
@@ -449,8 +468,14 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
                   debugId,
                   provider,
                   profile: profile ?? "development",
+                  nativeRedirectMode: resolveNativeRedirectMode(profile),
                   errorClass,
                   redirectCandidateIndex: candidateIndex + 1,
+                  selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+                  clerkInstanceHost: getClerkInstanceHost(),
+                  publishableKeyPrefix: getPublishableKeyPrefix(),
+                  bundleId: getBundleId(),
+                  scheme: getScheme(),
                   redirectUrl: toDiagnosticRedirectUrl(redirectUrl),
                   redirectUrlCandidates: diagnosticRedirectUrlCandidates,
                   authSessionType: authSessionType ?? "none",
@@ -470,11 +495,17 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
                   {
                     provider,
                     profile: profile ?? "development",
+                    nativeRedirectMode: resolveNativeRedirectMode(profile),
                     redirectCandidateIndex: candidateIndex + 1,
                     authSessionType: authSessionType ?? "none",
                     hasCreatedSessionId: Boolean(auth.createdSessionId),
                     hasSetActive,
                     errorClass,
+                    selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+                    clerkInstanceHost: getClerkInstanceHost(),
+                    publishableKeyPrefix: getPublishableKeyPrefix(),
+                    bundleId: getBundleId(),
+                    scheme: getScheme(),
                   }
                 );
                 logInternal("auth_bridge.native_login_diagnostic", {
@@ -505,8 +536,14 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
               debugId,
               provider,
               profile: profile ?? "development",
+              nativeRedirectMode: resolveNativeRedirectMode(profile),
               errorClass,
               redirectCandidateIndex: candidateIndex + 1,
+              selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+              clerkInstanceHost: getClerkInstanceHost(),
+              publishableKeyPrefix: getPublishableKeyPrefix(),
+              bundleId: getBundleId(),
+              scheme: getScheme(),
               redirectUrl: toDiagnosticRedirectUrl(redirectUrl),
               redirectUrlCandidates: diagnosticRedirectUrlCandidates,
               authSessionType: "error",
@@ -522,11 +559,17 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
             captureNativeLoginError(error, {
               provider,
               profile: profile ?? "development",
+              nativeRedirectMode: resolveNativeRedirectMode(profile),
               redirectCandidateIndex: candidateIndex + 1,
               authSessionType: "error",
               hasCreatedSessionId: false,
               hasSetActive: false,
               errorClass,
+              selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+              clerkInstanceHost: getClerkInstanceHost(),
+              publishableKeyPrefix: getPublishableKeyPrefix(),
+              bundleId: getBundleId(),
+              scheme: getScheme(),
             });
             logInternal("auth_bridge.native_login_diagnostic", {
               debugId,

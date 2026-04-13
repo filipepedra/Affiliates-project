@@ -19,6 +19,7 @@ import {
   View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import * as Application from "expo-application";
 
 import {
   createRuntimeConfig,
@@ -178,6 +179,12 @@ function NativeSignInScreen({
   diagnostic,
   runtimeProfile,
   runtimeWebAppHost,
+  runtimeBundleId,
+  runtimeScheme,
+  runtimeClerkInstanceHost,
+  runtimeSelectedRedirectUrl,
+  runtimePublishableKeyPrefix,
+  runtimeNativeRedirectMode,
   onSignIn,
 }: {
   isLoading: boolean;
@@ -187,6 +194,12 @@ function NativeSignInScreen({
   diagnostic: NativeSignInDiagnostic | null;
   runtimeProfile: string;
   runtimeWebAppHost: string;
+  runtimeBundleId: string;
+  runtimeScheme: string;
+  runtimeClerkInstanceHost: string;
+  runtimeSelectedRedirectUrl: string;
+  runtimePublishableKeyPrefix: string;
+  runtimeNativeRedirectMode: "strict" | "variants";
   onSignIn: (provider: NativeSignInProvider) => void;
 }) {
   return (
@@ -230,6 +243,24 @@ function NativeSignInScreen({
                 </Text>
                 <Text style={styles.signInDiagnosticText}>
                   {`runtimeWebAppHost: ${runtimeWebAppHost}`}
+                </Text>
+                <Text style={styles.signInDiagnosticText}>
+                  {`runtimeBundleId: ${runtimeBundleId}`}
+                </Text>
+                <Text style={styles.signInDiagnosticText}>
+                  {`runtimeScheme: ${runtimeScheme}`}
+                </Text>
+                <Text style={styles.signInDiagnosticText}>
+                  {`clerkInstanceHost: ${runtimeClerkInstanceHost}`}
+                </Text>
+                <Text style={styles.signInDiagnosticText}>
+                  {`selectedRedirectUrl: ${runtimeSelectedRedirectUrl}`}
+                </Text>
+                <Text style={styles.signInDiagnosticText}>
+                  {`publishableKeyPrefix: ${runtimePublishableKeyPrefix}`}
+                </Text>
+                <Text style={styles.signInDiagnosticText}>
+                  {`nativeRedirectMode: ${runtimeNativeRedirectMode}`}
                 </Text>
                 <Text style={styles.signInDiagnosticText}>
                   {`redirectCandidateIndex: ${diagnostic.redirectCandidateIndex}`}
@@ -386,6 +417,27 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     () => createRuntimeConfig(),
     [bootstrapAttempt]
   );
+  const runtimeBundleId =
+    Application.applicationId ?? process.env.EXPO_PUBLIC_BUNDLE_IDENTIFIER ?? "unknown";
+  const runtimeScheme = process.env.EXPO_PUBLIC_APP_SCHEME ?? "teller";
+  const runtimePublishableKey =
+    process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
+  const runtimePublishableKeyPrefix = runtimePublishableKey
+    ? runtimePublishableKey.split("_").slice(0, 2).join("_")
+    : "missing";
+  const runtimeClerkInstanceHost = runtimePublishableKey.includes(".")
+    ? runtimePublishableKey.split("_")[2] ?? "unknown"
+    : "unknown";
+  const runtimeSelectedRedirectUrl =
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE === "variants"
+      ? "teller://oauth-native-callback (variants)"
+      : "teller://oauth-native-callback";
+  const runtimeNativeRedirectMode: "strict" | "variants" =
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE === "strict" ||
+    (process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE !== "variants" &&
+      runtimeConfig.profile === "production")
+      ? "strict"
+      : "variants";
   const webAppRef = useRef<WebAppContainerHandle | null>(null);
   const bridgeInFlightRef = useRef(false);
   const recoveryRetryAttemptRef = useRef(0);
@@ -965,10 +1017,73 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       return;
     }
 
+    logInternal("auth_bridge.runtime_context", {
+      profile: runtimeConfig.profile,
+      bundleId: runtimeBundleId,
+      scheme: runtimeScheme,
+      clerkInstanceHost: runtimeClerkInstanceHost,
+      publishableKeyPrefix: runtimePublishableKeyPrefix,
+      selectedRedirectUrl: runtimeSelectedRedirectUrl,
+      nativeRedirectMode: runtimeNativeRedirectMode,
+    });
+
+    if (
+      runtimeConfig.profile === "production" &&
+      runtimeNativeRedirectMode !== "strict"
+    ) {
+      const diagnosticDebugId = `bootstrap-${Date.now().toString(36)}`;
+      setNativeSignInError(
+        "Configuração inválida do login nativo. Verifique o build e tente novamente."
+      );
+      setNativeSignInDiagnostic({
+        debugId: diagnosticDebugId,
+        provider: "google",
+        profile: runtimeConfig.profile,
+        nativeRedirectMode: runtimeNativeRedirectMode,
+        errorClass: "unexpected_error",
+        redirectCandidateIndex: 1,
+        selectedRedirectUrl: runtimeSelectedRedirectUrl,
+        clerkInstanceHost: runtimeClerkInstanceHost,
+        publishableKeyPrefix: runtimePublishableKeyPrefix,
+        bundleId: runtimeBundleId,
+        scheme: runtimeScheme,
+        redirectUrl: runtimeSelectedRedirectUrl,
+        redirectUrlCandidates: [runtimeSelectedRedirectUrl],
+        authSessionType: "none",
+        clerkErrorCode: "none",
+        hasCreatedSessionId: false,
+        hasSetActive: false,
+        outcome: "failed",
+        message:
+          "Strict native redirect mode required in production, but variants mode was selected.",
+        timestamp: new Date().toISOString(),
+      });
+      captureWrapperError(
+        new Error("Strict native redirect mode required for production."),
+        {
+          stage: "bootstrap",
+          reason: "invalid_native_redirect_mode",
+          profile: runtimeConfig.profile,
+          host: runtimeConfig.sanitizedHost,
+          attempt: bootstrapAttempt + 1,
+        }
+      );
+    }
+
     logInternal("init", {
       hasNativeSession: nativeAuth.hasNativeSession,
     });
-  }, [runtimeConfig, nativeAuth.hasNativeSession]);
+  }, [
+    bootstrapAttempt,
+    nativeAuth.hasNativeSession,
+    runtimeBundleId,
+    runtimeClerkInstanceHost,
+    runtimeConfig,
+    runtimeNativeRedirectMode,
+    runtimePublishableKeyPrefix,
+    runtimeScheme,
+    runtimeSelectedRedirectUrl,
+  ]);
 
   useEffect(() => {
     if (!runtimeConfig.ok) {
@@ -1231,8 +1346,8 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             if (isRecoveryTrigger(bridgeState.lastTrigger ?? "initial")) {
               logInternal("recovery_success", {
                 trigger: bridgeState.lastTrigger ?? "initial",
-              });
-            }
+      });
+    }
             break;
           }
 
@@ -1373,11 +1488,17 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           isSubmitting={isNativeSignInSubmitting}
           submittingProvider={submittingSignInProvider}
           errorMessage={nativeSignInError}
-          diagnostic={nativeSignInDiagnostic}
-          runtimeProfile={runtimeConfig.profile}
-          runtimeWebAppHost={runtimeConfig.sanitizedHost}
-          onSignIn={handleNativeSignIn}
-        />
+        diagnostic={nativeSignInDiagnostic}
+        runtimeProfile={runtimeConfig.profile}
+        runtimeWebAppHost={runtimeConfig.sanitizedHost}
+        runtimeBundleId={runtimeBundleId}
+        runtimeScheme={runtimeScheme}
+        runtimeClerkInstanceHost={runtimeClerkInstanceHost}
+        runtimeSelectedRedirectUrl={runtimeSelectedRedirectUrl}
+        runtimePublishableKeyPrefix={runtimePublishableKeyPrefix}
+        runtimeNativeRedirectMode={runtimeNativeRedirectMode}
+        onSignIn={handleNativeSignIn}
+      />
       </>
     );
   }

@@ -21,11 +21,17 @@ type AuthBridgeSentryContext = {
 type NativeLoginBreadcrumbContext = {
   provider: "google" | "apple";
   profile: string;
+  nativeRedirectMode: "strict" | "variants";
   redirectCandidateIndex: number;
   authSessionType?: string | null;
   hasCreatedSessionId: boolean;
   hasSetActive: boolean;
   errorClass?: string;
+  selectedRedirectUrl?: string;
+  clerkInstanceHost?: string;
+  publishableKeyPrefix?: string;
+  bundleId?: string;
+  scheme?: string;
 };
 
 type NativeLoginErrorContext = NativeLoginBreadcrumbContext & {
@@ -105,11 +111,17 @@ export function addNativeLoginBreadcrumb(
     data: {
       provider: context.provider,
       profile: context.profile,
+      nativeRedirectMode: context.nativeRedirectMode,
       redirectCandidateIndex: context.redirectCandidateIndex,
       authSessionType: context.authSessionType ?? "none",
       hasCreatedSessionId: context.hasCreatedSessionId,
       hasSetActive: context.hasSetActive,
       errorClass: context.errorClass ?? "none",
+      selectedRedirectUrl: context.selectedRedirectUrl ?? "none",
+      clerkInstanceHost: context.clerkInstanceHost ?? "none",
+      publishableKeyPrefix: context.publishableKeyPrefix ?? "none",
+      bundleId: context.bundleId ?? "none",
+      scheme: context.scheme ?? "none",
     },
   });
 }
@@ -121,6 +133,7 @@ export function captureNativeLoginError(
   Sentry.withScope(scope => {
     scope.setTag("mobile.auth.native.provider", context.provider);
     scope.setTag("mobile.auth.native.profile", context.profile);
+    scope.setTag("mobile.auth.native.redirect_mode", context.nativeRedirectMode);
     scope.setTag(
       "mobile.auth.native.redirect_candidate_index",
       String(context.redirectCandidateIndex)
@@ -135,6 +148,20 @@ export function captureNativeLoginError(
       context.hasCreatedSessionId
     );
     scope.setExtra("mobile.auth.native.has_set_active", context.hasSetActive);
+    scope.setExtra(
+      "mobile.auth.native.selected_redirect_url",
+      context.selectedRedirectUrl ?? "none"
+    );
+    scope.setExtra(
+      "mobile.auth.native.clerk_instance_host",
+      context.clerkInstanceHost ?? "none"
+    );
+    scope.setExtra(
+      "mobile.auth.native.publishable_key_prefix",
+      context.publishableKeyPrefix ?? "none"
+    );
+    scope.setExtra("mobile.auth.native.bundle_id", context.bundleId ?? "none");
+    scope.setExtra("mobile.auth.native.scheme", context.scheme ?? "none");
 
     addNativeLoginBreadcrumb(context);
     Sentry.captureException(error);
@@ -143,10 +170,16 @@ export function captureNativeLoginError(
   logInternalError("sentry.capture_native_login_error", {
     provider: context.provider,
     profile: context.profile,
+    nativeRedirectMode: context.nativeRedirectMode,
     redirectCandidateIndex: context.redirectCandidateIndex,
     authSessionType: context.authSessionType ?? "none",
     hasCreatedSessionId: context.hasCreatedSessionId,
     hasSetActive: context.hasSetActive,
     errorClass: context.errorClass,
+    selectedRedirectUrl: context.selectedRedirectUrl ?? "none",
+    clerkInstanceHost: context.clerkInstanceHost ?? "none",
+    publishableKeyPrefix: context.publishableKeyPrefix ?? "none",
+    bundleId: context.bundleId ?? "none",
+    scheme: context.scheme ?? "none",
   });
 }

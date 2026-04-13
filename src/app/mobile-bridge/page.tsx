@@ -286,6 +286,11 @@ export default function MobileBridgePage() {
           handshakeId: handshakeId ?? "none",
           errorClass: resolveBridgeReasonCode(oauthError),
         });
+        emitWebBridgeResult({
+          status: "failed",
+          reasonCode: resolveBridgeReasonCode(oauthError),
+          handshakeId,
+        });
         setError({
           message: "Não foi possível autenticar. Tente novamente.",
           reasonCode: "clerk_unavailable",

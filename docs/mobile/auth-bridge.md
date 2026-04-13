@@ -34,9 +34,10 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 ## Fluxo principal (PR1)
 
 1. Se nao existir sessao nativa, o app exibe login nativo com Google e Apple via `useSSO` (browser seguro do sistema, sem OAuth dentro do WebView).
-   - Em `preview/production`, o app tenta primeiro o callback padrao do Clerk (`redirectUrl` omitido).
-   - Se houver erro de redirect, o app tenta uma lista ordenada de callbacks nativos (`oauth-native-callback` e `sso-callback`, com variações `://` e `:///`) para casar com a allowlist configurada na instância Clerk.
-   - Esse comportamento pode ser forçado/desativado por `EXPO_PUBLIC_NATIVE_REDIRECT_VARIANTS=true|false`.
+   - Em `production`, o app usa apenas `teller://oauth-native-callback` como redirect nativo canonico.
+   - Em `development/preview`, o app pode usar a estrategia de variantes para diagnostico com `EXPO_PUBLIC_NATIVE_REDIRECT_MODE=variants`.
+   - O modo pode ser forçado por `EXPO_PUBLIC_NATIVE_REDIRECT_MODE=strict|variants`; o default e `strict` em `production` e `variants` fora de producao.
+   - O modo `variants` tenta a lista ordenada de callbacks nativos (`oauth-native-callback` e `sso-callback`, com variacoes `://` e `:///`) para casar com a allowlist configurada na instância Clerk.
 2. Com sessao nativa valida, o app solicita JWT assinado do Clerk (`teller_bridge`, com fallback para token padrao de sessao).
 3. Nativo chama `POST /api/mobile/session/bridge` com `Authorization: Bearer <jwt>` e `x-handshake-id`.
 4. API retorna apenas `bridgeUrl` para `/mobile-bridge?ticket=...&handshakeId=...` (sem devolver `ticket` separado no body).
@@ -85,20 +86,22 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 
 - Logs internos (mobile): `init`, `native_login_started`, `native_login_success`, `native_login_cancelled`, `native_login_failed`, `ticket_requested`, `bridge_navigation`, `web_authenticated`, `logout_sync_started`, `logout_sync_done`, `logout_sync_failed`, `refresh_check_started`, `refresh_check_skipped`, `session_desync_detected`, `recovery_retry_scheduled`, `recovery_success`, `recovery_terminal_failure`. Os eventos de login nativo incluem `provider` (`google` ou `apple`).
 - Sentry (mobile): falhas do handshake/logout e recovery com tags `platform`, `auth_stage`, `failure_kind`; falhas de login nativo incluem `provider` (`google` ou `apple`) quando aplicavel.
-  - Login nativo tambem grava breadcrumb `mobile.auth.native_login` por tentativa de `startSSOFlow`, com metadados sanitizados: `provider`, `profile`, `redirectCandidateIndex`, `authSessionType`, `hasCreatedSessionId`, `hasSetActive`, `errorClass`.
+  - Login nativo tambem grava breadcrumb `mobile.auth.native_login` por tentativa de `startSSOFlow`, com metadados sanitizados: `provider`, `profile`, `nativeRedirectMode`, `redirectCandidateIndex`, `selectedRedirectUrl`, `clerkInstanceHost`, `publishableKeyPrefix`, `bundleId`, `scheme`, `authSessionType`, `hasCreatedSessionId`, `hasSetActive`, `errorClass`.
   - Excecoes de login nativo sao classificadas em `redirect_configuration`, `provider_configuration`, `flow_cancelled`, `incomplete_result`, `unexpected_error`.
-  - Tags para triagem em TestFlight: `mobile.auth.native.provider`, `mobile.auth.native.profile`, `mobile.auth.native.redirect_candidate_index`, `mobile.auth.native.auth_session_type`, `mobile.auth.native.error_class`.
-  - Extras para diferenciar falha de callback vs falha de provider: `mobile.auth.native.has_created_session_id`, `mobile.auth.native.has_set_active`.
+  - Tags para triagem em TestFlight: `mobile.auth.native.provider`, `mobile.auth.native.profile`, `mobile.auth.native.redirect_mode`, `mobile.auth.native.redirect_candidate_index`, `mobile.auth.native.auth_session_type`, `mobile.auth.native.error_class`.
+  - Extras para diferenciar falha de callback vs falha de provider: `mobile.auth.native.has_created_session_id`, `mobile.auth.native.has_set_active`, `mobile.auth.native.selected_redirect_url`, `mobile.auth.native.clerk_instance_host`, `mobile.auth.native.publishable_key_prefix`, `mobile.auth.native.bundle_id`, `mobile.auth.native.scheme`.
   - `session_desync_detected`
   - `refresh_rebridge_failed`
   - `refresh_rebridge_exhausted`
 - Sem logs de token/ticket/sessao em texto claro.
-- Modo diagnostico temporario de login nativo: em falha de `Entrar com Google/Apple`, a tela exibe `debugId` + `errorClass` + contexto sanitizado (`profile`, `redirectCandidateIndex`, `redirectUrl`, `redirectUrlCandidates`, `clerkErrorCode`, `authSessionType`, `message`) para coleta manual no TestFlight.
+- Modo diagnostico temporario de login nativo: em falha de `Entrar com Google/Apple`, a tela exibe `debugId` + `errorClass` + contexto sanitizado (`profile`, `nativeRedirectMode`, `redirectCandidateIndex`, `selectedRedirectUrl`, `clerkInstanceHost`, `publishableKeyPrefix`, `bundleId`, `scheme`, `redirectUrl`, `redirectUrlCandidates`, `clerkErrorCode`, `authSessionType`, `message`) para coleta manual no TestFlight.
+- Guardrail de startup: em `production`, se o modo efetivo nao for `strict`, o app registra falha de bootstrap visivel e deixa o diagnostico da tela explicito para evitar builds "quase certos".
 
 ## Checklist operacional TestFlight (native sign-in)
 
 - App config: `apps/mobile/app.json` com `scheme: "teller"` e `ios.bundleIdentifier: "com.useteller.app"`.
 - Runtime profile: `apps/mobile/eas.json` define `EXPO_PUBLIC_APP_PROFILE` em `preview/production` e URLs de web app coerentes.
+- Redirect strategy: `EXPO_PUBLIC_NATIVE_REDIRECT_MODE=strict|variants` deve estar alinhado ao perfil e, em `production`, permanecer `strict`.
 - Clerk Native API: Native Application iOS cadastrada com Team ID + Bundle ID corretos.
 - Clerk Social Connections: Google + Apple com credenciais nativas publicadas para o app iOS.
 - Redirect/callback allowlist no provider e Clerk cobrindo callback nativo (`teller://oauth-native-callback`, `teller:///oauth-native-callback`, `teller://sso-callback` e `teller:///sso-callback`).

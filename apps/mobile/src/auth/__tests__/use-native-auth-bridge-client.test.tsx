@@ -47,14 +47,14 @@ const clerkExpoMock = jest.requireMock("@clerk/clerk-expo") as {
 };
 
 describe("useNativeAuthBridgeClient", () => {
-  const previousAppProfile = process.env.EXPO_PUBLIC_APP_PROFILE;
-  const previousNativeRedirectVariants =
-    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_VARIANTS;
+const previousAppProfile = process.env.EXPO_PUBLIC_APP_PROFILE;
+  const previousNativeRedirectMode =
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE;
 
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.EXPO_PUBLIC_APP_PROFILE = "development";
-    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_VARIANTS = "false";
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE = "variants";
     mockCreateURL.mockReturnValue("exp://127.0.0.1:8081/--/sso-callback");
     mockMakeRedirectUri.mockReturnValue("exp://127.0.0.1:8081/--/sso-callback");
     clerkExpoMock.useClerk.mockReturnValue({
@@ -67,8 +67,7 @@ describe("useNativeAuthBridgeClient", () => {
 
   afterAll(() => {
     process.env.EXPO_PUBLIC_APP_PROFILE = previousAppProfile;
-    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_VARIANTS =
-      previousNativeRedirectVariants;
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE = previousNativeRedirectMode;
   });
 
   it("returns null bridge token when auth is not ready", async () => {
@@ -184,6 +183,7 @@ describe("useNativeAuthBridgeClient", () => {
   it("keeps Clerk default redirect URL for production profile", async () => {
     const mockSetActive = jest.fn().mockResolvedValue(undefined);
     process.env.EXPO_PUBLIC_APP_PROFILE = "production";
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE = "strict";
     mockStartSSOFlow.mockResolvedValue({
       createdSessionId: "sess_google",
       setActive: mockSetActive,
@@ -200,7 +200,7 @@ describe("useNativeAuthBridgeClient", () => {
     await expect(result.signInWithProvider("google")).resolves.toBe("success");
     expect(mockStartSSOFlow).toHaveBeenCalledWith({
       strategy: "oauth_google",
-      redirectUrl: undefined,
+      redirectUrl: "teller://oauth-native-callback",
     });
   });
 
@@ -250,7 +250,7 @@ describe("useNativeAuthBridgeClient", () => {
   it("retries with alternate redirect URL variant on redirect errors", async () => {
     const mockSetActive = jest.fn().mockResolvedValue(undefined);
     process.env.EXPO_PUBLIC_APP_PROFILE = "production";
-    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_VARIANTS = "true";
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE = "variants";
     mockCreateURL.mockReturnValue("teller://oauth-native-callback");
     mockMakeRedirectUri.mockReturnValue("teller:///oauth-native-callback");
     mockStartSSOFlow
