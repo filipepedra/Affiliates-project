@@ -188,6 +188,8 @@ toast({
 
 - `title` (`ReactNode`, optional): Renders an automatic `DrawerHeader` + `DrawerTitle`.
 - `description` (`ReactNode`, optional): Renders an automatic `DrawerDescription` below the title.
+  - `DrawerDescription` is rendered as a sibling right after `DrawerHeader` (outside the header wrapper).
+  - `headerClassName` applies only to `DrawerHeader` (title/title-icon row), not to the description node.
 - `titleIcon` (`ReactNode`, optional): Renders a decorative icon badge (`h-10 w-10 rounded-full bg-muted`) next to `title`.
   - `titleIcon` is ignored when `title` is not provided.
 - `headerClassName` (`string`, optional): Extra classes for the auto `DrawerHeader`.
@@ -199,6 +201,7 @@ toast({
 - `stickyAction` (`{ label: string; onClick: () => void; disabled?: boolean; loading?: boolean }`, optional): Renders a single CTA in the fixed drawer footer.
 - `stickyFooter` (`ReactNode`, optional): Renders a custom footer (for example, 2+ buttons). Takes precedence over `stickyAction`.
 - `stickyFooterAnimationKey` (`React.Key`, optional): Enables cross-fade animation for sticky footer content changes.
+- Dev-only guardrail: mixing auto-header props (`title`/`description`) with a manual `<DrawerHeader>` in the same `DrawerContent` emits a `console.warn`.
 
 **Usage**
 
@@ -235,12 +238,17 @@ import { DrawerContent } from "@/components/ui/drawer";
 
 // Fallback manual (casos especiais/customizados)
 <DrawerContent>
-  <DrawerHeader>
+  <DrawerHeader className="py-4">
     <DrawerTitle>Título custom</DrawerTitle>
   </DrawerHeader>
   {/* conteúdo custom */}
 </DrawerContent>;
 ```
+
+**Nota sobre spacing**
+
+- `DrawerHeader` defaults to `pt-12 pb-10`.
+- For legacy/manual layouts that expect tighter spacing, override via `className` (example above with `py-4`).
 
 ## Drawer
 

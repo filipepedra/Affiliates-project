@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getNotificationSettings, updateNotificationSettings } from "@/lib/api";
 import type { SerializedNotificationSettings } from "@/lib/serializers";
@@ -9,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
+import type { DrawerSaveState } from "@/components/ui/drawer";
 
 function getEffectiveSourceLabel(
   source: SerializedNotificationSettings["effectivePhone"]["source"]
@@ -26,11 +34,7 @@ function getEffectiveSourceLabel(
 
 interface WhatsAppNotificationSettingsProps {
   showSaveButton?: boolean;
-  onSaveStateChange?: (state: {
-    onSave: () => void;
-    disabled: boolean;
-    loading: boolean;
-  }) => void;
+  onSaveStateChange?: (state: DrawerSaveState) => void;
 }
 
 export function WhatsAppNotificationSettings({
@@ -79,12 +83,33 @@ export function WhatsAppNotificationSettings({
   const isSaving = saveMutation.isPending;
   const mutateNotificationSettings = saveMutation.mutate;
 
-  const trimmedFallbackPhone = fallbackPhone.trim();
+  const trimmedFallbackPhone = useMemo(
+    () => fallbackPhone.trim(),
+    [fallbackPhone]
+  );
   const persistedFallbackPhone = settingsQuery.data?.fallbackPhone.e164 ?? "";
   const isDirty =
     Boolean(settingsQuery.data) &&
     (trimmedFallbackPhone !== persistedFallbackPhone ||
       whatsappOptIn !== settingsQuery.data?.whatsappOptIn);
+  const latestSaveInputsRef = useRef<{
+    settings: SerializedNotificationSettings | undefined;
+    trimmedFallbackPhone: string;
+    whatsappOptIn: boolean;
+    isSaving: boolean;
+  }>({
+    settings: settingsQuery.data,
+    trimmedFallbackPhone,
+    whatsappOptIn,
+    isSaving,
+  });
+
+  latestSaveInputsRef.current = {
+    settings: settingsQuery.data,
+    trimmedFallbackPhone,
+    whatsappOptIn,
+    isSaving,
+  };
 
   const helperText = useMemo(() => {
     if (!settingsQuery.data) {
@@ -106,26 +131,23 @@ export function WhatsAppNotificationSettings({
   }, [settingsQuery.data]);
 
   const handleSave = useCallback(() => {
-    if (!settingsQuery.data || isSaving) {
+    const latestSaveInputs = latestSaveInputsRef.current;
+
+    if (!latestSaveInputs.settings || latestSaveInputs.isSaving) {
       return;
     }
 
     setFieldError(null);
 
     mutateNotificationSettings({
-      fallbackPhone:
-        trimmedFallbackPhone.length > 0 ? trimmedFallbackPhone : null,
-      whatsappOptIn,
+      fallbackPhone: latestSaveInputs.trimmedFallbackPhone.length
+        ? latestSaveInputs.trimmedFallbackPhone
+        : null,
+      whatsappOptIn: latestSaveInputs.whatsappOptIn,
     });
-  }, [
-    isSaving,
-    mutateNotificationSettings,
-    settingsQuery.data,
-    trimmedFallbackPhone,
-    whatsappOptIn,
-  ]);
+  }, [mutateNotificationSettings]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSaveStateChange?.({
       onSave: handleSave,
       disabled: !isDirty || isSaving,

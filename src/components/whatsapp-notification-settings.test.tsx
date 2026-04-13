@@ -51,10 +51,20 @@ function createTestQueryClient() {
   });
 }
 
-function renderWithProviders() {
+function renderWithProviders(props?: {
+  showSaveButton?: boolean;
+  onSaveStateChange?: (state: {
+    onSave: () => void;
+    disabled: boolean;
+    loading: boolean;
+  }) => void;
+}) {
   return render(
     <QueryClientProvider client={createTestQueryClient()}>
-      <WhatsAppNotificationSettings />
+      <WhatsAppNotificationSettings
+        showSaveButton={props?.showSaveButton}
+        onSaveStateChange={props?.onSaveStateChange}
+      />
     </QueryClientProvider>
   );
 }
@@ -213,6 +223,50 @@ describe("WhatsAppNotificationSettings", () => {
     expect(toast).toHaveBeenCalledWith({
       variant: "destructive",
       description: "Digite um celular valido.",
+    });
+  });
+
+  it("publishes save state and triggers save through onSaveStateChange", async () => {
+    const onSaveStateChange = jest.fn();
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+    mockedUpdateNotificationSettings.mockResolvedValue({
+      ...baseSettings,
+      whatsappOptIn: true,
+    });
+
+    renderWithProviders({
+      showSaveButton: false,
+      onSaveStateChange,
+    });
+
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "Receber notificacoes no WhatsApp",
+    });
+
+    fireEvent.click(checkbox);
+
+    await waitFor(() => {
+      expect(onSaveStateChange).toHaveBeenCalled();
+    });
+
+    const latestState = onSaveStateChange.mock.calls.at(-1)?.[0] as
+      | {
+          onSave: () => void;
+          disabled: boolean;
+          loading: boolean;
+        }
+      | undefined;
+
+    expect(latestState?.disabled).toBe(false);
+    latestState?.onSave();
+
+    await waitFor(() => {
+      expect(mockedUpdateNotificationSettings).toHaveBeenCalled();
+    });
+
+    expect(mockedUpdateNotificationSettings.mock.calls[0]?.[0]).toEqual({
+      fallbackPhone: null,
+      whatsappOptIn: true,
     });
   });
 });

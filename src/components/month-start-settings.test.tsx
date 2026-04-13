@@ -36,7 +36,15 @@ jest.mock("@/components/month-start-day-picker", () => ({
   ),
 }));
 
-function renderComponent(onClose?: () => void) {
+function renderComponent(props?: {
+  onClose?: () => void;
+  showSaveButton?: boolean;
+  onSaveStateChange?: (state: {
+    onSave: () => void;
+    disabled: boolean;
+    loading: boolean;
+  }) => void;
+}) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -46,7 +54,11 @@ function renderComponent(onClose?: () => void) {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MonthStartSettings onClose={onClose} />
+      <MonthStartSettings
+        onClose={props?.onClose}
+        showSaveButton={props?.showSaveButton}
+        onSaveStateChange={props?.onSaveStateChange}
+      />
     </QueryClientProvider>
   );
 }
@@ -69,7 +81,7 @@ describe("MonthStartSettings", () => {
       },
     });
 
-    renderComponent(onClose);
+    renderComponent({ onClose });
 
     fireEvent.click(screen.getByRole("button", { name: "Selecionar dia 02" }));
     fireEvent.click(
@@ -100,6 +112,41 @@ describe("MonthStartSettings", () => {
         variant: "destructive",
         description: "Falha ao salvar",
       });
+    });
+  });
+
+  it("publishes save state and triggers save through onSaveStateChange", async () => {
+    const onSaveStateChange = jest.fn();
+    (api.patch as jest.Mock).mockResolvedValue({
+      data: {
+        monthStartDay: 2,
+      },
+    });
+
+    renderComponent({
+      showSaveButton: false,
+      onSaveStateChange,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar dia 02" }));
+
+    await waitFor(() => {
+      expect(onSaveStateChange).toHaveBeenCalled();
+    });
+
+    const latestState = onSaveStateChange.mock.calls.at(-1)?.[0] as
+      | {
+          onSave: () => void;
+          disabled: boolean;
+          loading: boolean;
+        }
+      | undefined;
+
+    expect(latestState?.disabled).toBe(false);
+    latestState?.onSave();
+
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith("/users", { monthStartDay: 2 });
     });
   });
 });

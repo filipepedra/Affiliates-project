@@ -26,6 +26,13 @@ import { MonthStartSettings } from "@/components/month-start-settings";
 import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification-settings";
 import { emitWebLogoutIntent } from "@/lib/mobile-bridge-events";
 import { Button } from "@/components/ui/button";
+import type { DrawerSaveState } from "@/components/ui/drawer";
+
+const createDefaultSaveState = (): DrawerSaveState => ({
+  onSave: () => {},
+  disabled: true,
+  loading: false,
+});
 
 export function UserNav() {
   const { user } = useUser();
@@ -34,24 +41,10 @@ export function UserNav() {
   const [showMonthStartSettings, setShowMonthStartSettings] = useState(false);
   const [showNotificationSettings, setShowNotificationSettings] =
     useState(false);
-  const [notificationSaveState, setNotificationSaveState] = useState<{
-    onSave: () => void;
-    disabled: boolean;
-    loading: boolean;
-  }>({
-    onSave: () => {},
-    disabled: true,
-    loading: false,
-  });
-  const [monthStartSaveState, setMonthStartSaveState] = useState<{
-    onSave: () => void;
-    disabled: boolean;
-    loading: boolean;
-  }>({
-    onSave: () => {},
-    disabled: true,
-    loading: false,
-  });
+  const [notificationSaveState, setNotificationSaveState] =
+    useState<DrawerSaveState>(createDefaultSaveState);
+  const [monthStartSaveState, setMonthStartSaveState] =
+    useState<DrawerSaveState>(createDefaultSaveState);
 
   if (!user) return null;
 
@@ -85,6 +78,22 @@ export function UserNav() {
 
   const handleNotificationSettings = () => {
     setShowNotificationSettings(true);
+  };
+
+  const handleNotificationDrawerOpenChange = (open: boolean) => {
+    setShowNotificationSettings(open);
+
+    if (!open) {
+      setNotificationSaveState(createDefaultSaveState());
+    }
+  };
+
+  const handleMonthStartDrawerOpenChange = (open: boolean) => {
+    setShowMonthStartSettings(open);
+
+    if (!open) {
+      setMonthStartSaveState(createDefaultSaveState());
+    }
   };
 
   return (
@@ -188,7 +197,7 @@ export function UserNav() {
 
       <Drawer
         open={showNotificationSettings}
-        onOpenChange={setShowNotificationSettings}
+        onOpenChange={handleNotificationDrawerOpenChange}
       >
         <DrawerContent
           className="max-h-[90vh] px-0"
@@ -207,17 +216,19 @@ export function UserNav() {
           }
         >
           <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
-            <WhatsAppNotificationSettings
-              showSaveButton={false}
-              onSaveStateChange={setNotificationSaveState}
-            />
+            {showNotificationSettings ? (
+              <WhatsAppNotificationSettings
+                showSaveButton={false}
+                onSaveStateChange={setNotificationSaveState}
+              />
+            ) : null}
           </div>
         </DrawerContent>
       </Drawer>
 
       <Drawer
         open={showMonthStartSettings}
-        onOpenChange={setShowMonthStartSettings}
+        onOpenChange={handleMonthStartDrawerOpenChange}
       >
         <DrawerContent
           className="max-h-[90vh] px-0"
@@ -236,11 +247,13 @@ export function UserNav() {
           }
         >
           <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
-            <MonthStartSettings
-              onClose={() => setShowMonthStartSettings(false)}
-              showSaveButton={false}
-              onSaveStateChange={setMonthStartSaveState}
-            />
+            {showMonthStartSettings ? (
+              <MonthStartSettings
+                onClose={() => setShowMonthStartSettings(false)}
+                showSaveButton={false}
+                onSaveStateChange={setMonthStartSaveState}
+              />
+            ) : null}
           </div>
         </DrawerContent>
       </Drawer>

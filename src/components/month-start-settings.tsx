@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useLayoutEffect } from "react";
 import { MonthStartDayPicker } from "@/components/month-start-day-picker";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -8,15 +8,12 @@ import { api } from "@/lib/api";
 import { SerializedUser } from "@/lib/serializers";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import type { DrawerSaveState } from "@/components/ui/drawer";
 
 interface MonthStartSettingsProps {
   onClose?: () => void;
   showSaveButton?: boolean;
-  onSaveStateChange?: (state: {
-    onSave: () => void;
-    disabled: boolean;
-    loading: boolean;
-  }) => void;
+  onSaveStateChange?: (state: DrawerSaveState) => void;
 }
 
 export function MonthStartSettings({
@@ -67,7 +64,7 @@ export function MonthStartSettings({
     mutateMonthStartDay(selectedDay);
   }, [mutateMonthStartDay, selectedDay]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onSaveStateChange?.({
       onSave: handleSave,
       disabled: isSaving || selectedDay === user?.monthStartDay,

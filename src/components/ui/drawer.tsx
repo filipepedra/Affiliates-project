@@ -10,6 +10,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 type DrawerProps = React.ComponentProps<typeof DrawerPrimitive.Root>;
+export type DrawerSaveState = {
+  onSave: () => void;
+  disabled: boolean;
+  loading: boolean;
+};
 
 const Drawer = ({ shouldScaleBackground = true, ...props }: DrawerProps) => (
   <DrawerPrimitive.Root
@@ -158,20 +163,21 @@ const hasDrawerHeaderInChildrenTree = (children: React.ReactNode): boolean => {
 };
 
 const createsVerticalScroll = (element: HTMLElement): boolean => {
-  const className =
-    typeof element.className === "string" ? element.className : "";
-
-  if (
-    className.includes("overflow-y-auto") ||
-    className.includes("overflow-y-scroll") ||
-    className.includes("overflow-auto") ||
-    className.includes("overflow-scroll")
-  ) {
-    return true;
-  }
-
   if (typeof window === "undefined") {
     return false;
+  }
+
+  const className =
+    typeof element.className === "string" ? element.className : "";
+  const classNameTokens = className.split(/\s+/).filter(Boolean);
+
+  if (
+    classNameTokens.includes("overflow-y-auto") ||
+    classNameTokens.includes("overflow-y-scroll") ||
+    classNameTokens.includes("overflow-auto") ||
+    classNameTokens.includes("overflow-scroll")
+  ) {
+    return true;
   }
 
   const computedStyle = window.getComputedStyle(element);
@@ -225,7 +231,6 @@ const DrawerContent = React.forwardRef<
       shouldRenderStickyFooter || shouldReserveStickyFooterSpace;
     const hasAutoHeaderContent =
       title !== undefined || description !== undefined;
-    const hasManualHeader = hasDrawerHeaderInChildrenTree(children);
     const shouldShowTitleIcon = Boolean(title) && Boolean(titleIcon);
     const shouldAddBottomContentSpacing =
       !shouldRenderStickyFooter || !hasOverflowingScrollableDescendant;
@@ -241,12 +246,15 @@ const DrawerContent = React.forwardRef<
         );
       }
 
-      if (hasAutoHeaderContent && hasManualHeader) {
+      if (
+        hasAutoHeaderContent &&
+        hasDrawerHeaderInChildrenTree(children)
+      ) {
         console.warn(
           "DrawerContent: Avoid mixing auto-header props (`title`/`description`) with manual `DrawerHeader` in the same `DrawerContent`."
         );
       }
-    }, [hasAutoHeaderContent, hasManualHeader, title, titleIcon]);
+    }, [children, hasAutoHeaderContent, title, titleIcon]);
 
     React.useLayoutEffect(() => {
       if (!shouldRenderStickyFooter) {
@@ -263,10 +271,7 @@ const DrawerContent = React.forwardRef<
       let frameId: number | null = null;
 
       const measureOverflow = () => {
-        const candidates = [
-          contentContainer,
-          ...Array.from(contentContainer.querySelectorAll<HTMLElement>("*")),
-        ];
+        const candidates = [contentContainer];
 
         const nextValue = candidates.some(element => {
           if (!createsVerticalScroll(element)) {
@@ -280,6 +285,8 @@ const DrawerContent = React.forwardRef<
           previousValue === nextValue ? previousValue : nextValue
         );
       };
+
+      measureOverflow();
 
       const scheduleMeasurement = () => {
         if (frameId !== null) {
@@ -307,11 +314,6 @@ const DrawerContent = React.forwardRef<
       });
 
       resizeObserver.observe(contentContainer);
-      Array.from(contentContainer.querySelectorAll<HTMLElement>("*")).forEach(
-        element => {
-          resizeObserver.observe(element);
-        }
-      );
 
       window.addEventListener("resize", scheduleMeasurement);
 
@@ -324,12 +326,9 @@ const DrawerContent = React.forwardRef<
         window.removeEventListener("resize", scheduleMeasurement);
       };
     }, [
-      children,
-      contentAnimationKey,
-      description,
       shouldRenderStickyFooter,
+      contentAnimationKey,
       stickyFooterAnimationKey,
-      title,
     ]);
 
     const stickyFooterContent = stickyFooter ? (

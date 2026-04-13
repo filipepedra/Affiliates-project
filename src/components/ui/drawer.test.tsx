@@ -132,6 +132,19 @@ describe("DrawerContent sticky footer", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("keeps sticky footer container mounted when only stickyFooterAnimationKey is provided", () => {
+    render(
+      <DrawerContent stickyFooterAnimationKey="step-1">
+        <div>Body</div>
+      </DrawerContent>
+    );
+
+    expect(screen.queryByTestId("drawer-sticky-footer")).not.toBeInTheDocument();
+    expect(
+      document.querySelector(".w-full.shrink-0.overflow-hidden")
+    ).toBeInTheDocument();
+  });
+
   it("uses the base handle dimensions", () => {
     const { container } = render(
       <DrawerContent>
@@ -174,6 +187,21 @@ describe("DrawerContent auto header", () => {
 
     expect(screen.getByRole("heading", { name: "Título" })).toBeInTheDocument();
     expect(screen.getByText("Descrição")).toBeInTheDocument();
+  });
+
+  it("renders description outside DrawerHeader wrapper", () => {
+    render(
+      <DrawerContent title="Título" description="Descrição">
+        Body
+      </DrawerContent>
+    );
+
+    const title = screen.getByRole("heading", { name: "Título" });
+    const header = title.closest("div");
+    const description = screen.getByText("Descrição");
+
+    expect(header).not.toBeNull();
+    expect(header).not.toContainElement(description);
   });
 
   it("renders titleIcon inside badge wrapper when title is provided", () => {
