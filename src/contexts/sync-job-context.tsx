@@ -18,6 +18,7 @@ const SYNC_INVALIDATION_ROOT_KEYS = new Set([
   "unified-transactions",
   "category-transactions",
   "eligible-unified-transactions",
+  "group-eligible-add-item-expense-transactions",
 ]);
 
 export function SyncJobProvider({ children }: { children: React.ReactNode }) {

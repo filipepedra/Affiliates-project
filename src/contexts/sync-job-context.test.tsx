@@ -36,7 +36,7 @@ function TestTree() {
 function TestTreeWithConsentsQuery({
   queryFn,
 }: {
-  queryFn: () => Promise<[]>;
+  queryFn: () => Promise<unknown[]>;
 }) {
   return (
     <SyncJobProvider>
@@ -45,9 +45,40 @@ function TestTreeWithConsentsQuery({
   );
 }
 
-function ConsentsObserver({ queryFn }: { queryFn: () => Promise<[]> }) {
+function ConsentsObserver({ queryFn }: { queryFn: () => Promise<unknown[]> }) {
   useQuery({
     queryKey: ["consents"],
+    queryFn,
+  });
+
+  return null;
+}
+
+function TestTreeWithGroupEligibleTransactionsQuery({
+  queryFn,
+}: {
+  queryFn: () => Promise<unknown[]>;
+}) {
+  return (
+    <SyncJobProvider>
+      <GroupEligibleTransactionsObserver queryFn={queryFn} />
+    </SyncJobProvider>
+  );
+}
+
+function GroupEligibleTransactionsObserver({
+  queryFn,
+}: {
+  queryFn: () => Promise<unknown[]>;
+}) {
+  useQuery({
+    queryKey: [
+      "group-eligible-add-item-expense-transactions",
+      "group-1",
+      90,
+      true,
+      false,
+    ],
     queryFn,
   });
 
@@ -331,6 +362,7 @@ describe("SyncJobProvider cache invalidation", () => {
       "unified-transactions",
       "category-transactions",
       "eligible-unified-transactions",
+      "group-eligible-add-item-expense-transactions",
     ];
 
     for (const root of expectedRoots) {
@@ -371,6 +403,44 @@ describe("SyncJobProvider cache invalidation", () => {
     rerender(
       <QueryClientProvider client={queryClient}>
         <TestTreeWithConsentsQuery queryFn={fetchSpy} />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("refetches active group eligible transactions query after sync job SUCCESS", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const fetchSpy = jest
+      .fn<Promise<[]>, []>()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <TestTreeWithGroupEligibleTransactionsQuery queryFn={fetchSpy} />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    mockSyncJobValue = {
+      ...mockSyncJobValue,
+      jobId: "job-refetch-group",
+      status: "SUCCESS",
+      completionMarker: "2026-04-04T10:00:00.000Z",
+      progressPct: 100,
+    };
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TestTreeWithGroupEligibleTransactionsQuery queryFn={fetchSpy} />
       </QueryClientProvider>
     );
 
