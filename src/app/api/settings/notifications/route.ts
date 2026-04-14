@@ -9,7 +9,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   buildNotificationSettingsSnapshot,
-  type NotificationSettingsSnapshot,
   resolveUserPhone,
   validateNotificationSettingsUpdate,
 } from "@/lib/notifications";
@@ -25,6 +24,8 @@ export const dynamic = "force-dynamic";
 const UNAUTHORIZED_MESSAGE = "Nao autorizado";
 const USER_NOT_FOUND_MESSAGE = "Usuario nao encontrado";
 const INVALID_REQUEST_MESSAGE = "Dados invalidos.";
+const EXPLICIT_OPT_IN_REQUIRED_MESSAGE =
+  "Confirme a permissao para receber notificacoes no WhatsApp.";
 
 function getPersistedFallbackPhone(user: {
   phone: string | null;
@@ -33,45 +34,6 @@ function getPersistedFallbackPhone(user: {
   return user.phoneSource === NotificationContactSource.USER_INPUT
     ? user.phone
     : null;
-}
-
-async function materializeDetectedClerkPhone(params: {
-  user: {
-    id: string;
-    phone: string | null;
-    phoneSource: NotificationContactSource | null;
-  };
-  snapshot: NotificationSettingsSnapshot;
-}) {
-  if (
-    params.user.phoneSource === NotificationContactSource.USER_INPUT ||
-    !params.snapshot.detectedPhoneE164
-  ) {
-    return params.user;
-  }
-
-  const shouldPersistPhone =
-    params.user.phone !== params.snapshot.detectedPhoneE164 ||
-    params.user.phoneSource !== NotificationContactSource.CLERK;
-
-  if (!shouldPersistPhone) {
-    return params.user;
-  }
-
-  return prisma.user.update({
-    where: {
-      id: params.user.id,
-    },
-    data: {
-      phone: params.snapshot.detectedPhoneE164,
-      phoneSource: NotificationContactSource.CLERK,
-    },
-    select: {
-      id: true,
-      phone: true,
-      phoneSource: true,
-    },
-  });
 }
 
 export async function GET() {
@@ -100,10 +62,6 @@ export async function GET() {
 
     const snapshot = await buildNotificationSettingsSnapshot(user, {
       clerkPhoneSource,
-    });
-    await materializeDetectedClerkPhone({
-      user,
-      snapshot,
     });
 
     return NextResponse.json(serializeNotificationSettings(snapshot));
@@ -170,9 +128,8 @@ export async function PATCH(request: Request) {
       validationResult.data.fallbackPhone
     );
 
-    const requestedWhatsappOptIn =
+    const targetWhatsappOptIn =
       validationResult.data.whatsappOptIn ?? user.whatsappOptIn;
-    const targetWhatsappOptIn = fallbackPhone ? true : requestedWhatsappOptIn;
 
     const nextState = await validateNotificationSettingsUpdate(
       {
@@ -187,6 +144,16 @@ export async function PATCH(request: Request) {
 
     if (!nextState.success) {
       return new NextResponse(nextState.errorMessage, { status: 400 });
+    }
+
+    if (
+      nextState.normalizedFallbackPhone &&
+      (validationResult.data.whatsappOptIn === false ||
+        (!user.whatsappOptIn && validationResult.data.whatsappOptIn !== true))
+    ) {
+      return new NextResponse(EXPLICIT_OPT_IN_REQUIRED_MESSAGE, {
+        status: 400,
+      });
     }
 
     const currentResolution = await resolveUserPhone(

@@ -217,7 +217,7 @@ function assertRuntimeResult(params: {
 
   if (params.runtime.outcome === "failed") {
     throw new Error(
-      `Weekly digest runtime failed: ${params.runtime.run.error ?? "Unknown runtime failure."}`
+      `Weekly digest runtime failed: ${params.runtime.run?.error ?? "Unknown runtime failure."}`
     );
   }
 
@@ -256,17 +256,27 @@ function assertRuntimeResult(params: {
 }
 
 async function resolveUserByEmail(email: string) {
-  return prisma.user.findFirst({
+  const users = await prisma.user.findMany({
     where: {
       email: {
         equals: email,
         mode: "insensitive",
       },
     },
+    take: 2,
     select: {
       id: true,
+      email: true,
     },
   });
+
+  if (users.length > 1) {
+    throw new Error(
+      `Ambiguous email match for "${email}". More than one user was found.`
+    );
+  }
+
+  return users[0] ?? null;
 }
 
 export async function run(

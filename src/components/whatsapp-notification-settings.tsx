@@ -105,6 +105,7 @@ export function WhatsAppNotificationSettings() {
     setFieldError(null);
     mutateNotificationSettings({
       fallbackPhone: trimmedManualPhone,
+      whatsappOptIn: true,
     });
   };
 

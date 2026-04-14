@@ -7,14 +7,14 @@ import { run } from "../notifications/send-weekly-digest";
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     user: {
-      findFirst: jest.fn(),
+      findMany: jest.fn(),
     },
   },
 }));
 const { prisma } = jest.requireMock("@/lib/prisma") as {
   prisma: {
     user: {
-      findFirst: jest.Mock;
+      findMany: jest.Mock;
     };
   };
 };
@@ -128,9 +128,7 @@ describe("scripts/notifications/send-weekly-digest", () => {
       requestTimeoutMs: 10000,
     });
 
-    prisma.user.findFirst.mockResolvedValue({
-      id: "user-1",
-    });
+    prisma.user.findMany.mockResolvedValue([{ id: "user-1" }]);
 
     getWeeklyPeriodFromWeekRef.mockReturnValue(DEFAULT_PERIOD);
     getLastCompleteWeeklyPeriod.mockReturnValue(DEFAULT_PERIOD);
@@ -169,15 +167,17 @@ describe("scripts/notifications/send-weekly-digest", () => {
 
     expect(exitFn).not.toHaveBeenCalled();
     expect(readMetaCloudConfig).toHaveBeenCalledTimes(1);
-    expect(prisma.user.findFirst).toHaveBeenCalledWith({
+    expect(prisma.user.findMany).toHaveBeenCalledWith({
       where: {
         email: {
           equals: "paiva240@gmail.com",
           mode: "insensitive",
         },
       },
+      take: 2,
       select: {
         id: true,
+        email: true,
       },
     });
 
@@ -230,7 +230,7 @@ describe("scripts/notifications/send-weekly-digest", () => {
   });
 
   it("fails when user is not found by email", async () => {
-    prisma.user.findFirst.mockResolvedValue(null);
+    prisma.user.findMany.mockResolvedValue([]);
 
     await run(
       [
@@ -252,9 +252,7 @@ describe("scripts/notifications/send-weekly-digest", () => {
   });
 
   it("fails when runtime reports missing WhatsApp opt-in", async () => {
-    prisma.user.findFirst.mockResolvedValue({
-      id: "user-1",
-    });
+    prisma.user.findMany.mockResolvedValue([{ id: "user-1" }]);
     runWeeklyDigestManualTrigger.mockResolvedValue(
       buildRuntimeResult({
         outcome: "skipped",
@@ -361,5 +359,56 @@ describe("scripts/notifications/send-weekly-digest", () => {
     expect(errorSpy).toHaveBeenCalledWith(
       "Live weekly digest send blocked by dedupe for this period."
     );
+  });
+
+  it("fails with deterministic runtime message when outcome is failed and run is null", async () => {
+    runWeeklyDigestManualTrigger.mockResolvedValue(
+      buildRuntimeResult({
+        outcome: "failed",
+        run: null,
+      })
+    );
+
+    await run(
+      [
+        "--email",
+        "paiva240@gmail.com",
+        "--mode",
+        "live",
+        "--week-ref",
+        "2026-03-30",
+      ],
+      exitFn
+    );
+
+    expect(exitFn).toHaveBeenCalledWith(1);
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Weekly digest runtime failed: Unknown runtime failure."
+    );
+  });
+
+  it("fails when email lookup is ambiguous", async () => {
+    prisma.user.findMany.mockResolvedValue([
+      { id: "user-1", email: "PAIVA240@gmail.com" },
+      { id: "user-2", email: "paiva240@gmail.com" },
+    ]);
+
+    await run(
+      [
+        "--email",
+        "paiva240@gmail.com",
+        "--mode",
+        "live",
+        "--week-ref",
+        "2026-03-30",
+      ],
+      exitFn
+    );
+
+    expect(exitFn).toHaveBeenCalledWith(1);
+    expect(errorSpy).toHaveBeenCalledWith(
+      'Ambiguous email match for "paiva240@gmail.com". More than one user was found.'
+    );
+    expect(runWeeklyDigestManualTrigger).not.toHaveBeenCalled();
   });
 });

@@ -28,7 +28,7 @@ function pushCandidate(
 function readExternalAccountPublicMetadata(
   value: unknown
 ): Record<string, unknown> {
-  if (!value || typeof value !== "object") {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     return {};
   }
 
@@ -62,18 +62,6 @@ export const clerkPhoneSource: ClerkPhoneSourcePort = {
         seenValues,
         asStringOrNull(clerkUser?.publicMetadata?.phone),
         "public_metadata_phone"
-      );
-      pushCandidate(
-        candidates,
-        seenValues,
-        asStringOrNull(clerkUser?.unsafeMetadata?.whatsappPhone),
-        "unsafe_metadata_whatsapp_phone"
-      );
-      pushCandidate(
-        candidates,
-        seenValues,
-        asStringOrNull(clerkUser?.unsafeMetadata?.phone),
-        "unsafe_metadata_phone"
       );
       pushCandidate(
         candidates,

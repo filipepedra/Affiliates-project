@@ -229,7 +229,7 @@ describe("/api/settings/notifications", () => {
     expect(payload.toggleDisabledReason).toBeNull();
   });
 
-  it("GET materializes detected Clerk phone into User when fallback is not set", async () => {
+  it("GET does not persist Clerk phone materialization writes", async () => {
     const user = createMockUser({
       phone: null,
       phoneSource: null,
@@ -249,27 +249,12 @@ describe("/api/settings/notifications", () => {
     const response = await GET();
 
     expect(response.status).toBe(200);
-    expect(mockedPrisma.user.update).toHaveBeenCalledWith({
-      where: {
-        id: user.id,
-      },
-      data: {
-        phone: "+5511999991111",
-        phoneSource: NotificationContactSource.CLERK,
-      },
-      select: {
-        id: true,
-        phone: true,
-        phoneSource: true,
-      },
-    });
-    expect(usersById[user.id]?.phone).toBe("+5511999991111");
-    expect(usersById[user.id]?.phoneSource).toBe(
-      NotificationContactSource.CLERK
-    );
+    expect(mockedPrisma.user.update).not.toHaveBeenCalled();
+    expect(usersById[user.id]?.phone).toBeNull();
+    expect(usersById[user.id]?.phoneSource).toBeNull();
   });
 
-  it("GET does not overwrite persisted USER_INPUT fallback with Clerk phone", async () => {
+  it("GET keeps persisted USER_INPUT fallback without writes", async () => {
     const user = createMockUser({
       phone: "+5511988887777",
       phoneSource: NotificationContactSource.USER_INPUT,
@@ -352,7 +337,7 @@ describe("/api/settings/notifications", () => {
     );
   });
 
-  it("PATCH saves a valid fallback phone and returns normalized E.164", async () => {
+  it("PATCH saves a valid fallback phone with explicit opt-in and returns normalized E.164", async () => {
     const user = createMockUser();
 
     mockAuthUser(user.clerkId);
@@ -367,7 +352,7 @@ describe("/api/settings/notifications", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fallbackPhone: "(11) 99888-7777",
-          whatsappOptIn: false,
+          whatsappOptIn: true,
         }),
       })
     );
@@ -467,7 +452,37 @@ describe("/api/settings/notifications", () => {
     );
   });
 
-  it("PATCH auto-enables opt-in when saving fallback and avoids duplicate consent events", async () => {
+  it("PATCH rejects fallback save without explicit opt-in when user is currently opted out", async () => {
+    const user = createMockUser({
+      phone: null,
+      phoneSource: null,
+      whatsappOptIn: false,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: "+5511988887777",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toBe(
+      "Confirme a permissao para receber notificacoes no WhatsApp."
+    );
+    expect(consentEvents).toHaveLength(0);
+  });
+
+  it("PATCH rejects explicit opt-out when fallback phone is provided", async () => {
     const user = createMockUser({
       phone: "+5511988887777",
       phoneSource: NotificationContactSource.USER_INPUT,
@@ -479,7 +494,7 @@ describe("/api/settings/notifications", () => {
       candidates: [],
     });
 
-    await PATCH(
+    const response = await PATCH(
       new Request("http://localhost/api/settings/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -490,12 +505,25 @@ describe("/api/settings/notifications", () => {
       })
     );
 
-    expect(consentEvents).toHaveLength(1);
-    expect(consentEvents[0]).toMatchObject({
-      userId: user.id,
-      channel: NotificationChannel.WHATSAPP,
-      eventType: NotificationConsentEventType.OPT_IN,
-      source: NotificationContactSource.USER_INPUT,
+    expect(response.status).toBe(400);
+    expect(await response.json()).toBe(
+      "Confirme a permissao para receber notificacoes no WhatsApp."
+    );
+    expect(consentEvents).toHaveLength(0);
+  });
+
+  it("PATCH creates OPT_IN consent event only on explicit transition to true", async () => {
+    const user = createMockUser({
+      phone: "+5511988887777",
+      phoneSource: NotificationContactSource.USER_INPUT,
+      whatsappOptIn: false,
+      whatsappOptInAt: null,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
     });
 
     const response = await PATCH(
@@ -511,6 +539,12 @@ describe("/api/settings/notifications", () => {
 
     expect(response.status).toBe(200);
     expect(consentEvents).toHaveLength(1);
+    expect(consentEvents[0]).toMatchObject({
+      userId: user.id,
+      channel: NotificationChannel.WHATSAPP,
+      eventType: NotificationConsentEventType.OPT_IN,
+      source: NotificationContactSource.USER_INPUT,
+    });
   });
 
   it("PATCH writes OPT_OUT using CLERK when the current effective phone comes from Clerk", async () => {
@@ -665,7 +699,7 @@ describe("/api/settings/notifications", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fallbackPhone: "+5511998887777",
-          whatsappOptIn: false,
+          whatsappOptIn: true,
         }),
       })
     );

@@ -75,7 +75,7 @@ describe("clerk-phone-source", () => {
     });
   });
 
-  it("reads unsafeMetadata phones when public metadata is empty", async () => {
+  it("ignores unsafeMetadata phones when public metadata is empty", async () => {
     (clerkClient.users.getUser as jest.Mock).mockResolvedValue({
       publicMetadata: {},
       unsafeMetadata: {
@@ -92,16 +92,7 @@ describe("clerk-phone-source", () => {
     });
 
     expect(result.status).toBe("success");
-    expect(result.candidates).toEqual([
-      {
-        rawPhone: "+5511977776666",
-        source: "unsafe_metadata_whatsapp_phone",
-      },
-      {
-        rawPhone: "+5511966665555",
-        source: "unsafe_metadata_phone",
-      },
-    ]);
+    expect(result.candidates).toEqual([]);
   });
 
   it("returns an empty list when user has no phone data", async () => {
@@ -178,6 +169,33 @@ describe("clerk-phone-source", () => {
       {
         rawPhone: "+5511933332222",
         source: "external_account_public_metadata_phone",
+      },
+    ]);
+  });
+
+  it("ignores external account publicMetadata when it is an array", async () => {
+    (clerkClient.users.getUser as jest.Mock).mockResolvedValue({
+      publicMetadata: {},
+      unsafeMetadata: {},
+      primaryPhoneNumber: null,
+      phoneNumbers: [],
+      externalAccounts: [
+        {
+          phoneNumber: "+5511955554444",
+          publicMetadata: ["+5511944443333", "+5511933332222"],
+        },
+      ],
+    });
+
+    const result = await clerkPhoneSource.getPhoneCandidates({
+      clerkUserId: "clerk_external_array",
+    });
+
+    expect(result.status).toBe("success");
+    expect(result.candidates).toEqual([
+      {
+        rawPhone: "+5511955554444",
+        source: "external_account_phone_number",
       },
     ]);
   });

@@ -143,6 +143,7 @@ describe("WhatsAppNotificationSettings", () => {
       expect(mockedUpdateNotificationSettings).toHaveBeenCalledWith(
         {
           fallbackPhone: "(11) 98888-7777",
+          whatsappOptIn: true,
         },
         expect.any(Object)
       );
