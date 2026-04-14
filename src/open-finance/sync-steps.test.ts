@@ -10,6 +10,7 @@ import {
   syncCreditCardTransactions,
 } from "./sync-steps";
 import { ConsentStatus, ResourceStatus, ResourceType } from "@prisma/client";
+import type { CreditCardTransaction as CreditCardApiTransaction } from "@/open-finance/api";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -2934,25 +2935,34 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     prisma.creditCard.update.mockResolvedValue({});
   });
 
-  const makeTransaction = (overrides: Record<string, unknown> = {}) => ({
-    transactionId: "tx-1",
-    identificationNumber: "ident-1",
-    transactionName: "Cartao",
-    billId: "bill-1",
-    creditDebitType: "CREDIT",
-    transactionType: "A_VISTA",
-    paymentType: "A_PRAZO",
-    feeType: "SEM_TAXA",
-    otherCreditsType: "NAO_SE_APLICA",
-    amount: { amount: "10.50", currency: "BRL" },
-    brazilianAmount: { amount: "10.50", currency: "BRL" },
-    transactionDateTime: "2026-02-01T10:00:00Z",
-    billPostDate: "2026-03-10",
-    ...overrides,
-  });
+  const makeTransaction = (
+    overrides: Partial<CreditCardApiTransaction> = {}
+  ): CreditCardApiTransaction => {
+    const baseTransaction: CreditCardApiTransaction = {
+      transactionId: "tx-1",
+      identificationNumber: "ident-1",
+      transactionName: "Cartao",
+      billId: "bill-1",
+      creditDebitType: "CREDIT",
+      transactionType: "A_VISTA",
+      paymentType: "A_PRAZO",
+      feeType: "SEM_TAXA",
+      otherCreditsType: "NAO_SE_APLICA",
+      chargeNumber: 1,
+      amount: { amount: "10.50", currency: "BRL" },
+      brazilianAmount: { amount: "10.50", currency: "BRL" },
+      transactionDateTime: "2026-02-01T10:00:00Z",
+      billPostDate: "2026-03-10",
+    };
+
+    return {
+      ...baseTransaction,
+      ...overrides,
+    };
+  };
 
   it("persists normalized billPostDate from transactions-current", async () => {
-    const expectedBillPostDate = new Date("2026-03-10T00:00:00");
+    const expectedBillPostDate = new Date("2026-03-10T00:00:00Z");
     creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
       data: [makeTransaction()],
       links: {},
@@ -2984,7 +2994,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
   });
 
   it("persists normalized billPostDate from bills fallback", async () => {
-    const expectedBillPostDate = new Date("2026-03-11T00:00:00");
+    const expectedBillPostDate = new Date("2026-03-11T00:00:00Z");
     creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
       data: [],
       links: {},
@@ -3028,7 +3038,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
   });
 
   it("persists normalized billPostDate from full historical sync", async () => {
-    const expectedBillPostDate = new Date("2026-03-12T00:00:00");
+    const expectedBillPostDate = new Date("2026-03-12T00:00:00Z");
     creditCardsApi.getAllTransactions.mockResolvedValueOnce({
       data: [
         makeTransaction({
@@ -3093,6 +3103,43 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { transactionId: "tx-4" },
+        create: expect.objectContaining({
+          billPostDate: null,
+        }),
+        update: expect.objectContaining({
+          billPostDate: null,
+        }),
+      })
+    );
+  });
+
+  it("stores null when billPostDate is malformed", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [
+        makeTransaction({
+          transactionId: "tx-5",
+          billId: "bill-5",
+          billPostDate: "2026-13-99",
+        }),
+      ],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions([
+      {
+        creditCardAccountId: "card-5",
+        consentId: "consent-5",
+        lastTransactionUpdate: null,
+        lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+        userId: "user-5",
+        billIds: ["bill-5"],
+      },
+    ], { freshnessDays: 365 });
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { transactionId: "tx-5" },
         create: expect.objectContaining({
           billPostDate: null,
         }),

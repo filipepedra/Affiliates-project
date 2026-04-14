@@ -136,6 +136,15 @@ function startOfUtcDay(date: Date) {
   );
 }
 
+function parseBillPostDate(value?: string | null) {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 function isFresh(
   lastSync: Date | null,
   freshnessDays: number,
@@ -2253,10 +2262,8 @@ export async function syncCreditCardTransactions(
             transactionType: apiTransaction.transactionType
               ? (apiTransaction.transactionType as CreditCardTransactionTransactionType)
               : CreditCardTransactionTransactionType.OUTROS,
-            // billPostDate is a date-only value from the API, so persist it at local midnight.
-            billPostDate: apiTransaction.billPostDate
-              ? new Date(`${apiTransaction.billPostDate}T00:00:00`)
-              : null,
+            // billPostDate is a date-only value from the API, so persist it at UTC midnight.
+            billPostDate: parseBillPostDate(apiTransaction.billPostDate),
           };
           const createData = {
             ...baseData,
