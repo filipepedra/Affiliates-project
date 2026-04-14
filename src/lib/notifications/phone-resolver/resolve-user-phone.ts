@@ -55,6 +55,37 @@ export async function resolveUserPhone(
 
   let attemptedFallback = false;
 
+  if (fallbackCandidate) {
+    attemptedFallback = true;
+    reasons.push("USER_PHONE_PRESENT");
+
+    const fallbackNormalized = normalizePhone(fallbackCandidate);
+    if (fallbackNormalized.status === "normalized") {
+      reasons.push("PHONE_RESOLVED_FROM_USER_INPUT");
+
+      const output: ResolveUserPhoneOutput = {
+        phoneE164: fallbackNormalized.phoneE164,
+        source: "user_input",
+        status: "resolved",
+        reasons,
+        consentState,
+        diagnostics: {
+          clerkLookupStatus: clerkResult.status,
+          hasClerkCandidate,
+          hasFallbackCandidate: true,
+          attemptedFallback,
+        },
+      };
+
+      logResolution(output, input.userId);
+      return output;
+    }
+
+    reasons.push("USER_PHONE_INVALID");
+  } else {
+    reasons.push("USER_PHONE_MISSING");
+  }
+
   if (hasClerkCandidate) {
     reasons.push("CLERK_PHONE_PRESENT");
 
@@ -83,60 +114,12 @@ export async function resolveUserPhone(
     }
 
     reasons.push("CLERK_PHONE_INVALID");
-    attemptedFallback = true;
   } else {
     reasons.push("CLERK_PHONE_MISSING");
-    attemptedFallback = true;
   }
 
-  if (fallbackCandidate) {
-    reasons.push("USER_PHONE_PRESENT");
-
-    const fallbackNormalized = normalizePhone(fallbackCandidate);
-    if (fallbackNormalized.status === "normalized") {
-      reasons.push("PHONE_RESOLVED_FROM_USER_INPUT");
-
-      const output: ResolveUserPhoneOutput = {
-        phoneE164: fallbackNormalized.phoneE164,
-        source: "user_input",
-        status: "resolved",
-        reasons,
-        consentState,
-        diagnostics: {
-          clerkLookupStatus: clerkResult.status,
-          hasClerkCandidate,
-          hasFallbackCandidate: true,
-          attemptedFallback,
-        },
-      };
-
-      logResolution(output, input.userId);
-      return output;
-    }
-
-    reasons.push("USER_PHONE_INVALID");
-
-    const output: ResolveUserPhoneOutput = {
-      phoneE164: null,
-      source: "none",
-      status: "invalid",
-      reasons: [...reasons, "PHONE_UNRESOLVED"],
-      consentState,
-      diagnostics: {
-        clerkLookupStatus: clerkResult.status,
-        hasClerkCandidate,
-        hasFallbackCandidate: true,
-        attemptedFallback,
-      },
-    };
-
-    logResolution(output, input.userId);
-    return output;
-  }
-
-  reasons.push("USER_PHONE_MISSING");
-
-  const finalStatus = hasClerkCandidate ? "invalid" : "unresolved";
+  const finalStatus =
+    hasClerkCandidate || Boolean(fallbackCandidate) ? "invalid" : "unresolved";
 
   const output: ResolveUserPhoneOutput = {
     phoneE164: null,

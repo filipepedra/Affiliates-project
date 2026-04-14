@@ -329,5 +329,7 @@ Additional group-aware rules:
 
 - The split UI is available at `/split-group` and `/split-group/[groupId]/items`.
 - Percentage shares are stored as basis points to avoid floating-point drift.
-- Amount snapshots (`shareAmountCents`) are calculated at split creation time.
+- For default-weight splits, participant ordering is stabilized by `userId` ascending before deriving default shares.
+- `shareBps` uses deterministic largest-remainder distribution, breaking equal remainders by stable participant order.
+- Amount snapshots (`shareAmountCents`) are calculated at split creation time from exact fractions and distribute only the real leftover cents.
 - For better read performance on summary/list flows, `TransactionSplit` includes a composite index on (`groupId`, `voidedAt`) in addition to single-column indexes.

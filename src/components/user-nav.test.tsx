@@ -100,7 +100,7 @@ describe("UserNav settings drawers", () => {
     jest.clearAllMocks();
   });
 
-  it("mounts settings panels only after opening each drawer and wires showSaveButton=false", () => {
+  it("mounts settings panels only after opening each drawer", () => {
     render(<UserNav />);
 
     expect(
@@ -114,11 +114,7 @@ describe("UserNav settings drawers", () => {
     expect(
       screen.getByTestId("whatsapp-notification-settings")
     ).toBeInTheDocument();
-    expect(mockWhatsAppNotificationSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        showSaveButton: false,
-      })
-    );
+    expect(mockWhatsAppNotificationSettings).toHaveBeenLastCalledWith({});
 
     fireEvent.click(screen.getByRole("button", { name: /Início do mês/i }));
     expect(screen.getByTestId("month-start-settings")).toBeInTheDocument();

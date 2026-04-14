@@ -506,7 +506,7 @@ export type CreditCardTransaction = {
     currency: string;
   };
   transactionDateTime: string;
-  billPostDate: string;
+  billPostDate?: string;
   payeeMCC?: number;
 };
 

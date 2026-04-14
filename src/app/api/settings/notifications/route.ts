@@ -24,6 +24,8 @@ export const dynamic = "force-dynamic";
 const UNAUTHORIZED_MESSAGE = "Nao autorizado";
 const USER_NOT_FOUND_MESSAGE = "Usuario nao encontrado";
 const INVALID_REQUEST_MESSAGE = "Dados invalidos.";
+const EXPLICIT_OPT_IN_REQUIRED_MESSAGE =
+  "Confirme a permissao para receber notificacoes no WhatsApp.";
 
 function getPersistedFallbackPhone(user: {
   phone: string | null;
@@ -126,11 +128,14 @@ export async function PATCH(request: Request) {
       validationResult.data.fallbackPhone
     );
 
+    const targetWhatsappOptIn =
+      validationResult.data.whatsappOptIn ?? user.whatsappOptIn;
+
     const nextState = await validateNotificationSettingsUpdate(
       {
         user,
         fallbackPhone,
-        whatsappOptIn: validationResult.data.whatsappOptIn,
+        whatsappOptIn: targetWhatsappOptIn,
       },
       {
         clerkPhoneSource: cachedClerkPhoneSource,
@@ -139,6 +144,16 @@ export async function PATCH(request: Request) {
 
     if (!nextState.success) {
       return new NextResponse(nextState.errorMessage, { status: 400 });
+    }
+
+    if (
+      nextState.normalizedFallbackPhone &&
+      (validationResult.data.whatsappOptIn === false ||
+        (!user.whatsappOptIn && validationResult.data.whatsappOptIn !== true))
+    ) {
+      return new NextResponse(EXPLICIT_OPT_IN_REQUIRED_MESSAGE, {
+        status: 400,
+      });
     }
 
     const currentResolution = await resolveUserPhone(
@@ -154,8 +169,7 @@ export async function PATCH(request: Request) {
     );
 
     const now = new Date();
-    const optInChanged =
-      user.whatsappOptIn !== validationResult.data.whatsappOptIn;
+    const optInChanged = user.whatsappOptIn !== targetWhatsappOptIn;
 
     const updatedUser = await prisma.$transaction(async tx => {
       const savedUser = await tx.user.update({
@@ -167,8 +181,8 @@ export async function PATCH(request: Request) {
           phoneSource: nextState.normalizedFallbackPhone
             ? NotificationContactSource.USER_INPUT
             : null,
-          whatsappOptIn: validationResult.data.whatsappOptIn,
-          ...(validationResult.data.whatsappOptIn
+          whatsappOptIn: targetWhatsappOptIn,
+          ...(targetWhatsappOptIn
             ? optInChanged
               ? { whatsappOptInAt: now }
               : {}
@@ -178,7 +192,7 @@ export async function PATCH(request: Request) {
 
       if (
         optInChanged &&
-        (validationResult.data.whatsappOptIn ||
+        (targetWhatsappOptIn ||
           currentResolution.source === "clerk" ||
           currentResolution.source === "user_input")
       ) {
@@ -186,10 +200,10 @@ export async function PATCH(request: Request) {
           data: {
             userId: user.id,
             channel: NotificationChannel.WHATSAPP,
-            eventType: validationResult.data.whatsappOptIn
+            eventType: targetWhatsappOptIn
               ? NotificationConsentEventType.OPT_IN
               : NotificationConsentEventType.OPT_OUT,
-            source: validationResult.data.whatsappOptIn
+            source: targetWhatsappOptIn
               ? (nextState.nextEffectivePhoneSource ??
                 NotificationContactSource.USER_INPUT)
               : currentResolution.source === "clerk"
