@@ -752,6 +752,74 @@ describe("GroupExpensesPage drawer flow", () => {
     }
   });
 
+  it("loads the next page on scroll when observer callback does not fire", async () => {
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+    const observeMock = jest.fn();
+    const disconnectMock = jest.fn();
+
+    class MockIntersectionObserver {
+      constructor(_callback: IntersectionObserverCallback) {}
+
+      observe = observeMock;
+
+      disconnect = disconnectMock;
+
+      unobserve = jest.fn();
+
+      takeRecords = jest.fn().mockReturnValue([]);
+    }
+
+    Object.defineProperty(globalThis, "IntersectionObserver", {
+      configurable: true,
+      value: MockIntersectionObserver,
+    });
+
+    try {
+      mockSplits = [
+        buildMockSplit({
+          id: "split-scroll-fallback-1",
+          unifiedTransactionId: "tx-scroll-fallback-1",
+          transactionName: "Item com fallback por scroll",
+          transactionDateTime: "2026-04-02T12:00:00.000Z",
+        }),
+      ];
+      mockHasMore = true;
+
+      render(<GroupExpensesPage />);
+
+      const loadMoreButton = await screen.findByRole("button", {
+        name: "Carregar mais",
+      });
+      const sentinel = loadMoreButton.parentElement as HTMLDivElement;
+      Object.defineProperty(sentinel, "getBoundingClientRect", {
+        configurable: true,
+        value: () =>
+          ({
+            top: window.innerHeight + 120,
+            bottom: window.innerHeight + 200,
+            left: 0,
+            right: 100,
+            width: 100,
+            height: 80,
+            x: 0,
+            y: window.innerHeight + 120,
+            toJSON: () => "",
+          }) as DOMRect,
+      });
+
+      fireEvent.scroll(window);
+
+      await waitFor(() => expect(mockFetchNextPage).toHaveBeenCalledTimes(1));
+      expect(observeMock).toHaveBeenCalledTimes(1);
+      expect(disconnectMock).toHaveBeenCalledTimes(0);
+    } finally {
+      Object.defineProperty(globalThis, "IntersectionObserver", {
+        configurable: true,
+        value: originalIntersectionObserver,
+      });
+    }
+  });
+
   it("renders a clickable carregar mais fallback when more pages are available", async () => {
     mockSplits = [
       buildMockSplit({

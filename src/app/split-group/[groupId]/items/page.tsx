@@ -255,6 +255,24 @@ function getScrollRoot(
   return null;
 }
 
+function shouldLoadMoreOnViewport({
+  target,
+  root,
+  rootMarginPx,
+}: {
+  target: HTMLElement;
+  root: Element | Document | null | undefined;
+  rootMarginPx: number;
+}) {
+  const targetRect = target.getBoundingClientRect();
+  if (root instanceof Element) {
+    const rootRect = root.getBoundingClientRect();
+    return targetRect.top <= rootRect.bottom + rootMarginPx;
+  }
+
+  return targetRect.top <= window.innerHeight + rootMarginPx;
+}
+
 /**
  * Simple hash function for creating non-PII identifiers
  */
@@ -1279,22 +1297,56 @@ function GroupExpensesPage() {
     if (!target) {
       return;
     }
+    const rootMarginPx = 250;
+    const root = getScrollRoot(target);
+    let didScheduleNextPage = false;
+    const maybeFetchNextPage = () => {
+      if (didScheduleNextPage) {
+        return;
+      }
+      if (
+        shouldLoadMoreOnViewport({
+          target,
+          root,
+          rootMarginPx,
+        })
+      ) {
+        didScheduleNextPage = true;
+        fetchNextPage();
+      }
+    };
 
     const observer = new IntersectionObserver(
       entries => {
         if (entries.some(entry => entry.isIntersecting)) {
-          fetchNextPage();
+          maybeFetchNextPage();
         }
       },
       {
-        root: getScrollRoot(target),
-        rootMargin: "250px",
+        root,
+        rootMargin: `${rootMarginPx}px`,
       }
     );
 
     observer.observe(target);
+    window.addEventListener("scroll", maybeFetchNextPage, {
+      passive: true,
+    });
+    window.addEventListener("resize", maybeFetchNextPage);
+    const pollingIntervalId = window.setInterval(maybeFetchNextPage, 400);
+    if (root instanceof Element) {
+      root.addEventListener("scroll", maybeFetchNextPage, {
+        passive: true,
+      });
+    }
     return () => {
       observer.disconnect();
+      window.removeEventListener("scroll", maybeFetchNextPage);
+      window.removeEventListener("resize", maybeFetchNextPage);
+      window.clearInterval(pollingIntervalId);
+      if (root instanceof Element) {
+        root.removeEventListener("scroll", maybeFetchNextPage);
+      }
     };
   }, [fetchNextPage, hasMore, isFetchingNextPage]);
 
