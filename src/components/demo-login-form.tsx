@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import * as Sentry from "@sentry/nextjs";
 import {
   Form,
   FormField,
@@ -18,21 +19,27 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useSignIn } from "@clerk/nextjs";
+import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { useToast } from "@/hooks/use-toast";
 import Image from "next/image";
 
 const demoLoginSchema = z.object({
-  email: z.string().email("Please enter a valid email"),
-  password: z.string().min(1, "Password is required"),
+  email: z.string().email("Digite um e-mail válido"),
+  password: z.string().min(1, "A senha é obrigatória"),
 });
 
 type DemoLoginFormData = z.infer<typeof demoLoginSchema>;
+
+const EXPECTED_DEMO_LOGIN_ERROR_CODES = new Set([
+  "form_identifier_not_found",
+  "form_password_incorrect",
+]);
 
 export function DemoLoginForm({
   className,
   ...props
 }: React.ComponentPropsWithoutRef<"div">) {
-  const { signIn, isLoaded } = useSignIn();
+  const { signIn, isLoaded, setActive } = useSignIn();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
@@ -43,6 +50,14 @@ export function DemoLoginForm({
       password: "",
     },
   });
+
+  const showInvalidCredentialsToast = () => {
+    toast({
+      variant: "destructive",
+      title: "Erro no login",
+      description: "E-mail ou senha inválidos. Tente novamente.",
+    });
+  };
 
   const onSubmit = async (data: DemoLoginFormData) => {
     if (!signIn || !isLoaded) return;
@@ -62,23 +77,28 @@ export function DemoLoginForm({
       });
 
       // Check if login was completed
-      if (completeSignIn.status === "complete") {
+      if (
+        completeSignIn.status === "complete" &&
+        completeSignIn.createdSessionId
+      ) {
+        await setActive({ session: completeSignIn.createdSessionId });
         // Reload page to establish session
         window.location.href = "/";
       } else {
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description: "Invalid email or password. Please try again.",
-        });
+        showInvalidCredentialsToast();
       }
     } catch (error) {
-      console.error("Login error details:", error);
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Invalid email or password. Please try again.",
-      });
+      if (isClerkAPIResponseError(error)) {
+        const errorCode = error.errors[0]?.code;
+
+        if (errorCode && EXPECTED_DEMO_LOGIN_ERROR_CODES.has(errorCode)) {
+          showInvalidCredentialsToast();
+          return;
+        }
+      }
+
+      Sentry.captureException(error);
+      showInvalidCredentialsToast();
     } finally {
       setIsLoading(false);
     }

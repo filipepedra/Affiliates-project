@@ -91,6 +91,7 @@ import type { ManualTransactionCreatePayload } from "@/lib/api";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 import type { SyncStatus } from "@/types/sync";
 import { SettleDrawer, type SettleStep } from "./SettleDrawer";
+import { shouldLoadMoreOnViewport } from "./viewport-pagination";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
 type SplitItem = ReturnType<
@@ -232,6 +233,27 @@ function buildGroupFeedItems(
     }
     return compareStringsAscending(b.id, a.id);
   });
+}
+
+function getScrollRoot(
+  target: HTMLElement
+): Element | Document | null | undefined {
+  let current: HTMLElement | null = target.parentElement;
+  while (current) {
+    const styles = window.getComputedStyle(current);
+    const overflowY = styles.overflowY;
+    const isScrollable =
+      (overflowY === "auto" || overflowY === "scroll") &&
+      current.scrollHeight > current.clientHeight;
+
+    if (isScrollable) {
+      return current;
+    }
+
+    current = current.parentElement;
+  }
+
+  return null;
 }
 
 /**
@@ -789,6 +811,8 @@ function GroupExpensesPage() {
   >({});
   const prefersReducedMotion = useReducedMotion();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const lastFetchAttemptAtRef = useRef(0);
+  const isFetchingNextPageRef = useRef(isFetchingNextPage);
   const hasLoadError = Boolean(
     groupError ||
       currentSplitsError ||
@@ -1248,28 +1272,90 @@ function GroupExpensesPage() {
   ]);
 
   useEffect(() => {
-    if (!hasMore || isFetchingNextPage) {
+    isFetchingNextPageRef.current = isFetchingNextPage;
+  }, [isFetchingNextPage]);
+
+  useEffect(() => {
+    if (!hasMore) {
       return;
     }
     const target = loadMoreRef.current;
     if (!target) {
       return;
     }
-
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          fetchNextPage();
+    const rootMarginPx = 250;
+    const root = getScrollRoot(target);
+    let rafId: number | null = null;
+    const maybeFetchNextPage = () => {
+      if (isFetchingNextPageRef.current) {
+        return;
+      }
+      if (
+        shouldLoadMoreOnViewport({
+          target,
+          root,
+          rootMarginPx,
+        })
+      ) {
+        const now = Date.now();
+        if (now - lastFetchAttemptAtRef.current < 500) {
+          return;
         }
-      },
-      { rootMargin: "250px" }
-    );
-
-    observer.observe(target);
-    return () => {
-      observer.disconnect();
+        lastFetchAttemptAtRef.current = now;
+        fetchNextPage();
+      }
     };
-  }, [fetchNextPage, hasMore, isFetchingNextPage]);
+    const scheduleViewportCheck = () => {
+      if (rafId !== null) {
+        return;
+      }
+
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        maybeFetchNextPage();
+      });
+    };
+
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(
+            entries => {
+              if (entries.some(entry => entry.isIntersecting)) {
+                scheduleViewportCheck();
+              }
+            },
+            {
+              root,
+              rootMargin: `${rootMarginPx}px`,
+            }
+          );
+
+    observer?.observe(target);
+    window.addEventListener("scroll", scheduleViewportCheck, {
+      passive: true,
+    });
+    window.addEventListener("resize", scheduleViewportCheck, {
+      passive: true,
+    });
+    if (root instanceof Element) {
+      root.addEventListener("scroll", scheduleViewportCheck, {
+        passive: true,
+      });
+    }
+    scheduleViewportCheck();
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("scroll", scheduleViewportCheck);
+      window.removeEventListener("resize", scheduleViewportCheck);
+      if (root instanceof Element) {
+        root.removeEventListener("scroll", scheduleViewportCheck);
+      }
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [fetchNextPage, hasMore]);
 
   const toggleSelection = (transactionId: string) => {
     setSelectedIds(prev => {
@@ -3006,12 +3092,29 @@ function GroupExpensesPage() {
                 className="flex justify-center pt-10 pb-6"
                 aria-live="polite"
               >
-                {isFetchingNextPage ? (
-                  <Spinner
-                    className="h-8 w-8"
-                    aria-label="Carregando mais itens"
-                  />
-                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={cn(
+                    "min-w-40 gap-2",
+                    isFetchingNextPage &&
+                      "border-transparent bg-transparent shadow-none hover:bg-transparent hover:text-inherit"
+                  )}
+                  onClick={() => fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                >
+                  {isFetchingNextPage ? (
+                    <>
+                      <Spinner
+                        className="h-4 w-4 text-current"
+                        aria-label="Carregando mais itens"
+                      />
+                      Carregando mais
+                    </>
+                  ) : (
+                    "Carregar mais"
+                  )}
+                </Button>
               </div>
             )}
 
