@@ -10,6 +10,7 @@ import {
   syncCreditCardTransactions,
 } from "./sync-steps";
 import { ConsentStatus, ResourceStatus, ResourceType } from "@prisma/client";
+import type { CreditCardTransaction as CreditCardApiTransaction } from "@/open-finance/api";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -2921,6 +2922,243 @@ describe("sync-steps credit card bills", () => {
       "consent-2",
       "card-2",
       { retryTransientFailures: true }
+    );
+  });
+});
+
+describe("sync-steps credit card transaction billPostDate persistence", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.creditCardBill.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
+    prisma.creditCard.update.mockResolvedValue({});
+  });
+
+  const makeTransaction = (
+    overrides: Partial<CreditCardApiTransaction> = {}
+  ): CreditCardApiTransaction => {
+    const baseTransaction: CreditCardApiTransaction = {
+      transactionId: "tx-1",
+      identificationNumber: "ident-1",
+      transactionName: "Cartao",
+      billId: "bill-1",
+      creditDebitType: "CREDIT",
+      transactionType: "A_VISTA",
+      paymentType: "A_PRAZO",
+      feeType: "SEM_TAXA",
+      otherCreditsType: "NAO_SE_APLICA",
+      chargeNumber: 1,
+      amount: { amount: "10.50", currency: "BRL" },
+      brazilianAmount: { amount: "10.50", currency: "BRL" },
+      transactionDateTime: "2026-02-01T10:00:00Z",
+      billPostDate: "2026-03-10",
+    };
+
+    return {
+      ...baseTransaction,
+      ...overrides,
+    };
+  };
+
+  it("persists normalized billPostDate from transactions-current", async () => {
+    const expectedBillPostDate = new Date("2026-03-10T00:00:00Z");
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [makeTransaction()],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-1",
+          consentId: "consent-1",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-1",
+          billIds: ["bill-1"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { transactionId: "tx-1" },
+        create: expect.objectContaining({
+          billPostDate: expectedBillPostDate,
+        }),
+        update: expect.objectContaining({
+          billPostDate: expectedBillPostDate,
+        }),
+      })
+    );
+  });
+
+  it("persists normalized billPostDate from bills fallback", async () => {
+    const expectedBillPostDate = new Date("2026-03-11T00:00:00Z");
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [],
+      links: {},
+    });
+    creditCardsApi.getBillTransactions.mockResolvedValueOnce([
+      makeTransaction({
+        transactionId: "tx-2",
+        billId: "bill-2",
+        billPostDate: "2026-03-11",
+      }),
+    ]);
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-2",
+          consentId: "consent-2",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-2",
+          billIds: ["bill-2"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
+      "consent-2",
+      "card-2",
+      "bill-2"
+    );
+    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { transactionId: "tx-2" },
+        create: expect.objectContaining({
+          billPostDate: expectedBillPostDate,
+        }),
+        update: expect.objectContaining({
+          billPostDate: expectedBillPostDate,
+        }),
+      })
+    );
+  });
+
+  it("persists normalized billPostDate from full historical sync", async () => {
+    const expectedBillPostDate = new Date("2026-03-12T00:00:00Z");
+    creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+      data: [
+        makeTransaction({
+          transactionId: "tx-3",
+          billId: "bill-3",
+          billPostDate: "2026-03-12",
+        }),
+      ],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions([
+      {
+        creditCardAccountId: "card-3",
+        consentId: "consent-3",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-3",
+        billIds: ["bill-3"],
+      },
+    ]);
+
+    expect(result.failed).toBe(0);
+    expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
+    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { transactionId: "tx-3" },
+        create: expect.objectContaining({
+          billPostDate: expectedBillPostDate,
+        }),
+        update: expect.objectContaining({
+          billPostDate: expectedBillPostDate,
+        }),
+      })
+    );
+  });
+
+  it("stores null when billPostDate is omitted by the provider", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [
+        makeTransaction({
+          transactionId: "tx-4",
+          billId: "bill-4",
+          billPostDate: undefined,
+        }),
+      ],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-4",
+          consentId: "consent-4",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-4",
+          billIds: ["bill-4"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { transactionId: "tx-4" },
+        create: expect.objectContaining({
+          billPostDate: null,
+        }),
+        update: expect.objectContaining({
+          billPostDate: null,
+        }),
+      })
+    );
+  });
+
+  it("stores null when billPostDate is malformed", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [
+        makeTransaction({
+          transactionId: "tx-5",
+          billId: "bill-5",
+          billPostDate: "2026-13-99",
+        }),
+      ],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-5",
+          consentId: "consent-5",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-5",
+          billIds: ["bill-5"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { transactionId: "tx-5" },
+        create: expect.objectContaining({
+          billPostDate: null,
+        }),
+        update: expect.objectContaining({
+          billPostDate: null,
+        }),
+      })
     );
   });
 });
