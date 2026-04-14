@@ -2968,16 +2968,19 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
       links: {},
     });
 
-    const result = await syncCreditCardTransactions([
-      {
-        creditCardAccountId: "card-1",
-        consentId: "consent-1",
-        lastTransactionUpdate: null,
-        lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
-        userId: "user-1",
-        billIds: ["bill-1"],
-      },
-    ], { freshnessDays: 365 });
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-1",
+          consentId: "consent-1",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-1",
+          billIds: ["bill-1"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
 
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
@@ -3007,16 +3010,19 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
       }),
     ]);
 
-    const result = await syncCreditCardTransactions([
-      {
-        creditCardAccountId: "card-2",
-        consentId: "consent-2",
-        lastTransactionUpdate: null,
-        lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
-        userId: "user-2",
-        billIds: ["bill-2"],
-      },
-    ], { freshnessDays: 365 });
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-2",
+          consentId: "consent-2",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-2",
+          billIds: ["bill-2"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
 
     expect(result.failed).toBe(0);
     expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
@@ -3088,16 +3094,19 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
       links: {},
     });
 
-    const result = await syncCreditCardTransactions([
-      {
-        creditCardAccountId: "card-4",
-        consentId: "consent-4",
-        lastTransactionUpdate: null,
-        lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
-        userId: "user-4",
-        billIds: ["bill-4"],
-      },
-    ], { freshnessDays: 365 });
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-4",
+          consentId: "consent-4",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-4",
+          billIds: ["bill-4"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
 
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
@@ -3125,16 +3134,19 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
       links: {},
     });
 
-    const result = await syncCreditCardTransactions([
-      {
-        creditCardAccountId: "card-5",
-        consentId: "consent-5",
-        lastTransactionUpdate: null,
-        lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
-        userId: "user-5",
-        billIds: ["bill-5"],
-      },
-    ], { freshnessDays: 365 });
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-5",
+          consentId: "consent-5",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-5",
+          billIds: ["bill-5"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
 
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
