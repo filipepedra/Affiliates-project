@@ -1677,6 +1677,13 @@ describeIfDb("POST /api/transaction-splits", () => {
       expect(balancesResponse.status).toBe(200);
       expect(balancesPayload.data.transfers).toEqual([]);
       expect(balancesPayload.data.currentUserPayableTransfers).toEqual([]);
+      expect(balancesPayload.data.currentUserBalanceView).toEqual({
+        youOweTotalCents: 0,
+        owedToYouTotalCents: 0,
+        youOwe: [],
+        owedToYou: [],
+        isSettledForCurrentUser: true,
+      });
     } finally {
       await prisma.transactionSplitParticipant.deleteMany({
         where: {
@@ -2670,8 +2677,19 @@ describeIfDb("POST /api/transaction-splits", () => {
       }),
     ]);
     expect(payload.data.currentUserPayableTransfers).toEqual([]);
-    expect(payload.data).not.toHaveProperty("youOwe");
-    expect(payload.data).not.toHaveProperty("owedToYou");
+    expect(payload.data.currentUserBalanceView).toEqual({
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 3800,
+      youOwe: [],
+      owedToYou: [
+        expect.objectContaining({
+          payerUserId: seedContext.participantUserId,
+          recipientUserId: seedContext.userId,
+          amountCents: 3800,
+        }),
+      ],
+      isSettledForCurrentUser: false,
+    });
     expect(payload.data.transfers[0]).not.toHaveProperty("email");
 
     await cleanupTransactionWithSplitItems([debit, credit, otherPayerDebit]);
@@ -2721,8 +2739,95 @@ describeIfDb("POST /api/transaction-splits", () => {
       }),
     ]);
     expect(payload.data.currentUserPayableTransfers).toEqual([]);
+    expect(payload.data.currentUserBalanceView).toEqual({
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 5000,
+      youOwe: [],
+      owedToYou: [
+        expect.objectContaining({
+          payerUserId: seedContext.participantUserId,
+          recipientUserId: seedContext.userId,
+          amountCents: 5000,
+        }),
+      ],
+      isSettledForCurrentUser: false,
+    });
 
     await cleanupTransactionWithSplitItems([active, voided]);
+  });
+
+  it("marks the current user settled when balances exist only between other members", async () => {
+    const thirdClerkId = `clerk_test_third_${Date.now()}`;
+    const thirdUser = await prisma.user.create({
+      data: {
+        clerkId: thirdClerkId,
+        email: `split-third-${Date.now()}@example.com`,
+        cpf: nextUniqueCpf(),
+        name: "Split Third",
+      },
+    });
+    let externalSplit: Awaited<
+      ReturnType<typeof createTransactionWithSplit>
+    > | null = null;
+
+    await prisma.splitGroupMember.create({
+      data: {
+        groupId: seedContext.groupId,
+        userId: thirdUser.id,
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+      },
+    });
+
+    try {
+      externalSplit = await createTransactionWithSplit({
+        userId: seedContext.participantUserId,
+        participantUserId: thirdUser.id,
+        groupId: seedContext.groupId,
+        transactionName: "Balance between other members",
+        transactionDateTime: new Date("2026-01-15T10:00:00Z"),
+        amount: 70,
+      });
+
+      const request = new NextRequest(
+        `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
+      );
+      const response = await GET(request);
+      if (!response) throw new Error("No response from GET");
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(payload.success).toBe(true);
+      expect(payload.data.transfers).toEqual([
+        expect.objectContaining({
+          payerUserId: thirdUser.id,
+          recipientUserId: seedContext.participantUserId,
+          amountCents: 3500,
+        }),
+      ]);
+      expect(payload.data.currentUserPayableTransfers).toEqual([]);
+      expect(payload.data.currentUserBalanceView).toEqual({
+        youOweTotalCents: 0,
+        owedToYouTotalCents: 0,
+        youOwe: [],
+        owedToYou: [],
+        isSettledForCurrentUser: true,
+      });
+    } finally {
+      if (externalSplit) {
+        await cleanupTransactionWithSplitItems([externalSplit]);
+      }
+      await prisma.splitGroupMember.deleteMany({
+        where: {
+          groupId: seedContext.groupId,
+          userId: thirdUser.id,
+        },
+      });
+      await prisma.user.deleteMany({
+        where: { id: thirdUser.id },
+      });
+    }
   });
 
   it("returns 400 when summary view is requested without groupId", async () => {

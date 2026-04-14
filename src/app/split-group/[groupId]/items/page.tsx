@@ -44,6 +44,8 @@ import {
 import {
   BarChart3,
   CheckCircle,
+  ArrowDown,
+  ArrowUp,
   Handshake,
   List,
   LogOut,
@@ -322,45 +324,6 @@ function IdentityValueRow({
     <button type="button" className="w-full text-left" onClick={onClick}>
       {content}
     </button>
-  );
-}
-
-function TransferPlanRow({
-  payerName,
-  payerImageUrl,
-  recipientName,
-  recipientImageUrl,
-  amountLabel,
-}: {
-  payerName: string;
-  payerImageUrl?: string | null;
-  recipientName: string;
-  recipientImageUrl?: string | null;
-  amountLabel: string;
-}) {
-  return (
-    <div className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4">
-      <div className="flex min-w-0 items-center gap-3">
-        <Avatar className="h-9 w-9">
-          {payerImageUrl ? (
-            <AvatarImage src={payerImageUrl} alt={payerName} />
-          ) : null}
-          <AvatarFallback>{getInitials(payerName)}</AvatarFallback>
-        </Avatar>
-        <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
-          <span className="truncate">{payerName}</span>
-          <span className="shrink-0 text-muted-foreground">-&gt;</span>
-          <Avatar className="h-9 w-9">
-            {recipientImageUrl ? (
-              <AvatarImage src={recipientImageUrl} alt={recipientName} />
-            ) : null}
-            <AvatarFallback>{getInitials(recipientName)}</AvatarFallback>
-          </Avatar>
-          <span className="truncate">{recipientName}</span>
-        </div>
-      </div>
-      <p className="ml-auto shrink-0 text-base font-semibold">{amountLabel}</p>
-    </div>
   );
 }
 
@@ -879,6 +842,9 @@ function GroupExpensesPage() {
   const hasSplitBalances = splitBalances.transfers.length > 0;
   const hasOutstandingDebt =
     splitBalances.currentUserPayableTransfers.length > 0;
+  const hasCurrentUserBalanceEntries =
+    splitBalances.currentUserBalanceView.youOwe.length > 0 ||
+    splitBalances.currentUserBalanceView.owedToYou.length > 0;
   const latestCheckpointDate = checkpoint.latestCheckpointAt
     ? new Date(checkpoint.latestCheckpointAt)
     : null;
@@ -906,9 +872,9 @@ function GroupExpensesPage() {
         email: member.user?.email ?? null,
         imageUrl: member.user?.imageUrl ?? null,
       }));
-  }, [activeMembers, currentUser?.id]);
+    }, [activeMembers, currentUser?.id]);
   const showSettledState =
-    splitBalances.transfers.length === 0 &&
+    splitBalances.currentUserBalanceView.isSettledForCurrentUser &&
     (currentSplits.length > 0 || hasHistoricalSection) &&
     settledEntries.length > 0;
 
@@ -2202,26 +2168,49 @@ function GroupExpensesPage() {
       ))}
     </div>
   );
-  const balanceIndicator = hasSplitBalances ? (
+  const balanceIndicator = hasCurrentUserBalanceEntries ? (
     <div className="space-y-6">
-      <div className="space-y-5 pt-4">
-        <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-          <Handshake size={18} aria-hidden />
-          <span>Saldos pendentes</span>
-        </div>
-        <div className="space-y-4">
-          {splitBalances.transfers.map(transfer => (
-            <TransferPlanRow
-              key={`${transfer.payerUserId}-${transfer.recipientUserId}`}
-              payerName={transfer.payerName}
-              payerImageUrl={transfer.payerImageUrl}
-              recipientName={transfer.recipientName}
-              recipientImageUrl={transfer.recipientImageUrl}
-              amountLabel={formatCurrency(transfer.amountCents / 100)}
-            />
-          ))}
-        </div>
-      </div>
+      {[
+        {
+          key: "you-owe",
+          label: "Você está devendo",
+          icon: ArrowUp,
+          entries: splitBalances.currentUserBalanceView.youOwe,
+        },
+        {
+          key: "owed-to-you",
+          label: "Está devendo você",
+          icon: ArrowDown,
+          entries: splitBalances.currentUserBalanceView.owedToYou,
+        },
+      ]
+        .filter(section => section.entries.length > 0)
+        .map(section => (
+          <div key={section.key} className="space-y-5 pt-4">
+            <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+              <section.icon size={18} aria-hidden />
+              <span>{section.label}</span>
+            </div>
+            <div className="space-y-4">
+              {section.entries.map(entry => (
+                <IdentityValueRow
+                  key={`${entry.payerUserId}-${entry.recipientUserId}`}
+                  name={
+                    section.key === "you-owe"
+                      ? entry.recipientName
+                      : entry.payerName
+                  }
+                  imageUrl={
+                    section.key === "you-owe"
+                      ? entry.recipientImageUrl
+                      : entry.payerImageUrl
+                  }
+                  value={formatCurrency(entry.amountCents / 100)}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
     </div>
   ) : showSettledState ? (
     <div className="space-y-4 pt-4 pb-3">

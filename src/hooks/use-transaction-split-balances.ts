@@ -7,6 +7,13 @@ import {
 const EMPTY_BALANCES: TransactionSplitsBalancesData = {
   transfers: [],
   currentUserPayableTransfers: [],
+  currentUserBalanceView: {
+    youOweTotalCents: 0,
+    owedToYouTotalCents: 0,
+    youOwe: [],
+    owedToYou: [],
+    isSettledForCurrentUser: true,
+  },
 };
 
 export function useTransactionSplitBalances(groupId: string | undefined) {

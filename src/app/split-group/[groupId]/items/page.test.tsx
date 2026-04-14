@@ -55,11 +55,25 @@ type MockTransfer = {
 type MockBalances = {
   transfers: MockTransfer[];
   currentUserPayableTransfers: MockTransfer[];
+  currentUserBalanceView: {
+    youOweTotalCents: number;
+    owedToYouTotalCents: number;
+    youOwe: MockTransfer[];
+    owedToYou: MockTransfer[];
+    isSettledForCurrentUser: boolean;
+  };
 };
 
 let mockBalances: MockBalances = {
   transfers: [],
   currentUserPayableTransfers: [],
+  currentUserBalanceView: {
+    youOweTotalCents: 0,
+    owedToYouTotalCents: 0,
+    youOwe: [],
+    owedToYou: [],
+    isSettledForCurrentUser: true,
+  },
 };
 let mockIsLoadingBalances = false;
 let mockBalancesError: Error | null = null;
@@ -112,6 +126,21 @@ function buildMockBalances({
     currentUserPayableTransfers: transfers.filter(
       transfer => transfer.payerUserId === "user-1"
     ),
+    currentUserBalanceView: {
+      youOweTotalCents: youOwe.reduce(
+        (total, entry) => total + entry.amountCents,
+        0
+      ),
+      owedToYouTotalCents: owedToYou.reduce(
+        (total, entry) => total + entry.amountCents,
+        0
+      ),
+      youOwe: transfers.filter(transfer => transfer.payerUserId === "user-1"),
+      owedToYou: transfers.filter(
+        transfer => transfer.recipientUserId === "user-1"
+      ),
+      isSettledForCurrentUser: youOwe.length === 0 && owedToYou.length === 0,
+    },
   };
 }
 let mockIsLoadingCheckpoint = false;
@@ -996,9 +1025,9 @@ describe("GroupExpensesPage drawer flow", () => {
     fillValidManualExpense({ date: "2025-04-01" });
     fireEvent.click(screen.getByText("Continuar"));
 
-    expect(
-      await screen.findByText("Desfazer acerto de contas")
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText("Desfazer acerto de contas")).toBeInTheDocument()
+    );
     expect(createSplitMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Voltar"));
     expect(screen.getByLabelText("Descrição")).toHaveValue("Almoço manual");
@@ -1872,83 +1901,9 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(member2Input).toHaveValue("0");
   });
 
-  it("renders balance indicator from backend balances payload", () => {
-    mockSplits = [
-      {
-        id: "split-1",
-        groupId: "group-1",
-        unifiedTransactionId: "tx-1",
-        createdByUserId: "user-1",
-        createdAt: new Date(),
-        voidedAt: null,
-        group: { id: "group-1", name: "Grupo", icon: null },
-        participants: [
-          {
-            id: "participant-1",
-            userId: "user-1",
-            shareBps: 5000,
-            shareAmountCents: 2500,
-            user: { id: "user-1", name: "Owner", email: "owner@test.com" },
-          },
-          {
-            id: "participant-2",
-            userId: "user-2",
-            shareBps: 5000,
-            shareAmountCents: 7980,
-            user: { id: "user-2", name: "Member", email: "member@test.com" },
-          },
-        ],
-        unifiedTransaction: {
-          id: "tx-1",
-          userId: "user-1",
-          transactionName: "Compra",
-          amount: 100,
-          brazilianAmount: null,
-          currency: "BRL",
-          transactionDateTime: new Date().toISOString(),
-          creditDebitType: "DEBITO",
-        },
-      },
-      {
-        id: "split-2",
-        groupId: "group-1",
-        unifiedTransactionId: "tx-2",
-        createdByUserId: "user-2",
-        createdAt: new Date(),
-        voidedAt: null,
-        group: { id: "group-1", name: "Grupo", icon: null },
-        participants: [
-          {
-            id: "participant-3",
-            userId: "user-1",
-            shareBps: 5000,
-            shareAmountCents: 2500,
-            user: { id: "user-1", name: "Owner", email: "owner@test.com" },
-          },
-          {
-            id: "participant-4",
-            userId: "user-2",
-            shareBps: 5000,
-            shareAmountCents: 2500,
-            user: { id: "user-2", name: "Member", email: "member@test.com" },
-          },
-        ],
-        unifiedTransaction: {
-          id: "tx-2",
-          userId: "user-2",
-          transactionName: "Compra 2",
-          amount: 50,
-          brazilianAmount: null,
-          currency: "BRL",
-          transactionDateTime: new Date().toISOString(),
-          creditDebitType: "DEBITO",
-        },
-      },
-    ];
-
+  it("renders both balance sections from backend balances payload", () => {
     mockBalances = buildMockBalances({
-      youOwe: [],
-      owedToYou: [
+      youOwe: [
         {
           userId: "user-2",
           name: "Member",
@@ -1957,15 +1912,51 @@ describe("GroupExpensesPage drawer flow", () => {
           amountCents: 5480,
         },
       ],
+      owedToYou: [
+        {
+          userId: "user-3",
+          name: "Friend",
+          email: "friend@test.com",
+          imageUrl: null,
+          amountCents: 1200,
+        },
+      ],
     });
 
     render(<GroupExpensesPage />);
 
-    expect(screen.getByText("Saldos pendentes")).toBeInTheDocument();
+    expect(screen.getByText("Você está devendo")).toBeInTheDocument();
+    expect(screen.getByText("Está devendo você")).toBeInTheDocument();
+    expect(screen.getByText("Member")).toBeInTheDocument();
+    expect(screen.getByText("Friend")).toBeInTheDocument();
     expect(screen.getByText(/R\$\s?54,80/)).toBeInTheDocument();
+    expect(screen.getByText(/R\$\s?12,00/)).toBeInTheDocument();
+    expect(screen.queryByText("Saldos pendentes")).not.toBeInTheDocument();
   });
 
-  it("renders settled balance state with one row per other active member", () => {
+  it("renders only youOwe entries when the current user only owes others", () => {
+    mockBalances = buildMockBalances({
+      youOwe: [
+        {
+          userId: "user-2",
+          name: "Member",
+          email: "member@test.com",
+          imageUrl: null,
+          amountCents: 8000,
+        },
+      ],
+      owedToYou: [],
+    });
+
+    render(<GroupExpensesPage />);
+
+    expect(screen.getByText("Você está devendo")).toBeInTheDocument();
+    expect(screen.queryByText("Está devendo você")).not.toBeInTheDocument();
+    expect(screen.getByText(/R\$\s?80,00/)).toBeInTheDocument();
+    expect(screen.getByText("Acertar contas")).toBeInTheDocument();
+  });
+
+  it("renders settled balance state with third-party pendencies", () => {
     mockGroupMembers = [
       {
         id: "member-1",
@@ -2006,14 +1997,29 @@ describe("GroupExpensesPage drawer flow", () => {
         id: "split-1",
         groupId: "group-1",
         unifiedTransactionId: "tx-1",
-        createdByUserId: "user-1",
+        createdByUserId: "user-2",
         createdAt: new Date(),
         voidedAt: null,
         group: { id: "group-1", name: "Grupo", icon: null },
-        participants: [],
+        participants: [
+          {
+            id: "participant-settled-1",
+            userId: "user-2",
+            shareBps: 5000,
+            shareAmountCents: 2500,
+            user: { id: "user-2", name: "Member 2", email: "m2@test.com" },
+          },
+          {
+            id: "participant-settled-2",
+            userId: "user-3",
+            shareBps: 5000,
+            shareAmountCents: 2500,
+            user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
+          },
+        ],
         unifiedTransaction: {
           id: "tx-1",
-          userId: "user-1",
+          userId: "user-2",
           transactionName: "Compra",
           amount: 80,
           brazilianAmount: null,
@@ -2031,9 +2037,10 @@ describe("GroupExpensesPage drawer flow", () => {
     render(<GroupExpensesPage />);
 
     expect(screen.getByText("Vocês estão quites")).toBeInTheDocument();
-    expect(screen.getByText("Member 2")).toBeInTheDocument();
-    expect(screen.getByText("Member 3")).toBeInTheDocument();
+    expect(screen.getAllByText("Member 2").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Member 3").length).toBeGreaterThan(0);
     expect(screen.getAllByText("R$0,00")).toHaveLength(2);
+    expect(screen.queryByText("Saldos pendentes")).not.toBeInTheDocument();
   });
 
   it("shows settled heading only once even with multiple settled members", () => {
@@ -2152,7 +2159,7 @@ describe("GroupExpensesPage drawer flow", () => {
     render(<GroupExpensesPage />);
 
     expect(screen.queryByText("Acertar contas")).not.toBeInTheDocument();
-    expect(screen.getByText("Saldos pendentes")).toBeInTheDocument();
+    expect(screen.getByText("Está devendo você")).toBeInTheDocument();
   });
 
   it("hides settle drawer actions after payment registration success", async () => {
@@ -2945,6 +2952,22 @@ describe("GroupExpensesPage drawer flow", () => {
         },
       ],
     });
+    mockBalances.currentUserBalanceView = {
+      ...mockBalances.currentUserBalanceView,
+      youOwe: [
+        ...mockBalances.currentUserBalanceView.youOwe,
+        {
+          payerUserId: "user-1",
+          payerName: "Owner",
+          payerImageUrl: null,
+          recipientUserId: "user-3",
+          recipientName: "Member 3",
+          recipientImageUrl: null,
+          amountCents: 3000,
+        },
+      ],
+      youOweTotalCents: 11000,
+    };
 
     render(<GroupExpensesPage />);
 
@@ -3173,7 +3196,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
     render(<GroupExpensesPage />);
 
-    expect(screen.getByText("Saldos pendentes")).toBeInTheDocument();
+    expect(screen.getByText("Você está devendo")).toBeInTheDocument();
     expect(screen.getAllByText(/R\$\s?30,00/).length).toBeGreaterThan(0);
   });
 

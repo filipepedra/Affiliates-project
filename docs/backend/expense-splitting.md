@@ -163,6 +163,7 @@ Additional group-aware rules:
   - `view=balances` returns:
     - `transfers[]`
     - `currentUserPayableTransfers[]`
+    - `currentUserBalanceView`
   - Each transfer includes:
     - `payerUserId`, `payerName`, `payerImageUrl`
     - `recipientUserId`, `recipientName`, `recipientImageUrl`
@@ -178,10 +179,15 @@ Additional group-aware rules:
   - Ordering contract:
     - `transfers[]` is emitted in the greedy execution order.
     - `currentUserPayableTransfers[]` is the subset where the authenticated user is the payer.
+    - `currentUserBalanceView` is derived from the same global `transfers[]` plan and exists only to support user-centric rendering.
+    - `currentUserBalanceView.youOwe[]` filters transfers where `payerUserId === currentUserId`.
+    - `currentUserBalanceView.owedToYou[]` filters transfers where `recipientUserId === currentUserId`.
+    - `currentUserBalanceView.isSettledForCurrentUser` can be `true` even when `transfers[]` is non-empty, as long as all remaining transfers are between other members.
   - Usage split:
     - `/split-group/[groupId]/items` calls `view=balances`.
     - `/split-group/[groupId]/monthly-chart` keeps using `view=summary`.
     - `/split-group/[groupId]/items` calls `view=checkpoint` and `view=history` for checkpoint divider + historical reveal.
+    - Settlement CTAs, Pix generation, member selection, and payment registration must keep using `currentUserPayableTransfers[]`, not `currentUserBalanceView`.
   - `view=ids` intentionally remains unscoped by checkpoint to keep split eligibility blocking stable even for older items.
 
 - `GET /api/transaction-splits/{splitId}`
@@ -285,7 +291,7 @@ Additional group-aware rules:
 ### Group Feed Timeline
 
 - `/split-group/[groupId]/items` uses one checkpoint-based timeline model for both split items and settlements.
-- The balance card on `/split-group/[groupId]/items` renders the backend-provided global transfer rows directly (`payer -> recipient + amount`) and only shows `Acertar contas` when `currentUserPayableTransfers[]` is non-empty.
+- The balance card on `/split-group/[groupId]/items` renders a user-centric projection from `currentUserBalanceView` (`Você está devendo`, `Está devendo você`, or `Vocês estão quites`) while `Acertar contas` still depends only on `currentUserPayableTransfers[]`.
 - The active feed mixes:
   - current-window split items
   - current-window settlements

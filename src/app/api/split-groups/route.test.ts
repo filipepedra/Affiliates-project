@@ -97,7 +97,7 @@ describeIfDb("GET /api/split-groups", () => {
   });
 
   it("filters out soft-deleted groups", async () => {
-    const response = await GET();
+    const response = await GET(new Request("http://localhost/api/split-groups"));
     if (!response) {
       throw new Error("Expected response to be defined");
     }

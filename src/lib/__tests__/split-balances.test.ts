@@ -239,6 +239,57 @@ describe("split balance transfer plan", () => {
         amountCents: 6000,
       }),
     ]);
+    expect(result.currentUserBalanceView).toEqual({
+      youOweTotalCents: 6000,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        expect.objectContaining({
+          payerUserId: "user-1",
+          recipientUserId: "user-2",
+          amountCents: 6000,
+        }),
+      ],
+      owedToYou: [],
+      isSettledForCurrentUser: false,
+    });
+  });
+
+  it("projects a settled current-user view even when third-party transfers exist", () => {
+    const splits = [
+      makeSplit({
+        id: "third-party-plan",
+        payerId: "user-2",
+        participants: [
+          makeParticipant("user-2", 0),
+          makeParticipant("user-3", 7000),
+        ],
+        totalCents: 7000,
+        creditDebitType: "DEBITO",
+      }),
+    ];
+
+    const result = buildSplitBalances({
+      splits,
+      settlements: [],
+      currentUserId: "user-1",
+      membersById: baseMembers,
+    });
+
+    expect(result.transfers).toEqual([
+      expect.objectContaining({
+        payerUserId: "user-3",
+        recipientUserId: "user-2",
+        amountCents: 7000,
+      }),
+    ]);
+    expect(result.currentUserPayableTransfers).toEqual([]);
+    expect(result.currentUserBalanceView).toEqual({
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 0,
+      youOwe: [],
+      owedToYou: [],
+      isSettledForCurrentUser: true,
+    });
   });
 
   it("returns an empty plan for zero global net positions", () => {
@@ -274,5 +325,12 @@ describe("split balance transfer plan", () => {
 
     expect(result.transfers).toEqual([]);
     expect(result.currentUserPayableTransfers).toEqual([]);
+    expect(result.currentUserBalanceView).toEqual({
+      youOweTotalCents: 0,
+      owedToYouTotalCents: 0,
+      youOwe: [],
+      owedToYou: [],
+      isSettledForCurrentUser: true,
+    });
   });
 });

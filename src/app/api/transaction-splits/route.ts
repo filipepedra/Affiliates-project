@@ -272,6 +272,13 @@ export async function GET(request: NextRequest) {
           data: {
             transfers: [],
             currentUserPayableTransfers: [],
+            currentUserBalanceView: {
+              youOweTotalCents: 0,
+              owedToYouTotalCents: 0,
+              youOwe: [],
+              owedToYou: [],
+              isSettledForCurrentUser: true,
+            },
           },
         });
       }
