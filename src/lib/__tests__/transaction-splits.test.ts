@@ -41,6 +41,18 @@ describe("transaction splits helpers", () => {
     expect(amounts).toEqual([559, 558, 558]);
   });
 
+  it("handles unequal weights when converting raw weights to cents", () => {
+    const amounts = calculateShareAmountsFromWeights(1000, [2, 1]);
+    expect(amounts).toEqual([667, 333]);
+    expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(1000);
+  });
+
+  it("distributes cents deterministically for non-equal weights", () => {
+    const amounts = calculateShareAmountsFromWeights(100, [2, 1]);
+    expect(amounts).toEqual([67, 33]);
+    expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(100);
+  });
+
   it("accepts debit and credit transactions when other constraints are valid", () => {
     expect(() =>
       assertEligibleUnifiedTransaction({

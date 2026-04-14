@@ -1747,7 +1747,7 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(createSplitMock).not.toHaveBeenCalled();
   });
 
-  it("uses stable userId ordering for default equal split weights", async () => {
+  it("keeps percent inputs clamped while editing default equal split weights", async () => {
     mockGroupMembers = [
       {
         id: "member-3",
@@ -3318,7 +3318,7 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(screen.getAllByText("Membro").length).toBeGreaterThan(0);
   });
 
-  it("uses equal split weights for groups with 3+ members", async () => {
+  it("submits default equal split participants in stable userId order", async () => {
     mockGroupMembers = [
       {
         id: "member-1",

@@ -21,7 +21,10 @@ export class TransactionSplitEligibilityError extends Error {
 function distributeByLargestRemainder(
   totalUnits: number,
   inputs: WeightedDistributionInput[],
-  invalidMessage: string
+  invalidMessage: string,
+  options?: {
+    allowZeroNumerator?: boolean;
+  }
 ): number[] {
   if (!Number.isFinite(totalUnits) || totalUnits < 0) {
     throw new Error(invalidMessage);
@@ -31,10 +34,11 @@ function distributeByLargestRemainder(
     throw new Error(invalidMessage);
   }
 
+  const allowZeroNumerator = options?.allowZeroNumerator ?? false;
   const normalizedInputs = inputs.map(input => {
     if (
       !Number.isFinite(input.numerator) ||
-      input.numerator <= 0 ||
+      (allowZeroNumerator ? input.numerator < 0 : input.numerator <= 0) ||
       !Number.isFinite(input.denominator) ||
       input.denominator <= 0
     ) {
@@ -44,9 +48,9 @@ function distributeByLargestRemainder(
   });
 
   const distributed = normalizedInputs.map(input => {
-    const exactNumerator = totalUnits * input.numerator;
-    const base = Math.floor(exactNumerator / input.denominator);
-    const remainder = exactNumerator % input.denominator;
+    const exactShare = (totalUnits * input.numerator) / input.denominator;
+    const base = Math.floor(exactShare);
+    const remainder = exactShare - base;
     return {
       index: input.index,
       base,
@@ -72,24 +76,16 @@ function distributeByLargestRemainder(
   return distributed.sort((a, b) => a.index - b.index).map(input => input.base);
 }
 
-function normalizeWeights(weights: number[]): number[] {
+function validateWeights(weights: number[]): void {
   if (!weights.length) {
     throw new Error("Pesos inválidos");
   }
 
-  const normalized = weights.map(weight => {
+  weights.forEach(weight => {
     if (!Number.isFinite(weight) || weight <= 0) {
       throw new Error("Pesos inválidos");
     }
-    return weight;
   });
-
-  const totalWeight = normalized.reduce((sum, weight) => sum + weight, 0);
-  if (totalWeight <= 0) {
-    throw new Error("Pesos inválidos");
-  }
-
-  return normalized;
 }
 
 /**
@@ -100,15 +96,15 @@ function normalizeWeights(weights: number[]): number[] {
  * Example: weights [1, 2] -> shares [3333, 6667].
  */
 export function calculateShareBpsFromWeights(weights: number[]): number[] {
-  const normalizedWeights = normalizeWeights(weights);
-  const totalWeight = normalizedWeights.reduce(
+  validateWeights(weights);
+  const totalWeight = weights.reduce(
     (sum, weight) => sum + weight,
     0
   );
 
   return distributeByLargestRemainder(
     TOTAL_BASIS_POINTS,
-    normalizedWeights.map((weight, index) => ({
+    weights.map((weight, index) => ({
       numerator: weight,
       denominator: totalWeight,
       index,
@@ -143,10 +139,19 @@ export function calculateShareAmounts(
       denominator: TOTAL_BASIS_POINTS,
       index,
     })),
-    "shareBps inválido"
+    "shareBps inválido",
+    {
+      allowZeroNumerator: true,
+    }
   );
 }
 
+/**
+ * Splits a total amount in cents across raw participant weights.
+ * It first derives deterministic basis-point shares from the same weights and
+ * then converts those shares to cents, guaranteeing aligned rounding decisions
+ * between shareBps and shareAmountCents.
+ */
 export function calculateShareAmountsFromWeights(
   totalCents: number,
   weights: number[]
@@ -155,21 +160,8 @@ export function calculateShareAmountsFromWeights(
     throw new Error("Valor inválido");
   }
 
-  const normalizedWeights = normalizeWeights(weights);
-  const totalWeight = normalizedWeights.reduce(
-    (sum, weight) => sum + weight,
-    0
-  );
-
-  return distributeByLargestRemainder(
-    totalCents,
-    normalizedWeights.map((weight, index) => ({
-      numerator: weight,
-      denominator: totalWeight,
-      index,
-    })),
-    "Pesos inválidos"
-  );
+  const shareBps = calculateShareBpsFromWeights(weights);
+  return calculateShareAmounts(totalCents, shareBps);
 }
 
 export function assertEligibleUnifiedTransaction(tx: {

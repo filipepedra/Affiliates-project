@@ -18,7 +18,6 @@ import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import {
   assertEligibleUnifiedTransaction,
   calculateShareAmounts,
-  calculateShareAmountsFromWeights,
   calculateShareBpsFromWeights,
   toCents,
   TransactionSplitEligibilityError,
@@ -52,10 +51,30 @@ function hashUserId(userId: string) {
   return createHash("sha256").update(userId).digest("hex").slice(0, 16);
 }
 
+function compareStringsAscending(a: string, b: string) {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+}
+
 function sortParticipantsByUserId<T extends { userId: string }>(
   items: T[]
 ): T[] {
-  return [...items].sort((a, b) => a.userId.localeCompare(b.userId));
+  return [...items].sort((a, b) => compareStringsAscending(a.userId, b.userId));
+}
+
+function bucketAmountCents(amountCents: number): "<100" | "100-10000" | ">10000" {
+  if (amountCents < 100) {
+    return "<100";
+  }
+  if (amountCents <= 10000) {
+    return "100-10000";
+  }
+  return ">10000";
 }
 
 export async function GET(request: NextRequest) {
@@ -852,7 +871,7 @@ export async function POST(request: Request) {
     );
     try {
       shareBps = calculateShareBpsFromWeights(weights);
-      shareAmounts = calculateShareAmountsFromWeights(totalCents, weights);
+      shareAmounts = calculateShareAmounts(totalCents, shareBps);
     } catch {
       return NextResponse.json(
         {
@@ -882,12 +901,15 @@ export async function POST(request: Request) {
     shareAmounts = calculateShareAmounts(totalCents, shareBps);
   }
 
-  const persistedParticipants = normalizedParticipants
-    .map((participant, index) => ({
-      ...participant,
-      shareBps: shareBps[index] ?? 0,
-    }))
-    .filter(participant => participant.shareBps > 0);
+  const participantShares = normalizedParticipants.map((participant, index) => ({
+    ...participant,
+    shareBps: shareBps[index] ?? 0,
+    shareAmountCents: shareAmounts[index] ?? 0,
+  }));
+
+  const persistedParticipants = participantShares.filter(
+    participant => participant.shareBps > 0
+  );
 
   if (persistedParticipants.length === 0) {
     return NextResponse.json(
@@ -927,7 +949,10 @@ export async function POST(request: Request) {
     }
   }
 
-  const shareAmountTotal = shareAmounts.reduce((sum, value) => sum + value, 0);
+  const shareAmountTotal = persistedParticipants.reduce(
+    (sum, participant) => sum + participant.shareAmountCents,
+    0
+  );
 
   if (shareAmountTotal !== totalCents) {
     const invariantError = new Error(
@@ -939,8 +964,8 @@ export async function POST(request: Request) {
       groupIdHash: hashGroupId(groupId),
       userIdHash: hashUserId(user.id),
       participantCount: persistedParticipants.length,
-      totalCents,
-      shareAmountTotal,
+      totalCentsBucket: bucketAmountCents(totalCents),
+      shareAmountTotalBucket: bucketAmountCents(shareAmountTotal),
     });
     Sentry.captureException(invariantError, {
       tags: {
@@ -951,8 +976,8 @@ export async function POST(request: Request) {
       },
       extra: {
         participantCount: persistedParticipants.length,
-        totalCents,
-        shareAmountTotal,
+        totalCentsBucket: bucketAmountCents(totalCents),
+        shareAmountTotalBucket: bucketAmountCents(shareAmountTotal),
       },
     });
     return NextResponse.json(
@@ -1011,10 +1036,10 @@ export async function POST(request: Request) {
           groupId,
           createdByUserId: user.id,
           participants: {
-            create: persistedParticipants.map((participant, index) => ({
+            create: persistedParticipants.map(participant => ({
               userId: participant.userId,
               shareBps: participant.shareBps,
-              shareAmountCents: shareAmounts[index],
+              shareAmountCents: participant.shareAmountCents,
             })),
           },
         },

@@ -8,6 +8,7 @@ import * as Sentry from "@sentry/nextjs";
 import { describeIfDb } from "@/test/db-test-helpers";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import { MANUAL_TRANSACTION_MAX_AMOUNT } from "@/lib/validations/manual-transactions";
+import * as transactionSplits from "@/lib/transaction-splits";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -489,6 +490,308 @@ describeIfDb("POST /api/transaction-splits", () => {
       });
       await prisma.user.deleteMany({
         where: { id: thirdParticipant.id },
+      });
+    }
+  });
+
+  it("keeps share amounts aligned after filtering zero-bps default-weight participants", async () => {
+    const transaction = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-zero-bps-default-${Date.now()}-${Math.random()}`,
+        transactionName: "Compra com peso desbalanceado",
+        amount: 42.66,
+        brazilianAmount: 42.66,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-13T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-13T12:00:00Z"),
+        creditDebitType: "DEBITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 2,
+        amountAbs: 42.66,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    await prisma.splitGroupMember.update({
+      where: {
+        groupId_userId: {
+          groupId: seedContext.groupId,
+          userId: seedContext.userId,
+        },
+      },
+      data: { defaultWeight: 1 },
+    });
+
+    await prisma.splitGroupMember.update({
+      where: {
+        groupId_userId: {
+          groupId: seedContext.groupId,
+          userId: seedContext.participantUserId,
+        },
+      },
+      data: { defaultWeight: 20000 },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: transaction.id,
+            groupId: seedContext.groupId,
+            useDefaultWeights: true,
+            participants: [
+              { userId: seedContext.userId },
+              { userId: seedContext.participantUserId },
+            ],
+          }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+      expect(payload.data.participants).toHaveLength(1);
+      expect(payload.data.participants[0]).toMatchObject({
+        userId: seedContext.participantUserId,
+        shareBps: 10000,
+        shareAmountCents: 4266,
+      });
+
+      const dbSplit = await prisma.transactionSplit.findUnique({
+        where: { id: payload.data.id },
+        include: { participants: true },
+      });
+
+      expect(dbSplit?.participants).toHaveLength(1);
+      expect(dbSplit?.participants[0]).toMatchObject({
+        userId: seedContext.participantUserId,
+        shareBps: 10000,
+        shareAmountCents: 4266,
+      });
+      expect(
+        dbSplit?.participants.reduce(
+          (sum, participant) => sum + participant.shareAmountCents,
+          0
+        )
+      ).toBe(4266);
+    } finally {
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: { unifiedTransactionId: transaction.id },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { unifiedTransactionId: transaction.id },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: transaction.id },
+      });
+      await prisma.splitGroupMember.update({
+        where: {
+          groupId_userId: {
+            groupId: seedContext.groupId,
+            userId: seedContext.userId,
+          },
+        },
+        data: { defaultWeight: 1 },
+      });
+      await prisma.splitGroupMember.update({
+        where: {
+          groupId_userId: {
+            groupId: seedContext.groupId,
+            userId: seedContext.participantUserId,
+          },
+        },
+        data: { defaultWeight: 1 },
+      });
+    }
+  });
+
+  it("returns 500 and captures sentry when share amount invariant fails before persistence", async () => {
+    const captureExceptionMock = jest.mocked(Sentry.captureException);
+    const calculateShareAmountsSpy = jest
+      .spyOn(transactionSplits, "calculateShareAmounts")
+      .mockReturnValue([100, 100]);
+    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {
+      return;
+    });
+
+    const invariantTransaction = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-invariant-${Date.now()}-${Math.random()}`,
+        transactionName: "Compra invariante",
+        amount: 120.5,
+        brazilianAmount: 120.5,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-14T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-14T12:00:00Z"),
+        creditDebitType: "DEBITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 3,
+        amountAbs: 120.5,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    captureExceptionMock.mockClear();
+    try {
+      const request = new NextRequest("http://localhost/api/transaction-splits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          unifiedTransactionId: invariantTransaction.id,
+          groupId: seedContext.groupId,
+          participants: [
+            { userId: seedContext.userId, shareBps: 5000 },
+            { userId: seedContext.participantUserId, shareBps: 5000 },
+          ],
+        }),
+      });
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(500);
+      expect(payload.success).toBe(false);
+      expect(payload.error).toBe("Não foi possível criar divisão");
+      expect(captureExceptionMock).toHaveBeenCalledWith(
+        expect.any(Error),
+        expect.objectContaining({
+          tags: expect.objectContaining({
+            action: "transaction_splits_create",
+          }),
+          extra: expect.objectContaining({
+            participantCount: 2,
+            totalCentsBucket: ">10000",
+            shareAmountTotalBucket: "100-10000",
+          }),
+        })
+      );
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        "[transaction-splits][post] share amount invariant failed",
+        expect.objectContaining({
+          participantCount: 2,
+          totalCentsBucket: ">10000",
+          shareAmountTotalBucket: "100-10000",
+        })
+      );
+
+      const splitCount = await prisma.transactionSplit.count({
+        where: { unifiedTransactionId: invariantTransaction.id },
+      });
+      expect(splitCount).toBe(0);
+    } finally {
+      calculateShareAmountsSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: invariantTransaction.id },
+      });
+    }
+  });
+
+  it("returns 500 and captures sentry when computed share amounts do not match the total", async () => {
+    const transaction = await prisma.unifiedTransactions.create({
+      data: {
+        sourceType: "TEST",
+        transactionId: `tx-invariant-${Date.now()}-${Math.random()}`,
+        transactionName: "Compra com soma inconsistente",
+        amount: 42.66,
+        brazilianAmount: 42.66,
+        currency: "BRL",
+        transactionDate: new Date("2026-01-13T00:00:00Z"),
+        transactionDateTime: new Date("2026-01-13T12:00:00Z"),
+        creditDebitType: "DEBITO",
+        userId: seedContext.userId,
+        monthYear: "2026-01",
+        dayOfWeek: 2,
+        amountAbs: 42.66,
+        isInstallment: false,
+        isBillPayment: false,
+        isInvestment: false,
+      },
+    });
+
+    const captureExceptionMock = jest.mocked(Sentry.captureException);
+    captureExceptionMock.mockClear();
+    const calculateShareAmountsSpy = jest
+      .spyOn(transactionSplits, "calculateShareAmounts")
+      .mockReturnValueOnce([2000, 2000]);
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: transaction.id,
+            groupId: seedContext.groupId,
+            participants: [
+              { userId: seedContext.userId, shareBps: 5000 },
+              { userId: seedContext.participantUserId, shareBps: 5000 },
+            ],
+          }),
+        }
+      );
+
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(500);
+      expect(payload).toEqual({
+        success: false,
+        error: "Não foi possível criar divisão",
+      });
+      expect(captureExceptionMock).toHaveBeenCalledWith(
+        expect.any(Error),
+        expect.objectContaining({
+          tags: expect.objectContaining({
+            action: "transaction_splits_create",
+          }),
+          extra: expect.objectContaining({
+            participantCount: 2,
+            totalCentsBucket: "100-10000",
+            shareAmountTotalBucket: "100-10000",
+          }),
+        })
+      );
+      expect(captureExceptionMock).not.toHaveBeenCalledWith(
+        expect.any(Error),
+        expect.objectContaining({
+          extra: expect.objectContaining({
+            totalCents: expect.anything(),
+            shareAmountTotal: expect.anything(),
+          }),
+        })
+      );
+    } finally {
+      calculateShareAmountsSpy.mockRestore();
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: {
+          transactionSplit: { unifiedTransactionId: transaction.id },
+        },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { unifiedTransactionId: transaction.id },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: transaction.id },
       });
     }
   });
