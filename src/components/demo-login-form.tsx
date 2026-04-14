@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useSignIn } from "@clerk/nextjs";
+import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { useToast } from "@/hooks/use-toast";
 import Image from "next/image";
 
@@ -28,6 +29,11 @@ const demoLoginSchema = z.object({
 });
 
 type DemoLoginFormData = z.infer<typeof demoLoginSchema>;
+
+const EXPECTED_DEMO_LOGIN_ERROR_CODES = new Set([
+  "form_identifier_not_found",
+  "form_password_incorrect",
+]);
 
 export function DemoLoginForm({
   className,
@@ -44,6 +50,14 @@ export function DemoLoginForm({
       password: "",
     },
   });
+
+  const showInvalidCredentialsToast = () => {
+    toast({
+      variant: "destructive",
+      title: "Erro no login",
+      description: "E-mail ou senha inválidos. Tente novamente.",
+    });
+  };
 
   const onSubmit = async (data: DemoLoginFormData) => {
     if (!signIn || !isLoaded) return;
@@ -71,19 +85,20 @@ export function DemoLoginForm({
         // Reload page to establish session
         window.location.href = "/";
       } else {
-        toast({
-          variant: "destructive",
-          title: "Erro no login",
-          description: "E-mail ou senha inválidos. Tente novamente.",
-        });
+        showInvalidCredentialsToast();
       }
     } catch (error) {
+      if (isClerkAPIResponseError(error)) {
+        const errorCode = error.errors[0]?.code;
+
+        if (errorCode && EXPECTED_DEMO_LOGIN_ERROR_CODES.has(errorCode)) {
+          showInvalidCredentialsToast();
+          return;
+        }
+      }
+
       Sentry.captureException(error);
-      toast({
-        variant: "destructive",
-        title: "Erro no login",
-        description: "E-mail ou senha inválidos. Tente novamente.",
-      });
+      showInvalidCredentialsToast();
     } finally {
       setIsLoading(false);
     }
