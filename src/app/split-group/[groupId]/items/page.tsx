@@ -91,6 +91,7 @@ import type { ManualTransactionCreatePayload } from "@/lib/api";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
 import type { SyncStatus } from "@/types/sync";
 import { SettleDrawer, type SettleStep } from "./SettleDrawer";
+import { shouldLoadMoreOnViewport } from "./viewport-pagination";
 
 type ErrorKind = "validation" | "conflict" | "unknown";
 type SplitItem = ReturnType<
@@ -253,25 +254,6 @@ function getScrollRoot(
   }
 
   return null;
-}
-
-function shouldLoadMoreOnViewport({
-  target,
-  root,
-  rootMarginPx,
-}: {
-  target: HTMLElement;
-  root: Element | Document | null | undefined;
-  rootMarginPx: number;
-}) {
-  const targetRect = target.getBoundingClientRect();
-  if (root instanceof Element) {
-    const rootRect = root.getBoundingClientRect();
-    return targetRect.top <= rootRect.bottom + rootMarginPx;
-  }
-
-  const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-  return targetRect.top <= viewportHeight + rootMarginPx;
 }
 
 /**
@@ -829,6 +811,8 @@ function GroupExpensesPage() {
   >({});
   const prefersReducedMotion = useReducedMotion();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const lastFetchAttemptAtRef = useRef(0);
+  const isFetchingNextPageRef = useRef(isFetchingNextPage);
   const hasLoadError = Boolean(
     groupError ||
       currentSplitsError ||
@@ -1288,7 +1272,11 @@ function GroupExpensesPage() {
   ]);
 
   useEffect(() => {
-    if (!hasMore || isFetchingNextPage) {
+    isFetchingNextPageRef.current = isFetchingNextPage;
+  }, [isFetchingNextPage]);
+
+  useEffect(() => {
+    if (!hasMore) {
       return;
     }
     const target = loadMoreRef.current;
@@ -1297,9 +1285,11 @@ function GroupExpensesPage() {
     }
     const rootMarginPx = 250;
     const root = getScrollRoot(target);
-    let lastFetchAttemptAt = 0;
     let rafId: number | null = null;
     const maybeFetchNextPage = () => {
+      if (isFetchingNextPageRef.current) {
+        return;
+      }
       if (
         shouldLoadMoreOnViewport({
           target,
@@ -1308,10 +1298,10 @@ function GroupExpensesPage() {
         })
       ) {
         const now = Date.now();
-        if (now - lastFetchAttemptAt < 500) {
+        if (now - lastFetchAttemptAtRef.current < 500) {
           return;
         }
-        lastFetchAttemptAt = now;
+        lastFetchAttemptAtRef.current = now;
         fetchNextPage();
       }
     };
@@ -1332,7 +1322,7 @@ function GroupExpensesPage() {
         : new IntersectionObserver(
             entries => {
               if (entries.some(entry => entry.isIntersecting)) {
-                maybeFetchNextPage();
+                scheduleViewportCheck();
               }
             },
             {
@@ -1345,7 +1335,9 @@ function GroupExpensesPage() {
     window.addEventListener("scroll", scheduleViewportCheck, {
       passive: true,
     });
-    window.addEventListener("resize", scheduleViewportCheck);
+    window.addEventListener("resize", scheduleViewportCheck, {
+      passive: true,
+    });
     if (root instanceof Element) {
       root.addEventListener("scroll", scheduleViewportCheck, {
         passive: true,
@@ -1363,7 +1355,7 @@ function GroupExpensesPage() {
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [fetchNextPage, hasMore, isFetchingNextPage]);
+  }, [fetchNextPage, hasMore]);
 
   const toggleSelection = (transactionId: string) => {
     setSelectedIds(prev => {

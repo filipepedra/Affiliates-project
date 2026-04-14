@@ -2835,10 +2835,9 @@ describeIfDb("POST /api/transaction-splits", () => {
       payloadPage1.data.at(-1).id
     );
     const decodedCursor = JSON.parse(
-      Buffer.from(
-        payloadPage1.pagination.nextCursor,
-        "base64url"
-      ).toString("utf8")
+      Buffer.from(payloadPage1.pagination.nextCursor, "base64url").toString(
+        "utf8"
+      )
     );
     expect(decodedCursor).toEqual(
       expect.objectContaining({
@@ -2890,12 +2889,18 @@ describeIfDb("POST /api/transaction-splits", () => {
       },
     });
     await prisma.transactionSplit.deleteMany({
-      where: { id: { in: [oldest.split.id, newest.split.id, middle.split.id] } },
+      where: {
+        id: { in: [oldest.split.id, newest.split.id, middle.split.id] },
+      },
     });
     await prisma.unifiedTransactions.deleteMany({
       where: {
         id: {
-          in: [oldest.transaction.id, newest.transaction.id, middle.transaction.id],
+          in: [
+            oldest.transaction.id,
+            newest.transaction.id,
+            middle.transaction.id,
+          ],
         },
       },
     });
@@ -2915,6 +2920,113 @@ describeIfDb("POST /api/transaction-splits", () => {
     expect(payload.success).toBe(false);
     expect(payload.error).toBe("Cursor inválido");
     expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("paginates splits with the same transaction timestamp using the opaque cursor id", async () => {
+    const sharedTimestamp = new Date("2025-12-26T10:00:00Z");
+    const first = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Same timestamp split 1",
+      transactionDateTime: sharedTimestamp,
+    });
+    const second = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Same timestamp split 2",
+      transactionDateTime: sharedTimestamp,
+    });
+
+    const requestPage1 = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&limit=1`
+    );
+    const responsePage1 = await GET(requestPage1);
+    if (!responsePage1) throw new Error("No response from GET");
+    const payloadPage1 = await responsePage1.json();
+
+    expect(responsePage1.status).toBe(200);
+    expect(payloadPage1.success).toBe(true);
+    expect(payloadPage1.data).toHaveLength(1);
+    expect(payloadPage1.pagination.hasMore).toBe(true);
+    expect(payloadPage1.pagination.nextCursor).toBeTruthy();
+    expect(
+      JSON.parse(
+        Buffer.from(payloadPage1.pagination.nextCursor, "base64url").toString(
+          "utf8"
+        )
+      )
+    ).toEqual(
+      expect.objectContaining({
+        id: payloadPage1.data[0].id,
+        transactionDateTime: sharedTimestamp.toISOString(),
+      })
+    );
+
+    const requestPage2 = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&limit=1&cursor=${payloadPage1.pagination.nextCursor}`
+    );
+    const responsePage2 = await GET(requestPage2);
+    if (!responsePage2) throw new Error("No response from GET");
+    const payloadPage2 = await responsePage2.json();
+
+    expect(responsePage2.status).toBe(200);
+    expect(payloadPage2.success).toBe(true);
+    expect(payloadPage2.data).toHaveLength(1);
+    expect(payloadPage2.pagination.hasMore).toBe(false);
+    expect([
+      payloadPage1.data[0].unifiedTransactionId,
+      payloadPage2.data[0].unifiedTransactionId,
+    ]).toEqual(
+      expect.arrayContaining([first.transaction.id, second.transaction.id])
+    );
+    expect(payloadPage1.data[0].unifiedTransactionId).not.toBe(
+      payloadPage2.data[0].unifiedTransactionId
+    );
+
+    await prisma.transactionSplitParticipant.deleteMany({
+      where: {
+        transactionSplitId: { in: [first.split.id, second.split.id] },
+      },
+    });
+    await prisma.transactionSplit.deleteMany({
+      where: { id: { in: [first.split.id, second.split.id] } },
+    });
+    await prisma.unifiedTransactions.deleteMany({
+      where: { id: { in: [first.transaction.id, second.transaction.id] } },
+    });
+  });
+
+  it("returns 500 and captures sentry exception when the list query fails", async () => {
+    const captureExceptionMock = jest.mocked(Sentry.captureException);
+    captureExceptionMock.mockClear();
+    const findManySpy = jest
+      .spyOn(prisma.transactionSplit, "findMany")
+      .mockRejectedValueOnce(new Error("list db error"));
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=ids`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toEqual({
+      success: false,
+      error: "Erro ao buscar divisões",
+    });
+    expect(captureExceptionMock).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          action: "transaction_splits_list",
+        }),
+      })
+    );
+
+    findManySpy.mockRestore();
   });
 
   it("returns monthly summary data for the chart route", async () => {

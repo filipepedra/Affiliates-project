@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import GroupExpensesPage from "./page";
+import { shouldLoadMoreOnViewport } from "./viewport-pagination";
 import type React from "react";
 import type { SyncStatus, SyncStep } from "@/types/sync";
 
@@ -882,6 +883,33 @@ describe("GroupExpensesPage drawer flow", () => {
         value: originalIntersectionObserver,
       });
     }
+  });
+
+  it("does not load more when the sentinel is above the viewport", () => {
+    const target = document.createElement("div");
+    Object.defineProperty(target, "getBoundingClientRect", {
+      configurable: true,
+      value: () =>
+        ({
+          top: -320,
+          bottom: -240,
+          left: 0,
+          right: 100,
+          width: 100,
+          height: 80,
+          x: 0,
+          y: -320,
+          toJSON: () => "",
+        }) as DOMRect,
+    });
+
+    expect(
+      shouldLoadMoreOnViewport({
+        target,
+        root: null,
+        rootMarginPx: 250,
+      })
+    ).toBe(false);
   });
 
   it("renders a clickable carregar mais fallback when more pages are available", async () => {

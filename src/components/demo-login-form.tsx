@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import * as Sentry from "@sentry/nextjs";
 import {
   Form,
   FormField,
@@ -22,8 +23,8 @@ import { useToast } from "@/hooks/use-toast";
 import Image from "next/image";
 
 const demoLoginSchema = z.object({
-  email: z.string().email("Please enter a valid email"),
-  password: z.string().min(1, "Password is required"),
+  email: z.string().email("Digite um e-mail válido"),
+  password: z.string().min(1, "A senha é obrigatória"),
 });
 
 type DemoLoginFormData = z.infer<typeof demoLoginSchema>;
@@ -62,23 +63,26 @@ export function DemoLoginForm({
       });
 
       // Check if login was completed
-      if (completeSignIn.status === "complete" && completeSignIn.createdSessionId) {
+      if (
+        completeSignIn.status === "complete" &&
+        completeSignIn.createdSessionId
+      ) {
         await setActive({ session: completeSignIn.createdSessionId });
         // Reload page to establish session
         window.location.href = "/";
       } else {
         toast({
           variant: "destructive",
-          title: "Error",
-          description: "Invalid email or password. Please try again.",
+          title: "Erro no login",
+          description: "E-mail ou senha inválidos. Tente novamente.",
         });
       }
     } catch (error) {
-      console.error("Login error details:", error);
+      Sentry.captureException(error);
       toast({
         variant: "destructive",
-        title: "Error",
-        description: "Invalid email or password. Please try again.",
+        title: "Erro no login",
+        description: "E-mail ou senha inválidos. Tente novamente.",
       });
     } finally {
       setIsLoading(false);

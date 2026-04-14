@@ -91,9 +91,7 @@ type TransactionSplitCursorSource = {
   };
 };
 
-function encodeTransactionSplitCursor(
-  split: TransactionSplitCursorSource
-) {
+function encodeTransactionSplitCursor(split: TransactionSplitCursorSource) {
   return Buffer.from(
     JSON.stringify({
       transactionDateTime:
@@ -102,6 +100,43 @@ function encodeTransactionSplitCursor(
     }),
     "utf8"
   ).toString("base64url");
+}
+
+function extractTransactionSplitCursorSource(
+  split: unknown
+): TransactionSplitCursorSource | null {
+  if (typeof split !== "object" || split === null) {
+    return null;
+  }
+
+  const splitObject = split as {
+    id?: unknown;
+    unifiedTransaction?: unknown;
+  };
+  if (typeof splitObject.id !== "string") {
+    return null;
+  }
+
+  if (
+    typeof splitObject.unifiedTransaction !== "object" ||
+    splitObject.unifiedTransaction === null
+  ) {
+    return null;
+  }
+
+  const unifiedTransaction = splitObject.unifiedTransaction as {
+    transactionDateTime?: unknown;
+  };
+  if (!(unifiedTransaction.transactionDateTime instanceof Date)) {
+    return null;
+  }
+
+  return {
+    id: splitObject.id,
+    unifiedTransaction: {
+      transactionDateTime: unifiedTransaction.transactionDateTime,
+    },
+  };
 }
 
 function decodeTransactionSplitCursor(
@@ -120,7 +155,8 @@ function decodeTransactionSplitCursor(
       parsed === null ||
       typeof parsed.transactionDateTime !== "string" ||
       typeof parsed.id !== "string" ||
-      parsed.id.trim().length === 0
+      parsed.id.trim().length === 0 ||
+      parsed.id.trim().length > 64
     ) {
       return null;
     }
@@ -132,7 +168,7 @@ function decodeTransactionSplitCursor(
 
     return {
       transactionDateTime,
-      id: parsed.id,
+      id: parsed.id.trim(),
     };
   } catch {
     return null;
@@ -683,12 +719,14 @@ export async function GET(request: NextRequest) {
   let splits;
   try {
     splits = await prisma.transactionSplit.findMany({
-      where: {
-        ...listWhere,
-        ...(paginationCursor
-          ? buildTransactionSplitCursorWhere(paginationCursor)
-          : {}),
-      },
+      where: paginationCursor
+        ? {
+            AND: [
+              listWhere,
+              buildTransactionSplitCursorWhere(paginationCursor),
+            ],
+          }
+        : listWhere,
       ...(include ? { include } : {}),
       ...(select ? { select } : {}),
       orderBy: [
@@ -734,11 +772,11 @@ export async function GET(request: NextRequest) {
   // Check if there are more results
   const hasMore = splits.length > limit;
   const data = hasMore ? splits.slice(0, limit) : splits;
+  const lastSplit = data[data.length - 1];
+  const nextCursorSource = extractTransactionSplitCursorSource(lastSplit);
   const nextCursor =
-    hasMore && data.length > 0
-      ? encodeTransactionSplitCursor(
-          data[data.length - 1] as unknown as TransactionSplitCursorSource
-        )
+    hasMore && nextCursorSource
+      ? encodeTransactionSplitCursor(nextCursorSource)
       : null;
 
   return NextResponse.json({
