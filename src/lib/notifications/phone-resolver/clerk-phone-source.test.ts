@@ -75,6 +75,35 @@ describe("clerk-phone-source", () => {
     });
   });
 
+  it("reads unsafeMetadata phones when public metadata is empty", async () => {
+    (clerkClient.users.getUser as jest.Mock).mockResolvedValue({
+      publicMetadata: {},
+      unsafeMetadata: {
+        whatsappPhone: "+5511977776666",
+        phone: "+5511966665555",
+      },
+      primaryPhoneNumber: null,
+      phoneNumbers: [],
+      externalAccounts: [],
+    });
+
+    const result = await clerkPhoneSource.getPhoneCandidates({
+      clerkUserId: "clerk_unsafe",
+    });
+
+    expect(result.status).toBe("success");
+    expect(result.candidates).toEqual([
+      {
+        rawPhone: "+5511977776666",
+        source: "unsafe_metadata_whatsapp_phone",
+      },
+      {
+        rawPhone: "+5511966665555",
+        source: "unsafe_metadata_phone",
+      },
+    ]);
+  });
+
   it("returns an empty list when user has no phone data", async () => {
     (clerkClient.users.getUser as jest.Mock).mockResolvedValue({
       publicMetadata: {},
@@ -113,6 +142,44 @@ describe("clerk-phone-source", () => {
         { rawPhone: "+5511922222222", source: "phone_numbers" },
       ],
     });
+  });
+
+  it("includes phone candidates from external accounts", async () => {
+    (clerkClient.users.getUser as jest.Mock).mockResolvedValue({
+      publicMetadata: {},
+      unsafeMetadata: {},
+      primaryPhoneNumber: null,
+      phoneNumbers: [],
+      externalAccounts: [
+        {
+          phoneNumber: "+5511955554444",
+          publicMetadata: {
+            whatsappPhone: "+5511944443333",
+            phone: "+5511933332222",
+          },
+        },
+      ],
+    });
+
+    const result = await clerkPhoneSource.getPhoneCandidates({
+      clerkUserId: "clerk_external",
+    });
+
+    expect(result.status).toBe("success");
+    expect(result.candidates).toEqual([
+      {
+        rawPhone: "+5511955554444",
+        source: "external_account_phone_number",
+      },
+      {
+        rawPhone: "+5511944443333",
+        source: "external_account_public_metadata_whatsapp_phone",
+      },
+      {
+        rawPhone: "+5511933332222",
+        source: "external_account_public_metadata_phone",
+      },
+    ]);
   });
 
   it("returns controlled error result and captures Sentry on Clerk SDK failure", async () => {

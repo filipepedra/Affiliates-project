@@ -292,7 +292,7 @@ export const getNotificationSettings = async () => {
 
 export const updateNotificationSettings = async (data: {
   fallbackPhone: string | null;
-  whatsappOptIn: boolean;
+  whatsappOptIn?: boolean;
 }) => {
   try {
     const response = await api.patch<SerializedNotificationSettings>(

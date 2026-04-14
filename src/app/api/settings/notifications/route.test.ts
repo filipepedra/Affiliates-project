@@ -229,6 +229,74 @@ describe("/api/settings/notifications", () => {
     expect(payload.toggleDisabledReason).toBeNull();
   });
 
+  it("GET materializes detected Clerk phone into User when fallback is not set", async () => {
+    const user = createMockUser({
+      phone: null,
+      phoneSource: null,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [
+        {
+          rawPhone: "+5511999991111",
+          source: "primary_phone_number",
+        },
+      ],
+    });
+
+    const response = await GET();
+
+    expect(response.status).toBe(200);
+    expect(mockedPrisma.user.update).toHaveBeenCalledWith({
+      where: {
+        id: user.id,
+      },
+      data: {
+        phone: "+5511999991111",
+        phoneSource: NotificationContactSource.CLERK,
+      },
+      select: {
+        id: true,
+        phone: true,
+        phoneSource: true,
+      },
+    });
+    expect(usersById[user.id]?.phone).toBe("+5511999991111");
+    expect(usersById[user.id]?.phoneSource).toBe(
+      NotificationContactSource.CLERK
+    );
+  });
+
+  it("GET does not overwrite persisted USER_INPUT fallback with Clerk phone", async () => {
+    const user = createMockUser({
+      phone: "+5511988887777",
+      phoneSource: NotificationContactSource.USER_INPUT,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [
+        {
+          rawPhone: "+5511999991111",
+          source: "primary_phone_number",
+        },
+      ],
+    });
+
+    const response = await GET();
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockedPrisma.user.update).not.toHaveBeenCalled();
+    expect(payload.fallbackPhone).toEqual({
+      e164: "+5511988887777",
+      display: "+5511988887777",
+    });
+  });
+
   it("GET returns fallback phone when Clerk is missing or invalid", async () => {
     const user = createMockUser({
       phone: "+5511988887777",
@@ -399,7 +467,7 @@ describe("/api/settings/notifications", () => {
     );
   });
 
-  it("PATCH writes NotificationConsentEvent only when the opt-in value changes", async () => {
+  it("PATCH auto-enables opt-in when saving fallback and avoids duplicate consent events", async () => {
     const user = createMockUser({
       phone: "+5511988887777",
       phoneSource: NotificationContactSource.USER_INPUT,
@@ -422,7 +490,13 @@ describe("/api/settings/notifications", () => {
       })
     );
 
-    expect(consentEvents).toHaveLength(0);
+    expect(consentEvents).toHaveLength(1);
+    expect(consentEvents[0]).toMatchObject({
+      userId: user.id,
+      channel: NotificationChannel.WHATSAPP,
+      eventType: NotificationConsentEventType.OPT_IN,
+      source: NotificationContactSource.USER_INPUT,
+    });
 
     const response = await PATCH(
       new Request("http://localhost/api/settings/notifications", {
@@ -437,12 +511,6 @@ describe("/api/settings/notifications", () => {
 
     expect(response.status).toBe(200);
     expect(consentEvents).toHaveLength(1);
-    expect(consentEvents[0]).toMatchObject({
-      userId: user.id,
-      channel: NotificationChannel.WHATSAPP,
-      eventType: NotificationConsentEventType.OPT_IN,
-      source: NotificationContactSource.USER_INPUT,
-    });
   });
 
   it("PATCH writes OPT_OUT using CLERK when the current effective phone comes from Clerk", async () => {
@@ -482,7 +550,7 @@ describe("/api/settings/notifications", () => {
     expect(mockedGetPhoneCandidates).toHaveBeenCalledTimes(1);
   });
 
-  it("PATCH writes OPT_OUT using USER_INPUT when the current effective phone comes from fallback", async () => {
+  it("PATCH writes OPT_OUT using USER_INPUT when removing fallback from an opted-in user", async () => {
     const user = createMockUser({
       phone: "+5511988887777",
       phoneSource: NotificationContactSource.USER_INPUT,
@@ -501,7 +569,7 @@ describe("/api/settings/notifications", () => {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fallbackPhone: user.phone,
+          fallbackPhone: null,
           whatsappOptIn: false,
         }),
       })

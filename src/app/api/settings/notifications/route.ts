@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   buildNotificationSettingsSnapshot,
+  type NotificationSettingsSnapshot,
   resolveUserPhone,
   validateNotificationSettingsUpdate,
 } from "@/lib/notifications";
@@ -32,6 +33,45 @@ function getPersistedFallbackPhone(user: {
   return user.phoneSource === NotificationContactSource.USER_INPUT
     ? user.phone
     : null;
+}
+
+async function materializeDetectedClerkPhone(params: {
+  user: {
+    id: string;
+    phone: string | null;
+    phoneSource: NotificationContactSource | null;
+  };
+  snapshot: NotificationSettingsSnapshot;
+}) {
+  if (
+    params.user.phoneSource === NotificationContactSource.USER_INPUT ||
+    !params.snapshot.detectedPhoneE164
+  ) {
+    return params.user;
+  }
+
+  const shouldPersistPhone =
+    params.user.phone !== params.snapshot.detectedPhoneE164 ||
+    params.user.phoneSource !== NotificationContactSource.CLERK;
+
+  if (!shouldPersistPhone) {
+    return params.user;
+  }
+
+  return prisma.user.update({
+    where: {
+      id: params.user.id,
+    },
+    data: {
+      phone: params.snapshot.detectedPhoneE164,
+      phoneSource: NotificationContactSource.CLERK,
+    },
+    select: {
+      id: true,
+      phone: true,
+      phoneSource: true,
+    },
+  });
 }
 
 export async function GET() {
@@ -60,6 +100,10 @@ export async function GET() {
 
     const snapshot = await buildNotificationSettingsSnapshot(user, {
       clerkPhoneSource,
+    });
+    await materializeDetectedClerkPhone({
+      user,
+      snapshot,
     });
 
     return NextResponse.json(serializeNotificationSettings(snapshot));
@@ -126,11 +170,15 @@ export async function PATCH(request: Request) {
       validationResult.data.fallbackPhone
     );
 
+    const requestedWhatsappOptIn =
+      validationResult.data.whatsappOptIn ?? user.whatsappOptIn;
+    const targetWhatsappOptIn = fallbackPhone ? true : requestedWhatsappOptIn;
+
     const nextState = await validateNotificationSettingsUpdate(
       {
         user,
         fallbackPhone,
-        whatsappOptIn: validationResult.data.whatsappOptIn,
+        whatsappOptIn: targetWhatsappOptIn,
       },
       {
         clerkPhoneSource: cachedClerkPhoneSource,
@@ -154,8 +202,7 @@ export async function PATCH(request: Request) {
     );
 
     const now = new Date();
-    const optInChanged =
-      user.whatsappOptIn !== validationResult.data.whatsappOptIn;
+    const optInChanged = user.whatsappOptIn !== targetWhatsappOptIn;
 
     const updatedUser = await prisma.$transaction(async tx => {
       const savedUser = await tx.user.update({
@@ -167,8 +214,8 @@ export async function PATCH(request: Request) {
           phoneSource: nextState.normalizedFallbackPhone
             ? NotificationContactSource.USER_INPUT
             : null,
-          whatsappOptIn: validationResult.data.whatsappOptIn,
-          ...(validationResult.data.whatsappOptIn
+          whatsappOptIn: targetWhatsappOptIn,
+          ...(targetWhatsappOptIn
             ? optInChanged
               ? { whatsappOptInAt: now }
               : {}
@@ -178,7 +225,7 @@ export async function PATCH(request: Request) {
 
       if (
         optInChanged &&
-        (validationResult.data.whatsappOptIn ||
+        (targetWhatsappOptIn ||
           currentResolution.source === "clerk" ||
           currentResolution.source === "user_input")
       ) {
@@ -186,10 +233,10 @@ export async function PATCH(request: Request) {
           data: {
             userId: user.id,
             channel: NotificationChannel.WHATSAPP,
-            eventType: validationResult.data.whatsappOptIn
+            eventType: targetWhatsappOptIn
               ? NotificationConsentEventType.OPT_IN
               : NotificationConsentEventType.OPT_OUT,
-            source: validationResult.data.whatsappOptIn
+            source: targetWhatsappOptIn
               ? (nextState.nextEffectivePhoneSource ??
                 NotificationContactSource.USER_INPUT)
               : currentResolution.source === "clerk"

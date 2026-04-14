@@ -41,8 +41,6 @@ export function UserNav() {
   const [showMonthStartSettings, setShowMonthStartSettings] = useState(false);
   const [showNotificationSettings, setShowNotificationSettings] =
     useState(false);
-  const [notificationSaveState, setNotificationSaveState] =
-    useState<DrawerSaveState>(createDefaultSaveState);
   const [monthStartSaveState, setMonthStartSaveState] =
     useState<DrawerSaveState>(createDefaultSaveState);
 
@@ -82,10 +80,6 @@ export function UserNav() {
 
   const handleNotificationDrawerOpenChange = (open: boolean) => {
     setShowNotificationSettings(open);
-
-    if (!open) {
-      setNotificationSaveState(createDefaultSaveState());
-    }
   };
 
   const handleMonthStartDrawerOpenChange = (open: boolean) => {
@@ -202,26 +196,10 @@ export function UserNav() {
         <DrawerContent
           className="max-h-[90vh] px-0"
           title="Notificacoes"
-          description="Configure o celular de fallback e a permissao de notificacoes no WhatsApp"
-          stickyFooter={
-            <Button
-              onClick={notificationSaveState.onSave}
-              disabled={notificationSaveState.disabled}
-              className="w-full"
-            >
-              {notificationSaveState.loading
-                ? "Salvando..."
-                : "Salvar configuracao"}
-            </Button>
-          }
+          description="Adicione um telefone manual para receber notificacoes no WhatsApp"
         >
           <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
-            {showNotificationSettings ? (
-              <WhatsAppNotificationSettings
-                showSaveButton={false}
-                onSaveStateChange={setNotificationSaveState}
-              />
-            ) : null}
+            {showNotificationSettings ? <WhatsAppNotificationSettings /> : null}
           </div>
         </DrawerContent>
       </Drawer>

@@ -25,6 +25,16 @@ function pushCandidate(
   candidates.push({ rawPhone, source });
 }
 
+function readExternalAccountPublicMetadata(
+  value: unknown
+): Record<string, unknown> {
+  if (!value || typeof value !== "object") {
+    return {};
+  }
+
+  return value as Record<string, unknown>;
+}
+
 export const clerkPhoneSource: ClerkPhoneSourcePort = {
   async getPhoneCandidates({
     clerkUserId,
@@ -56,6 +66,18 @@ export const clerkPhoneSource: ClerkPhoneSourcePort = {
       pushCandidate(
         candidates,
         seenValues,
+        asStringOrNull(clerkUser?.unsafeMetadata?.whatsappPhone),
+        "unsafe_metadata_whatsapp_phone"
+      );
+      pushCandidate(
+        candidates,
+        seenValues,
+        asStringOrNull(clerkUser?.unsafeMetadata?.phone),
+        "unsafe_metadata_phone"
+      );
+      pushCandidate(
+        candidates,
+        seenValues,
         asStringOrNull(clerkUser?.primaryPhoneNumber?.phoneNumber),
         "primary_phone_number"
       );
@@ -65,6 +87,34 @@ export const clerkPhoneSource: ClerkPhoneSourcePort = {
         if (parsed) {
           pushCandidate(candidates, seenValues, parsed, "phone_numbers");
         }
+      }
+
+      for (const externalAccount of clerkUser?.externalAccounts ?? []) {
+        const externalAccountMetadata = readExternalAccountPublicMetadata(
+          externalAccount?.publicMetadata
+        );
+
+        pushCandidate(
+          candidates,
+          seenValues,
+          asStringOrNull(
+            (externalAccount as unknown as { phoneNumber?: string })
+              ?.phoneNumber
+          ),
+          "external_account_phone_number"
+        );
+        pushCandidate(
+          candidates,
+          seenValues,
+          asStringOrNull(externalAccountMetadata?.whatsappPhone),
+          "external_account_public_metadata_whatsapp_phone"
+        );
+        pushCandidate(
+          candidates,
+          seenValues,
+          asStringOrNull(externalAccountMetadata?.phone),
+          "external_account_public_metadata_phone"
+        );
       }
 
       return { status: "success", candidates };

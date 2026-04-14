@@ -51,20 +51,10 @@ function createTestQueryClient() {
   });
 }
 
-function renderWithProviders(props?: {
-  showSaveButton?: boolean;
-  onSaveStateChange?: (state: {
-    onSave: () => void;
-    disabled: boolean;
-    loading: boolean;
-  }) => void;
-}) {
+function renderWithProviders() {
   return render(
     <QueryClientProvider client={createTestQueryClient()}>
-      <WhatsAppNotificationSettings
-        showSaveButton={props?.showSaveButton}
-        onSaveStateChange={props?.onSaveStateChange}
-      />
+      <WhatsAppNotificationSettings />
     </QueryClientProvider>
   );
 }
@@ -74,22 +64,20 @@ describe("WhatsAppNotificationSettings", () => {
     jest.clearAllMocks();
   });
 
-  it("renders detected Clerk phone state", async () => {
+  it("renders overview with add phone button when no manual phone exists", async () => {
     mockedGetNotificationSettings.mockResolvedValue(baseSettings);
 
     renderWithProviders();
 
-    expect(await screen.findByText("Celular detectado")).toBeInTheDocument();
-    expect(screen.getAllByText("+5511999991111")).toHaveLength(2);
+    expect(await screen.findByText("Celular ativo")).toBeInTheDocument();
     expect(
-      screen.getByText("Celular detectado na sua conta")
+      screen.getByRole("button", { name: "Adicionar telefone" })
     ).toBeInTheDocument();
   });
 
-  it("renders saved fallback state", async () => {
+  it("renders edit phone button when manual phone is already saved", async () => {
     mockedGetNotificationSettings.mockResolvedValue({
       ...baseSettings,
-      detectedPhone: { e164: null, display: null },
       fallbackPhone: {
         e164: "+5511988887777",
         display: "+5511988887777",
@@ -97,107 +85,104 @@ describe("WhatsAppNotificationSettings", () => {
       effectivePhone: {
         e164: "+5511988887777",
         display: "+5511988887777",
-        source: "USER_INPUT",
+        source: "USER_INPUT" as const,
       },
     });
 
     renderWithProviders();
 
+    expect(await screen.findByText("Celular manual")).toBeInTheDocument();
     expect(
-      await screen.findByDisplayValue("+5511988887777")
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Celular de fallback salvo no app")
+      screen.getByRole("button", { name: "Editar telefone" })
     ).toBeInTheDocument();
   });
 
-  it("disables the toggle when there is no valid phone", async () => {
-    mockedGetNotificationSettings.mockResolvedValue({
-      ...baseSettings,
-      detectedPhone: { e164: null, display: null },
-      effectivePhone: { e164: null, display: null, source: null },
-      hasValidPhone: false,
-      toggleDisabledReason:
-        "Adicione um celular valido para receber notificacoes no WhatsApp.",
-    });
+  it("moves from overview to phone form when clicking add phone", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
 
     renderWithProviders();
 
-    const checkbox = await screen.findByRole("checkbox", {
-      name: "Receber notificacoes no WhatsApp",
-    });
-
-    expect(checkbox).toBeDisabled();
-  });
-
-  it("submits blank input as fallback removal", async () => {
-    mockedGetNotificationSettings.mockResolvedValue({
-      ...baseSettings,
-      detectedPhone: { e164: null, display: null },
-      fallbackPhone: {
-        e164: "+5511988887777",
-        display: "+5511988887777",
-      },
-      effectivePhone: {
-        e164: "+5511988887777",
-        display: "+5511988887777",
-        source: "USER_INPUT",
-      },
-    });
-    mockedUpdateNotificationSettings.mockResolvedValue({
-      ...baseSettings,
-      detectedPhone: { e164: null, display: null },
-      effectivePhone: { e164: null, display: null, source: null },
-      hasValidPhone: false,
-      toggleDisabledReason:
-        "Adicione um celular valido para receber notificacoes no WhatsApp.",
-    });
-
-    renderWithProviders();
-
-    const input = (await screen.findByLabelText(
-      "Celular de fallback"
-    )) as HTMLInputElement;
-
-    fireEvent.change(input, { target: { value: "   " } });
     fireEvent.click(
-      screen.getByRole("button", { name: "Salvar configuracao" })
+      await screen.findByRole("button", { name: "Adicionar telefone" })
     );
 
-    await waitFor(() => {
-      expect(mockedUpdateNotificationSettings).toHaveBeenCalled();
-    });
-
-    expect(mockedUpdateNotificationSettings.mock.calls[0]?.[0]).toEqual({
-      fallbackPhone: null,
-      whatsappOptIn: false,
-    });
+    expect(await screen.findByLabelText("Celular")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Voltar" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Salvar telefone" })
+    ).toBeInTheDocument();
   });
 
-  it("shows success toast after save", async () => {
+  it("submits trimmed manual phone without checkbox payload", async () => {
     mockedGetNotificationSettings.mockResolvedValue(baseSettings);
     mockedUpdateNotificationSettings.mockResolvedValue({
       ...baseSettings,
+      fallbackPhone: {
+        e164: "+5511988887777",
+        display: "+5511988887777",
+      },
+      effectivePhone: {
+        e164: "+5511988887777",
+        display: "+5511988887777",
+        source: "USER_INPUT" as const,
+      },
       whatsappOptIn: true,
     });
 
     renderWithProviders();
 
-    const checkbox = await screen.findByRole("checkbox", {
-      name: "Receber notificacoes no WhatsApp",
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Adicionar telefone" })
+    );
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "  (11) 98888-7777  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar telefone" }));
+
+    await waitFor(() => {
+      expect(mockedUpdateNotificationSettings).toHaveBeenCalledWith(
+        {
+          fallbackPhone: "(11) 98888-7777",
+        },
+        expect.any(Object)
+      );
+    });
+  });
+
+  it("returns to overview and shows success toast after saving", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+    mockedUpdateNotificationSettings.mockResolvedValue({
+      ...baseSettings,
+      fallbackPhone: {
+        e164: "+5511988887777",
+        display: "+5511988887777",
+      },
+      effectivePhone: {
+        e164: "+5511988887777",
+        display: "+5511988887777",
+        source: "USER_INPUT" as const,
+      },
+      whatsappOptIn: true,
     });
 
-    fireEvent.click(checkbox);
+    renderWithProviders();
+
     fireEvent.click(
-      screen.getByRole("button", { name: "Salvar configuracao" })
+      await screen.findByRole("button", { name: "Adicionar telefone" })
     );
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "+5511988887777" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar telefone" }));
 
     await waitFor(() => {
       expect(toast).toHaveBeenCalledWith({
         variant: "success",
-        description: "Configuração salva com sucesso!",
+        description: "Telefone salvo com sucesso!",
       });
     });
+
+    expect(await screen.findByText("Celular ativo")).toBeInTheDocument();
   });
 
   it("shows backend validation error in Portuguese", async () => {
@@ -208,14 +193,13 @@ describe("WhatsAppNotificationSettings", () => {
 
     renderWithProviders();
 
-    const input = (await screen.findByLabelText(
-      "Celular de fallback"
-    )) as HTMLInputElement;
-
-    fireEvent.change(input, { target: { value: "123" } });
     fireEvent.click(
-      screen.getByRole("button", { name: "Salvar configuracao" })
+      await screen.findByRole("button", { name: "Adicionar telefone" })
     );
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar telefone" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Digite um celular valido."
@@ -223,50 +207,6 @@ describe("WhatsAppNotificationSettings", () => {
     expect(toast).toHaveBeenCalledWith({
       variant: "destructive",
       description: "Digite um celular valido.",
-    });
-  });
-
-  it("publishes save state and triggers save through onSaveStateChange", async () => {
-    const onSaveStateChange = jest.fn();
-    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
-    mockedUpdateNotificationSettings.mockResolvedValue({
-      ...baseSettings,
-      whatsappOptIn: true,
-    });
-
-    renderWithProviders({
-      showSaveButton: false,
-      onSaveStateChange,
-    });
-
-    const checkbox = await screen.findByRole("checkbox", {
-      name: "Receber notificacoes no WhatsApp",
-    });
-
-    fireEvent.click(checkbox);
-
-    await waitFor(() => {
-      expect(onSaveStateChange).toHaveBeenCalled();
-    });
-
-    const latestState = onSaveStateChange.mock.calls.at(-1)?.[0] as
-      | {
-          onSave: () => void;
-          disabled: boolean;
-          loading: boolean;
-        }
-      | undefined;
-
-    expect(latestState?.disabled).toBe(false);
-    latestState?.onSave();
-
-    await waitFor(() => {
-      expect(mockedUpdateNotificationSettings).toHaveBeenCalled();
-    });
-
-    expect(mockedUpdateNotificationSettings.mock.calls[0]?.[0]).toEqual({
-      fallbackPhone: null,
-      whatsappOptIn: true,
     });
   });
 });

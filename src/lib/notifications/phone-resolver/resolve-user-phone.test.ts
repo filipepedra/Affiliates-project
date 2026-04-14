@@ -63,7 +63,7 @@ describe("resolve-user-phone", () => {
     infoSpy.mockRestore();
   });
 
-  it("resolves from Clerk when candidate is valid", async () => {
+  it("resolves from fallback first when fallback and Clerk are both valid", async () => {
     const result = await resolveUserPhone(
       createInput({ fallbackUserPhone: "fallback-valid", whatsappOptIn: true }),
       createDeps({
@@ -80,14 +80,14 @@ describe("resolve-user-phone", () => {
     );
 
     expect(result.status).toBe("resolved");
-    expect(result.source).toBe("clerk");
-    expect(result.phoneE164).toBe("+5511999999999");
-    expect(result.reasons).toContain("PHONE_RESOLVED_FROM_CLERK");
-    expect(result.reasons).toContain("CLERK_PHONE_PRESENT");
+    expect(result.source).toBe("user_input");
+    expect(result.phoneE164).toBe("+5511888888888");
+    expect(result.reasons).toContain("PHONE_RESOLVED_FROM_USER_INPUT");
+    expect(result.reasons).toContain("USER_PHONE_PRESENT");
     expect(result.reasons).toContain("WHATSAPP_OPT_IN_PRESENT");
   });
 
-  it("resolves with user_input when Clerk is invalid and fallback is valid", async () => {
+  it("resolves with user_input when fallback is valid and short-circuits Clerk candidates", async () => {
     const result = await resolveUserPhone(
       createInput({ fallbackUserPhone: "fallback-valid" }),
       createDeps({
@@ -103,11 +103,11 @@ describe("resolve-user-phone", () => {
     expect(result.status).toBe("resolved");
     expect(result.source).toBe("user_input");
     expect(result.phoneE164).toBe("+5511888888888");
-    expect(result.reasons).toContain("CLERK_PHONE_INVALID");
     expect(result.reasons).toContain("PHONE_RESOLVED_FROM_USER_INPUT");
+    expect(result.reasons).not.toContain("CLERK_PHONE_INVALID");
   });
 
-  it("resolves from Clerk when first candidate is invalid but a later candidate is valid", async () => {
+  it("resolves from fallback when fallback is valid even if Clerk has a valid candidate", async () => {
     const result = await resolveUserPhone(
       createInput({ fallbackUserPhone: "fallback-valid" }),
       createDeps({
@@ -122,13 +122,12 @@ describe("resolve-user-phone", () => {
     );
 
     expect(result.status).toBe("resolved");
-    expect(result.source).toBe("clerk");
-    expect(result.phoneE164).toBe("+5511999999999");
-    expect(result.reasons).toContain("PHONE_RESOLVED_FROM_CLERK");
-    expect(result.reasons).not.toContain("CLERK_PHONE_INVALID");
+    expect(result.source).toBe("user_input");
+    expect(result.phoneE164).toBe("+5511888888888");
+    expect(result.reasons).toContain("PHONE_RESOLVED_FROM_USER_INPUT");
   });
 
-  it("resolves with fallback when Clerk has no candidate", async () => {
+  it("resolves with fallback when fallback is valid even if Clerk has no candidate", async () => {
     const result = await resolveUserPhone(
       createInput({ fallbackUserPhone: "fallback-valid" }),
       createDeps({
@@ -138,8 +137,31 @@ describe("resolve-user-phone", () => {
 
     expect(result.status).toBe("resolved");
     expect(result.source).toBe("user_input");
-    expect(result.reasons).toContain("CLERK_PHONE_MISSING");
     expect(result.reasons).toContain("USER_PHONE_PRESENT");
+    expect(result.reasons).not.toContain("CLERK_PHONE_MISSING");
+  });
+
+  it("resolves from Clerk when fallback is missing and Clerk is valid", async () => {
+    const result = await resolveUserPhone(
+      createInput({ fallbackUserPhone: null }),
+      createDeps({
+        clerkResult: {
+          status: "success",
+          candidates: [
+            {
+              rawPhone: "clerk-valid",
+              source: "public_metadata_whatsapp_phone",
+            },
+          ],
+        },
+      })
+    );
+
+    expect(result.status).toBe("resolved");
+    expect(result.source).toBe("clerk");
+    expect(result.phoneE164).toBe("+5511999999999");
+    expect(result.reasons).toContain("USER_PHONE_MISSING");
+    expect(result.reasons).toContain("PHONE_RESOLVED_FROM_CLERK");
   });
 
   it("returns invalid when Clerk and fallback are both invalid", async () => {

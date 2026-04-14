@@ -169,6 +169,66 @@ If you want scheduler execution through Inngest locally, start the worker too:
 npx inngest-cli@latest dev -u http://localhost:3000/api/inngest
 ```
 
+## Operational Sequence (Meta Setup to Rollback)
+
+Use this sequence for MVP operation in production-like environments: validate one user manually first, then enable/keep scheduler.
+
+1. Meta setup from zero
+   - Create a Meta app and enable the WhatsApp product.
+   - Provision or connect a WhatsApp sender number and collect:
+     - `WHATSAPP_META_PHONE_NUMBER_ID`
+     - `WHATSAPP_META_ACCESS_TOKEN`
+   - Create and approve the weekly digest template in `pt_BR` and set `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`.
+   - Define `WHATSAPP_META_API_VERSION` in `vNN.N` format (for example, `v23.0`).
+
+2. Technical preflight
+   - Configure all WhatsApp env vars from `.env.sample` in the runtime environment:
+     - `WHATSAPP_META_API_BASE_URL` (default `https://graph.facebook.com`)
+     - `WHATSAPP_META_API_VERSION`
+     - `WHATSAPP_META_PHONE_NUMBER_ID`
+     - `WHATSAPP_META_ACCESS_TOKEN`
+     - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
+     - `WHATSAPP_META_REQUEST_TIMEOUT_MS` (default `10000`)
+   - Keep scheduler enabled with `INNGEST_DISABLE_WEEKLY_DIGEST=false` (it is disabled only when value is exactly `true`).
+   - Confirm target user eligibility in DB (opt-in plus resolvable phone):
+     - `whatsappOptIn = true`
+     - `phone` present in E.164 or resolvable via Clerk fallback
+   - Confirm control-plane route is reachable in an authenticated admin session:
+     - `POST /api/admin/notifications/weekly-digest/trigger`
+     - `GET /api/admin/notifications/weekly-digest/trigger`
+
+3. Dry run
+   - Trigger `mode: "dry_run"` through `POST /api/admin/notifications/weekly-digest/trigger`.
+   - Minimum body:
+
+```json
+{
+  "userId": "user_x",
+  "mode": "dry_run",
+  "weekRef": "2026-02-16"
+}
+```
+
+Expected result: no real provider delivery, `runtimeOutcome="skipped"`, and `reasonCodes` containing `DRY_RUN`.
+
+4. Live send
+   - Trigger `mode: "live"` with the same user and canonical week.
+   - Expected result: `runtimeOutcome="queued"` when Meta accepts delivery and `delivery.providerMessageId` populated.
+   - If `reasonCodes` includes `DELIVERY_ALREADY_EXISTS_FOR_PERIOD`, runtime dedupe blocked a duplicate send for that week.
+
+5. Monitoring
+   - Query `GET /api/admin/notifications/weekly-digest/trigger` for run and delivery states.
+   - Confirm at least one `NotificationRun` and one `NotificationDelivery` for the target period.
+   - Evaluate outcomes via derived status:
+     - `queued` for provider acceptance
+     - `failed` for runtime/provider failure
+     - `blocked_or_skipped` for policy/dry-run outcomes
+
+6. Rollback or disable controls
+   - Disable automatic scheduler executions by setting `INNGEST_DISABLE_WEEKLY_DIGEST=true`.
+   - Keep manual operations in `dry_run` while investigating incidents.
+   - If needed, rotate/revoke Meta credentials (`WHATSAPP_META_ACCESS_TOKEN`) and pause template sends on provider side.
+
 ## Manual Trigger
 
 Endpoint:
@@ -281,6 +341,8 @@ Note:
 `/api/settings/notifications` is the source for persisted notification contact and opt-in state. The runtime consumes those facts through phone resolution and policy evaluation; it does not let the manual trigger or scheduler override them.
 
 The recurring scheduler may materialize a valid Clerk phone into `User.phone` before runtime, but runtime policy remains the final eligibility check.
+
+`GET /api/settings/notifications` may also materialize a valid Clerk phone into `User.phone` when the user has no `USER_INPUT` fallback and Clerk now exposes a valid phone.
 
 WhatsApp delivery status semantics for the MVP:
 

@@ -1,8 +1,7 @@
 import { z } from "zod";
 
 const INVALID_PHONE_MESSAGE = "Digite um celular valido.";
-const INVALID_OPT_IN_MESSAGE =
-  "Informe se deseja receber notificacoes no WhatsApp.";
+const INVALID_OPT_IN_MESSAGE = "Dados invalidos para notificacoes.";
 
 export const nullablePhoneInputSchema = z
   .string({
@@ -14,10 +13,11 @@ export const nullablePhoneInputSchema = z
 
 export const updateNotificationSettingsSchema = z.object({
   fallbackPhone: nullablePhoneInputSchema,
-  whatsappOptIn: z.boolean({
-    required_error: INVALID_OPT_IN_MESSAGE,
-    invalid_type_error: INVALID_OPT_IN_MESSAGE,
-  }),
+  whatsappOptIn: z
+    .boolean({
+      invalid_type_error: INVALID_OPT_IN_MESSAGE,
+    })
+    .optional(),
 });
 
 export function normalizeNullablePhoneInput(
