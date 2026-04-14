@@ -51,6 +51,34 @@ function hashUserId(userId: string) {
   return createHash("sha256").update(userId).digest("hex").slice(0, 16);
 }
 
+function compareStringsAscending(a: string, b: string) {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+}
+
+function sortParticipantsByUserId<T extends { userId: string }>(
+  items: T[]
+): T[] {
+  return [...items].sort((a, b) => compareStringsAscending(a.userId, b.userId));
+}
+
+function bucketAmountCents(
+  amountCents: number
+): "<100" | "100-10000" | ">10000" {
+  if (amountCents < 100) {
+    return "<100";
+  }
+  if (amountCents <= 10000) {
+    return "100-10000";
+  }
+  return ">10000";
+}
+
 export async function GET(request: NextRequest) {
   const authResult = await requireUser({ request });
   if ("error" in authResult) {
@@ -767,7 +795,7 @@ export async function POST(request: Request) {
   }
 
   const normalizedParticipants = useDefaultWeights
-    ? participants
+    ? sortParticipantsByUserId(participants)
     : participants.filter(participant => (participant.shareBps ?? 0) > 0);
 
   if (
@@ -815,7 +843,27 @@ export async function POST(request: Request) {
     );
   }
 
+  const manualInput = manualTransactionInput;
+
+  if (!existingTransaction && !manualInput) {
+    return NextResponse.json(
+      { success: false, error: "Transação manual inválida" },
+      { status: 400 }
+    );
+  }
+
+  let amountToUse: number;
+  if (existingTransaction) {
+    amountToUse = Number(
+      existingTransaction.brazilianAmount ?? existingTransaction.amount
+    );
+  } else {
+    amountToUse = manualInput!.amount;
+  }
+  const totalCents = toCents(amountToUse);
+
   let shareBps: number[];
+  let shareAmounts: number[];
   if (useDefaultWeights) {
     const memberWeightByUserId = new Map(
       groupMembers.map(member => [member.userId, member.defaultWeight ?? 1])
@@ -825,6 +873,7 @@ export async function POST(request: Request) {
     );
     try {
       shareBps = calculateShareBpsFromWeights(weights);
+      shareAmounts = calculateShareAmounts(totalCents, shareBps);
     } catch {
       return NextResponse.json(
         {
@@ -850,14 +899,21 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    shareAmounts = calculateShareAmounts(totalCents, shareBps);
   }
 
-  const persistedParticipants = normalizedParticipants
-    .map((participant, index) => ({
+  const participantShares = normalizedParticipants.map(
+    (participant, index) => ({
       ...participant,
       shareBps: shareBps[index] ?? 0,
-    }))
-    .filter(participant => participant.shareBps > 0);
+      shareAmountCents: shareAmounts[index] ?? 0,
+    })
+  );
+
+  const persistedParticipants = participantShares.filter(
+    participant => participant.shareBps > 0
+  );
 
   if (persistedParticipants.length === 0) {
     return NextResponse.json(
@@ -897,28 +953,45 @@ export async function POST(request: Request) {
     }
   }
 
-  const manualInput = manualTransactionInput;
-
-  if (!existingTransaction && !manualInput) {
-    return NextResponse.json(
-      { success: false, error: "Transação manual inválida" },
-      { status: 400 }
-    );
-  }
-
-  let amountToUse: number;
-  if (existingTransaction) {
-    amountToUse = Number(
-      existingTransaction.brazilianAmount ?? existingTransaction.amount
-    );
-  } else {
-    amountToUse = manualInput!.amount;
-  }
-  const totalCents = toCents(amountToUse);
-  const persistedShareBps = persistedParticipants.map(
-    participant => participant.shareBps
+  const shareAmountTotal = persistedParticipants.reduce(
+    (sum, participant) => sum + participant.shareAmountCents,
+    0
   );
-  const shareAmounts = calculateShareAmounts(totalCents, persistedShareBps);
+
+  if (shareAmountTotal !== totalCents) {
+    const invariantError = new Error(
+      "Calculated shareAmountCents does not match totalCents"
+    );
+    console.error("[transaction-splits][post] share amount invariant failed", {
+      routeAction: "post",
+      source: splitSource,
+      groupIdHash: hashGroupId(groupId),
+      userIdHash: hashUserId(user.id),
+      participantCount: persistedParticipants.length,
+      totalCentsBucket: bucketAmountCents(totalCents),
+      shareAmountTotalBucket: bucketAmountCents(shareAmountTotal),
+    });
+    Sentry.captureException(invariantError, {
+      tags: {
+        action: "transaction_splits_create",
+        source: splitSource,
+        group_id_hash: hashGroupId(groupId),
+        user_id_hash: hashUserId(user.id),
+      },
+      extra: {
+        participantCount: persistedParticipants.length,
+        totalCentsBucket: bucketAmountCents(totalCents),
+        shareAmountTotalBucket: bucketAmountCents(shareAmountTotal),
+      },
+    });
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Não foi possível criar divisão",
+      },
+      { status: 500 }
+    );
+  }
 
   let createdSplit;
   try {
@@ -967,10 +1040,10 @@ export async function POST(request: Request) {
           groupId,
           createdByUserId: user.id,
           participants: {
-            create: persistedParticipants.map((participant, index) => ({
+            create: persistedParticipants.map(participant => ({
               userId: participant.userId,
               shareBps: participant.shareBps,
-              shareAmountCents: shareAmounts[index],
+              shareAmountCents: participant.shareAmountCents,
             })),
           },
         },

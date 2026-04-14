@@ -1,6 +1,7 @@
 import {
   assertEligibleUnifiedTransaction,
   calculateShareAmounts,
+  calculateShareAmountsFromWeights,
   calculateShareBpsFromWeights,
   toCents,
 } from "@/lib/transaction-splits";
@@ -16,6 +17,11 @@ describe("transaction splits helpers", () => {
     expect(uneven).toEqual([3333, 6667]);
   });
 
+  it("breaks equal shareBps remainders by input order", () => {
+    const equalThreeWay = calculateShareBpsFromWeights([1, 1, 1]);
+    expect(equalThreeWay).toEqual([3334, 3333, 3333]);
+  });
+
   it("calculates share amounts that sum to total", () => {
     const amounts = calculateShareAmounts(1000, [5000, 5000]);
     expect(amounts).toEqual([500, 500]);
@@ -23,6 +29,28 @@ describe("transaction splits helpers", () => {
     const rounded = calculateShareAmounts(1000, [3333, 6667]);
     expect(rounded.reduce((sum, value) => sum + value, 0)).toBe(1000);
     expect(rounded).toEqual([333, 667]);
+  });
+
+  it("distributes equal cents when a 3-way total closes exactly", () => {
+    const amounts = calculateShareAmountsFromWeights(4266, [1, 1, 1]);
+    expect(amounts).toEqual([1422, 1422, 1422]);
+  });
+
+  it("distributes only the real cent remainder for a 3-way equal split", () => {
+    const amounts = calculateShareAmountsFromWeights(1675, [1, 1, 1]);
+    expect(amounts).toEqual([559, 558, 558]);
+  });
+
+  it("handles unequal weights when converting raw weights to cents", () => {
+    const amounts = calculateShareAmountsFromWeights(1000, [2, 1]);
+    expect(amounts).toEqual([667, 333]);
+    expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(1000);
+  });
+
+  it("distributes cents deterministically for non-equal weights", () => {
+    const amounts = calculateShareAmountsFromWeights(100, [2, 1]);
+    expect(amounts).toEqual([67, 33]);
+    expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(100);
   });
 
   it("accepts debit and credit transactions when other constraints are valid", () => {
@@ -234,8 +262,7 @@ describe("transaction splits edge cases", () => {
 
       const amounts = calculateShareAmounts(1, [5000, 5000]);
       expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(1);
-      // One person gets 0, the other gets 1 (remainder goes to last)
-      expect(amounts).toEqual([0, 1]);
+      expect(amounts).toEqual([1, 0]);
     });
   });
 
