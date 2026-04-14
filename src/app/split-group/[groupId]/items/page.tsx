@@ -1298,6 +1298,7 @@ function GroupExpensesPage() {
     const rootMarginPx = 250;
     const root = getScrollRoot(target);
     let lastFetchAttemptAt = 0;
+    let rafId: number | null = null;
     const maybeFetchNextPage = () => {
       if (
         shouldLoadMoreOnViewport({
@@ -1314,36 +1315,14 @@ function GroupExpensesPage() {
         fetchNextPage();
       }
     };
-    const visualViewport = window.visualViewport;
-    const animationFrameIds: number[] = [];
-    const timeoutIds: number[] = [];
-    const resizeObserver =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(() => {
-            scheduleViewportChecks();
-          });
-    const scheduleViewportChecks = () => {
-      maybeFetchNextPage();
+    const scheduleViewportCheck = () => {
+      if (rafId !== null) {
+        return;
+      }
 
-      let remainingAnimationFrames = 3;
-      const runAnimationFrameCheck = () => {
-        if (remainingAnimationFrames <= 0) {
-          return;
-        }
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
         maybeFetchNextPage();
-        remainingAnimationFrames -= 1;
-        if (remainingAnimationFrames > 0) {
-          animationFrameIds.push(
-            window.requestAnimationFrame(runAnimationFrameCheck)
-          );
-        }
-      };
-
-      animationFrameIds.push(window.requestAnimationFrame(runAnimationFrameCheck));
-
-      [120, 300].forEach(delayMs => {
-        timeoutIds.push(window.setTimeout(maybeFetchNextPage, delayMs));
       });
     };
 
@@ -1363,47 +1342,25 @@ function GroupExpensesPage() {
           );
 
     observer?.observe(target);
-    window.addEventListener("scroll", maybeFetchNextPage, {
+    window.addEventListener("scroll", scheduleViewportCheck, {
       passive: true,
     });
-    document.addEventListener("scroll", maybeFetchNextPage, {
-      passive: true,
-      capture: true,
-    });
-    window.addEventListener("resize", maybeFetchNextPage);
-    visualViewport?.addEventListener("resize", maybeFetchNextPage);
-    visualViewport?.addEventListener("scroll", maybeFetchNextPage);
-    const pollingIntervalId = window.setInterval(maybeFetchNextPage, 400);
+    window.addEventListener("resize", scheduleViewportCheck);
     if (root instanceof Element) {
-      root.addEventListener("scroll", maybeFetchNextPage, {
+      root.addEventListener("scroll", scheduleViewportCheck, {
         passive: true,
       });
     }
-    resizeObserver?.observe(target);
-    if (root instanceof Element) {
-      resizeObserver?.observe(root);
-    } else {
-      resizeObserver?.observe(document.documentElement);
-      resizeObserver?.observe(document.body);
-    }
-    scheduleViewportChecks();
+    scheduleViewportCheck();
     return () => {
       observer?.disconnect();
-      resizeObserver?.disconnect();
-      window.removeEventListener("scroll", maybeFetchNextPage);
-      document.removeEventListener("scroll", maybeFetchNextPage, true);
-      window.removeEventListener("resize", maybeFetchNextPage);
-      visualViewport?.removeEventListener("resize", maybeFetchNextPage);
-      visualViewport?.removeEventListener("scroll", maybeFetchNextPage);
-      window.clearInterval(pollingIntervalId);
-      animationFrameIds.forEach(animationFrameId => {
-        window.cancelAnimationFrame(animationFrameId);
-      });
-      timeoutIds.forEach(timeoutId => {
-        window.clearTimeout(timeoutId);
-      });
+      window.removeEventListener("scroll", scheduleViewportCheck);
+      window.removeEventListener("resize", scheduleViewportCheck);
       if (root instanceof Element) {
-        root.removeEventListener("scroll", maybeFetchNextPage);
+        root.removeEventListener("scroll", scheduleViewportCheck);
+      }
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
       }
     };
   }, [fetchNextPage, hasMore, isFetchingNextPage]);
