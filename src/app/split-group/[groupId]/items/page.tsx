@@ -44,14 +44,13 @@ import {
 import {
   BarChart3,
   CheckCircle,
-  ArrowDown,
-  ArrowUp,
   Handshake,
   List,
   LogOut,
   PencilLine,
   Receipt,
 } from "lucide-react";
+import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -2174,13 +2173,13 @@ function GroupExpensesPage() {
         {
           key: "you-owe",
           label: "Você está devendo",
-          icon: ArrowUp,
+          icon: HandArrowUp,
           entries: splitBalances.currentUserBalanceView.youOwe,
         },
         {
           key: "owed-to-you",
           label: "Está devendo você",
-          icon: ArrowDown,
+          icon: HandArrowDown,
           entries: splitBalances.currentUserBalanceView.owedToYou,
         },
       ]
