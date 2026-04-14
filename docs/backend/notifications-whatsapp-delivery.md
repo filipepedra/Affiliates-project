@@ -73,6 +73,40 @@ The adapter reads these server-side environment variables:
 
 If any required value is missing, the adapter throws a terminal `NotificationDeliverySendError` with a sanitized configuration message.
 
+## Operational Sequence (Zero to Live)
+
+This is the recommended order to operate the Meta transport for weekly digest in MVP.
+
+1. Meta setup from zero
+   - Create/configure the Meta app + WhatsApp product.
+   - Provision the sender and collect `WHATSAPP_META_PHONE_NUMBER_ID` and `WHATSAPP_META_ACCESS_TOKEN`.
+   - Approve the weekly digest template in `pt_BR` and configure `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`.
+
+2. Technical preflight
+   - Configure all `WHATSAPP_META_*` values and `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME` in the server environment.
+   - Validate formats enforced by `src/lib/notifications/delivery/whatsapp/meta-cloud-config.ts`:
+     - `WHATSAPP_META_API_VERSION` must match `vNN.N`
+     - `WHATSAPP_META_PHONE_NUMBER_ID` must be digits only
+     - `WHATSAPP_META_API_BASE_URL` must be HTTPS and Facebook host
+   - Keep `INNGEST_DISABLE_WEEKLY_DIGEST=false` unless you intentionally want to stop scheduler sends.
+
+3. Dry-run execution
+   - Trigger `mode: "dry_run"` via `POST /api/admin/notifications/weekly-digest/trigger`.
+   - Expect runtime preview and persisted operational trail, with no real Meta request.
+
+4. Live execution
+   - Trigger `mode: "live"` for the same target user and week.
+   - Expected adapter acceptance signal: delivery persisted as `QUEUED` with `providerMessageId` present.
+
+5. Monitoring
+   - Inspect `GET /api/admin/notifications/weekly-digest/trigger` and confirm run + delivery status for the selected period.
+   - Use `reasonCodes` to distinguish policy block, dry-run, dedupe, or provider/runtime failures.
+
+6. Rollback or disable controls
+   - Set `INNGEST_DISABLE_WEEKLY_DIGEST=true` to stop scheduled automatic sends.
+   - Keep manual checks in `dry_run` while investigating.
+   - Rotate/revoke `WHATSAPP_META_ACCESS_TOKEN` if credentials are compromised.
+
 ## Template Mapping
 
 The current sender supports exactly one payload and one approved weekly digest template.

@@ -243,8 +243,13 @@ export interface NotificationsEnginePort {
 export type ClerkPhoneCandidateSource =
   | "public_metadata_whatsapp_phone"
   | "public_metadata_phone"
+  | "unsafe_metadata_whatsapp_phone"
+  | "unsafe_metadata_phone"
   | "primary_phone_number"
-  | "phone_numbers";
+  | "phone_numbers"
+  | "external_account_phone_number"
+  | "external_account_public_metadata_whatsapp_phone"
+  | "external_account_public_metadata_phone";
 
 export type ClerkPhoneCandidate = {
   rawPhone: string;

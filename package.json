@@ -42,6 +42,7 @@
     "sync:consents": "tsx scripts/sync-consents/sync-user-consents.ts",
     "consents:backfill-expiration": "tsx scripts/sync-consents/backfill-consent-expiration.ts",
     "sync:user": "tsx scripts/sync-user-data.ts",
+    "notifications:send-weekly-digest": "tsx scripts/notifications/send-weekly-digest.ts",
     "clear:tokens": "tsx scripts/clear-consent-tokens.ts",
     "mobile:start": "npm --prefix apps/mobile start",
     "mobile:start:lan": "npm --prefix apps/mobile run start:lan",
