@@ -67,7 +67,9 @@ function sortParticipantsByUserId<T extends { userId: string }>(
   return [...items].sort((a, b) => compareStringsAscending(a.userId, b.userId));
 }
 
-function bucketAmountCents(amountCents: number): "<100" | "100-10000" | ">10000" {
+function bucketAmountCents(
+  amountCents: number
+): "<100" | "100-10000" | ">10000" {
   if (amountCents < 100) {
     return "<100";
   }
@@ -901,11 +903,13 @@ export async function POST(request: Request) {
     shareAmounts = calculateShareAmounts(totalCents, shareBps);
   }
 
-  const participantShares = normalizedParticipants.map((participant, index) => ({
-    ...participant,
-    shareBps: shareBps[index] ?? 0,
-    shareAmountCents: shareAmounts[index] ?? 0,
-  }));
+  const participantShares = normalizedParticipants.map(
+    (participant, index) => ({
+      ...participant,
+      shareBps: shareBps[index] ?? 0,
+      shareAmountCents: shareAmounts[index] ?? 0,
+    })
+  );
 
   const persistedParticipants = participantShares.filter(
     participant => participant.shareBps > 0

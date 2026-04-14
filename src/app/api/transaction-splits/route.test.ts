@@ -622,9 +622,11 @@ describeIfDb("POST /api/transaction-splits", () => {
     const calculateShareAmountsSpy = jest
       .spyOn(transactionSplits, "calculateShareAmounts")
       .mockReturnValue([100, 100]);
-    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {
-      return;
-    });
+    const consoleErrorSpy = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {
+        return;
+      });
 
     const invariantTransaction = await prisma.unifiedTransactions.create({
       data: {
@@ -649,18 +651,21 @@ describeIfDb("POST /api/transaction-splits", () => {
 
     captureExceptionMock.mockClear();
     try {
-      const request = new NextRequest("http://localhost/api/transaction-splits", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          unifiedTransactionId: invariantTransaction.id,
-          groupId: seedContext.groupId,
-          participants: [
-            { userId: seedContext.userId, shareBps: 5000 },
-            { userId: seedContext.participantUserId, shareBps: 5000 },
-          ],
-        }),
-      });
+      const request = new NextRequest(
+        "http://localhost/api/transaction-splits",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            unifiedTransactionId: invariantTransaction.id,
+            groupId: seedContext.groupId,
+            participants: [
+              { userId: seedContext.userId, shareBps: 5000 },
+              { userId: seedContext.participantUserId, shareBps: 5000 },
+            ],
+          }),
+        }
+      );
 
       const response = await POST(request);
       if (!response) throw new Error("No response from POST");

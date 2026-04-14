@@ -97,10 +97,7 @@ function validateWeights(weights: number[]): void {
  */
 export function calculateShareBpsFromWeights(weights: number[]): number[] {
   validateWeights(weights);
-  const totalWeight = weights.reduce(
-    (sum, weight) => sum + weight,
-    0
-  );
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
 
   return distributeByLargestRemainder(
     TOTAL_BASIS_POINTS,
