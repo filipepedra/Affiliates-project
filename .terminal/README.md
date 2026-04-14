@@ -19,6 +19,17 @@
 - Ghostty comes bundled with cmux in this setup.
 - If you keep project-specific workflows, place related notes or terminal assets in this folder.
 
+#### Codex native hooks integration
+
+- Install native Codex hooks with `cmux codex install-hooks`.
+- This command updates `~/.codex/hooks.json` with `cmux codex-hook` events and enables `features.codex_hooks = true` in `~/.codex/config.toml` if needed.
+- Verify the integration by checking `~/.codex/hooks.json` for:
+  - `cmux codex-hook session-start`
+  - `cmux codex-hook prompt-submit`
+  - `cmux codex-hook stop`
+- If Codex is already running, restart the session so hooks are reloaded.
+- Remove the native integration with `cmux codex uninstall-hooks`.
+
 ### Starship
 
 - Install it with `brew install starship`.
