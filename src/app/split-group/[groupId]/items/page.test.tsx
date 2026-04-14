@@ -1747,8 +1747,19 @@ describe("GroupExpensesPage drawer flow", () => {
     expect(createSplitMock).not.toHaveBeenCalled();
   });
 
-  it("shows validation feedback and clamps over-100 inputs for 3 members", async () => {
+  it("uses stable userId ordering for default equal split weights", async () => {
     mockGroupMembers = [
+      {
+        id: "member-3",
+        userId: "user-3",
+        groupId: "group-1",
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+        joinedAt: null,
+        leftAt: null,
+        user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
+      },
       {
         id: "member-1",
         userId: "user-1",
@@ -1770,17 +1781,6 @@ describe("GroupExpensesPage drawer flow", () => {
         joinedAt: null,
         leftAt: null,
         user: { id: "user-2", name: "Member 2", email: "m2@test.com" },
-      },
-      {
-        id: "member-3",
-        userId: "user-3",
-        groupId: "group-1",
-        role: "MEMBER",
-        status: "ACTIVE",
-        defaultWeight: 1,
-        joinedAt: null,
-        leftAt: null,
-        user: { id: "user-3", name: "Member 3", email: "m3@test.com" },
       },
     ];
 
@@ -3366,9 +3366,9 @@ describe("GroupExpensesPage drawer flow", () => {
 
     const firstCall = createSplitMock.mock.calls[0]?.[0];
     expect(firstCall.participants).toEqual([
-      { userId: "user-1", shareBps: 3333 },
+      { userId: "user-1", shareBps: 3334 },
       { userId: "user-2", shareBps: 3333 },
-      { userId: "user-3", shareBps: 3334 },
+      { userId: "user-3", shareBps: 3333 },
     ]);
   });
 

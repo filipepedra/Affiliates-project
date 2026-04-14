@@ -283,6 +283,10 @@ function formatPercent(bps: number) {
   return Math.round(bps / 100).toString();
 }
 
+function sortUserIdsAscending(userIds: Iterable<string>) {
+  return Array.from(userIds).sort((a, b) => a.localeCompare(b));
+}
+
 function IdentityValueRow({
   name,
   imageUrl,
@@ -841,16 +845,22 @@ function GroupExpensesPage() {
     () => group?.members?.filter(member => member.status === "ACTIVE") ?? [],
     [group]
   );
+  const stableActiveMembers = useMemo(
+    () => [...activeMembers].sort((a, b) => a.userId.localeCompare(b.userId)),
+    [activeMembers]
+  );
   const defaultShareBpsByUserId = useMemo(() => {
-    if (activeMembers.length === 0) {
+    if (stableActiveMembers.length === 0) {
       return {};
     }
-    const weights = activeMembers.map(member => member.defaultWeight ?? 1);
+    const weights = stableActiveMembers.map(
+      member => member.defaultWeight ?? 1
+    );
     const shares = calculateShareBpsFromWeights(weights);
     return Object.fromEntries(
-      activeMembers.map((member, index) => [member.userId, shares[index]])
+      stableActiveMembers.map((member, index) => [member.userId, shares[index]])
     );
-  }, [activeMembers]);
+  }, [stableActiveMembers]);
   const hasMinimumMembers = activeMembers.length >= 2;
   const currentMember = activeMembers.find(
     member => member.userId === currentUser?.id
@@ -1285,14 +1295,14 @@ function GroupExpensesPage() {
     }, 0);
   }, [activeUserIds, shareBpsByUserId]);
   const participantsForSplit = useMemo(() => {
-    return activeMembers
+    return stableActiveMembers
       .filter(member => activeUserIds.has(member.userId))
       .map(member => ({
         userId: member.userId,
         shareBps: shareBpsByUserId[member.userId] ?? 0,
       }))
       .filter(participant => participant.shareBps > 0);
-  }, [activeMembers, activeUserIds, shareBpsByUserId]);
+  }, [stableActiveMembers, activeUserIds, shareBpsByUserId]);
   const currentPayerUserId = currentUser?.id ?? null;
   const splitValidation = useMemo(() => {
     if (!currentPayerUserId) {
@@ -1359,11 +1369,13 @@ function GroupExpensesPage() {
   const startSplitDefinition = useCallback(
     (entryMode: AddItemDrawerMode) => {
       setShareBpsByUserId(defaultShareBpsByUserId);
-      setActiveUserIds(new Set(activeMembers.map(member => member.userId)));
+      setActiveUserIds(
+        new Set(stableActiveMembers.map(member => member.userId))
+      );
       setSplitEntryMode(entryMode);
       setDrawerStep("split");
     },
-    [activeMembers, defaultShareBpsByUserId]
+    [defaultShareBpsByUserId, stableActiveMembers]
   );
 
   const handleValidManualTransaction = (
@@ -1428,7 +1440,7 @@ function GroupExpensesPage() {
 
   const applyEvenSplit = useCallback(
     (nextActiveIds: Set<string>) => {
-      const activeIds = Array.from(nextActiveIds);
+      const activeIds = sortUserIdsAscending(nextActiveIds);
       if (activeIds.length === 0) {
         const nextShares: Record<string, number> = {};
         activeMembers.forEach(member => {

@@ -18,6 +18,7 @@ import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 import {
   assertEligibleUnifiedTransaction,
   calculateShareAmounts,
+  calculateShareAmountsFromWeights,
   calculateShareBpsFromWeights,
   toCents,
   TransactionSplitEligibilityError,
@@ -49,6 +50,12 @@ function hashGroupId(groupId: string) {
 
 function hashUserId(userId: string) {
   return createHash("sha256").update(userId).digest("hex").slice(0, 16);
+}
+
+function sortParticipantsByUserId<T extends { userId: string }>(
+  items: T[]
+): T[] {
+  return [...items].sort((a, b) => a.userId.localeCompare(b.userId));
 }
 
 export async function GET(request: NextRequest) {
@@ -767,7 +774,7 @@ export async function POST(request: Request) {
   }
 
   const normalizedParticipants = useDefaultWeights
-    ? participants
+    ? sortParticipantsByUserId(participants)
     : participants.filter(participant => (participant.shareBps ?? 0) > 0);
 
   if (
@@ -815,7 +822,27 @@ export async function POST(request: Request) {
     );
   }
 
+  const manualInput = manualTransactionInput;
+
+  if (!existingTransaction && !manualInput) {
+    return NextResponse.json(
+      { success: false, error: "Transação manual inválida" },
+      { status: 400 }
+    );
+  }
+
+  let amountToUse: number;
+  if (existingTransaction) {
+    amountToUse = Number(
+      existingTransaction.brazilianAmount ?? existingTransaction.amount
+    );
+  } else {
+    amountToUse = manualInput!.amount;
+  }
+  const totalCents = toCents(amountToUse);
+
   let shareBps: number[];
+  let shareAmounts: number[];
   if (useDefaultWeights) {
     const memberWeightByUserId = new Map(
       groupMembers.map(member => [member.userId, member.defaultWeight ?? 1])
@@ -825,6 +852,7 @@ export async function POST(request: Request) {
     );
     try {
       shareBps = calculateShareBpsFromWeights(weights);
+      shareAmounts = calculateShareAmountsFromWeights(totalCents, weights);
     } catch {
       return NextResponse.json(
         {
@@ -850,6 +878,8 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    shareAmounts = calculateShareAmounts(totalCents, shareBps);
   }
 
   const persistedParticipants = normalizedParticipants
@@ -897,28 +927,42 @@ export async function POST(request: Request) {
     }
   }
 
-  const manualInput = manualTransactionInput;
+  const shareAmountTotal = shareAmounts.reduce((sum, value) => sum + value, 0);
 
-  if (!existingTransaction && !manualInput) {
+  if (shareAmountTotal !== totalCents) {
+    const invariantError = new Error(
+      "Calculated shareAmountCents does not match totalCents"
+    );
+    console.error("[transaction-splits][post] share amount invariant failed", {
+      routeAction: "post",
+      source: splitSource,
+      groupIdHash: hashGroupId(groupId),
+      userIdHash: hashUserId(user.id),
+      participantCount: persistedParticipants.length,
+      totalCents,
+      shareAmountTotal,
+    });
+    Sentry.captureException(invariantError, {
+      tags: {
+        action: "transaction_splits_create",
+        source: splitSource,
+        group_id_hash: hashGroupId(groupId),
+        user_id_hash: hashUserId(user.id),
+      },
+      extra: {
+        participantCount: persistedParticipants.length,
+        totalCents,
+        shareAmountTotal,
+      },
+    });
     return NextResponse.json(
-      { success: false, error: "Transação manual inválida" },
-      { status: 400 }
+      {
+        success: false,
+        error: "Não foi possível criar divisão",
+      },
+      { status: 500 }
     );
   }
-
-  let amountToUse: number;
-  if (existingTransaction) {
-    amountToUse = Number(
-      existingTransaction.brazilianAmount ?? existingTransaction.amount
-    );
-  } else {
-    amountToUse = manualInput!.amount;
-  }
-  const totalCents = toCents(amountToUse);
-  const persistedShareBps = persistedParticipants.map(
-    participant => participant.shareBps
-  );
-  const shareAmounts = calculateShareAmounts(totalCents, persistedShareBps);
 
   let createdSplit;
   try {
