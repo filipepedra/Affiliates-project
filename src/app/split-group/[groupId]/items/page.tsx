@@ -2919,7 +2919,7 @@ function GroupExpensesPage() {
             {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
             {hasOutstandingDebt
               ? settleAccountsButton
-              : hasSplitBalances
+              : hasSplitBalances || showSettledState
                 ? settleAccountsDivider
                 : null}
             {(currentSplits.length > 0 || hasHistoricalSection) &&
