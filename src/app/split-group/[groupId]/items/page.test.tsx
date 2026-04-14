@@ -820,6 +820,70 @@ describe("GroupExpensesPage drawer flow", () => {
     }
   });
 
+  it("loads the next page when the fallback button is already visible on mount", async () => {
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+    const observeMock = jest.fn();
+
+    class MockIntersectionObserver {
+      constructor(_callback: IntersectionObserverCallback) {}
+
+      observe = observeMock;
+
+      disconnect = jest.fn();
+
+      unobserve = jest.fn();
+
+      takeRecords = jest.fn().mockReturnValue([]);
+    }
+
+    Object.defineProperty(globalThis, "IntersectionObserver", {
+      configurable: true,
+      value: MockIntersectionObserver,
+    });
+
+    try {
+      mockSplits = [
+        buildMockSplit({
+          id: "split-visible-fallback-1",
+          unifiedTransactionId: "tx-visible-fallback-1",
+          transactionName: "Item com fallback visivel",
+          transactionDateTime: "2026-04-02T12:00:00.000Z",
+        }),
+      ];
+      mockHasMore = true;
+
+      render(<GroupExpensesPage />);
+
+      const loadMoreButton = await screen.findByRole("button", {
+        name: "Carregar mais",
+      });
+      const sentinel = loadMoreButton.parentElement as HTMLDivElement;
+      Object.defineProperty(sentinel, "getBoundingClientRect", {
+        configurable: true,
+        value: () =>
+          ({
+            top: window.innerHeight - 40,
+            bottom: window.innerHeight + 40,
+            left: 0,
+            right: 100,
+            width: 100,
+            height: 80,
+            x: 0,
+            y: window.innerHeight - 40,
+            toJSON: () => "",
+          }) as DOMRect,
+      });
+
+      await waitFor(() => expect(mockFetchNextPage).toHaveBeenCalledTimes(1));
+      expect(observeMock).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(globalThis, "IntersectionObserver", {
+        configurable: true,
+        value: originalIntersectionObserver,
+      });
+    }
+  });
+
   it("renders a clickable carregar mais fallback when more pages are available", async () => {
     mockSplits = [
       buildMockSplit({
@@ -837,6 +901,23 @@ describe("GroupExpensesPage drawer flow", () => {
       name: "Carregar mais",
     });
     expect(loadMoreButton).toBeEnabled();
+    const sentinel = loadMoreButton.parentElement as HTMLDivElement;
+    Object.defineProperty(sentinel, "getBoundingClientRect", {
+      configurable: true,
+      value: () =>
+        ({
+          top: window.innerHeight + 800,
+          bottom: window.innerHeight + 880,
+          left: 0,
+          right: 100,
+          width: 100,
+          height: 80,
+          x: 0,
+          y: window.innerHeight + 800,
+          toJSON: () => "",
+        }) as DOMRect,
+    });
+    mockFetchNextPage.mockClear();
 
     fireEvent.click(loadMoreButton);
 

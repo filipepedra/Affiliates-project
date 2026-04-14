@@ -270,7 +270,8 @@ function shouldLoadMoreOnViewport({
     return targetRect.top <= rootRect.bottom + rootMarginPx;
   }
 
-  return targetRect.top <= window.innerHeight + rootMarginPx;
+  const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+  return targetRect.top <= viewportHeight + rootMarginPx;
 }
 
 /**
@@ -1290,20 +1291,14 @@ function GroupExpensesPage() {
     if (!hasMore || isFetchingNextPage) {
       return;
     }
-    if (typeof IntersectionObserver === "undefined") {
-      return;
-    }
     const target = loadMoreRef.current;
     if (!target) {
       return;
     }
     const rootMarginPx = 250;
     const root = getScrollRoot(target);
-    let didScheduleNextPage = false;
+    let lastFetchAttemptAt = 0;
     const maybeFetchNextPage = () => {
-      if (didScheduleNextPage) {
-        return;
-      }
       if (
         shouldLoadMoreOnViewport({
           target,
@@ -1311,39 +1306,102 @@ function GroupExpensesPage() {
           rootMarginPx,
         })
       ) {
-        didScheduleNextPage = true;
+        const now = Date.now();
+        if (now - lastFetchAttemptAt < 500) {
+          return;
+        }
+        lastFetchAttemptAt = now;
         fetchNextPage();
       }
     };
+    const visualViewport = window.visualViewport;
+    const animationFrameIds: number[] = [];
+    const timeoutIds: number[] = [];
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            scheduleViewportChecks();
+          });
+    const scheduleViewportChecks = () => {
+      maybeFetchNextPage();
 
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          maybeFetchNextPage();
+      let remainingAnimationFrames = 3;
+      const runAnimationFrameCheck = () => {
+        if (remainingAnimationFrames <= 0) {
+          return;
         }
-      },
-      {
-        root,
-        rootMargin: `${rootMarginPx}px`,
-      }
-    );
+        maybeFetchNextPage();
+        remainingAnimationFrames -= 1;
+        if (remainingAnimationFrames > 0) {
+          animationFrameIds.push(
+            window.requestAnimationFrame(runAnimationFrameCheck)
+          );
+        }
+      };
 
-    observer.observe(target);
+      animationFrameIds.push(window.requestAnimationFrame(runAnimationFrameCheck));
+
+      [120, 300].forEach(delayMs => {
+        timeoutIds.push(window.setTimeout(maybeFetchNextPage, delayMs));
+      });
+    };
+
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(
+            entries => {
+              if (entries.some(entry => entry.isIntersecting)) {
+                maybeFetchNextPage();
+              }
+            },
+            {
+              root,
+              rootMargin: `${rootMarginPx}px`,
+            }
+          );
+
+    observer?.observe(target);
     window.addEventListener("scroll", maybeFetchNextPage, {
       passive: true,
     });
+    document.addEventListener("scroll", maybeFetchNextPage, {
+      passive: true,
+      capture: true,
+    });
     window.addEventListener("resize", maybeFetchNextPage);
+    visualViewport?.addEventListener("resize", maybeFetchNextPage);
+    visualViewport?.addEventListener("scroll", maybeFetchNextPage);
     const pollingIntervalId = window.setInterval(maybeFetchNextPage, 400);
     if (root instanceof Element) {
       root.addEventListener("scroll", maybeFetchNextPage, {
         passive: true,
       });
     }
+    resizeObserver?.observe(target);
+    if (root instanceof Element) {
+      resizeObserver?.observe(root);
+    } else {
+      resizeObserver?.observe(document.documentElement);
+      resizeObserver?.observe(document.body);
+    }
+    scheduleViewportChecks();
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
+      resizeObserver?.disconnect();
       window.removeEventListener("scroll", maybeFetchNextPage);
+      document.removeEventListener("scroll", maybeFetchNextPage, true);
       window.removeEventListener("resize", maybeFetchNextPage);
+      visualViewport?.removeEventListener("resize", maybeFetchNextPage);
+      visualViewport?.removeEventListener("scroll", maybeFetchNextPage);
       window.clearInterval(pollingIntervalId);
+      animationFrameIds.forEach(animationFrameId => {
+        window.cancelAnimationFrame(animationFrameId);
+      });
+      timeoutIds.forEach(timeoutId => {
+        window.clearTimeout(timeoutId);
+      });
       if (root instanceof Element) {
         root.removeEventListener("scroll", maybeFetchNextPage);
       }
@@ -3088,14 +3146,18 @@ function GroupExpensesPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-w-40 gap-2"
+                  className={cn(
+                    "min-w-40 gap-2",
+                    isFetchingNextPage &&
+                      "border-transparent bg-transparent shadow-none hover:bg-transparent hover:text-inherit"
+                  )}
                   onClick={() => fetchNextPage()}
                   disabled={isFetchingNextPage}
                 >
                   {isFetchingNextPage ? (
                     <>
                       <Spinner
-                        className="h-4 w-4"
+                        className="h-4 w-4 text-current"
                         aria-label="Carregando mais itens"
                       />
                       Carregando mais
