@@ -858,24 +858,18 @@ function GroupExpensesPage() {
   const hasHistoricalSection =
     Boolean(latestCheckpointDate) && checkpoints.length > 0;
   const visibleCheckpoints = checkpoints.slice(0, visibleCheckpointCount);
-  const settledEntries = useMemo(() => {
+  const settledMemberCount = useMemo(() => {
     if (!currentUser?.id) {
-      return [];
+      return 0;
     }
 
-    return activeMembers
-      .filter(member => member.userId !== currentUser.id)
-      .map(member => ({
-        userId: member.userId,
-        name: getDisplayName(member.user),
-        email: member.user?.email ?? null,
-        imageUrl: member.user?.imageUrl ?? null,
-      }));
-    }, [activeMembers, currentUser?.id]);
+    return activeMembers.filter(member => member.userId !== currentUser.id)
+      .length;
+  }, [activeMembers, currentUser?.id]);
   const showSettledState =
     splitBalances.currentUserBalanceView.isSettledForCurrentUser &&
     (currentSplits.length > 0 || hasHistoricalSection) &&
-    settledEntries.length > 0;
+    settledMemberCount > 0;
 
   useEffect(() => {
     setVisibleCheckpointCount(1);
@@ -2212,29 +2206,12 @@ function GroupExpensesPage() {
         ))}
     </div>
   ) : showSettledState ? (
-    <div className="space-y-4 pt-4 pb-3">
-      <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Handshake size={18} aria-hidden />
-        <span>Vocês estão quites</span>
-      </div>
-      <div className="space-y-4">
-        {settledEntries.map(entry => (
-          <div
-            key={entry.userId}
-            className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              <Avatar className="h-9 w-9">
-                {entry.imageUrl ? (
-                  <AvatarImage src={entry.imageUrl} alt={entry.name} />
-                ) : null}
-                <AvatarFallback>{getInitials(entry.name)}</AvatarFallback>
-              </Avatar>
-              <p className="text-sm font-medium">{entry.name}</p>
-            </div>
-            <p className="ml-auto shrink-0 text-sm font-semibold">R$0,00</p>
-          </div>
-        ))}
+    <div className="pt-4 pb-3">
+      <div className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4">
+        <div className="flex w-full items-center justify-center gap-2 text-sm text-muted-foreground">
+          <CheckCircle className="h-[18px] w-[18px] text-emerald-600" aria-hidden />
+          <span>Vocês estão quites</span>
+        </div>
       </div>
     </div>
   ) : groupFeedItems.length > 0 ? (

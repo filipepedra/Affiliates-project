@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
-import { auth, clerkClient, verifyToken } from "@clerk/nextjs/server";
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
 import { asRecord, TELLER_BRIDGE_CLAIM } from "@/lib/clerk-token-utils";
@@ -342,6 +342,7 @@ async function resolveMobileBearerIdentity(
 
   let verification: unknown;
   try {
+    const { verifyToken } = await import("@clerk/backend");
     verification = await verifyToken(parsedToken.token, { secretKey });
   } catch {
     return {

@@ -2037,9 +2037,7 @@ describe("GroupExpensesPage drawer flow", () => {
     render(<GroupExpensesPage />);
 
     expect(screen.getByText("Vocês estão quites")).toBeInTheDocument();
-    expect(screen.getAllByText("Member 2").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Member 3").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("R$0,00")).toHaveLength(2);
+    expect(screen.queryByText("R$0,00")).not.toBeInTheDocument();
     expect(screen.queryByText("Saldos pendentes")).not.toBeInTheDocument();
   });
 
@@ -2095,7 +2093,7 @@ describe("GroupExpensesPage drawer flow", () => {
     render(<GroupExpensesPage />);
 
     expect(screen.getAllByText("Vocês estão quites")).toHaveLength(1);
-    expect(screen.getAllByText("R$0,00")).toHaveLength(2);
+    expect(screen.queryByText("R$0,00")).not.toBeInTheDocument();
   });
 
   it("renders retry empty state when balances query fails", async () => {
