@@ -32,7 +32,7 @@ export function DemoLoginForm({
   className,
   ...props
 }: React.ComponentPropsWithoutRef<"div">) {
-  const { signIn, isLoaded } = useSignIn();
+  const { signIn, isLoaded, setActive } = useSignIn();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
@@ -62,7 +62,8 @@ export function DemoLoginForm({
       });
 
       // Check if login was completed
-      if (completeSignIn.status === "complete") {
+      if (completeSignIn.status === "complete" && completeSignIn.createdSessionId) {
+        await setActive({ session: completeSignIn.createdSessionId });
         // Reload page to establish session
         window.location.href = "/";
       } else {

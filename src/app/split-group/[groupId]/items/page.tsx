@@ -234,6 +234,27 @@ function buildGroupFeedItems(
   });
 }
 
+function getScrollRoot(
+  target: HTMLElement
+): Element | Document | null | undefined {
+  let current: HTMLElement | null = target.parentElement;
+  while (current) {
+    const styles = window.getComputedStyle(current);
+    const overflowY = styles.overflowY;
+    const isScrollable =
+      (overflowY === "auto" || overflowY === "scroll") &&
+      current.scrollHeight > current.clientHeight;
+
+    if (isScrollable) {
+      return current;
+    }
+
+    current = current.parentElement;
+  }
+
+  return null;
+}
+
 /**
  * Simple hash function for creating non-PII identifiers
  */
@@ -1251,6 +1272,9 @@ function GroupExpensesPage() {
     if (!hasMore || isFetchingNextPage) {
       return;
     }
+    if (typeof IntersectionObserver === "undefined") {
+      return;
+    }
     const target = loadMoreRef.current;
     if (!target) {
       return;
@@ -1262,7 +1286,10 @@ function GroupExpensesPage() {
           fetchNextPage();
         }
       },
-      { rootMargin: "250px" }
+      {
+        root: getScrollRoot(target),
+        rootMargin: "250px",
+      }
     );
 
     observer.observe(target);
@@ -3006,12 +3033,25 @@ function GroupExpensesPage() {
                 className="flex justify-center pt-10 pb-6"
                 aria-live="polite"
               >
-                {isFetchingNextPage ? (
-                  <Spinner
-                    className="h-8 w-8"
-                    aria-label="Carregando mais itens"
-                  />
-                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-w-40 gap-2"
+                  onClick={() => fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                >
+                  {isFetchingNextPage ? (
+                    <>
+                      <Spinner
+                        className="h-4 w-4"
+                        aria-label="Carregando mais itens"
+                      />
+                      Carregando mais
+                    </>
+                  ) : (
+                    "Carregar mais"
+                  )}
+                </Button>
               </div>
             )}
 

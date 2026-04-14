@@ -79,6 +79,92 @@ function bucketAmountCents(
   return ">10000";
 }
 
+type TransactionSplitPaginationCursor = {
+  transactionDateTime: Date;
+  id: string;
+};
+
+type TransactionSplitCursorSource = {
+  id: string;
+  unifiedTransaction: {
+    transactionDateTime: Date;
+  };
+};
+
+function encodeTransactionSplitCursor(
+  split: TransactionSplitCursorSource
+) {
+  return Buffer.from(
+    JSON.stringify({
+      transactionDateTime:
+        split.unifiedTransaction.transactionDateTime.toISOString(),
+      id: split.id,
+    }),
+    "utf8"
+  ).toString("base64url");
+}
+
+function decodeTransactionSplitCursor(
+  cursor: string
+): TransactionSplitPaginationCursor | null {
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(cursor, "base64url").toString("utf8")
+    ) as Partial<{
+      transactionDateTime: string;
+      id: string;
+    }>;
+
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      typeof parsed.transactionDateTime !== "string" ||
+      typeof parsed.id !== "string" ||
+      parsed.id.trim().length === 0
+    ) {
+      return null;
+    }
+
+    const transactionDateTime = new Date(parsed.transactionDateTime);
+    if (Number.isNaN(transactionDateTime.getTime())) {
+      return null;
+    }
+
+    return {
+      transactionDateTime,
+      id: parsed.id,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildTransactionSplitCursorWhere(
+  cursor: TransactionSplitPaginationCursor
+): Prisma.TransactionSplitWhereInput {
+  return {
+    OR: [
+      {
+        unifiedTransaction: {
+          transactionDateTime: {
+            lt: cursor.transactionDateTime,
+          },
+        },
+      },
+      {
+        unifiedTransaction: {
+          transactionDateTime: {
+            equals: cursor.transactionDateTime,
+          },
+        },
+        id: {
+          lt: cursor.id,
+        },
+      },
+    ],
+  };
+}
+
 export async function GET(request: NextRequest) {
   const authResult = await requireUser({ request });
   if ("error" in authResult) {
@@ -115,13 +201,33 @@ export async function GET(request: NextRequest) {
     Math.max(1, parseInt(searchParams.get("limit") ?? "20", 10) || 20),
     100
   );
-  const cursor = searchParams.get("cursor") ?? undefined;
+  const rawCursor = searchParams.get("cursor");
+  const paginationCursor =
+    rawCursor && (view === "active" || view === "history" || view === "ids")
+      ? decodeTransactionSplitCursor(rawCursor)
+      : null;
   const historyEndAtParam = searchParams.get("historyEndAt");
   const historyStartAfterParam = searchParams.get("historyStartAfter");
   const hasHistoryRangeParams =
     Boolean(historyEndAtParam) || Boolean(historyStartAfterParam);
   const historyEndAt = parseHistoryDateParam(historyEndAtParam);
   const historyStartAfter = parseHistoryDateParam(historyStartAfterParam);
+
+  if (
+    rawCursor &&
+    (view === "active" || view === "history" || view === "ids") &&
+    !paginationCursor
+  ) {
+    console.warn("[transaction-splits][pagination] Invalid cursor param", {
+      view,
+      groupIdHash: groupId ? hashGroupId(groupId) : null,
+      userIdHash: hashUserId(user.id),
+    });
+    return NextResponse.json(
+      { success: false, error: "Cursor inválido" },
+      { status: 400 }
+    );
+  }
 
   if (view === "history" && hasHistoryRangeParams) {
     if (historyEndAtParam && !historyEndAt) {
@@ -577,7 +683,12 @@ export async function GET(request: NextRequest) {
   let splits;
   try {
     splits = await prisma.transactionSplit.findMany({
-      where: listWhere,
+      where: {
+        ...listWhere,
+        ...(paginationCursor
+          ? buildTransactionSplitCursorWhere(paginationCursor)
+          : {}),
+      },
       ...(include ? { include } : {}),
       ...(select ? { select } : {}),
       orderBy: [
@@ -591,28 +702,44 @@ export async function GET(request: NextRequest) {
         },
       ],
       take: limit + 1, // Fetch one extra to determine if there are more results
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
   } catch (error) {
-    if (view === "history" && hasHistoryRangeParams) {
-      Sentry.captureException(error, {
-        tags: {
-          action: "transaction_splits_history_segment",
-        },
-        extra: {
-          groupId,
-          hasHistoryRangeParams,
-        },
-      });
-    }
-    throw error;
+    Sentry.captureException(error, {
+      tags: {
+        action: "transaction_splits_list",
+        view,
+      },
+      extra: {
+        groupIdHash: groupId ? hashGroupId(groupId) : null,
+        userIdHash: hashUserId(user.id),
+        hasCursor: Boolean(paginationCursor),
+        hasHistoryRangeParams,
+      },
+    });
+
+    console.error("[transaction-splits][list] Failed to fetch splits", {
+      view,
+      groupIdHash: groupId ? hashGroupId(groupId) : null,
+      userIdHash: hashUserId(user.id),
+      hasCursor: Boolean(paginationCursor),
+      hasHistoryRangeParams,
+    });
+
+    return NextResponse.json(
+      { success: false, error: "Erro ao buscar divisões" },
+      { status: 500 }
+    );
   }
 
   // Check if there are more results
   const hasMore = splits.length > limit;
   const data = hasMore ? splits.slice(0, limit) : splits;
   const nextCursor =
-    hasMore && data.length > 0 ? data[data.length - 1].id : null;
+    hasMore && data.length > 0
+      ? encodeTransactionSplitCursor(
+          data[data.length - 1] as unknown as TransactionSplitCursorSource
+        )
+      : null;
 
   return NextResponse.json({
     success: true,

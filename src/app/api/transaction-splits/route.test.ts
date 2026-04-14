@@ -2796,27 +2796,27 @@ describeIfDb("POST /api/transaction-splits", () => {
     });
   });
 
-  it("paginates results with cursor", async () => {
-    const first = await createTransactionWithSplit({
+  it("paginates results with an opaque cursor aligned to transaction date and id", async () => {
+    const oldest = await createTransactionWithSplit({
       userId: seedContext.userId,
       participantUserId: seedContext.participantUserId,
       groupId: seedContext.groupId,
-      transactionName: "Page 1",
+      transactionName: "Oldest by date, created first",
+      transactionDateTime: new Date("2025-12-23T10:00:00Z"),
+    });
+    const newest = await createTransactionWithSplit({
+      userId: seedContext.userId,
+      participantUserId: seedContext.participantUserId,
+      groupId: seedContext.groupId,
+      transactionName: "Newest by date, created second",
       transactionDateTime: new Date("2025-12-25T10:00:00Z"),
     });
-    const second = await createTransactionWithSplit({
+    const middle = await createTransactionWithSplit({
       userId: seedContext.userId,
       participantUserId: seedContext.participantUserId,
       groupId: seedContext.groupId,
-      transactionName: "Page 2",
+      transactionName: "Middle by date, created third",
       transactionDateTime: new Date("2025-12-24T10:00:00Z"),
-    });
-    const third = await createTransactionWithSplit({
-      userId: seedContext.userId,
-      participantUserId: seedContext.participantUserId,
-      groupId: seedContext.groupId,
-      transactionName: "Page 3",
-      transactionDateTime: new Date("2025-12-23T10:00:00Z"),
     });
 
     const requestPage1 = new NextRequest(
@@ -2831,6 +2831,27 @@ describeIfDb("POST /api/transaction-splits", () => {
     expect(payloadPage1.data).toHaveLength(2);
     expect(payloadPage1.pagination.hasMore).toBe(true);
     expect(payloadPage1.pagination.nextCursor).toBeTruthy();
+    expect(payloadPage1.pagination.nextCursor).not.toBe(
+      payloadPage1.data.at(-1).id
+    );
+    const decodedCursor = JSON.parse(
+      Buffer.from(
+        payloadPage1.pagination.nextCursor,
+        "base64url"
+      ).toString("utf8")
+    );
+    expect(decodedCursor).toEqual(
+      expect.objectContaining({
+        id: payloadPage1.data.at(-1).id,
+        transactionDateTime: "2025-12-24T10:00:00.000Z",
+      })
+    );
+    expect(
+      payloadPage1.data.map(
+        (item: { unifiedTransaction: { transactionDateTime: string } }) =>
+          new Date(item.unifiedTransaction.transactionDateTime).toISOString()
+      )
+    ).toEqual(["2025-12-25T10:00:00.000Z", "2025-12-24T10:00:00.000Z"]);
 
     const requestPage2 = new NextRequest(
       `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&limit=2&cursor=${payloadPage1.pagination.nextCursor}`
@@ -2843,6 +2864,9 @@ describeIfDb("POST /api/transaction-splits", () => {
     expect(payloadPage2.success).toBe(true);
     expect(payloadPage2.data).toHaveLength(1);
     expect(payloadPage2.pagination.hasMore).toBe(false);
+    expect(payloadPage2.data[0].unifiedTransactionId).toBe(
+      oldest.transaction.id
+    );
 
     const returnedIds = [
       ...payloadPage1.data.map(
@@ -2853,32 +2877,44 @@ describeIfDb("POST /api/transaction-splits", () => {
       ),
     ];
     expect(returnedIds).toEqual([
-      first.transaction.id,
-      second.transaction.id,
-      third.transaction.id,
+      newest.transaction.id,
+      middle.transaction.id,
+      oldest.transaction.id,
     ]);
 
     await prisma.transactionSplitParticipant.deleteMany({
       where: {
         transactionSplitId: {
-          in: [first.split.id, second.split.id, third.split.id],
+          in: [oldest.split.id, newest.split.id, middle.split.id],
         },
       },
     });
     await prisma.transactionSplit.deleteMany({
-      where: { id: { in: [first.split.id, second.split.id, third.split.id] } },
+      where: { id: { in: [oldest.split.id, newest.split.id, middle.split.id] } },
     });
     await prisma.unifiedTransactions.deleteMany({
       where: {
         id: {
-          in: [
-            first.transaction.id,
-            second.transaction.id,
-            third.transaction.id,
-          ],
+          in: [oldest.transaction.id, newest.transaction.id, middle.transaction.id],
         },
       },
     });
+  });
+
+  it("returns 400 for malformed pagination cursors without reporting to Sentry", async () => {
+    (Sentry.captureException as jest.Mock).mockClear();
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&cursor=not-a-cursor`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload.success).toBe(false);
+    expect(payload.error).toBe("Cursor inválido");
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
   it("returns monthly summary data for the chart route", async () => {
