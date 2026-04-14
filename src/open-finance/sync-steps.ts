@@ -2253,6 +2253,10 @@ export async function syncCreditCardTransactions(
             transactionType: apiTransaction.transactionType
               ? (apiTransaction.transactionType as CreditCardTransactionTransactionType)
               : CreditCardTransactionTransactionType.OUTROS,
+            // billPostDate is a date-only value from the API, so persist it at local midnight.
+            billPostDate: apiTransaction.billPostDate
+              ? new Date(`${apiTransaction.billPostDate}T00:00:00`)
+              : null,
           };
           const createData = {
             ...baseData,
