@@ -726,12 +726,17 @@ describe("GroupExpensesPage drawer flow", () => {
 
   it("loads the next page when the sentinel intersects", async () => {
     const originalIntersectionObserver = globalThis.IntersectionObserver;
-    let triggerIntersect: any = null;
+    let observerCallbackWasSet = false;
+    let triggerIntersect = (
+      _entries: IntersectionObserverEntry[],
+      _observer: IntersectionObserver
+    ) => {};
     const observeMock = jest.fn();
     const disconnectMock = jest.fn();
 
     class MockIntersectionObserver {
       constructor(callback: IntersectionObserverCallback) {
+        observerCallbackWasSet = true;
         triggerIntersect = callback;
       }
 
@@ -764,7 +769,7 @@ describe("GroupExpensesPage drawer flow", () => {
 
       await waitFor(() => expect(observeMock).toHaveBeenCalledTimes(1));
 
-      if (!triggerIntersect) {
+      if (!observerCallbackWasSet) {
         throw new Error("Expected IntersectionObserver callback to be set");
       }
 
@@ -788,7 +793,7 @@ describe("GroupExpensesPage drawer flow", () => {
     const disconnectMock = jest.fn();
 
     class MockIntersectionObserver {
-      constructor(_callback: IntersectionObserverCallback) {}
+      constructor() {}
 
       observe = observeMock;
 
@@ -855,7 +860,7 @@ describe("GroupExpensesPage drawer flow", () => {
     const observeMock = jest.fn();
 
     class MockIntersectionObserver {
-      constructor(_callback: IntersectionObserverCallback) {}
+      constructor() {}
 
       observe = observeMock;
 

@@ -86,6 +86,7 @@ import {
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
+import type { SplitTransferPlanEntry } from "@/lib/expense-splitting/split-balances";
 import type { SerializedSplitSettlement } from "@/lib/expense-splitting/types";
 import type { ManualTransactionCreatePayload } from "@/lib/api";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
