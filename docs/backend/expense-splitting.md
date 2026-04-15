@@ -190,7 +190,11 @@ Additional group-aware rules:
     - `/split-group/[groupId]/monthly-chart` keeps using `view=summary`.
     - `/split-group/[groupId]/items` calls `view=checkpoint` and `view=history` for checkpoint divider + historical reveal.
     - Settlement CTAs, Pix generation, member selection, and payment registration must keep using `currentUserPayableTransfers[]`, not `currentUserBalanceView`.
-  - `view=ids` intentionally remains unscoped by checkpoint to keep split eligibility blocking stable even for older items.
+    - `view=ids` intentionally remains unscoped by checkpoint to keep split eligibility blocking stable even for older items.
+    - Pagination uses `limit` plus an opaque `cursor` derived from `unifiedTransaction.transactionDateTime` and `TransactionSplit.id`, ordered by `unifiedTransaction.transactionDateTime desc, id desc`.
+    - `pagination.nextCursor` remains a string or `null`, but it is now opaque and must be treated as an implementation detail by clients.
+    - Malformed or legacy cursors return `400` with `Cursor inválido`; clients must treat `pagination.nextCursor` as opaque and must not construct cursor values from item IDs.
+    - The same cursor contract applies to `view=active`, `view=history`, and `view=ids`.
 
 - `GET /api/transaction-splits/{splitId}`
   - Fetches split details.

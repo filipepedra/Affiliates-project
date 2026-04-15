@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import GroupExpensesPage from "./page";
+import { shouldLoadMoreOnViewport } from "./viewport-pagination";
 import type React from "react";
 import type { SyncStatus, SyncStep } from "@/types/sync";
 
@@ -85,6 +86,9 @@ let mockCheckpoint = {
     previousCheckpointAt: string | null;
   }>,
 };
+let mockHasMore = false;
+let mockIsFetchingNextPage = false;
+const mockFetchNextPage = jest.fn();
 
 function buildHistoryRangeKey(
   historyEndAt?: string | null,
@@ -140,6 +144,54 @@ function buildMockBalances({
         transfer => transfer.recipientUserId === "user-1"
       ),
       isSettledForCurrentUser: youOwe.length === 0 && owedToYou.length === 0,
+    },
+  };
+}
+
+function buildMockSplit({
+  id,
+  unifiedTransactionId,
+  transactionName,
+  transactionDateTime,
+}: {
+  id: string;
+  unifiedTransactionId: string;
+  transactionName: string;
+  transactionDateTime: string;
+}) {
+  return {
+    id,
+    groupId: "group-1",
+    unifiedTransactionId,
+    createdByUserId: "user-1",
+    createdAt: new Date("2026-04-01T00:00:00.000Z"),
+    voidedAt: null,
+    group: { id: "group-1", name: "Grupo", icon: null },
+    participants: [
+      {
+        id: `${id}-participant-1`,
+        userId: "user-1",
+        shareBps: 5000,
+        shareAmountCents: 5000,
+        user: { id: "user-1", name: "Owner", email: "owner@test.com" },
+      },
+      {
+        id: `${id}-participant-2`,
+        userId: "user-2",
+        shareBps: 5000,
+        shareAmountCents: 5000,
+        user: { id: "user-2", name: "Member", email: "member@test.com" },
+      },
+    ],
+    unifiedTransaction: {
+      id: unifiedTransactionId,
+      userId: "user-1",
+      transactionName,
+      amount: 10,
+      brazilianAmount: null,
+      currency: "BRL",
+      transactionDateTime,
+      creditDebitType: "DEBITO",
     },
   };
 }
@@ -220,9 +272,9 @@ jest.mock("@/hooks/use-transaction-splits", () => ({
           ] ?? [])
         : mockSplits,
     isLoading: false,
-    hasMore: false,
-    isFetchingNextPage: false,
-    fetchNextPage: jest.fn(),
+    hasMore: mockHasMore,
+    isFetchingNextPage: mockIsFetchingNextPage,
+    fetchNextPage: mockFetchNextPage,
     refetch: jest.fn(),
   }),
   useTransactionSplitIds: () => ({
@@ -618,6 +670,23 @@ describe("GroupExpensesPage drawer flow", () => {
     mockSettlements = [];
     mockEligibleSettlementPix = [];
     mockIsLoadingEligibleSettlementPix = false;
+    mockHasMore = false;
+    mockIsFetchingNextPage = false;
+    mockFetchNextPage.mockClear();
+    Object.defineProperty(globalThis, "IntersectionObserver", {
+      configurable: true,
+      value: class {
+        observe() {}
+
+        disconnect() {}
+
+        unobserve() {}
+
+        takeRecords() {
+          return [];
+        }
+      },
+    });
     refetchEligibleSettlementPixMock.mockClear();
     createSplitMock.mockClear();
     deleteSplitMock.mockClear();
@@ -653,6 +722,285 @@ describe("GroupExpensesPage drawer flow", () => {
     fireEvent.click(screen.getByText("Gráfico mensal"));
 
     expect(pushMock).toHaveBeenCalledWith("/split-group/group-1/monthly-chart");
+  });
+
+  it("loads the next page when the sentinel intersects", async () => {
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+    let triggerIntersect: any = null;
+    const observeMock = jest.fn();
+    const disconnectMock = jest.fn();
+
+    class MockIntersectionObserver {
+      constructor(callback: IntersectionObserverCallback) {
+        triggerIntersect = callback;
+      }
+
+      observe = observeMock;
+
+      disconnect = disconnectMock;
+
+      unobserve = jest.fn();
+
+      takeRecords = jest.fn().mockReturnValue([]);
+    }
+
+    Object.defineProperty(globalThis, "IntersectionObserver", {
+      configurable: true,
+      value: MockIntersectionObserver,
+    });
+
+    try {
+      mockSplits = [
+        buildMockSplit({
+          id: "split-intersection-1",
+          unifiedTransactionId: "tx-intersection-1",
+          transactionName: "Item com observer",
+          transactionDateTime: "2026-04-02T12:00:00.000Z",
+        }),
+      ];
+      mockHasMore = true;
+
+      render(<GroupExpensesPage />);
+
+      await waitFor(() => expect(observeMock).toHaveBeenCalledTimes(1));
+
+      if (!triggerIntersect) {
+        throw new Error("Expected IntersectionObserver callback to be set");
+      }
+
+      triggerIntersect(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver
+      );
+
+      await waitFor(() => expect(mockFetchNextPage).toHaveBeenCalledTimes(1));
+    } finally {
+      Object.defineProperty(globalThis, "IntersectionObserver", {
+        configurable: true,
+        value: originalIntersectionObserver,
+      });
+    }
+  });
+
+  it("loads the next page on scroll when observer callback does not fire", async () => {
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+    const observeMock = jest.fn();
+    const disconnectMock = jest.fn();
+
+    class MockIntersectionObserver {
+      constructor(_callback: IntersectionObserverCallback) {}
+
+      observe = observeMock;
+
+      disconnect = disconnectMock;
+
+      unobserve = jest.fn();
+
+      takeRecords = jest.fn().mockReturnValue([]);
+    }
+
+    Object.defineProperty(globalThis, "IntersectionObserver", {
+      configurable: true,
+      value: MockIntersectionObserver,
+    });
+
+    try {
+      mockSplits = [
+        buildMockSplit({
+          id: "split-scroll-fallback-1",
+          unifiedTransactionId: "tx-scroll-fallback-1",
+          transactionName: "Item com fallback por scroll",
+          transactionDateTime: "2026-04-02T12:00:00.000Z",
+        }),
+      ];
+      mockHasMore = true;
+
+      render(<GroupExpensesPage />);
+
+      const loadMoreButton = await screen.findByRole("button", {
+        name: "Carregar mais",
+      });
+      const sentinel = loadMoreButton.parentElement as HTMLDivElement;
+      Object.defineProperty(sentinel, "getBoundingClientRect", {
+        configurable: true,
+        value: () =>
+          ({
+            top: window.innerHeight + 120,
+            bottom: window.innerHeight + 200,
+            left: 0,
+            right: 100,
+            width: 100,
+            height: 80,
+            x: 0,
+            y: window.innerHeight + 120,
+            toJSON: () => "",
+          }) as DOMRect,
+      });
+
+      fireEvent.scroll(window);
+
+      await waitFor(() => expect(mockFetchNextPage).toHaveBeenCalledTimes(1));
+      expect(observeMock).toHaveBeenCalledTimes(1);
+      expect(disconnectMock).toHaveBeenCalledTimes(0);
+    } finally {
+      Object.defineProperty(globalThis, "IntersectionObserver", {
+        configurable: true,
+        value: originalIntersectionObserver,
+      });
+    }
+  });
+
+  it("loads the next page when the fallback button is already visible on mount", async () => {
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+    const observeMock = jest.fn();
+
+    class MockIntersectionObserver {
+      constructor(_callback: IntersectionObserverCallback) {}
+
+      observe = observeMock;
+
+      disconnect = jest.fn();
+
+      unobserve = jest.fn();
+
+      takeRecords = jest.fn().mockReturnValue([]);
+    }
+
+    Object.defineProperty(globalThis, "IntersectionObserver", {
+      configurable: true,
+      value: MockIntersectionObserver,
+    });
+
+    try {
+      mockSplits = [
+        buildMockSplit({
+          id: "split-visible-fallback-1",
+          unifiedTransactionId: "tx-visible-fallback-1",
+          transactionName: "Item com fallback visivel",
+          transactionDateTime: "2026-04-02T12:00:00.000Z",
+        }),
+      ];
+      mockHasMore = true;
+
+      render(<GroupExpensesPage />);
+
+      const loadMoreButton = await screen.findByRole("button", {
+        name: "Carregar mais",
+      });
+      const sentinel = loadMoreButton.parentElement as HTMLDivElement;
+      Object.defineProperty(sentinel, "getBoundingClientRect", {
+        configurable: true,
+        value: () =>
+          ({
+            top: window.innerHeight - 40,
+            bottom: window.innerHeight + 40,
+            left: 0,
+            right: 100,
+            width: 100,
+            height: 80,
+            x: 0,
+            y: window.innerHeight - 40,
+            toJSON: () => "",
+          }) as DOMRect,
+      });
+
+      await waitFor(() => expect(mockFetchNextPage).toHaveBeenCalledTimes(1));
+      expect(observeMock).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(globalThis, "IntersectionObserver", {
+        configurable: true,
+        value: originalIntersectionObserver,
+      });
+    }
+  });
+
+  it("does not load more when the sentinel is above the viewport", () => {
+    const target = document.createElement("div");
+    Object.defineProperty(target, "getBoundingClientRect", {
+      configurable: true,
+      value: () =>
+        ({
+          top: -320,
+          bottom: -240,
+          left: 0,
+          right: 100,
+          width: 100,
+          height: 80,
+          x: 0,
+          y: -320,
+          toJSON: () => "",
+        }) as DOMRect,
+    });
+
+    expect(
+      shouldLoadMoreOnViewport({
+        target,
+        root: null,
+        rootMarginPx: 250,
+      })
+    ).toBe(false);
+  });
+
+  it("renders a clickable carregar mais fallback when more pages are available", async () => {
+    mockSplits = [
+      buildMockSplit({
+        id: "split-button-1",
+        unifiedTransactionId: "tx-button-1",
+        transactionName: "Item com botão",
+        transactionDateTime: "2026-04-03T12:00:00.000Z",
+      }),
+    ];
+    mockHasMore = true;
+
+    render(<GroupExpensesPage />);
+
+    const loadMoreButton = await screen.findByRole("button", {
+      name: "Carregar mais",
+    });
+    expect(loadMoreButton).toBeEnabled();
+    const sentinel = loadMoreButton.parentElement as HTMLDivElement;
+    Object.defineProperty(sentinel, "getBoundingClientRect", {
+      configurable: true,
+      value: () =>
+        ({
+          top: window.innerHeight + 800,
+          bottom: window.innerHeight + 880,
+          left: 0,
+          right: 100,
+          width: 100,
+          height: 80,
+          x: 0,
+          y: window.innerHeight + 800,
+          toJSON: () => "",
+        }) as DOMRect,
+    });
+    mockFetchNextPage.mockClear();
+
+    fireEvent.click(loadMoreButton);
+
+    expect(mockFetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows loading state on the carregar mais fallback while fetching", async () => {
+    mockSplits = [
+      buildMockSplit({
+        id: "split-loading-1",
+        unifiedTransactionId: "tx-loading-1",
+        transactionName: "Item carregando",
+        transactionDateTime: "2026-04-04T12:00:00.000Z",
+      }),
+    ];
+    mockHasMore = true;
+    mockIsFetchingNextPage = true;
+
+    render(<GroupExpensesPage />);
+
+    const loadMoreButton = await screen.findByRole("button", {
+      name: /Carregando mais/,
+    });
+    expect(loadMoreButton).toBeDisabled();
+    expect(screen.getByText("Carregando mais")).toBeInTheDocument();
+    expect(screen.getByLabelText("Carregando mais itens")).toBeInTheDocument();
   });
 
   it("keeps leave confirmation inside the drawer for non-owner members", async () => {
@@ -1023,6 +1371,9 @@ describe("GroupExpensesPage drawer flow", () => {
 
     openManualAddItemMode();
     fillValidManualExpense({ date: "2025-04-01" });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Data")).toHaveValue("2025-04-01")
+    );
     fireEvent.click(screen.getByText("Continuar"));
 
     await waitFor(() =>
