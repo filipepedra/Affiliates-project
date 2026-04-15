@@ -29,6 +29,8 @@ export const dynamic = "force-dynamic";
 
 const SPLIT_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const SPLIT_RATE_LIMIT_MAX = 20;
+const SPLIT_CREATE_TRANSACTION_TIMEOUT_MS = 15_000;
+const SPLIT_CREATE_TRANSACTION_MAX_WAIT_MS = 5_000;
 
 function parseHistoryDateParam(value: string | null): Date | null {
   if (!value) {
@@ -424,17 +426,21 @@ export async function GET(request: NextRequest) {
     let activeMemberCount = 0;
 
     try {
-      const hasActiveMembership = await prisma.splitGroupMember.findFirst({
-        where: {
-          groupId,
-          userId: user.id,
-          status: "ACTIVE",
-          group: {
-            deletedAt: null,
-          },
-        },
-        select: { id: true },
-      });
+      const [hasActiveMembership, { activeWindowCreatedAfter }] =
+        await Promise.all([
+          prisma.splitGroupMember.findFirst({
+            where: {
+              groupId,
+              userId: user.id,
+              status: "ACTIVE",
+              group: {
+                deletedAt: null,
+              },
+            },
+            select: { id: true },
+          }),
+          getSplitBalanceWindow(prisma, groupId),
+        ]);
 
       if (!hasActiveMembership) {
         return NextResponse.json({
@@ -442,14 +448,16 @@ export async function GET(request: NextRequest) {
           data: {
             transfers: [],
             currentUserPayableTransfers: [],
+            currentUserBalanceView: {
+              youOweTotalCents: 0,
+              owedToYouTotalCents: 0,
+              youOwe: [],
+              owedToYou: [],
+              isSettledForCurrentUser: true,
+            },
           },
         });
       }
-
-      const { activeWindowCreatedAfter } = await getSplitBalanceWindow(
-        prisma,
-        groupId
-      );
 
       const [splits, settlements, activeMembers] = await Promise.all([
         prisma.transactionSplit.findMany({
@@ -1160,91 +1168,97 @@ export async function POST(request: Request) {
 
   let createdSplit;
   try {
-    const transactionResult = await prisma.$transaction(async tx => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
+    const transactionResult = await prisma.$transaction(
+      async tx => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${groupId}))`;
 
-      let splitTransaction;
-      if (existingTransaction) {
-        splitTransaction = existingTransaction;
-      } else {
-        if (!manualInput) {
-          throw new Error("Manual transaction payload missing");
+        let splitTransaction;
+        if (existingTransaction) {
+          splitTransaction = existingTransaction;
+        } else {
+          if (!manualInput) {
+            throw new Error("Manual transaction payload missing");
+          }
+          splitTransaction = await createManualTransactionWithProjection({
+            db: tx,
+            userId: user.id,
+            input: manualInput,
+          }).then(result => result.unifiedTransaction);
         }
-        splitTransaction = await createManualTransactionWithProjection({
-          db: tx,
-          userId: user.id,
-          input: manualInput,
-        }).then(result => result.unifiedTransaction);
-      }
-      const splitUnifiedTransactionId = splitTransaction.id;
+        const splitUnifiedTransactionId = splitTransaction.id;
 
-      const splitBalanceWindow = await getSplitBalanceWindow(tx, groupId);
-      const shouldRollbackLatestCheckpoints =
-        Boolean(splitBalanceWindow.latestCheckpointAt) &&
-        splitTransaction.transactionDateTime <=
-          splitBalanceWindow.latestCheckpointAt!;
+        const splitBalanceWindow = await getSplitBalanceWindow(tx, groupId);
+        const shouldRollbackLatestCheckpoints =
+          Boolean(splitBalanceWindow.latestCheckpointAt) &&
+          splitTransaction.transactionDateTime <=
+            splitBalanceWindow.latestCheckpointAt!;
 
-      let rollbackResult: {
-        removedCheckpointsCount: number;
-        reopenedBalanceWindow: boolean;
-        groupIdHash: string;
-      } | null = null;
+        let rollbackResult: {
+          removedCheckpointsCount: number;
+          reopenedBalanceWindow: boolean;
+          groupIdHash: string;
+        } | null = null;
 
-      if (shouldRollbackLatestCheckpoints) {
-        rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
-          db: tx,
-          groupId,
-          transactionTimestamp: splitTransaction.transactionDateTime,
-          skipAdvisoryLock: true,
-        });
-      }
+        if (shouldRollbackLatestCheckpoints) {
+          rollbackResult = await rollbackSplitBalanceCheckpointsAfter({
+            db: tx,
+            groupId,
+            transactionTimestamp: splitTransaction.transactionDateTime,
+            skipAdvisoryLock: true,
+          });
+        }
 
-      const split = await tx.transactionSplit.create({
-        data: {
-          unifiedTransactionId: splitUnifiedTransactionId,
-          groupId,
-          createdByUserId: user.id,
-          participants: {
-            create: persistedParticipants.map(participant => ({
-              userId: participant.userId,
-              shareBps: participant.shareBps,
-              shareAmountCents: participant.shareAmountCents,
-            })),
+        const split = await tx.transactionSplit.create({
+          data: {
+            unifiedTransactionId: splitUnifiedTransactionId,
+            groupId,
+            createdByUserId: user.id,
+            participants: {
+              create: persistedParticipants.map(participant => ({
+                userId: participant.userId,
+                shareBps: participant.shareBps,
+                shareAmountCents: participant.shareAmountCents,
+              })),
+            },
           },
-        },
-        include: {
-          group: { select: { id: true, name: true, icon: true } },
-          participants: {
-            include: {
-              user: {
-                select: { id: true, name: true, email: true, imageUrl: true },
+          include: {
+            group: { select: { id: true, name: true, icon: true } },
+            participants: {
+              include: {
+                user: {
+                  select: { id: true, name: true, email: true, imageUrl: true },
+                },
+              },
+            },
+            unifiedTransaction: {
+              select: {
+                id: true,
+                userId: true,
+                sourceType: true,
+                transactionName: true,
+                amount: true,
+                brazilianAmount: true,
+                currency: true,
+                transactionDateTime: true,
+                creditDebitType: true,
               },
             },
           },
-          unifiedTransaction: {
-            select: {
-              id: true,
-              userId: true,
-              sourceType: true,
-              transactionName: true,
-              amount: true,
-              brazilianAmount: true,
-              currency: true,
-              transactionDateTime: true,
-              creditDebitType: true,
-            },
-          },
-        },
-      });
+        });
 
-      await maybeCreateSplitBalanceCheckpoint({
-        db: tx,
-        groupId,
-        skipAdvisoryLock: true,
-      });
+        await maybeCreateSplitBalanceCheckpoint({
+          db: tx,
+          groupId,
+          skipAdvisoryLock: true,
+        });
 
-      return { split, rollbackResult };
-    });
+        return { split, rollbackResult };
+      },
+      {
+        maxWait: SPLIT_CREATE_TRANSACTION_MAX_WAIT_MS,
+        timeout: SPLIT_CREATE_TRANSACTION_TIMEOUT_MS,
+      }
+    );
 
     createdSplit = transactionResult.split;
 

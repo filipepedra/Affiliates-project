@@ -361,11 +361,11 @@ describe("scripts/notifications/send-weekly-digest", () => {
     );
   });
 
-  it("fails with deterministic runtime message when outcome is failed and run is null", async () => {
+  it("fails with deterministic runtime message when outcome is failed and run is missing", async () => {
     runWeeklyDigestManualTrigger.mockResolvedValue(
       buildRuntimeResult({
         outcome: "failed",
-        run: null,
+        run: undefined,
       })
     );
 

@@ -17,6 +17,13 @@ export type SplitTransferPlanEdge = {
 export type SplitBalances = {
   transfers: SplitTransferPlanEntry[];
   currentUserPayableTransfers: SplitTransferPlanEntry[];
+  currentUserBalanceView: {
+    youOweTotalCents: number;
+    owedToYouTotalCents: number;
+    youOwe: SplitTransferPlanEntry[];
+    owedToYou: SplitTransferPlanEntry[];
+    isSettledForCurrentUser: boolean;
+  };
 };
 
 export type MemberNetPosition = {
@@ -79,6 +86,35 @@ function getMemberDisplay(
   return {
     name: member?.name || member?.email || "Membro",
     imageUrl: member?.imageUrl ?? null,
+  };
+}
+
+function buildCurrentUserBalanceView({
+  transfers,
+  currentUserId,
+}: {
+  transfers: SplitTransferPlanEntry[];
+  currentUserId: string;
+}) {
+  const youOwe = transfers.filter(
+    transfer => transfer.payerUserId === currentUserId
+  );
+  const owedToYou = transfers.filter(
+    transfer => transfer.recipientUserId === currentUserId
+  );
+
+  return {
+    youOweTotalCents: youOwe.reduce(
+      (total, transfer) => total + transfer.amountCents,
+      0
+    ),
+    owedToYouTotalCents: owedToYou.reduce(
+      (total, transfer) => total + transfer.amountCents,
+      0
+    ),
+    youOwe,
+    owedToYou,
+    isSettledForCurrentUser: youOwe.length === 0 && owedToYou.length === 0,
   };
 }
 
@@ -244,6 +280,13 @@ export function buildSplitBalances({
     return {
       transfers: [],
       currentUserPayableTransfers: [],
+      currentUserBalanceView: {
+        youOweTotalCents: 0,
+        owedToYouTotalCents: 0,
+        youOwe: [],
+        owedToYou: [],
+        isSettledForCurrentUser: true,
+      },
     };
   }
 
@@ -255,11 +298,14 @@ export function buildSplitBalances({
     netPositions,
     membersById,
   });
+  const currentUserBalanceView = buildCurrentUserBalanceView({
+    transfers,
+    currentUserId,
+  });
 
   return {
     transfers,
-    currentUserPayableTransfers: transfers.filter(
-      transfer => transfer.payerUserId === currentUserId
-    ),
+    currentUserPayableTransfers: currentUserBalanceView.youOwe,
+    currentUserBalanceView,
   };
 }

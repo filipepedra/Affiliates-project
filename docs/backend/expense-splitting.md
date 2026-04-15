@@ -133,6 +133,8 @@ Additional group-aware rules:
     - `{ "source": "manual", "groupId": "...", "manualTransaction": { "type": "expense", "amount": 42.5, "dateTime": "2025-12-09T03:00:00.000Z", "description": "Mercado", "category": "Compras" }, "participants": [{ "userId": "...", "shareBps": 5000 }, ...] }`
   - Manual payload validation reuses the standalone manual transaction rules: `expense`/`income`, positive amount with two decimal places, non-future date, required 255-character description, and type-compatible category.
   - For `source: "manual"`, the server creates `ManualTransaction`, its `UnifiedTransactions` projection, checkpoint rollback when needed, `TransactionSplit`, split participants, and checkpoint recompute inside one Prisma transaction. If any step fails, no manual row, unified projection, split, or checkpoint mutation remains.
+  - Split creation runs inside the same group-scoped advisory lock used by settlements: `pg_advisory_xact_lock(hashtext(groupId))`.
+  - Split creation Prisma transaction options: `maxWait: 5000`, `timeout: 15000`.
   - Explicit-share payloads are normalized server-side to include only `shareBps > 0` participants; after normalization, at least 1 participant is required.
   - The same normalization and minimum-participant checks apply to `useDefaultWeights` payloads.
   - `DEBITO` splits may persist exactly one positive participant when that participant is not the payer.
@@ -163,6 +165,7 @@ Additional group-aware rules:
   - `view=balances` returns:
     - `transfers[]`
     - `currentUserPayableTransfers[]`
+    - `currentUserBalanceView`
   - Each transfer includes:
     - `payerUserId`, `payerName`, `payerImageUrl`
     - `recipientUserId`, `recipientName`, `recipientImageUrl`
@@ -178,10 +181,15 @@ Additional group-aware rules:
   - Ordering contract:
     - `transfers[]` is emitted in the greedy execution order.
     - `currentUserPayableTransfers[]` is the subset where the authenticated user is the payer.
+    - `currentUserBalanceView` is derived from the same global `transfers[]` plan and exists only to support user-centric rendering.
+    - `currentUserBalanceView.youOwe[]` filters transfers where `payerUserId === currentUserId`.
+    - `currentUserBalanceView.owedToYou[]` filters transfers where `recipientUserId === currentUserId`.
+    - `currentUserBalanceView.isSettledForCurrentUser` can be `true` even when `transfers[]` is non-empty, as long as all remaining transfers are between other members.
   - Usage split:
     - `/split-group/[groupId]/items` calls `view=balances`.
     - `/split-group/[groupId]/monthly-chart` keeps using `view=summary`.
     - `/split-group/[groupId]/items` calls `view=checkpoint` and `view=history` for checkpoint divider + historical reveal.
+    - Settlement CTAs, Pix generation, member selection, and payment registration must keep using `currentUserPayableTransfers[]`, not `currentUserBalanceView`.
     - `view=ids` intentionally remains unscoped by checkpoint to keep split eligibility blocking stable even for older items.
     - Pagination uses `limit` plus an opaque `cursor` derived from `unifiedTransaction.transactionDateTime` and `TransactionSplit.id`, ordered by `unifiedTransaction.transactionDateTime desc, id desc`.
     - `pagination.nextCursor` remains a string or `null`, but it is now opaque and must be treated as an implementation detail by clients.
@@ -259,7 +267,8 @@ Additional group-aware rules:
     - `direction`: `OUTGOING | INCOMING | UNKNOWN` from the authenticated user's perspective.
     - `counterpartyName`: the other party display name from the same perspective.
   - `payerUserId` / `recipientUserId` are no longer returned by this endpoint.
-  - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(int, int)` derived from `groupId`) so eligibility reads, duplicate checks, rollback, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
+  - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(hashtext(groupId))`) so eligibility reads, duplicate checks, rollback, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
+  - Settlement creation Prisma transaction option: `timeout: 15000`.
   - If the selected transaction is historical (at or before latest checkpoint), backend deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp before recalculating active-window balances.
   - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
   - Installment transactions are accepted for both eligibility and creation.
@@ -289,7 +298,7 @@ Additional group-aware rules:
 ### Group Feed Timeline
 
 - `/split-group/[groupId]/items` uses one checkpoint-based timeline model for both split items and settlements.
-- The balance card on `/split-group/[groupId]/items` renders the backend-provided global transfer rows directly (`payer -> recipient + amount`) and only shows `Acertar contas` when `currentUserPayableTransfers[]` is non-empty.
+- The balance card on `/split-group/[groupId]/items` renders a user-centric projection from `currentUserBalanceView` (`Você está devendo`, `Está devendo você`, or `Vocês estão quites`) while `Acertar contas` still depends only on `currentUserPayableTransfers[]`.
 - The active feed mixes:
   - current-window split items
   - current-window settlements

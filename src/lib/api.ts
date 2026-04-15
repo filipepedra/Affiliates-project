@@ -760,6 +760,29 @@ export interface TransactionSplitsBalancesData {
     recipientImageUrl: string | null;
     amountCents: number;
   }>;
+  currentUserBalanceView: {
+    youOweTotalCents: number;
+    owedToYouTotalCents: number;
+    youOwe: Array<{
+      payerUserId: string;
+      payerName: string;
+      payerImageUrl: string | null;
+      recipientUserId: string;
+      recipientName: string;
+      recipientImageUrl: string | null;
+      amountCents: number;
+    }>;
+    owedToYou: Array<{
+      payerUserId: string;
+      payerName: string;
+      payerImageUrl: string | null;
+      recipientUserId: string;
+      recipientName: string;
+      recipientImageUrl: string | null;
+      amountCents: number;
+    }>;
+    isSettledForCurrentUser: boolean;
+  };
 }
 
 export interface TransactionSplitCheckpointData {

@@ -44,12 +44,12 @@ import {
 import {
   BarChart3,
   CheckCircle,
-  Handshake,
   List,
   LogOut,
   PencilLine,
   Receipt,
 } from "lucide-react";
+import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -86,6 +86,7 @@ import {
   TOTAL_BASIS_POINTS,
 } from "@/lib/transaction-splits";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
+import type { SplitTransferPlanEntry } from "@/lib/expense-splitting/split-balances";
 import type { SerializedSplitSettlement } from "@/lib/expense-splitting/types";
 import type { ManualTransactionCreatePayload } from "@/lib/api";
 import type { UnifiedTransactionCreditDebitType } from "@/lib/unified-transactions";
@@ -358,45 +359,6 @@ function IdentityValueRow({
     <button type="button" className="w-full text-left" onClick={onClick}>
       {content}
     </button>
-  );
-}
-
-function TransferPlanRow({
-  payerName,
-  payerImageUrl,
-  recipientName,
-  recipientImageUrl,
-  amountLabel,
-}: {
-  payerName: string;
-  payerImageUrl?: string | null;
-  recipientName: string;
-  recipientImageUrl?: string | null;
-  amountLabel: string;
-}) {
-  return (
-    <div className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4">
-      <div className="flex min-w-0 items-center gap-3">
-        <Avatar className="h-9 w-9">
-          {payerImageUrl ? (
-            <AvatarImage src={payerImageUrl} alt={payerName} />
-          ) : null}
-          <AvatarFallback>{getInitials(payerName)}</AvatarFallback>
-        </Avatar>
-        <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
-          <span className="truncate">{payerName}</span>
-          <span className="shrink-0 text-muted-foreground">-&gt;</span>
-          <Avatar className="h-9 w-9">
-            {recipientImageUrl ? (
-              <AvatarImage src={recipientImageUrl} alt={recipientName} />
-            ) : null}
-            <AvatarFallback>{getInitials(recipientName)}</AvatarFallback>
-          </Avatar>
-          <span className="truncate">{recipientName}</span>
-        </div>
-      </div>
-      <p className="ml-auto shrink-0 text-base font-semibold">{amountLabel}</p>
-    </div>
   );
 }
 
@@ -920,6 +882,9 @@ function GroupExpensesPage() {
   const hasSplitBalances = splitBalances.transfers.length > 0;
   const hasOutstandingDebt =
     splitBalances.currentUserPayableTransfers.length > 0;
+  const hasCurrentUserBalanceEntries =
+    splitBalances.currentUserBalanceView.youOwe.length > 0 ||
+    splitBalances.currentUserBalanceView.owedToYou.length > 0;
   const latestCheckpointDate = checkpoint.latestCheckpointAt
     ? new Date(checkpoint.latestCheckpointAt)
     : null;
@@ -934,24 +899,18 @@ function GroupExpensesPage() {
   const hasHistoricalSection =
     Boolean(latestCheckpointDate) && checkpoints.length > 0;
   const visibleCheckpoints = checkpoints.slice(0, visibleCheckpointCount);
-  const settledEntries = useMemo(() => {
+  const settledMemberCount = useMemo(() => {
     if (!currentUser?.id) {
-      return [];
+      return 0;
     }
 
-    return activeMembers
-      .filter(member => member.userId !== currentUser.id)
-      .map(member => ({
-        userId: member.userId,
-        name: getDisplayName(member.user),
-        email: member.user?.email ?? null,
-        imageUrl: member.user?.imageUrl ?? null,
-      }));
+    return activeMembers.filter(member => member.userId !== currentUser.id)
+      .length;
   }, [activeMembers, currentUser?.id]);
   const showSettledState =
-    splitBalances.transfers.length === 0 &&
+    splitBalances.currentUserBalanceView.isSettledForCurrentUser &&
     (currentSplits.length > 0 || hasHistoricalSection) &&
-    settledEntries.length > 0;
+    settledMemberCount > 0;
 
   useEffect(() => {
     setVisibleCheckpointCount(1);
@@ -2305,51 +2264,64 @@ function GroupExpensesPage() {
       ))}
     </div>
   );
-  const balanceIndicator = hasSplitBalances ? (
+  const balanceIndicator = hasCurrentUserBalanceEntries ? (
     <div className="space-y-6">
-      <div className="space-y-5 pt-4">
-        <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-          <Handshake size={18} aria-hidden />
-          <span>Saldos pendentes</span>
-        </div>
-        <div className="space-y-4">
-          {splitBalances.transfers.map(transfer => (
-            <TransferPlanRow
-              key={`${transfer.payerUserId}-${transfer.recipientUserId}`}
-              payerName={transfer.payerName}
-              payerImageUrl={transfer.payerImageUrl}
-              recipientName={transfer.recipientName}
-              recipientImageUrl={transfer.recipientImageUrl}
-              amountLabel={formatCurrency(transfer.amountCents / 100)}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  ) : showSettledState ? (
-    <div className="space-y-4 pt-4 pb-3">
-      <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Handshake size={18} aria-hidden />
-        <span>Vocês estão quites</span>
-      </div>
-      <div className="space-y-4">
-        {settledEntries.map(entry => (
-          <div
-            key={entry.userId}
-            className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              <Avatar className="h-9 w-9">
-                {entry.imageUrl ? (
-                  <AvatarImage src={entry.imageUrl} alt={entry.name} />
-                ) : null}
-                <AvatarFallback>{getInitials(entry.name)}</AvatarFallback>
-              </Avatar>
-              <p className="text-sm font-medium">{entry.name}</p>
+      {[
+        {
+          key: "you-owe",
+          label: "Você está devendo",
+          icon: HandArrowUp,
+          entries: splitBalances.currentUserBalanceView.youOwe,
+          getCounterparty: (entry: SplitTransferPlanEntry) => ({
+            name: entry.recipientName,
+            imageUrl: entry.recipientImageUrl,
+          }),
+        },
+        {
+          key: "owed-to-you",
+          label: "Está devendo você",
+          icon: HandArrowDown,
+          entries: splitBalances.currentUserBalanceView.owedToYou,
+          getCounterparty: (entry: SplitTransferPlanEntry) => ({
+            name: entry.payerName,
+            imageUrl: entry.payerImageUrl,
+          }),
+        },
+      ]
+        .filter(section => section.entries.length > 0)
+        .map(section => (
+          <div key={section.key} className="space-y-5 pt-4">
+            <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+              <section.icon size={18} aria-hidden />
+              <span>{section.label}</span>
             </div>
-            <p className="ml-auto shrink-0 text-sm font-semibold">R$0,00</p>
+            <div className="space-y-4">
+              {section.entries.map((entry, index) => {
+                const counterparty = section.getCounterparty(entry);
+
+                return (
+                  <IdentityValueRow
+                    key={`${section.key}-${entry.payerUserId}-${entry.recipientUserId}-${entry.amountCents}-${index}`}
+                    name={counterparty.name}
+                    imageUrl={counterparty.imageUrl}
+                    value={formatCurrency(entry.amountCents / 100)}
+                  />
+                );
+              })}
+            </div>
           </div>
         ))}
+    </div>
+  ) : showSettledState ? (
+    <div className="pt-4 pb-3">
+      <div className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4">
+        <div className="flex w-full items-center justify-center gap-2 text-sm text-muted-foreground">
+          <CheckCircle
+            className="h-[18px] w-[18px] text-emerald-600"
+            aria-hidden
+          />
+          <span>Vocês estão quites</span>
+        </div>
       </div>
     </div>
   ) : groupFeedItems.length > 0 ? (
@@ -3057,7 +3029,7 @@ function GroupExpensesPage() {
             {isLoadingCurrentUser ? balanceIndicatorSkeleton : balanceIndicator}
             {hasOutstandingDebt
               ? settleAccountsButton
-              : hasSplitBalances
+              : hasSplitBalances || showSettledState
                 ? settleAccountsDivider
                 : null}
             {(currentSplits.length > 0 || hasHistoricalSection) &&
