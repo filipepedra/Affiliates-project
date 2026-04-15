@@ -298,15 +298,14 @@ export function buildSplitBalances({
     netPositions,
     membersById,
   });
+  const currentUserBalanceView = buildCurrentUserBalanceView({
+    transfers,
+    currentUserId,
+  });
 
   return {
     transfers,
-    currentUserPayableTransfers: transfers.filter(
-      transfer => transfer.payerUserId === currentUserId
-    ),
-    currentUserBalanceView: buildCurrentUserBalanceView({
-      transfers,
-      currentUserId,
-    }),
+    currentUserPayableTransfers: currentUserBalanceView.youOwe,
+    currentUserBalanceView,
   };
 }

@@ -3050,6 +3050,58 @@ describeIfDb("POST /api/transaction-splits", () => {
     await cleanupTransactionWithSplitItems([debit, credit, otherPayerDebit]);
   });
 
+  it("returns the current user payable balance when the authenticated member is the debtor", async () => {
+    const debtorSplit = await createTransactionWithSplit({
+      userId: seedContext.participantUserId,
+      participantUserId: seedContext.userId,
+      groupId: seedContext.groupId,
+      transactionName: "Current user owes money",
+      transactionDateTime: new Date("2026-01-12T14:00:00Z"),
+      amount: 90,
+      participantShareAmountsCents: [4500, 4500],
+      creditDebitType: "DEBITO",
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/transaction-splits?groupId=${seedContext.groupId}&view=balances`
+    );
+    const response = await GET(request);
+    if (!response) throw new Error("No response from GET");
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(payload.data.transfers).toEqual([
+      expect.objectContaining({
+        payerUserId: seedContext.userId,
+        recipientUserId: seedContext.participantUserId,
+        amountCents: 4500,
+      }),
+    ]);
+    expect(payload.data.currentUserPayableTransfers).toEqual([
+      expect.objectContaining({
+        payerUserId: seedContext.userId,
+        recipientUserId: seedContext.participantUserId,
+        amountCents: 4500,
+      }),
+    ]);
+    expect(payload.data.currentUserBalanceView).toEqual({
+      youOweTotalCents: 4500,
+      owedToYouTotalCents: 0,
+      youOwe: [
+        expect.objectContaining({
+          payerUserId: seedContext.userId,
+          recipientUserId: seedContext.participantUserId,
+          amountCents: 4500,
+        }),
+      ],
+      owedToYou: [],
+      isSettledForCurrentUser: false,
+    });
+
+    await cleanupTransactionWithSplitItems([debtorSplit]);
+  });
+
   it("excludes voided splits from balances view", async () => {
     const active = await createTransactionWithSplit({
       userId: seedContext.userId,

@@ -44,7 +44,6 @@ import {
 import {
   BarChart3,
   CheckCircle,
-  Handshake,
   List,
   LogOut,
   PencilLine,
@@ -2186,12 +2185,20 @@ function GroupExpensesPage() {
           label: "Você está devendo",
           icon: HandArrowUp,
           entries: splitBalances.currentUserBalanceView.youOwe,
+          getCounterparty: (entry: SplitTransferPlanEntry) => ({
+            name: entry.recipientName,
+            imageUrl: entry.recipientImageUrl,
+          }),
         },
         {
           key: "owed-to-you",
           label: "Está devendo você",
           icon: HandArrowDown,
           entries: splitBalances.currentUserBalanceView.owedToYou,
+          getCounterparty: (entry: SplitTransferPlanEntry) => ({
+            name: entry.payerName,
+            imageUrl: entry.payerImageUrl,
+          }),
         },
       ]
         .filter(section => section.entries.length > 0)
@@ -2202,22 +2209,18 @@ function GroupExpensesPage() {
               <span>{section.label}</span>
             </div>
             <div className="space-y-4">
-              {section.entries.map(entry => (
-                <IdentityValueRow
-                  key={`${entry.payerUserId}-${entry.recipientUserId}`}
-                  name={
-                    section.key === "you-owe"
-                      ? entry.recipientName
-                      : entry.payerName
-                  }
-                  imageUrl={
-                    section.key === "you-owe"
-                      ? entry.recipientImageUrl
-                      : entry.payerImageUrl
-                  }
-                  value={formatCurrency(entry.amountCents / 100)}
-                />
-              ))}
+              {section.entries.map((entry, index) => {
+                const counterparty = section.getCounterparty(entry);
+
+                return (
+                  <IdentityValueRow
+                    key={`${section.key}-${entry.payerUserId}-${entry.recipientUserId}-${entry.amountCents}-${index}`}
+                    name={counterparty.name}
+                    imageUrl={counterparty.imageUrl}
+                    value={formatCurrency(entry.amountCents / 100)}
+                  />
+                );
+              })}
             </div>
           </div>
         ))}
@@ -2226,7 +2229,10 @@ function GroupExpensesPage() {
     <div className="pt-4 pb-3">
       <div className="flex min-h-14 items-center gap-5 rounded-xl border bg-white px-6 py-4">
         <div className="flex w-full items-center justify-center gap-2 text-sm text-muted-foreground">
-          <CheckCircle className="h-[18px] w-[18px] text-emerald-600" aria-hidden />
+          <CheckCircle
+            className="h-[18px] w-[18px] text-emerald-600"
+            aria-hidden
+          />
           <span>Vocês estão quites</span>
         </div>
       </div>

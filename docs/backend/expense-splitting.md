@@ -133,6 +133,8 @@ Additional group-aware rules:
     - `{ "source": "manual", "groupId": "...", "manualTransaction": { "type": "expense", "amount": 42.5, "dateTime": "2025-12-09T03:00:00.000Z", "description": "Mercado", "category": "Compras" }, "participants": [{ "userId": "...", "shareBps": 5000 }, ...] }`
   - Manual payload validation reuses the standalone manual transaction rules: `expense`/`income`, positive amount with two decimal places, non-future date, required 255-character description, and type-compatible category.
   - For `source: "manual"`, the server creates `ManualTransaction`, its `UnifiedTransactions` projection, checkpoint rollback when needed, `TransactionSplit`, split participants, and checkpoint recompute inside one Prisma transaction. If any step fails, no manual row, unified projection, split, or checkpoint mutation remains.
+  - Split creation runs inside the same group-scoped advisory lock used by settlements: `pg_advisory_xact_lock(hashtext(groupId))`.
+  - Split creation Prisma transaction options: `maxWait: 5000`, `timeout: 15000`.
   - Explicit-share payloads are normalized server-side to include only `shareBps > 0` participants; after normalization, at least 1 participant is required.
   - The same normalization and minimum-participant checks apply to `useDefaultWeights` payloads.
   - `DEBITO` splits may persist exactly one positive participant when that participant is not the payer.
@@ -261,7 +263,8 @@ Additional group-aware rules:
     - `direction`: `OUTGOING | INCOMING | UNKNOWN` from the authenticated user's perspective.
     - `counterpartyName`: the other party display name from the same perspective.
   - `payerUserId` / `recipientUserId` are no longer returned by this endpoint.
-  - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(int, int)` derived from `groupId`) so eligibility reads, duplicate checks, rollback, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
+  - Creation runs inside a group-scoped advisory-lock transaction (`pg_advisory_xact_lock(hashtext(groupId))`) so eligibility reads, duplicate checks, rollback, outstanding-balance checks, settlement insert, and checkpoint recompute all happen in one serialized critical section.
+  - Settlement creation Prisma transaction option: `timeout: 15000`.
   - If the selected transaction is historical (at or before latest checkpoint), backend deletes every `SplitBalanceCheckpoint` newer than that transaction timestamp before recalculating active-window balances.
   - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
   - Installment transactions are accepted for both eligibility and creation.

@@ -284,17 +284,21 @@ export async function GET(request: NextRequest) {
     let activeMemberCount = 0;
 
     try {
-      const hasActiveMembership = await prisma.splitGroupMember.findFirst({
-        where: {
-          groupId,
-          userId: user.id,
-          status: "ACTIVE",
-          group: {
-            deletedAt: null,
-          },
-        },
-        select: { id: true },
-      });
+      const [hasActiveMembership, { activeWindowCreatedAfter }] =
+        await Promise.all([
+          prisma.splitGroupMember.findFirst({
+            where: {
+              groupId,
+              userId: user.id,
+              status: "ACTIVE",
+              group: {
+                deletedAt: null,
+              },
+            },
+            select: { id: true },
+          }),
+          getSplitBalanceWindow(prisma, groupId),
+        ]);
 
       if (!hasActiveMembership) {
         return NextResponse.json({
@@ -312,11 +316,6 @@ export async function GET(request: NextRequest) {
           },
         });
       }
-
-      const { activeWindowCreatedAfter } = await getSplitBalanceWindow(
-        prisma,
-        groupId
-      );
 
       const [splits, settlements, activeMembers] = await Promise.all([
         prisma.transactionSplit.findMany({
