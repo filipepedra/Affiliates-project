@@ -13,6 +13,11 @@ import type { UserSplitInfo } from "@/lib/api";
 const categoryTransactionListSpy = jest.fn();
 const monthlyAnalysisSpy = jest.fn();
 const manualTransactionDrawerSpy = jest.fn();
+const useInitialMonthSpy = jest.fn();
+let expenseMonthSetter = jest.fn();
+let incomeMonthSetter = jest.fn();
+let resultMonthSetter = jest.fn();
+let useInitialMonthCallCount = 0;
 
 jest.mock("@/components/category-transaction-list", () => ({
   CategoryTransactionList: (props: { transactions: CategoryTransaction[] }) => {
@@ -108,7 +113,17 @@ jest.mock("@/hooks/use-current-user", () => ({
 }));
 
 jest.mock("@/hooks/use-initial-month", () => ({
-  useInitialMonth: () => [5, jest.fn()],
+  useInitialMonth: (...args: unknown[]) => {
+    useInitialMonthSpy(...args);
+    const setterByHookPosition = [
+      expenseMonthSetter,
+      incomeMonthSetter,
+      resultMonthSetter,
+    ];
+    const setter = setterByHookPosition[useInitialMonthCallCount % 3];
+    useInitialMonthCallCount += 1;
+    return [5, setter];
+  },
 }));
 
 const buildSplit = (overrides: Partial<UserSplitInfo> = {}): UserSplitInfo => ({
@@ -214,6 +229,11 @@ describe("FinancesView split transaction merging", () => {
     categoryTransactionListSpy.mockClear();
     monthlyAnalysisSpy.mockClear();
     manualTransactionDrawerSpy.mockClear();
+    expenseMonthSetter = jest.fn();
+    incomeMonthSetter = jest.fn();
+    resultMonthSetter = jest.fn();
+    useInitialMonthSpy.mockReset();
+    useInitialMonthCallCount = 0;
     splits = [];
     rawExpenseCategoryTransactions = [];
     rawSelectedExpenseCategories = [];
@@ -405,6 +425,42 @@ describe("FinancesView split transaction merging", () => {
     expect(manualTransactionDrawerSpy.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({ open: true })
     );
+  });
+
+  it("passes result month selection props to MonthlyAnalysis", () => {
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Resultado"));
+
+    const resultCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as Record<string, unknown>)
+      .find(call => call.type === "result");
+
+    expect(resultCall).toEqual(
+      expect.objectContaining({
+        type: "result",
+        selectedMonth: 5,
+        onMonthSelect: expect.any(Function),
+      })
+    );
+  });
+
+  it("wires result month selection to the result-specific setter", () => {
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Resultado"));
+
+    const resultCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as Record<string, unknown>)
+      .find(call => call.type === "result");
+
+    expect(resultCall?.onMonthSelect).toEqual(expect.any(Function));
+
+    (resultCall?.onMonthSelect as (monthIndex: number) => void)(2);
+
+    expect(resultMonthSetter).toHaveBeenCalledWith(2);
+    expect(expenseMonthSetter).not.toHaveBeenCalled();
+    expect(incomeMonthSetter).not.toHaveBeenCalled();
   });
 });
 

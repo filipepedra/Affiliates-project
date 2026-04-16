@@ -421,6 +421,12 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     return result.map(({ date, label, total }) => ({ date, label, total }));
   }, [allTransactions, monthStartDay]);
 
+  const [validatedResultMonth, setSelectedResultMonth] = useInitialMonth(
+    monthlyResults,
+    5
+  );
+  const resultMonthIndex = validatedResultMonth ?? 0;
+
   // Calculate total expenses for the selected month
   const selectedMonthExpenseTotal = useMemo(() => {
     if (!selectedExpenseCategories || selectedExpenseCategories.length === 0) {
@@ -873,7 +879,12 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         ) : currentView === "resultado" ? (
           <>
             {monthlyResults.length > 0 && (
-              <MonthlyAnalysis expenses={monthlyResults} type="result" />
+              <MonthlyAnalysis
+                expenses={monthlyResults}
+                type="result"
+                selectedMonth={resultMonthIndex}
+                onMonthSelect={monthIndex => setSelectedResultMonth(monthIndex)}
+              />
             )}
           </>
         ) : null}
