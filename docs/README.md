@@ -27,6 +27,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/sync-job-state-and-progress.md`](./backend/sync-job-state-and-progress.md) - SyncJob state semantics and mode transitions
 - [`backend/inngest-jobs.md`](./backend/inngest-jobs.md) - Inngest categorization fanout + chunk worker flow
 - [`backend/manual-transactions.md`](./backend/manual-transactions.md) - Manual transaction backend flow (validation, CRUD API, unified projection, and split eligibility)
+- [`backend/posthog-error-tracking.md`](./backend/posthog-error-tracking.md) - Server-side PostHog Error Tracking rollout, comparison scope with Sentry, validation route, and Inngest verification flow
 - [`backend/notifications-agent-first-adr.md`](./backend/notifications-agent-first-adr.md) - Notifications module ADR (agent-first contracts, boundaries, weekly digest runtime and candidate registry, and `InsightCandidate.tags`)
 - [`backend/notifications-contact-consent.md`](./backend/notifications-contact-consent.md) - User notification contact + WhatsApp consent persistence (PR3)
 - [`backend/notifications-operational-persistence.md`](./backend/notifications-operational-persistence.md) - NotificationRun/NotificationDelivery schema, dedupe, and operational status model (PR2)

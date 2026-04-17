@@ -7,6 +7,7 @@ import {
 } from "@/lib/unified-transactions";
 import { CategoryNormalizationContractError } from "@/lib/categories/category-display";
 import { buildJsonAuthErrorResponse, requireUser } from "@/lib/auth-helpers";
+import { captureServerException } from "@/lib/posthog";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export async function GET(request: NextRequest) {
     groupId?: string;
     excludeRegisteredSettlements?: boolean;
   } = {};
+  let userId: string | undefined;
 
   try {
     const { searchParams } = new URL(request.url);
@@ -42,7 +44,7 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const userId = authResult.user.id;
+    userId = authResult.user.id;
 
     const {
       creditDebitType,
@@ -92,29 +94,43 @@ export async function GET(request: NextRequest) {
     }
 
     if (error instanceof CategoryNormalizationContractError) {
-      Sentry.captureException(error, {
-        tags: {
-          category_normalization_contract: "true",
-        },
-        extra: {
-          view: filteringContext.view ?? "unknown",
-          hasCategoryParam: filteringContext.hasCategoryParam ?? false,
-          creditDebitType: filteringContext.creditDebitType ?? null,
-          groupId:
-            typeof filteringContext.groupId === "string" &&
-            filteringContext.groupId.length > 0
-              ? "present"
-              : "absent",
+      captureServerException(error, {
+        distinctId: userId,
+        userId,
+        source: "api-route",
+        feature: "unified-transactions",
+        route: "/api/unified-transactions",
+        sentry: {
+          tags: {
+            category_normalization_contract: "true",
+          },
+          extra: {
+            view: filteringContext.view ?? "unknown",
+            hasCategoryParam: filteringContext.hasCategoryParam ?? false,
+            creditDebitType: filteringContext.creditDebitType ?? null,
+            groupId:
+              typeof filteringContext.groupId === "string" &&
+              filteringContext.groupId.length > 0
+                ? "present"
+                : "absent",
+          },
         },
       });
     } else {
-      Sentry.captureException(error, {
-        tags: {
-          action: "unified_transactions_filtering",
-        },
-        extra: {
-          message: error instanceof Error ? error.message : String(error),
-          ...filteringContext,
+      captureServerException(error, {
+        distinctId: userId,
+        userId,
+        source: "api-route",
+        feature: "unified-transactions",
+        route: "/api/unified-transactions",
+        sentry: {
+          tags: {
+            action: "unified_transactions_filtering",
+          },
+          extra: {
+            message: error instanceof Error ? error.message : String(error),
+            ...filteringContext,
+          },
         },
       });
     }

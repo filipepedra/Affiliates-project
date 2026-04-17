@@ -4,6 +4,7 @@ import { auth, clerkClient, verifyToken } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
 import { asRecord, TELLER_BRIDGE_CLAIM } from "@/lib/clerk-token-utils";
+import { captureServerException } from "@/lib/posthog";
 
 export type AuthChannel = "web_session" | "mobile_bearer";
 
@@ -112,12 +113,18 @@ function captureAuthFailure(
       ? originalError
       : new Error(`auth_failure:${failure.failureCode}`);
 
-  Sentry.captureException(error, {
-    level: originalError ? "error" : "warning",
-    tags: {
-      "auth.channel": failure.channel,
-      "auth.failure_code": failure.failureCode,
-      "api.route_group": routeGroup,
+  captureServerException(error, {
+    source: "api-route",
+    feature: "auth",
+    route: routeGroup,
+    functionName: "requireUser",
+    sentry: {
+      level: originalError ? "error" : "warning",
+      tags: {
+        "auth.channel": failure.channel,
+        "auth.failure_code": failure.failureCode,
+        "api.route_group": routeGroup,
+      },
     },
   });
 }

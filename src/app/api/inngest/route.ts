@@ -5,6 +5,7 @@ import {
   categorizeUncategorizedTransactionsFanout,
   categorizeUncategorizedTransactions,
   dailyOpenFinanceSync,
+  posthogErrorTrackingTest,
   syncUser,
   weeklyDigestScheduler,
 } from "@/inngest/functions";
@@ -50,6 +51,9 @@ const handlers = serve({
     categorizeUncategorizedTransactionsFanout,
     categorizeUncategorizedTransactions,
     syncUser,
+    ...(process.env.VERCEL_ENV === "production"
+      ? []
+      : [posthogErrorTrackingTest]),
     ...(weeklyDigestSchedulerGate.enabled ? [weeklyDigestScheduler] : []),
     ...(dailySyncGate.enabled ? [dailyOpenFinanceSync] : []),
   ],
