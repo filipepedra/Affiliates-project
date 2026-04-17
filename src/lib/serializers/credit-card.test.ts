@@ -377,4 +377,76 @@ describe("serializeCreditCard", () => {
       logicalLimitGroupCount: 0,
     });
   });
+
+  it("falls back to persisted limits when payment methods are unavailable", () => {
+    expect(
+      normalizeCreditCardLimit({
+        paymentMethod: [],
+        limits: [
+          {
+            id: "limit-2",
+            creditLineLimitType: "CREDITO_PARCELADO",
+            consolidationType: "INDIVIDUAL",
+            identificationNumber: "inactive-2",
+            lineName: "Limite parcelado",
+            lineNameAdditionalInfo: null,
+            isLimitFlexible: false,
+            limitAmount: 800,
+            limitAmountCurrency: "BRL",
+            limitAmountReason: null,
+            usedAmount: 100,
+            usedAmountCurrency: "BRL",
+            availableAmount: 700,
+            availableAmountCurrency: "BRL",
+            customizedLimitAmount: null,
+            customizedLimitAmountCurrency: null,
+          },
+          {
+            id: "limit-1",
+            creditLineLimitType: "CREDITO_A_VISTA",
+            consolidationType: "CONSOLIDADO",
+            identificationNumber: "inactive-1",
+            lineName: "Limite total",
+            lineNameAdditionalInfo: null,
+            isLimitFlexible: false,
+            limitAmount: 1000,
+            limitAmountCurrency: "BRL",
+            limitAmountReason: null,
+            usedAmount: 100,
+            usedAmountCurrency: "BRL",
+            availableAmount: 900,
+            availableAmountCurrency: "BRL",
+            customizedLimitAmount: null,
+            customizedLimitAmountCurrency: null,
+          },
+          {
+            id: "limit-3",
+            creditLineLimitType: "CREDITO_A_VISTA",
+            consolidationType: "CONSOLIDADO",
+            identificationNumber: "inactive-3",
+            lineName: "Limite total",
+            lineNameAdditionalInfo: null,
+            isLimitFlexible: false,
+            limitAmount: 1000,
+            limitAmountCurrency: "BRL",
+            limitAmountReason: null,
+            usedAmount: 100,
+            usedAmountCurrency: "BRL",
+            availableAmount: 900,
+            availableAmountCurrency: "BRL",
+            customizedLimitAmount: null,
+            customizedLimitAmountCurrency: null,
+          },
+        ],
+      })
+    ).toEqual({
+      normalizedLimit: {
+        creditLineLimitType: "CREDITO_A_VISTA",
+        consolidationType: "CONSOLIDADO",
+        limitAmount: 1000,
+        limitAmountCurrency: "BRL",
+      },
+      logicalLimitGroupCount: 2,
+    });
+  });
 });

@@ -21,7 +21,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function BankAccountsOverview() {
   const { accounts } = useAccounts();
   const { allTransactions } = useAllTransactions();
-  const { creditCards, isLoadingCreditCards } = useCreditCards();
+  const { creditCards, isLoadingCreditCards, errorCreditCards } =
+    useCreditCards();
   const router = useRouter();
 
   const handleCardClick = () => {
@@ -65,6 +66,13 @@ export function BankAccountsOverview() {
       { totalBill: 0, totalLimit: 0 }
     );
   }, [creditCards]);
+
+  const creditCardTotalsLabel = errorCreditCards
+    ? "Em breve"
+    : formatCurrency(creditCardTotals.totalBill);
+  const creditCardLimitLabel = errorCreditCards
+    ? "Em breve"
+    : formatCurrency(creditCardTotals.totalLimit);
 
   if (accounts.length === 0) {
     return (
@@ -170,7 +178,7 @@ export function BankAccountsOverview() {
                     <Skeleton className="h-4 w-20 mt-1" />
                   ) : (
                     <span className="font-medium text-sm">
-                      {formatCurrency(creditCardTotals.totalBill)}
+                      {creditCardTotalsLabel}
                     </span>
                   )}
                 </div>
@@ -182,7 +190,7 @@ export function BankAccountsOverview() {
                     <Skeleton className="h-4 w-20 mt-1" />
                   ) : (
                     <span className="font-medium text-sm">
-                      {formatCurrency(creditCardTotals.totalLimit)}
+                      {creditCardLimitLabel}
                     </span>
                   )}
                 </div>

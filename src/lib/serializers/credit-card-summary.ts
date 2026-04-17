@@ -143,6 +143,32 @@ function compareCreditCardLimits(
   return left.id.localeCompare(right.id);
 }
 
+function deduplicateAndSelectCreditCardLimits(
+  limits: Array<typeof BaseCreditCardLimitsSchema._type>
+): NormalizedCreditCardLimitSummary {
+  const seenGroups = new Set<string>();
+  const deduplicatedLimits: Array<typeof BaseCreditCardLimitsSchema._type> = [];
+  const sortedLimits = [...limits].sort(compareCreditCardLimits);
+
+  sortedLimits.forEach(limit => {
+    const logicalLimitKey = buildLogicalLimitKey(limit);
+
+    if (seenGroups.has(logicalLimitKey)) {
+      return;
+    }
+
+    seenGroups.add(logicalLimitKey);
+    deduplicatedLimits.push(limit);
+  });
+
+  return {
+    normalizedLimit: deduplicatedLimits[0]
+      ? serializeCreditCardSummaryLimit(deduplicatedLimits[0])
+      : null,
+    logicalLimitGroupCount: deduplicatedLimits.length,
+  };
+}
+
 export function selectCreditCardBill(
   bills: Array<typeof BaseCreditCardBillSchema._type>
 ) {
@@ -181,11 +207,15 @@ export function normalizeCreditCardLimit({
   "limits" | "paymentMethod"
 >): NormalizedCreditCardLimitSummary {
   try {
-    if (limits.length === 0 || paymentMethod.length === 0) {
+    if (limits.length === 0) {
       return {
         normalizedLimit: null,
         logicalLimitGroupCount: 0,
       };
+    }
+
+    if (paymentMethod.length === 0) {
+      return deduplicateAndSelectCreditCardLimits(limits);
     }
 
     const activeIdentificationNumbers = new Set(
@@ -203,27 +233,7 @@ export function normalizeCreditCardLimit({
       };
     }
 
-    const seenGroups = new Set<string>();
-    const deduplicatedLimits: (typeof BaseCreditCardLimitsSchema._type)[] = [];
-    const sortedLimits = [...filteredLimits].sort(compareCreditCardLimits);
-
-    sortedLimits.forEach(limit => {
-      const logicalLimitKey = buildLogicalLimitKey(limit);
-
-      if (seenGroups.has(logicalLimitKey)) {
-        return;
-      }
-
-      seenGroups.add(logicalLimitKey);
-      deduplicatedLimits.push(limit);
-    });
-
-    return {
-      normalizedLimit: deduplicatedLimits[0]
-        ? serializeCreditCardSummaryLimit(deduplicatedLimits[0])
-        : null,
-      logicalLimitGroupCount: deduplicatedLimits.length,
-    };
+    return deduplicateAndSelectCreditCardLimits(filteredLimits);
   } catch (error) {
     Sentry.captureException(error, {
       tags: {
