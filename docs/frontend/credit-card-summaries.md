@@ -26,6 +26,7 @@ flowchart LR
 
 - Source: raw `bills[]` for one credit-card account
 - Rule: choose the bill with the greatest `dueDate`
+- Client shape: `dueDate`, `billTotalAmount`, `billTotalAmountCurrency`
 - Fallback: `null` when the card has no bills
 - Consumer impact:
   - `/` uses the sum of all `selectedBill.billTotalAmount`
@@ -37,9 +38,10 @@ flowchart LR
 - Source: raw `limits[]` plus active `paymentMethod[]` for one credit-card account
 - Rule:
   1. Keep only limit rows whose `identificationNumber` belongs to an active payment method on the same account.
-  2. Deduplicate logical duplicates.
-  3. If one logical group remains, use that group.
-  4. If more than one logical group remains, keep the first group in V1.
+  2. Sort the remaining rows with an explicit preference for `CREDITO_A_VISTA` + `CONSOLIDADO`, then by `limitAmount` descending and stable text/id tiebreakers.
+  3. Deduplicate logical duplicates.
+  4. Return the first remaining entry after deduplication.
+- Client shape: `creditLineLimitType`, `consolidationType`, `limitAmount`, `limitAmountCurrency`
 - Fallback: `null` when there are no active payment methods, no limits, or no matching limit rows after filtering
 
 ## Logical duplicate rule
@@ -57,8 +59,8 @@ This keeps repeated physical or virtual card rows from inflating the displayed l
   - `feature=credit-card-summary`
   - `surface=credit-card-serialization`
   - `calculation=bill` or `calculation=limit`
-- Internal logs may emit one aggregate info entry when at least one fetched account still has more than one logical limit group after normalization.
-- Logs must include counts only. Do not log raw financial values, card identifiers, or payment-method identifiers.
+- When at least one fetched account still has more than one logical limit group after normalization, the server emits one Sentry info message with aggregate counts only.
+- Do not send raw financial values, card identifiers, or payment-method identifiers to logs/Sentry extras.
 
 ## Client contract
 

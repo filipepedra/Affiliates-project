@@ -79,64 +79,30 @@ describe("CreditCardsOverview", () => {
             id: "card-1",
             name: "Ultraviolet",
             selectedBill: {
-              id: "bill-1",
-              billId: "bill-1",
               dueDate: new Date("2026-04-20T12:00:00.000Z"),
               billTotalAmount: 1200,
               billTotalAmountCurrency: "BRL",
-              billMinimumAmount: 200,
-              billMinimumAmountCurrency: "BRL",
-              isInstalment: false,
             },
             normalizedLimit: {
-              id: "limit-1",
               creditLineLimitType: "CREDITO_A_VISTA",
               consolidationType: "CONSOLIDADO",
-              identificationNumber: "pm-1",
-              lineName: "Limite total",
-              lineNameAdditionalInfo: null,
-              isLimitFlexible: false,
               limitAmount: 37176.43,
               limitAmountCurrency: "BRL",
-              limitAmountReason: null,
-              usedAmount: 1000,
-              usedAmountCurrency: "BRL",
-              availableAmount: 36176.43,
-              availableAmountCurrency: "BRL",
-              customizedLimitAmount: null,
-              customizedLimitAmountCurrency: null,
             },
           }),
           buildCreditCard({
             id: "card-2",
             name: "Gold",
             selectedBill: {
-              id: "bill-2",
-              billId: "bill-2",
               dueDate: new Date("2026-04-22T12:00:00.000Z"),
               billTotalAmount: 300,
               billTotalAmountCurrency: "BRL",
-              billMinimumAmount: 50,
-              billMinimumAmountCurrency: "BRL",
-              isInstalment: false,
             },
             normalizedLimit: {
-              id: "limit-2",
               creditLineLimitType: "CREDITO_A_VISTA",
               consolidationType: "CONSOLIDADO",
-              identificationNumber: "pm-2",
-              lineName: "Limite total",
-              lineNameAdditionalInfo: null,
-              isLimitFlexible: false,
               limitAmount: 5000,
               limitAmountCurrency: "BRL",
-              limitAmountReason: null,
-              usedAmount: 200,
-              usedAmountCurrency: "BRL",
-              availableAmount: 4800,
-              availableAmountCurrency: "BRL",
-              customizedLimitAmount: null,
-              customizedLimitAmountCurrency: null,
             },
           }),
         ]}
@@ -149,5 +115,28 @@ describe("CreditCardsOverview", () => {
     expect(screen.getByText("R$ 1.500,00")).toBeInTheDocument();
     expect(screen.getByText("R$ 37.176,43")).toBeInTheDocument();
     expect(screen.getByText("20/04/2026")).toBeInTheDocument();
+  });
+
+  it('renders "N/A" for bill amount and due date when selectedBill is null', () => {
+    render(
+      <CreditCardsOverview
+        creditCards={[
+          buildCreditCard({
+            selectedBill: null,
+            normalizedLimit: {
+              creditLineLimitType: "CREDITO_A_VISTA",
+              consolidationType: "CONSOLIDADO",
+              limitAmount: 2500,
+              limitAmountCurrency: "BRL",
+            },
+          }),
+        ]}
+        isLoadingCreditCards={false}
+        showTransactions={false}
+      />
+    );
+
+    expect(screen.getAllByText("N/A")).toHaveLength(2);
+    expect(screen.getByText("R$ 2.500,00")).toBeInTheDocument();
   });
 });

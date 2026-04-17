@@ -1,7 +1,7 @@
 import { serializeCreditCard } from "./credit-card";
 import {
-  countCreditCardsWithMultipleLogicalLimitGroups,
   getCreditCardSummary,
+  normalizeCreditCardLimit,
 } from "./credit-card-summary";
 
 const buildCreditCardInput = () => ({
@@ -121,11 +121,16 @@ describe("serializeCreditCard", () => {
 
   it("selects the bill with the greatest dueDate", () => {
     const recentBill = {
-      id: "bill-2",
-      billId: "bill-2",
       dueDate: new Date("2026-04-20T00:00:00.000Z"),
       billTotalAmount: 450,
       billTotalAmountCurrency: "BRL",
+    };
+    const recentBillInput = {
+      id: "bill-2",
+      billId: "bill-2",
+      dueDate: recentBill.dueDate,
+      billTotalAmount: recentBill.billTotalAmount,
+      billTotalAmountCurrency: recentBill.billTotalAmountCurrency,
       billMinimumAmount: 100,
       billMinimumAmountCurrency: "BRL",
       isInstalment: false,
@@ -144,7 +149,7 @@ describe("serializeCreditCard", () => {
           billMinimumAmountCurrency: "BRL",
           isInstalment: false,
         },
-        recentBill,
+        recentBillInput,
       ],
     });
 
@@ -153,15 +158,17 @@ describe("serializeCreditCard", () => {
 
   it("normalizes limits by active payment methods and logical deduplication", () => {
     const normalizedLimit = {
-      id: "limit-1",
       creditLineLimitType: "CREDITO_A_VISTA",
       consolidationType: "CONSOLIDADO",
+      limitAmount: 37176.43,
+      limitAmountCurrency: "BRL",
+    };
+    const normalizedLimitInput = {
+      id: "limit-1",
       identificationNumber: "active-1",
       lineName: "Limite total",
       lineNameAdditionalInfo: null,
       isLimitFlexible: false,
-      limitAmount: 37176.43,
-      limitAmountCurrency: "BRL",
       limitAmountReason: null,
       usedAmount: 1000,
       usedAmountCurrency: "BRL",
@@ -169,6 +176,7 @@ describe("serializeCreditCard", () => {
       availableAmountCurrency: "BRL",
       customizedLimitAmount: null,
       customizedLimitAmountCurrency: null,
+      ...normalizedLimit,
     };
 
     const result = serializeCreditCard({
@@ -186,14 +194,14 @@ describe("serializeCreditCard", () => {
         },
       ],
       limits: [
-        normalizedLimit,
+        normalizedLimitInput,
         {
-          ...normalizedLimit,
+          ...normalizedLimitInput,
           id: "limit-2",
           identificationNumber: "active-2",
         },
         {
-          ...normalizedLimit,
+          ...normalizedLimitInput,
           id: "limit-3",
           identificationNumber: "inactive-1",
           limitAmount: 999999,
@@ -222,24 +230,6 @@ describe("serializeCreditCard", () => {
       ],
       limits: [
         {
-          id: "limit-1",
-          creditLineLimitType: "CREDITO_A_VISTA",
-          consolidationType: "CONSOLIDADO",
-          identificationNumber: "active-1",
-          lineName: "Limite total",
-          lineNameAdditionalInfo: null,
-          isLimitFlexible: false,
-          limitAmount: 1000,
-          limitAmountCurrency: "BRL",
-          limitAmountReason: null,
-          usedAmount: 100,
-          usedAmountCurrency: "BRL",
-          availableAmount: 900,
-          availableAmountCurrency: "BRL",
-          customizedLimitAmount: null,
-          customizedLimitAmountCurrency: null,
-        },
-        {
           id: "limit-2",
           creditLineLimitType: "CREDITO_PIX",
           consolidationType: "CONSOLIDADO",
@@ -257,15 +247,70 @@ describe("serializeCreditCard", () => {
           customizedLimitAmount: null,
           customizedLimitAmountCurrency: null,
         },
+        {
+          id: "limit-1",
+          creditLineLimitType: "CREDITO_A_VISTA",
+          consolidationType: "CONSOLIDADO",
+          identificationNumber: "active-1",
+          lineName: "Limite total",
+          lineNameAdditionalInfo: null,
+          isLimitFlexible: false,
+          limitAmount: 1000,
+          limitAmountCurrency: "BRL",
+          limitAmountReason: null,
+          usedAmount: 100,
+          usedAmountCurrency: "BRL",
+          availableAmount: 900,
+          availableAmountCurrency: "BRL",
+          customizedLimitAmount: null,
+          customizedLimitAmountCurrency: null,
+        },
       ],
     };
 
     expect(getCreditCardSummary(creditCard).logicalLimitGroupCount).toBe(2);
     expect(serializeCreditCard(creditCard).normalizedLimit).toEqual(
-      creditCard.limits[0]
+      expect.objectContaining({
+        creditLineLimitType: "CREDITO_A_VISTA",
+        consolidationType: "CONSOLIDADO",
+        limitAmount: 1000,
+        limitAmountCurrency: "BRL",
+      })
     );
-    expect(countCreditCardsWithMultipleLogicalLimitGroups([creditCard])).toBe(
-      1
-    );
+  });
+
+  it("returns null when no limit matches an active payment method", () => {
+    expect(
+      normalizeCreditCardLimit({
+        paymentMethod: [
+          {
+            identificationNumber: "active-1",
+          },
+        ],
+        limits: [
+          {
+            id: "limit-1",
+            creditLineLimitType: "CREDITO_A_VISTA",
+            consolidationType: "CONSOLIDADO",
+            identificationNumber: "inactive-1",
+            lineName: "Limite total",
+            lineNameAdditionalInfo: null,
+            isLimitFlexible: false,
+            limitAmount: 1000,
+            limitAmountCurrency: "BRL",
+            limitAmountReason: null,
+            usedAmount: 100,
+            usedAmountCurrency: "BRL",
+            availableAmount: 900,
+            availableAmountCurrency: "BRL",
+            customizedLimitAmount: null,
+            customizedLimitAmountCurrency: null,
+          },
+        ],
+      })
+    ).toEqual({
+      normalizedLimit: null,
+      logicalLimitGroupCount: 0,
+    });
   });
 });

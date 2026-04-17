@@ -2,7 +2,11 @@ import { z } from "zod";
 import { getBankNameDetails } from "../bank-helper";
 import { BaseCreditCardBillSchema } from "./credit-card-bill";
 import { BaseCreditCardLimitsSchema } from "./credit-card-limits";
-import { getCreditCardSummary } from "./credit-card-summary";
+import {
+  CreditCardSummaryBillSchema,
+  CreditCardSummaryLimitSchema,
+  getCreditCardSummary,
+} from "./credit-card-summary";
 
 const CreditCardInputSchema = z.object({
   id: z.string(),
@@ -59,14 +63,15 @@ export const CreditCardSchema = z.object({
   ),
   bills: z.array(BaseCreditCardBillSchema),
   limits: z.array(BaseCreditCardLimitsSchema),
-  selectedBill: BaseCreditCardBillSchema.nullable(),
-  normalizedLimit: BaseCreditCardLimitsSchema.nullable(),
+  selectedBill: CreditCardSummaryBillSchema.nullable(),
+  normalizedLimit: CreditCardSummaryLimitSchema.nullable(),
 });
 
 export type SerializedCreditCard = z.infer<typeof CreditCardSchema>;
 
 export const serializeCreditCard = (
-  creditCard: z.input<typeof CreditCardInputSchema>
+  creditCard: z.input<typeof CreditCardInputSchema>,
+  summary: ReturnType<typeof getCreditCardSummary> | null = null
 ): SerializedCreditCard => {
   const parsedCreditCard = CreditCardInputSchema.parse(creditCard);
   const resolvedBrandName =
@@ -74,7 +79,7 @@ export const serializeCreditCard = (
     parsedCreditCard.consent.organizationName ??
     "Banco";
   const { selectedBill, normalizedLimit } =
-    getCreditCardSummary(parsedCreditCard);
+    summary ?? getCreditCardSummary(parsedCreditCard);
 
   return CreditCardSchema.parse({
     // creditCardAccountId is the external ID

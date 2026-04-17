@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { z } from "zod";
 import { BaseCreditCardBillSchema } from "./credit-card-bill";
 import { BaseCreditCardLimitsSchema } from "./credit-card-limits";
 
@@ -13,11 +14,32 @@ type CreditCardSummaryInput = {
 };
 
 type NormalizedCreditCardLimitSummary = {
-  normalizedLimit: typeof BaseCreditCardLimitsSchema._type | null;
+  normalizedLimit: SerializedCreditCardSummaryLimit | null;
   logicalLimitGroupCount: number;
 };
 
-const CREDIT_CARD_SUMMARY_SENTRY_TAGS = {
+export const CreditCardSummaryBillSchema = BaseCreditCardBillSchema.pick({
+  dueDate: true,
+  billTotalAmount: true,
+  billTotalAmountCurrency: true,
+});
+
+export type SerializedCreditCardSummaryBill = z.infer<
+  typeof CreditCardSummaryBillSchema
+>;
+
+export const CreditCardSummaryLimitSchema = BaseCreditCardLimitsSchema.pick({
+  creditLineLimitType: true,
+  consolidationType: true,
+  limitAmount: true,
+  limitAmountCurrency: true,
+});
+
+export type SerializedCreditCardSummaryLimit = z.infer<
+  typeof CreditCardSummaryLimitSchema
+>;
+
+export const CREDIT_CARD_SUMMARY_SENTRY_TAGS = {
   feature: "credit-card-summary",
   surface: "credit-card-serialization",
 } as const;
@@ -29,16 +51,87 @@ function buildLogicalLimitKey(limit: typeof BaseCreditCardLimitsSchema._type) {
     lineName: limit.lineName,
     lineNameAdditionalInfo: limit.lineNameAdditionalInfo,
     isLimitFlexible: limit.isLimitFlexible,
+    limitAmountCurrency: limit.limitAmountCurrency,
+  });
+}
+
+function serializeCreditCardSummaryBill(
+  bill: typeof BaseCreditCardBillSchema._type
+): SerializedCreditCardSummaryBill {
+  return CreditCardSummaryBillSchema.parse({
+    dueDate: bill.dueDate,
+    billTotalAmount: bill.billTotalAmount,
+    billTotalAmountCurrency: bill.billTotalAmountCurrency,
+  });
+}
+
+function serializeCreditCardSummaryLimit(
+  limit: typeof BaseCreditCardLimitsSchema._type
+): SerializedCreditCardSummaryLimit {
+  return CreditCardSummaryLimitSchema.parse({
+    creditLineLimitType: limit.creditLineLimitType,
+    consolidationType: limit.consolidationType,
     limitAmount: limit.limitAmount,
     limitAmountCurrency: limit.limitAmountCurrency,
-    limitAmountReason: limit.limitAmountReason,
-    usedAmount: limit.usedAmount,
-    usedAmountCurrency: limit.usedAmountCurrency,
-    availableAmount: limit.availableAmount,
-    availableAmountCurrency: limit.availableAmountCurrency,
-    customizedLimitAmount: limit.customizedLimitAmount,
-    customizedLimitAmountCurrency: limit.customizedLimitAmountCurrency,
   });
+}
+
+function getLimitSelectionPriority(limit: typeof BaseCreditCardLimitsSchema._type) {
+  const isPrimaryOpenFinanceLimit =
+    limit.creditLineLimitType === "CREDITO_A_VISTA" &&
+    limit.consolidationType === "CONSOLIDADO";
+
+  if (isPrimaryOpenFinanceLimit) {
+    return 2;
+  }
+
+  if (limit.consolidationType === "CONSOLIDADO") {
+    return 1;
+  }
+
+  return 0;
+}
+
+function compareCreditCardLimits(
+  left: typeof BaseCreditCardLimitsSchema._type,
+  right: typeof BaseCreditCardLimitsSchema._type
+) {
+  const priorityDifference =
+    getLimitSelectionPriority(right) - getLimitSelectionPriority(left);
+
+  if (priorityDifference !== 0) {
+    return priorityDifference;
+  }
+
+  const limitAmountDifference = right.limitAmount - left.limitAmount;
+
+  if (limitAmountDifference !== 0) {
+    return limitAmountDifference;
+  }
+
+  const lineNameDifference = left.lineName.localeCompare(right.lineName);
+
+  if (lineNameDifference !== 0) {
+    return lineNameDifference;
+  }
+
+  const lineNameAdditionalInfoDifference = (
+    left.lineNameAdditionalInfo ?? ""
+  ).localeCompare(right.lineNameAdditionalInfo ?? "");
+
+  if (lineNameAdditionalInfoDifference !== 0) {
+    return lineNameAdditionalInfoDifference;
+  }
+
+  const identificationNumberDifference = left.identificationNumber.localeCompare(
+    right.identificationNumber
+  );
+
+  if (identificationNumberDifference !== 0) {
+    return identificationNumberDifference;
+  }
+
+  return left.id.localeCompare(right.id);
 }
 
 export function selectCreditCardBill(
@@ -49,9 +142,13 @@ export function selectCreditCardBill(
       return null;
     }
 
-    return bills.reduce((selectedBill, currentBill) =>
-      currentBill.dueDate > selectedBill.dueDate ? currentBill : selectedBill
+    const selectedBill = bills.reduce((currentSelectedBill, currentBill) =>
+      currentBill.dueDate > currentSelectedBill.dueDate
+        ? currentBill
+        : currentSelectedBill
     );
+
+    return serializeCreditCardSummaryBill(selectedBill);
   } catch (error) {
     Sentry.captureException(error, {
       tags: {
@@ -99,8 +196,9 @@ export function normalizeCreditCardLimit({
 
     const seenGroups = new Set<string>();
     const deduplicatedLimits: (typeof BaseCreditCardLimitsSchema._type)[] = [];
+    const sortedLimits = [...filteredLimits].sort(compareCreditCardLimits);
 
-    filteredLimits.forEach(limit => {
+    sortedLimits.forEach(limit => {
       const logicalLimitKey = buildLogicalLimitKey(limit);
 
       if (seenGroups.has(logicalLimitKey)) {
@@ -112,7 +210,9 @@ export function normalizeCreditCardLimit({
     });
 
     return {
-      normalizedLimit: deduplicatedLimits[0] ?? null,
+      normalizedLimit: deduplicatedLimits[0]
+        ? serializeCreditCardSummaryLimit(deduplicatedLimits[0])
+        : null,
       logicalLimitGroupCount: deduplicatedLimits.length,
     };
   } catch (error) {
@@ -144,15 +244,4 @@ export function getCreditCardSummary(creditCard: CreditCardSummaryInput) {
     normalizedLimit,
     logicalLimitGroupCount,
   };
-}
-
-export function countCreditCardsWithMultipleLogicalLimitGroups(
-  creditCards: CreditCardSummaryInput[]
-) {
-  return creditCards.reduce((count, creditCard) => {
-    return (
-      count +
-      (getCreditCardSummary(creditCard).logicalLimitGroupCount > 1 ? 1 : 0)
-    );
-  }, 0);
 }
