@@ -48,6 +48,9 @@ export function useAdminUserSelection() {
   const searchParams = useSearchParams();
   const selectedUserId = searchParams.get("userId") || undefined;
   const [searchValue, setSearchValue] = useState("");
+  const [cachedSelectedUsers, setCachedSelectedUsers] = useState<
+    SerializedAdminUser[]
+  >([]);
   const deferredSearchValue = useDeferredValue(searchValue.trim());
   const debouncedSearchValue = useDebouncedValue(deferredSearchValue, 300);
 
@@ -66,35 +69,47 @@ export function useAdminUserSelection() {
   });
 
   const users = useMemo(
-    () => mergeUsers(hydratedSelectedUserQuery.users, initialUsersQuery.users),
-    [hydratedSelectedUserQuery.users, initialUsersQuery.users]
+    () =>
+      mergeUsers(
+        hydratedSelectedUserQuery.users,
+        mergeUsers(cachedSelectedUsers, initialUsersQuery.users)
+      ),
+    [
+      cachedSelectedUsers,
+      hydratedSelectedUserQuery.users,
+      initialUsersQuery.users,
+    ]
   );
   const selectedUser = useMemo(
     () => users.find(user => user.id === selectedUserId),
     [selectedUserId, users]
   );
   const hasSearchTerm = deferredSearchValue.length > 0;
+  const isSearchPending =
+    hasSearchTerm && debouncedSearchValue !== deferredSearchValue;
+  const hasCommittedSearchTerm = debouncedSearchValue.length > 0;
   const searchedUsersQuery = useAdminUsers({
-    enabled: debouncedSearchValue.length > 0,
+    enabled: hasCommittedSearchTerm,
     search: debouncedSearchValue,
     limit: ADMIN_USER_LIST_LIMIT,
   });
   const visibleUsers = useMemo(() => {
-    if (!hasSearchTerm) {
+    if (!hasSearchTerm || isSearchPending) {
       return users;
     }
 
     return mergeUsers(
-      selectedUser && matchesUserSearch(selectedUser, deferredSearchValue)
+      selectedUser && matchesUserSearch(selectedUser, debouncedSearchValue)
         ? [selectedUser]
         : [],
       searchedUsersQuery.users.filter(user =>
-        matchesUserSearch(user, deferredSearchValue)
+        matchesUserSearch(user, debouncedSearchValue)
       )
     );
   }, [
+    debouncedSearchValue,
     hasSearchTerm,
-    deferredSearchValue,
+    isSearchPending,
     searchedUsersQuery.users,
     selectedUser,
     users,
@@ -114,7 +129,13 @@ export function useAdminUserSelection() {
         ? INVALID_URL_USER_MESSAGE
         : undefined;
   const setSelectedUserId = useCallback(
-    (nextUserId?: string) => {
+    (nextUserId?: string, nextUser?: SerializedAdminUser) => {
+      if (nextUser) {
+        setCachedSelectedUsers(currentUsers =>
+          mergeUsers([nextUser], currentUsers)
+        );
+      }
+
       const nextSearchParams = new URLSearchParams(searchParams.toString());
 
       if (nextUserId) {
@@ -139,9 +160,15 @@ export function useAdminUserSelection() {
     setSelectedUserId,
     isInitialLoading: initialUsersQuery.isLoading,
     isHydratingSelectedUser,
-    isSearchingUsers: hasSearchTerm && searchedUsersQuery.isLoading,
+    isSearchingUsers:
+      hasSearchTerm && (isSearchPending || searchedUsersQuery.isLoading),
+    showSearchEmptyState:
+      hasCommittedSearchTerm &&
+      !isSearchPending &&
+      !searchedUsersQuery.isLoading &&
+      visibleUsers.length === 0,
     initialLoadError: initialUsersQuery.error,
-    searchError: hasSearchTerm ? searchedUsersQuery.error : null,
+    searchError: hasCommittedSearchTerm ? searchedUsersQuery.error : null,
     invalidUrlUserMessage,
     isSelectionReady:
       !selectedUserId ||

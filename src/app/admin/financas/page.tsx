@@ -18,6 +18,7 @@ export default function AdminFinancasPage() {
     setSelectedUserId,
     isInitialLoading,
     isSearchingUsers,
+    showSearchEmptyState,
     initialLoadError,
     searchError,
     invalidUrlUserMessage,
@@ -62,6 +63,7 @@ export default function AdminFinancasPage() {
                 searchValue={searchValue}
                 setSearchValue={setSearchValue}
                 isSearchingUsers={isSearchingUsers}
+                showSearchEmptyState={showSearchEmptyState}
                 searchError={searchError}
               />
             )}

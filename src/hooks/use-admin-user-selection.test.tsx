@@ -260,6 +260,89 @@ describe("useAdminUserSelection", () => {
       ]);
     });
   });
+
+  it("keeps a remote-only selected user available while URL hydration is still loading", async () => {
+    jest.useFakeTimers();
+    const pendingHydration = new Promise<typeof legacyUser[]>(() => undefined);
+
+    mockGetAdminUsers
+      .mockResolvedValueOnce([userOne, userTwo])
+      .mockResolvedValueOnce([legacyUser])
+      .mockImplementationOnce(() => pendingHydration);
+
+    const { result, rerender } = renderHook(() => useAdminUserSelection(), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.users).toHaveLength(2);
+    });
+
+    act(() => {
+      result.current.setSearchValue("legacy");
+    });
+
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+
+    await waitFor(() => {
+      expect(result.current.visibleUsers.map(user => user.id)).toEqual([
+        "legacy-user",
+      ]);
+    });
+
+    act(() => {
+      result.current.setSelectedUserId("legacy-user", legacyUser);
+      mockSearchParams = new URLSearchParams("userId=legacy-user");
+    });
+
+    rerender();
+
+    expect(result.current.selectedUser?.id).toBe("legacy-user");
+    expect(result.current.users.map(user => user.id)).toEqual([
+      "legacy-user",
+      "user-1",
+      "user-2",
+    ]);
+    expect(result.current.isSelectionReady).toBe(true);
+
+    await waitFor(() => {
+      expect(mockGetAdminUsers).toHaveBeenNthCalledWith(3, {
+        limit: undefined,
+        search: undefined,
+        userId: "legacy-user",
+      });
+    });
+  });
+
+  it("keeps the full list visible and suppresses the empty state while search input is still debouncing", async () => {
+    jest.useFakeTimers();
+    mockGetAdminUsers.mockResolvedValueOnce([userOne, userTwo]);
+
+    const { result } = renderHook(() => useAdminUserSelection(), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.users.map(user => user.id)).toEqual([
+        "user-1",
+        "user-2",
+      ]);
+    });
+
+    act(() => {
+      result.current.setSearchValue("legacy");
+    });
+
+    expect(result.current.isSearchingUsers).toBe(true);
+    expect(result.current.showSearchEmptyState).toBe(false);
+    expect(result.current.visibleUsers.map(user => user.id)).toEqual([
+      "user-1",
+      "user-2",
+    ]);
+    expect(mockGetAdminUsers).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("matchesUserSearch", () => {

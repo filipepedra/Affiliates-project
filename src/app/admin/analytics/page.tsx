@@ -36,6 +36,7 @@ export default function AdminAnalyticsPage() {
     setSelectedUserId,
     isInitialLoading,
     isSearchingUsers,
+    showSearchEmptyState,
     initialLoadError,
     searchError,
     invalidUrlUserMessage,
@@ -176,6 +177,7 @@ export default function AdminAnalyticsPage() {
                   searchValue={searchValue}
                   setSearchValue={setSearchValue}
                   isSearchingUsers={isSearchingUsers}
+                  showSearchEmptyState={showSearchEmptyState}
                   searchError={searchError}
                 />
               )}

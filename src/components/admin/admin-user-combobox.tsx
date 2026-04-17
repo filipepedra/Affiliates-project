@@ -21,11 +21,15 @@ import {
 interface AdminUserComboboxProps {
   users: SerializedAdminUser[];
   selectedUser?: SerializedAdminUser;
-  setSelectedUserId: (nextUserId?: string) => void;
+  setSelectedUserId: (
+    nextUserId?: string,
+    nextUser?: SerializedAdminUser
+  ) => void;
   searchValue: string;
   setSearchValue: (value: string) => void;
   isSearchingUsers: boolean;
   searchError: Error | null;
+  showSearchEmptyState: boolean;
 }
 
 function formatUserLabel(user: SerializedAdminUser) {
@@ -40,6 +44,7 @@ export function AdminUserCombobox({
   setSearchValue,
   isSearchingUsers,
   searchError,
+  showSearchEmptyState,
 }: AdminUserComboboxProps) {
   const [open, setOpen] = useState(false);
 
@@ -84,7 +89,7 @@ export function AdminUserCombobox({
                 Buscando usuários...
               </div>
             ) : null}
-            {!isSearchingUsers ? (
+            {!isSearchingUsers && showSearchEmptyState ? (
               <CommandEmpty>
                 {searchError
                   ? "Não foi possível buscar usuários."
@@ -97,7 +102,7 @@ export function AdminUserCombobox({
                   key={user.id}
                   value={`${user.email} ${user.name ?? ""}`}
                   onSelect={() => {
-                    setSelectedUserId(user.id);
+                    setSelectedUserId(user.id, user);
                     setSearchValue("");
                     setOpen(false);
                   }}

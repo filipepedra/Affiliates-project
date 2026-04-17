@@ -88,6 +88,7 @@ const baseProps = {
   searchValue: "",
   setSearchValue: jest.fn(),
   isSearchingUsers: false,
+  showSearchEmptyState: false,
   searchError: null,
 };
 
@@ -119,7 +120,10 @@ describe("AdminUserCombobox", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /thomas machado/i }));
 
-    expect(baseProps.setSelectedUserId).toHaveBeenCalledWith("user-1");
+    expect(baseProps.setSelectedUserId).toHaveBeenCalledWith(
+      "user-1",
+      baseProps.users[0]
+    );
     expect(baseProps.setSearchValue).toHaveBeenCalledWith("");
 
     const latestPopoverProps = mockPopover.mock.calls.at(-1)?.[0];
@@ -132,5 +136,24 @@ describe("AdminUserCombobox", () => {
     expect(mockCommand).toHaveBeenCalledWith(
       expect.objectContaining({ shouldFilter: false })
     );
+  });
+
+  it("renders the empty state only when the hook says it should", () => {
+    const { rerender } = render(<AdminUserCombobox {...baseProps} />);
+
+    expect(
+      screen.queryByText("Nenhum usuário encontrado.")
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <AdminUserCombobox
+        {...baseProps}
+        users={[]}
+        searchValue="legacy"
+        showSearchEmptyState
+      />
+    );
+
+    expect(screen.getByText("Nenhum usuário encontrado.")).toBeInTheDocument();
   });
 });
