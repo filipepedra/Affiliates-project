@@ -4,6 +4,7 @@ const mockCategorizeFanout = { id: "categorize-fanout" };
 const mockCategorizeWorker = { id: "categorize-worker" };
 const mockSyncUser = { id: "sync-user" };
 const mockDailySync = { id: "daily-sync" };
+const mockPosthogErrorTrackingTest = { id: "posthog-error-tracking-test" };
 const mockWeeklyDigestScheduler = { id: "weekly-digest-scheduler" };
 
 jest.mock("inngest/next", () => ({
@@ -18,6 +19,7 @@ jest.mock("@/inngest/functions", () => ({
   categorizeUncategorizedTransactionsFanout: mockCategorizeFanout,
   categorizeUncategorizedTransactions: mockCategorizeWorker,
   dailyOpenFinanceSync: mockDailySync,
+  posthogErrorTrackingTest: mockPosthogErrorTrackingTest,
   syncUser: mockSyncUser,
   weeklyDigestScheduler: mockWeeklyDigestScheduler,
 }));
@@ -64,6 +66,7 @@ describe("Inngest route registration gate", () => {
     const functions = mockServe.mock.calls[0][0].functions as Array<{
       id: string;
     }>;
+    expect(functions).not.toContain(mockPosthogErrorTrackingTest);
     expect(functions).toContain(mockDailySync);
     expect(functions).toContain(mockWeeklyDigestScheduler);
     expect(console.warn).not.toHaveBeenCalled();
@@ -113,6 +116,7 @@ describe("Inngest route registration gate", () => {
     const functions = mockServe.mock.calls[0][0].functions as Array<{
       id: string;
     }>;
+    expect(functions).not.toContain(mockPosthogErrorTrackingTest);
     expect(functions).not.toContain(mockDailySync);
     expect(functions).toContain(mockWeeklyDigestScheduler);
     expect(console.warn).toHaveBeenCalledWith(
@@ -137,6 +141,7 @@ describe("Inngest route registration gate", () => {
     const functions = mockServe.mock.calls[0][0].functions as Array<{
       id: string;
     }>;
+    expect(functions).not.toContain(mockPosthogErrorTrackingTest);
     expect(functions).not.toContain(mockDailySync);
     expect(functions).toContain(mockWeeklyDigestScheduler);
     expect(console.warn).toHaveBeenCalledWith(
@@ -164,6 +169,22 @@ describe("Inngest route registration gate", () => {
     expect(functions).toContain(mockDailySync);
     expect(functions).toContain(mockWeeklyDigestScheduler);
     expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it("registers PostHog verification function only with explicit opt-in outside production", async () => {
+    process.env = {
+      ...process.env,
+      VERCEL_ENV: "preview",
+      POSTHOG_VERIFICATION_ENABLED: "true",
+    };
+
+    await importRouteInIsolation();
+
+    expect(mockServe).toHaveBeenCalledTimes(1);
+    const functions = mockServe.mock.calls[0][0].functions as Array<{
+      id: string;
+    }>;
+    expect(functions).toContain(mockPosthogErrorTrackingTest);
   });
 
   it("registers weekly scheduler by default in preview builds even when daily is gated", async () => {

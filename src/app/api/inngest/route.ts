@@ -5,6 +5,7 @@ import {
   categorizeUncategorizedTransactionsFanout,
   categorizeUncategorizedTransactions,
   dailyOpenFinanceSync,
+  posthogErrorTrackingTest,
   syncUser,
   weeklyDigestScheduler,
 } from "@/inngest/functions";
@@ -21,6 +22,9 @@ const dailySyncGate = evaluateDailyOpenFinanceSyncGate({
 const weeklyDigestSchedulerGate = evaluateWeeklyDigestSchedulerGate({
   disableWeeklyDigest: process.env.INNGEST_DISABLE_WEEKLY_DIGEST,
 });
+const isPostHogVerificationEnabled =
+  process.env.VERCEL_ENV !== "production" &&
+  process.env.POSTHOG_VERIFICATION_ENABLED === "true";
 
 if (!dailySyncGate.enabled) {
   console.warn(
@@ -50,6 +54,7 @@ const handlers = serve({
     categorizeUncategorizedTransactionsFanout,
     categorizeUncategorizedTransactions,
     syncUser,
+    ...(isPostHogVerificationEnabled ? [posthogErrorTrackingTest] : []),
     ...(weeklyDigestSchedulerGate.enabled ? [weeklyDigestScheduler] : []),
     ...(dailySyncGate.enabled ? [dailyOpenFinanceSync] : []),
   ],

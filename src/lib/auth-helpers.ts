@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth, clerkClient, verifyToken } from "@clerk/nextjs/server";
-import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
 import { asRecord, TELLER_BRIDGE_CLAIM } from "@/lib/clerk-token-utils";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 export type AuthChannel = "web_session" | "mobile_bearer";
 
@@ -73,14 +73,24 @@ const SENTRY_CAPTURE_FAILURE_CODES = new Set<AuthFailureCode>([
   "unknown_user",
   "auth_resolver_exception",
 ]);
+const SAFE_ROUTE_GROUP_PATTERN = /^[a-z0-9_-]{1,64}$/;
+
+function sanitizeRouteGroupCandidate(candidate: string | undefined) {
+  const normalized = candidate?.trim();
+  if (!normalized) {
+    return "unknown";
+  }
+
+  return SAFE_ROUTE_GROUP_PATTERN.test(normalized) ? normalized : "unknown";
+}
 
 function resolveRouteGroup(
   request: Request | undefined,
   providedRouteGroup: string | undefined
 ): string {
-  const candidate = providedRouteGroup?.trim();
-  if (candidate) {
-    return candidate;
+  const providedCandidate = sanitizeRouteGroupCandidate(providedRouteGroup);
+  if (providedCandidate !== "unknown") {
+    return providedCandidate;
   }
 
   if (!request) {
@@ -89,7 +99,9 @@ function resolveRouteGroup(
 
   try {
     const segments = new URL(request.url).pathname.split("/").filter(Boolean);
-    return segments.length >= 2 ? segments[1] : "unknown";
+    return sanitizeRouteGroupCandidate(
+      segments.length >= 2 ? segments[1] : undefined
+    );
   } catch {
     return "unknown";
   }
@@ -112,12 +124,18 @@ function captureAuthFailure(
       ? originalError
       : new Error(`auth_failure:${failure.failureCode}`);
 
-  Sentry.captureException(error, {
-    level: originalError ? "error" : "warning",
-    tags: {
-      "auth.channel": failure.channel,
-      "auth.failure_code": failure.failureCode,
-      "api.route_group": routeGroup,
+  void captureServerException(error, {
+    source: "api-route",
+    feature: "auth",
+    route: routeGroup,
+    functionName: "requireUser",
+    sentry: {
+      level: originalError ? "error" : "warning",
+      tags: {
+        "auth.channel": failure.channel,
+        "auth.failure_code": failure.failureCode,
+        "api.route_group": routeGroup,
+      },
     },
   });
 }

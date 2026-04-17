@@ -137,6 +137,7 @@ docs/
 │   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)
 │   ├── expense-splitting.md                   # Expense splitting backend (groups, splits, eligibility)
 │   ├── inngest-jobs.md                        # Inngest categorization fanout + worker flow
+│   ├── posthog-error-tracking.md             # Server-side PostHog Error Tracking rollout, Sentry coexistence, validation route, and Inngest verification flow
 │   ├── notifications-agent-first-adr.md       # Agent-first notifications architecture, weekly digest runtime, candidate registry, and adapter boundaries
 │   ├── notifications-contact-consent.md       # User contact fields + WhatsApp consent current state and audit history (PR3)
 │   ├── notifications-mvp-runbook.md           # Weekly notifications MVP operation, observability, trigger, scheduler, and debug guide

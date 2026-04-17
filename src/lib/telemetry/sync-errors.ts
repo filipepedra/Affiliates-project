@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 export type SyncSeverity = "fatal" | "non-fatal" | "warning";
 
@@ -96,18 +97,37 @@ export const SyncTelemetry = {
       toCapturedError(error);
     const sanitizedContext = sanitizeSyncTelemetryExtra(context ?? {});
 
-    Sentry.captureException(capturedError, {
-      level: SENTRY_LEVEL_BY_SEVERITY[severity],
-      tags: {
-        domain: "sync",
-        stage,
-        severity,
-      },
-      extra: {
-        ...(sanitizedContext as Record<string, unknown>),
-        errorType,
-        errorMessage: safeErrorMessage,
-        timestamp: new Date().toISOString(),
+    const serializedContext = sanitizedContext as Record<string, unknown>;
+
+    void captureServerException(capturedError, {
+      distinctId:
+        typeof serializedContext.userId === "string"
+          ? serializedContext.userId
+          : undefined,
+      userId:
+        typeof serializedContext.userId === "string"
+          ? serializedContext.userId
+          : undefined,
+      source: "inngest",
+      feature: "open-finance-sync",
+      functionName: stage,
+      jobId:
+        typeof serializedContext.jobId === "string"
+          ? serializedContext.jobId
+          : undefined,
+      sentry: {
+        level: SENTRY_LEVEL_BY_SEVERITY[severity],
+        tags: {
+          domain: "sync",
+          stage,
+          severity,
+        },
+        extra: {
+          ...serializedContext,
+          errorType,
+          errorMessage: safeErrorMessage,
+          timestamp: new Date().toISOString(),
+        },
       },
     });
   },

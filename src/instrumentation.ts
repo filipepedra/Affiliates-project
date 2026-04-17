@@ -26,4 +26,49 @@ export async function register() {
   }
 }
 
-export const onRequestError = Sentry.captureRequestError;
+type RequestErrorArgs = Parameters<typeof Sentry.captureRequestError>;
+
+function resolveRequestErrorSource(
+  request: RequestErrorArgs[1],
+  errorContext: RequestErrorArgs[2]
+) {
+  const routePath = errorContext.routePath || request.path;
+
+  if (routePath.startsWith("/api/")) {
+    return "api-route" as const;
+  }
+
+  if (errorContext.routeType === "action") {
+    return "server-action" as const;
+  }
+
+  return "server-component" as const;
+}
+
+export async function onRequestError(...args: RequestErrorArgs) {
+  const [error, request, errorContext] = args;
+
+  Sentry.captureRequestError(...args);
+
+  if (process.env.NEXT_RUNTIME !== "nodejs") {
+    return;
+  }
+
+  const { capturePostHogException } = await import("./lib/posthog");
+
+  await capturePostHogException(error, {
+    source: resolveRequestErrorSource(request, errorContext),
+    feature: "next-request-runtime",
+    route: errorContext.routePath || request.path,
+    functionName: errorContext.routeType,
+    sentry: {
+      tags: {
+        router_kind: errorContext.routerKind,
+        route_type: errorContext.routeType,
+      },
+      extra: {
+        method: request.method,
+      },
+    },
+  });
+}

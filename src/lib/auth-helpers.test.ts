@@ -31,7 +31,13 @@ const { prisma } = jest.requireMock("@/lib/prisma");
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
 }));
-const Sentry = jest.requireMock("@sentry/nextjs");
+
+jest.mock("@/lib/telemetry/server-exception", () => ({
+  captureServerException: jest.fn(),
+}));
+const { captureServerException } = jest.requireMock(
+  "@/lib/telemetry/server-exception"
+);
 
 describe("requireUser", () => {
   beforeEach(() => {
@@ -211,7 +217,7 @@ describe("requireUser", () => {
     if ("error" in result) {
       expect(result.error.status).toBe(401);
     }
-    expect(Sentry.captureException).not.toHaveBeenCalled();
+    expect(captureServerException).not.toHaveBeenCalled();
   });
 
   it("returns 403 when token is missing bridge claim", async () => {
@@ -252,6 +258,14 @@ describe("requireUser", () => {
     if ("error" in result) {
       expect(result.error.status).toBe(500);
     }
+    expect(captureServerException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        source: "api-route",
+        feature: "auth",
+        route: "accounts",
+      })
+    );
   });
 
   it("returns 403 when teller bridge claim exists but subject is missing", async () => {
@@ -329,12 +343,31 @@ describe("requireUser", () => {
     if ("error" in result) {
       expect(result.error.status).toBe(401);
     }
-    expect(Sentry.captureException).toHaveBeenCalledWith(
+    expect(captureServerException).toHaveBeenCalledWith(
       expect.any(Error),
       expect.objectContaining({
-        tags: expect.objectContaining({
-          "auth.failure_code": "auth_resolver_exception",
+        route: "accounts",
+        sentry: expect.objectContaining({
+          tags: expect.objectContaining({
+            "auth.failure_code": "auth_resolver_exception",
+          }),
         }),
+      })
+    );
+  });
+
+  it("sanitizes URL-derived route groups before telemetry tagging", async () => {
+    prisma.user.findUnique.mockRejectedValueOnce(new Error("db down"));
+
+    const result = await requireUser({
+      request: new Request("http://localhost/api/%3Cscript%3E/profile"),
+    });
+
+    expect("error" in result).toBe(true);
+    expect(captureServerException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        route: "unknown",
       })
     );
   });
