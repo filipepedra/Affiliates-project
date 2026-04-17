@@ -1,13 +1,13 @@
 import type React from "react";
-import { Poppins } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { ClientProviders } from "@/components/client-providers";
 import { AnalyticsProvider } from "@/components/analytics-provider";
 
-const poppins = Poppins({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -59,7 +59,7 @@ export default function RootLayout({
           content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
         />
       </head>
-      <body className={poppins.className}>
+      <body className={plusJakartaSans.className}>
         <ClientProviders>
           <AnalyticsProvider />
           {children}
