@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, resolveTargetUser } from "@/lib/admin/utils";
+import { prisma } from "@/lib/prisma";
 import {
   fetchUnifiedTransactions,
   parseUnifiedTransactionsQuery,
@@ -41,6 +42,24 @@ export async function GET(request: NextRequest) {
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
     } = parsedQuery.params;
+
+    if (groupId) {
+      const membership = await prisma.splitGroupMember.findFirst({
+        where: {
+          groupId,
+          userId: targetResult.user.id,
+          status: "ACTIVE",
+        },
+        select: { id: true },
+      });
+
+      if (!membership) {
+        return NextResponse.json(
+          { success: false, error: "groupId inválido" },
+          { status: 400 }
+        );
+      }
+    }
 
     const result = await fetchUnifiedTransactions({
       userId: targetResult.user.id,

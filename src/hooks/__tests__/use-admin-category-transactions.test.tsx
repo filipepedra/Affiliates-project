@@ -84,4 +84,34 @@ describe("useAdminCategoryTransactions", () => {
       });
     });
   });
+
+  it("keeps income category requests unfiltered", async () => {
+    mockGetAdminCategoryTransactions.mockResolvedValue({
+      transactions: [
+        {
+          id: "txn-2",
+          transactionName: "Salario",
+          amount: 5000,
+          dateTime: "2025-12-10T10:00:00.000Z",
+          transactionDateTime: "2025-12-10T10:00:00.000Z",
+          creditDebitType: "CREDITO",
+        },
+      ],
+      totalTransactions: 1,
+    });
+
+    renderHook(
+      () => useAdminCategoryTransactions("income", 0, "Salario", "user-1", 1),
+      { wrapper }
+    );
+
+    await waitFor(() => {
+      expect(mockGetAdminCategoryTransactions).toHaveBeenCalledWith({
+        userId: "user-1",
+        type: "CREDITO",
+        category: "Salario",
+        excludeRegisteredSettlements: false,
+      });
+    });
+  });
 });

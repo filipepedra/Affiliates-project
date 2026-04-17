@@ -13,6 +13,7 @@ const {
     "admin",
     "unified-transactions",
     creditDebitType,
+    creditDebitType === "DEBITO" ? "exclude-registered-settlements" : "all",
     userId ?? "",
   ],
   getEnabled: ({ userId }) => !!userId,
