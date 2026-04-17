@@ -54,9 +54,13 @@ const createWrapper = () => {
     },
   });
 
-  return ({ children }: { children: React.ReactNode }) => (
+  const Wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
+
+  Wrapper.displayName = "AdminUserSelectionTestWrapper";
+
+  return Wrapper;
 };
 
 describe("useAdminUserSelection", () => {
@@ -263,7 +267,9 @@ describe("useAdminUserSelection", () => {
 
   it("keeps a remote-only selected user available while URL hydration is still loading", async () => {
     jest.useFakeTimers();
-    const pendingHydration = new Promise<typeof legacyUser[]>(() => undefined);
+    const pendingHydration = new Promise<(typeof legacyUser)[]>(
+      () => undefined
+    );
 
     mockGetAdminUsers
       .mockResolvedValueOnce([userOne, userTwo])

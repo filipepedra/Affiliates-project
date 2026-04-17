@@ -118,16 +118,15 @@ export function useAdminUserSelection() {
     !!selectedUserId &&
     (initialUsersQuery.isLoading ||
       (shouldHydrateSelectedUser && hydratedSelectedUserQuery.isLoading));
-  const invalidUrlUserMessage =
-    hydratedSelectedUserQuery.error
-      ? URL_USER_LOAD_ERROR_MESSAGE
-      : selectedUserId &&
-          !selectedUser &&
-          !initialUsersQuery.isLoading &&
-          !initialUsersQuery.error &&
-          (!shouldHydrateSelectedUser || hydratedSelectedUserQuery.isFetched)
-        ? INVALID_URL_USER_MESSAGE
-        : undefined;
+  const invalidUrlUserMessage = hydratedSelectedUserQuery.error
+    ? URL_USER_LOAD_ERROR_MESSAGE
+    : selectedUserId &&
+        !selectedUser &&
+        !initialUsersQuery.isLoading &&
+        !initialUsersQuery.error &&
+        (!shouldHydrateSelectedUser || hydratedSelectedUserQuery.isFetched)
+      ? INVALID_URL_USER_MESSAGE
+      : undefined;
   const setSelectedUserId = useCallback(
     (nextUserId?: string, nextUser?: SerializedAdminUser) => {
       if (nextUser) {

@@ -29,7 +29,9 @@ jest.mock("@/components/ui/popover", () => ({
     return <div>{children}</div>;
   },
   PopoverTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  PopoverContent: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
 }));
 
 jest.mock("@/components/ui/command", () => ({
@@ -59,8 +61,12 @@ jest.mock("@/components/ui/command", () => ({
     />
   ),
   CommandList: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CommandEmpty: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CommandGroup: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  CommandEmpty: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+  CommandGroup: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
   CommandItem: ({
     children,
     onSelect,

@@ -137,8 +137,7 @@ export default function AdminAnalyticsPage() {
     isSummaryFetching ||
     isInvestmentsLoading ||
     isIncomeBreakdownLoading;
-  const shouldRenderSelectedUserContent =
-    !!resolvedUserId;
+  const shouldRenderSelectedUserContent = !!resolvedUserId;
 
   return (
     <div className="md:[&_main>div]:!w-full md:[&_main>div]:max-w-[1400px] md:[&_main>div]:mx-auto">
