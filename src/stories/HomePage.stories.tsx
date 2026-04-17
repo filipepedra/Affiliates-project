@@ -46,6 +46,11 @@ const mockAccounts: MockAccount[] = [
   },
 ];
 
+const mockCreditCardSummary = {
+  totalBill: 1540.9,
+  totalLimit: 42176.43,
+};
+
 function HomeOverviewMock({ accounts }: { accounts: MockAccount[] }) {
   const totalBalance = accounts.reduce(
     (sum, account) => sum + account.balance,
@@ -118,11 +123,15 @@ function HomeOverviewMock({ accounts }: { accounts: MockAccount[] }) {
             <div className="space-y-2">
               <div className="flex flex-col">
                 <span className="text-muted-foreground text-sm">Fatura</span>
-                <span className="font-medium text-sm">Em breve</span>
+                <span className="font-medium text-sm">
+                  {formatCurrency(mockCreditCardSummary.totalBill)}
+                </span>
               </div>
               <div className="flex flex-col">
                 <span className="text-muted-foreground text-sm">Limite</span>
-                <span className="font-medium text-sm">Em breve</span>
+                <span className="font-medium text-sm">
+                  {formatCurrency(mockCreditCardSummary.totalLimit)}
+                </span>
               </div>
             </div>
           </div>

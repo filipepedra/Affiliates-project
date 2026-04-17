@@ -174,6 +174,7 @@ docs/
 │   └── sync-job-state-and-progress.md          # SyncJob state semantics and mode transitions
 ├── frontend/
 │   ├── components.md                          # Frontend component docs (EmptyState, etc.)
+│   ├── credit-card-summaries.md              # Canonical credit-card bill and normalized limit rules shared by `/`, `/cartoes`, and `/admin/financas`
 │   ├── manual-transactions.md                # Manual transactions on /financas plus split add-item manual mode, confirm-history flow, and validation/query refresh behavior
 │   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection
 ```

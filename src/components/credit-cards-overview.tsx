@@ -18,13 +18,10 @@ import { useCreditCardTransactions } from "@/hooks/use-credit-card-transactions"
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import type { SerializedCreditCard } from "@/lib/serializers/credit-card";
 import { DEFAULT_CURRENCY } from "@/lib/constants/currency";
-import { isAfter, format } from "date-fns";
+import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useState, useEffect } from "react";
-
-// Use the raw types from the credit card schema
-type CreditCardLimit = SerializedCreditCard["limits"][0];
-type CreditCardBill = SerializedCreditCard["bills"][0];
+import { formatCurrency } from "@/lib/utils";
 
 interface CreditCardsOverviewProps {
   creditCards?: SerializedCreditCard[];
@@ -52,35 +49,14 @@ export function CreditCardsOverview({
   const [api, setApi] = useState<CarouselApi>();
   const [current, setCurrent] = useState(0);
 
-  // Get limits and bills for each credit card
-  const creditCardsWithData = creditCards.map(card => {
-    // Get the most recent bill (closest to current date)
-    const currentBill =
-      card.bills.length > 0
-        ? card.bills.reduce((latest, bill) => {
-            return isAfter(bill.dueDate, latest.dueDate) ? bill : latest;
-          })
-        : null;
-
-    // TODO: Perhaps get the limit with the matching identificationNumber?
-    // Get the main limit (usually the first one)
-    const mainLimit = card.limits.length > 0 ? card.limits[0] : null;
-
-    return {
-      ...card,
-      limit: mainLimit,
-      currentBill,
-    };
-  });
-
   // Calculate total bill amount
-  const totalBillAmount = creditCardsWithData.reduce(
-    (acc, card) => acc + (card.currentBill?.billTotalAmount || 0),
+  const totalBillAmount = creditCards.reduce(
+    (acc, card) => acc + (card.selectedBill?.billTotalAmount || 0),
     0
   );
 
   // Get current active card
-  const currentCard = creditCardsWithData[current] || null;
+  const currentCard = creditCards[current] || null;
 
   // Get transactions for current card only if showTransactions is true
   const { transactions: currentCardTransactions } = useCreditCardTransactions(
@@ -178,8 +154,8 @@ export function CreditCardsOverview({
         <div className="px-12">
           <Carousel className="w-full" setApi={setApi}>
             <CarouselContent className="flex items-center justify-center min-h-[200px]">
-              {creditCardsWithData.map(card => {
-                const totalLimit = card.limit?.limitAmount || 0;
+              {creditCards.map(card => {
+                const totalLimit = card.normalizedLimit?.limitAmount || 0;
 
                 return (
                   <CarouselItem
@@ -209,26 +185,14 @@ export function CreditCardsOverview({
   );
 }
 
-// Types for component props
-type CreditCardWithData = SerializedCreditCard & {
-  limit: CreditCardLimit | null;
-  currentBill: CreditCardBill | null;
-};
-
 interface CreditCardItemProps {
-  card: CreditCardWithData;
+  card: SerializedCreditCard;
   totalLimit: number;
 }
 
 // Separate component for credit card item to avoid hook issues
 function CreditCardItem({ card, totalLimit }: CreditCardItemProps) {
-  // Get the most recent bill (closest to current date)
-  const currentBill =
-    card.bills.length > 0
-      ? card.bills.reduce((latest: CreditCardBill, bill: CreditCardBill) => {
-          return isAfter(bill.dueDate, latest.dueDate) ? bill : latest;
-        })
-      : null;
+  const currentBill = card.selectedBill;
 
   return (
     <div className="rounded-lg border p-3 pb-2 w-full">
@@ -255,22 +219,12 @@ function CreditCardItem({ card, totalLimit }: CreditCardItemProps) {
         <div>
           <p className="text-sm font-medium">Fatura</p>
           <p className="text-sm">
-            {currentBill
-              ? `R$ ${currentBill.billTotalAmount.toLocaleString("pt-BR", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}`
-              : "N/A"}
+            {currentBill ? formatCurrency(currentBill.billTotalAmount) : "N/A"}
           </p>
         </div>
         <div className="text-right">
           <p className="text-sm font-medium">Limite</p>
-          <p className="text-sm">
-            R${" "}
-            {totalLimit.toLocaleString("pt-BR", {
-              minimumFractionDigits: 2,
-            })}
-          </p>
+          <p className="text-sm">{formatCurrency(totalLimit)}</p>
         </div>
       </div>
 
@@ -281,7 +235,9 @@ function CreditCardItem({ card, totalLimit }: CreditCardItemProps) {
           </p>
           <p className="text-xs text-muted-foreground">
             {currentBill
-              ? format(currentBill.dueDate, "dd/MM/yyyy", { locale: ptBR })
+              ? format(new Date(currentBill.dueDate), "dd/MM/yyyy", {
+                  locale: ptBR,
+                })
               : "N/A"}
           </p>
         </div>
@@ -304,11 +260,7 @@ function CreditCardSection({
           <div className="flex flex-col items-center">
             <span className="text-lg font-normal pt-2">Fatura total</span>
             <span className="text-3xl font-bold">
-              R${" "}
-              {totalBillAmount.toLocaleString("pt-BR", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+              {formatCurrency(totalBillAmount)}
             </span>
           </div>
         </CardTitle>

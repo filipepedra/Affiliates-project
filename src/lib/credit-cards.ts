@@ -4,6 +4,7 @@ import {
   serializeCreditCard,
   SerializedCreditCard,
 } from "@/lib/serializers/credit-card";
+import { countCreditCardsWithMultipleLogicalLimitGroups } from "@/lib/serializers/credit-card-summary";
 
 export async function getSerializedCreditCardsForUser(
   userId: string
@@ -26,6 +27,19 @@ export async function getSerializedCreditCardsForUser(
       limits: true,
     },
   });
+
+  const cardsWithMultipleLimitGroups =
+    countCreditCardsWithMultipleLogicalLimitGroups(creditCards);
+
+  if (cardsWithMultipleLimitGroups > 0) {
+    console.info(
+      "Credit card summary normalization retained multiple logical limit groups",
+      {
+        cardsWithMultipleLimitGroups,
+        totalCreditCards: creditCards.length,
+      }
+    );
+  }
 
   return creditCards.map(serializeCreditCard);
 }
