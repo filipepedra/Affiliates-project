@@ -120,23 +120,20 @@ function sanitizePostHogValue(
 function sanitizePostHogProperties(
   ...records: Array<Record<string, unknown> | undefined>
 ) {
-  return records.reduce<Record<string, PostHogValue>>(
-    (accumulator, record) => {
-      if (!record) {
-        return accumulator;
-      }
-
-      Object.entries(record).forEach(([key, value]) => {
-        const sanitizedValue = sanitizePostHogValue(key, value);
-        if (sanitizedValue !== undefined) {
-          accumulator[key] = sanitizedValue;
-        }
-      });
-
+  return records.reduce<Record<string, PostHogValue>>((accumulator, record) => {
+    if (!record) {
       return accumulator;
-    },
-    {}
-  );
+    }
+
+    Object.entries(record).forEach(([key, value]) => {
+      const sanitizedValue = sanitizePostHogValue(key, value);
+      if (sanitizedValue !== undefined) {
+        accumulator[key] = sanitizedValue;
+      }
+    });
+
+    return accumulator;
+  }, {});
 }
 
 function resolveDistinctIdType(distinctId: string) {

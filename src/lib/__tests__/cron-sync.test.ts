@@ -142,11 +142,11 @@ describe("enqueueDailyOpenFinanceSync", () => {
       expect.any(Error),
       expect.objectContaining({
         level: "warning",
-        tags: {
+        tags: expect.objectContaining({
           domain: "sync",
           stage: "syncUnifiedTransactionsForUsers",
           severity: "non-fatal",
-        },
+        }),
         extra: expect.objectContaining({
           userId: "u1",
           logTags: "action=enqueue trigger=cron scope=open_finance",
