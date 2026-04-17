@@ -158,6 +158,16 @@ describe("FinancesView split transaction merging", () => {
     value: number;
     percentage: number;
   }> = [];
+  let rawExpenseMonthlyTotals: Array<{
+    month: string;
+    total: number;
+    label: string;
+  }> = [];
+  let rawIncomeMonthlyTotals: Array<{
+    month: string;
+    total: number;
+    label: string;
+  }> = [];
   let incomeCategoryMonthlyData: Array<{
     date: string;
     total: number;
@@ -185,13 +195,10 @@ describe("FinancesView split transaction merging", () => {
     useUnifiedTransactions: (type: "expenses" | "income") =>
       ({
         data: {
-          monthlyTotals: [
-            {
-              month: "2025-12-01",
-              total: type === "expenses" ? 100 : 200,
-              label: "Dez",
-            },
-          ],
+          monthlyTotals:
+            type === "expenses"
+              ? rawExpenseMonthlyTotals
+              : rawIncomeMonthlyTotals,
         },
       }) as unknown as ReturnType<FinancesViewHooks["useUnifiedTransactions"]>,
     useUnifiedTransactionsForMonth: (type: "expenses" | "income") =>
@@ -252,6 +259,20 @@ describe("FinancesView split transaction merging", () => {
     rawIncomeCategoryTransactions = [];
     rawSelectedExpenseCategories = [];
     rawSelectedIncomeCategories = [];
+    rawExpenseMonthlyTotals = [
+      {
+        month: "2025-12-01",
+        total: 100,
+        label: "Dez",
+      },
+    ];
+    rawIncomeMonthlyTotals = [
+      {
+        month: "2025-12-01",
+        total: 200,
+        label: "Dez",
+      },
+    ];
     incomeCategoryMonthlyData = [];
     incomeCategoryAvg = 0;
     incomeCategoryMonthTotal = 0;
@@ -435,6 +456,43 @@ describe("FinancesView split transaction merging", () => {
 
     expect(incomeCall).toBeDefined();
     expect(incomeCall?.expenses?.[0]?.total).toBe(170);
+  });
+
+  it("uses the provided monthStartDay to assign income split totals to the right month", () => {
+    splits = [
+      buildSplit({
+        id: "split-income-month-start-day",
+        unifiedTransactionId: "income-month-start-day-1",
+        creditDebitType: "CREDITO",
+        transactionDateTime: "2025-12-10T10:00:00Z",
+        transactionDate: "2025-12-10",
+        totalAmountCents: 5000,
+        userShareAmountCents: 2000,
+        paidByCurrentUser: false,
+      }),
+    ];
+    rawIncomeMonthlyTotals = [
+      { month: "2025-07-01", total: 0, label: "Jul" },
+      { month: "2025-08-01", total: 0, label: "Ago" },
+      { month: "2025-09-01", total: 0, label: "Set" },
+      { month: "2025-10-01", total: 0, label: "Out" },
+      { month: "2025-11-01", total: 0, label: "Nov" },
+      { month: "2025-12-01", total: 0, label: "Dez" },
+    ];
+
+    render(<FinancesView hooks={hooks} monthStartDay={15} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+
+    const incomeCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as { type?: string; expenses?: { total: number }[] })
+      .filter(call => call.type === "income")
+      .at(-1);
+
+    expect(incomeCall).toBeDefined();
+    expect(incomeCall?.expenses?.map(item => item.total)).toEqual([
+      0, 0, 0, 0, 20, 0,
+    ]);
   });
 
   it("shows split-only income categories", () => {

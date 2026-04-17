@@ -75,7 +75,10 @@ export default function AdminFinancasPage() {
           </div>
         </div>
         {selectedUserId && isSelectionReady && selectedUser ? (
-          <FinancesView hooks={financesHooks} />
+          <FinancesView
+            hooks={financesHooks}
+            monthStartDay={selectedUserMonthStartDay}
+          />
         ) : null}
       </div>
     </Layout>

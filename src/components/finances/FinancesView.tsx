@@ -207,9 +207,10 @@ const defaultHooks: FinancesViewHooks = {
 
 interface FinancesViewProps {
   hooks?: Partial<FinancesViewHooks>;
+  monthStartDay?: number;
 }
 
-export function FinancesView({ hooks }: FinancesViewProps) {
+export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
   const {
     useAccounts: useAccountsHook,
     useCreditCards: useCreditCardsHook,
@@ -228,7 +229,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const { creditCards, isLoadingCreditCards } = useCreditCardsHook();
   const { allTransactions } = useAllTransactionsHook();
   const { user } = useCurrentUser();
-  const monthStartDay = user?.monthStartDay || 1;
+  const effectiveMonthStartDay = monthStartDay ?? user?.monthStartDay ?? 1;
 
   const [currentView, setCurrentView] = useState<
     "financas" | "cartoes" | "contas" | "receitas" | "resultado"
@@ -279,8 +280,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   );
 
   const monthPeriods = useMemo(
-    () => getCustomMonthPeriods(6, monthStartDay),
-    [monthStartDay]
+    () => getCustomMonthPeriods(6, effectiveMonthStartDay),
+    [effectiveMonthStartDay]
   );
 
   // Apply split adjustments to expense chart data
