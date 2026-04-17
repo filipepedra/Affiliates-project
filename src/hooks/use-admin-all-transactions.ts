@@ -4,12 +4,7 @@ import { SerializedTransaction } from "@/lib/serializers/transaction";
 
 export function useAdminAllTransactions(userId?: string) {
   const query = useQuery<{ transactions: SerializedTransaction[] }, Error>({
-    queryKey: [
-      "admin",
-      "all-transactions",
-      "exclude-registered-settlements",
-      userId ?? "",
-    ],
+    queryKey: ["admin", "all-transactions", userId ?? ""],
     queryFn: async () => {
       if (!userId) {
         return { transactions: [] };
@@ -18,7 +13,6 @@ export function useAdminAllTransactions(userId?: string) {
       const response = await getAdminUnifiedTransactionsList({
         userId,
         limit: 500,
-        excludeRegisteredSettlements: true,
       });
 
       return { transactions: response.transactions };

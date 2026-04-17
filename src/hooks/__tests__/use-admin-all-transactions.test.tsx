@@ -29,7 +29,7 @@ describe("useAdminAllTransactions", () => {
     jest.clearAllMocks();
   });
 
-  it("mirrors /financas debit filtering by excluding registered settlements", async () => {
+  it("keeps the admin all-transactions feed unfiltered for FinancesView parity", async () => {
     mockGetAdminUnifiedTransactionsList.mockResolvedValue({
       transactions: [],
       totalTransactions: 0,
@@ -43,7 +43,6 @@ describe("useAdminAllTransactions", () => {
       expect(mockGetAdminUnifiedTransactionsList).toHaveBeenCalledWith({
         userId: "user-1",
         limit: 500,
-        excludeRegisteredSettlements: true,
       });
     });
   });
