@@ -34,6 +34,8 @@ jest.mock("@/lib/unified-transactions", () => ({
       groupId: undefined,
       excludeRegisteredSettlements: false,
       excludeInternalGroupTransfers: false,
+      creditCardAccountId: undefined,
+      statementMode: false,
     },
   })),
   UnifiedTransactionsError: class UnifiedTransactionsError extends Error {
@@ -105,6 +107,8 @@ describe("GET /api/unified-transactions", () => {
         groupId: undefined,
         excludeRegisteredSettlements: false,
         excludeInternalGroupTransfers: false,
+        creditCardAccountId: undefined,
+        statementMode: false,
       },
     });
     (requireUser as jest.Mock).mockResolvedValue({
@@ -129,7 +133,7 @@ describe("GET /api/unified-transactions", () => {
       )
     );
     const payload = await response.json();
-
+    expect(response.status).toBe(200);
     expect(fetchUnifiedTransactions).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: "user-1",
@@ -153,5 +157,59 @@ describe("GET /api/unified-transactions", () => {
       },
       view: "transactions",
     });
+  });
+
+  it("forwards statement filters to fetchUnifiedTransactions", async () => {
+    (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
+      ok: true,
+      params: {
+        creditDebitType: undefined,
+        sourceType: undefined,
+        accountIds: [],
+        category: undefined,
+        view: "transactions",
+        limit: 500,
+        cursor: undefined,
+        days: undefined,
+        eligibleOnly: false,
+        includeInstallments: false,
+        groupId: undefined,
+        excludeRegisteredSettlements: false,
+        excludeInternalGroupTransfers: false,
+        creditCardAccountId: "card-1",
+        statementMode: true,
+      },
+    });
+    (requireUser as jest.Mock).mockResolvedValue({
+      user: { id: "user-1" },
+    });
+    (fetchUnifiedTransactions as jest.Mock).mockResolvedValue({
+      view: "transactions",
+      data: {
+        transactions: [],
+        totalTransactions: 0,
+        pagination: {
+          nextCursor: null,
+          hasMore: false,
+          limit: 500,
+        },
+      },
+    });
+
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/unified-transactions?view=transactions&statementMode=1&creditCardAccountId=card-1"
+      )
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchUnifiedTransactions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        view: "transactions",
+        creditCardAccountId: "card-1",
+        statementMode: true,
+      })
+    );
   });
 });

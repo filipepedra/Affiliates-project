@@ -21,6 +21,8 @@ export async function GET(request: NextRequest) {
     isAdminRoute?: boolean;
     groupId?: string;
     excludeRegisteredSettlements?: boolean;
+    statementMode?: boolean;
+    hasCreditCardAccountId?: boolean;
   } = {};
   let userId: string | undefined;
 
@@ -63,6 +65,8 @@ export async function GET(request: NextRequest) {
       groupId,
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
+      creditCardAccountId,
+      statementMode,
     } = parsedQuery.params;
     filteringContext = {
       view,
@@ -74,6 +78,8 @@ export async function GET(request: NextRequest) {
       isAdminRoute: false,
       groupId,
       excludeRegisteredSettlements,
+      statementMode,
+      hasCreditCardAccountId: Boolean(creditCardAccountId),
     };
 
     const result = await fetchUnifiedTransactions({
@@ -91,6 +97,8 @@ export async function GET(request: NextRequest) {
       groupId,
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
+      creditCardAccountId,
+      statementMode,
     });
 
     return NextResponse.json({
@@ -143,15 +151,30 @@ export async function GET(request: NextRequest) {
         sentry: {
           tags: {
             action: "unified_transactions_filtering",
+            unified_transactions_statement: filteringContext.statementMode
+              ? "true"
+              : "false",
           },
           extra: {
             message: error instanceof Error ? error.message : String(error),
-            ...filteringContext,
+            view: filteringContext.view ?? "unknown",
+            hasCategoryParam: filteringContext.hasCategoryParam ?? false,
+            creditDebitType: filteringContext.creditDebitType ?? null,
+            groupId:
+              typeof filteringContext.groupId === "string" &&
+              filteringContext.groupId.length > 0
+                ? "present"
+                : "absent",
+            excludeRegisteredSettlements:
+              filteringContext.excludeRegisteredSettlements ?? false,
+            statementMode: filteringContext.statementMode ?? false,
+            hasCreditCardAccountId:
+              filteringContext.hasCreditCardAccountId ?? false,
           },
         },
       });
     }
-    console.error("❌ Error fetching unified transactions:", error);
+    console.error("Error fetching unified transactions:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }

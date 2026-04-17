@@ -173,4 +173,33 @@ describe("getAdminUnifiedTransactionsSummary", () => {
       excludeRegisteredSettlements: "0",
     });
   });
+
+  it("serializes statement filters for admin transaction list requests", async () => {
+    const getSpy = jest.spyOn(api, "get").mockResolvedValue({
+      data: {
+        success: true,
+        view: "transactions",
+        data: {
+          transactions: [],
+          totalTransactions: 0,
+        },
+      },
+    } as never);
+
+    await getAdminUnifiedTransactionsList({
+      userId: "user-1",
+      creditCardAccountId: "card-123",
+      statementMode: true,
+      limit: 25,
+    });
+
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    expectCalledUrlToContainQuery(getSpy.mock.calls[0][0], {
+      userId: "user-1",
+      creditCardAccountId: "card-123",
+      statementMode: "1",
+      limit: "25",
+      view: "transactions",
+    });
+  });
 });

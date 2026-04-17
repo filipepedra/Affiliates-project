@@ -29,6 +29,8 @@ jest.mock("@/lib/unified-transactions", () => ({
       groupId: undefined,
       excludeRegisteredSettlements: true,
       excludeInternalGroupTransfers: true,
+      creditCardAccountId: undefined,
+      statementMode: false,
     },
   })),
   UnifiedTransactionsError: class UnifiedTransactionsError extends Error {
@@ -52,6 +54,23 @@ jest.mock("@/lib/prisma", () => ({
 describe("GET /api/admin/unified-transactions", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
+      ok: true,
+      params: {
+        creditDebitType: "DEBITO",
+        category: undefined,
+        view: "transactions",
+        limit: 100,
+        days: undefined,
+        eligibleOnly: true,
+        includeInstallments: false,
+        groupId: undefined,
+        excludeRegisteredSettlements: true,
+        excludeInternalGroupTransfers: true,
+        creditCardAccountId: undefined,
+        statementMode: false,
+      },
+    });
     (requireAdmin as jest.Mock).mockResolvedValue({ admin: { id: "admin-1" } });
     (resolveTargetUser as jest.Mock).mockResolvedValue({
       user: { id: "user-1" },
@@ -64,6 +83,22 @@ describe("GET /api/admin/unified-transactions", () => {
         totalTransactions: 0,
       },
     });
+  });
+
+  it("returns admin auth error responses unchanged", async () => {
+    (requireAdmin as jest.Mock).mockResolvedValue({
+      error: new NextResponse("Não autorizado", { status: 401 }),
+    });
+
+    const response = (await GET(
+      new NextRequest(
+        "http://localhost/api/admin/unified-transactions?userId=user-1"
+      )
+    ))!;
+
+    expect(response.status).toBe(401);
+    expect(prisma.splitGroupMember.findFirst).not.toHaveBeenCalled();
+    expect(fetchUnifiedTransactions).not.toHaveBeenCalled();
   });
 
   it("rejects groupId when the split-eligible target user is not an active member", async () => {
@@ -80,6 +115,8 @@ describe("GET /api/admin/unified-transactions", () => {
         groupId: "group-1",
         excludeRegisteredSettlements: true,
         excludeInternalGroupTransfers: true,
+        creditCardAccountId: undefined,
+        statementMode: false,
       },
     });
     (prisma.splitGroupMember.findFirst as jest.Mock).mockResolvedValue(null);
@@ -113,6 +150,8 @@ describe("GET /api/admin/unified-transactions", () => {
         groupId: "group-1",
         excludeRegisteredSettlements: true,
         excludeInternalGroupTransfers: true,
+        creditCardAccountId: undefined,
+        statementMode: false,
       },
     });
     (prisma.splitGroupMember.findFirst as jest.Mock).mockResolvedValue({
@@ -155,26 +194,12 @@ describe("GET /api/admin/unified-transactions", () => {
       groupId: "group-1",
       excludeRegisteredSettlements: true,
       excludeInternalGroupTransfers: true,
+      creditCardAccountId: undefined,
+      statementMode: false,
     });
   });
 
   it("skips membership lookup when no groupId is provided", async () => {
-    (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
-      ok: true,
-      params: {
-        creditDebitType: "DEBITO",
-        category: undefined,
-        view: "transactions",
-        limit: 100,
-        days: undefined,
-        eligibleOnly: true,
-        includeInstallments: false,
-        groupId: undefined,
-        excludeRegisteredSettlements: true,
-        excludeInternalGroupTransfers: true,
-      },
-    });
-
     const response = (await GET(
       new NextRequest(
         "http://localhost/api/admin/unified-transactions?userId=user-1"
@@ -265,6 +290,8 @@ describe("GET /api/admin/unified-transactions", () => {
         groupId: "group-1",
         excludeRegisteredSettlements: true,
         excludeInternalGroupTransfers: true,
+        creditCardAccountId: undefined,
+        statementMode: false,
       },
     });
 
@@ -288,6 +315,8 @@ describe("GET /api/admin/unified-transactions", () => {
       groupId: "group-1",
       excludeRegisteredSettlements: true,
       excludeInternalGroupTransfers: true,
+      creditCardAccountId: undefined,
+      statementMode: false,
     });
   });
 
@@ -305,6 +334,8 @@ describe("GET /api/admin/unified-transactions", () => {
         groupId: "group-1",
         excludeRegisteredSettlements: true,
         excludeInternalGroupTransfers: true,
+        creditCardAccountId: undefined,
+        statementMode: false,
       },
     });
     (fetchUnifiedTransactions as jest.Mock).mockResolvedValueOnce({
@@ -349,22 +380,49 @@ describe("GET /api/admin/unified-transactions", () => {
       groupId: "group-1",
       excludeRegisteredSettlements: true,
       excludeInternalGroupTransfers: true,
+      creditCardAccountId: undefined,
+      statementMode: false,
     });
   });
 
-  it("returns admin auth errors without querying memberships", async () => {
-    (requireAdmin as jest.Mock).mockResolvedValue({
-      error: new NextResponse("Não autorizado", { status: 401 }),
+  it("forwards statement filters to fetchUnifiedTransactions for the resolved user", async () => {
+    (resolveTargetUser as jest.Mock).mockResolvedValue({
+      user: { id: "user-42" },
+    });
+    (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
+      ok: true,
+      params: {
+        creditDebitType: undefined,
+        category: undefined,
+        view: "transactions",
+        limit: 500,
+        days: undefined,
+        eligibleOnly: false,
+        includeInstallments: false,
+        groupId: undefined,
+        excludeRegisteredSettlements: false,
+        excludeInternalGroupTransfers: false,
+        creditCardAccountId: "card-1",
+        statementMode: true,
+      },
     });
 
-    const response = (await GET(
+    const response = await GET(
       new NextRequest(
-        "http://localhost/api/admin/unified-transactions?userId=user-1"
+        "http://localhost/api/admin/unified-transactions?userId=user-42&view=transactions&statementMode=1&creditCardAccountId=card-1"
       )
-    ))!;
+    );
 
-    expect(response.status).toBe(401);
+    expect(response?.status).toBe(200);
+    expect(parseUnifiedTransactionsQuery).toHaveBeenCalled();
     expect(prisma.splitGroupMember.findFirst).not.toHaveBeenCalled();
-    expect(fetchUnifiedTransactions).not.toHaveBeenCalled();
+    expect(fetchUnifiedTransactions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-42",
+        view: "transactions",
+        creditCardAccountId: "card-1",
+        statementMode: true,
+      })
+    );
   });
 });

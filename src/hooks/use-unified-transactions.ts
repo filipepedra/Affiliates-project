@@ -1,10 +1,12 @@
 import axios from "axios";
+import { useQuery } from "@tanstack/react-query";
 import {
   createUnifiedTransactionsHooks,
   UnifiedTransactionData,
 } from "./unified-transactions-shared";
 import { normalizeCategoryCollection } from "@/lib/categories/category-summary";
 import { UnifiedTransactionsView } from "@/lib/unified-transactions";
+import { getUnifiedTransactionsList } from "@/lib/api";
 
 interface ApiResponse {
   success: boolean;
@@ -54,3 +56,32 @@ export const useUnifiedTransactions = baseUseUnifiedTransactions;
  */
 export const useUnifiedTransactionsForMonth =
   baseUseUnifiedTransactionsForMonth;
+
+export function useCreditCardStatementTransactions(cardId?: string) {
+  const query = useQuery({
+    queryKey: ["credit-card-statement-transactions", cardId ?? ""],
+    queryFn: async () => {
+      if (!cardId) {
+        return [];
+      }
+
+      const response = await getUnifiedTransactionsList({
+        creditCardAccountId: cardId,
+        statementMode: true,
+        limit: 500,
+      });
+
+      return response.transactions;
+    },
+    enabled: !!cardId,
+    staleTime: 5 * 60 * 1000,
+    retry: 2,
+  });
+
+  return {
+    transactions: query.data ?? [],
+    isLoadingTransactions: query.isLoading,
+    isFetchedTransactions: query.isFetched,
+    errorTransactions: query.error ?? null,
+  };
+}

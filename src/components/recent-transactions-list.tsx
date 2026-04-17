@@ -53,6 +53,9 @@ function TransactionItem({ transaction }: TransactionItemProps) {
           <p className="font-medium text-gray-900">{transaction.name}</p>
           <p className="text-sm text-gray-500">
             {formatBrazilDate(date, TIME_PATTERN)}
+            {transaction.installment && (
+              <span className="ml-1">• {transaction.installment.label}</span>
+            )}
             {transaction.paymentType && (
               <span className="ml-1">
                 • {formatPaymentType(transaction.paymentType)}

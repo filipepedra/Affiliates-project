@@ -19,6 +19,10 @@ export async function GET(request: NextRequest) {
     accountIdsCount?: number;
     hasCursor?: boolean;
     isAdminRoute?: boolean;
+    groupId?: string;
+    excludeRegisteredSettlements?: boolean;
+    statementMode?: boolean;
+    hasCreditCardAccountId?: boolean;
   } = {
     isAdminRoute: true,
   };
@@ -58,6 +62,8 @@ export async function GET(request: NextRequest) {
       groupId,
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
+      creditCardAccountId,
+      statementMode,
     } = parsedQuery.params;
     filteringContext = {
       view,
@@ -67,6 +73,10 @@ export async function GET(request: NextRequest) {
       accountIdsCount: accountIds?.length ?? 0,
       hasCursor: Boolean(cursor),
       isAdminRoute: true,
+      groupId,
+      excludeRegisteredSettlements,
+      statementMode,
+      hasCreditCardAccountId: Boolean(creditCardAccountId),
     };
 
     const shouldValidateGroupMembership =
@@ -105,6 +115,8 @@ export async function GET(request: NextRequest) {
       groupId,
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
+      creditCardAccountId,
+      statementMode,
     });
 
     return NextResponse.json({
@@ -130,10 +142,30 @@ export async function GET(request: NextRequest) {
         tags: {
           action: "unified_transactions_filtering",
           admin_route: "true",
+          unified_transactions_statement: filteringContext.statementMode
+            ? "true"
+            : "false",
         },
         extra: {
           message: error instanceof Error ? error.message : String(error),
-          ...filteringContext,
+          view: filteringContext.view ?? "unknown",
+          hasCategoryParam: filteringContext.hasCategoryParam ?? false,
+          creditDebitType: filteringContext.creditDebitType ?? null,
+          sourceType: filteringContext.sourceType ?? null,
+          accountIdsCount: filteringContext.accountIdsCount ?? 0,
+          hasCursor: filteringContext.hasCursor ?? false,
+          isAdminRoute: filteringContext.isAdminRoute ?? true,
+          groupId:
+            typeof filteringContext.groupId === "string" &&
+            filteringContext.groupId.length > 0
+              ? "present"
+              : "absent",
+          excludeRegisteredSettlements:
+            filteringContext.excludeRegisteredSettlements ?? false,
+          statementMode: filteringContext.statementMode ?? false,
+          hasCreditCardAccountId:
+            filteringContext.hasCreditCardAccountId ?? false,
+          isAdminContext: true,
         },
       },
     });

@@ -14,11 +14,9 @@ import {
   CarouselPrevious,
   type CarouselApi,
 } from "@/components/ui/carousel";
-import { useCreditCardTransactions } from "@/hooks/use-credit-card-transactions";
+import { useCreditCardStatementTransactions } from "@/hooks/use-unified-transactions";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import type { SerializedCreditCard } from "@/lib/serializers/credit-card";
-import type { SerializedTransaction } from "@/lib/serializers/transaction";
-import { DEFAULT_CURRENCY } from "@/lib/constants/currency";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useState, useEffect } from "react";
@@ -28,12 +26,16 @@ interface CreditCardsOverviewProps {
   creditCards?: SerializedCreditCard[];
   isLoadingCreditCards?: boolean;
   showTransactions?: boolean;
+  useCreditCardStatementTransactionsHook?: (
+    cardId?: string
+  ) => ReturnType<typeof useCreditCardStatementTransactions>;
 }
 
 export function CreditCardsOverview({
   creditCards: propCreditCards,
   isLoadingCreditCards: propIsLoadingCreditCards,
   showTransactions = true,
+  useCreditCardStatementTransactionsHook = useCreditCardStatementTransactions,
 }: CreditCardsOverviewProps = {}) {
   // If props are provided, disable the hook to avoid fetching twice
   const shouldEnableHook =
@@ -59,34 +61,13 @@ export function CreditCardsOverview({
   // Get current active card
   const currentCard = creditCards[current] || null;
 
-  // Get transactions for current card only if showTransactions is true
-  const { transactions: currentCardTransactions } = useCreditCardTransactions(
-    showTransactions && currentCard ? currentCard.id : ""
+  const {
+    transactions: currentCardTransactions,
+    isLoadingTransactions,
+    errorTransactions,
+  } = useCreditCardStatementTransactionsHook(
+    showTransactions && currentCard ? currentCard.id : undefined
   );
-
-  // Normalize credit card transactions to match RecentTransactionsList format
-  const normalizedTransactions: SerializedTransaction[] =
-    currentCardTransactions.map(transaction => ({
-      id: transaction.id,
-      accountId: transaction.creditCardAccountId,
-      name: transaction.transactionName,
-      type: transaction.transactionType,
-      paymentType: transaction.paymentType || "A_VISTA",
-      amount: transaction.brazilianAmount?.amount ?? transaction.amount.amount,
-      currency: DEFAULT_CURRENCY,
-      brazilianAmount:
-        transaction.brazilianAmount?.amount ?? transaction.amount.amount,
-      originalAmount: transaction.amount.amount,
-      originalCurrency: transaction.amount.currency,
-      category: undefined,
-      sourceType: undefined,
-      isManual: undefined,
-      manualTransactionId: undefined,
-      creditDebitType: transaction.creditDebitType,
-      dateTime: transaction.billPostDate ?? transaction.transactionDateTime,
-      counterparty: undefined, // Credit card transactions don't have counterparty
-    }));
-
   // Handle carousel navigation
   useEffect(() => {
     if (!api) return;
@@ -181,8 +162,30 @@ export function CreditCardsOverview({
       </CreditCardSection>
 
       {/* Transactions list for current card */}
-      {currentCard && normalizedTransactions.length > 0 && (
-        <RecentTransactionsList transactions={normalizedTransactions} />
+      {showTransactions && currentCard && (
+        <>
+          {isLoadingTransactions ? (
+            <div className="rounded-lg border border-gray-200 p-4 space-y-3">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+            </div>
+          ) : errorTransactions ? (
+            <div className="rounded-lg border border-gray-200 p-6 text-center">
+              <p className="text-sm text-muted-foreground">
+                Não foi possível carregar o extrato deste cartão.
+              </p>
+            </div>
+          ) : currentCardTransactions.length === 0 ? (
+            <div className="rounded-lg border border-gray-200 p-6 text-center">
+              <p className="text-sm text-muted-foreground">
+                Nenhuma transação visível até hoje para este cartão.
+              </p>
+            </div>
+          ) : (
+            <RecentTransactionsList transactions={currentCardTransactions} />
+          )}
+        </>
       )}
     </div>
   );

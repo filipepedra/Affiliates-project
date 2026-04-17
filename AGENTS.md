@@ -170,6 +170,7 @@ docs/
 │   └── sync-job-state-and-progress.md          # SyncJob state semantics and mode transitions
 ├── frontend/
 │   ├── components.md                          # Frontend component docs (EmptyState, etc.)
+│   ├── cartoes.md                            # /cartoes statement list on unified transactions, admin parity, Brazil-today cutoff, and installment label fallback
 │   ├── credit-card-summaries.md              # Canonical credit-card bill and normalized limit rules shared by `/`, `/cartoes`, and `/admin/financas`
 │   ├── home-financial-summary.md             # Home summary endpoint contract and `/financas` period alignment
 │   ├── manual-transactions.md                # Manual transactions on /financas plus split add-item manual mode, confirm-history flow, and validation/query refresh behavior
