@@ -65,7 +65,12 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
       productAdditionalInfo: null,
       creditCardNetwork: "VISA",
       networkAdditionalInfo: null,
-      paymentMethod: [],
+      paymentMethod: [
+        {
+          identificationNumber: "pm-1",
+          isMultipleCreditCard: false,
+        },
+      ],
     });
     prisma.creditCard.upsert.mockResolvedValue({
       creditCardAccountId: "card-1",
@@ -78,7 +83,12 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
       bills: [],
       limits: [],
     });
-    prisma.paymentMethod.upsert.mockResolvedValue({});
+    prisma.paymentMethod.upsert.mockResolvedValue({
+      id: "pm-db-1",
+      identificationNumber: "pm-1",
+      isMultipleCreditCard: false,
+      creditCardId: "card-1",
+    });
     prisma.paymentMethod.deleteMany.mockResolvedValue({ count: 0 });
   });
 
@@ -114,6 +124,13 @@ describe("POST /api/credit-card/accounts/[accountId]", () => {
         }),
       })
     );
+    expect(payload.creditCard.paymentMethod).toEqual([
+      {
+        id: "pm-db-1",
+        identificationNumber: "pm-1",
+        isMultipleCreditCard: false,
+      },
+    ]);
   });
 
   it("returns 503 when refresh fails and target card is not available in snapshot", async () => {

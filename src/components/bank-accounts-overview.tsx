@@ -14,10 +14,15 @@ import { useRouter } from "next/navigation";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
 import { useMemo } from "react";
 import { isAfter, startOfMonth } from "date-fns";
+import { useCreditCards } from "@/hooks/use-credit-cards";
+import { formatCurrency } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function BankAccountsOverview() {
   const { accounts } = useAccounts();
   const { allTransactions } = useAllTransactions();
+  const { creditCards, isLoadingCreditCards, errorCreditCards } =
+    useCreditCards();
   const router = useRouter();
 
   const handleCardClick = () => {
@@ -49,6 +54,25 @@ export function BankAccountsOverview() {
 
     return { income, expenses };
   }, [allTransactions]);
+
+  const creditCardTotals = useMemo(() => {
+    return creditCards.reduce(
+      (totals, creditCard) => ({
+        totalBill:
+          totals.totalBill + (creditCard.selectedBill?.billTotalAmount ?? 0),
+        totalLimit:
+          totals.totalLimit + (creditCard.normalizedLimit?.limitAmount ?? 0),
+      }),
+      { totalBill: 0, totalLimit: 0 }
+    );
+  }, [creditCards]);
+
+  const creditCardTotalsLabel = errorCreditCards
+    ? "Em breve"
+    : formatCurrency(creditCardTotals.totalBill);
+  const creditCardLimitLabel = errorCreditCards
+    ? "Em breve"
+    : formatCurrency(creditCardTotals.totalLimit);
 
   if (accounts.length === 0) {
     return (
@@ -150,13 +174,25 @@ export function BankAccountsOverview() {
                 {/* Fatura */}
                 <div className="flex flex-col">
                   <span className="text-muted-foreground text-sm">Fatura</span>
-                  <span className="font-medium text-sm">Em breve</span>
+                  {isLoadingCreditCards ? (
+                    <Skeleton className="h-4 w-20 mt-1" />
+                  ) : (
+                    <span className="font-medium text-sm">
+                      {creditCardTotalsLabel}
+                    </span>
+                  )}
                 </div>
 
                 {/* Limite */}
                 <div className="flex flex-col">
                   <span className="text-muted-foreground text-sm">Limite</span>
-                  <span className="font-medium text-sm">Em breve</span>
+                  {isLoadingCreditCards ? (
+                    <Skeleton className="h-4 w-20 mt-1" />
+                  ) : (
+                    <span className="font-medium text-sm">
+                      {creditCardLimitLabel}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

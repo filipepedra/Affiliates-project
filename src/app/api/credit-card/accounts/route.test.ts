@@ -84,7 +84,12 @@ describe("POST /api/credit-card/accounts", () => {
       bills: [],
       limits: [],
     });
-    prisma.paymentMethod.upsert.mockResolvedValue({});
+    prisma.paymentMethod.upsert.mockResolvedValue({
+      id: "pm-db-1",
+      identificationNumber: "pm-1",
+      isMultipleCreditCard: false,
+      creditCardId: "card-1",
+    });
     prisma.paymentMethod.deleteMany.mockResolvedValue({ count: 0 });
   });
 
@@ -117,6 +122,13 @@ describe("POST /api/credit-card/accounts", () => {
         }),
       })
     );
+    expect(payload.creditCards[0].paymentMethod).toEqual([
+      {
+        id: "pm-db-1",
+        identificationNumber: "pm-1",
+        isMultipleCreditCard: false,
+      },
+    ]);
   });
 
   it("returns 503 when card resource refresh fails and no card resources are available", async () => {

@@ -188,10 +188,16 @@ export async function POST(
     });
 
     const paymentMethods = apiCreditCardDetails.paymentMethod ?? [];
-    await syncPaymentMethodsForCard(result.creditCardAccountId, paymentMethods);
+    const syncedPaymentMethods = await syncPaymentMethodsForCard(
+      result.creditCardAccountId,
+      paymentMethods
+    );
 
     console.log("✅ Successfully upserted credit card:", accountId);
-    const serializedCreditCard = serializeCreditCard(result);
+    const serializedCreditCard = serializeCreditCard({
+      ...result,
+      paymentMethod: syncedPaymentMethods,
+    });
 
     return NextResponse.json({
       message: "Credit card synced successfully",
