@@ -208,7 +208,7 @@ describe("FinancesView split transaction merging", () => {
         expenses: [5, expenseMonthSetter],
         income: [5, incomeMonthSetter],
         result: [5, resultMonthSetter],
-      }[view]) as unknown as ReturnType<FinancesViewHooks["useInitialMonth"]>,
+      })[view] as unknown as ReturnType<FinancesViewHooks["useInitialMonth"]>,
   };
 
   beforeAll(() => {

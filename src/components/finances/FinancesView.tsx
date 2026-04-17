@@ -117,7 +117,7 @@ export interface FinancesViewHooks {
   useInitialMonth: UseInitialMonthHook;
 }
 
-const defaultUseInitialMonth: UseInitialMonthHook = (
+const useDefaultInitialMonth: UseInitialMonthHook = (
   _view,
   chartData,
   defaultMonth
@@ -131,7 +131,7 @@ const defaultHooks: FinancesViewHooks = {
   useUnifiedTransactionsForMonth,
   useCategoryTransactions,
   useUserSplits,
-  useInitialMonth: defaultUseInitialMonth,
+  useInitialMonth: useDefaultInitialMonth,
 };
 
 interface FinancesViewProps {
@@ -180,10 +180,14 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   } = useUserSplitsHook();
 
   const areSplitsReady = !isSplitsLoading && !isSplitsError;
-  const effectiveSplits = areSplitsReady ? splits : [];
-  const effectiveSplitsByTransactionId = areSplitsReady
-    ? splitsByTransactionId
-    : {};
+  const effectiveSplits = useMemo(
+    () => (areSplitsReady ? splits : []),
+    [areSplitsReady, splits]
+  );
+  const effectiveSplitsByTransactionId = useMemo(
+    () => (areSplitsReady ? splitsByTransactionId : {}),
+    [areSplitsReady, splitsByTransactionId]
+  );
   const expenseSplits = useMemo(
     () => effectiveSplits.filter(split => split.creditDebitType === "DEBITO"),
     [effectiveSplits]
