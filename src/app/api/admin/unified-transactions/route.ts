@@ -43,7 +43,10 @@ export async function GET(request: NextRequest) {
       excludeInternalGroupTransfers,
     } = parsedQuery.params;
 
-    if (groupId) {
+    const shouldValidateGroupMembership =
+      view === "transactions" && eligibleOnly && !!groupId;
+
+    if (shouldValidateGroupMembership) {
       const membership = await prisma.splitGroupMember.findFirst({
         where: {
           groupId,

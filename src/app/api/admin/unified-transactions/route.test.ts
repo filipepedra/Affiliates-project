@@ -66,7 +66,7 @@ describe("GET /api/admin/unified-transactions", () => {
     });
   });
 
-  it("rejects groupId when the target user is not an active member", async () => {
+  it("rejects groupId when the split-eligible target user is not an active member", async () => {
     (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
       ok: true,
       params: {
@@ -99,7 +99,7 @@ describe("GET /api/admin/unified-transactions", () => {
     expect(fetchUnifiedTransactions).not.toHaveBeenCalled();
   });
 
-  it("allows groupId when the target user is an active member", async () => {
+  it("allows groupId when the split-eligible target user is an active member", async () => {
     (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
       ok: true,
       params: {
@@ -182,6 +182,107 @@ describe("GET /api/admin/unified-transactions", () => {
     expect(response.status).toBe(200);
     expect(prisma.splitGroupMember.findFirst).not.toHaveBeenCalled();
     expect(fetchUnifiedTransactions).toHaveBeenCalled();
+  });
+
+  it("ignores stale groupId for non-eligible transaction requests", async () => {
+    (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
+      ok: true,
+      params: {
+        creditDebitType: "DEBITO",
+        category: undefined,
+        view: "transactions",
+        limit: 100,
+        days: undefined,
+        eligibleOnly: false,
+        includeInstallments: false,
+        groupId: "group-1",
+        excludeRegisteredSettlements: true,
+        excludeInternalGroupTransfers: true,
+      },
+    });
+
+    const response = (await GET(
+      new NextRequest(
+        "http://localhost/api/admin/unified-transactions?userId=user-1&groupId=group-1&view=transactions"
+      )
+    ))!;
+
+    expect(response.status).toBe(200);
+    expect(prisma.splitGroupMember.findFirst).not.toHaveBeenCalled();
+    expect(fetchUnifiedTransactions).toHaveBeenCalledWith({
+      userId: "user-1",
+      creditDebitType: "DEBITO",
+      category: undefined,
+      view: "transactions",
+      limit: 100,
+      days: undefined,
+      eligibleOnly: false,
+      includeInstallments: false,
+      groupId: "group-1",
+      excludeRegisteredSettlements: true,
+      excludeInternalGroupTransfers: true,
+    });
+  });
+
+  it("ignores stale groupId for summary requests", async () => {
+    (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
+      ok: true,
+      params: {
+        creditDebitType: "DEBITO",
+        category: undefined,
+        view: "summary",
+        limit: 100,
+        days: undefined,
+        eligibleOnly: true,
+        includeInstallments: false,
+        groupId: "group-1",
+        excludeRegisteredSettlements: true,
+        excludeInternalGroupTransfers: true,
+      },
+    });
+    (fetchUnifiedTransactions as jest.Mock).mockResolvedValueOnce({
+      success: true,
+      view: "summary",
+      data: {
+        monthlyTotals: [],
+        categoriesByMonth: [],
+        overallCategories: [],
+        totalTransactions: 0,
+      },
+    });
+
+    const response = (await GET(
+      new NextRequest(
+        "http://localhost/api/admin/unified-transactions?userId=user-1&groupId=group-1&view=summary&type=DEBITO"
+      )
+    ))!;
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({
+      success: true,
+      data: {
+        monthlyTotals: [],
+        categoriesByMonth: [],
+        overallCategories: [],
+        totalTransactions: 0,
+      },
+      view: "summary",
+    });
+    expect(prisma.splitGroupMember.findFirst).not.toHaveBeenCalled();
+    expect(fetchUnifiedTransactions).toHaveBeenCalledWith({
+      userId: "user-1",
+      creditDebitType: "DEBITO",
+      category: undefined,
+      view: "summary",
+      limit: 100,
+      days: undefined,
+      eligibleOnly: true,
+      includeInstallments: false,
+      groupId: "group-1",
+      excludeRegisteredSettlements: true,
+      excludeInternalGroupTransfers: true,
+    });
   });
 
   it("returns admin auth errors without querying memberships", async () => {
