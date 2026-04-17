@@ -557,6 +557,54 @@ describe("FinancesView split transaction merging", () => {
     expect(new Set(transactionIds).size).toBe(2);
   });
 
+  it("keeps paid-by-current-user income splits backed by the raw drilldown row", () => {
+    splits = [
+      buildSplit({
+        id: "split-income-paid-by-me",
+        unifiedTransactionId: "income-paid-by-me",
+        creditDebitType: "CREDITO",
+        category: "Salary",
+        transactionName: "Salary split should not duplicate",
+        transactionDateTime: "2025-12-10T10:00:00Z",
+        transactionDate: "2025-12-10",
+        totalAmountCents: 5000,
+        userShareAmountCents: 2000,
+        paidByCurrentUser: true,
+      }),
+    ];
+    rawSelectedIncomeCategories = [
+      { name: "Salary", value: 100, percentage: 100 },
+    ];
+    rawIncomeCategoryTransactions = [
+      buildTransaction({
+        id: "income-paid-by-me",
+        transactionName: "Original salary income",
+        creditDebitType: "CREDITO",
+        category: "Salary",
+      }),
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+    fireEvent.click(screen.getByText("Salary"));
+
+    const lastCall =
+      categoryTransactionListSpy.mock.calls[
+        categoryTransactionListSpy.mock.calls.length - 1
+      ]?.[0];
+    expect(lastCall).toBeDefined();
+
+    const transactions = lastCall.transactions as CategoryTransaction[];
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0]).toEqual(
+      expect.objectContaining({
+        id: "income-paid-by-me",
+        transactionName: "Original salary income",
+      })
+    );
+  });
+
   it("shows a split loading skeleton in Receitas while splits load", () => {
     splitsIsLoading = true;
     rawSelectedIncomeCategories = [

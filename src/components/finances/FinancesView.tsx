@@ -87,7 +87,10 @@ function buildSplitTransactionsByCategory(
   const result = new Map<string, CategoryTransaction[]>();
 
   for (const split of splits) {
-    if (split.paidByCurrentUser || split.creditDebitType !== creditDebitType) {
+    // Synthetic drilldown rows are only needed for shares paid by someone else.
+    // When the current user is the payer, the raw category query already returns
+    // the unified transaction row and adding another split-derived row would duplicate it.
+    if (split.paidByCurrentUser) {
       continue;
     }
 
@@ -97,26 +100,30 @@ function buildSplitTransactionsByCategory(
     const dateTime = split.transactionDateTime || split.transactionDate;
 
     if (!dateTime) {
-      console.warn(
-        "[FinancesView] Split missing transaction date, excluding from drilldown",
-        {
-          splitId: split.id,
-          transactionId: split.unifiedTransactionId,
-        }
-      );
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(
+          "[FinancesView] Split missing transaction date, excluding from drilldown",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+          }
+        );
+      }
       continue;
     }
 
     const amountCents = split.userShareAmountCents;
 
     if (!Number.isFinite(amountCents)) {
-      console.warn(
-        "[FinancesView] Split missing/invalid amount, excluding from drilldown",
-        {
-          splitId: split.id,
-          transactionId: split.unifiedTransactionId,
-        }
-      );
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(
+          "[FinancesView] Split missing/invalid amount, excluding from drilldown",
+          {
+            splitId: split.id,
+            transactionId: split.unifiedTransactionId,
+          }
+        );
+      }
       continue;
     }
 
@@ -271,7 +278,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     [expenseData]
   );
 
-  const expenseMonthPeriods = useMemo(
+  const monthPeriods = useMemo(
     () => getCustomMonthPeriods(6, monthStartDay),
     [monthStartDay]
   );
@@ -283,9 +290,9 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         rawExpenseChartData,
         effectiveSplits,
         "expenses",
-        expenseMonthPeriods
+        monthPeriods
       ),
-    [rawExpenseChartData, effectiveSplits, expenseMonthPeriods]
+    [rawExpenseChartData, effectiveSplits, monthPeriods]
   );
 
   const rawIncomeChartData = useMemo<ChartDataItem[]>(
@@ -304,9 +311,9 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         rawIncomeChartData,
         effectiveSplits,
         "income",
-        expenseMonthPeriods
+        monthPeriods
       ),
-    [rawIncomeChartData, effectiveSplits, expenseMonthPeriods]
+    [rawIncomeChartData, effectiveSplits, monthPeriods]
   );
 
   const [validatedExpenseMonth, setSelectedExpenseMonth] = useInitialMonthHook(
@@ -330,8 +337,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
   const { data: rawSelectedIncomeCategories } =
     useUnifiedTransactionsForMonthHook("income", incomeMonthIndex);
 
-  const selectedExpensePeriod = expenseMonthPeriods[expenseMonthIndex];
-  const selectedIncomePeriod = expenseMonthPeriods[incomeMonthIndex];
+  const selectedExpensePeriod = monthPeriods[expenseMonthIndex];
+  const selectedIncomePeriod = monthPeriods[incomeMonthIndex];
 
   // Filter splits for the selected expense month
   const splitsForSelectedMonth = useMemo(() => {
@@ -493,8 +500,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     : null;
 
   const monthlyResults = useMemo(() => {
-    const periods = getCustomMonthPeriods(6, monthStartDay);
-    const result = periods.map(period => ({
+    const result = monthPeriods.map(period => ({
       date: period.start,
       label: period.label,
       total: 0,
@@ -525,7 +531,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     });
 
     return result.map(({ date, label, total }) => ({ date, label, total }));
-  }, [allTransactions, monthStartDay]);
+  }, [allTransactions, monthPeriods]);
 
   const [validatedResultMonth, setSelectedResultMonth] = useInitialMonthHook(
     "result",
@@ -551,16 +557,16 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     }
     return adjustCategoryMonthlyTotalsForSplits(
       expenseCategoryMonthlyData,
-      effectiveSplits,
+      expenseSplits,
       "expenses",
       selectedExpenseCategory,
-      expenseMonthPeriods
+      monthPeriods
     );
   }, [
     expenseCategoryMonthlyData,
-    effectiveSplits,
+    expenseSplits,
     selectedExpenseCategory,
-    expenseMonthPeriods,
+    monthPeriods,
   ]);
 
   const adjustedExpenseCategoryMonthTotal = useMemo(() => {
@@ -608,16 +614,16 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     }
     return adjustCategoryMonthlyTotalsForSplits(
       incomeCategoryMonthlyData,
-      effectiveSplits,
+      incomeSplits,
       "income",
       selectedIncomeCategory,
-      expenseMonthPeriods
+      monthPeriods
     );
   }, [
     incomeCategoryMonthlyData,
-    effectiveSplits,
+    incomeSplits,
     selectedIncomeCategory,
-    expenseMonthPeriods,
+    monthPeriods,
   ]);
 
   const adjustedIncomeCategoryMonthTotal = useMemo(() => {

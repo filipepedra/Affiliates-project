@@ -4,7 +4,7 @@
 
 This document describes the expense splitting flow that lets users split a unified transaction across members of a group, without modifying the original banking data. It introduces the group model, invitations, transaction split records used by the API, and the current split-group frontend routes.
 
-The shared `/financas` `FinancesView` now applies the same split-adjusted user-share semantics to both `Gastos` and `Receitas` (including `/admin/financas`), so income charts, category totals, split-only categories, and category drilldowns all reflect the current user's share instead of raw unified-income totals when split data is available.
+The shared `/financas` `FinancesView` now applies the same split-adjusted user-share semantics to both `Gastos` and `Receitas` (including `/admin/financas`). When split data loads successfully, income charts, category totals, split-only categories, and category drilldowns reflect the current user's share instead of raw unified-income totals; while split data is still loading or has failed, the `Receitas` chart/category section stays in its dedicated loading or error state instead of falling back to raw totals.
 
 ## Core Concepts
 
