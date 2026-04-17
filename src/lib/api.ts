@@ -62,10 +62,12 @@ interface AdminUsersResponse {
 export const getAdminUsers = async (params?: {
   search?: string;
   limit?: number;
+  userId?: string;
 }) => {
   const query = buildQueryString({
     search: params?.search,
     limit: params?.limit,
+    userId: params?.userId,
   });
 
   const response = await api.get<AdminUsersResponse>(

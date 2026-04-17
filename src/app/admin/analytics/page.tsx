@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Layout } from "@/components/layout";
 import { SummaryCard } from "@/components/admin/analytics/summary-card";
 import { CategoryMonthlyDistributionTable } from "@/components/admin/analytics/category-monthly-distribution-table";
@@ -10,9 +10,9 @@ import { InvestmentsTable } from "@/components/admin/analytics/investments-table
 import { IncomeTransactionsSection } from "@/components/admin/analytics/income-transactions-section";
 import { AnalyticsSkeleton } from "@/components/admin/analytics/analytics-skeleton";
 import { useAdminUnifiedTransactions } from "@/hooks/use-admin-unified-transactions";
-import { useAdminUsers } from "@/hooks/use-admin-users";
 import { useAdminInvestments } from "@/hooks/use-admin-investments";
 import { useAdminIncomeBreakdown } from "@/hooks/use-admin-income-breakdown";
+import { useAdminUserSelection } from "@/hooks/use-admin-user-selection";
 import {
   Select,
   SelectContent,
@@ -33,8 +33,16 @@ import { buildCategoryAnalytics } from "@/lib/analytics/category-analytics";
 import { CategoryMonthlySnapshot } from "@/components/admin/analytics/category-monthly-distribution-table";
 
 export default function AdminAnalyticsPage() {
-  const { users, isLoading, error } = useAdminUsers();
-  const [selectedUserId, setSelectedUserId] = useState<string | undefined>();
+  const {
+    users,
+    selectedUserId,
+    selectedUser,
+    setSelectedUserId,
+    isInitialLoading,
+    initialLoadError,
+    invalidUrlUserMessage,
+    isSelectionReady,
+  } = useAdminUserSelection();
 
   const {
     data: expenseSummary,
@@ -126,6 +134,8 @@ export default function AdminAnalyticsPage() {
     isSummaryFetching ||
     isInvestmentsLoading ||
     isIncomeBreakdownLoading;
+  const shouldRenderSelectedUserContent =
+    !!selectedUserId && isSelectionReady && !!selectedUser;
 
   return (
     <div className="md:[&_main>div]:!w-full md:[&_main>div]:max-w-[1400px] md:[&_main>div]:mx-auto">
@@ -150,9 +160,9 @@ export default function AdminAnalyticsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {isLoading ? (
+              {isInitialLoading ? (
                 <Skeleton className="h-9 w-full" />
-              ) : error ? (
+              ) : initialLoadError ? (
                 <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   Não foi possível carregar a lista de usuários.
                 </div>
@@ -175,10 +185,15 @@ export default function AdminAnalyticsPage() {
                   </SelectContent>
                 </Select>
               )}
+              {invalidUrlUserMessage ? (
+                <p className="text-sm text-destructive">
+                  {invalidUrlUserMessage}
+                </p>
+              ) : null}
             </CardContent>
           </Card>
 
-          {selectedUserId ? (
+          {shouldRenderSelectedUserContent ? (
             <div className="space-y-6">
               {isLoadingAny ? (
                 <AnalyticsSkeleton />
@@ -259,13 +274,13 @@ export default function AdminAnalyticsPage() {
                 </>
               )}
             </div>
-          ) : (
+          ) : !selectedUserId ? (
             <Card>
               <CardContent className="py-10 text-center text-sm text-muted-foreground">
                 Escolha um usuário para visualizar as análises automáticas.
               </CardContent>
             </Card>
-          )}
+          ) : null}
         </div>
       </Layout>
     </div>
